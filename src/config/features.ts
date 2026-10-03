@@ -1,5 +1,20 @@
 export const featureGroups = [
   {
+    id: 'branches',
+    title: '지점별 관리',
+    description: '설정 파일의 지점을 선택하고 해당 지점의 데이터를 확인합니다.',
+    preview: [
+      '설정 파일로 지점 추가',
+      '관리자 지점 전환·지점별 가상 회원 분리',
+      '지점별 키오스크 URL',
+    ],
+    planned: [
+      '서버의 관리자 지점 권한 검증',
+      '지점별 회원·회원권·출석·상품 영구 저장',
+      '기기와 지점 연결 검증',
+    ],
+  },
+  {
     id: 'members',
     title: '회원 관리',
     description: '회원 정보와 이용 상태를 한곳에서 확인합니다.',

@@ -1,3 +1,4 @@
+import { useBranch } from '../hooks/useBranch'
 import { CalendarCheck, Check, Circle, FileText } from 'lucide-react'
 import { Link } from 'react-router'
 import { featureGroups, laterFeatures } from '../config/features'
@@ -5,6 +6,8 @@ import { EmptyState, PageHeading } from '../components/shared'
 import { membershipProducts } from '../domain/demo'
 
 export function AttendancePage() {
+  const branch = useBranch()
+  const adminPath = `/admin/${branch.slug}`
   return (
     <>
       <PageHeading
@@ -18,7 +21,7 @@ export function AttendancePage() {
           이 스타터의 태블릿 화면은 회원권 조회 미리보기입니다. 실제 출석 저장·조회는 개발 명세에
           포함되어 있습니다.
         </EmptyState>
-        <Link className="button button-outline" to="/admin/development">
+        <Link className="button button-outline" to={`${adminPath}/development`}>
           출석 기능 개발 범위 보기
         </Link>
       </section>
@@ -81,7 +84,7 @@ export function DevelopmentPage() {
       <PageHeading
         eyebrow="DEVELOPMENT SCOPE"
         title="개발 기능"
-        description="현재 확인할 수 있는 화면과 앞으로 구현할 기능을 구분했습니다."
+        description="기존 로드맵은 보류 중입니다. 현재 미리보기와 향후 개발 후보를 구분했습니다."
       />
       <div className="scope-grid">
         {featureGroups.map((group) => (

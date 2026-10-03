@@ -1,3 +1,4 @@
+import { useBranch } from '../hooks/useBranch'
 import { useState } from 'react'
 import { ArrowLeft, ArrowRight, Search } from 'lucide-react'
 import { Link, useParams } from 'react-router'
@@ -14,6 +15,8 @@ import type { Member, MembershipStatus } from '../domain/types'
 import { useMembers } from '../hooks/useMembers'
 
 export function MembersPage() {
+  const branch = useBranch()
+  const adminPath = `/admin/${branch.slug}`
   const { members, loading, error } = useMembers()
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<MembershipStatus | 'all'>('all')
@@ -31,7 +34,7 @@ export function MembersPage() {
         title="회원 관리"
         description="회원 정보와 회원권 상태를 함께 확인합니다."
         action={
-          <Link className="button button-outline" to="/admin/development">
+          <Link className="button button-outline" to={`${adminPath}/development`}>
             등록·수정 개발 명세
             <ArrowRight size={15} aria-hidden="true" />
           </Link>
@@ -110,7 +113,7 @@ export function MembersPage() {
                     <td>
                       <Link
                         className="table-link"
-                        to={`/admin/members/${member.id}`}
+                        to={`${adminPath}/members/${member.id}`}
                         aria-label={`${member.name} 상세 조회`}
                       >
                         상세
@@ -134,6 +137,8 @@ export function MembersPage() {
 }
 
 export function MemberDetailPage() {
+  const branch = useBranch()
+  const adminPath = `/admin/${branch.slug}`
   const { memberId } = useParams()
   const { members, loading, error } = useMembers()
   const member = members.find((item) => item.id === memberId)
@@ -142,13 +147,13 @@ export function MemberDetailPage() {
   if (!member)
     return (
       <EmptyState title="회원을 찾을 수 없습니다">
-        <Link to="/admin/members">회원 목록으로 돌아가기</Link>
+        <Link to={`${adminPath}/members`}>회원 목록으로 돌아가기</Link>
       </EmptyState>
     )
   const status = getMembershipStatus(member)
   return (
     <>
-      <Link className="back-link" to="/admin/members">
+      <Link className="back-link" to={`${adminPath}/members`}>
         <ArrowLeft size={16} aria-hidden="true" />
         회원 목록
       </Link>

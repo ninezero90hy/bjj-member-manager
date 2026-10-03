@@ -1,3 +1,4 @@
+import { useBranch } from '../hooks/useBranch'
 import { ArrowRight, Clock3, Tablet, Users } from 'lucide-react'
 import { Link } from 'react-router'
 import { PageHeading, StatusBadge } from '../components/shared'
@@ -6,6 +7,8 @@ import { useMembers } from '../hooks/useMembers'
 import { featureGroups } from '../config/features'
 
 export function DashboardPage() {
+  const branch = useBranch()
+  const adminPath = `/admin/${branch.slug}`
   const { members, loading, error } = useMembers()
   const today = todayInSeoul()
   const activeMembers = members.filter((member) => getMembershipStatus(member, today) === 'active')
@@ -74,7 +77,7 @@ export function DashboardPage() {
         <section className="panel">
           <div className="section-heading">
             <h2>만료 예정 회원</h2>
-            <Link to="/admin/members">
+            <Link to={`${adminPath}/members`}>
               회원 목록
               <ArrowRight size={15} aria-hidden="true" />
             </Link>
@@ -84,7 +87,11 @@ export function DashboardPage() {
           ) : expiringMembers.length ? (
             <div className="member-summary-list">
               {expiringMembers.map((member) => (
-                <Link key={member.id} to={`/admin/members/${member.id}`} className="member-summary">
+                <Link
+                  key={member.id}
+                  to={`${adminPath}/members/${member.id}`}
+                  className="member-summary"
+                >
                   <div>
                     <strong>{member.name}</strong>
                     <span>
@@ -108,7 +115,7 @@ export function DashboardPage() {
           <h2>태블릿으로 회원권 확인</h2>
           <p>휴대폰 뒤 4자리로 회원을 찾는 흐름을 확인하세요.</p>
           <p className="demo-codes">5678 · 단일 회원 / 1234 · 중복 번호</p>
-          <Link className="button button-primary" to="/kiosk">
+          <Link className="button button-primary" to={`/kiosk/${branch.slug}`}>
             출석 화면 미리보기
             <ArrowRight size={16} aria-hidden="true" />
           </Link>
@@ -117,7 +124,7 @@ export function DashboardPage() {
       <section className="panel">
         <div className="section-heading">
           <h2>이 프로젝트에서 만들 기능</h2>
-          <Link to="/admin/development">
+          <Link to={`${adminPath}/development`}>
             개발 범위 보기
             <ArrowRight size={15} aria-hidden="true" />
           </Link>

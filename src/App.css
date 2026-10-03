@@ -869,3 +869,27 @@
     scroll-behavior: auto !important;
   }
 }
+
+.branch-selector {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.branch-selector select {
+  min-width: 100px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: white;
+  color: inherit;
+  font: inherit;
+}
+@media (max-width: 480px) {
+  .branch-selector {
+    gap: 6px;
+  }
+  .branch-selector > span {
+    display: none;
+  }
+}

@@ -18,6 +18,18 @@ flowchart LR
 
 가상 데이터를 실제 서버로 바꿀 때 화면 전체를 다시 작성하지 않도록 데이터 입출력을 분리한다. 현재 starter에서 서버로 교체할 대상과 구현 예정 기능을 명확하게 표시한다.
 
+## 지점 선택과 조회 범위 — 현재 구현
+
+`src/config/branches.ts`가 지점 목록의 단일 설정이다. `id`는 안정적인 데이터 식별자이고 `slug`는 공개 URL 이름이다. 배열 검증은 빈 목록·ID/slug 중복·잘못된 URL 이름을 차단한다. 설정 변경은 재빌드로 반영한다.
+
+관리자는 `/admin/:branchSlug`에서 설정을 조회하고 `BranchContext`로 지점을 제공한다. 지점 전환은 새 지점 현황으로 이동하며 지점 ID를 key로 페이지를 다시 구성해 이전 데이터·입력 상태를 제거한다. `useMembers`는 선택 지점 ID를 필수로 전달한다. 키오스크도 `/kiosk/:branchSlug`를 검증하고 지점별 컴포넌트를 다시 구성해 조회 상태와 비동기 요청을 폐기한다.
+
+`Member.branchId`로 가상 회원을 구분한다. Repository의 `list(branchId)`, `findById(branchId, id)`, `lookupForKiosk(branchId, lastFour)`는 모두 지점을 필수로 받으며 미등록 지점을 거절한다. 등록된 새 지점에는 빈 목록을 반환한다. 상품은 현재 공통 가상 기본값이고 저장 기능은 없다.
+
+서버 연결 시 설정 ID를 `dojos.id`, slug를 `dojos.slug`에 연결한다. 관리자 API의 지점 선택은 명시적인 경로(`/api/admin/dojos/:dojoId/...`)로 확장하고 서버가 사용자와 지점의 권한 관계를 검증한다. 여러 지점 접근을 지원하려면 `admins`의 단일 `dojo_id` 관계 대신 `admin_dojo_permissions(admin_id, dojo_id, role)` 연결 테이블을 사용한다.
+
+기기 자격 증명에서 확인한 `dojo_id`와 키오스크 URL의 지점이 일치해야 한다. 클라이언트가 전달한 지점 ID만 신뢰하지 않는다. 계약·상품·결제·휴회·출석·감사 기록의 관련 회원/상품도 같은 지점인지 서버와 DB에서 검증한다. 교차 지점 업무 데이터 연결은 `(dojo_id, id)` 복합 참조로 방지한다. 지점별 영구 저장·권한 검증은 현재 미구현이며 기존 로드맵은 보류 중이다.
+
 ## 역할별 경계
 
 | 계층             | 담당                                                         |
@@ -31,21 +43,21 @@ flowchart LR
 
 ## 권장 데이터 모델
 
-아래는 서버 개발을 위한 설계이며 현재 데이터베이스가 생성된 상태는 아니다. 단일 도장이더라도 `dojo_id`를 업무 데이터에 포함해 범위를 명확하게 한다.
+아래는 서버 개발을 위한 설계이며 현재 데이터베이스가 생성된 상태는 아니다. 각 지점을 `dojos`로 저장하고 `dojo_id`를 업무 데이터에 포함해 범위를 명확하게 한다.
 
-| 테이블                 | 핵심 컬럼                                                                                                                             | 관계·규칙                                               |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `dojos`                | `id`, `name`, `timezone`                                                                                                              | 시간대 기본값 `Asia/Seoul`                              |
-| `admins`               | `id`, `dojo_id`, `auth_subject`, `role`, `disabled_at`                                                                                | 로그인 제공자의 사용자와 연결                           |
-| `members`              | `id`, `dojo_id`, `name`, `phone_normalized`, `phone_last4`, `joined_on`, `note`, `withdrawn_at`                                       | 전화번호 중복 허용, 전화번호를 기본키로 사용하지 않음   |
-| `membership_products`  | `id`, `dojo_id`, `name`, `duration_days`, `base_price`, `active`                                                                      | 이용 일수는 양수, 금액은 정수 원                        |
-| `memberships`          | `id`, `dojo_id`, `member_id`, `product_id`, `product_name_snapshot`, `duration_days_snapshot`, `starts_on`, `ends_on`, `cancelled_at` | 시작일 ≤ 종료일, 같은 회원의 활성 계약은 기간 겹침 금지 |
-| `payments`             | `id`, `membership_id`, `amount_krw`, `method`, `paid_at`, `note`, `recorded_by`                                                       | 수기 결제 기록, 외부 카드 승인과 별개                   |
-| `membership_pauses`    | `id`, `membership_id`, `starts_on`, `ends_on`, `reason`, `status`, `approved_by`                                                      | 휴회 겹침 방지, 적용 이력 보존                          |
-| `attendances`          | `id`, `dojo_id`, `member_id`, `attendance_date`, `checked_in_at`, `source`, `device_id`, `recorded_by`                                | `UNIQUE (dojo_id, member_id, attendance_date)`          |
-| `kiosk_devices`        | `id`, `dojo_id`, `name`, `credential_hash`, `registered_by`, `last_seen_at`, `revoked_at`                                             | 토큰 원문을 저장하지 않고 해제 상태 검사                |
-| `audit_logs`           | `id`, `dojo_id`, `actor_id`, `action`, `entity_type`, `entity_id`, `before`, `after`, `reason`, `created_at`                          | 민감 정보 최소화, 등록·연장·휴회·정정 추적              |
-| `idempotency_requests` | `id`, `dojo_id`, `principal_id`, `key`, `request_hash`, `result`, `created_at`                                                        | 사용자·기기 범위의 키 유일 조건, 동일 요청 결과 재사용  |
+| 테이블                 | 핵심 컬럼                                                                                                                             | 관계·규칙                                                   |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `dojos`                | `id`, `slug`, `name`, `timezone`                                                                                                      | slug 고유, 시간대 기본값 `Asia/Seoul`                       |
+| `admins`               | `id`, `auth_subject`, `disabled_at`                                                                                                   | 로그인 제공자의 사용자와 연결, 지점 권한은 별도 연결 테이블 |
+| `members`              | `id`, `dojo_id`, `name`, `phone_normalized`, `phone_last4`, `joined_on`, `note`, `withdrawn_at`                                       | 전화번호 중복 허용, 전화번호를 기본키로 사용하지 않음       |
+| `membership_products`  | `id`, `dojo_id`, `name`, `duration_days`, `base_price`, `active`                                                                      | 이용 일수는 양수, 금액은 정수 원                            |
+| `memberships`          | `id`, `dojo_id`, `member_id`, `product_id`, `product_name_snapshot`, `duration_days_snapshot`, `starts_on`, `ends_on`, `cancelled_at` | 시작일 ≤ 종료일, 같은 회원의 활성 계약은 기간 겹침 금지     |
+| `payments`             | `id`, `membership_id`, `amount_krw`, `method`, `paid_at`, `note`, `recorded_by`                                                       | 수기 결제 기록, 외부 카드 승인과 별개                       |
+| `membership_pauses`    | `id`, `membership_id`, `starts_on`, `ends_on`, `reason`, `status`, `approved_by`                                                      | 휴회 겹침 방지, 적용 이력 보존                              |
+| `attendances`          | `id`, `dojo_id`, `member_id`, `attendance_date`, `checked_in_at`, `source`, `device_id`, `recorded_by`                                | `UNIQUE (dojo_id, member_id, attendance_date)`              |
+| `kiosk_devices`        | `id`, `dojo_id`, `name`, `credential_hash`, `registered_by`, `last_seen_at`, `revoked_at`                                             | 토큰 원문을 저장하지 않고 해제 상태 검사                    |
+| `audit_logs`           | `id`, `dojo_id`, `actor_id`, `action`, `entity_type`, `entity_id`, `before`, `after`, `reason`, `created_at`                          | 민감 정보 최소화, 등록·연장·휴회·정정 추적                  |
+| `idempotency_requests` | `id`, `dojo_id`, `principal_id`, `key`, `request_hash`, `result`, `created_at`                                                        | 사용자·기기 범위의 키 유일 조건, 동일 요청 결과 재사용      |
 
 한국의 업무 날짜는 PostgreSQL `date`, 실제 사건 시각은 `timestamptz`로 저장한다. 날짜만 있는 값에 자정 UTC를 붙여 브라우저 시간대로 변환하지 않는다. 화면은 한국 날짜를 유지하고 시각은 한국 시간으로 표시한다.
 
@@ -104,32 +116,34 @@ interface ApiError {
 
 ## REST 경로 예시
 
-| 요청                                         | 목적                       | 권한        |
-| -------------------------------------------- | -------------------------- | ----------- |
-| `GET /api/admin/dashboard?date=2026-10-04`   | 관리자 지표                | 관리자      |
-| `GET /api/admin/members?q=김&status=active`  | 회원 검색                  | 관리자      |
-| `POST /api/admin/members`                    | 회원 등록                  | 관리자      |
-| `GET /api/admin/members/:id`                 | 회원 상세·현재 계약        | 관리자      |
-| `PATCH /api/admin/members/:id`               | 회원 수정·탈퇴             | 관리자      |
-| `GET /api/admin/members/:id/history`         | 계약·결제·변경 이력        | 관리자      |
-| `POST /api/admin/members/:id/memberships`    | 새 회원권 등록             | 관리자      |
-| `POST /api/admin/members/:id/extensions`     | 연결된 기간 뒤 회원권 연장 | 관리자      |
-| `POST /api/admin/memberships/:id/pauses`     | 휴회 등록·승인             | 관리자      |
-| `GET /api/admin/attendances?date=2026-10-04` | 날짜별 출석                | 관리자      |
-| `GET /api/admin/members/:id/attendances`     | 회원별 출석                | 관리자      |
-| `POST /api/admin/attendances`                | 사유를 남기는 수동 출석    | 관리자      |
-| `PATCH /api/admin/attendances/:id`           | 사유를 남기는 정정         | 관리자      |
-| `GET /api/admin/products`                    | 회원권 상품 목록           | 관리자      |
-| `POST /api/admin/products`                   | 상품 추가                  | 관리자      |
-| `PATCH /api/admin/products/:id`              | 상품 수정·판매 중지        | 관리자      |
-| `POST /api/admin/kiosk-devices`              | 기기 등록                  | 관리자      |
-| `DELETE /api/admin/kiosk-devices/:id`        | 기기 권한 해제             | 관리자      |
-| `POST /api/kiosk/member-lookups`             | 뒤 4자리 후보 조회         | 등록된 기기 |
-| `POST /api/kiosk/check-ins`                  | 본인 선택·출석 저장        | 등록된 기기 |
+| 요청                                                       | 목적                       | 권한        |
+| ---------------------------------------------------------- | -------------------------- | ----------- |
+| `GET /api/admin/dojos/:dojoId/dashboard?date=2026-10-04`   | 관리자 지표                | 관리자      |
+| `GET /api/admin/dojos/:dojoId/members?q=김&status=active`  | 회원 검색                  | 관리자      |
+| `POST /api/admin/dojos/:dojoId/members`                    | 회원 등록                  | 관리자      |
+| `GET /api/admin/dojos/:dojoId/members/:id`                 | 회원 상세·현재 계약        | 관리자      |
+| `PATCH /api/admin/dojos/:dojoId/members/:id`               | 회원 수정·탈퇴             | 관리자      |
+| `GET /api/admin/dojos/:dojoId/members/:id/history`         | 계약·결제·변경 이력        | 관리자      |
+| `POST /api/admin/dojos/:dojoId/members/:id/memberships`    | 새 회원권 등록             | 관리자      |
+| `POST /api/admin/dojos/:dojoId/members/:id/extensions`     | 연결된 기간 뒤 회원권 연장 | 관리자      |
+| `POST /api/admin/dojos/:dojoId/memberships/:id/pauses`     | 휴회 등록·승인             | 관리자      |
+| `GET /api/admin/dojos/:dojoId/attendances?date=2026-10-04` | 날짜별 출석                | 관리자      |
+| `GET /api/admin/dojos/:dojoId/members/:id/attendances`     | 회원별 출석                | 관리자      |
+| `POST /api/admin/dojos/:dojoId/attendances`                | 사유를 남기는 수동 출석    | 관리자      |
+| `PATCH /api/admin/dojos/:dojoId/attendances/:id`           | 사유를 남기는 정정         | 관리자      |
+| `GET /api/admin/dojos/:dojoId/products`                    | 회원권 상품 목록           | 관리자      |
+| `POST /api/admin/dojos/:dojoId/products`                   | 상품 추가                  | 관리자      |
+| `PATCH /api/admin/dojos/:dojoId/products/:id`              | 상품 수정·판매 중지        | 관리자      |
+| `POST /api/admin/dojos/:dojoId/kiosk-devices`              | 기기 등록                  | 관리자      |
+| `DELETE /api/admin/dojos/:dojoId/kiosk-devices/:id`        | 기기 권한 해제             | 관리자      |
+| `POST /api/kiosk/member-lookups`                           | 뒤 4자리 후보 조회         | 등록된 기기 |
+| `POST /api/kiosk/check-ins`                                | 본인 선택·출석 저장        | 등록된 기기 |
 
 태블릿 조회의 요청 본문은 `{ "phoneLast4": "1234" }`, 출석 본문은 `{ "selectionToken": "..." }`처럼 최소화한다. 출석에는 `Idempotency-Key` 헤더를 보낸다. 기기 자격 증명에서 도장과 기기를 결정하며 본문에서 임의의 `dojoId`나 `deviceId`를 받지 않는다.
 
 회원권 등록·연장 요청에는 상품 ID, 필요한 시작일 조정, 결제 기록, 변경 사유를 보낸다. 서버가 확정한 시작일·종료일·결제 이력을 응답한다.
+
+관리자 API의 `:dojoId`는 요청 지점이며 서버가 허용 지점 권한을 확인한다. URL에서 다른 지점을 선택해도 권한 검증을 통과하지 못하면 접근을 거절한다.
 
 ## 저장의 원자성과 재시도
 

@@ -1,12 +1,40 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Check, Delete, RotateCcw } from 'lucide-react'
-import { Link } from 'react-router'
+import { branches, findBranch } from '../config/branches'
+import type { Branch } from '../config/branches'
+import { NotFoundPage } from './ProjectPages'
+import { Link, useParams } from 'react-router'
 import { StatusBadge } from '../components/shared'
 import { daysUntil, getMembershipStatus } from '../domain/membership'
 import { memberRepository } from '../services/memberRepository'
 import type { KioskMember } from '../services/memberRepository'
 
 export function KioskPage() {
+  const { branchSlug } = useParams()
+  const branch = findBranch(branchSlug)
+  if (!branch) return <NotFoundPage />
+  return <BranchKiosk key={branch.id} branch={branch} />
+}
+
+export function KioskBranchesPage() {
+  return (
+    <main className="kiosk-page">
+      <section className="kiosk-card">
+        <h1>이용 지점을 선택해주세요</h1>
+        <p>태블릿에는 해당 지점의 URL을 저장해주세요.</p>
+        <div className="kiosk-candidates">
+          {branches.map((branch) => (
+            <Link className="button button-outline" key={branch.id} to={`/kiosk/${branch.slug}`}>
+              {branch.name}
+            </Link>
+          ))}
+        </div>
+      </section>
+    </main>
+  )
+}
+
+function BranchKiosk({ branch }: { branch: Branch }) {
   const [digits, setDigits] = useState('')
   const [matches, setMatches] = useState<KioskMember[] | null>(null)
   const [selected, setSelected] = useState<KioskMember | null>(null)
@@ -74,7 +102,7 @@ export function KioskPage() {
     setLoading(true)
     setError('')
     try {
-      const results = await memberRepository.lookupForKiosk(digits)
+      const results = await memberRepository.lookupForKiosk(branch.id, digits)
       if (currentRequest !== requestId.current) return
       setMatches(results)
       if (results.length === 1) setSelected(results[0])
@@ -89,6 +117,7 @@ export function KioskPage() {
   const selectedStatus = selected
     ? getMembershipStatus({
         id: selected.id,
+        branchId: branch.id,
         name: selected.displayName,
         phone: '',
         belt: '',
@@ -100,9 +129,9 @@ export function KioskPage() {
   return (
     <main className="kiosk-page">
       <header className="kiosk-header">
-        <Link to="/admin" className="brand kiosk-brand">
+        <Link to={`/admin/${branch.slug}`} className="brand kiosk-brand">
           <span className="brand-symbol">M</span>
-          <span>MAT</span>
+          <span>MAT · {branch.name}</span>
         </Link>
         <span className="preview-tag">화면 미리보기</span>
       </header>
@@ -226,7 +255,15 @@ export function KioskPage() {
             >
               {loading ? '확인 중…' : '회원 확인'}
             </button>
-            <p className="helper-text">샘플 번호: 5678 / 중복 회원: 1234</p>
+            <p className="helper-text">
+              {branch.slug === 'suwon'
+                ? '샘플 번호: 5678 / 중복 회원: 1234'
+                : branch.slug === 'gwangju'
+                  ? '샘플 번호: 5678'
+                  : branch.slug === 'seongnam'
+                    ? '샘플 번호: 9876'
+                    : '이 지점에는 가상 회원이 없습니다.'}
+            </p>
             <p className="kiosk-preview-note">
               가상 데이터로 회원권 조회 흐름을 확인하는 화면입니다.
             </p>
@@ -235,7 +272,7 @@ export function KioskPage() {
       </section>
       <footer className="kiosk-footer">
         이용에 문제가 있다면 안내 데스크에 문의해주세요.
-        <Link to="/admin">관리자 화면으로 돌아가기</Link>
+        <Link to={`/admin/${branch.slug}`}>관리자 화면으로 돌아가기</Link>
       </footer>
     </main>
   )

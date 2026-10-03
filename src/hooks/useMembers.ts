@@ -1,15 +1,17 @@
+import { useBranch } from './useBranch'
 import { useEffect, useState } from 'react'
 import type { Member } from '../domain/types'
 import { memberRepository } from '../services/memberRepository'
 
 export function useMembers() {
+  const branch = useBranch()
   const [members, setMembers] = useState<Member[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   useEffect(() => {
     let cancelled = false
     memberRepository
-      .list()
+      .list(branch.id)
       .then((data) => {
         if (!cancelled) setMembers(data)
       })
@@ -22,6 +24,6 @@ export function useMembers() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [branch.id])
   return { members, loading, error }
 }

@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 test('회원 검색·상태 필터와 상세의 포함 기간 계산', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
-  await page.goto('/admin/members')
+  await page.goto('/admin/suwon/members')
   await expect(page.locator('tbody tr')).toHaveCount(6)
   await page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }).fill('1234')
   await expect(page.locator('tbody tr')).toHaveCount(2)
@@ -12,7 +12,7 @@ test('회원 검색·상태 필터와 상세의 포함 기간 계산', async ({ 
   await expect(page.locator('tbody')).toContainText('최하린')
   await page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }).fill('없는회원')
   await expect(page.getByRole('heading', { name: '검색 결과가 없습니다' })).toBeVisible()
-  await page.goto('/admin/members/demo-01')
+  await page.goto('/admin/suwon/members/demo-01')
   await expect(page.getByRole('heading', { name: '김도윤', exact: true })).toBeVisible()
   await page.getByLabel('시작일', { exact: true }).fill('2028-02-29')
   await expect(page.locator('.calculation-result')).toContainText('2028-02-29 ~ 2028-03-29')
@@ -23,7 +23,7 @@ test('회원 검색·상태 필터와 상세의 포함 기간 계산', async ({ 
 
 test('태블릿 단일 회원 조회·정보 제한·5초 초기화', async ({ page }) => {
   await page.clock.install()
-  await page.goto('/kiosk')
+  await page.goto('/kiosk/suwon')
   await expect(page.getByRole('button', { name: '회원 확인', exact: true })).toBeDisabled()
   for (const digit of '5678')
     await page.getByRole('button', { name: `숫자 ${digit}`, exact: true }).click()
@@ -39,7 +39,7 @@ test('태블릿 단일 회원 조회·정보 제한·5초 초기화', async ({ p
 
 test('태블릿 뒤 4자리 중복 회원 선택과 휴회 상태', async ({ page }) => {
   await page.clock.install()
-  await page.goto('/kiosk')
+  await page.goto('/kiosk/suwon')
   for (const digit of '1234')
     await page.getByRole('button', { name: `숫자 ${digit}`, exact: true }).click()
   await page.getByRole('button', { name: '회원 확인', exact: true }).click()
@@ -57,7 +57,7 @@ test('태블릿 뒤 4자리 중복 회원 선택과 휴회 상태', async ({ pag
 })
 
 test('태블릿 앞자리 0 유지, 숫자 삭제, 미등록 번호 안내', async ({ page }) => {
-  await page.goto('/kiosk')
+  await page.goto('/kiosk/suwon')
   for (const digit of '0007') await page.keyboard.press(digit)
   await expect(page.locator('.digit-slots')).toHaveText('0007')
   await page.getByRole('button', { name: '회원 확인', exact: true }).click()
@@ -78,7 +78,7 @@ test('기본 화면 탐색과 직접 경로 접근', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto('/')
-  await expect(page).toHaveURL(/\/admin$/)
+  await expect(page).toHaveURL(/\/admin\/suwon$/)
   await expect(page.getByRole('heading', { name: '도장 현황', exact: true })).toBeVisible()
   await page.getByRole('link', { name: '개발 기능', exact: true }).click()
   await expect(page.getByRole('heading', { name: '개발 기능', exact: true })).toBeVisible()
@@ -87,7 +87,7 @@ test('기본 화면 탐색과 직접 경로 접근', async ({ page }) => {
   await expect(
     page.getByRole('heading', { name: '아직 저장된 출석 기록이 없습니다' }),
   ).toBeVisible()
-  await page.goto('/admin/settings')
+  await page.goto('/admin/suwon/settings')
   await expect(page.getByRole('heading', { name: '기본 설정', exact: true })).toBeVisible()
   await page.goto('/missing-route')
   await expect(page.getByRole('heading', { name: '페이지를 찾을 수 없습니다' })).toBeVisible()
@@ -101,7 +101,12 @@ test('모바일 관리자와 세로·가로 태블릿에서 화면 넘침 없음
     { width: 1024, height: 768 },
   ]) {
     await page.setViewportSize(viewport)
-    for (const route of ['/admin', '/admin/members', '/admin/development', '/kiosk']) {
+    for (const route of [
+      '/admin/suwon',
+      '/admin/suwon/members',
+      '/admin/suwon/development',
+      '/kiosk/suwon',
+    ]) {
       await page.goto(route)
       await expect(page.locator('h1')).toBeVisible()
       const overflow = await page.evaluate(
@@ -109,8 +114,51 @@ test('모바일 관리자와 세로·가로 태블릿에서 화면 넘침 없음
       )
       expect(overflow, `${route} at ${viewport.width}px`).toBe(false)
     }
-    await page.goto('/kiosk')
+    await page.goto('/kiosk/suwon')
     const target = await page.getByRole('button', { name: '숫자 1', exact: true }).boundingBox()
     expect(target?.height).toBeGreaterThanOrEqual(60)
+  }
+})
+
+test('관리자 지점 전환·새로고침·직접 상세 접근의 데이터 분리', async ({ page }) => {
+  await page.goto('/admin/suwon/members/demo-01')
+  await expect(page.getByRole('heading', { name: '김도윤', exact: true })).toBeVisible()
+  await page.getByRole('combobox', { name: '관리 지점' }).selectOption('gwangju')
+  await expect(page).toHaveURL(/\/admin\/gwangju$/)
+  await expect(page.getByRole('heading', { name: '김도윤', exact: true })).toHaveCount(0)
+  await page.getByRole('link', { name: '회원 관리', exact: true }).click()
+  await expect(page.locator('tbody tr')).toHaveCount(1)
+  await expect(page.locator('tbody')).toContainText('윤가람')
+  await page.reload()
+  await expect(page.getByRole('combobox', { name: '관리 지점' })).toHaveValue('gwangju')
+  await expect(page.locator('tbody')).toContainText('윤가람')
+  await expect(page.getByRole('link', { name: '태블릿 화면', exact: true })).toHaveAttribute(
+    'href',
+    '/kiosk/gwangju',
+  )
+  await page.goto('/admin/gwangju/members/demo-01')
+  await expect(page.getByRole('heading', { name: '회원을 찾을 수 없습니다' })).toBeVisible()
+  await page.goto('/admin/seongnam/members')
+  await expect(page.locator('tbody tr')).toHaveCount(1)
+  await expect(page.locator('tbody')).toContainText('오하늘')
+})
+
+test('키오스크 지점 선택·동일 번호 분리·없는 지점 안내', async ({ page }) => {
+  await page.goto('/kiosk')
+  await expect(page.getByRole('heading', { name: '이용 지점을 선택해주세요' })).toBeVisible()
+  await page.getByRole('link', { name: '광주점', exact: true }).click()
+  await expect(page).toHaveURL(/\/kiosk\/gwangju$/)
+  for (const digit of '5678') await page.keyboard.press(digit)
+  await page.getByRole('button', { name: '회원 확인', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '윤*람님' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '이*연님' })).toHaveCount(0)
+  await page.goto('/kiosk/seongnam')
+  await expect(page.locator('.digit-slots')).toHaveAttribute('aria-label', '4자리 중 0자리 입력됨')
+  for (const digit of '5678') await page.keyboard.press(digit)
+  await page.getByRole('button', { name: '회원 확인', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '회원을 찾을 수 없습니다' })).toBeVisible()
+  for (const route of ['/kiosk/unknown', '/admin/unknown', '/kiosk/광주']) {
+    await page.goto(route)
+    await expect(page.getByRole('heading', { name: '페이지를 찾을 수 없습니다' })).toBeVisible()
   }
 })

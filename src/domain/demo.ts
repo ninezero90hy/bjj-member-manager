@@ -13,6 +13,7 @@ export const membershipProducts: MembershipProduct[] = [
 
 export const demoMembers: Member[] = [
   {
+    branchId: 'rouge-suwon',
     id: 'demo-01',
     name: '김도윤',
     phone: '01000001234',
@@ -26,6 +27,7 @@ export const demoMembers: Member[] = [
     },
   },
   {
+    branchId: 'rouge-suwon',
     id: 'demo-02',
     name: '이서연',
     phone: '01000005678',
@@ -39,6 +41,7 @@ export const demoMembers: Member[] = [
     },
   },
   {
+    branchId: 'rouge-suwon',
     id: 'demo-03',
     name: '박지호',
     phone: '01000009876',
@@ -52,6 +55,7 @@ export const demoMembers: Member[] = [
     },
   },
   {
+    branchId: 'rouge-suwon',
     id: 'demo-04',
     name: '최하린',
     phone: '01011111234',
@@ -66,6 +70,7 @@ export const demoMembers: Member[] = [
     },
   },
   {
+    branchId: 'rouge-suwon',
     id: 'demo-05',
     name: '정우진',
     phone: '01000002468',
@@ -79,6 +84,7 @@ export const demoMembers: Member[] = [
     },
   },
   {
+    branchId: 'rouge-suwon',
     id: 'demo-06',
     name: '한지안',
     phone: '01000000007',
@@ -87,3 +93,19 @@ export const demoMembers: Member[] = [
     note: '가상 회원 · 회원권 미등록 및 앞자리 0 유지 예시',
   },
 ]
+
+// Independent fictional records: matching phone suffixes across branches are allowed.
+demoMembers.push(
+  {
+    ...structuredClone(demoMembers[1]),
+    id: 'gwangju-demo-01',
+    branchId: 'rouge-gwangju',
+    name: '윤가람',
+  },
+  {
+    ...structuredClone(demoMembers[2]),
+    id: 'seongnam-demo-01',
+    branchId: '10thplanet-seongnam',
+    name: '오하늘',
+  },
+)

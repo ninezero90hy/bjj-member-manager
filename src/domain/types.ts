@@ -2,6 +2,7 @@ export type MembershipStatus = 'active' | 'expired' | 'paused' | 'upcoming' | 'n
 
 export type Member = {
   id: string
+  branchId: string
   name: string
   phone: string
   belt: string

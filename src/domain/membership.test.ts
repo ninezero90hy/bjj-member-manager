@@ -13,6 +13,7 @@ import type { Member } from './types'
 
 const member: Member = {
   id: 'test-member',
+  branchId: 'branch-test',
   name: '가상회원',
   phone: '01000000007',
   belt: '화이트',
