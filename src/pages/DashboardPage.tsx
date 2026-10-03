@@ -1,0 +1,141 @@
+import { ArrowRight, Clock3, Tablet, Users } from 'lucide-react'
+import { Link } from 'react-router'
+import { PageHeading, StatusBadge } from '../components/shared'
+import { daysUntil, getMembershipStatus, todayInSeoul } from '../domain/membership'
+import { useMembers } from '../hooks/useMembers'
+import { featureGroups } from '../config/features'
+
+export function DashboardPage() {
+  const { members, loading, error } = useMembers()
+  const today = todayInSeoul()
+  const activeMembers = members.filter((member) => getMembershipStatus(member, today) === 'active')
+  const expiringMembers = activeMembers.filter(
+    (member) => member.membership && daysUntil(member.membership.endDate, today) <= 7,
+  )
+  if (error) {
+    return (
+      <>
+        <PageHeading
+          eyebrow="GYM OVERVIEW"
+          title="도장 현황"
+          description="회원과 회원권부터, 매일 필요한 운영을 간단하게."
+        />
+        <section className="panel">
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        </section>
+      </>
+    )
+  }
+  return (
+    <>
+      <PageHeading
+        eyebrow="GYM OVERVIEW"
+        title="도장 현황"
+        description="회원과 회원권부터, 매일 필요한 운영을 간단하게."
+      />
+      <div className="stats-grid">
+        <article className="stat-card">
+          <div className="stat-label">
+            샘플 회원
+            <Users size={19} aria-hidden="true" />
+          </div>
+          <strong>
+            {loading ? '—' : members.length}
+            <small>명</small>
+          </strong>
+          <p>가상 회원 데이터</p>
+        </article>
+        <article className="stat-card">
+          <div className="stat-label">
+            이용 중인 회원
+            <Users size={19} aria-hidden="true" />
+          </div>
+          <strong>
+            {loading ? '—' : activeMembers.length}
+            <small>명</small>
+          </strong>
+          <p>오늘 기준으로 유효한 회원권</p>
+        </article>
+        <article className="stat-card">
+          <div className="stat-label">
+            7일 이내 만료
+            <Clock3 size={19} aria-hidden="true" />
+          </div>
+          <strong>
+            {loading ? '—' : expiringMembers.length}
+            <small>명</small>
+          </strong>
+          <p>종료일 당일까지 이용 가능</p>
+        </article>
+      </div>
+      <div className="dashboard-grid">
+        <section className="panel">
+          <div className="section-heading">
+            <h2>만료 예정 회원</h2>
+            <Link to="/admin/members">
+              회원 목록
+              <ArrowRight size={15} aria-hidden="true" />
+            </Link>
+          </div>
+          {loading ? (
+            <p className="muted">회원 정보를 불러오는 중입니다.</p>
+          ) : expiringMembers.length ? (
+            <div className="member-summary-list">
+              {expiringMembers.map((member) => (
+                <Link key={member.id} to={`/admin/members/${member.id}`} className="member-summary">
+                  <div>
+                    <strong>{member.name}</strong>
+                    <span>
+                      {member.membership?.productName} · {member.membership?.endDate}
+                    </span>
+                  </div>
+                  <span className="status-badge status-expired">
+                    {daysUntil(member.membership!.endDate, today) === 0
+                      ? '오늘 만료'
+                      : `D-${daysUntil(member.membership!.endDate, today)}`}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <p className="muted">7일 이내 만료 예정인 샘플 회원이 없습니다.</p>
+          )}
+        </section>
+        <section className="panel kiosk-teaser">
+          <Tablet size={32} aria-hidden="true" />
+          <h2>태블릿으로 회원권 확인</h2>
+          <p>휴대폰 뒤 4자리로 회원을 찾는 흐름을 확인하세요.</p>
+          <p className="demo-codes">5678 · 단일 회원 / 1234 · 중복 번호</p>
+          <Link className="button button-primary" to="/kiosk">
+            출석 화면 미리보기
+            <ArrowRight size={16} aria-hidden="true" />
+          </Link>
+        </section>
+      </div>
+      <section className="panel">
+        <div className="section-heading">
+          <h2>이 프로젝트에서 만들 기능</h2>
+          <Link to="/admin/development">
+            개발 범위 보기
+            <ArrowRight size={15} aria-hidden="true" />
+          </Link>
+        </div>
+        <div className="feature-summary-grid">
+          {featureGroups.map((group, index) => (
+            <div key={group.id} className="feature-summary">
+              <span className="feature-number">0{index + 1}</span>
+              <h3>{group.title}</h3>
+              <p>{group.description}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+      <p className="legend-line">
+        <StatusBadge status="active" />
+        현재 회원권의 날짜와 휴회 여부로 상태를 계산합니다.
+      </p>
+    </>
+  )
+}

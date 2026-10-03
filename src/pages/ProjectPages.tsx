@@ -1,0 +1,159 @@
+import { CalendarCheck, Check, Circle, FileText } from 'lucide-react'
+import { Link } from 'react-router'
+import { featureGroups, laterFeatures } from '../config/features'
+import { EmptyState, PageHeading } from '../components/shared'
+import { membershipProducts } from '../domain/demo'
+
+export function AttendancePage() {
+  return (
+    <>
+      <PageHeading
+        eyebrow="ATTENDANCE"
+        title="출석 기록"
+        description="날짜별·회원별 출석 기록을 조회할 화면입니다."
+      />
+      <section className="panel">
+        <CalendarCheck size={30} className="muted" aria-hidden="true" />
+        <EmptyState title="아직 저장된 출석 기록이 없습니다">
+          이 스타터의 태블릿 화면은 회원권 조회 미리보기입니다. 실제 출석 저장·조회는 개발 명세에
+          포함되어 있습니다.
+        </EmptyState>
+        <Link className="button button-outline" to="/admin/development">
+          출석 기능 개발 범위 보기
+        </Link>
+      </section>
+    </>
+  )
+}
+
+export function SettingsPage() {
+  return (
+    <>
+      <PageHeading
+        eyebrow="SETTINGS"
+        title="기본 설정"
+        description="회원권 상품과 출석 태블릿을 관리할 화면입니다."
+      />
+      <section className="panel">
+        <div className="section-heading">
+          <h2>기간형 회원권 상품</h2>
+          <span className="preview-tag">가상 상품</span>
+        </div>
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>상품명</th>
+                <th>기간</th>
+                <th>예시 가격</th>
+              </tr>
+            </thead>
+            <tbody>
+              {membershipProducts.map((item) => (
+                <tr key={item.id}>
+                  <td>
+                    <strong>{item.name}</strong>
+                  </td>
+                  <td>{item.durationDays}일</td>
+                  <td>{item.price.toLocaleString('ko-KR')}원</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="helper-text">
+          상품 가격과 기간은 샘플입니다. 실제 상품 편집·저장은 개발 예정입니다.
+        </p>
+      </section>
+      <section className="panel">
+        <h2>출석 태블릿</h2>
+        <EmptyState title="등록된 기기가 없습니다">
+          기기 등록·해제와 출석 전용 인증은 서버 연결 단계에서 구현합니다.
+        </EmptyState>
+      </section>
+    </>
+  )
+}
+
+export function DevelopmentPage() {
+  return (
+    <>
+      <PageHeading
+        eyebrow="DEVELOPMENT SCOPE"
+        title="개발 기능"
+        description="현재 확인할 수 있는 화면과 앞으로 구현할 기능을 구분했습니다."
+      />
+      <div className="scope-grid">
+        {featureGroups.map((group) => (
+          <section className="panel scope-card" key={group.id}>
+            <h2>{group.title}</h2>
+            <p className="muted">{group.description}</p>
+            <h3>현재 미리보기</h3>
+            <ul>
+              {group.preview.map((feature) => (
+                <li key={feature}>
+                  <Check size={16} className="green" aria-hidden="true" />
+                  {feature}
+                </li>
+              ))}
+            </ul>
+            <h3>앞으로 개발할 기능</h3>
+            <ul>
+              {group.planned.map((feature) => (
+                <li key={feature}>
+                  <Circle size={13} className="muted" aria-hidden="true" />
+                  {feature}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+      <section className="panel">
+        <div className="section-heading">
+          <h2>프로젝트에 포함된 문서</h2>
+          <FileText size={19} aria-hidden="true" />
+        </div>
+        <dl className="detail-list">
+          <div>
+            <dt>docs/requirements.md</dt>
+            <dd>화면별 기능·운영 규칙·수용 기준</dd>
+          </div>
+          <div>
+            <dt>docs/architecture.md</dt>
+            <dd>데이터 구조·API·서버 권한 설계</dd>
+          </div>
+          <div>
+            <dt>docs/roadmap.md</dt>
+            <dd>단계별 개발 순서·검증 항목</dd>
+          </div>
+          <div>
+            <dt>docs/reference-cornerman.md</dt>
+            <dd>코너맨에서 확인한 기능과 참고 화면</dd>
+          </div>
+        </dl>
+      </section>
+      <section className="panel">
+        <h2>운영 이후 확장 후보</h2>
+        <div className="tag-list">
+          {laterFeatures.map((feature) => (
+            <span key={feature}>{feature}</span>
+          ))}
+        </div>
+      </section>
+    </>
+  )
+}
+
+export function NotFoundPage() {
+  return (
+    <main className="standalone-page">
+      <p className="eyebrow">404</p>
+      <h1>페이지를 찾을 수 없습니다</h1>
+      <p>주소를 확인하거나 도장 현황으로 이동해주세요.</p>
+      <Link className="button button-primary" to="/admin">
+        도장 현황으로 이동
+      </Link>
+    </main>
+  )
+}

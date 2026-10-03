@@ -1,0 +1,242 @@
+import { useEffect, useRef, useState } from 'react'
+import { ArrowLeft, Check, Delete, RotateCcw } from 'lucide-react'
+import { Link } from 'react-router'
+import { StatusBadge } from '../components/shared'
+import { daysUntil, getMembershipStatus } from '../domain/membership'
+import { memberRepository } from '../services/memberRepository'
+import type { KioskMember } from '../services/memberRepository'
+
+export function KioskPage() {
+  const [digits, setDigits] = useState('')
+  const [matches, setMatches] = useState<KioskMember[] | null>(null)
+  const [selected, setSelected] = useState<KioskMember | null>(null)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+  const requestId = useRef(0)
+  const reset = () => {
+    requestId.current += 1
+    setDigits('')
+    setMatches(null)
+    setSelected(null)
+    setError('')
+    setLoading(false)
+  }
+
+  useEffect(() => {
+    if (!selected) return
+    const timer = setTimeout(() => {
+      requestId.current += 1
+      setDigits('')
+      setMatches(null)
+      setSelected(null)
+      setError('')
+      setLoading(false)
+    }, 5000)
+    return () => clearTimeout(timer)
+  }, [selected])
+
+  useEffect(() => {
+    if (selected || loading || (!digits && !matches)) return
+    const timer = setTimeout(() => {
+      requestId.current += 1
+      setDigits('')
+      setMatches(null)
+      setSelected(null)
+      setError('')
+      setLoading(false)
+    }, 30000)
+    return () => clearTimeout(timer)
+  }, [digits, matches, selected, loading])
+
+  useEffect(
+    () => () => {
+      requestId.current += 1
+    },
+    [],
+  )
+
+  useEffect(() => {
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey || matches || loading) return
+      if (/^\d$/.test(event.key))
+        setDigits((value) => (value.length < 4 ? value + event.key : value))
+      if (event.key === 'Backspace') {
+        event.preventDefault()
+        setDigits((value) => value.slice(0, -1))
+      }
+    }
+    window.addEventListener('keydown', handleKey)
+    return () => window.removeEventListener('keydown', handleKey)
+  }, [matches, loading])
+
+  const lookup = async () => {
+    const currentRequest = ++requestId.current
+    setLoading(true)
+    setError('')
+    try {
+      const results = await memberRepository.lookupForKiosk(digits)
+      if (currentRequest !== requestId.current) return
+      setMatches(results)
+      if (results.length === 1) setSelected(results[0])
+    } catch {
+      if (currentRequest === requestId.current)
+        setError('회원 정보를 확인하지 못했습니다. 다시 시도해주세요.')
+    } finally {
+      if (currentRequest === requestId.current) setLoading(false)
+    }
+  }
+
+  const selectedStatus = selected
+    ? getMembershipStatus({
+        id: selected.id,
+        name: selected.displayName,
+        phone: '',
+        belt: '',
+        stripes: 0,
+        note: '',
+        membership: selected.membership,
+      })
+    : null
+  return (
+    <main className="kiosk-page">
+      <header className="kiosk-header">
+        <Link to="/admin" className="brand kiosk-brand">
+          <span className="brand-symbol">M</span>
+          <span>MAT</span>
+        </Link>
+        <span className="preview-tag">화면 미리보기</span>
+      </header>
+      <section className="kiosk-card">
+        {selected && selectedStatus ? (
+          <div className="kiosk-result" aria-live="polite">
+            <div className="result-icon">
+              <Check size={30} aria-hidden="true" />
+            </div>
+            <p className="eyebrow">MEMBERSHIP</p>
+            <h1>{selected.displayName}님</h1>
+            <p>회원권 정보를 확인해주세요.</p>
+            <StatusBadge status={selectedStatus} />
+            <dl className="detail-list">
+              <div>
+                <dt>회원권</dt>
+                <dd>{selected.membership?.productName ?? '등록된 회원권 없음'}</dd>
+              </div>
+              <div>
+                <dt>만료일</dt>
+                <dd>{selected.membership?.endDate ?? '—'}</dd>
+              </div>
+              {selectedStatus === 'active' && selected.membership && (
+                <div>
+                  <dt>남은 기간</dt>
+                  <dd>{daysUntil(selected.membership.endDate) + 1}일 · 종료일 포함</dd>
+                </div>
+              )}
+            </dl>
+            {selectedStatus !== 'active' && (
+              <p className="kiosk-status-note">이용 상태는 안내 데스크에 문의해주세요.</p>
+            )}
+            <p className="preview-notice">조회 미리보기입니다. 출석 기록은 저장되지 않습니다.</p>
+            <button className="button button-primary kiosk-reset" onClick={reset}>
+              처음으로
+              <RotateCcw size={16} aria-hidden="true" />
+            </button>
+            <p className="helper-text">5초 후 자동으로 처음 화면으로 돌아갑니다.</p>
+          </div>
+        ) : matches ? (
+          <div className="kiosk-selection">
+            <p className="eyebrow">FIND YOUR MEMBERSHIP</p>
+            <h1>{matches.length ? '본인을 선택해주세요' : '회원을 찾을 수 없습니다'}</h1>
+            <p>
+              {matches.length
+                ? '같은 번호로 등록된 회원이 있습니다.'
+                : '입력한 번호를 확인하거나 안내 데스크에 문의해주세요.'}
+            </p>
+            <div className="kiosk-candidates">
+              {matches.map((member) => (
+                <button
+                  className="candidate-button"
+                  key={member.id}
+                  onClick={() => setSelected(member)}
+                >
+                  {member.displayName}
+                  <span>선택</span>
+                </button>
+              ))}
+            </div>
+            <button className="button button-outline kiosk-reset" onClick={reset}>
+              <ArrowLeft size={16} aria-hidden="true" />
+              다시 입력
+            </button>
+          </div>
+        ) : (
+          <>
+            <p className="eyebrow">WELCOME TO THE MAT</p>
+            <h1>출석 · 회원권 확인</h1>
+            <p className="kiosk-instruction">휴대폰 번호 뒤 4자리를 입력해주세요.</p>
+            <div
+              className="digit-slots"
+              aria-label={`4자리 중 ${digits.length}자리 입력됨`}
+              aria-live="polite"
+            >
+              {[0, 1, 2, 3].map((index) => (
+                <span key={index} className={digits[index] ? 'filled' : ''}>
+                  {digits[index] ?? '—'}
+                </span>
+              ))}
+            </div>
+            <div className="keypad">
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((digit) => (
+                <button
+                  key={digit}
+                  disabled={loading || digits.length === 4}
+                  aria-label={`숫자 ${digit}`}
+                  onClick={() => setDigits((value) => value + digit)}
+                >
+                  {digit}
+                </button>
+              ))}
+              <button className="secondary-key" onClick={reset} disabled={loading || !digits}>
+                전체 삭제
+              </button>
+              <button
+                disabled={loading || digits.length === 4}
+                aria-label="숫자 0"
+                onClick={() => setDigits((value) => value + '0')}
+              >
+                0
+              </button>
+              <button
+                className="secondary-key"
+                disabled={loading || !digits}
+                aria-label="마지막 숫자 지우기"
+                onClick={() => setDigits((value) => value.slice(0, -1))}
+              >
+                <Delete size={26} aria-hidden="true" />
+              </button>
+            </div>
+            {error && (
+              <p className="form-error" role="alert">
+                {error}
+              </p>
+            )}
+            <button
+              className="button button-primary kiosk-submit"
+              disabled={digits.length !== 4 || loading}
+              onClick={lookup}
+            >
+              {loading ? '확인 중…' : '회원 확인'}
+            </button>
+            <p className="helper-text">샘플 번호: 5678 / 중복 회원: 1234</p>
+            <p className="kiosk-preview-note">
+              가상 데이터로 회원권 조회 흐름을 확인하는 화면입니다.
+            </p>
+          </>
+        )}
+      </section>
+      <footer className="kiosk-footer">
+        이용에 문제가 있다면 안내 데스크에 문의해주세요.
+        <Link to="/admin">관리자 화면으로 돌아가기</Link>
+      </footer>
+    </main>
+  )
+}
