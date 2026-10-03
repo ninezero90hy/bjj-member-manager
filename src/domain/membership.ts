@@ -1,4 +1,4 @@
-import type { Member, MembershipStatus } from './types'
+import type { Member, MembershipStatus } from './types.ts'
 
 const DAY_IN_MILLISECONDS = 86_400_000
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/

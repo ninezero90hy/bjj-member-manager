@@ -1,4 +1,9 @@
 import { expect, test } from '@playwright/test'
+import manifest from '../fixtures/database/manifest.json' with { type: 'json' }
+
+test.beforeEach(async ({ page }) => {
+  await page.clock.install({ time: new Date(`${manifest.seedDate}T03:00:00Z`) })
+})
 
 test('회원 검색·상태 필터와 상세의 포함 기간 계산', async ({ page }) => {
   const errors: string[] = []
@@ -22,7 +27,6 @@ test('회원 검색·상태 필터와 상세의 포함 기간 계산', async ({ 
 })
 
 test('태블릿 단일 회원 조회·정보 제한·5초 초기화', async ({ page }) => {
-  await page.clock.install()
   await page.goto('/kiosk/suwon')
   await expect(page.getByRole('button', { name: '회원 확인', exact: true })).toBeDisabled()
   for (const digit of '5678')
@@ -38,7 +42,6 @@ test('태블릿 단일 회원 조회·정보 제한·5초 초기화', async ({ p
 })
 
 test('태블릿 뒤 4자리 중복 회원 선택과 휴회 상태', async ({ page }) => {
-  await page.clock.install()
   await page.goto('/kiosk/suwon')
   for (const digit of '1234')
     await page.getByRole('button', { name: `숫자 ${digit}`, exact: true }).click()
@@ -161,4 +164,25 @@ test('키오스크 지점 선택·동일 번호 분리·없는 지점 안내', a
     await page.goto(route)
     await expect(page.getByRole('heading', { name: '페이지를 찾을 수 없습니다' })).toBeVisible()
   }
+})
+
+test('조회 API의 캐시 재사용과 상품·로딩 상태 표시', async ({ page, request }) => {
+  const first = await request.get('/api/preview/branches/rouge-suwon')
+  expect(first.ok()).toBe(true)
+  const firstSnapshot = await first.json()
+  const again = await (await request.get('/api/preview/branches/rouge-suwon')).json()
+  expect(again.metadata).toEqual(firstSnapshot.metadata)
+  expect(firstSnapshot.metadata.source).toBe('local-test')
+  await page.goto('/admin/suwon/settings')
+  await expect(page.locator('tbody tr')).toHaveCount(3)
+  await expect(page.getByRole('heading', { name: '데이터 조회 상태' })).toBeVisible()
+  await expect(page.getByText('미연결 · 서버 재시작 시 다시 불러옵니다.')).toBeVisible()
+  const response = await request.post('/api/preview/branches/rouge-gwangju/kiosk', {
+    data: { lastFour: '5678' },
+  })
+  const members = await response.json()
+  expect(members).toHaveLength(1)
+  expect(members[0].displayName).toBe('윤*람')
+  expect(members[0]).not.toHaveProperty('phone')
+  expect(members[0]).not.toHaveProperty('note')
 })

@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "branchId": "rouge-gwangju",
+  "members": [
+    {
+      "branchId": "rouge-gwangju",
+      "id": "gwangju-demo-01",
+      "name": "윤가람",
+      "phone": "01000005678",
+      "belt": "블루",
+      "stripes": 1,
+      "note": "가상 회원 · 오전 수업",
+      "membership": {
+        "productName": "30일권",
+        "startDate": "2026-09-25",
+        "endDate": "2026-10-24"
+      }
+    }
+  ],
+  "products": [
+    {
+      "id": "30-days",
+      "name": "30일권",
+      "durationDays": 30,
+      "price": 150000
+    },
+    {
+      "id": "90-days",
+      "name": "90일권",
+      "durationDays": 90,
+      "price": 420000
+    },
+    {
+      "id": "180-days",
+      "name": "180일권",
+      "durationDays": 180,
+      "price": 780000
+    }
+  ]
+}

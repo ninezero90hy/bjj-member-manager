@@ -4,14 +4,13 @@ import { ArrowLeft, ArrowRight, Search } from 'lucide-react'
 import { Link, useParams } from 'react-router'
 import { EmptyState, PageHeading, StatusBadge } from '../components/shared'
 import { statusLabels } from '../config/statusLabels'
-import { membershipProducts } from '../domain/demo'
 import {
   calculateMembershipDates,
   daysUntil,
   getMembershipStatus,
   getRenewalStartDate,
 } from '../domain/membership'
-import type { Member, MembershipStatus } from '../domain/types'
+import type { Member, MembershipProduct, MembershipStatus } from '../domain/types'
 import { useMembers } from '../hooks/useMembers'
 
 export function MembersPage() {
@@ -140,7 +139,7 @@ export function MemberDetailPage() {
   const branch = useBranch()
   const adminPath = `/admin/${branch.slug}`
   const { memberId } = useParams()
-  const { members, loading, error } = useMembers()
+  const { members, products, loading, error } = useMembers()
   const member = members.find((item) => item.id === memberId)
   if (loading) return <p role="status">회원 정보를 불러오는 중입니다.</p>
   if (error) return <p role="alert">{error}</p>
@@ -205,7 +204,15 @@ export function MemberDetailPage() {
             </div>
           </dl>
         </section>
-        <MembershipPlanner key={member.id} member={member} />
+        {products.length ? (
+          <MembershipPlanner key={member.id} member={member} membershipProducts={products} />
+        ) : (
+          <section className="panel">
+            <EmptyState title="등록된 상품이 없습니다">
+              이 지점에는 등록된 가상 상품이 없습니다.
+            </EmptyState>
+          </section>
+        )}
       </div>
       <section className="panel">
         <h2>회원권 변경·출석 이력</h2>
@@ -217,7 +224,13 @@ export function MemberDetailPage() {
   )
 }
 
-function MembershipPlanner({ member }: { member: Member }) {
+function MembershipPlanner({
+  member,
+  membershipProducts,
+}: {
+  member: Member
+  membershipProducts: MembershipProduct[]
+}) {
   const [productId, setProductId] = useState(membershipProducts[0].id)
   const [startDate, setStartDate] = useState(() => getRenewalStartDate(member.membership?.endDate))
   const product = membershipProducts.find((item) => item.id === productId)!

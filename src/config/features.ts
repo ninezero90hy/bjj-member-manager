@@ -1,5 +1,17 @@
 export const featureGroups = [
   {
+    id: 'database',
+    title: '가상 데이터 조회·캐시',
+    description: '비공개 저장소의 지점별 JSON을 서버 시작 시 읽어 캐싱합니다.',
+    preview: [
+      'SSH로 비공개 데이터 저장소 읽기',
+      '한 커밋의 JSON 검증·서버 메모리 캐시',
+      '지점별 회원·상품 API 조회',
+      '서버에서 키오스크 응답 최소화',
+    ],
+    planned: ['정기·수동 동기화', '회원·회원권·출석 쓰기', '운영용 관리자·기기 인증'],
+  },
+  {
     id: 'branches',
     title: '지점별 관리',
     description: '설정 파일의 지점을 선택하고 해당 지점의 데이터를 확인합니다.',

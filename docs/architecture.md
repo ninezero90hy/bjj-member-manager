@@ -24,11 +24,28 @@ flowchart LR
 
 관리자는 `/admin/:branchSlug`에서 설정을 조회하고 `BranchContext`로 지점을 제공한다. 지점 전환은 새 지점 현황으로 이동하며 지점 ID를 key로 페이지를 다시 구성해 이전 데이터·입력 상태를 제거한다. `useMembers`는 선택 지점 ID를 필수로 전달한다. 키오스크도 `/kiosk/:branchSlug`를 검증하고 지점별 컴포넌트를 다시 구성해 조회 상태와 비동기 요청을 폐기한다.
 
-`Member.branchId`로 가상 회원을 구분한다. Repository의 `list(branchId)`, `findById(branchId, id)`, `lookupForKiosk(branchId, lastFour)`는 모두 지점을 필수로 받으며 미등록 지점을 거절한다. 등록된 새 지점에는 빈 목록을 반환한다. 상품은 현재 공통 가상 기본값이고 저장 기능은 없다.
+`Member.branchId`로 가상 회원을 구분한다. Repository의 `snapshot(branchId)`, `list(branchId)`, `findById(branchId, id)`, `lookupForKiosk(branchId, lastFour)`는 모두 지점을 필수로 받고 서버의 미리보기 API를 호출한다. 미등록 지점은 거절하며 새 지점도 manifest와 JSON을 등록해야 한다. 회원·상품은 지점별 비공개 JSON의 서버 캐시에서 조회하며 쓰기 기능은 없다.
 
 서버 연결 시 설정 ID를 `dojos.id`, slug를 `dojos.slug`에 연결한다. 관리자 API의 지점 선택은 명시적인 경로(`/api/admin/dojos/:dojoId/...`)로 확장하고 서버가 사용자와 지점의 권한 관계를 검증한다. 여러 지점 접근을 지원하려면 `admins`의 단일 `dojo_id` 관계 대신 `admin_dojo_permissions(admin_id, dojo_id, role)` 연결 테이블을 사용한다.
 
 기기 자격 증명에서 확인한 `dojo_id`와 키오스크 URL의 지점이 일치해야 한다. 클라이언트가 전달한 지점 ID만 신뢰하지 않는다. 계약·상품·결제·휴회·출석·감사 기록의 관련 회원/상품도 같은 지점인지 서버와 DB에서 검증한다. 교차 지점 업무 데이터 연결은 `(dojo_id, id)` 복합 참조로 방지한다. 지점별 영구 저장·권한 검증은 현재 미구현이며 기존 로드맵은 보류 중이다.
+
+## 현재 읽기 전용 서버 구현
+
+```text
+GitHub private main (SSH) → 한 커밋의 manifest·지점 JSON → 검증 → 서버 메모리 캐시
+                                                           ↓
+                           /api/preview/branches/:branchId → 관리자 회원·상품
+                           /api/preview/branches/:branchId/kiosk (POST) → 최소 DTO
+```
+
+`server/database.ts`는 일회성 shallow clone, 커밋 고정 조회, 스키마 검증, 캐시를 담당한다. 로딩 성공 후 임시 clone을 제거한다. `createDatabaseCache`는 최초 Promise를 공유해 동시 조회도 한 번만 로딩하고 외부에 깊은 복사본을 반환한다. 데이터 검증 전체가 성공하기 전에는 캐시를 제공하지 않는다. 초기 실패는 유지되며 프로세스 재시작이 필요하다. 갱신 타이머나 refresh endpoint는 없다.
+
+`server/api.ts`는 조회만 제공한다. 키오스크의 뒤 4자리는 POST 본문으로 받고 응답에서 전체 연락처·메모를 제외한다. 응답은 `Cache-Control: no-store`로 브라우저 저장을 막고 서버 캐시만 사용한다. `/api/preview`는 인증이 없는 가상 데이터 미리보기이며 실제 운영 API 계약과 구분한다.
+
+Vite의 configureServer/configurePreviewServer가 캐시를 초기화하고 미들웨어를 연결한다. 독립 실행은 Node.js 24의 TypeScript 실행으로 `server/start.ts`를 구동하며 127.0.0.1에 바인딩한다. 정적 dist 배포에는 별도 API 서버와 같은 출처 프록시가 필요하다. 브라우저는 서버 모듈과 JSON을 import하지 않는다.
+
+서버 설정은 DATABASE_REPOSITORY, DATABASE_REF, API_PORT이며 Git SSH 자격 증명은 서버 환경에만 둔다. 테스트에 한해 NODE_ENV=test와 DATABASE_TEST_PATH로 제품 밖의 fixture를 읽는다. fixture는 GitHub 실패 시 자동 대체하지 않는다. 정기 동기화·쓰기·인증은 별도 구현 대상이다.
 
 ## 역할별 경계
 
@@ -43,7 +60,7 @@ flowchart LR
 
 ## 권장 데이터 모델
 
-아래는 서버 개발을 위한 설계이며 현재 데이터베이스가 생성된 상태는 아니다. 각 지점을 `dojos`로 저장하고 `dojo_id`를 업무 데이터에 포함해 범위를 명확하게 한다.
+아래는 향후 관계형 DB를 선택할 때의 설계이며 현재 SQL 데이터베이스는 생성하지 않았다. 현재 구현된 가상 데이터 원본은 비공개 GitHub JSON이다. 각 지점을 `dojos`로 저장하고 `dojo_id`를 업무 데이터에 포함해 범위를 명확하게 한다.
 
 | 테이블                 | 핵심 컬럼                                                                                                                             | 관계·규칙                                                   |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |

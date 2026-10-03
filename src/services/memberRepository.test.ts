@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { branches, findBranch, validateBranches } from '../config/branches'
 import { memberRepository } from './memberRepository'
 
@@ -23,41 +23,41 @@ describe('branch configuration', () => {
   })
 })
 
-describe('branch-scoped member repository', () => {
-  it('lists independent records and rejects a member from another branch', async () => {
-    const suwon = await memberRepository.list('rouge-suwon')
-    const gwangju = await memberRepository.list('rouge-gwangju')
-    expect(suwon).toHaveLength(6)
-    expect(gwangju).toHaveLength(1)
-    expect(gwangju.every((member) => member.branchId === 'rouge-gwangju')).toBe(true)
-    expect(await memberRepository.findById('rouge-gwangju', suwon[0].id)).toBeUndefined()
-    expect(await memberRepository.findById('rouge-suwon', gwangju[0].id)).toBeUndefined()
-    suwon[0].name = '변경된 사본'
-    expect((await memberRepository.list('rouge-suwon'))[0].name).toBe('김도윤')
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('read-only preview API client', () => {
+  it('requests the selected branch from the server', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(Response.json({ branchId: 'rouge-suwon', members: [], products: [] }))
+    vi.stubGlobal('fetch', fetchMock)
+    expect(await memberRepository.list('rouge-suwon')).toEqual([])
+    expect(fetchMock).toHaveBeenCalledWith('/api/preview/branches/rouge-suwon', {
+      cache: 'no-store',
+    })
   })
 
-  it('limits matching phone suffixes to the requested branch', async () => {
-    const suwon = await memberRepository.lookupForKiosk('rouge-suwon', '5678')
-    const gwangju = await memberRepository.lookupForKiosk('rouge-gwangju', '5678')
-    expect(suwon.map((member) => member.displayName)).toEqual(['이*연'])
-    expect(gwangju.map((member) => member.displayName)).toEqual(['윤*람'])
-    expect(await memberRepository.lookupForKiosk('10thplanet-seongnam', '5678')).toEqual([])
-    expect(await memberRepository.lookupForKiosk('rouge-gwangju', '1234')).toEqual([])
-    expect(suwon[0]).not.toHaveProperty('phone')
+  it('sends only last four digits to the scoped kiosk endpoint', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json([]))
+    vi.stubGlobal('fetch', fetchMock)
+    expect(await memberRepository.lookupForKiosk('rouge-gwangju', '0007')).toEqual([])
+    expect(fetchMock).toHaveBeenCalledWith('/api/preview/branches/rouge-gwangju/kiosk', {
+      cache: 'no-store',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"lastFour":"0007"}',
+    })
+    await expect(memberRepository.lookupForKiosk('rouge-gwangju', '7')).rejects.toThrow()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it('starts a newly configured branch empty and rejects unregistered branches', async () => {
-    // Simulate adding a config entry without adding demo data.
-    const configured = branches as { id: string; slug: string; name: string }[]
-    configured.push({ id: 'branch-yongin', slug: 'yongin', name: '용인점' })
-    try {
-      expect(await memberRepository.list('branch-yongin')).toEqual([])
-      expect(await memberRepository.lookupForKiosk('branch-yongin', '5678')).toEqual([])
-    } finally {
-      configured.pop()
-    }
-    await expect(memberRepository.list('unknown')).rejects.toThrow()
-    await expect(memberRepository.findById('unknown', 'demo-01')).rejects.toThrow()
-    await expect(memberRepository.lookupForKiosk('unknown', '5678')).rejects.toThrow()
+  it('reports failures without silently falling back to bundled fixtures', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(Response.json({ error: 'failed' }, { status: 503 })),
+    )
+    await expect(memberRepository.list('rouge-suwon')).rejects.toThrow()
   })
 })

@@ -14,7 +14,8 @@
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "start:api": "node --env-file-if-exists=.env.server server/start.ts"
   },
   "dependencies": {
     "lucide-react": "^1.51.0",

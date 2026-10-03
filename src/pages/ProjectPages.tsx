@@ -3,7 +3,7 @@ import { CalendarCheck, Check, Circle, FileText } from 'lucide-react'
 import { Link } from 'react-router'
 import { featureGroups, laterFeatures } from '../config/features'
 import { EmptyState, PageHeading } from '../components/shared'
-import { membershipProducts } from '../domain/demo'
+import { useMembers } from '../hooks/useMembers'
 
 export function AttendancePage() {
   const branch = useBranch()
@@ -30,6 +30,7 @@ export function AttendancePage() {
 }
 
 export function SettingsPage() {
+  const { products: membershipProducts, metadata, loading, error } = useMembers()
   return (
     <>
       <PageHeading
@@ -42,31 +43,62 @@ export function SettingsPage() {
           <h2>기간형 회원권 상품</h2>
           <span className="preview-tag">가상 상품</span>
         </div>
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>상품명</th>
-                <th>기간</th>
-                <th>예시 가격</th>
-              </tr>
-            </thead>
-            <tbody>
-              {membershipProducts.map((item) => (
-                <tr key={item.id}>
-                  <td>
-                    <strong>{item.name}</strong>
-                  </td>
-                  <td>{item.durationDays}일</td>
-                  <td>{item.price.toLocaleString('ko-KR')}원</td>
+        {error ? (
+          <p role="alert" className="form-error">
+            {error}
+          </p>
+        ) : loading ? (
+          <p role="status">상품을 불러오는 중입니다.</p>
+        ) : !membershipProducts.length ? (
+          <EmptyState title="등록된 상품이 없습니다">
+            이 지점에는 등록된 가상 상품이 없습니다.
+          </EmptyState>
+        ) : (
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>상품명</th>
+                  <th>기간</th>
+                  <th>예시 가격</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {membershipProducts.map((item) => (
+                  <tr key={item.id}>
+                    <td>
+                      <strong>{item.name}</strong>
+                    </td>
+                    <td>{item.durationDays}일</td>
+                    <td>{item.price.toLocaleString('ko-KR')}원</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
         <p className="helper-text">
           상품 가격과 기간은 샘플입니다. 실제 상품 편집·저장은 개발 예정입니다.
         </p>
+      </section>
+      <section className="panel">
+        <h2>데이터 조회 상태</h2>
+        {metadata ? (
+          <dl className="detail-list">
+            <div>
+              <dt>마지막 불러오기</dt>
+              <dd>
+                {new Date(metadata.loadedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}
+              </dd>
+            </div>
+            <div>
+              <dt>자동 동기화</dt>
+              <dd>미연결 · 서버 재시작 시 다시 불러옵니다.</dd>
+            </div>
+          </dl>
+        ) : (
+          <p className="muted">조회 상태를 확인하지 못했습니다.</p>
+        )}
       </section>
       <section className="panel">
         <h2>출석 태블릿</h2>

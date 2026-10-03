@@ -22,3 +22,15 @@ export type MembershipProduct = {
   durationDays: number
   price: number
 }
+
+export type BranchPreviewData = {
+  branchId: string
+  members: Member[]
+  products: MembershipProduct[]
+  metadata: {
+    source: 'github' | 'local-test'
+    commit: string
+    loadedAt: string
+    seedDate: string
+  }
+}
