@@ -20,10 +20,10 @@ flowchart LR
 
 ## 데이터 저장·조회·성공 기준
 
-- D1은 회원·상품·계약·결제·휴회·출석·감사 기록과 관리자·기기·세션·멱등 결과의 원본이다. 브라우저 상태와 Workers 메모리는 영구 저장을 대신하지 않는다.
+- D1은 회원·상품·단일 이용기간·구매·결제·휴회·기간 변경·출석·감사 기록과 관리자·기기·세션·멱등 결과의 원본이다. 브라우저 상태와 Workers 메모리는 영구 저장을 대신하지 않는다.
 - 첫 운영 DB는 하나로 두고 업무 데이터에 지점 ID를 넣는다. 개발·테스트·운영 DB를 분리하고 환경별 binding을 명시한다. 회원은 고유 ID로 식별하고 전화번호·뒤 4자리 중복을 허용한다.
 - Workers가 현재 활성 관리자·허용 지점 또는 등록 기기·연결 지점을 검증한 뒤 D1을 읽고 쓴다. 브라우저에 DB 접근 자격 증명과 Cloudflare 배포 토큰을 전달하지 않는다.
-- 업무에 필요한 모든 기록을 원자적으로 확정한 뒤 성공 응답을 반환한다. 회원권 등록의 계약·결제·감사 기록, 출석·멱등 결과가 일부만 저장되지 않도록 한다.
+- 업무에 필요한 모든 기록을 원자적으로 확정한 뒤 성공 응답을 반환한다. 등록·연장의 이용기간·구매·결제·변경 이력·감사·멱등 결과, 출석·감사·멱등 결과가 일부만 저장되지 않도록 한다.
 - 성공 응답 후 관리자 화면은 반환된 확정 값으로 갱신한다. 해당 지점 태블릿의 다음 회원 조회·출석 판정은 D1 최신 상태를 사용한다. 기기 간 로컬 저장소 공유와 야간 배치는 필요하지 않다.
 - 첫 버전은 D1 기본 binding의 primary 조회를 사용한다. 읽기 복제본·Sessions API를 도입하지 않아 별도 태블릿의 오래된 bookmark로 조회하지 않는다. 향후 복제본을 도입하면 권한·회원권·출석 판정의 최신 읽기 계약을 다시 검증한다. [D1 읽기 일관성](https://developers.cloudflare.com/d1/best-practices/read-replication/)
 - 업무 응답은 `Cache-Control: no-store`로 제공한다. 이미 열린 키오스크 결과에 자동 푸시하거나 상시 폴링하는 기능은 첫 버전에서 제외한다. 저장 완료 이후 시작된 다음 조회의 최신성을 기준으로 한다.
@@ -42,27 +42,29 @@ flowchart LR
 
 `src/config/branches.ts`의 안정적인 ID·영문 slug와 `/admin/:branchSlug`, `/kiosk/:branchSlug`를 유지한다. URL·화면 필터는 접근 권한을 대신하지 않는다. 운영 지점 메타데이터는 D1 `dojos`에 등록하고 앱 설정과 ID·slug가 일치하도록 배포 과정에서 검증한다. 지점 추가 시 앱 설정·D1 등록·재빌드를 수행하며 GitHub manifest와 지점 JSON 추가는 전환 후 필요하지 않다.
 
-관리자 API는 `:dojoId`를 현재 관리자의 허용 지점과 비교한다. 키오스크 API는 기기 자격 증명에서 지점을 얻고 화면 URL 지점과 일치해야 한다. 본문에 임의의 기기·지점을 넣어 권한을 늘리지 못한다. 모든 관련 회원·상품·계약·결제·휴회·출석·감사 기록은 같은 지점 범위를 검사한다.
+관리자 API는 `:dojoId`를 현재 관리자의 허용 지점과 비교한다. 키오스크 API는 기기 자격 증명에서 지점을 얻고 화면 URL 지점과 일치해야 한다. 본문에 임의의 기기·지점을 넣어 권한을 늘리지 못한다. 모든 관련 회원·상품·이용기간·구매·결제·휴회·기간 변경·출석·감사 기록은 같은 지점 범위를 검사한다.
 
 ## D1 데이터 모델·마이그레이션
 
 D1의 SQLite 모델을 사용한다. 다음은 논리 스키마이며 아직 SQL 파일이나 DB를 생성하지 않았다. 전환 작업에서 버전이 있는 SQL 마이그레이션과 가상 seed를 작성한다. [D1 마이그레이션](https://developers.cloudflare.com/d1/reference/migrations/)
 
-| 테이블                   | 핵심 데이터                                                                          | 제약·규칙                                      |
-| ------------------------ | ------------------------------------------------------------------------------------ | ---------------------------------------------- |
-| `dojos`                  | `id`, `slug`, `name`, `timezone`                                                     | ID·slug 고유, `Asia/Seoul`                     |
-| `admins`                 | `id`, `google_sub`, `role`, `disabled_at`                                            | 검증된 Google `sub` 고유, 사전 승인 계정       |
-| `admin_dojo_permissions` | `admin_id`, `dojo_id`                                                                | 관리자에게 하나 또는 여러 지점 배정            |
-| `admin_sessions`         | `id`, `admin_id`, `credential_hash`, `expires_at`, `revoked_at`                      | 세션 원문 저장 금지, 현재 권한은 요청마다 조회 |
-| `members`                | `id`, `dojo_id`, 이름·연락처·등록일·메모·탈퇴 상태, `version`                        | 전화번호 중복 허용, 버전으로 동시 변경 검사    |
-| `membership_products`    | `id`, `dojo_id`, 상품명·`durationMonths`·기본 금액·판매 여부                         | 양수 정수 개월 수, 기본 1·3개월, 정수 원       |
-| `memberships`            | 회원·상품 참조, 개월 단위·개월 수를 포함한 판매 조건 스냅샷, 시작일·종료일·취소 상태 | 포함 날짜, 활성 계약 기간 겹침 금지            |
-| `payments`               | 계약 참조, 실제 금액·수단·시각·메모·처리 관리자                                      | 수기 기록, 외부 결제 승인 없음                 |
-| `membership_pauses`      | 계약 참조, 시작일·종료일·선택 사유·상태·처리 관리자                                  | 겹침 방지, 취소·기간 재조정 이력 보존          |
-| `attendances`            | `id`, `dojo_id`, `member_id`, 한국 업무 날짜·시각·출처·처리자                        | `UNIQUE (dojo_id, member_id, attendance_date)` |
-| `kiosk_devices`          | `id`, `dojo_id`, 이름·자격 증명 해시·사용·해제 시각                                  | 관리자 권한과 분리, 해제 이후 요청 거절        |
-| `audit_logs`             | 지점·처리자·업무·대상·변경 전후·사유·시각                                            | 민감 정보 최소화, 업무 쓰기와 함께 저장        |
-| `idempotency_requests`   | 지점·요청자·키·본문 해시·결과·시각                                                   | 요청자 범위 키 고유, 같은 키·다른 본문 거절    |
+| 테이블                      | 핵심 데이터                                                                           | 제약·규칙                                         |
+| --------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `dojos`                     | `id`, `slug`, `name`, `timezone`                                                      | ID·slug 고유, `Asia/Seoul`                        |
+| `admins`                    | `id`, `google_sub`, `role`, `disabled_at`                                             | 검증된 Google `sub` 고유, 사전 승인 계정          |
+| `admin_dojo_permissions`    | `admin_id`, `dojo_id`                                                                 | 관리자에게 하나 또는 여러 지점 배정               |
+| `admin_sessions`            | `id`, `admin_id`, `credential_hash`, `expires_at`, `revoked_at`                       | 세션 원문 저장 금지, 현재 권한은 요청마다 조회    |
+| `members`                   | `id`, `dojo_id`, 이름·연락처·등록일·메모·탈퇴 상태, `current_period_id`, `version`    | 전화번호 중복 허용, 버전으로 동시 변경 검사       |
+| `membership_products`       | `id`, `dojo_id`, 상품명·`durationMonths`·기본 금액·판매 여부                          | 양수 정수 개월 수, 기본 1·3개월, 정수 원          |
+| `membership_periods`        | 회원 참조, 시작일·마지막 이용일·현재/과거 상태·버전                                   | 회원별 관리 대상 기간 하나, 종료된 이전 기간 보존 |
+| `membership_purchases`      | 회원·이용기간·상품 참조, 상품명·개월 수·금액·판매 조건·당시 산정 날짜                 | 구매 시점의 조건 보존, 별도 이용 일정 아님        |
+| `payments`                  | 구매 참조, 실제 금액·수단·시각·메모·처리 관리자                                       | 수기 기록, 외부 결제 승인 없음                    |
+| `membership_pauses`         | 회원·이용기간 참조, 시작일·종료일·선택 사유·상태·처리 관리자                          | 전체 일수 한 번 반영, 실제 휴회 날짜에 출석 차단  |
+| `membership_period_changes` | 회원·기간·관련 구매/휴회 참조, 업무 종류·변경 전후 날짜·개월 수/일수·사유·처리자·시각 | 등록·유료 연장·휴회·보상·정정 이력 보존           |
+| `attendances`               | `id`, `dojo_id`, `member_id`, 한국 업무 날짜·시각·출처·처리자                         | `UNIQUE (dojo_id, member_id, attendance_date)`    |
+| `kiosk_devices`             | `id`, `dojo_id`, 이름·자격 증명 해시·사용·해제 시각                                   | 관리자 권한과 분리, 해제 이후 요청 거절           |
+| `audit_logs`                | 지점·처리자·업무·대상·변경 전후·사유·시각                                             | 민감 정보 최소화, 업무 쓰기와 함께 저장           |
+| `idempotency_requests`      | 지점·요청자·키·본문 해시·결과·시각                                                    | 요청자 범위 키 고유, 같은 키·다른 본문 거절       |
 
 기간은 SQLite `TEXT`의 `YYYY-MM-DD`, 사건 시각은 UTC ISO 8601 `TEXT`, 금액은 정수 원으로 저장한다. Workers가 형식·유효 날짜·한국 업무 날짜를 검증한다. PostgreSQL 전용 `date`, `timestamptz`, `SELECT FOR UPDATE`에 의존하지 않는다.
 
@@ -70,15 +72,21 @@ D1의 SQLite 모델을 사용한다. 다음은 논리 스키마이며 아직 SQL
 
 시작일에서 전체 개월 수만큼 지난 연·월을 한 번에 구한다. 그 월에 시작일과 같은 일자가 있으면 그 전날, 없으면 그 달의 마지막 날을 종료일로 한다. 월말 예외에 하루를 추가로 빼지 않으며 윤년 2월은 29일까지다. 상세 계약과 9개 검증 예시는 `docs/requirements.md`의 확정 이용기간 명세를 따른다. 한국 날짜 기준 종료일 다음 날부터 만료되며 종료일까지 시설 운영시간 내 이용한다.
 
-화면에는 상품명·시작일·마지막 이용일과 “YYYY-MM-DD까지 이용 가능”을 표시한다. 계약에 이미 확정된 종료일은 계산 규칙 변경·상품 수정·데이터 이전으로 자동 재계산하지 않는다. 휴회 기본 규칙과 연장·만료 후 재등록 기본 시작일은 사용자 확인했다. 환불·추가 기간과 휴회·재등록의 미확정 세부 조건은 별도 운영 명세를 확인한 뒤 명시적 업무 요청으로 처리한다. 현재 `durationDays` 기반 가상 조회·기간 미리보기는 아직 전환하지 않았다.
+회원별 현재 연속 이용기간 하나를 출석 판정·관리자 조회의 원본으로 관리한다. 구매마다 실제 현재·예정 이용 일정을 추가하지 않는다. 회원은 현재 기간을 참조하고 종료된 이전 기간과 구매·결제·기간 변경 이력은 별도로 보존한다. 같은 회원의 관리 대상 기간이 둘 이상 생성되지 않도록 전환 SQL의 참조·유일 조건과 원자적 쓰기로 검증한다.
 
-연장·만료 후 재등록의 기본 시작일은 확정했다. Workers가 같은 지점·회원의 최신 현재·예정 계약을 조회해 마지막 확정 종료일 다음 날부터 연장한다. 종료일 당일에도 다음 날부터 시작하고 마지막 계약이 이미 만료됐으면 서버 기준 한국 날짜 오늘을 기본값으로 한다. 새 계약의 종료일은 그 시작일에서 확정한 달력 개월 규칙으로 계산한다. 클라이언트가 전달한 종료일 하나만으로 마지막 예정 계약을 판단하지 않으며 기존 계약의 날짜를 자동 변경하지 않는다. 여러 계약 조회·업무 저장은 미구현이고 현재 미리보기는 단일 회원권만 고려한다.
+신규 등록·만료 후 재등록은 새 기간을 만들고 한국 날짜 오늘을 기본 시작일로 한다. 아직 끝나지 않은 기간의 추가 구매는 기존 마지막 이용일 다음 날부터 달력 개월로 계산하여 현재 기간의 시작일을 유지하고 마지막 이용일을 갱신한다. 종료된 이전 기간의 날짜를 새 규칙이나 새 구매로 바꾸지 않는다.
 
-휴회는 사유 없이 허용하고 사유 입력은 선택 사항이다. 횟수·개별 기간·누적 기간에 운영상 제한을 두지 않으며 휴회 중 키오스크·관리자 수동 출석을 차단하고 휴회 일수만큼 대상 계약의 종료일을 연장한다. 종료일 조정은 명시적 휴회 업무로 수행하고 같은 요청을 반복 적용하지 않는다. 실제 휴회가 미리 등록한 다음 계약의 이용기간에 걸치면 그 기간도 보상한다는 원칙은 사용자 확인했다. 여러 계약에 걸친 휴회 일수 배분과 현재 종료일 연장으로만 겹치는 후속 계약의 자동 이동은 아직 미확정이며 승인된 계산으로 표시하지 않는다. 휴회 저장·취소·수정과 출석 차단은 모두 향후 구현 대상이다.
+구매마다 상품·개월 수·가격·판매 조건·당시 계산 시작일·산정 종료일을 `membership_purchases`에 남기고 실제 수기 결제를 연결한다. 이 날짜는 판매 시점 계산 기록이며 휴회 때문에 이동하는 예정 계약 일정이 아니다. 기간 변경은 `membership_period_changes`에 업무 종류·변경 전후 날짜·개월 수/일수·사유·처리자·시각을 추가한다. 현재 상태를 빠르게 읽고 별도 이력을 페이지네이션하여 조회하며, 매 요청에 전체 이력 재생을 전제하지 않는다.
 
-[민법 근거와 적용 조건](reference-membership-period-law.md)을 함께 따른다. 시작일 포함과 토요일·공휴일 자동 연장 제외는 회원 계약의 명시 조건이며 같은 조건이 없는 기존 계약에 일괄 적용하지 않는다. 계약의 판매 당시 기간 산정·주말 처리·별도 약정 혜택과 확정 종료일을 보존하고 조회·출석은 해당 계약의 마지막 이용일을 기준으로 판단한다. 시설 휴관 보상은 별도 운영 규칙이다. 이 문서 반영은 개별 약관의 유효성을 확인한 법률 검토나 공휴일 기능 구현이 아니다.
+휴회는 회원과 기간을 한 번 입력하여 현재 이용기간의 마지막 이용일에 시작일·종료일을 포함한 전체 일수를 한 번 더한다. 미래 휴회도 사전에 기록할 수 있고 실제 휴회 날짜에만 키오스크·관리자 수동 출석을 차단한다. 사유는 선택이며 횟수·개별/누적 기간에 운영상 제한을 두지 않는다. 같은 요청 재시도와 겹치는 휴회 일수의 중복 보상을 검사한다. 휴회 취소·수정과 시작일이 현재 기간에 포함되지 않는 신청의 세부 조건은 별도 확인 대상이다.
 
-지점과 ID의 복합 유일·참조 제약으로 교차 지점 연결을 차단한다. 이름·전화번호 검색과 `(dojo_id, phone_last4)`, 회원 계약, 날짜별·회원별 출석, 세션·멱등 조회에 맞는 인덱스를 설계한다. 전체 이력을 매번 스캔하지 않고 페이지네이션한다. 읽기·쓰기 행 소비는 인덱스와 실제 SQL로 측정한다.
+과거 기간 보상은 현재 이용기간의 마지막 이용일에 보상 일수를 더하고 일수·사유를 필수로 기록하는 별도 업무다. 종료된 이전 이용기간이나 구매·결제 조건은 변경하지 않는다. 기간·구매·결제·휴회/보상·변경 이력·감사·멱등 결과 중 해당 업무에 필요한 기록을 함께 확정한다. 관리자 확인 뒤 최신 상태가 바뀌면 충돌로 재조회·재확인을 요구한다. 구매 취소·부분 취소·환불과 기간 수동 정정의 세부 기준은 구현 전에 따로 확인한다.
+
+화면은 현재 시작일·마지막 이용일과 “YYYY-MM-DD까지 이용 가능”을 안내하며 상품명은 최근 구매 상품 정보로 구분한다. 조회·출석은 현재 기간과 실제 휴회 날짜를 함께 판단하고 구매 이력의 계산 날짜로 현재 이용 가능 여부를 대신하지 않는다. 단일 기간·이력 저장·달력 개월 계산은 미구현이고 현재 `durationDays` 가상 미리보기는 유지한다.
+
+[민법 근거와 적용 조건](reference-membership-period-law.md)을 함께 따른다. 시작일 포함과 토요일·공휴일 자동 연장 제외는 회원 계약의 명시 조건이며 같은 조건이 없는 기존 계약에 일괄 적용하지 않는다. 계약의 판매 당시 기간 산정·주말 처리·별도 약정 혜택과 확정 종료일을 보존하고 조회·출석은 보존된 판매 조건을 바탕으로 확정한 현재 이용기간의 마지막 이용일을 기준으로 판단한다. 시설 휴관 보상은 별도 운영 규칙이다. 이 문서 반영은 개별 약관의 유효성을 확인한 법률 검토나 공휴일 기능 구현이 아니다.
+
+지점과 ID의 복합 유일·참조 제약으로 교차 지점 연결을 차단한다. 이름·전화번호 검색과 `(dojo_id, phone_last4)`, 회원의 현재 이용기간, 구매·기간 변경 이력, 날짜별·회원별 출석, 세션·멱등 조회에 맞는 인덱스를 설계한다. 전체 이력을 매번 스캔하지 않고 페이지네이션한다. 읽기·쓰기 행 소비는 인덱스와 실제 SQL로 측정한다.
 
 로컬·원격 개발·운영 환경에 같은 마이그레이션을 반복 가능한 절차로 적용한다. 가상 seed는 개발·테스트만 허용하고 운영 DB에 자동 주입하지 않는다. 운영 데이터의 내보내기·복구 파일과 자격 증명은 Git에서 제외한다.
 
@@ -112,9 +120,9 @@ type LocalDate = string // YYYY-MM-DD, 서버에서 형식과 유효 날짜 검�
 type IsoInstant = string // ISO 8601 timestamp
 type MemberId = string
 
-interface MembershipSummary {
+interface MembershipPeriodSummary {
   id: string
-  productName: string
+  latestPurchaseProductName: string | null
   startsOn: LocalDate
   endsOn: LocalDate
   remainingDays: number
@@ -128,7 +136,7 @@ interface AdminMember {
   joinedOn: LocalDate
   note: string
   status: 'active' | 'expired' | 'paused' | 'withdrawn'
-  currentMembership: MembershipSummary | null
+  currentPeriod: MembershipPeriodSummary | null
 }
 
 // 태블릿에는 관리자용 회원 객체를 반환하지 않는다.
@@ -143,7 +151,7 @@ interface KioskCheckInResult {
   outcome: 'created' | 'already_checked_in'
   displayName: string
   checkedInAt: IsoInstant
-  membership: Pick<MembershipSummary, 'productName' | 'endsOn' | 'remainingDays'>
+  period: Pick<MembershipPeriodSummary, 'latestPurchaseProductName' | 'endsOn' | 'remainingDays'>
 }
 
 interface ApiError {
@@ -158,32 +166,32 @@ interface ApiError {
 
 ## 운영 REST 경로
 
-| 요청                                                       | 목적                       | 권한        |
-| ---------------------------------------------------------- | -------------------------- | ----------- |
-| `GET /api/admin/dojos/:dojoId/dashboard?date=2026-10-04`   | 관리자 지표                | 관리자      |
-| `GET /api/admin/dojos/:dojoId/members?q=김&status=active`  | 회원 검색                  | 관리자      |
-| `POST /api/admin/dojos/:dojoId/members`                    | 회원 등록                  | 관리자      |
-| `GET /api/admin/dojos/:dojoId/members/:id`                 | 회원 상세·현재 계약        | 관리자      |
-| `PATCH /api/admin/dojos/:dojoId/members/:id`               | 회원 수정·탈퇴             | 관리자      |
-| `GET /api/admin/dojos/:dojoId/members/:id/history`         | 계약·결제·변경 이력        | 관리자      |
-| `POST /api/admin/dojos/:dojoId/members/:id/memberships`    | 새 회원권 등록             | 관리자      |
-| `POST /api/admin/dojos/:dojoId/members/:id/extensions`     | 연결된 기간 뒤 회원권 연장 | 관리자      |
-| `POST /api/admin/dojos/:dojoId/memberships/:id/pauses`     | 휴회 등록·승인             | 관리자      |
-| `GET /api/admin/dojos/:dojoId/attendances?date=2026-10-04` | 날짜별 출석                | 관리자      |
-| `GET /api/admin/dojos/:dojoId/members/:id/attendances`     | 회원별 출석                | 관리자      |
-| `POST /api/admin/dojos/:dojoId/attendances`                | 사유를 남기는 수동 출석    | 관리자      |
-| `PATCH /api/admin/dojos/:dojoId/attendances/:id`           | 사유를 남기는 정정         | 관리자      |
-| `GET /api/admin/dojos/:dojoId/products`                    | 회원권 상품 목록           | 관리자      |
-| `POST /api/admin/dojos/:dojoId/products`                   | 상품 추가                  | 관리자      |
-| `PATCH /api/admin/dojos/:dojoId/products/:id`              | 상품 수정·판매 중지        | 관리자      |
-| `POST /api/admin/dojos/:dojoId/kiosk-devices`              | 기기 등록                  | 관리자      |
-| `DELETE /api/admin/dojos/:dojoId/kiosk-devices/:id`        | 기기 권한 해제             | 관리자      |
-| `POST /api/kiosk/member-lookups`                           | 뒤 4자리 후보 조회         | 등록된 기기 |
-| `POST /api/kiosk/check-ins`                                | 본인 선택·출석 저장        | 등록된 기기 |
+| 요청                                                       | 목적                     | 권한        |
+| ---------------------------------------------------------- | ------------------------ | ----------- |
+| `GET /api/admin/dojos/:dojoId/dashboard?date=2026-10-04`   | 관리자 지표              | 관리자      |
+| `GET /api/admin/dojos/:dojoId/members?q=김&status=active`  | 회원 검색                | 관리자      |
+| `POST /api/admin/dojos/:dojoId/members`                    | 회원 등록                | 관리자      |
+| `GET /api/admin/dojos/:dojoId/members/:id`                 | 회원 상세·현재 이용기간  | 관리자      |
+| `PATCH /api/admin/dojos/:dojoId/members/:id`               | 회원 수정·탈퇴           | 관리자      |
+| `GET /api/admin/dojos/:dojoId/members/:id/history`         | 이용기간·구매·결제·이력  | 관리자      |
+| `POST /api/admin/dojos/:dojoId/members/:id/memberships`    | 새 이용기간·구매 등록    | 관리자      |
+| `POST /api/admin/dojos/:dojoId/members/:id/extensions`     | 달력 개월 추가 구매·연장 | 관리자      |
+| `POST /api/admin/dojos/:dojoId/members/:id/pauses`         | 휴회·마지막 이용일 조정  | 관리자      |
+| `GET /api/admin/dojos/:dojoId/attendances?date=2026-10-04` | 날짜별 출석              | 관리자      |
+| `GET /api/admin/dojos/:dojoId/members/:id/attendances`     | 회원별 출석              | 관리자      |
+| `POST /api/admin/dojos/:dojoId/attendances`                | 사유를 남기는 수동 출석  | 관리자      |
+| `PATCH /api/admin/dojos/:dojoId/attendances/:id`           | 사유를 남기는 정정       | 관리자      |
+| `GET /api/admin/dojos/:dojoId/products`                    | 회원권 상품 목록         | 관리자      |
+| `POST /api/admin/dojos/:dojoId/products`                   | 상품 추가                | 관리자      |
+| `PATCH /api/admin/dojos/:dojoId/products/:id`              | 상품 수정·판매 중지      | 관리자      |
+| `POST /api/admin/dojos/:dojoId/kiosk-devices`              | 기기 등록                | 관리자      |
+| `DELETE /api/admin/dojos/:dojoId/kiosk-devices/:id`        | 기기 권한 해제           | 관리자      |
+| `POST /api/kiosk/member-lookups`                           | 뒤 4자리 후보 조회       | 등록된 기기 |
+| `POST /api/kiosk/check-ins`                                | 본인 선택·출석 저장      | 등록된 기기 |
 
 태블릿 조회의 요청 본문은 `{ "phoneLast4": "1234" }`, 출석 본문은 `{ "selectionToken": "..." }`처럼 최소화한다. 출석에는 `Idempotency-Key` 헤더를 보낸다. 기기 자격 증명에서 도장과 기기를 결정하며 본문에서 임의의 `dojoId`나 `deviceId`를 받지 않는다.
 
-회원권 등록·연장 요청에는 상품 ID, 필요한 시작일 조정, 결제 기록, 변경 사유를 보낸다. 서버가 확정한 시작일·종료일·결제 이력을 응답한다.
+등록·추가 구매 요청에는 상품 ID, 필요한 시작일 조정, 결제 기록, 변경 사유를 보낸다. Workers가 최신 현재 이용기간과 달력 개월 규칙으로 계산하고 확정된 이용기간·구매·결제·변경 이력을 응답한다. 휴회 요청은 회원과 시작일·종료일·선택 사유를 받아 현재 마지막 이용일과 변경 이력을 함께 확정한다.
 
 관리자 API의 `:dojoId`는 요청 지점이며 서버가 허용 지점 권한을 확인한다. URL에서 다른 지점을 선택해도 권한 검증을 통과하지 못하면 접근을 거절한다.
 
@@ -191,7 +199,7 @@ interface ApiError {
 
 D1 prepared statement와 원자적인 `DB.batch()`를 사용해 관련 변경을 함께 확정한다. SQL이 실패하면 batch 전체가 롤백된다. 일반 Node DB 연결의 대화형 트랜잭션이나 JavaScript 메모리 잠금을 전제로 하지 않는다. [D1 batch 계약](https://developers.cloudflare.com/d1/worker-api/d1-database/#batch)
 
-회원권 등록·연장·휴회·정정은 서버가 최신 상태를 읽고 도메인 규칙으로 계산한 뒤 회원 버전 등 예상 상태와 조건부로 저장한다. 다른 요청이 상태를 바꿨으면 `409 CONFLICT`를 반환하고 재조회 후 다시 확인하도록 한다. 버전 조건의 UPDATE가 0행인 것은 SQL 오류가 아니므로 후속 계약·결제·감사 쓰기를 무조건 실행하지 않는다. batch 내부의 조건·제약으로 관련 변경 전체가 적용되거나 적용되지 않도록 보장하고 실제 동시 요청 테스트로 검증한다.
+회원권 등록·연장·휴회·보상 연장·정정은 서버가 최신 상태를 읽고 도메인 규칙으로 계산한 뒤 회원 버전 등 예상 상태와 조건부로 저장한다. 다른 요청이 상태를 바꿨으면 `409 CONFLICT`를 반환하고 재조회 후 다시 확인하도록 한다. 버전 조건의 UPDATE가 0행인 것은 SQL 오류가 아니므로 구매·결제·휴회·기간 변경·감사·멱등 쓰기를 무조건 실행하지 않는다. batch 내부의 조건·제약으로 관련 변경 전체가 적용되거나 적용되지 않도록 보장하고 실제 동시 요청 테스트로 검증한다.
 
 쓰기 요청에는 요청자 범위의 `Idempotency-Key`를 사용한다. 현재 요청자의 권한과 본문 해시를 확인한 뒤 기존 결과를 먼저 찾는다. 같은 키·같은 본문은 최초 확정 결과를 재사용하고 같은 키·다른 본문은 거절한다. 기존 성공 결과의 확인은 선택 토큰 만료 등 새 업무 검증 때문에 막지 않으며 신규 실행일 때만 현재 업무 조건을 검증한다. 회원권 기간 변경 등 중복되면 문제가 생기는 업무도 출석과 같은 재시도 계약을 따른다.
 
