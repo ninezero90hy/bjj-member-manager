@@ -151,6 +151,7 @@ test('키오스크 지점 선택·동일 번호 분리·없는 지점 안내', a
   await expect(page.getByRole('heading', { name: '이용 지점을 선택해주세요' })).toBeVisible()
   await page.getByRole('link', { name: '광주점', exact: true }).click()
   await expect(page).toHaveURL(/\/kiosk\/gwangju$/)
+  await expect(page.locator('.digit-slots')).toHaveAttribute('aria-label', '4자리 중 0자리 입력됨')
   for (const digit of '5678') await page.keyboard.press(digit)
   await page.getByRole('button', { name: '회원 확인', exact: true }).click()
   await expect(page.getByRole('heading', { name: '윤*람님' })).toBeVisible()
