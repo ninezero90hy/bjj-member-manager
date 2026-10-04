@@ -1,7 +1,7 @@
 import { useBranch } from '../hooks/useBranch'
 import { CalendarCheck, Check, Circle, FileText } from 'lucide-react'
 import { Link } from 'react-router'
-import { featureGroups, laterFeatures } from '../config/features'
+import { developmentTrackerUrl, featureGroups, laterFeatures } from '../config/features'
 import { EmptyState, PageHeading } from '../components/shared'
 import { useMembers } from '../hooks/useMembers'
 
@@ -123,8 +123,18 @@ export function DevelopmentPage() {
       <PageHeading
         eyebrow="DEVELOPMENT SCOPE"
         title="개발 기능"
-        description="기존 로드맵은 보류 중입니다. 현재 미리보기와 향후 개발 후보를 구분했습니다."
+        description="기존 개발은 보류 중입니다. 세부 작업과 진행 상태는 GitHub 이슈에서 관리합니다."
       />
+      <p>
+        <a
+          className="button button-outline"
+          href={developmentTrackerUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          GitHub 개발 이슈 보기
+        </a>
+      </p>
       <div className="scope-grid">
         {featureGroups.map((group) => (
           <section className="panel scope-card" key={group.id}>
@@ -167,7 +177,7 @@ export function DevelopmentPage() {
           </div>
           <div>
             <dt>docs/roadmap.md</dt>
-            <dd>단계별 개발 순서·검증 항목</dd>
+            <dd>현재 구현 범위·GitHub 이슈 관리 안내</dd>
           </div>
           <div>
             <dt>docs/reference-cornerman.md</dt>

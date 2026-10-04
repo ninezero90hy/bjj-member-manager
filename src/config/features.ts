@@ -1,3 +1,5 @@
+export const developmentTrackerUrl = 'https://github.com/ninezero90hy/bjj-member-manager/issues/1'
+
 export const featureGroups = [
   {
     id: 'database',

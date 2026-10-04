@@ -28,6 +28,8 @@
 
 ## 검증과 완료 기준
 
+- 개발 작업과 진행 상태는 [GitHub 로드맵 이슈](https://github.com/ninezero90hy/bjj-member-manager/issues/1)와 연결된 작업 이슈에서 관리한다. `docs/roadmap.md`는 안내, `src/config/features.ts`는 화면용 기능 설명이다.
+- 기존 개발은 재개 요청 전까지 보류한다. 이슈 등록만으로 착수하지 않으며, 재개한 작업의 구현 PR에 관련 이슈를 연결하고 완료 기준·검증을 충족한 뒤 닫는다.
 - `npm run check`로 포맷·Oxlint·AST 스타일·타입·단위 테스트·빌드를 검증한다.
 - 화면이나 조회 API의 동작에 영향을 줄 수 있는 수정은 `npm run test:e2e`도 실행한다.
 - 검사 실패를 숨기기 위한 전체 규칙 해제나 파일 제외는 하지 않는다. 국소 예외가 필요하면 이유와 범위를 명시한다.
