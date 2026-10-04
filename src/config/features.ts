@@ -11,7 +11,12 @@ export const featureGroups = [
       '지점별 회원·상품 API 조회',
       '서버에서 키오스크 응답 최소화',
     ],
-    planned: ['정기·수동 동기화', '회원·회원권·출석 쓰기', '운영용 관리자·기기 인증'],
+    planned: [
+      'Cloudflare D1 영구 저장으로 전환',
+      'Workers API·무료 한도 검증',
+      '회원·회원권·출석 쓰기',
+      '운영용 관리자·기기 인증',
+    ],
   },
   {
     id: 'branches',

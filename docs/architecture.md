@@ -1,96 +1,86 @@
-# 구조와 서버 연동 설계
+# Cloudflare Workers·D1 운영 구조와 전환 명세
 
-## 현재 구조와 예정 구조
+## 결정과 현재 상태
 
-현재는 Vite가 개발 서버와 프런트엔드 빌드를 담당하고 React와 TypeScript로 화면을 구성하는 프로젝트다. React Router로 관리자 화면과 태블릿 화면을 구분한다. 화면에 쓰는 데이터는 가상 샘플이다.
+운영 API는 **Cloudflare Workers Free**, 영구 데이터 원본은 **Cloudflare D1 Free**로 확정한다. Vite + React + TypeScript SPA와 React Router를 유지한다. 월 서비스 비용 0원과 직접 운영하는 상시 서버가 없는 구성을 목표로 한다.
 
-다음 개발에서는 화면이 데이터베이스에 직접 업무 데이터를 쓰지 않고, repository 또는 API 계층을 통해 서버에 요청하도록 한다. 서버는 로그인·기기 권한과 회원권 규칙을 검사하고 PostgreSQL에 저장한다. Supabase를 선택하면 그 인증·PostgreSQL·서버 기능을 이 역할에 사용할 수 있지만 도입을 확정한 것은 아니다.
+**현재 구현은 Node.js·Octokit 기반 가상 데이터 조회 미리보기다.** D1 생성·스키마 적용·Workers 연결·배포·인증·업무 쓰기는 이번 명세 변경으로 구현되지 않는다. 실제 기능 전환과 무료 한도 검증은 로드맵의 별도 선행 작업에서 진행한다.
 
-```mermaid
-flowchart LR
-    A[관리자 브라우저] --> C[React 화면]
-    B[도장 태블릿] --> C
-    C --> D[Repository / API 계층]
-    D --> E[서버 서비스]
-    E --> F[PostgreSQL]
-    E --> G[관리자 인증·기기 권한]
-```
-
-가상 데이터를 실제 서버로 바꿀 때 화면 전체를 다시 작성하지 않도록 데이터 입출력을 분리한다. 현재 starter에서 서버로 교체할 대상과 구현 예정 기능을 명확하게 표시한다.
-
-## 지점 선택과 조회 범위 — 현재 구현
-
-`src/config/branches.ts`가 지점 목록의 단일 설정이다. `id`는 안정적인 데이터 식별자이고 `slug`는 공개 URL 이름이다. 배열 검증은 빈 목록·ID/slug 중복·잘못된 URL 이름을 차단한다. 설정 변경은 재빌드로 반영한다.
-
-관리자는 `/admin/:branchSlug`에서 설정을 조회하고 `BranchContext`로 지점을 제공한다. 지점 전환은 새 지점 현황으로 이동하며 지점 ID를 key로 페이지를 다시 구성해 이전 데이터·입력 상태를 제거한다. `useMembers`는 선택 지점 ID를 필수로 전달한다. 키오스크도 `/kiosk/:branchSlug`를 검증하고 지점별 컴포넌트를 다시 구성해 조회 상태와 비동기 요청을 폐기한다.
-
-`Member.branchId`로 가상 회원을 구분한다. Repository의 `snapshot(branchId)`, `list(branchId)`, `findById(branchId, id)`, `lookupForKiosk(branchId, lastFour)`는 모두 지점을 필수로 받고 서버의 미리보기 API를 호출한다. 미등록 지점은 거절하며 새 지점도 manifest와 JSON을 등록해야 한다. 회원·상품은 지점별 비공개 JSON의 서버 캐시에서 조회하며 쓰기 기능은 없다.
-
-서버 연결 시 설정 ID를 `dojos.id`, slug를 `dojos.slug`에 연결한다. 관리자 API의 지점 선택은 명시적인 경로(`/api/admin/dojos/:dojoId/...`)로 확장하고 서버가 사용자와 지점의 권한 관계를 검증한다. 여러 지점 접근을 지원하려면 `admins`의 단일 `dojo_id` 관계 대신 `admin_dojo_permissions(admin_id, dojo_id, role)` 연결 테이블을 사용한다.
-
-기기 자격 증명에서 확인한 `dojo_id`와 키오스크 URL의 지점이 일치해야 한다. 클라이언트가 전달한 지점 ID만 신뢰하지 않는다. 계약·상품·결제·휴회·출석·감사 기록의 관련 회원/상품도 같은 지점인지 서버와 DB에서 검증한다. 교차 지점 업무 데이터 연결은 `(dojo_id, id)` 복합 참조로 방지한다. 지점별 영구 저장·권한 검증은 현재 미구현이다. 운영 규칙 확정은 이슈 #2에서 재개하며 아직 착수하지 않은 기능 구현은 보류한다.
-
-## 현재 읽기 전용 서버 구현
+GitHub JSON 원본·서버 시작 스냅샷·00:10 배치·파일 쓰기·브라우저 변경 큐는 운영 구조에서 제외한다. GitHub는 소스·SQL 마이그레이션·가상 fixture·이슈를 관리한다. 현재 가상 데이터 저장소는 전환 완료 전 미리보기 실행에만 사용하고 운영 개인정보 저장소로 확대하지 않는다.
 
 ```mermaid
 flowchart LR
-    A[GitHub 비공개 저장소] --> B[Octokit · 동일 커밋의 JSON]
-    B --> C[스키마 검증]
-    C --> D[서버 메모리 캐시]
-    D --> E[관리자 회원·상품 조회]
-    D --> F[키오스크 최소 DTO 조회]
+    A[관리자 PC·휴대폰] --> C[Vite React SPA]
+    B[별도 키오스크 태블릿] --> C
+    C --> D[같은 출처의 Workers API]
+    D --> E[Google·관리자·기기 권한 검증]
+    D --> F[D1 영구 데이터]
+    D --> G[한국 날짜·회원권·출석 규칙]
 ```
 
-`server/githubSnapshot.ts`는 Octokit으로 설정된 ref를 커밋 SHA로 한 번 확정하고 GitHub Contents API에서 그 SHA의 파일을 조회한다. `server/database.ts`는 스냅샷 조립·스키마 검증·캐시를 담당한다. Git 프로세스 실행이나 임시 clone은 사용하지 않는다. `createDatabaseCache`는 최초 Promise를 공유해 동시 조회도 한 번만 로딩하고 외부에 깊은 복사본을 반환한다. 데이터 검증 전체가 성공하기 전에는 캐시를 제공하지 않는다. 초기 실패는 유지되며 프로세스 재시작이 필요하다. 갱신 타이머나 refresh endpoint는 없다.
+## 데이터 저장·조회·성공 기준
 
-GitHub 요청은 30초 후 중단 신호를 보내며 일시적인 실패는 최대 두 번 재시도한다. 시간 초과·인증·권한·요청 제한 오류는 재시도하지 않고 시작 실패로 처리한다. JSON 파일은 디코딩 후 최대 4 MiB로 제한한다.
+- D1은 회원·상품·계약·결제·휴회·출석·감사 기록과 관리자·기기·세션·멱등 결과의 원본이다. 브라우저 상태와 Workers 메모리는 영구 저장을 대신하지 않는다.
+- 첫 운영 DB는 하나로 두고 업무 데이터에 지점 ID를 넣는다. 개발·테스트·운영 DB를 분리하고 환경별 binding을 명시한다. 회원은 고유 ID로 식별하고 전화번호·뒤 4자리 중복을 허용한다.
+- Workers가 현재 활성 관리자·허용 지점 또는 등록 기기·연결 지점을 검증한 뒤 D1을 읽고 쓴다. 브라우저에 DB 접근 자격 증명과 Cloudflare 배포 토큰을 전달하지 않는다.
+- 업무에 필요한 모든 기록을 원자적으로 확정한 뒤 성공 응답을 반환한다. 회원권 등록의 계약·결제·감사 기록, 출석·멱등 결과가 일부만 저장되지 않도록 한다.
+- 성공 응답 후 관리자 화면은 반환된 확정 값으로 갱신한다. 해당 지점 태블릿의 다음 회원 조회·출석 판정은 D1 최신 상태를 사용한다. 기기 간 로컬 저장소 공유와 야간 배치는 필요하지 않다.
+- 첫 버전은 D1 기본 binding의 primary 조회를 사용한다. 읽기 복제본·Sessions API를 도입하지 않아 별도 태블릿의 오래된 bookmark로 조회하지 않는다. 향후 복제본을 도입하면 권한·회원권·출석 판정의 최신 읽기 계약을 다시 검증한다. [D1 읽기 일관성](https://developers.cloudflare.com/d1/best-practices/read-replication/)
+- 업무 응답은 `Cache-Control: no-store`로 제공한다. 이미 열린 키오스크 결과에 자동 푸시하거나 상시 폴링하는 기능은 첫 버전에서 제외한다. 저장 완료 이후 시작된 다음 조회의 최신성을 기준으로 한다.
+- 브라우저에는 화면 입력과 허용된 최소 응답을 유지한다. 전체 운영 회원 데이터를 정적 번들·localStorage·서비스 워커 캐시에 저장하지 않는다. 오프라인 쓰기 큐는 첫 버전에서 제외한다.
+- D1 오류·무료 한도·통신 실패 시 저장 여부를 확인하기 전 완료로 표시하지 않는다. 불명확한 쓰기 결과는 같은 멱등 키로 재조회·재시도하며 검증을 우회하거나 샘플 데이터로 대체하지 않는다.
 
-`server/api.ts`는 조회만 제공한다. 키오스크의 뒤 4자리는 POST 본문으로 받고 응답에서 전체 연락처·메모를 제외한다. 응답은 `Cache-Control: no-store`로 브라우저 저장을 막고 서버 캐시만 사용한다. `/api/preview`는 인증이 없는 가상 데이터 미리보기이며 실제 운영 API 계약과 구분한다.
+## 계층과 지점 경계
 
-Vite의 configureServer/configurePreviewServer가 캐시를 초기화하고 미들웨어를 연결한다. 독립 실행은 Node.js 24의 TypeScript 실행으로 `server/start.ts`를 구동하며 127.0.0.1에 바인딩한다. 정적 dist 배포에는 별도 API 서버와 같은 출처 프록시가 필요하다. 브라우저는 서버 모듈과 JSON을 import하지 않는다.
+| 계층                | 책임                                                        |
+| ------------------- | ----------------------------------------------------------- |
+| React 화면·훅       | 입력, 조회 상태, 지점 전환, 확정 응답 반영, 키오스크 초기화 |
+| 브라우저 repository | API 요청·응답 검증, 오류 변환, 요청 취소                    |
+| Workers API·서비스  | Google·세션·기기·지점 권한, 입력 검증, 업무 명령과 조회     |
+| 순수 도메인         | `src/domain/membership.ts`의 한국 날짜·포함 기간·연장 계산  |
+| D1 repository·SQL   | 영구 저장, 지점 조건, 유일·참조 제약, 버전·멱등·원자성      |
 
-서버 설정은 `DATABASE_REPOSITORY`, `DATABASE_REF`, `DATABASE_GITHUB_TOKEN`, `API_PORT`다. 저장소는 `owner/repo` 형식을 기본으로 쓰며 기존 `git@github.com:owner/repo.git` 설정도 허용한다. 토큰은 선택한 비공개 데이터 저장소의 Contents 읽기 권한만 필요하며 서버 환경에만 둔다. Vite 개발·미리보기 서버는 `.env`, 독립 API는 `.env.server`에서 설정을 읽고 `VITE_` 변수는 사용하지 않는다. 테스트에 한해 `NODE_ENV=test`와 `DATABASE_TEST_PATH`로 제품 밖의 fixture를 읽는다. fixture는 GitHub 실패 시 자동 대체하지 않는다. 정기 동기화·쓰기·운영용 인증은 별도 구현 대상이다.
+`src/config/branches.ts`의 안정적인 ID·영문 slug와 `/admin/:branchSlug`, `/kiosk/:branchSlug`를 유지한다. URL·화면 필터는 접근 권한을 대신하지 않는다. 운영 지점 메타데이터는 D1 `dojos`에 등록하고 앱 설정과 ID·slug가 일치하도록 배포 과정에서 검증한다. 지점 추가 시 앱 설정·D1 등록·재빌드를 수행하며 GitHub manifest와 지점 JSON 추가는 전환 후 필요하지 않다.
 
-## 역할별 경계
+관리자 API는 `:dojoId`를 현재 관리자의 허용 지점과 비교한다. 키오스크 API는 기기 자격 증명에서 지점을 얻고 화면 URL 지점과 일치해야 한다. 본문에 임의의 기기·지점을 넣어 권한을 늘리지 못한다. 모든 관련 회원·상품·계약·결제·휴회·출석·감사 기록은 같은 지점 범위를 검사한다.
 
-| 계층             | 담당                                                         |
-| ---------------- | ------------------------------------------------------------ |
-| React 화면       | 입력, 검색 조건, 조회 결과, 로딩·오류·빈 상태, 태블릿 초기화 |
-| Repository / API | 요청과 응답 변환, 통신 오류 처리, mock과 실제 API 교체       |
-| 서버 서비스      | 권한, 한국 날짜, 회원권 계산, 휴회, 출석 유효성, 멱등 처리   |
-| 데이터베이스     | 관계·유일 조건, 거래, 이력 보존, 데이터 영구 저장            |
+## D1 데이터 모델·마이그레이션
 
-화면에서 계산한 만료일은 관리자 확인을 위한 미리보기로만 사용한다. 실제 저장 값은 서버가 상품과 계약을 조회해 계산한다. 클라이언트가 보낸 회원 상태·기기 ID·오늘 날짜를 그대로 신뢰하지 않는다.
+D1의 SQLite 모델을 사용한다. 다음은 논리 스키마이며 아직 SQL 파일이나 DB를 생성하지 않았다. 전환 작업에서 버전이 있는 SQL 마이그레이션과 가상 seed를 작성한다. [D1 마이그레이션](https://developers.cloudflare.com/d1/reference/migrations/)
 
-## 권장 데이터 모델
+| 테이블                   | 핵심 데이터                                                                          | 제약·규칙                                      |
+| ------------------------ | ------------------------------------------------------------------------------------ | ---------------------------------------------- |
+| `dojos`                  | `id`, `slug`, `name`, `timezone`                                                     | ID·slug 고유, `Asia/Seoul`                     |
+| `admins`                 | `id`, `google_sub`, `role`, `disabled_at`                                            | 검증된 Google `sub` 고유, 사전 승인 계정       |
+| `admin_dojo_permissions` | `admin_id`, `dojo_id`                                                                | 관리자에게 하나 또는 여러 지점 배정            |
+| `admin_sessions`         | `id`, `admin_id`, `credential_hash`, `expires_at`, `revoked_at`                      | 세션 원문 저장 금지, 현재 권한은 요청마다 조회 |
+| `members`                | `id`, `dojo_id`, 이름·연락처·등록일·메모·탈퇴 상태, `version`                        | 전화번호 중복 허용, 버전으로 동시 변경 검사    |
+| `membership_products`    | `id`, `dojo_id`, 상품명·`durationDays`·기본 금액·판매 여부                           | 양수 이용 일수, 정수 원                        |
+| `memberships`            | 회원·상품 참조, 판매 당시 상품명·이용 일수·금액 조건 스냅샷, 시작일·종료일·취소 상태 | 포함 날짜, 활성 계약 기간 겹침 금지            |
+| `payments`               | 계약 참조, 실제 금액·수단·시각·메모·처리 관리자                                      | 수기 기록, 외부 결제 승인 없음                 |
+| `membership_pauses`      | 계약 참조, 시작일·종료일·사유·상태·처리 관리자                                       | 겹침 방지, 취소·기간 재조정 이력 보존          |
+| `attendances`            | `id`, `dojo_id`, `member_id`, 한국 업무 날짜·시각·출처·처리자                        | `UNIQUE (dojo_id, member_id, attendance_date)` |
+| `kiosk_devices`          | `id`, `dojo_id`, 이름·자격 증명 해시·사용·해제 시각                                  | 관리자 권한과 분리, 해제 이후 요청 거절        |
+| `audit_logs`             | 지점·처리자·업무·대상·변경 전후·사유·시각                                            | 민감 정보 최소화, 업무 쓰기와 함께 저장        |
+| `idempotency_requests`   | 지점·요청자·키·본문 해시·결과·시각                                                   | 요청자 범위 키 고유, 같은 키·다른 본문 거절    |
 
-아래는 향후 관계형 DB를 선택할 때의 설계이며 현재 SQL 데이터베이스는 생성하지 않았다. 현재 구현된 가상 데이터 원본은 비공개 GitHub JSON이다. 각 지점을 `dojos`로 저장하고 `dojo_id`를 업무 데이터에 포함해 범위를 명확하게 한다.
+기간은 SQLite `TEXT`의 `YYYY-MM-DD`, 사건 시각은 UTC ISO 8601 `TEXT`, 금액은 정수 원으로 저장한다. Workers가 형식·유효 날짜·한국 업무 날짜를 검증한다. PostgreSQL 전용 `date`, `timestamptz`, `SELECT FOR UPDATE`에 의존하지 않는다.
 
-| 테이블                 | 핵심 컬럼                                                                                                                             | 관계·규칙                                                   |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `dojos`                | `id`, `slug`, `name`, `timezone`                                                                                                      | slug 고유, 시간대 기본값 `Asia/Seoul`                       |
-| `admins`               | `id`, `auth_subject`, `disabled_at`                                                                                                   | 로그인 제공자의 사용자와 연결, 지점 권한은 별도 연결 테이블 |
-| `members`              | `id`, `dojo_id`, `name`, `phone_normalized`, `phone_last4`, `joined_on`, `note`, `withdrawn_at`                                       | 전화번호 중복 허용, 전화번호를 기본키로 사용하지 않음       |
-| `membership_products`  | `id`, `dojo_id`, `name`, `duration_days`, `base_price`, `active`                                                                      | 이용 일수는 양수, 금액은 정수 원                            |
-| `memberships`          | `id`, `dojo_id`, `member_id`, `product_id`, `product_name_snapshot`, `duration_days_snapshot`, `starts_on`, `ends_on`, `cancelled_at` | 시작일 ≤ 종료일, 같은 회원의 활성 계약은 기간 겹침 금지     |
-| `payments`             | `id`, `membership_id`, `amount_krw`, `method`, `paid_at`, `note`, `recorded_by`                                                       | 수기 결제 기록, 외부 카드 승인과 별개                       |
-| `membership_pauses`    | `id`, `membership_id`, `starts_on`, `ends_on`, `reason`, `status`, `approved_by`                                                      | 휴회 겹침 방지, 적용 이력 보존                              |
-| `attendances`          | `id`, `dojo_id`, `member_id`, `attendance_date`, `checked_in_at`, `source`, `device_id`, `recorded_by`                                | `UNIQUE (dojo_id, member_id, attendance_date)`              |
-| `kiosk_devices`        | `id`, `dojo_id`, `name`, `credential_hash`, `registered_by`, `last_seen_at`, `revoked_at`                                             | 토큰 원문을 저장하지 않고 해제 상태 검사                    |
-| `audit_logs`           | `id`, `dojo_id`, `actor_id`, `action`, `entity_type`, `entity_id`, `before`, `after`, `reason`, `created_at`                          | 민감 정보 최소화, 등록·연장·휴회·정정 추적                  |
-| `idempotency_requests` | `id`, `dojo_id`, `principal_id`, `key`, `request_hash`, `result`, `created_at`                                                        | 사용자·기기 범위의 키 유일 조건, 동일 요청 결과 재사용      |
+회원권은 상품의 이용 일수와 시작일·종료일을 포함해 계산한다. 날짜 계산은 `src/domain/membership.ts`에서 관리하며 실제 저장 값은 서버가 상품과 계약을 조회해 계산한다. 클라이언트가 보낸 오늘 날짜나 회원권 상태를 그대로 신뢰하지 않는다.
 
-한국의 업무 날짜는 PostgreSQL `date`, 실제 사건 시각은 `timestamptz`로 저장한다. 날짜만 있는 값에 자정 UTC를 붙여 브라우저 시간대로 변환하지 않는다. 화면은 한국 날짜를 유지하고 시각은 한국 시간으로 표시한다.
+지점과 ID의 복합 유일·참조 제약으로 교차 지점 연결을 차단한다. 이름·전화번호 검색과 `(dojo_id, phone_last4)`, 회원 계약, 날짜별·회원별 출석, 세션·멱등 조회에 맞는 인덱스를 설계한다. 전체 이력을 매번 스캔하지 않고 페이지네이션한다. 읽기·쓰기 행 소비는 인덱스와 실제 SQL로 측정한다.
+
+로컬·원격 개발·운영 환경에 같은 마이그레이션을 반복 가능한 절차로 적용한다. 가상 seed는 개발·테스트만 허용하고 운영 DB에 자동 주입하지 않는다. 운영 데이터의 내보내기·복구 파일과 자격 증명은 Git에서 제외한다.
 
 ## 관리자 Google 로그인·기기 인증
 
-관리자 로그인은 Google로 하고 사전 승인된 활성 계정만 허용한다. 최초 총관리자는 신뢰할 수 있는 사전 계정 검증·운영자 등록으로 Google `sub`를 확보해 서버 초기 설정과 연결한다. 공개 첫 로그인이나 이메일 일치만으로 총관리자를 만들지 않는다. 계정 연결·초대·승인 화면의 절차는 관리자 인증 이슈에서 구체화하며 승인 전에는 업무 세션을 부여하지 않는다.
+관리자 로그인은 Google로 하고 사전 승인된 활성 계정만 허용한다. 최초 총관리자는 신뢰할 수 있는 사전 계정 검증·운영자 등록으로 Google `sub`를 확보해 Workers 초기 설정과 연결한다. 공개 첫 로그인이나 이메일 일치만으로 총관리자를 만들지 않는다. 계정 연결·초대·승인 화면의 절차는 관리자 인증 이슈에서 구체화하며 승인 전에는 업무 세션을 부여하지 않는다.
 
-서버는 Google 자격 증명의 서명·발급자·대상 `aud`·만료를 검증하고 `sub`로 영구 저장소 관리자를 식별한다. 클라이언트가 보낸 이메일·역할·지점만으로 권한을 부여하지 않는다. 총관리자는 관리자 승인·비활성화·역할·복수 지점 배정을 관리하고 지점 관리자는 자신의 권한을 늘릴 수 없다. [Google ID 토큰 검증](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
+Workers는 Google 자격 증명의 서명·발급자·대상 `aud`·만료를 검증하고 `sub`로 D1 관리자를 식별한다. 클라이언트가 보낸 이메일·역할·지점만으로 권한을 부여하지 않는다. 총관리자는 관리자 승인·비활성화·역할·복수 지점 배정을 관리하고 지점 관리자는 자신의 권한을 늘릴 수 없다. [Google ID 토큰 검증](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
 
-세션은 영구 저장소에 해시·만료·해제 상태를 저장하고 브라우저에는 `HttpOnly`, `Secure`, 적절한 `SameSite` 쿠키로 전달한다. 로그인·상태 변경 요청의 출처와 CSRF를 검증한다. 매 요청마다 현재 관리자·역할·허용 지점을 영구 저장소에서 확인해 권한 변경·해제 완료 이후 요청에 적용한다.
+세션은 D1에 해시·만료·해제 상태를 저장하고 브라우저에는 `HttpOnly`, `Secure`, 적절한 `SameSite` 쿠키로 전달한다. 로그인·상태 변경 요청의 출처와 CSRF를 검증한다. 매 요청마다 현재 관리자·역할·허용 지점을 primary에서 확인해 권한 변경·해제 완료 이후 요청에 적용한다.
 
-키오스크는 Google 관리자 세션과 별개의 등록 기기 자격 증명을 사용한다. 기기 지점·활성 상태를 매 요청 확인하며 자격 증명 원문은 서버 로그·영구 저장소에 저장하지 않는다. 세션·기기의 실제 토큰 전달·회전·만료 구현은 인증·기기 이슈에서 확정한다.
+키오스크는 Google 관리자 세션과 별개의 등록 기기 자격 증명을 사용한다. 기기 지점·활성 상태를 매 요청 확인하며 자격 증명 원문은 서버 로그·D1에 저장하지 않는다. 세션·기기의 실제 토큰 전달·회전·만료 구현은 인증·기기 이슈에서 확정한다.
 
 | 요청                               | 목적                       | 권한               |
 | ---------------------------------- | -------------------------- | ------------------ |
@@ -101,11 +91,11 @@ Vite의 configureServer/configurePreviewServer가 캐시를 초기화하고 미�
 | `POST /api/admin/admins`           | 등록·승인                  | 총관리자           |
 | `PATCH /api/admin/admins/:adminId` | 역할·지점·활성 상태 변경   | 총관리자           |
 
-현재 `/api/preview`는 인증 없는 가상 데이터 API다. 위 경로와 아래 운영 경로는 설계 계약이며 구현된 API가 아니다. `/me`와 업무 응답에는 Google 토큰·세션 원문·서버 자격 증명을 반환하지 않는다.
+현재 `/api/preview`는 인증 없는 가상 데이터 API다. 위 경로와 아래 운영 경로는 설계 계약이며 구현된 API가 아니다. `/me`와 업무 응답에는 Google 토큰·세션 원문·Cloudflare 자격 증명을 반환하지 않는다.
 
-## API 데이터 계약 예시
+## 운영 API 데이터 계약
 
-아래 TypeScript 계약은 서버·화면 연결을 구체화하기 위한 예시다. 실제 starter의 타입과 API 구현 상태를 의미하지 않는다.
+아래는 Workers 구현의 계약이다. 현재 starter의 구현 타입이나 제공 API가 아니며 각 업무 이슈에서 입력 검증·페이지네이션·버전·멱등 필드를 구체화한다.
 
 ```ts
 type LocalDate = string // YYYY-MM-DD, 서버에서 형식과 유효 날짜 검사
@@ -156,7 +146,7 @@ interface ApiError {
 
 공통 오류 코드는 `UNAUTHENTICATED`, `FORBIDDEN`, `DEVICE_REVOKED`, `MEMBER_NOT_FOUND`, `MEMBERSHIP_NOT_STARTED`, `MEMBERSHIP_EXPIRED`, `MEMBERSHIP_PAUSED`, `MEMBER_WITHDRAWN`, `INVALID_INPUT`, `CONFLICT`, `RATE_LIMITED`를 기본으로 한다. 이미 출석한 요청은 정상 응답에 `already_checked_in`을 넣어 최초 기록을 보여준다.
 
-## REST 경로 예시
+## 운영 REST 경로
 
 | 요청                                                       | 목적                       | 권한        |
 | ---------------------------------------------------------- | -------------------------- | ----------- |
@@ -187,31 +177,49 @@ interface ApiError {
 
 관리자 API의 `:dojoId`는 요청 지점이며 서버가 허용 지점 권한을 확인한다. URL에서 다른 지점을 선택해도 권한 검증을 통과하지 못하면 접근을 거절한다.
 
-## 저장의 원자성과 재시도
+## 원자성·동시 변경·재시도
 
-회원권 등록은 계약·결제·감사 기록을 하나의 거래로 저장한다. 연장은 회원의 계약 기간을 잠그거나 직렬화해 두 관리자가 동시에 같은 날짜로 연장하지 못하게 한다. 휴회 역시 휴회 기록과 계약·예정 계약의 날짜 조정을 한 거래로 처리한다.
+D1 prepared statement와 원자적인 `DB.batch()`를 사용해 관련 변경을 함께 확정한다. SQL이 실패하면 batch 전체가 롤백된다. 일반 Node DB 연결의 대화형 트랜잭션이나 JavaScript 메모리 잠금을 전제로 하지 않는다. [D1 batch 계약](https://developers.cloudflare.com/d1/worker-api/d1-database/#batch)
 
-태블릿 출석 처리 순서는 다음과 같다.
+회원권 등록·연장·휴회·정정은 서버가 최신 상태를 읽고 도메인 규칙으로 계산한 뒤 회원 버전 등 예상 상태와 조건부로 저장한다. 다른 요청이 상태를 바꿨으면 `409 CONFLICT`를 반환하고 재조회 후 다시 확인하도록 한다. 버전 조건의 UPDATE가 0행인 것은 SQL 오류가 아니므로 후속 계약·결제·감사 쓰기를 무조건 실행하지 않는다. batch 내부의 조건·제약으로 관련 변경 전체가 적용되거나 적용되지 않도록 보장하고 실제 동시 요청 테스트로 검증한다.
 
-1. 기기 권한과 선택 토큰의 유효성, 요청 빈도를 검사한다.
-2. 멱등 키가 이미 처리된 요청이면 저장된 결과를 반환한다. 같은 키에 다른 본문이면 충돌 응답을 반환한다.
-3. 서버의 한국 날짜로 회원권·휴회·탈퇴 상태를 검사한다.
-4. 회원·날짜 유일 조건으로 출석을 저장한다. 기존 건이 있으면 그 기록을 반환한다.
-5. 출석 결과와 멱등 요청 결과를 함께 확정한다.
+쓰기 요청에는 요청자 범위의 `Idempotency-Key`를 사용한다. 현재 요청자의 권한과 본문 해시를 확인한 뒤 기존 결과를 먼저 찾는다. 같은 키·같은 본문은 최초 확정 결과를 재사용하고 같은 키·다른 본문은 거절한다. 기존 성공 결과의 확인은 선택 토큰 만료 등 새 업무 검증 때문에 막지 않으며 신규 실행일 때만 현재 업무 조건을 검증한다. 회원권 기간 변경 등 중복되면 문제가 생기는 업무도 출석과 같은 재시도 계약을 따른다.
 
-통신이 끊겨 클라이언트가 결과를 못 받은 경우 같은 키로 재시도한다. 서버는 저장된 결과를 반환하고 브라우저는 확인 후 완료 화면을 표시한다. 오프라인 출석 대기열은 첫 버전 범위에서 제외한다.
+출석은 기기·선택 토큰·회원권·휴회·탈퇴 상태·한국 날짜를 검증하고 회원·날짜 유일 제약으로 저장한다. 저장 직전 휴회·탈퇴·회원권이 바뀌는 경우에도 오래된 조회로 승인하지 않도록 상태·버전 검증과 출석 INSERT를 원자적 SQL 조건으로 연결하고 충돌 시 재검증한다. 같은 날 이미 저장된 출석은 기존 기록을 정상 응답으로 반환한다.
 
-## 인증·환경 변수·배포
+신규 `created`에만 출석 생성 감사 기록을 한 건 남기고 출석·감사·멱등 결과를 원자적으로 확정한다. `already_checked_in`과 같은 키 재시도는 출석·업무 감사 기록을 추가하지 않는다. 새 키의 멱등 결과에 기존 출석을 연결하는 것은 허용한다. 응답이 끊기면 같은 키로 재시도해 결과를 확인하며 첫 버전에서 오프라인 출석을 성공으로 처리하지 않는다.
 
-- 관리자 인증은 서버 세션 또는 인증 제공자와 연결하고 모든 관리자 API에서 서버가 권한을 검사한다. 화면 라우트 제한만으로 접근 제어를 끝내지 않는다.
-- 태블릿은 로그인 관리자와 별도의 기기 권한을 사용한다. 기기 해제·분실 대응과 키 교체를 지원한다.
-- 프런트엔드에 넣는 `VITE_` 변수는 빌드된 JavaScript에 포함될 수 있다. 공개 API 주소처럼 공개 가능한 설정만 넣는다.
-- 데이터베이스 비밀번호, 관리자 서비스 키, 서명 키는 서버 환경 변수에서 관리한다.
-- Supabase를 선택하면 인증과 데이터 접근 정책을 설계하고, 높은 권한의 서비스 키를 브라우저에 배포하지 않는다. 태블릿 응답은 전용 DTO로 제한한다.
-- Vite 정적 빌드와 서버는 별도 배포할 수 있다. 같은 출처의 `/api` 프록시 또는 허용 출처를 지정한 CORS를 사용한다.
-- React Router의 직접 경로 접근이 동작하도록 호스팅에 SPA fallback을 설정한다.
-- 운영 전 HTTPS, 서버 로그의 개인정보 제외, 데이터 백업 및 복구 확인을 완료한다.
+오류는 `401 UNAUTHENTICATED`, `403 FORBIDDEN` 또는 `DEVICE_REVOKED`, `409 CONFLICT`, `429 RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`과 업무 오류로 구분한다. 무료 한도·D1 장애는 검증을 우회하는 성공 응답으로 바꾸지 않는다. 일시 오류만 횟수·지연을 제한해 재시도하고 개인정보·SQL·자격 증명 원문을 응답·로그에 노출하지 않는다.
 
-## 확인할 위험
+## 무료 한도와 운영 투입 검증
 
-날짜 경계, 동시 연장, 휴회 취소, 요청 재시도는 화면만으로 보장할 수 없는 영역이다. 서버와 데이터베이스를 연결할 때 이 조건을 먼저 검증한다. 전화번호 뒤 4자리는 유추하기 쉬우므로 등록된 태블릿의 제한된 조회 기능으로 사용한다.
+2026-10-04 확인한 무료 한도는 계정 전체 기준이다. Workers API 요청 100,000회/일, HTTP·예약 실행 CPU 10ms/실행, D1 읽기 5,000,000행/일·쓰기 100,000행/일·계정 총 5GB·DB 하나 500MB다. 네트워크·DB 응답 대기는 Worker CPU에 포함되지 않는다. Free 초과는 추가 과금 대신 요청·쿼리 실패가 될 수 있고 일 한도는 한국 시간 오전 9시에 초기화된다. [Workers 한도](https://developers.cloudflare.com/workers/platform/limits/), [D1 요금](https://developers.cloudflare.com/d1/platform/pricing/), [D1 저장 한도](https://developers.cloudflare.com/d1/platform/limits/)
+
+지점 4개·회원 각 100명·하루 정상 출석 1회이면 출석 기록은 최대 400건/일이다. 조회·재시도를 포함한 출석당 API 10회, 관리자 1,000회, 동기화가 아닌 운영 요청 여유 100회를 잡으면 5,100회/일(5.1%)이다. 출석당 감사·멱등·인덱스 쓰기 20행과 기타 2,000행을 잡으면 10,000행/일(10%)이다. 이 값은 실측이나 보장 상한이 아닌 설계 예산이다.
+
+운영 투입 전 다음을 측정한다.
+
+- Google 로그인·세션·기기·지점 권한과 조회·쓰기 경로의 CPU 10ms 충족 여부.
+- 지점당 50건/5분 출석, 지점 4개 동시 사용, 중복 터치·응답 유실·재시도에서의 확정 결과와 SQL 행 소비.
+- `meta.rows_read`, `meta.rows_written`, 저장 크기, 실패·요청량과 계정의 다른 앱 사용량을 포함한 한도 여유.
+- 0원 구성을 유지하며 한도·통신 장애를 처리하고 자동 유료 전환 없이 복구하는 절차.
+
+로그인 CPU를 포함해 Free 제한에 맞지 않는 경로가 있으면 업무 단위를 줄이거나 같은 무료 범위의 구성 변경을 검토한다. 제품 선택은 확정했지만 무료 운영 성능 검증은 미완료이며 유료 업그레이드를 해결책으로 전제하지 않는다.
+
+## 배포·설정·백업
+
+Vite 정적 빌드와 `/api/*` Workers API를 같은 출처로 제공한다. SPA fallback은 화면 경로에 적용하고 API 오류를 `index.html`로 대체하지 않는다. 정적 자산과 업무 API의 라우팅을 구분한다. [Workers SPA 배포](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/)
+
+D1은 `DB` binding으로 연결한다. 환경별 DB ID·마이그레이션 위치와 공개 Google 앱 설정은 배포 설정으로 관리하고 세션·기기 서명용 비밀은 Workers secrets로 관리한다. 관리용 Cloudflare API 토큰은 로컬 또는 CI의 비밀 설정에만 둔다. `VITE_`는 공개 설정만 사용한다. GitHub 데이터 읽기 토큰은 전환 완료 후 실행 요건에서 제거한다.
+
+운영 복구는 D1 Free의 최근 7일 Time Travel과 별도 SQL 내보내기·복원 절차를 기준으로 한다. 스키마 변경 전 내보내기와 격리 DB 복원 테스트를 수행하고 백업 파일은 운영자가 관리하는 별도 보관 위치에 둔다. 보관 주기·담당·복구 목표는 백업 이슈에서 정한다. 실제 운영 DB나 백업 파일을 GitHub에 커밋하지 않는다. [D1 복구](https://developers.cloudflare.com/d1/reference/time-travel/), [SQL 내보내기](https://developers.cloudflare.com/d1/best-practices/import-export-data/)
+
+## 기존 조회 구현에서 전환
+
+현재 `server/githubSnapshot.ts`는 Octokit으로 ref를 한 커밋에 고정해 manifest·지점 JSON을 읽고, `server/database.ts`는 가상 스키마 검증과 일회성 메모리 캐시를 제공한다. Vite와 독립 Node API가 `/api/preview`를 연결하며 `DATABASE_GITHUB_TOKEN` 등 설정이 필요하다. 현재 브라우저 repository와 E2E는 이 API를 사용한다.
+
+전환 작업은 무료 개발 환경 검증·D1 마이그레이션·가상 seed·Workers 조회 API·repository 연결을 먼저 구현한다. 개발·테스트 가상 DB만 사용하고 인증·기기·업무 쓰기는 해당 후속 이슈에서 구현한다. 인증 없는 preview가 운영 DB binding을 사용할 수 없도록 환경을 분리한다.
+
+D1 기반 조회와 관련 테스트가 통과한 뒤 Octokit·GitHub 로더·manifest 의존·메모리 스냅샷·독립 Node API와 관련 `DATABASE_*` 실행 설정을 제거하고 README·환경 예시·테스트를 새 실행 방식으로 바꾼다. 날짜 도메인·지점 ID·URL·키오스크 최소 응답을 보존한다. 실제 운영 데이터 이전은 가상 seed와 별개의 절차이며 실제 데이터가 없는 현재 단계에서는 기존 가상 데이터만 로컬 테스트 자료로 재사용한다.
+
+이번 명세 작업은 SQL·Worker·패키지·환경 파일을 변경하지 않는다. 운영 투입은 전환·인증·업무 쓰기·복구·무료 한도 검증의 완료 기준을 모두 충족한 뒤 진행한다.
