@@ -153,6 +153,7 @@ Supabase·PostgreSQL은 향후 저장소 대안이며 현재 연결하지 않았
 | `.oxlintrc.json`                                 | const 우선, var·중첩 삼항·명시적 any 금지, 엄격한 동등 비교, 기존 React 규칙 |
 | `scripts/check-code-style.ts`                    | TypeScript AST로 else·else if 금지. 문자열·주석·JSX 텍스트는 허용            |
 | `tsconfig.app.json`, `tsconfig.node.json`        | 프런트엔드·서버·검사 스크립트에 strict 타입 검사                             |
+| `tsconfig.e2e.json`                              | Playwright 설정·E2E 테스트에 NodeNext 모듈 및 Node·DOM 타입으로 strict 검사  |
 | `AGENTS.md`, `src/AGENTS.md`, `server/AGENTS.md` | 책임 분리, 명명, 상수, 객체·순수 함수 구분과 리뷰 기준                       |
 | `.github/workflows/check.yml`                    | PR과 main 푸시에서 동일 검사 및 브라우저 테스트                              |
 
