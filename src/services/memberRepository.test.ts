@@ -1,6 +1,73 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { branches, findBranch, validateBranches } from '../config/branches'
 import { memberRepository } from './memberRepository'
+import type { BranchPreviewData, MemberHistory } from '../domain/types'
+
+const snapshot: BranchPreviewData = {
+  branchId: 'rouge-suwon',
+  members: [
+    {
+      id: 'fixture-member',
+      branchId: 'rouge-suwon',
+      name: '가상 회원',
+      phone: '01000001001',
+      belt: 'white',
+      stripes: 0,
+      note: '개발 자료',
+      membership: {
+        id: 'fixture-period',
+        productName: '가상 1개월권',
+        startDate: '2026-10-02',
+        endDate: '2026-11-01',
+        status: 'active',
+        pauses: [{ startDate: '2026-10-20', endDate: '2026-10-22' }],
+      },
+    },
+  ],
+  products: [{ id: 'fixture-product', name: '가상 1개월권', durationMonths: 1, price: 100000 }],
+  metadata: {
+    source: 'd1',
+    environment: 'test',
+    dataset: 'synthetic-v1',
+    loadedAt: '2026-10-05T00:00:00.000Z',
+    referenceDate: '2026-10-05',
+    today: '2026-10-05',
+  },
+}
+
+const history: MemberHistory = {
+  branchId: 'rouge-suwon',
+  memberId: 'fixture-member',
+  periods: [
+    { id: 'fixture-period', startDate: '2026-10-02', endDate: '2026-11-01', status: 'active' },
+  ],
+  purchases: [
+    {
+      id: 'fixture-purchase',
+      periodId: 'fixture-period',
+      productName: '가상 1개월권',
+      durationMonths: 1,
+      amount: 100000,
+      calculatedStartDate: '2026-10-02',
+      calculatedEndDate: '2026-11-01',
+      salesTerms: '시작일 포함·달력 개월',
+      purchasedAt: '2026-10-05T00:00:00.000Z',
+    },
+  ],
+  payments: [
+    {
+      id: 'fixture-payment',
+      purchaseId: 'fixture-purchase',
+      amount: 100000,
+      method: 'cash',
+      paidAt: '2026-10-05T00:00:00.000Z',
+    },
+  ],
+  refunds: [],
+  pauses: [],
+  changes: [],
+  pagination: { page: 1, pageSize: 20, hasMore: false },
+}
 
 describe('branch configuration', () => {
   it('supports additional branches and resolves English URL names', () => {
@@ -29,13 +96,12 @@ afterEach(() => {
 
 describe('read-only preview API client', () => {
   it('requests the selected branch from the server', async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValue(Response.json({ branchId: 'rouge-suwon', members: [], products: [] }))
+    const fetchMock = vi.fn().mockResolvedValue(Response.json(snapshot))
     vi.stubGlobal('fetch', fetchMock)
-    expect(await memberRepository.list('rouge-suwon')).toEqual([])
+    expect(await memberRepository.list('rouge-suwon')).toEqual(snapshot.members)
     expect(fetchMock).toHaveBeenCalledWith('/api/preview/branches/rouge-suwon', {
       cache: 'no-store',
+      signal: undefined,
     })
   })
 
@@ -45,6 +111,7 @@ describe('read-only preview API client', () => {
     expect(await memberRepository.lookupForKiosk('rouge-gwangju', '0007')).toEqual([])
     expect(fetchMock).toHaveBeenCalledWith('/api/preview/branches/rouge-gwangju/kiosk', {
       cache: 'no-store',
+      signal: undefined,
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: '{"lastFour":"0007"}',
@@ -59,5 +126,164 @@ describe('read-only preview API client', () => {
       vi.fn().mockResolvedValue(Response.json({ error: 'failed' }, { status: 503 })),
     )
     await expect(memberRepository.list('rouge-suwon')).rejects.toThrow()
+  })
+
+  const malformedSnapshots: { description: string; body: unknown }[] = [
+    { description: '다른 지점', body: { ...snapshot, branchId: 'rouge-gwangju' } },
+    {
+      description: '다른 지점 회원',
+      body: { ...snapshot, members: [{ ...snapshot.members[0], branchId: 'rouge-gwangju' }] },
+    },
+    {
+      description: '분수 개월 수',
+      body: { ...snapshot, products: [{ ...snapshot.products[0], durationMonths: 1.5 }] },
+    },
+    {
+      description: '과거 일수 상품',
+      body: {
+        ...snapshot,
+        products: [{ id: 'old', name: '30일권', durationDays: 30, price: 100000 }],
+      },
+    },
+    {
+      description: '분수 금액',
+      body: { ...snapshot, products: [{ ...snapshot.products[0], price: 1.5 }] },
+    },
+    {
+      description: '중복 회원 ID',
+      body: { ...snapshot, members: [snapshot.members[0], snapshot.members[0]] },
+    },
+    {
+      description: '유효하지 않은 날짜',
+      body: { ...snapshot, metadata: { ...snapshot.metadata, today: '2026-02-29' } },
+    },
+    {
+      description: '운영 환경',
+      body: { ...snapshot, metadata: { ...snapshot.metadata, environment: 'production' } },
+    },
+    {
+      description: '실제 자료',
+      body: { ...snapshot, metadata: { ...snapshot.metadata, dataset: 'production' } },
+    },
+  ]
+
+  it.each(malformedSnapshots)('rejects malformed snapshot: $description', async ({ body }) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(body)))
+    await expect(memberRepository.snapshot('rouge-suwon')).rejects.toThrow(/응답 형식/)
+  })
+
+  it('validates membership state and actual pause intervals instead of accepting a flag', async () => {
+    const malformed: unknown = {
+      ...snapshot,
+      members: [
+        {
+          ...snapshot.members[0],
+          membership: {
+            ...snapshot.members[0].membership,
+            pauses: [{ startDate: '2026-10-22', endDate: '2026-10-20' }],
+          },
+        },
+      ],
+    }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(malformed)))
+    await expect(memberRepository.snapshot('rouge-suwon')).rejects.toThrow(/응답 형식/)
+  })
+
+  it('returns only the minimal validated kiosk object and the server operating date', async () => {
+    const incoming: unknown = [
+      {
+        id: 'fixture-member',
+        displayName: '가**원',
+        membership: snapshot.members[0].membership,
+        today: '2026-10-05',
+        phone: '01000001001',
+        note: '비공개',
+      },
+    ]
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(incoming)))
+    const members = await memberRepository.lookupForKiosk('rouge-suwon', '1001')
+    expect(members).toEqual([
+      {
+        id: 'fixture-member',
+        displayName: '가**원',
+        membership: snapshot.members[0].membership,
+        today: '2026-10-05',
+      },
+    ])
+    expect(members[0]).not.toHaveProperty('phone')
+    expect(members[0]).not.toHaveProperty('note')
+  })
+
+  it('rejects kiosk candidates without a valid server date', async () => {
+    const incoming: unknown = [{ id: 'fixture-member', displayName: '가**원' }]
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(incoming)))
+    await expect(memberRepository.lookupForKiosk('rouge-suwon', '1001')).rejects.toThrow(
+      /응답 형식/,
+    )
+  })
+
+  it('fetches a fresh snapshot and forwards request cancellation', async () => {
+    const updated: BranchPreviewData = {
+      ...snapshot,
+      members: [{ ...snapshot.members[0], note: '바뀐 메모' }],
+    }
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(snapshot))
+      .mockResolvedValueOnce(Response.json(updated))
+    vi.stubGlobal('fetch', fetchMock)
+    const controller = new AbortController()
+    expect(
+      (await memberRepository.snapshot('rouge-suwon', controller.signal)).members[0].note,
+    ).toBe('개발 자료')
+    expect(
+      (await memberRepository.snapshot('rouge-suwon', controller.signal)).members[0].note,
+    ).toBe('바뀐 메모')
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/preview/branches/rouge-suwon', {
+      cache: 'no-store',
+      signal: controller.signal,
+    })
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new DOMException('조회 취소', 'AbortError')))
+    await expect(memberRepository.snapshot('rouge-suwon', controller.signal)).rejects.toMatchObject(
+      { name: 'AbortError' },
+    )
+  })
+
+  it('validates the member history and requests an explicitly scoped page', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json(history))
+    vi.stubGlobal('fetch', fetchMock)
+    expect(await memberRepository.history('rouge-suwon', 'fixture-member')).toEqual(history)
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/preview/branches/rouge-suwon/members/fixture-member/history?page=1',
+      { cache: 'no-store', signal: undefined },
+    )
+    await expect(memberRepository.history('rouge-suwon', 'fixture-member', 0)).rejects.toThrow()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  const malformedHistories: { description: string; body: unknown }[] = [
+    { description: '다른 회원', body: { ...history, memberId: 'someone-else' } },
+    {
+      description: '다른 페이지',
+      body: { ...history, pagination: { ...history.pagination, page: 2 } },
+    },
+    {
+      description: '분수 결제',
+      body: { ...history, payments: [{ ...history.payments[0], amount: 1.5 }] },
+    },
+    { description: '알 수 없는 변경 종류', body: { ...history, changes: [{ kind: 'unknown' }] } },
+    {
+      description: '뒤바뀐 구매 날짜',
+      body: {
+        ...history,
+        purchases: [{ ...history.purchases[0], calculatedEndDate: '2026-10-01' }],
+      },
+    },
+  ]
+  it.each(malformedHistories)('rejects malformed history: $description', async ({ body }) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(body)))
+    await expect(memberRepository.history('rouge-suwon', 'fixture-member')).rejects.toThrow(
+      /응답 형식/,
+    )
   })
 })

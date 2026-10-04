@@ -1,10 +1,9 @@
+import { createD1PreviewReader, previewResponse, type PreviewEnvironment } from './preview.ts'
+
 const RUNTIME_HEALTH_PATH = '/api/runtime/health'
 const DATABASE_CONNECTION_QUERY = 'SELECT 1 AS connected'
 
-type RuntimeEnvironment = {
-  APP_ENV?: string
-  DB?: D1Database
-}
+type RuntimeEnvironment = PreviewEnvironment
 
 export type DatabaseConnectionDetails = {
   connected: true
@@ -73,6 +72,13 @@ export async function runtimeHealthResponse(
 export default {
   fetch(request, environment) {
     const database = environment.DB
+    const path = new URL(request.url).pathname
+    if (path === '/api/preview' || path.startsWith('/api/preview/'))
+      return previewResponse(
+        request,
+        environment,
+        database ? createD1PreviewReader(database) : undefined,
+      )
     const readConnection = database ? () => readDatabaseConnection(database) : undefined
     return runtimeHealthResponse(request, environment.APP_ENV, readConnection)
   },

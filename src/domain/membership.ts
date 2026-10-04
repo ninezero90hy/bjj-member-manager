@@ -41,6 +41,7 @@ function formatDate(date: Date): string {
   return `${String(year).padStart(4, '0')}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`
 }
 
+/** 서버·브라우저의 시간대와 관계없이 도장의 한국 운영 날짜를 구한다. */
 export function todayInSeoul(): string {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Seoul',
@@ -54,14 +55,16 @@ export function todayInSeoul(): string {
   return `${getPart('year')}-${getPart('month')}-${getPart('day')}`
 }
 
+/** 환불 여부와 이용기간·실제 휴회 날짜를 바탕으로 오늘의 회원권 상태를 구한다. */
 export function getMembershipStatus(
-  member: Member,
+  member: Pick<Member, 'membership'>,
   today: string = todayInSeoul(),
 ): MembershipStatus {
   const todayTime = parseDate(today).getTime()
   const membership = member.membership
 
   if (!membership) return 'none'
+  if (membership.status === 'refunded') return 'refunded'
 
   const startTime = parseDate(membership.startDate).getTime()
   const endTime = parseDate(membership.endDate).getTime()
@@ -70,9 +73,22 @@ export function getMembershipStatus(
     throw new RangeError('Membership end date must be on or after its start date.')
   }
 
+  const pauses = membership.pauses.map((pause) => {
+    const pauseStartTime = parseDate(pause.startDate).getTime()
+    const pauseEndTime = parseDate(pause.endDate).getTime()
+
+    if (pauseEndTime < pauseStartTime) {
+      throw new RangeError('Pause end date must be on or after its start date.')
+    }
+
+    return { startTime: pauseStartTime, endTime: pauseEndTime }
+  })
+
   if (todayTime < startTime) return 'upcoming'
   if (todayTime > endTime) return 'expired'
-  if (membership.paused) return 'paused'
+  if (pauses.some((pause) => pause.startTime <= todayTime && todayTime <= pause.endTime)) {
+    return 'paused'
+  }
   return 'active'
 }
 
@@ -88,17 +104,6 @@ export function addDays(date: string, days: number): string {
   const result = parseDate(date)
   result.setUTCDate(result.getUTCDate() + days)
   return formatDate(result)
-}
-
-export function calculateMembershipDates(
-  startDate: string,
-  durationDays: number,
-): { startDate: string; endDate: string } {
-  if (!Number.isSafeInteger(durationDays) || durationDays < 1) {
-    throw new RangeError('Membership duration must be a positive integer number of days.')
-  }
-
-  return { startDate, endDate: addDays(startDate, durationDays - 1) }
 }
 
 export function getRenewalStartDate(

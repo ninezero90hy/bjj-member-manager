@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   addDays,
-  calculateMembershipDates,
   daysUntil,
   getMembershipStatus,
   getRenewalStartDate,
@@ -9,7 +8,7 @@ import {
   phoneLastFour,
   todayInSeoul,
 } from './membership'
-import type { Member } from './types'
+import type { CurrentMembership, Member } from './types'
 
 const member: Member = {
   id: 'test-member',
@@ -21,10 +20,22 @@ const member: Member = {
   note: '',
 }
 
-function withMembership(startDate: string, endDate: string, paused = false): Member {
+function withMembership(
+  startDate: string,
+  endDate: string,
+  overrides: Partial<CurrentMembership> = {},
+): Member {
   return {
     ...member,
-    membership: { productName: '테스트 회원권', startDate, endDate, paused },
+    membership: {
+      id: 'test-membership',
+      productName: '테스트 회원권',
+      startDate,
+      endDate,
+      status: 'active',
+      pauses: [],
+      ...overrides,
+    },
   }
 }
 
@@ -33,14 +44,6 @@ afterEach(() => {
 })
 
 describe('membership calendar dates', () => {
-  it('calculates a duration including the start and end dates', () => {
-    expect(calculateMembershipDates('2026-11-01', 30)).toEqual({
-      startDate: '2026-11-01',
-      endDate: '2026-11-30',
-    })
-    expect(calculateMembershipDates('2026-10-04', 1).endDate).toBe('2026-10-04')
-  })
-
   it('handles leap days, month boundaries, and reverse arithmetic', () => {
     expect(addDays('2024-02-28', 1)).toBe('2024-02-29')
     expect(addDays('2024-02-28', 2)).toBe('2024-03-01')
@@ -67,13 +70,6 @@ describe('membership calendar dates', () => {
     expect(() => addDays(date, 1)).toThrow(/Invalid calendar date/)
   })
 
-  it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
-    'rejects an invalid membership duration of %s',
-    (duration) => {
-      expect(() => calculateMembershipDates('2026-10-04', duration)).toThrow(/positive integer/)
-    },
-  )
-
   it('rejects noninteger offsets and out-of-range dates', () => {
     expect(() => addDays('2026-10-04', 0.5)).toThrow(/safe integer/)
     expect(() => addDays('9999-12-31', 1)).toThrow(/supported years/)
@@ -92,6 +88,13 @@ describe('Korean operating date', () => {
 })
 
 describe('membership status', () => {
+  it('only requires membership information to determine kiosk candidate status', () => {
+    const { membership } = withMembership('2026-10-01', '2026-10-30')
+
+    expect(getMembershipStatus({ membership }, '2026-10-04')).toBe('active')
+    expect(getMembershipStatus({}, '2026-10-04')).toBe('none')
+  })
+
   it('allows both the start date and the last day of a membership', () => {
     const activeMember = withMembership('2026-10-01', '2026-10-30')
     expect(getMembershipStatus(activeMember, '2026-10-01')).toBe('active')
@@ -105,20 +108,86 @@ describe('membership status', () => {
       'upcoming',
     )
     expect(
-      getMembershipStatus(withMembership('2026-10-01', '2026-10-30', true), '2026-10-04'),
+      getMembershipStatus(
+        withMembership('2026-10-01', '2026-10-30', {
+          pauses: [{ startDate: '2026-10-04', endDate: '2026-10-06' }],
+        }),
+        '2026-10-04',
+      ),
     ).toBe('paused')
   })
 
-  it('uses the dates before a pause flag on expired or future contracts', () => {
-    const pausedMember = withMembership('2026-10-05', '2026-11-03', true)
+  it('uses membership dates before pause dates on expired or future memberships', () => {
+    const pausedMember = withMembership('2026-10-05', '2026-11-03', {
+      pauses: [{ startDate: '2026-10-04', endDate: '2026-11-04' }],
+    })
     expect(getMembershipStatus(pausedMember, '2026-10-04')).toBe('upcoming')
     expect(getMembershipStatus(pausedMember, '2026-11-04')).toBe('expired')
   })
+
+  it('only pauses a membership on dates included in an actual pause interval', () => {
+    const pausedMember = withMembership('2026-10-01', '2026-10-30', {
+      pauses: [
+        { startDate: '2026-10-05', endDate: '2026-10-07' },
+        { startDate: '2026-10-10', endDate: '2026-10-10' },
+      ],
+    })
+
+    expect(getMembershipStatus(pausedMember, '2026-10-04')).toBe('active')
+    expect(getMembershipStatus(pausedMember, '2026-10-05')).toBe('paused')
+    expect(getMembershipStatus(pausedMember, '2026-10-07')).toBe('paused')
+    expect(getMembershipStatus(pausedMember, '2026-10-08')).toBe('active')
+    expect(getMembershipStatus(pausedMember, '2026-10-10')).toBe('paused')
+    expect(getMembershipStatus(pausedMember, '2026-10-11')).toBe('active')
+  })
+
+  it.each(['2026-09-30', '2026-10-04', '2026-10-31'])(
+    'keeps refunded memberships unavailable on %s regardless of their dates',
+    (today) => {
+      const refundedMember = withMembership('2026-10-01', '2026-10-30', {
+        status: 'refunded',
+        pauses: [{ startDate: '2026-10-04', endDate: '2026-10-06' }],
+      })
+
+      expect(getMembershipStatus(refundedMember, today)).toBe('refunded')
+    },
+  )
 
   it('rejects contracts ending before they start', () => {
     expect(() =>
       getMembershipStatus(withMembership('2026-10-05', '2026-10-04'), '2026-10-04'),
     ).toThrow(/end date must be on or after/)
+  })
+
+  it.each([
+    { startDate: '2026-02-29', endDate: '2026-10-04' },
+    { startDate: '2026-10-04', endDate: '2026-04-31' },
+  ])('rejects invalid pause calendar dates', (pause) => {
+    const pausedMember = withMembership('2026-10-01', '2026-10-30', { pauses: [pause] })
+
+    expect(() => getMembershipStatus(pausedMember, '2026-10-04')).toThrow(/Invalid calendar date/)
+  })
+
+  it('rejects a pause ending before it starts', () => {
+    const pausedMember = withMembership('2026-10-01', '2026-10-30', {
+      pauses: [{ startDate: '2026-10-05', endDate: '2026-10-04' }],
+    })
+
+    expect(() => getMembershipStatus(pausedMember, '2026-10-04')).toThrow(
+      /Pause end date must be on or after/,
+    )
+  })
+
+  it('uses Korean midnight for the default membership status date', () => {
+    vi.useFakeTimers()
+    const pausedMember = withMembership('2026-10-01', '2026-10-30', {
+      pauses: [{ startDate: '2026-10-04', endDate: '2026-10-04' }],
+    })
+
+    vi.setSystemTime(new Date('2026-10-03T14:59:59.000Z'))
+    expect(getMembershipStatus(pausedMember)).toBe('active')
+    vi.setSystemTime(new Date('2026-10-03T15:00:00.000Z'))
+    expect(getMembershipStatus(pausedMember)).toBe('paused')
   })
 })
 
@@ -126,9 +195,6 @@ describe('renewal rules', () => {
   it('starts after a current or future contract without losing paid days', () => {
     expect(getRenewalStartDate('2026-10-31', '2026-10-04')).toBe('2026-11-01')
     expect(getRenewalStartDate('2026-10-04', '2026-10-04')).toBe('2026-10-05')
-    expect(
-      calculateMembershipDates(getRenewalStartDate('2026-10-31', '2026-10-04'), 30).endDate,
-    ).toBe('2026-11-30')
   })
 
   it('starts today after expiry or with no previous membership', () => {

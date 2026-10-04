@@ -4,25 +4,25 @@ import { ArrowLeft, ArrowRight, Search } from 'lucide-react'
 import { Link, useParams } from 'react-router'
 import { EmptyState, PageHeading, StatusBadge } from '../components/shared'
 import { statusLabels } from '../config/statusLabels'
-import {
-  calculateMembershipDates,
-  daysUntil,
-  getMembershipStatus,
-  getRenewalStartDate,
-} from '../domain/membership'
-import type { Member, MembershipProduct, MembershipStatus } from '../domain/types'
+import { daysUntil, getMembershipStatus } from '../domain/membership'
+import type { MembershipProduct, MembershipStatus } from '../domain/types'
 import { useMembers } from '../hooks/useMembers'
+import { MemberHistoryPanel } from './MemberHistoryPanel'
+
+function isMembershipStatus(value: string): value is MembershipStatus {
+  return Object.hasOwn(statusLabels, value)
+}
 
 export function MembersPage() {
   const branch = useBranch()
   const adminPath = `/admin/${branch.slug}`
-  const { members, loading, error } = useMembers()
+  const { members, loading, error, today, reload } = useMembers()
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<MembershipStatus | 'all'>('all')
   const normalizedQuery = query.trim().replace(/-/g, '').toLowerCase()
   const filtered = members.filter(
     (member) =>
-      (status === 'all' || getMembershipStatus(member) === status) &&
+      (status === 'all' || getMembershipStatus(member, today) === status) &&
       (member.name.toLowerCase().includes(normalizedQuery) ||
         member.phone.replace(/-/g, '').includes(normalizedQuery)),
   )
@@ -69,7 +69,7 @@ export function MembersPage() {
                 <td>{member.membership?.productName ?? '—'}</td>
                 <td>{member.membership?.endDate ?? '—'}</td>
                 <td>
-                  <StatusBadge status={getMembershipStatus(member)} />
+                  <StatusBadge status={getMembershipStatus(member, today)} />
                 </td>
                 <td>
                   <Link
@@ -104,6 +104,9 @@ export function MembersPage() {
       />
       <section className="panel">
         <div className="toolbar">
+          <button className="button button-outline" disabled={loading} onClick={reload}>
+            다시 불러오기
+          </button>
           <label className="search-field">
             <Search size={18} aria-hidden="true" />
             <span className="sr-only">회원 이름 또는 전화번호 검색</span>
@@ -117,7 +120,11 @@ export function MembersPage() {
             <span>회원권 상태</span>
             <select
               value={status}
-              onChange={(event) => setStatus(event.target.value as MembershipStatus | 'all')}
+              onChange={(event) => {
+                const selectedStatus = event.target.value
+                if (selectedStatus === 'all' || isMembershipStatus(selectedStatus))
+                  setStatus(selectedStatus)
+              }}
             >
               <option value="all">전체 회원</option>
               {Object.entries(statusLabels).map(([key, label]) => (
@@ -148,7 +155,7 @@ export function MemberDetailPage() {
   const branch = useBranch()
   const adminPath = `/admin/${branch.slug}`
   const { memberId } = useParams()
-  const { members, products, loading, error } = useMembers()
+  const { members, products, loading, error, today } = useMembers()
   const member = members.find((item) => item.id === memberId)
   if (loading) return <p role="status">회원 정보를 불러오는 중입니다.</p>
   if (error) return <p role="alert">{error}</p>
@@ -158,7 +165,7 @@ export function MemberDetailPage() {
         <Link to={`${adminPath}/members`}>회원 목록으로 돌아가기</Link>
       </EmptyState>
     )
-  const status = getMembershipStatus(member)
+  const status = getMembershipStatus(member, today)
   return (
     <>
       <Link className="back-link" to={`${adminPath}/members`}>
@@ -188,11 +195,15 @@ export function MemberDetailPage() {
               </dd>
             </div>
             <div>
-              <dt>회원권</dt>
-              <dd>{member.membership?.productName ?? '등록된 회원권 없음'}</dd>
+              <dt>최근 구매 상품</dt>
+              <dd>
+                {member.membership
+                  ? (member.membership.productName ?? '구매 상품 정보 없음')
+                  : '등록된 회원권 없음'}
+              </dd>
             </div>
             <div>
-              <dt>이용 기간</dt>
+              <dt>현재 이용기간</dt>
               <dd>
                 {member.membership
                   ? `${member.membership.startDate} ~ ${member.membership.endDate}`
@@ -203,7 +214,7 @@ export function MemberDetailPage() {
               <dt>남은 기간</dt>
               <dd>
                 {status === 'active' && member.membership
-                  ? `${daysUntil(member.membership.endDate) + 1}일 · 종료일 당일까지 이용`
+                  ? `${daysUntil(member.membership.endDate, today) + 1}일 · 종료일 당일까지 이용`
                   : statusLabels[status]}
               </dd>
             </div>
@@ -214,7 +225,7 @@ export function MemberDetailPage() {
           </dl>
         </section>
         {products.length ? (
-          <MembershipPlanner key={member.id} member={member} membershipProducts={products} />
+          <MembershipProductsPreview membershipProducts={products} />
         ) : (
           <section className="panel">
             <EmptyState title="등록된 상품이 없습니다">
@@ -223,77 +234,39 @@ export function MemberDetailPage() {
           </section>
         )}
       </div>
-      <section className="panel">
-        <h2>회원권 변경·출석 이력</h2>
-        <EmptyState title="저장된 이력이 없습니다">
-          회원권 등록·연장과 출석 저장 기능을 연결하면 이곳에서 이력을 확인합니다.
-        </EmptyState>
-      </section>
+      <MemberHistoryPanel
+        branchId={branch.id}
+        memberId={member.id}
+        currentPeriodId={member.membership?.id}
+      />
     </>
   )
 }
 
-function MembershipPlanner({
-  member,
+function MembershipProductsPreview({
   membershipProducts,
 }: {
-  member: Member
   membershipProducts: MembershipProduct[]
 }) {
-  const [productId, setProductId] = useState(membershipProducts[0].id)
-  const [startDate, setStartDate] = useState(() => getRenewalStartDate(member.membership?.endDate))
-  const product = membershipProducts.find((item) => item.id === productId)!
-  let range: { startDate: string; endDate: string } | undefined
-  let error = ''
-  try {
-    range = calculateMembershipDates(startDate, product.durationDays)
-  } catch {
-    error = '유효한 시작일을 선택해주세요.'
-  }
   return (
     <section className="panel">
       <div className="section-heading">
-        <h2>회원권 기간 계산</h2>
-        <span className="preview-tag">미리보기</span>
+        <h2>회원권 상품</h2>
+        <span className="preview-tag">가상 상품</span>
       </div>
-      <p className="muted">이용 중이면 종료 다음 날, 만료되었으면 오늘부터 계산합니다.</p>
-      <div className="form-fields">
-        <label>
-          회원권 상품
-          <select value={productId} onChange={(event) => setProductId(event.target.value)}>
-            {membershipProducts.map((item) => (
-              <option value={item.id} key={item.id}>
-                {item.name} · {item.durationDays}일
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          시작일
-          <input
-            type="date"
-            value={startDate}
-            onChange={(event) => setStartDate(event.target.value)}
-          />
-        </label>
-      </div>
-      {error ? (
-        <p role="alert" className="form-error">
-          {error}
-        </p>
-      ) : (
-        <div className="calculation-result" aria-live="polite">
-          <span>계산된 이용 기간</span>
-          <strong>
-            {range!.startDate} ~ {range!.endDate}
-          </strong>
-          <span>
-            {product.durationDays}일 · {product.price.toLocaleString('ko-KR')}원 / 가상 상품 가격
-          </span>
-        </div>
-      )}
+      <dl className="detail-list">
+        {membershipProducts.map((product) => (
+          <div key={product.id}>
+            <dt>{product.name}</dt>
+            <dd>
+              {product.durationMonths}개월 · {product.price.toLocaleString('ko-KR')}원
+            </dd>
+          </div>
+        ))}
+      </dl>
       <p className="helper-text">
-        기간 계산만 제공합니다. 회원권 등록·연장과 결제 정보는 저장되지 않습니다.
+        현재 이용기간과 구매 당시 확정된 날짜는 별도로 보존합니다. 달력 개월 계산과 회원권
+        등록·연장·결제 저장은 이후 구현합니다.
       </p>
     </section>
   )

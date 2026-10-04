@@ -3,7 +3,7 @@ import { extname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 
-const SOURCE_DIRECTORIES = ['src', 'server', 'workers', 'scripts', 'tests']
+const SOURCE_DIRECTORIES = ['src', 'workers', 'scripts', 'tests']
 const GENERATED_WORKER_TYPES = join('workers', 'runtime.generated.d.ts')
 const SCRIPT_KINDS = new Map([
   ['.ts', ts.ScriptKind.TS],

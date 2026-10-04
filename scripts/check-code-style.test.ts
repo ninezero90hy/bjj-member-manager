@@ -17,10 +17,10 @@ describe('no-else AST policy', () => {
   it('reports the file, line and column of the forbidden keyword', () => {
     const violations = findStyleViolations(
       'if (enabled) {\n  run()\n} else {\n  stop()\n}',
-      'server/sample.ts',
+      'workers/sample.ts',
     )
     expect(violations[0]).toMatchObject({
-      filePath: 'server/sample.ts',
+      filePath: 'workers/sample.ts',
       line: 3,
       column: 3,
       rule: 'no-else',
@@ -48,7 +48,7 @@ it('fails the CLI on source violations while ignoring JSON, CSS and build output
   const forbiddenSource = 'if (enabled) run(); else stop();'
   try {
     await Promise.all(
-      ['src', 'server', 'workers', 'scripts', 'tests', 'dist', 'node_modules'].map((directory) =>
+      ['src', 'workers', 'scripts', 'tests', 'dist', 'node_modules'].map((directory) =>
         mkdir(join(projectRoot, directory)),
       ),
     )

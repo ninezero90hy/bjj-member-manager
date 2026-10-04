@@ -3,11 +3,11 @@ export const developmentTrackerUrl = 'https://github.com/ninezero90hy/bjj-member
 export const featureGroups = [
   {
     id: 'database',
-    title: '가상 데이터 조회·캐시',
-    description: '비공개 저장소의 지점별 JSON을 서버 시작 시 읽어 캐싱합니다.',
+    title: 'D1 가상 데이터 조회',
+    description: 'Workers가 로컬 D1의 지점별 가상 회원·상품을 요청마다 조회합니다.',
     preview: [
-      'Octokit으로 비공개 데이터 저장소 읽기',
-      '한 커밋의 JSON 검증·서버 메모리 캐시',
+      'Workers·로컬 D1의 개발/테스트 조회',
+      '현재 이용기간·구매/결제/환불 이력 분리',
       '지점별 회원·상품 API 조회',
       '서버에서 키오스크 응답 최소화',
       '개발용 Workers·로컬 및 원격 D1 연결 확인',
@@ -15,8 +15,8 @@ export const featureGroups = [
       'D1 업무 스키마·로컬 개발/테스트 가상 seed',
     ],
     planned: [
-      'Cloudflare D1 영구 저장으로 전환',
-      'D1 회원 조회 API·실제 업무 무료 한도 검증',
+      '실제 회원 데이터·권한을 연결한 운영 전환',
+      '회원 조회·인증·업무 저장의 원격 무료 한도 검증',
       '회원·회원권·출석 쓰기',
       '운영용 관리자·기기 인증',
     ],
@@ -48,13 +48,13 @@ export const featureGroups = [
     title: '회원권 등록·연장',
     description: '기간과 연장 이력을 정확하게 관리합니다.',
     preview: [
-      '30일·90일 상품 예시',
-      '종료일 포함 기간 계산',
-      '유효 회원권 종료 다음 날부터 연장 계산',
+      '달력 1·3개월 상품 예시',
+      '단일 현재 이용기간과 이전 기간 조회',
+      '구매 당시 조건·산정 날짜·결제/환불/변경 이력 조회',
     ],
     planned: [
       '달력 개월 수·월말·윤년 기간 계산',
-      '회원별 단일 이용기간·이전 기간 보존',
+      '회원별 단일 이용기간·이전 기간 보존 저장',
       '추가 구매로 마지막 이용일 연장 저장',
       '구매 당시 상품·금액·판매 조건 보존',
       '수기 결제 금액·수단 기록',
@@ -92,7 +92,7 @@ export const featureGroups = [
     id: 'attendance',
     title: '출석 기록',
     description: '날짜별·회원별 수련 기록을 확인합니다.',
-    preview: ['조회 화면과 빈 상태'],
+    preview: ['조회 미구현 안내 화면'],
     planned: ['날짜별·회원별 출석 조회', '관리자 수동 출석·정정', '오늘 출석 집계'],
   },
   {

@@ -1,27 +1,27 @@
+import { cloudflare } from '@cloudflare/vite-plugin'
 import react from '@vitejs/plugin-react'
-import { defineConfig, loadEnv } from 'vite'
-import { configuredDatabaseLoader, createDatabaseCache } from './server/database.ts'
-import { previewMiddleware } from './server/api.ts'
+import { defineConfig } from 'vite'
 
-export default defineConfig(({ mode }) => {
-  // Server-only settings: never use VITE_ for credentials or database configuration.
-  const environment = loadEnv(mode, process.cwd(), ['DATABASE_'])
-  for (const [key, value] of Object.entries(environment)) process.env[key] ??= value
-  const setupPreviewApi = async (server: {
-    middlewares: { use: (handler: ReturnType<typeof previewMiddleware>) => void }
-  }) => {
-    const cache = createDatabaseCache(configuredDatabaseLoader())
-    await cache.ready()
-    server.middlewares.use(previewMiddleware(cache))
-  }
+const environment = process.env.CLOUDFLARE_ENV ?? 'development'
+const supportedEnvironments = new Set(['development', 'test', 'production'])
+if (!supportedEnvironments.has(environment)) throw new Error('Cloudflare 환경 설정을 확인해주세요.')
+
+process.env.CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV = 'false'
+const testStatePath = environment === 'test' ? process.env.TEST_D1_STATE_PATH : undefined
+const statePath = testStatePath ?? `.wrangler/state/${environment}`
+
+export default defineConfig(({ isPreview }) => {
+  // 빌드된 미리보기 설정에는 env가 없으므로 개발 기본값을 다시 주입하지 않는다.
+  if (!isPreview) process.env.CLOUDFLARE_ENV = environment
   return {
     plugins: [
       react(),
-      {
-        name: 'fictional-database-preview',
-        configureServer: setupPreviewApi,
-        configurePreviewServer: setupPreviewApi,
-      },
+      cloudflare({
+        configPath: 'wrangler.jsonc',
+        persistState: { path: statePath },
+        remoteBindings: false,
+        inspectorPort: false,
+      }),
     ],
     server: { host: '127.0.0.1' },
     preview: { host: '127.0.0.1' },

@@ -18,10 +18,11 @@ export default defineConfig({
     },
   },
   webServer: {
-    env: { NODE_ENV: 'test', DATABASE_TEST_PATH: 'tests/fixtures/database' },
-    command: 'npm run dev -- --host 127.0.0.1 --port 5174 --strictPort',
+    env: { NODE_ENV: 'test' },
+    command: 'node scripts/start-e2e.ts',
     url: 'http://127.0.0.1:5174',
     reuseExistingServer: false,
-    timeout: 30000,
+    gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 },
+    timeout: 60000,
   },
 })

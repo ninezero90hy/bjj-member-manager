@@ -17,9 +17,9 @@ export function AttendancePage() {
       />
       <section className="panel">
         <CalendarCheck size={30} className="muted" aria-hidden="true" />
-        <EmptyState title="아직 저장된 출석 기록이 없습니다">
-          이 스타터의 태블릿 화면은 회원권 조회 미리보기입니다. 실제 출석 저장·조회는 개발 명세에
-          포함되어 있습니다.
+        <EmptyState title="출석 조회는 아직 연결하지 않았습니다">
+          개발 DB의 가상 출석 이력과 실제 출석 처리는 구분합니다. 태블릿은 회원권 조회만 제공하며
+          출석 저장·조회 API는 이후 구현합니다.
         </EmptyState>
         <Link className="button button-outline" to={`${adminPath}/development`}>
           출석 기능 개발 범위 보기
@@ -30,7 +30,7 @@ export function AttendancePage() {
 }
 
 export function SettingsPage() {
-  const { products: membershipProducts, metadata, loading, error } = useMembers()
+  const { products: membershipProducts, metadata, loading, error, reload } = useMembers()
   function renderProducts() {
     if (error)
       return (
@@ -61,7 +61,7 @@ export function SettingsPage() {
                 <td>
                   <strong>{item.name}</strong>
                 </td>
-                <td>{item.durationDays}일</td>
+                <td>{item.durationMonths}개월</td>
                 <td>{item.price.toLocaleString('ko-KR')}원</td>
               </tr>
             ))}
@@ -89,7 +89,12 @@ export function SettingsPage() {
         </p>
       </section>
       <section className="panel">
-        <h2>데이터 조회 상태</h2>
+        <div className="section-heading">
+          <h2>데이터 조회 상태</h2>
+          <button className="button button-outline" onClick={reload} disabled={loading}>
+            다시 불러오기
+          </button>
+        </div>
         {metadata ? (
           <dl className="detail-list">
             <div>
@@ -99,8 +104,16 @@ export function SettingsPage() {
               </dd>
             </div>
             <div>
-              <dt>자동 동기화</dt>
-              <dd>미연결 · 서버 재시작 시 다시 불러옵니다.</dd>
+              <dt>조회 원본</dt>
+              <dd>D1 · 개발용 가상 자료</dd>
+            </div>
+            <div>
+              <dt>가상 자료 기준일</dt>
+              <dd>{metadata.referenceDate}</dd>
+            </div>
+            <div>
+              <dt>서버 한국 날짜</dt>
+              <dd>{metadata.today}</dd>
             </div>
           </dl>
         ) : (

@@ -1,6 +1,6 @@
 # D1 스키마·개발 가상 데이터
 
-[전환 작업 #20](https://github.com/ninezero90hy/bjj-member-manager/issues/20)의 저장 구조를 `migrations/0001_initial_schema.sql`에 구현했다. 회원별 현재 이용기간과 구매·결제·변경 이력을 분리한 16개 업무 테이블이다. 기존 회원 화면은 계속 GitHub JSON 미리보기를 사용한다. D1 회원 조회, 날짜 계산 전환, 관리자·기기 인증과 업무 쓰기 API는 후속 범위다.
+[전환 작업 #20](https://github.com/ninezero90hy/bjj-member-manager/issues/20)의 저장 구조를 `migrations/0001_initial_schema.sql`에 구현했다. 회원별 현재 이용기간과 구매·결제·변경 이력을 분리한 16개 업무 테이블이다. 회원 화면은 로컬 개발·테스트 D1의 가상 회원·상품·현재 이용기간·구매/결제/환불/휴회/변경 이력을 읽는다. GitHub JSON 런타임은 제거했다. 달력 개월의 신규 계산, 관리자·기기 인증과 업무 쓰기 API는 후속 범위다.
 
 ## 로컬 적용
 
@@ -14,7 +14,7 @@ npm run db:migrate:test
 npm run db:seed:test
 ```
 
-마이그레이션은 `--local`·명시적인 환경·`.env.worker.example`을 사용한다. 개발 상태는 `.wrangler/state/development`, 테스트 상태는 `.wrangler/state/test`에 분리한다. `dev:worker`와 개발 마이그레이션은 같은 저장 경로를 사용한다. Wrangler CLI는 경로에 `v3`를 붙이므로 시드의 platform proxy는 해당 하위 경로를 명시한다. 실제 DB 파일은 Git에서 제외한다.
+마이그레이션은 `--local`·명시적인 환경·`.env.worker.example`을 사용한다. 개발 상태는 `.wrangler/state/development`, 테스트 상태는 `.wrangler/state/test`에 분리한다. `npm run dev`의 Cloudflare Vite 플러그인, `dev:worker`와 개발 마이그레이션은 같은 저장 경로를 사용한다. Wrangler CLI는 경로에 `v3`를 붙이므로 시드의 platform proxy는 해당 하위 경로를 명시한다. 실제 DB 파일은 Git에서 제외한다.
 
 Wrangler가 `d1_migrations`에 적용 파일명을 기록한다. 같은 명령을 다시 실행하면 이미 적용한 파일을 건너뛴다. 적용한 SQL 파일은 수정하지 않고 변경이 필요하면 다음 번호의 마이그레이션을 추가한다. `migrations_dir`는 Wrangler 설정 파일을 기준으로 해석한다. [공식 마이그레이션 안내](https://developers.cloudflare.com/d1/reference/migrations/)
 
@@ -41,7 +41,15 @@ Wrangler가 `d1_migrations`에 적용 파일명을 기록한다. 같은 명령�
 | 월말·윤년                   | 2027-01-31~02-28, 2028-01-31~02-29의 확정 구매 날짜                                 |
 | 당일 출석                   | 한국 날짜 2026-10-05의 최초 출석 한 건                                              |
 
-상품은 `duration_months`가 1·3인 예시로 만들었다. 6개월 등 양수 정수도 스키마에서 허용하지만 기본 판매 상품에 자동 추가하지 않는다. 새 구매 snapshot의 계약 조건은 시작일 포함·달력 개월·주말/공휴일 자동 연장 제외·최소 일수 보장 없음이다. 이전 약정은 별도 조건과 확정 날짜로 보존한다. 기존 GitHub `durationDays`를 나누거나 날짜를 재계산해 이식하지 않았다. 가상 날짜 저장 검증은 개월 계산 함수나 휴회·환불 업무 구현을 의미하지 않는다.
+상품은 `duration_months`가 1·3인 예시로 만들었다. 6개월 등 양수 정수도 스키마에서 허용하지만 기본 판매 상품에 자동 추가하지 않는다. 새 구매 snapshot의 계약 조건은 시작일 포함·달력 개월·주말/공휴일 자동 연장 제외·최소 일수 보장 없음이다. 이전 약정은 별도 조건과 확정 날짜로 보존한다. 이전 일수 단위 자료를 나누거나 확정 날짜를 재계산해 이식하지 않았다. 가상 날짜 저장 검증은 개월 계산 함수나 휴회·환불 업무 구현을 의미하지 않는다.
+
+## 화면 조회의 범위
+
+최초 마이그레이션·시드 후 `npm run dev`로 같은 개발 D1을 읽는다. 미리보기 Worker는 development/test 환경·활성 플래그·`audit_logs`의 가상 시드 표식을 검사한다. 제품 코드나 브라우저 번들에서 SQL fixture를 직접 읽지 않는다.
+
+현재 이용기간은 `members.current_period_id`로 조회하고 실제 휴회 날짜와 서버의 한국 날짜로 상태를 파생한다. 미래 휴회는 등록됐다는 이유만으로 오늘의 이용을 막지 않으며 환불된 기간은 날짜가 남아 있어도 이용 중지다. 구매 당시 날짜·금액·판매 조건은 별도 이력으로 보존해 보여준다. 이력은 그룹별 20건 페이지로 제한한다.
+
+키오스크에는 ID·가린 이름·현재 이용기간·한국 날짜만 반환한다. 전화번호 전체·메모·금액·관리자 이력은 전달하지 않는다. 응답은 `no-store`이며 다음 요청에서 D1을 다시 읽는다. 출석 테이블의 예시 자료가 있어도 출석 조회·저장은 아직 연결하지 않았다.
 
 ## DB 제약과 API의 책임
 

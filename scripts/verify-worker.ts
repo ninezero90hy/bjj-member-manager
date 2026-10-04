@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { getPlatformProxy, unstable_dev } from 'wrangler'
 import type { D1Database } from '@cloudflare/workers-types'
+import { seedDatabaseFixtures } from './database/fixtures.ts'
 
 const ENV_FILE = '.env.worker.example'
 const HEALTH_PATH = '/api/runtime/health'
 const LATENCY_SAMPLES = 20
+const runExecutable = promisify(execFile)
 
 /** 원격 binding을 끄고 환경별 임시 로컬 DB를 연다. */
 function localPlatform(environment: string, stateRoot: string) {
@@ -15,9 +19,137 @@ function localPlatform(environment: string, stateRoot: string) {
     configPath: 'wrangler.jsonc',
     environment,
     envFiles: [ENV_FILE],
-    persist: { path: join(stateRoot, environment) },
+    persist: { path: join(stateRoot, environment, 'v3') },
     remoteBindings: false,
   })
+}
+
+/** Worker와 같은 테스트 저장소에 버전 마이그레이션과 별도 가상 자료를 적용한다. */
+async function preparePreviewDatabase(stateRoot: string) {
+  await runExecutable(process.execPath, [
+    'node_modules/wrangler/bin/wrangler.js',
+    'd1',
+    'migrations',
+    'apply',
+    'DB',
+    '--config',
+    'wrangler.jsonc',
+    '--env',
+    'test',
+    '--env-file',
+    ENV_FILE,
+    '--local',
+    '--persist-to',
+    join(stateRoot, 'test'),
+  ])
+  const platform = await localPlatform('test', stateRoot)
+  try {
+    assert.equal(await seedDatabaseFixtures(platform.env.DB, 'test'), 'seeded')
+  } finally {
+    await platform.dispose()
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+/** 실제 Workers 런타임에서 D1 조회·지점 경계·민감 정보 제한과 최신 DB 반영을 확인한다. */
+async function verifyPreviewApi(
+  worker: Awaited<ReturnType<typeof unstable_dev>>,
+  stateRoot: string,
+) {
+  const path = '/api/preview/branches/rouge-suwon'
+  const snapshotResponse = await worker.fetch(path)
+  assert.equal(snapshotResponse.status, 200)
+  assert.equal(snapshotResponse.headers.get('cache-control'), 'no-store')
+  const snapshot: unknown = await snapshotResponse.json()
+  assert(isRecord(snapshot) && Array.isArray(snapshot.members) && Array.isArray(snapshot.products))
+  assert(isRecord(snapshot.metadata) && snapshot.metadata.source === 'd1')
+  assert.equal(snapshot.metadata.today, '2026-10-05')
+  assert(
+    snapshot.products.every(
+      (product) =>
+        isRecord(product) &&
+        typeof product.durationMonths === 'number' &&
+        product.durationMonths > 0,
+    ),
+  )
+  const refunded = snapshot.members.find(
+    (member) => isRecord(member) && member.id === 'fixture-suwon-refunded',
+  )
+  assert(
+    isRecord(refunded) &&
+      isRecord(refunded.membership) &&
+      refunded.membership.status === 'refunded',
+  )
+  assert(snapshot.members.every((member) => isRecord(member) && member.branchId === 'rouge-suwon'))
+
+  const kiosk = await worker.fetch('/api/preview/branches/rouge-gwangju/kiosk', {
+    method: 'POST',
+    body: JSON.stringify({ lastFour: '1001' }),
+  })
+  assert.equal(kiosk.status, 200)
+  const candidates: unknown = await kiosk.json()
+  assert(Array.isArray(candidates) && candidates.length === 1 && isRecord(candidates[0]))
+  assert.equal(candidates[0].id, 'fixture-gwangju-active')
+  assert.deepEqual(Object.keys(candidates[0]).sort(), ['displayName', 'id', 'membership', 'today'])
+  assert(!JSON.stringify(candidates).includes('01000001001'))
+  const history = await worker.fetch(`${path}/members/fixture-suwon-active/history`)
+  assert.equal(history.status, 200)
+  const historyBody: unknown = await history.json()
+  assert(
+    isRecord(historyBody) &&
+      Array.isArray(historyBody.periods) &&
+      Array.isArray(historyBody.purchases),
+  )
+  assert(
+    historyBody.periods.some(
+      (period) =>
+        isRecord(period) &&
+        period.id === 'fixture-suwon-active-prior' &&
+        period.endDate === '2026-07-31',
+    ),
+  )
+  assert.equal(
+    (await worker.fetch('/api/preview/branches/rouge-gwangju/members/fixture-suwon-active/history'))
+      .status,
+    404,
+  )
+  assert.equal(
+    (await worker.fetch(`${path}/members/fixture-suwon-active/history?page=0`)).status,
+    400,
+  )
+  assert.equal(
+    (await worker.fetch(`${path}/kiosk`, { method: 'POST', body: '{invalid' })).status,
+    400,
+  )
+  assert.equal(
+    (await worker.fetch(`${path}/kiosk`, { method: 'POST', body: ' '.repeat(4097) })).status,
+    413,
+  )
+
+  const platform = await localPlatform('test', stateRoot)
+  try {
+    await platform.env.DB.prepare('UPDATE members SET notes = ? WHERE id = ?')
+      .bind('로컬 검증에서 갱신한 메모', 'fixture-suwon-active')
+      .run()
+  } finally {
+    await platform.dispose()
+  }
+  const refreshed: unknown = await (await worker.fetch(path)).json()
+  assert(isRecord(refreshed) && Array.isArray(refreshed.members))
+  assert(
+    refreshed.members.some(
+      (member) =>
+        isRecord(member) &&
+        member.id === 'fixture-suwon-active' &&
+        member.note === '로컬 검증에서 갱신한 메모',
+    ),
+  )
+  console.log(
+    '실제 로컬 Worker의 D1 회원·상품·이력 조회, 지점·키오스크 경계와 재조회 반영 검증 통과.',
+  )
 }
 
 /** 개발 DB와 테스트 DB를 분리하고 임시 테이블의 실제 읽기·쓰기 메타데이터를 확인한다. */
@@ -75,6 +207,7 @@ async function verifyRuntime(environment: string, stateRoot: string) {
     assert.equal(health.headers.get('cache-control'), 'no-store')
     if (environment === 'production') {
       assert.equal(health.status, 503, '미설정 운영 환경이 DB 연결 성공으로 표시됐습니다.')
+      assert.equal((await worker.fetch('/api/preview/branches/rouge-suwon')).status, 503)
       return
     }
     assert.equal(health.status, 200)
@@ -84,7 +217,7 @@ async function verifyRuntime(environment: string, stateRoot: string) {
     assert('database' in body && body.database && typeof body.database === 'object')
     assert('connected' in body.database && body.database.connected === true)
     assert('rowsWritten' in body.database && body.database.rowsWritten === 0)
-    for (const path of ['/api', '/api/missing', '/api/preview/branches/rouge-suwon']) {
+    for (const path of ['/api', '/api/missing', '/api/preview/missing']) {
       const response = await worker.fetch(path, {
         headers: { Accept: 'text/html', 'Sec-Fetch-Mode': 'navigate' },
       })
@@ -97,6 +230,7 @@ async function verifyRuntime(environment: string, stateRoot: string) {
     const spa = await worker.fetch('/kiosk/suwon')
     assert.equal(spa.status, 200)
     assert.match(spa.headers.get('content-type') ?? '', /text\/html/)
+    await verifyPreviewApi(worker, stateRoot)
 
     const latencies: number[] = []
     for (const sample of Array.from({ length: LATENCY_SAMPLES }, (_, index) => index)) {
@@ -120,6 +254,7 @@ async function verifyRuntime(environment: string, stateRoot: string) {
 const stateRoot = await mkdtemp(join(tmpdir(), 'bjj-worker-check-'))
 try {
   await verifyLocalDatabase(stateRoot)
+  await preparePreviewDatabase(stateRoot)
   await verifyRuntime('test', stateRoot)
   await verifyRuntime('production', stateRoot)
   console.log(

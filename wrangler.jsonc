@@ -6,7 +6,7 @@
   "workers_dev": false,
   "preview_urls": false,
   "assets": {
-    "directory": "./dist",
+    "directory": "./dist/client",
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api", "/api/*"],
   },
@@ -14,7 +14,7 @@
   "env": {
     "development": {
       "name": "bjj-member-manager-development",
-      "vars": { "APP_ENV": "development" },
+      "vars": { "APP_ENV": "development", "PREVIEW_ENABLED": "true" },
       "d1_databases": [
         {
           "binding": "DB",
@@ -28,7 +28,7 @@
     },
     "test": {
       "name": "bjj-member-manager-test",
-      "vars": { "APP_ENV": "test" },
+      "vars": { "APP_ENV": "test", "PREVIEW_ENABLED": "true", "TEST_TODAY": "2026-10-05" },
       "d1_databases": [
         {
           "binding": "DB",

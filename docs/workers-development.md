@@ -1,83 +1,91 @@
 # Workers·D1 개발 환경과 무료 한도 검증
 
-[전환 작업 #20](https://github.com/ninezero90hy/bjj-member-manager/issues/20)의 첫 범위는 기존 Vite 화면을 유지하면서 Workers 런타임·로컬 및 원격 개발 D1 연결을 검증하는 것이다. 현재 Worker는 `GET /api/runtime/health`만 제공한다. 회원 조회·출석·회원권 변경·Google 로그인은 구현하지 않았으며, 화면의 가상 회원 조회는 계속 기존 GitHub JSON 미리보기를 사용한다.
+[전환 작업 #20](https://github.com/ninezero90hy/bjj-member-manager/issues/20)에서 Workers·D1 개발 환경, 업무 스키마·가상 seed, 화면의 D1 읽기 전용 조회를 연결했다. Vite + React + TypeScript SPA를 유지한다. 기존 GitHub JSON 로더·Octokit·Node API 서버·토큰 설정은 제거했다.
 
 ## 현재 확인 범위
 
-| 구분                       | 상태                                                      |
-| -------------------------- | --------------------------------------------------------- |
-| Workers 설정·타입·번들     | Wrangler 설정·런타임 타입·dry-run과 별도 개발 Worker 배포 |
-| 로컬 D1                    | 개발·테스트 binding과 상수 쿼리의 연결 확인               |
-| 원격 개발 D1               | 독립 DB의 health·빈 업무 스키마 16개 적용, 회원 0명       |
-| 화면 경로·API 경로         | 정적 SPA fallback과 `/api`·`/api/*` Worker 처리 분리      |
-| 업무 스키마·로컬 가상 seed | SQL 마이그레이션과 안전한 시드·제약 통합 검증 구현        |
-| 가상 회원 조회 전환        | #20의 다음 범위, 미구현                                   |
-| 관리자·기기 인증·업무 저장 | 해당 후속 이슈, 미구현                                    |
-| Free 플랜·개발 health CPU  | 사용자 대시보드 Free 확인·원격 health 20건 CPU 로그 확인  |
-| 운영 소비·인증·출석 부하   | 업무 API 구현 뒤 별도 측정 필요                           |
+| 구분                        | 상태                                                                        |
+| --------------------------- | --------------------------------------------------------------------------- |
+| Workers 설정·타입·번들      | Wrangler·Cloudflare Vite 플러그인·실제 workerd·dry-run                      |
+| 로컬 D1                     | 환경별 binding·업무 스키마·가상 seed·실제 조회                              |
+| 관리자 화면                 | 지점별 회원·개월 단위 상품·현재 이용기간·구매/결제/환불/휴회/변경 이력 조회 |
+| 키오스크 화면               | 지점별 뒤 4자리 조회·가린 이름·현재 이용기간·Worker 기준 한국 날짜          |
+| 화면 경로·API 경로          | SPA fallback과 `/api`·`/api/*` Worker 처리 분리                             |
+| 원격 개발 D1·Worker         | 이전 배포의 health API와 빈 업무 스키마 16개, 회원 0명                      |
+| 관리자·기기 인증·업무 저장  | 해당 후속 이슈, 미구현                                                      |
+| 달력 개월 구매·연장 계산    | 확정 명세, 업무 API 구현 전                                                 |
+| Free 개발 health CPU        | 사용자 Free 확인·이전 원격 health 20건 CPU 로그 확인                        |
+| 회원 API 원격 CPU·운영 부하 | 이번 로컬 조회로 검증하지 않으며 후속 측정 필요                             |
 
-로컬 D1은 Cloudflare에 생성된 DB가 아니다. 로컬 연결 확인이나 dry-run 성공을 운영 데이터 저장·무료 운영 검증 완료로 표시하지 않는다.
+로컬 D1은 Cloudflare에 생성된 DB가 아니다. 로컬 연결·조회·dry-run 성공은 운영 저장이나 무료 운영 검증 완료를 의미하지 않는다.
 
 ## 실행
 
-Node.js 24 이상을 사용한다. Wrangler는 프로젝트의 개발 의존성으로 설치하며 전역 설치는 필요하지 않다.
+Node.js 24 이상과 프로젝트의 Wrangler를 사용한다. 최초 실행에서 로컬 DB를 준비한다.
 
 ```bash
 npm install
+npm run db:migrate:development
+npm run db:seed:development
+npm run dev
+```
+
+개발 DB가 준비되어 있으면 `npm run dev`만 실행한다. 기본 `http://127.0.0.1:5173`에서 Vite HMR과 실제 Workers 런타임이 함께 실행된다. GitHub 토큰·Cloudflare 로그인 없이 로컬 D1을 사용한다. 기존 `.env`·`.env.server`의 데이터 저장소 변수는 더 이상 읽지 않는다.
+
+빌드한 SPA를 Wrangler로 확인할 수도 있다.
+
+```bash
 npm run build
 npm run dev:worker
 ```
 
-`npm run build`는 Worker 런타임 타입, TypeScript 검사, Vite 정적 빌드와 Worker dry-run을 실행한다. `npm run dev:worker`는 기본 `http://localhost:8787`에서 빌드된 SPA와 Worker를 함께 제공한다. 화면 셸은 확인할 수 있지만 이 Worker에는 기존 `/api/preview` 회원 조회가 연결되지 않아 회원 화면의 조회가 완료되지 않는다. 기존 가상 회원 화면을 확인하려면 README의 GitHub 토큰 설정 후 별도로 `npm run dev`를 실행한다.
+기본 `http://localhost:8787`에서 같은 조회 API와 SPA를 제공한다. `build`는 타입 검사, Vite의 client/Worker 빌드와 Worker dry-run을 실행하며 실제 업로드하지 않는다. `npm run preview`도 빌드한 Worker의 로컬 실행이며 빌드 시 선택한 환경을 사용한다.
 
 ```bash
 curl http://localhost:8787/api/runtime/health
+curl http://localhost:8787/api/preview/branches/rouge-suwon
 ```
 
-연결 확인은 업무 테이블을 만들거나 조회하지 않고 `SELECT 1 AS connected`를 실행한다. 성공 응답에는 환경, 연결 여부, D1 `rows_read`·`rows_written`·쿼리 시간에 대응하는 `rowsRead`·`rowsWritten`·`sqlDurationMs`만 포함한다. 쿼리 시간은 Worker CPU 시간이 아니다. 업무 데이터·토큰·SQL 원문·DB ID는 반환하지 않는다.
+health는 `SELECT 1 AS connected`만 실행하고 환경·연결 여부·D1의 읽기/쓰기 행·쿼리 시간을 반환한다. 회원 조회는 D1을 요청마다 읽는다. 개발·테스트 환경, `PREVIEW_ENABLED: true`, 가상 시드 표식을 모두 확인한 경우에만 미리보기 조회를 허용한다. 시드를 적용하지 않거나 설정이 빠지면 503을 반환한다.
 
-`GET` 이외의 메서드는 405, 미구현 API 경로는 JSON 404, 허용되지 않은 환경·DB 설정 누락·D1 연결 실패는 503을 반환한다. 모든 Worker 응답은 `Cache-Control: no-store`를 사용한다. 실패를 빈 목록이나 가상 회원 성공 응답으로 바꾸지 않는다.
+모든 API 응답은 `Cache-Control: no-store`다. DB 실패를 빈 목록·성공·가상 fallback으로 바꾸지 않는다. 미구현 경로는 JSON 404, 잘못된 입력은 400, 메서드는 405, 제한을 넘긴 키오스크 본문은 413으로 반환한다. 관리자·기기 인증이 없으므로 실제 개인정보를 입력하지 않는다.
 
 ## 설정과 환경 분리
 
-`wrangler.jsonc`는 `workers/index.ts`를 진입점으로 사용한다. Vite·React SPA와 현재 `vite.config.ts` 진입점은 유지한다.
+`wrangler.jsonc`는 `workers/index.ts`를 Worker 진입점으로 사용한다. `vite.config.ts`의 공식 Cloudflare Vite 플러그인이 같은 설정을 읽어 workerd와 D1 binding을 실행한다. `CLOUDFLARE_ENV` 기본값은 `development`이며 허용한 환경만 받는다.
 
-| 환경                     | D1 binding                                     | 로컬 상태                                |
-| ------------------------ | ---------------------------------------------- | ---------------------------------------- |
-| `development`            | `DB`, 개발용 이름·테스트 UUID, `remote: false` | `.wrangler/state/development`            |
-| `test`                   | `DB`, 별도 이름·테스트 UUID, `remote: false`   | 통합 검증에서 별도 임시 경로 사용        |
-| `production`·기본 미설정 | 없음                                           | health가 503을 반환하며 D1 접근하지 않음 |
+| 환경                     | D1 binding·미리보기                     | 로컬 상태                                               |
+| ------------------------ | --------------------------------------- | ------------------------------------------------------- |
+| `development`            | 로컬 `DB`, 예시 UUID, `PREVIEW_ENABLED` | `.wrangler/state/development/v3`                        |
+| `test`                   | 별도 로컬 `DB`, 날짜 `2026-10-05` 고정  | 검증별 임시 경로, 수동 실행은 `.wrangler/state/test/v3` |
+| `production`·기본 미설정 | DB 없음, health·미리보기 거절           | D1에 접근하지 않음                                      |
 
-테스트 UUID는 로컬 시뮬레이션을 식별하는 값이다. 원격 DB가 생성되거나 연결된 의미가 없으며 원격 배포에 사용하지 않는다. 실제 원격 환경 검증을 할 때는 별도의 가상 DB와 해당 DB ID를 준비하고 Free 플랜을 확인한다.
+마이그레이션·Vite 플러그인·Wrangler dev는 같은 환경별 상태 루트를 사용하고 실제 저장 경로에 `v3`를 붙인다. 시드의 platform proxy는 `v3`까지 명시한다. 테스트 UUID는 로컬 식별 값이며 원격 DB 연결이나 생성에 사용하지 않는다.
 
-개발 명령은 `--local`을 명시해 원격 binding 접근을 끄고, `.env.worker.example`을 지정해 기존 GitHub 미리보기의 `.env`를 자동으로 읽지 않는다. 이 예시에는 비밀이 없다. 향후 Cloudflare 관리 자격 증명·앱 비밀은 Git에서 제외된 로컬 설정 또는 CI·Workers secrets로 관리하며 `VITE_`에 넣지 않는다. 로컬 DB 상태·생성 타입·Worker 빌드 산출물은 Git에서 제외한다. [Wrangler 로컬 실행](https://developers.cloudflare.com/workers/wrangler/commands/workers/), [D1 로컬 개발](https://developers.cloudflare.com/d1/best-practices/local-development/)
+Wrangler 명령은 `--config wrangler.jsonc`·`--env-file .env.worker.example`·`--local`을 명시하고 Vite와 proxy는 `remoteBindings: false`를 사용한다. Cloudflare 플러그인이 빌드 후 생성한 배포 설정으로 CLI가 자동 전환되는 것을 명시적 원본 config로 방지한다. `.env.worker.example`에는 비밀이 없으며 Vite 실행에서 dotenv를 통한 Worker 비밀 자동 로딩을 끈다. [Vite 플러그인](https://developers.cloudflare.com/workers/vite-plugin/), [로컬 데이터](https://developers.cloudflare.com/workers/local-development/local-data/)
 
-이 로컬 설정의 `workers_dev`와 `preview_urls`는 꺼져 있고 빌드 명령은 `--dry-run`이다. 별도의 원격 개발 설정으로 health 전용 Worker와 개발 D1을 배포했으며 아래 원격 검증 기록과 구분한다. 운영 환경에는 DB binding이 없고 업무 API를 배포한 상태가 아니다.
+실제 자격 증명·운영 자료·로컬 D1 상태·생성 타입·빌드 산출물은 Git에 넣지 않고 `VITE_`에 비밀을 넣지 않는다. 로컬 설정의 `workers_dev`·`preview_urls`는 꺼져 있고 빌드는 `--dry-run`이다. 원격 개발 health는 별도 설정과 이전 배포 기록으로 구분한다.
 
-정적 assets는 `dist`에서 제공하고 `not_found_handling: single-page-application`으로 화면 경로를 SPA에 연결한다. `run_worker_first: ['/api', '/api/*']`로 API 요청은 항상 Worker에 전달한다. 브라우저 내비게이션 헤더가 있어도 API 오류를 `index.html`로 대체하지 않는다. Worker를 실행하지 않고 제공하는 정적 assets 요청은 무료·무제한이며 Worker를 실행한 API 요청은 Workers 한도에 포함된다. [SPA 라우팅](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/), [정적 assets 요금](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/)
+정적 assets는 `dist/client`이며 `not_found_handling: single-page-application`으로 화면 경로를 SPA에 연결한다. `run_worker_first: ['/api', '/api/*']`로 API는 항상 Worker에 전달한다. 브라우저 내비게이션 헤더가 있어도 API 오류를 HTML로 바꾸지 않는다. [SPA 라우팅](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/), [정적 assets 요금](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/)
 
 ## 프로젝트 검증
 
 ```bash
-npm run worker:types
-npm run build
-npm run test:worker
 npm run check
 npm run test:e2e
 ```
 
-`worker:types`는 Wrangler 설정의 Workers 런타임 타입을 생성한다. `build`는 SPA를 먼저 빌드하고 Worker dry-run을 실행한다. 개별 `build:worker`·`test:worker` 실행에도 앞서 만든 `dist`가 필요하다. `test:worker`는 실제 로컬 Wrangler·workerd·D1을 실행해 연결 확인, 환경별 저장 분리, API·SPA 경계와 설정 누락 거절을 검증한다. 이 검증은 업무 스키마나 회원 데이터 이전 테스트가 아니다. 별도 `test:database`가 실제 Wrangler 마이그레이션·가상 seed·DB 제약·재시드 보존을 확인하며 [D1 개발 안내](database-development.md)를 따른다.
+`check`는 포맷·Oxlint·AST 스타일·타입·단위 테스트·Vite/Worker 빌드·실제 로컬 Worker·D1 스키마 통합 검증을 실행한다. `test:worker`를 별도로 실행하려면 먼저 `build`가 필요하다.
 
-`check`에는 포맷·Oxlint·AST 스타일·타입·단위 테스트·Vite와 Worker 빌드·로컬 Worker 및 D1 스키마 통합 검증이 포함된다. 기존 화면과 GitHub 조회 흐름은 `test:e2e`로 확인한다. 테스트 DB의 읽기·쓰기 확인은 가상 자료를 사용하며 운영 D1에 실행하지 않는다.
+- `test:worker`: 실제 임시 D1에 마이그레이션·가상 시드를 적용해 회원·상품·이력 조회, 지점·키오스크 경계, DB 변경 후 다음 조회 반영, 환경/메서드/본문/SPA 오류 처리를 확인한다.
+- `test:database`: 참조·유일·타입·날짜 제약, 실패 batch 롤백, 환경 분리·재시드 보존을 검증한다.
+- `test:e2e`: 임시 test D1을 만들고 실제 Vite/workerd에서 관리자·키오스크 흐름을 검증한다. Worker와 브라우저 날짜는 `2026-10-05`로 고정하고 종료 후 해당 임시 상태만 제거한다.
 
-## 로컬 검증 기록 — 2026-10-04
+검증은 계정 로그인·GitHub 토큰 없이 가상 자료로 실행하며 기존 개발 DB·원격 DB에 테스트를 실행하지 않는다.
 
-- Wrangler 4.147.0, Node.js 24.14.1에서 Vite·Worker dry-run 빌드와 타입·린트 검사를 통과했다.
-- 단위 테스트 95개와 기존 화면 E2E 9개가 통과했다.
-- 임시 로컬 DB의 검증용 테이블에서 1행 삽입·조회를 실행했고 binding 메타데이터의 읽기 1행·쓰기 1행을 확인했다. 개발 DB의 같은 이름 테이블이 테스트 DB에 존재하지 않는 것도 확인했다. 이 테이블은 업무 마이그레이션이 아니며 검증 후 임시 상태를 제거한다.
-- 실제 workerd에서 health 200, 미구현 API JSON 404, 메서드 405, SPA 화면 경로, 운영 환경 health 503을 확인했다.
-- health 20회 로컬 왕복 시간의 한 측정값은 중앙값 5.4ms·95백분위 6.4ms였다. 기기와 실행마다 변하는 참고값이며 원격 CPU 10ms 제한과 비교하지 않는다.
-- 로컬 환경 구성 당시 `wrangler whoami`는 미로그인 상태였다. 이후 사용자 로그인 완료를 확인했다. 로그인은 무료 플랜 확인이나 원격 DB 연결·CPU 검증을 의미하지 않는다.
+## 로컬 검증 기록 — 2026-10-05
+
+실제 Vite 플러그인·workerd에서 GitHub 토큰 없이 development health와 가상 회원 목록이 200으로 응답하는 것을 확인했다. Worker 통합 검증은 지점별 D1 회원·상품·이력, 제한된 키오스크 응답, 변경 후 재조회와 production 거절을 통과했다. E2E는 실제 임시 D1에서 11개를 통과했다. 로컬 HTTP 왕복 시간·D1 쿼리 시간은 원격 Free CPU 합격 판정으로 사용하지 않는다.
 
 ## 원격 개발 환경과 검증 — 2026-10-05
 
@@ -118,7 +126,7 @@ GraphQL의 별도 Worker 시간 구간 집계는 22요청·오류 0건, CPU 최�
 
 배포 직후 첫 요청은 HTTP 500을 반환했고 7초 뒤 요청은 200이었다. 첫 500에 대응하는 Worker 호출 로그를 찾지 못했으며 원인은 미확정이다. 이 실패는 `.wrangler/remote/health-verification-first-deployment.json`에 보존하고 이후 성공한 실행과 구분한다.
 
-원격 D1 관리 API에서는 가상 검증용 테이블 1행만 사용했다. INSERT는 읽기 1행·쓰기 1행, SELECT는 읽기 1행·쓰기 0행이었고 테이블 생성·삭제·삭제 확인까지 전체 쿼리 메타데이터는 읽기 7행·쓰기 3행이었다. 당시 임시 테이블을 제거했으며 이 진단 직후 업무 테이블 수는 0, DB 크기는 12,288바이트(12KiB)였다. 이후 초기 업무 마이그레이션으로 빈 업무 테이블 16개를 만들었으며 그 적용은 [D1 개발 안내](database-development.md)에 별도로 기록했다. 이는 업무 스키마·회원 seed·쓰기 API 구현이 아니다.
+원격 D1 관리 API에서는 가상 검증용 테이블 1행만 사용했다. INSERT는 읽기 1행·쓰기 1행, SELECT는 읽기 1행·쓰기 0행이었고 테이블 생성·삭제·삭제 확인까지 전체 쿼리 메타데이터는 읽기 7행·쓰기 3행이었다. 당시 임시 테이블을 제거했으며 이 진단 직후 업무 테이블 수는 0, DB 크기는 12,288바이트(12KiB)였다. 이후 초기 업무 마이그레이션으로 빈 업무 테이블 16개를 만들었으며 그 적용은 [D1 개발 안내](database-development.md)에 별도로 기록했다. 이 진단 쿼리는 업무 스키마·회원 seed·쓰기 API 구현을 검증한 것이 아니다.
 
 CPU를 다시 확인할 때는 [Workers Observability 조회 API](https://developers.cloudflare.com/api/resources/workers/subresources/observability/subresources/telemetry/methods/query/)에서 같은 Worker·배포 버전·측정 시간 구간을 선택하고 `GET`과 health 경로로 범위를 제한한다. 각 health 응답의 CF-Ray와 대응한 로그의 `$workers.cpuTimeMs`·outcome을 확인한다. 실행 헤더만으로 집계하면 오류 응답 2건까지 섞일 수 있다. GraphQL의 Worker 집계는 별도 모집단과 sampling 정보를 함께 기록한다. [Query Builder의 CPU 필드](https://developers.cloudflare.com/workers/observability/query-builder/)
 
@@ -149,13 +157,13 @@ D1 Free는 2026-09-01부터 일일 읽기·쓰기 한도를 초과하면 쿼리�
 
 원격 환경에서는 Workers invocation logs·CPU metrics와 `exceededCpu` 오류를 확인한다. CPU 한도 설정의 증가는 Paid 기능이므로 Free 한도를 설정값으로 늘리는 방식은 사용하지 않는다. [CPU 한도와 관찰 방법](https://developers.cloudflare.com/workers/platform/limits/), [Workers CPU metrics](https://developers.cloudflare.com/workers/observability/metrics-and-analytics/)
 
-| 검증           | 로컬에서 가능한 범위                               | 원격 환경에서 남은 확인                            |
-| -------------- | -------------------------------------------------- | -------------------------------------------------- |
-| 런타임·D1      | 연결·타입·번들·환경 분리·오류 응답                 | Free 개발 DB·health 배포 확인, 업무 전환 후 재검증 |
-| 회원 조회·출석 | 후속 업무 스키마·API 구현 뒤 기능·중복·재시도 검증 | 실제 행 소비·지연·저장 확정                        |
-| CPU            | 프로파일로 병목 찾기                               | health CPU 확인, 실제 업무 호출과 한도 재검증      |
-| 동시 사용      | 가상 자료로 지점 4개·각 50명/5분 요청              | 한국에서의 실제 지연·오류와 계정 사용량            |
-| 인증           | 인증 이슈에서 구현·검증                            | Google 로그인·세션·기기·지점 검사 전체 CPU         |
+| 검증           | 로컬에서 가능한 범위                                        | 원격 환경에서 남은 확인                            |
+| -------------- | ----------------------------------------------------------- | -------------------------------------------------- |
+| 런타임·D1      | 연결·타입·번들·환경 분리·오류 응답                          | Free 개발 DB·health 배포 확인, 업무 전환 후 재검증 |
+| 회원 조회·출석 | 가상 회원 조회 검증 완료, 출석 저장·중복·재시도는 후속 구현 | 실제 행 소비·지연·저장 확정                        |
+| CPU            | 프로파일로 병목 찾기                                        | health CPU 확인, 실제 업무 호출과 한도 재검증      |
+| 동시 사용      | 가상 자료로 지점 4개·각 50명/5분 요청                       | 한국에서의 실제 지연·오류와 계정 사용량            |
+| 인증           | 인증 이슈에서 구현·검증                                     | Google 로그인·세션·기기·지점 검사 전체 CPU         |
 
 Google 로그인 사전 성능 진단을 할 때는 공개키 import와 RS256 검증을 포함하는 cold 경로, 이미 import한 키를 재사용하는 warm 경로를 나눠 측정한다. 키 갱신 경로도 별도로 확인한다. 합성 서명이나 재사용된 키의 결과는 실제 Google 인증 완료를 의미하지 않는다. Workers Web Crypto는 RSA 서명 검증과 키 import를 지원하지만 실제 JWT 검증 라이브러리·클레임 검사·세션 발급·D1 권한 조회까지 포함한 CPU를 인증 구현에서 다시 확인해야 한다. 이 단계에는 인증 라이브러리나 진단용 로그인 API를 추가하지 않는다. [Workers Web Crypto](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/)
 

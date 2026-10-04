@@ -296,6 +296,10 @@
   background: #fff0e6;
   color: #995324;
 }
+.status-refunded {
+  background: #fce9ed;
+  color: #9b3049;
+}
 .status-paused {
   background: #f2ecfa;
   color: #7755a5;
