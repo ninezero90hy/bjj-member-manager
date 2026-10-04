@@ -64,6 +64,8 @@ npm run dev
 
 `npm run dev`는 `@cloudflare/vite-plugin`으로 Vite와 workerd를 함께 실행합니다. 기존 Node API 서버는 제거했습니다. 개발 DB 상태는 `.wrangler/state/development/v3`, 테스트 DB는 별도 경로에 보관하며 Git에 넣지 않습니다.
 
+로컬 DB는 SQLite이며 별도 DB 서버나 계정 설정 없이 실행됩니다. 개발 서버를 켠 뒤 [Local Explorer](http://127.0.0.1:5173/cdn-cgi/local/explorer)에서 D1의 `DB`를 선택하면 테이블과 SQL을 확인할 수 있습니다. 포트가 달라지면 실행 로그의 주소에 `/cdn-cgi/local/explorer`를 붙이세요. [로컬 DB 접속 안내](docs/database-development.md#로컬-db-동작과-연결-설정)에 연결 설정, Wrangler SQL 조회, DataGrip·DBeaver 파일 연결과 현재 확인된 제한을 정리했습니다.
+
 빌드 결과를 Wrangler로 확인하려면 다음 명령을 사용합니다.
 
 ```bash
@@ -81,7 +83,7 @@ npm run dev:worker
 | ------------------------------------------------------------------ | ----------------------------------------- |
 | [기능 명세](docs/requirements.md)                                  | 확정 업무 규칙과 완료 기준                |
 | [구조와 서버 연동](docs/architecture.md)                           | 데이터 모델·읽기 미리보기·운영 API 계약   |
-| [D1 개발 데이터 안내](docs/database-development.md)                | SQL 마이그레이션·가상 seed·DB 제약 검증   |
+| [D1 개발·DB 접속 안내](docs/database-development.md)               | 로컬 DB 접속·마이그레이션·가상 seed·제약  |
 | [Workers 개발 안내](docs/workers-development.md)                   | 로컬 실행·환경 분리·무료 한도와 실측 범위 |
 | [개발 로드맵](docs/roadmap.md)                                     | 구현 범위와 GitHub 이슈 관리              |
 | [코너맨 참고 조사](docs/reference-cornerman.md)                    | 공개 기능·출처                            |

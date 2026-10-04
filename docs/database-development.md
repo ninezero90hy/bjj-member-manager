@@ -1,4 +1,4 @@
-# D1 스키마·개발 가상 데이터
+# D1 개발·로컬 DB 접속 안내
 
 [전환 작업 #20](https://github.com/ninezero90hy/bjj-member-manager/issues/20)의 저장 구조를 `migrations/0001_initial_schema.sql`에 구현했다. 회원별 현재 이용기간과 구매·결제·변경 이력을 분리한 16개 업무 테이블이다. 회원 화면은 로컬 개발·테스트 D1의 가상 회원·상품·현재 이용기간·구매/결제/환불/휴회/변경 이력을 읽는다. GitHub JSON 런타임은 제거했다. 달력 개월의 신규 계산, 관리자·기기 인증과 업무 쓰기 API는 후속 범위다.
 
@@ -17,6 +17,79 @@ npm run db:seed:test
 마이그레이션은 `--local`·명시적인 환경·`.env.worker.example`을 사용한다. 개발 상태는 `.wrangler/state/development`, 테스트 상태는 `.wrangler/state/test`에 분리한다. `npm run dev`의 Cloudflare Vite 플러그인, `dev:worker`와 개발 마이그레이션은 같은 저장 경로를 사용한다. Wrangler CLI는 경로에 `v3`를 붙이므로 시드의 platform proxy는 해당 하위 경로를 명시한다. 실제 DB 파일은 Git에서 제외한다.
 
 Wrangler가 `d1_migrations`에 적용 파일명을 기록한다. 같은 명령을 다시 실행하면 이미 적용한 파일을 건너뛴다. 적용한 SQL 파일은 수정하지 않고 변경이 필요하면 다음 번호의 마이그레이션을 추가한다. `migrations_dir`는 Wrangler 설정 파일을 기준으로 해석한다. [공식 마이그레이션 안내](https://developers.cloudflare.com/d1/reference/migrations/)
+
+## 로컬 DB 동작과 연결 설정
+
+로컬 D1은 내 컴퓨터에서 실행되는 **SQLite 데이터베이스**다. `npm run dev`가 Vite와 로컬 Workers 런타임을 함께 실행하고, Worker가 D1 binding인 `env.DB`로 접근한다. MariaDB·Oracle처럼 별도 DB 서버를 설치하거나 host·port·사용자·비밀번호를 설정할 필요가 없다. 브라우저는 조회 API를 호출하고 Worker가 SQL을 실행한다. [D1 로컬 개발](https://developers.cloudflare.com/d1/best-practices/local-development/)
+
+| 확인할 내용                  | 프로젝트의 설정                                                     |
+| ---------------------------- | ------------------------------------------------------------------- |
+| 앱에서 사용하는 DB 연결 이름 | `wrangler.jsonc`의 `env.development.d1_databases`에 선언한 `DB`     |
+| 개발 DB 이름                 | `bjj-member-manager-development`                                    |
+| Vite 개발 환경·저장 경로     | `vite.config.ts`, 기본 환경은 `development`                         |
+| 실제 로컬 저장 위치          | `.wrangler/state/development/v3/d1/miniflare-D1DatabaseObject/`     |
+| 테스트 DB                    | 별도 `.wrangler/state/test/v3` 경로, 통합 검증·E2E는 별도 임시 경로 |
+
+`DB`는 코드에서 사용할 연결 이름이며 DB 계정명이 아니다. 로컬 설정의 `database_id`는 개발 DB를 구분하는 예시 식별 값이다. 원격 DB 접속 주소나 비밀번호가 아니다.
+
+처음에는 위 마이그레이션·개발 시드를 실행하고 이후에는 `npm run dev`만 실행한다. 서버를 재시작해도 같은 파일의 데이터가 남아 있다. `npm run dev`는 마이그레이션·시드를 자동 적용하지 않는다. `fixtures/database/development.sql`은 초기 자료를 넣는 SQL이며 DB 파일 자체가 아니다. fixture를 수정하거나 시드를 재실행해도 이미 저장한 자료는 자동 변경되지 않는다.
+
+로컬 DB와 Cloudflare의 원격 D1은 별개다. 로컬 자료를 수정해도 원격 DB에 자동 동기화되지 않으며, 로컬 실행에는 Cloudflare 로그인이나 GitHub 토큰이 필요하지 않다.
+
+### 브라우저에서 접속: Local Explorer 권장
+
+1. 프로젝트 폴더에서 `npm run dev`를 실행한다.
+2. 브라우저에서 [Local Explorer](http://127.0.0.1:5173/cdn-cgi/local/explorer)를 연다. 포트가 달라졌다면 실행 터미널에 표시한 주소 뒤에 `/cdn-cgi/local/explorer`를 붙인다.
+3. D1의 `DB`를 선택한다.
+4. 테이블 목록에서 `members` 등의 행을 확인하거나 SQL Studio에서 다음 SQL을 실행한다.
+
+```sql
+SELECT COUNT(*) AS member_count FROM members;
+
+SELECT id, dojo_id, name
+FROM members
+ORDER BY dojo_id, name;
+```
+
+개발 서버가 실행 중이어야 접속할 수 있다. `npm run build` 후 `npm run dev:worker`를 사용하는 경우 기본 주소는 `http://localhost:8787/cdn-cgi/local/explorer`다. 실행 방식에 관계없이 터미널에 표시한 서버 주소를 사용한다. 현재 프로젝트에 설치한 Cloudflare Vite 플러그인과 Wrangler는 Local Explorer를 지원한다. [공식 접속 안내](https://developers.cloudflare.com/workers/local-development/local-explorer/)
+
+2026-10-05 개발 환경에서 Explorer 페이지와 D1 조회 API 접속을 확인했고, 위 회원 수 조회는 가상 회원 12명·쓰기 0행을 반환했다. Local Explorer는 SQL로 데이터 수정도 가능한 개발 도구다. 직접 수정은 가상 데이터 확인용으로만 사용하며 회원권 계산·권한 검증·업무 변경 이력을 자동 처리하지 않는다. 수정한 값은 앱의 다음 조회 요청에서 읽으며 화면의 다시 조회 또는 새로고침으로 확인한다.
+
+### 터미널에서 SQL 조회
+
+프로젝트 폴더의 다른 터미널에서 다음 명령으로 같은 개발 DB를 조회할 수 있다. 이 명령은 `--local`과 개발 서버와 같은 저장 경로를 지정하며 별도의 개발 서버 실행 없이도 저장된 DB를 읽는다.
+
+```bash
+npx wrangler --config wrangler.jsonc d1 execute DB \
+  --env development --env-file .env.worker.example \
+  --local --persist-to .wrangler/state/development \
+  --command "SELECT COUNT(*) AS member_count FROM members"
+```
+
+`--persist-to`에는 `v3`를 빼고 상태 루트를 지정한다. Wrangler가 `v3`를 붙인다. `--config wrangler.jsonc`를 유지해 Vite 빌드가 만든 다른 설정으로 자동 전환되는 것을 방지한다. 이 예시의 `SELECT`는 자료를 변경하지 않는다.
+
+### DataGrip·DBeaver에서 SQLite 파일 연결
+
+DB 툴에서는 **SQLite** 연결을 선택하고 다음 디렉터리의 실제 DB 파일을 지정한다. 경로는 프로젝트 폴더 기준이며 파일 선택 창에서는 절대 경로를 사용한다.
+
+```text
+.wrangler/state/development/v3/d1/miniflare-D1DatabaseObject/<생성된 식별자>.sqlite
+```
+
+아래 명령으로 후보 파일을 확인할 수 있다. `metadata.sqlite`는 런타임 관리용이므로 회원 데이터 조회 대상으로 선택하지 않는다. 실제 DB 파일명은 자동 생성되므로 특정 이름을 고정해서 사용하지 않는다.
+
+```bash
+ls .wrangler/state/development/v3/d1/miniflare-D1DatabaseObject/*.sqlite
+```
+
+| 도구                                      | 접속 순서                                                                                         |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| DataGrip 또는 JetBrains IDE의 Database 창 | `+` → `Data Source` → `SQLite` → `File`에 위 DB 파일 지정 → 필요한 드라이버 다운로드 → 연결 확인  |
+| DBeaver                                   | 새 데이터베이스 연결 → `SQLite` → `Path`에 위 DB 파일 지정 → 필요한 드라이버 다운로드 → 연결 확인 |
+
+macOS 파일 선택 창에서 `.wrangler`가 보이지 않으면 `Command + Shift + .`로 숨김 파일을 표시하거나 `Command + Shift + G`로 디렉터리 경로를 입력한다. SQLite 파일 연결에는 DB host·port·로그인 정보가 필요하지 않다. [DataGrip SQLite 안내](https://www.jetbrains.com/help/datagrip/sqlite.html), [DBeaver SQLite 안내](https://dbeaver.com/docs/dbeaver/Database-driver-SQLite/)
+
+2026-10-05 이 환경에서 일반 SQLite 읽기 전용 파일 연결은 `SQLITE_CANTOPEN` 오류가 발생했다. 원인은 확정하지 않았으며 DataGrip·DBeaver의 직접 연결 성공은 아직 검증하지 않았다. 파일 열기 오류가 발생하면 검증한 Local Explorer나 위 Wrangler 조회를 사용한다. 실행 중인 DB에 잠금·변경 감지를 생략하는 `immutable=1` 설정을 접속 해결책으로 적용하지 않는다. [SQLite 파일 연결 조건](https://sqlite.org/wal.html#read_only_databases), [immutable의 동작](https://sqlite.org/uri.html#uriimmutable)
 
 ## 시드의 범위와 보호
 

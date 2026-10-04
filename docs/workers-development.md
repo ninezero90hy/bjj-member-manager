@@ -32,6 +32,8 @@ npm run dev
 
 개발 DB가 준비되어 있으면 `npm run dev`만 실행한다. 기본 `http://127.0.0.1:5173`에서 Vite HMR과 실제 Workers 런타임이 함께 실행된다. GitHub 토큰·Cloudflare 로그인 없이 로컬 D1을 사용한다. 기존 `.env`·`.env.server`의 데이터 저장소 변수는 더 이상 읽지 않는다.
 
+개발 서버 실행 후 `/cdn-cgi/local/explorer`에서 D1의 `DB`를 선택해 테이블·SQL을 확인할 수 있다. 기본 주소는 `http://127.0.0.1:5173/cdn-cgi/local/explorer`이며 실제 실행 포트를 사용한다. 로컬 SQLite 동작, 설정 파일, 터미널 조회와 DB 툴 파일 연결은 [로컬 DB 접속 안내](database-development.md#로컬-db-동작과-연결-설정)를 따른다.
+
 빌드한 SPA를 Wrangler로 확인할 수도 있다.
 
 ```bash
