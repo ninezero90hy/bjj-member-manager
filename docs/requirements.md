@@ -13,7 +13,7 @@
 | 업무 처리 | 화면에서 사용할 정보와 흐름 표현          | 등록·수정·연장·휴회·출석·정정 API               |
 | 권한      | 인증 연동 전 화면 구조                    | 관리자 로그인, 태블릿 등록·해제, 서버 권한 검사 |
 
-현재 가상 데이터 미리보기는 비공개 GitHub 저장소의 지점별 JSON과 서버 메모리 캐시를 사용한다. **운영 데이터 원본은 Cloudflare D1 Free, API는 Cloudflare Workers Free로 결정했다.** 로컬 개발 환경과 별도 원격 개발 D1·health Worker를 마련하고 사용자 Free 플랜 확인 뒤 연결·상수 health CPU·가상 SQL 소비를 검증했다. 회원 조회는 아직 D1에 연결하지 않았으며 업무 스키마·기존 조회 전환·운영 인증·업무 저장은 미구현이다. 확정한 운영 구조는 [이슈 #2](https://github.com/ninezero90hy/bjj-member-manager/issues/2), 실제 전환은 [이슈 #20](https://github.com/ninezero90hy/bjj-member-manager/issues/20)에서 관리한다.
+현재 가상 데이터 미리보기는 비공개 GitHub 저장소의 지점별 JSON과 서버 메모리 캐시를 사용한다. **운영 데이터 원본은 Cloudflare D1 Free, API는 Cloudflare Workers Free로 결정했다.** 로컬 개발 환경과 별도 원격 개발 D1·health Worker를 마련하고 사용자 Free 플랜 확인 뒤 연결·상수 health CPU·가상 SQL 소비를 검증했다. D1 업무 SQL 마이그레이션과 로컬 개발·테스트 가상 seed를 작성하고 별도 원격 개발 DB에는 빈 업무 스키마만 적용했다. 회원 조회는 아직 D1에 연결하지 않았으며 기존 조회 전환·운영 인증·업무 저장은 미구현이다. [D1 개발 안내](database-development.md)를 따른다. 확정한 운영 구조는 [이슈 #2](https://github.com/ninezero90hy/bjj-member-manager/issues/2), 실제 전환은 [이슈 #20](https://github.com/ninezero90hy/bjj-member-manager/issues/20)에서 관리한다.
 
 ## 운영 구조 확정 — Workers Free·D1 Free, 미구현
 

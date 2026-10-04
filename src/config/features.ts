@@ -12,6 +12,7 @@ export const featureGroups = [
       '서버에서 키오스크 응답 최소화',
       '개발용 Workers·로컬 및 원격 D1 연결 확인',
       '개발 health의 원격 CPU·가상 SQL 소비 확인',
+      'D1 업무 스키마·로컬 개발/테스트 가상 seed',
     ],
     planned: [
       'Cloudflare D1 영구 저장으로 전환',

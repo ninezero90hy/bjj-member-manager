@@ -1,0 +1,462 @@
+import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
+import { getPlatformProxy } from 'wrangler'
+import type { D1Database } from '@cloudflare/workers-types'
+import {
+  BUSINESS_TABLES,
+  FIXTURE_REFERENCE_DATE,
+  seedDatabaseFixtures,
+} from './database/fixtures.ts'
+
+const PROJECT_ROOT = fileURLToPath(new URL('../', import.meta.url))
+const WRANGLER_ENTRY = join(PROJECT_ROOT, 'node_modules/wrangler/bin/wrangler.js')
+const WRANGLER_CONFIG = join(PROJECT_ROOT, 'wrangler.jsonc')
+const ENV_FILE = join(PROJECT_ROOT, '.env.worker.example')
+const FIXTURE_INSTANT = `${FIXTURE_REFERENCE_DATE}T00:00:00.000Z`
+const runExecutable = promisify(execFile)
+type FixtureEnvironment = 'development' | 'test'
+
+/** 실제 Wrangler 적용 경로로 격리된 로컬 DB의 마이그레이션 이력을 관리한다. */
+async function applyMigrations(environment: FixtureEnvironment, stateRoot: string) {
+  await runExecutable(
+    process.execPath,
+    [
+      WRANGLER_ENTRY,
+      'd1',
+      'migrations',
+      'apply',
+      `bjj-member-manager-${environment}`,
+      '--config',
+      WRANGLER_CONFIG,
+      '--env',
+      environment,
+      '--env-file',
+      ENV_FILE,
+      '--local',
+      '--persist-to',
+      join(stateRoot, environment),
+    ],
+    { cwd: PROJECT_ROOT, timeout: 60_000 },
+  )
+}
+
+/** CLI가 생성한 v3 저장소를 열며 원격 binding은 사용하지 않는다. */
+function localPlatform(environment: FixtureEnvironment, stateRoot: string) {
+  return getPlatformProxy<{ DB: D1Database }>({
+    configPath: WRANGLER_CONFIG,
+    environment,
+    envFiles: [ENV_FILE],
+    persist: { path: join(stateRoot, environment, 'v3') },
+    remoteBindings: false,
+  })
+}
+
+/** 같은 마이그레이션을 두 번 적용해도 업무 테이블과 적용 이력이 하나씩 유지되는지 확인한다. */
+async function verifySchema(database: D1Database) {
+  const history = await database
+    .prepare('SELECT name FROM d1_migrations ORDER BY id')
+    .all<{ name: string }>()
+  assert.deepEqual(history.results, [{ name: '0001_initial_schema.sql' }])
+  const tables = await database
+    .prepare(
+      `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (${BUSINESS_TABLES.map(() => '?').join(', ')}) ORDER BY name`,
+    )
+    .bind(...BUSINESS_TABLES)
+    .all<{ name: string }>()
+  assert.deepEqual(
+    tables.results.map((table) => table.name),
+    [...BUSINESS_TABLES].sort(),
+    '업무 스키마의 일부 테이블이 적용되지 않았습니다.',
+  )
+}
+
+/** 현재 기간의 소유 관계와 기존 계약·월말·윤년 구매의 확정 날짜를 읽는다. 날짜 계산 구현 검증은 아니다. */
+async function verifyFixtureSnapshots(database: D1Database) {
+  const foreignKeys = await database.prepare('PRAGMA foreign_key_check').all()
+  assert.deepEqual(foreignKeys.results, [], '시드에 잘못된 참조가 있습니다.')
+  const ownership = await database
+    .prepare(
+      `SELECT count(*) AS invalid FROM members AS member
+       JOIN membership_periods AS period ON period.id = member.current_period_id
+       WHERE member.dojo_id <> period.dojo_id OR member.id <> period.member_id`,
+    )
+    .first<{ invalid: number }>()
+  assert.deepEqual(ownership, { invalid: 0 })
+  const unregistered = await database
+    .prepare('SELECT current_period_id FROM members WHERE id = ?')
+    .bind('fixture-suwon-none')
+    .first<{ current_period_id: string | null }>()
+  assert.deepEqual(unregistered, { current_period_id: null })
+  const confirmedDates = await database
+    .prepare(
+      `SELECT id, calculated_start_date, calculated_end_date FROM membership_purchases
+       WHERE id IN (?, ?, ?) ORDER BY id`,
+    )
+    .bind(
+      'fixture-suwon-active-prior-purchase',
+      'fixture-suwon-month-end-purchase',
+      'fixture-suwon-leap-purchase',
+    )
+    .all<{ id: string; calculated_start_date: string; calculated_end_date: string }>()
+  assert.deepEqual(confirmedDates.results, [
+    {
+      id: 'fixture-suwon-active-prior-purchase',
+      calculated_start_date: '2026-07-01',
+      calculated_end_date: '2026-07-31',
+    },
+    {
+      id: 'fixture-suwon-leap-purchase',
+      calculated_start_date: '2028-01-31',
+      calculated_end_date: '2028-02-29',
+    },
+    {
+      id: 'fixture-suwon-month-end-purchase',
+      calculated_start_date: '2027-01-31',
+      calculated_end_date: '2027-02-28',
+    },
+  ])
+  const previousPeriod = await database
+    .prepare('SELECT start_date, end_date FROM membership_periods WHERE id = ?')
+    .bind('fixture-suwon-active-prior')
+    .first<{ start_date: string; end_date: string }>()
+  assert.deepEqual(previousPeriod, { start_date: '2026-07-01', end_date: '2026-07-31' })
+  const duplicatePhones = await database
+    .prepare(
+      `SELECT count(*) AS members FROM members
+       WHERE dojo_id = 'rouge-suwon' AND phone = '01000001001' AND phone_last4 = '1001'`,
+    )
+    .first<{ members: number }>()
+  assert.deepEqual(
+    duplicatePhones,
+    { members: 2 },
+    '같은 전화번호를 사용하는 별도 회원을 보존해야 합니다.',
+  )
+}
+
+/** 현재 기간과 구매가 같은 지점의 다른 회원 또는 다른 지점의 자료를 참조하지 못하게 한다. */
+async function verifyOwnershipConstraints(database: D1Database) {
+  for (const periodId of ['fixture-suwon-duplicate-period', 'fixture-gwangju-active-period']) {
+    await assert.rejects(
+      () =>
+        database
+          .prepare('UPDATE members SET current_period_id = ? WHERE id = ?')
+          .bind(periodId, 'fixture-suwon-active')
+          .run(),
+      /FOREIGN KEY constraint failed/,
+    )
+  }
+  await database
+    .prepare('UPDATE members SET current_period_id = ? WHERE id = ?')
+    .bind('fixture-suwon-active-prior', 'fixture-suwon-active')
+    .run()
+  const ownPeriod = await database
+    .prepare('SELECT current_period_id FROM members WHERE id = ?')
+    .bind('fixture-suwon-active')
+    .first<{ current_period_id: string }>()
+  assert.deepEqual(ownPeriod, { current_period_id: 'fixture-suwon-active-prior' })
+  await database
+    .prepare('UPDATE members SET current_period_id = ? WHERE id = ?')
+    .bind('fixture-suwon-active-period', 'fixture-suwon-active')
+    .run()
+  await assert.rejects(
+    () =>
+      database
+        .prepare('UPDATE membership_purchases SET period_id = ? WHERE id = ?')
+        .bind('fixture-suwon-duplicate-period', 'fixture-suwon-active-purchase')
+        .run(),
+    /FOREIGN KEY constraint failed/,
+  )
+  await assert.rejects(
+    () =>
+      database
+        .prepare('UPDATE membership_purchases SET product_id = ? WHERE id = ?')
+        .bind('rouge-gwangju-month-1', 'fixture-suwon-active-purchase')
+        .run(),
+    /FOREIGN KEY constraint failed/,
+  )
+}
+
+/** 하루 한 건의 출석 제약과 다른 지점 회원의 같은 날 기록을 확인한다. 출석 승인 API 검증은 아니다. */
+async function verifyAttendanceConstraints(database: D1Database) {
+  const attendance = database.prepare(
+    `INSERT INTO attendances
+     (id, dojo_id, member_id, attendance_date, checked_in_at, source, created_by_admin_id, reason, created_at)
+     VALUES (?, ?, ?, ?, ?, 'admin', 'fixture-admin', '로컬 가상 제약 검증', ?)`,
+  )
+  await assert.rejects(
+    () =>
+      attendance
+        .bind(
+          'verify-duplicate-attendance',
+          'rouge-suwon',
+          'fixture-suwon-active',
+          FIXTURE_REFERENCE_DATE,
+          FIXTURE_INSTANT,
+          FIXTURE_INSTANT,
+        )
+        .run(),
+    /UNIQUE constraint failed/,
+  )
+  await attendance
+    .bind(
+      'verify-gwangju-attendance',
+      'rouge-gwangju',
+      'fixture-gwangju-active',
+      FIXTURE_REFERENCE_DATE,
+      FIXTURE_INSTANT,
+      FIXTURE_INSTANT,
+    )
+    .run()
+  const records = await database
+    .prepare(
+      'SELECT dojo_id, member_id FROM attendances WHERE attendance_date = ? ORDER BY dojo_id',
+    )
+    .bind(FIXTURE_REFERENCE_DATE)
+    .all<{ dojo_id: string; member_id: string }>()
+  assert.deepEqual(records.results, [
+    { dojo_id: 'rouge-gwangju', member_id: 'fixture-gwangju-active' },
+    { dojo_id: 'rouge-suwon', member_id: 'fixture-suwon-active' },
+  ])
+}
+
+/** 중복 환불·잘못된 날짜·정수가 아닌 상품 기간과 금액을 실제 SQL 제약으로 거절한다. */
+async function verifyValueConstraints(database: D1Database) {
+  await assert.rejects(
+    () =>
+      database
+        .prepare(
+          `INSERT INTO membership_refunds
+           (id, dojo_id, member_id, period_id, amount_krw, refund_date, reason, created_by_admin_id, created_at)
+           SELECT 'verify-duplicate-refund', dojo_id, member_id, period_id, amount_krw,
+             refund_date, reason, created_by_admin_id, created_at
+           FROM membership_refunds WHERE id = 'fixture-refund'`,
+        )
+        .run(),
+    /UNIQUE constraint failed/,
+  )
+  for (const months of [0, 1.5]) {
+    await assert.rejects(() =>
+      database
+        .prepare('UPDATE membership_products SET duration_months = ? WHERE id = ?')
+        .bind(months, 'rouge-suwon-month-1')
+        .run(),
+    )
+  }
+  await assert.rejects(() =>
+    database
+      .prepare('UPDATE payments SET amount_krw = ? WHERE id = ?')
+      .bind(1.5, 'fixture-suwon-active-purchase-payment')
+      .run(),
+  )
+  for (const endDate of ['2027-02-29', '2027-01-01']) {
+    await assert.rejects(
+      () =>
+        database
+          .prepare('UPDATE membership_periods SET end_date = ? WHERE id = ?')
+          .bind(endDate, 'fixture-suwon-month-end-period')
+          .run(),
+      /CHECK constraint failed/,
+    )
+  }
+}
+
+/** 요청자별 멱등 키는 지점 변경으로 중복 생성할 수 없으며 관리자와 기기는 별도 범위를 사용한다. */
+async function verifyIdempotencyConstraints(database: D1Database) {
+  const request = database.prepare(
+    `INSERT INTO idempotency_requests
+     (id, dojo_id, requester_admin_id, requester_kiosk_device_id, idempotency_key,
+      request_hash, response_status, response_json, created_at, expires_at)
+     VALUES (?, ?, ?, ?, 'verify-shared-key', 'fixture-request-hash', 200, '{"synthetic":true}', ?, ?)`,
+  )
+  await request
+    .bind(
+      'verify-admin-request',
+      'rouge-suwon',
+      'fixture-admin',
+      null,
+      FIXTURE_INSTANT,
+      FIXTURE_INSTANT,
+    )
+    .run()
+  await assert.rejects(
+    () =>
+      request
+        .bind(
+          'verify-admin-request-other-dojo',
+          'rouge-gwangju',
+          'fixture-admin',
+          null,
+          FIXTURE_INSTANT,
+          FIXTURE_INSTANT,
+        )
+        .run(),
+    /UNIQUE constraint failed/,
+  )
+  await request
+    .bind(
+      'verify-kiosk-request',
+      'rouge-suwon',
+      null,
+      'fixture-revoked-kiosk',
+      FIXTURE_INSTANT,
+      FIXTURE_INSTANT,
+    )
+    .run()
+}
+
+/** 두 번째 참조 위반으로 batch 전체가 취소되어 앞선 정상 갱신도 남지 않는지 확인한다. */
+async function verifyBatchRollback(database: D1Database) {
+  const before = await database
+    .prepare('SELECT notes, current_period_id FROM members WHERE id = ?')
+    .bind('fixture-suwon-active')
+    .first<{ notes: string; current_period_id: string }>()
+  await assert.rejects(
+    () =>
+      database.batch([
+        database
+          .prepare('UPDATE members SET notes = ? WHERE id = ?')
+          .bind('롤백되어야 할 변경', 'fixture-suwon-active'),
+        database
+          .prepare('UPDATE members SET current_period_id = ? WHERE id = ?')
+          .bind('fixture-suwon-duplicate-period', 'fixture-suwon-active'),
+      ]),
+    /FOREIGN KEY constraint failed/,
+  )
+  const after = await database
+    .prepare('SELECT notes, current_period_id FROM members WHERE id = ?')
+    .bind('fixture-suwon-active')
+    .first<{ notes: string; current_period_id: string }>()
+  assert.deepEqual(after, before, '실패한 batch의 앞선 정상 갱신이 남아 있습니다.')
+}
+
+/** 시드 재실행이 수정한 현재 기간·회원 메모와 새로 추가한 지점을 덮어쓰지 않는지 확인한다. */
+async function verifyReseedingPreservesChanges(database: D1Database) {
+  await database.batch([
+    database
+      .prepare('UPDATE members SET notes = ? WHERE id = ?')
+      .bind('재실행 뒤에도 보존할 메모', 'fixture-suwon-active'),
+    database
+      .prepare('UPDATE membership_periods SET end_date = ? WHERE id = ?')
+      .bind('2026-12-15', 'fixture-suwon-active-period'),
+    database
+      .prepare(
+        `INSERT INTO dojos (id, slug, name, timezone, created_at, updated_at)
+         VALUES ('verify-custom-dojo', 'verify-custom', '추가한 가상 지점', 'Asia/Seoul', ?, ?)`,
+      )
+      .bind(FIXTURE_INSTANT, FIXTURE_INSTANT),
+  ])
+  assert.equal(await seedDatabaseFixtures(database, 'test'), 'already-seeded')
+  const changedMember = await database
+    .prepare(
+      `SELECT member.notes, period.end_date FROM members AS member
+       JOIN membership_periods AS period ON period.id = member.current_period_id
+       WHERE member.id = 'fixture-suwon-active'`,
+    )
+    .first<{ notes: string; end_date: string }>()
+  assert.deepEqual(changedMember, {
+    notes: '재실행 뒤에도 보존할 메모',
+    end_date: '2026-12-15',
+  })
+  const customDojo = await database
+    .prepare("SELECT name FROM dojos WHERE id = 'verify-custom-dojo'")
+    .first<{ name: string }>()
+  assert.deepEqual(customDojo, { name: '추가한 가상 지점' })
+  await verifyFixtureSnapshots(database)
+}
+
+/** 운영 환경과 환경 누락은 DB 속성에 접근하기 전에 거절되어야 한다. */
+async function verifyEnvironmentGuard(database: D1Database) {
+  const inaccessibleDatabase = new Proxy(database, {
+    get() {
+      throw new Error('거절해야 할 환경에서 DB에 접근했습니다.')
+    },
+  })
+  for (const environment of ['production', undefined]) {
+    await assert.rejects(
+      () => seedDatabaseFixtures(inaccessibleDatabase, environment),
+      /development 또는 test를 명시한 로컬 DB/,
+    )
+  }
+}
+
+/** 표식 없는 기존 지점이 있으면 별도 임시 DB에서도 시드를 거절하고 원래 자료를 보존한다. */
+async function verifyOccupiedDatabaseGuard(stateRoot: string) {
+  const occupiedRoot = join(stateRoot, 'occupied')
+  await applyMigrations('test', occupiedRoot)
+  const platform = await localPlatform('test', occupiedRoot)
+  try {
+    await platform.env.DB.prepare(
+      `INSERT INTO dojos (id, slug, name, timezone, created_at, updated_at)
+       VALUES ('existing-dojo', 'existing', '기존 지점', 'Asia/Seoul', ?, ?)`,
+    )
+      .bind(FIXTURE_INSTANT, FIXTURE_INSTANT)
+      .run()
+    await assert.rejects(
+      () => seedDatabaseFixtures(platform.env.DB, 'test'),
+      /기존 업무 데이터가 있어 가상 seed를 거절/,
+    )
+    const dojos = await platform.env.DB.prepare('SELECT id FROM dojos').all<{ id: string }>()
+    assert.deepEqual(dojos.results, [{ id: 'existing-dojo' }])
+    const members = await platform.env.DB.prepare('SELECT count(*) AS count FROM members').first()
+    assert.deepEqual(members, { count: 0 })
+  } finally {
+    await platform.dispose()
+  }
+}
+
+/** 같은 임시 루트의 개발 DB에는 테스트 마이그레이션과 시드 자료가 섞이지 않는다. */
+async function verifyEnvironmentIsolation(stateRoot: string) {
+  const emptyDevelopment = await localPlatform('development', stateRoot)
+  try {
+    const existing = await emptyDevelopment.env.DB.prepare(
+      "SELECT count(*) AS count FROM sqlite_master WHERE type = 'table' AND name = 'dojos'",
+    ).first()
+    assert.deepEqual(existing, { count: 0 }, '테스트 스키마가 개발 DB에 섞였습니다.')
+  } finally {
+    await emptyDevelopment.dispose()
+  }
+  await applyMigrations('development', stateRoot)
+  const development = await localPlatform('development', stateRoot)
+  try {
+    await verifySchema(development.env.DB)
+    const members = await development.env.DB.prepare(
+      'SELECT count(*) AS count FROM members',
+    ).first()
+    assert.deepEqual(members, { count: 0 }, '테스트 회원이 개발 DB에 섞였습니다.')
+  } finally {
+    await development.dispose()
+  }
+}
+
+const stateRoot = await mkdtemp(join(tmpdir(), 'bjj-database-check-'))
+try {
+  await applyMigrations('test', stateRoot)
+  await applyMigrations('test', stateRoot)
+  const test = await localPlatform('test', stateRoot)
+  try {
+    await verifySchema(test.env.DB)
+    await verifyEnvironmentGuard(test.env.DB)
+    assert.equal(await seedDatabaseFixtures(test.env.DB, 'test'), 'seeded')
+    await verifyFixtureSnapshots(test.env.DB)
+    await verifyOwnershipConstraints(test.env.DB)
+    await verifyAttendanceConstraints(test.env.DB)
+    await verifyValueConstraints(test.env.DB)
+    await verifyIdempotencyConstraints(test.env.DB)
+    await verifyBatchRollback(test.env.DB)
+    await verifyReseedingPreservesChanges(test.env.DB)
+  } finally {
+    await test.dispose()
+  }
+  await verifyEnvironmentIsolation(stateRoot)
+  await verifyOccupiedDatabaseGuard(stateRoot)
+  console.log(
+    'D1 로컬 마이그레이션·참조/중복 제약·가상 시드 보존·환경 분리·롤백 검증 통과. 인증·업무 API·원격 Free 성능 검증은 포함하지 않습니다.',
+  )
+} finally {
+  await rm(stateRoot, { recursive: true, force: true })
+}

@@ -10,7 +10,7 @@ Vite + React + TypeScript로 시작하는 주짓수 도장 회원 관리 프로�
 
 GitHub JSON 저장·00:10 동기화·브라우저 변경분 배치는 운영 계획에서 제외했습니다. GitHub는 소스·마이그레이션·가상 테스트 자료·로드맵을 관리합니다. 무료 한도와 인증 CPU·출석 부하는 전환 구현에서 검증하며 유료 업그레이드를 전제로 하지 않습니다.
 
-**Workers·로컬 D1 개발 환경과 별도 원격 개발 DB·연결 확인 API를 마련했습니다.** 사용자가 대시보드에서 Free 플랜을 확인한 뒤 개발 Worker를 배포하고 health 20건의 CPU와 가상 SQL 소비를 확인했습니다. 업무 스키마·회원 조회 전환·인증·출석 저장은 아직 구현하지 않았습니다. 아래 GitHub 토큰 설정은 현재 가상 회원 화면의 실행에 계속 필요합니다. [기능 명세](docs/requirements.md)와 [전환 설계](docs/architecture.md)를 기준으로 [전환 작업 #20](https://github.com/ninezero90hy/bjj-member-manager/issues/20)에서 진행하며, 실행과 검증 범위는 [Workers 개발 안내](docs/workers-development.md)를 따릅니다.
+**Workers·로컬 D1 개발 환경과 별도 원격 개발 DB·연결 확인 API를 마련했습니다.** 사용자가 대시보드에서 Free 플랜을 확인한 뒤 개발 Worker를 배포하고 health 20건의 CPU와 가상 SQL 소비를 확인했습니다. D1 업무 스키마와 로컬 개발·테스트 가상 seed도 마련했습니다. 회원 조회 전환·인증·출석 저장은 아직 구현하지 않았습니다. 아래 GitHub 토큰 설정은 현재 가상 회원 화면의 실행에 계속 필요합니다. [기능 명세](docs/requirements.md)와 [전환 설계](docs/architecture.md)를 기준으로 [전환 작업 #20](https://github.com/ninezero90hy/bjj-member-manager/issues/20)에서 진행하며, 실행과 검증 범위는 [Workers 개발 안내](docs/workers-development.md)를 따릅니다.
 
 ## 지점 설정
 
@@ -120,6 +120,7 @@ npm run dev:worker
 | ------------------------------------------------------------------ | ------------------------------------------------------------- |
 | [기능 명세](docs/requirements.md)                                  | 회원·회원권·휴회·출석·태블릿·설정 기능, 업무 규칙과 완료 기준 |
 | [구조와 서버 연동](docs/architecture.md)                           | 계층 분리, 데이터 모델, API 계약, 서버 권한·중복 처리         |
+| [D1 개발 데이터 안내](docs/database-development.md)                | SQL 마이그레이션·안전한 가상 seed·제약 통합 검증              |
 | [Workers 개발 안내](docs/workers-development.md)                   | 로컬 Worker·D1 실행, 환경 분리, 무료 한도와 실측 범위         |
 | [개발 로드맵](docs/roadmap.md)                                     | 현재 구현 범위와 GitHub 이슈 관리 안내                        |
 | [코너맨 참고 조사](docs/reference-cornerman.md)                    | 공개 기능·스크린샷 출처, 확인되지 않은 동작 구분              |
@@ -136,6 +137,7 @@ npm run dev:worker
 - 조회 자동 초기화, 회원 없음 안내, 회원권 미등록·만료·휴회·시작 전 상태.
 - 기능 범위 표시와 순수 날짜 계산 단위테스트, 브라우저 흐름 테스트.
 - 개발용 Workers·로컬 D1 연결 확인과 환경별 저장 분리 검증.
+- D1 업무 스키마·로컬 가상 seed와 참조·중복·재시드 보존 검증. 화면 조회는 전환 전입니다.
 
 ## 앞으로 연결할 업무
 

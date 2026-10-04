@@ -4,16 +4,17 @@
 
 ## 현재 확인 범위
 
-| 구분                            | 상태                                                       |
-| ------------------------------- | ---------------------------------------------------------- |
-| Workers 설정·타입·번들          | Wrangler 설정·런타임 타입·dry-run과 별도 개발 Worker 배포  |
-| 로컬 D1                         | 개발·테스트 binding과 상수 쿼리의 연결 확인                |
-| 원격 개발 D1                    | 독립 DB의 health 연결·가상 임시 SQL 확인, 업무 테이블 없음 |
-| 화면 경로·API 경로              | 정적 SPA fallback과 `/api`·`/api/*` Worker 처리 분리       |
-| 업무 스키마·가상 회원 조회 전환 | #20의 후속 범위, 미구현                                    |
-| 관리자·기기 인증·업무 저장      | 해당 후속 이슈, 미구현                                     |
-| Free 플랜·개발 health CPU       | 사용자 대시보드 Free 확인·원격 health 20건 CPU 로그 확인   |
-| 운영 소비·인증·출석 부하        | 업무 API 구현 뒤 별도 측정 필요                            |
+| 구분                       | 상태                                                      |
+| -------------------------- | --------------------------------------------------------- |
+| Workers 설정·타입·번들     | Wrangler 설정·런타임 타입·dry-run과 별도 개발 Worker 배포 |
+| 로컬 D1                    | 개발·테스트 binding과 상수 쿼리의 연결 확인               |
+| 원격 개발 D1               | 독립 DB의 health·빈 업무 스키마 16개 적용, 회원 0명       |
+| 화면 경로·API 경로         | 정적 SPA fallback과 `/api`·`/api/*` Worker 처리 분리      |
+| 업무 스키마·로컬 가상 seed | SQL 마이그레이션과 안전한 시드·제약 통합 검증 구현        |
+| 가상 회원 조회 전환        | #20의 다음 범위, 미구현                                   |
+| 관리자·기기 인증·업무 저장 | 해당 후속 이슈, 미구현                                    |
+| Free 플랜·개발 health CPU  | 사용자 대시보드 Free 확인·원격 health 20건 CPU 로그 확인  |
+| 운영 소비·인증·출석 부하   | 업무 API 구현 뒤 별도 측정 필요                           |
 
 로컬 D1은 Cloudflare에 생성된 DB가 아니다. 로컬 연결 확인이나 dry-run 성공을 운영 데이터 저장·무료 운영 검증 완료로 표시하지 않는다.
 
@@ -65,9 +66,9 @@ npm run check
 npm run test:e2e
 ```
 
-`worker:types`는 Wrangler 설정의 Workers 런타임 타입을 생성한다. `build`는 SPA를 먼저 빌드하고 Worker dry-run을 실행한다. 개별 `build:worker`·`test:worker` 실행에도 앞서 만든 `dist`가 필요하다. `test:worker`는 실제 로컬 Wrangler·workerd·D1을 실행해 연결 확인, 환경별 저장 분리, API·SPA 경계와 설정 누락 거절을 검증한다. 이 검증은 업무 스키마나 회원 데이터 이전 테스트가 아니다.
+`worker:types`는 Wrangler 설정의 Workers 런타임 타입을 생성한다. `build`는 SPA를 먼저 빌드하고 Worker dry-run을 실행한다. 개별 `build:worker`·`test:worker` 실행에도 앞서 만든 `dist`가 필요하다. `test:worker`는 실제 로컬 Wrangler·workerd·D1을 실행해 연결 확인, 환경별 저장 분리, API·SPA 경계와 설정 누락 거절을 검증한다. 이 검증은 업무 스키마나 회원 데이터 이전 테스트가 아니다. 별도 `test:database`가 실제 Wrangler 마이그레이션·가상 seed·DB 제약·재시드 보존을 확인하며 [D1 개발 안내](database-development.md)를 따른다.
 
-`check`에는 포맷·Oxlint·AST 스타일·타입·단위 테스트·Vite와 Worker 빌드·로컬 Worker 통합 검증이 포함된다. 기존 화면과 GitHub 조회 흐름은 `test:e2e`로 확인한다. 테스트 DB의 읽기·쓰기 확인은 가상 자료를 사용하며 운영 D1에 실행하지 않는다.
+`check`에는 포맷·Oxlint·AST 스타일·타입·단위 테스트·Vite와 Worker 빌드·로컬 Worker 및 D1 스키마 통합 검증이 포함된다. 기존 화면과 GitHub 조회 흐름은 `test:e2e`로 확인한다. 테스트 DB의 읽기·쓰기 확인은 가상 자료를 사용하며 운영 D1에 실행하지 않는다.
 
 ## 로컬 검증 기록 — 2026-10-04
 
@@ -117,7 +118,7 @@ GraphQL의 별도 Worker 시간 구간 집계는 22요청·오류 0건, CPU 최�
 
 배포 직후 첫 요청은 HTTP 500을 반환했고 7초 뒤 요청은 200이었다. 첫 500에 대응하는 Worker 호출 로그를 찾지 못했으며 원인은 미확정이다. 이 실패는 `.wrangler/remote/health-verification-first-deployment.json`에 보존하고 이후 성공한 실행과 구분한다.
 
-원격 D1 관리 API에서는 가상 검증용 테이블 1행만 사용했다. INSERT는 읽기 1행·쓰기 1행, SELECT는 읽기 1행·쓰기 0행이었고 테이블 생성·삭제·삭제 확인까지 전체 쿼리 메타데이터는 읽기 7행·쓰기 3행이었다. 임시 테이블을 제거했으며 최종 업무 테이블 수는 0, DB 크기는 12,288바이트(12KiB)였다. 이는 업무 스키마·회원 seed·쓰기 API 구현이 아니다.
+원격 D1 관리 API에서는 가상 검증용 테이블 1행만 사용했다. INSERT는 읽기 1행·쓰기 1행, SELECT는 읽기 1행·쓰기 0행이었고 테이블 생성·삭제·삭제 확인까지 전체 쿼리 메타데이터는 읽기 7행·쓰기 3행이었다. 당시 임시 테이블을 제거했으며 이 진단 직후 업무 테이블 수는 0, DB 크기는 12,288바이트(12KiB)였다. 이후 초기 업무 마이그레이션으로 빈 업무 테이블 16개를 만들었으며 그 적용은 [D1 개발 안내](database-development.md)에 별도로 기록했다. 이는 업무 스키마·회원 seed·쓰기 API 구현이 아니다.
 
 CPU를 다시 확인할 때는 [Workers Observability 조회 API](https://developers.cloudflare.com/api/resources/workers/subresources/observability/subresources/telemetry/methods/query/)에서 같은 Worker·배포 버전·측정 시간 구간을 선택하고 `GET`과 health 경로로 범위를 제한한다. 각 health 응답의 CF-Ray와 대응한 로그의 `$workers.cpuTimeMs`·outcome을 확인한다. 실행 헤더만으로 집계하면 오류 응답 2건까지 섞일 수 있다. GraphQL의 Worker 집계는 별도 모집단과 sampling 정보를 함께 기록한다. [Query Builder의 CPU 필드](https://developers.cloudflare.com/workers/observability/query-builder/)
 
