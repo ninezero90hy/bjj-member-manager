@@ -123,7 +123,7 @@ export function DevelopmentPage() {
       <PageHeading
         eyebrow="DEVELOPMENT SCOPE"
         title="개발 기능"
-        description="기존 개발은 보류 중입니다. 세부 작업과 진행 상태는 GitHub 이슈에서 관리합니다."
+        description="운영 결정과 세부 작업의 진행 상태는 GitHub 이슈에서 관리합니다."
       />
       <p>
         <a
