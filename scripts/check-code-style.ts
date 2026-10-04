@@ -3,7 +3,8 @@ import { extname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 
-const SOURCE_DIRECTORIES = ['src', 'server', 'scripts', 'tests']
+const SOURCE_DIRECTORIES = ['src', 'server', 'workers', 'scripts', 'tests']
+const GENERATED_WORKER_TYPES = join('workers', 'runtime.generated.d.ts')
 const SCRIPT_KINDS = new Map([
   ['.ts', ts.ScriptKind.TS],
   ['.tsx', ts.ScriptKind.TSX],
@@ -75,7 +76,9 @@ export async function checkCodeStyle(projectRoot: string): Promise<StyleViolatio
   const directoryFiles = await Promise.all(
     SOURCE_DIRECTORIES.map((directory) => collectSourceFiles(join(projectRoot, directory))),
   )
-  const paths = [...rootFiles, ...directoryFiles.flat()].sort()
+  const paths = [...rootFiles, ...directoryFiles.flat()]
+    .filter((path) => relative(projectRoot, path) !== GENERATED_WORKER_TYPES)
+    .sort()
   const violations = await Promise.all(
     paths.map(async (path) =>
       findStyleViolations(await readFile(path, 'utf8'), relative(projectRoot, path)),

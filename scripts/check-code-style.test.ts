@@ -48,7 +48,7 @@ it('fails the CLI on source violations while ignoring JSON, CSS and build output
   const forbiddenSource = 'if (enabled) run(); else stop();'
   try {
     await Promise.all(
-      ['src', 'server', 'scripts', 'tests', 'dist', 'node_modules'].map((directory) =>
+      ['src', 'server', 'workers', 'scripts', 'tests', 'dist', 'node_modules'].map((directory) =>
         mkdir(join(projectRoot, directory)),
       ),
     )

@@ -10,10 +10,12 @@ export const featureGroups = [
       '한 커밋의 JSON 검증·서버 메모리 캐시',
       '지점별 회원·상품 API 조회',
       '서버에서 키오스크 응답 최소화',
+      '개발용 Workers·로컬 및 원격 D1 연결 확인',
+      '개발 health의 원격 CPU·가상 SQL 소비 확인',
     ],
     planned: [
       'Cloudflare D1 영구 저장으로 전환',
-      'Workers API·무료 한도 검증',
+      'D1 회원 조회 API·실제 업무 무료 한도 검증',
       '회원·회원권·출석 쓰기',
       '운영용 관리자·기기 인증',
     ],

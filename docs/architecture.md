@@ -4,7 +4,7 @@
 
 운영 API는 **Cloudflare Workers Free**, 영구 데이터 원본은 **Cloudflare D1 Free**로 확정한다. Vite + React + TypeScript SPA와 React Router를 유지한다. 월 서비스 비용 0원과 직접 운영하는 상시 서버가 없는 구성을 목표로 한다.
 
-**현재 구현은 Node.js·Octokit 기반 가상 데이터 조회 미리보기다.** D1 생성·스키마 적용·Workers 연결·배포·인증·업무 쓰기는 이번 명세 변경으로 구현되지 않는다. 실제 기능 전환과 무료 한도 검증은 로드맵의 별도 선행 작업에서 진행한다.
+**현재 회원 조회는 Node.js·Octokit 기반 가상 데이터 미리보기다.** Workers·로컬 D1 개발 환경과 별도 원격 개발 D1·health 전용 Worker를 마련했다. 사용자 대시보드의 Free 플랜 확인 뒤 상수 health의 원격 CPU와 가상 SQL 소비를 검증했다. 업무 스키마·회원 조회 전환·운영 인증·업무 쓰기는 미구현이다. 실행·측정 결과와 남은 검증 범위는 [Workers 개발 안내](workers-development.md)를 따른다.
 
 GitHub JSON 원본·서버 시작 스냅샷·00:10 배치·파일 쓰기·브라우저 변경 큐는 운영 구조에서 제외한다. GitHub는 소스·SQL 마이그레이션·가상 fixture·이슈를 관리한다. 현재 가상 데이터 저장소는 전환 완료 전 미리보기 실행에만 사용하고 운영 개인정보 저장소로 확대하지 않는다.
 
@@ -46,7 +46,7 @@ flowchart LR
 
 ## D1 데이터 모델·마이그레이션
 
-D1의 SQLite 모델을 사용한다. 다음은 논리 스키마이며 아직 SQL 파일이나 DB를 생성하지 않았다. 전환 작업에서 버전이 있는 SQL 마이그레이션과 가상 seed를 작성한다. [D1 마이그레이션](https://developers.cloudflare.com/d1/reference/migrations/)
+D1의 SQLite 모델을 사용한다. 다음은 논리 업무 스키마이며 아직 업무 SQL 마이그레이션·가상 회원 seed를 작성하지 않았다. 현재 로컬·별도 원격 개발 D1은 연결 검증에만 사용한다. 원격의 가상 SQL 진단 테이블은 제거했으며 업무 테이블은 없다. 전환 작업의 다음 범위에서 버전이 있는 SQL 마이그레이션과 가상 seed를 작성한다. [D1 마이그레이션](https://developers.cloudflare.com/d1/reference/migrations/)
 
 | 테이블                      | 핵심 데이터                                                                                     | 제약·규칙                                          |
 | --------------------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------- |
@@ -226,7 +226,9 @@ D1 prepared statement와 원자적인 `DB.batch()`를 사용해 관련 변경을
 
 ## 무료 한도와 운영 투입 검증
 
-2026-10-04 확인한 무료 한도는 계정 전체 기준이다. Workers API 요청 100,000회/일, HTTP·예약 실행 CPU 10ms/실행, D1 읽기 5,000,000행/일·쓰기 100,000행/일·계정 총 5GB·DB 하나 500MB다. 네트워크·DB 응답 대기는 Worker CPU에 포함되지 않는다. Free 초과는 추가 과금 대신 요청·쿼리 실패가 될 수 있고 일 한도는 한국 시간 오전 9시에 초기화된다. [Workers 한도](https://developers.cloudflare.com/workers/platform/limits/), [D1 요금](https://developers.cloudflare.com/d1/platform/pricing/), [D1 저장 한도](https://developers.cloudflare.com/d1/platform/limits/)
+2026-10-04 확인한 요청·D1 일일 한도와 저장 합계는 계정 전체 기준이다. Workers API 요청 100,000회/일, HTTP·예약 실행 CPU 10ms/실행, D1 읽기 5,000,000행/일·쓰기 100,000행/일·계정 총 5GB·DB 하나 500MB다. D1 Free는 계정당 DB 10개·Worker 호출당 쿼리 50개이며 개발·테스트와 다른 앱도 합산한다. 네트워크·DB 응답 대기는 Worker CPU에 포함되지 않는다. Free 초과는 추가 과금 대신 요청·쿼리 실패가 될 수 있고 일 한도는 UTC 00:00, 한국 시간 오전 9시에 초기화된다. [Workers 한도](https://developers.cloudflare.com/workers/platform/limits/), [D1 요금](https://developers.cloudflare.com/d1/platform/pricing/), [D1 저장 한도](https://developers.cloudflare.com/d1/platform/limits/)
+
+D1은 2026-09-01부터 Free 일일 읽기·쓰기 한도를 넘으면 초기화까지 쿼리를 거절한다. 로컬 D1 연결·메타데이터·통합 검증은 원격 계정 한도의 실측이 아니다. 2026-10-05에는 Free 개발 환경의 health 20건을 CF-Ray·GET 경로·배포 버전으로 대응한 CPU 로그와 별도 가상 SQL 소비를 확인했다. health CPU의 최대 정수 표시값은 2ms이며 0ms를 실제 CPU 0으로 해석하지 않는다. Worker 전체 22요청 GraphQL 집계와 정확한 health 20건 로그는 구분한다. 첫 배포 요청의 원인 미확정 500·측정값·Google 검증과 후속 운영 부하 절차는 [Workers 개발 안내](workers-development.md)에 기록한다. [D1 한도 적용](https://developers.cloudflare.com/changelog/post/2026-09-01-d1-free-tier-limit-enforcement/)
 
 지점 4개·회원 각 100명·하루 정상 출석 1회이면 출석 기록은 최대 400건/일이다. 조회·재시도를 포함한 출석당 API 10회, 관리자 1,000회, 동기화가 아닌 운영 요청 여유 100회를 잡으면 5,100회/일(5.1%)이다. 출석당 감사·멱등·인덱스 쓰기 20행과 기타 2,000행을 잡으면 10,000행/일(10%)이다. 이 값은 실측이나 보장 상한이 아닌 설계 예산이다.
 
@@ -243,6 +245,10 @@ D1 prepared statement와 원자적인 `DB.batch()`를 사용해 관련 변경을
 
 Vite 정적 빌드와 `/api/*` Workers API를 같은 출처로 제공한다. SPA fallback은 화면 경로에 적용하고 API 오류를 `index.html`로 대체하지 않는다. 정적 자산과 업무 API의 라우팅을 구분한다. [Workers SPA 배포](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/)
 
+현재 `wrangler.jsonc`는 `dist` assets·SPA fallback과 `run_worker_first: ['/api', '/api/*']`를 설정한다. 개발·테스트의 `DB`는 이름·로컬 UUID가 서로 다르고 `remote: false`이며, 개발 명령의 `--local`로 원격 접근을 끈다. 기본 미설정·`production` 환경에는 DB binding이 없고 인증 없는 health 요청을 거절한다. `workers_dev`·`preview_urls`를 끄고 빌드는 dry-run만 제공한다. 원격 리소스·운영 인증 없이 실제 운영 조회가 열리지 않으며 현재 Vite 회원 조회는 이 Worker에 연결하지 않았다.
+
+별도 원격 개발 Worker는 `wrangler.remote.example.jsonc`에서 준비한 Git 제외 실제 설정으로 배포한다. 별도 개발 D1과 `APP_ENV: development`를 연결하고 화면 assets·업무 API·운영 DB·비밀을 포함하지 않는다. 로컬 설정의 `remote: false`는 배포된 Worker의 원격 DB 접근을 막지 않으므로 실제 개발 DB ID와 binding의 일치를 검증한다. 사용자 대시보드에서 Free · $0 · Current plan을 확인한 뒤 배포했으며 계정·DB ID와 개별 측정 원문은 `.wrangler/remote/`에만 보관한다.
+
 D1은 `DB` binding으로 연결한다. 환경별 DB ID·마이그레이션 위치와 공개 Google 앱 설정은 배포 설정으로 관리하고 세션·기기 서명용 비밀은 Workers secrets로 관리한다. 관리용 Cloudflare API 토큰은 로컬 또는 CI의 비밀 설정에만 둔다. `VITE_`는 공개 설정만 사용한다. GitHub 데이터 읽기 토큰은 전환 완료 후 실행 요건에서 제거한다.
 
 운영 복구는 D1 Free의 최근 7일 Time Travel과 별도 SQL 내보내기·복원 절차를 기준으로 한다. 스키마 변경 전 내보내기와 격리 DB 복원 테스트를 수행하고 백업 파일은 운영자가 관리하는 별도 보관 위치에 둔다. 보관 주기·담당·복구 목표는 백업 이슈에서 정한다. 실제 운영 DB나 백업 파일을 GitHub에 커밋하지 않는다. [D1 복구](https://developers.cloudflare.com/d1/reference/time-travel/), [SQL 내보내기](https://developers.cloudflare.com/d1/best-practices/import-export-data/)
@@ -251,8 +257,8 @@ D1은 `DB` binding으로 연결한다. 환경별 DB ID·마이그레이션 위�
 
 현재 `server/githubSnapshot.ts`는 Octokit으로 ref를 한 커밋에 고정해 manifest·지점 JSON을 읽고, `server/database.ts`는 가상 스키마 검증과 일회성 메모리 캐시를 제공한다. Vite와 독립 Node API가 `/api/preview`를 연결하며 `DATABASE_GITHUB_TOKEN` 등 설정이 필요하다. 현재 브라우저 repository와 E2E는 이 API를 사용한다.
 
-전환 작업은 무료 개발 환경 검증·D1 마이그레이션·가상 seed·Workers 조회 API·repository 연결을 먼저 구현한다. 개발·테스트 가상 DB만 사용하고 인증·기기·업무 쓰기는 해당 후속 이슈에서 구현한다. 인증 없는 preview가 운영 DB binding을 사용할 수 없도록 환경을 분리한다.
+전환 작업의 첫 범위로 Workers·로컬 D1 연결 확인·환경 분리·dry-run과 별도 원격 개발 health 배포·CPU·가상 SQL 검증을 마련했다. 다음 범위에서 D1 업무 마이그레이션·가상 seed·Workers 회원 조회 API·repository 연결을 구현한다. 개발·테스트 가상 DB만 사용하고 인증·기기·업무 쓰기는 해당 후속 이슈에서 구현한다. 인증 없는 preview가 운영 DB binding을 사용할 수 없도록 환경을 분리한다.
 
 D1 기반 조회와 관련 테스트가 통과한 뒤 Octokit·GitHub 로더·manifest 의존·메모리 스냅샷·독립 Node API와 관련 `DATABASE_*` 실행 설정을 제거하고 README·환경 예시·테스트를 새 실행 방식으로 바꾼다. 날짜 도메인·지점 ID·URL·키오스크 최소 응답을 보존한다. 실제 운영 데이터 이전은 가상 seed와 별개의 절차이며 실제 데이터가 없는 현재 단계에서는 기존 가상 데이터만 로컬 테스트 자료로 재사용한다.
 
-이번 명세 작업은 SQL·Worker·패키지·환경 파일을 변경하지 않는다. 운영 투입은 전환·인증·업무 쓰기·복구·무료 한도 검증의 완료 기준을 모두 충족한 뒤 진행한다.
+현재 로컬·원격 개발 연결 확인 API는 업무 API·D1 회원 조회 전환을 대신하지 않는다. 운영 투입은 전환·인증·업무 쓰기·복구·계정 사용량과 실제 업무의 원격 무료 한도 검증 완료 기준을 모두 충족한 뒤 진행한다.

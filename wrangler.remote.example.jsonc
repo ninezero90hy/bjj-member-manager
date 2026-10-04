@@ -1,0 +1,24 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "bjj-member-manager-development-remote",
+  "main": "workers/index.ts",
+  "compatibility_date": "2026-10-04",
+  // This is a template. Use a separate ignored config with the actual IDs for remote validation.
+  "account_id": "00000000000000000000000000000000",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": { "APP_ENV": "development" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "bjj-member-manager-development-remote",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "remote": false,
+    },
+  ],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": { "enabled": true, "invocation_logs": true },
+  },
+}

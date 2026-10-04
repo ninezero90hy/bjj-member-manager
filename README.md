@@ -10,7 +10,7 @@ Vite + React + TypeScript로 시작하는 주짓수 도장 회원 관리 프로�
 
 GitHub JSON 저장·00:10 동기화·브라우저 변경분 배치는 운영 계획에서 제외했습니다. GitHub는 소스·마이그레이션·가상 테스트 자료·로드맵을 관리합니다. 무료 한도와 인증 CPU·출석 부하는 전환 구현에서 검증하며 유료 업그레이드를 전제로 하지 않습니다.
 
-**이번에는 명세와 작업 계획을 정리했습니다. D1 연결·Workers 배포·기존 조회 코드 제거는 아직 하지 않았습니다.** 아래 GitHub 토큰 설정과 실행 안내는 현재 미리보기 기준입니다. 전환 작업이 완료되면 D1 개발 환경의 실행 안내로 교체합니다. [기능 명세](docs/requirements.md)와 [전환 설계](docs/architecture.md)를 기준으로 [전환 작업 #20](https://github.com/ninezero90hy/bjj-member-manager/issues/20)에서 진행합니다.
+**Workers·로컬 D1 개발 환경과 별도 원격 개발 DB·연결 확인 API를 마련했습니다.** 사용자가 대시보드에서 Free 플랜을 확인한 뒤 개발 Worker를 배포하고 health 20건의 CPU와 가상 SQL 소비를 확인했습니다. 업무 스키마·회원 조회 전환·인증·출석 저장은 아직 구현하지 않았습니다. 아래 GitHub 토큰 설정은 현재 가상 회원 화면의 실행에 계속 필요합니다. [기능 명세](docs/requirements.md)와 [전환 설계](docs/architecture.md)를 기준으로 [전환 작업 #20](https://github.com/ninezero90hy/bjj-member-manager/issues/20)에서 진행하며, 실행과 검증 범위는 [Workers 개발 안내](docs/workers-development.md)를 따릅니다.
 
 ## 지점 설정
 
@@ -101,12 +101,26 @@ npm run dev
 
 수원 태블릿 화면에서 `5678`은 단일 회원, `1234`는 뒤 4자리 중복 회원, `9876`은 만료 회원, `2468`은 이용 예정 회원, `0007`은 회원권 없는 회원 예시입니다. 터치와 숫자 키보드 입력을 지원합니다. 회원권 조회 후 5초가 지나면 초기화하고, 입력·회원 선택 화면은 30초 동안 입력이 없으면 초기화합니다. **출석 기록은 생성되지 않습니다.**
 
+## Workers·로컬 D1 개발 환경
+
+```bash
+npm run build
+npm run dev:worker
+```
+
+기본 `http://localhost:8787/api/runtime/health`에서 개발용 로컬 D1 연결과 쿼리 메타데이터를 확인합니다. 이 API는 `SELECT 1`만 실행하며 회원·출석 데이터를 읽거나 저장하지 않습니다. 별도의 GitHub 토큰이나 Cloudflare 로그인이 필요하지 않으며 로컬 DB가 원격 D1에 생성되는 것은 아닙니다.
+
+로컬 Worker는 빌드된 SPA도 제공하지만 회원 조회 API는 아직 이관하지 않아 이 주소의 회원 조회는 완료되지 않습니다. 가상 회원 화면은 위의 `npm run dev`로 계속 확인합니다. `production`·기본 미설정 환경은 DB binding이 없고 연결 확인을 거절합니다. `npm run build:worker`는 실제 업로드 없는 dry-run입니다. 별도 원격 개발 Worker는 화면 assets 없이 [연결 확인 API](https://bjj-member-manager-development-remote.gkoreamanr.workers.dev/api/runtime/health)만 제공합니다.
+
+`npm run test:worker`는 실제 로컬 Wrangler·workerd·D1으로 환경별 저장 분리·연결 확인·API와 SPA 경계를 검사합니다. 2026-10-05 원격 health 20건과 API 오류 2건을 확인했고, 정확히 대응한 health CPU 로그의 최대 표시값은 2ms였습니다. 정수 ms의 0은 실제 CPU가 0이라는 뜻이 아니며 HTTP 왕복 시간과 CPU도 구분합니다. D1 운영 소비·인증과 출석 성능은 후속 검증입니다. 첫 배포 요청의 원인 미확정 500과 이후 성공 결과를 포함한 기록은 [Workers 개발 안내](docs/workers-development.md)에 정리했습니다.
+
 ## 개발 명세
 
 | 문서                                                               | 내용                                                          |
 | ------------------------------------------------------------------ | ------------------------------------------------------------- |
 | [기능 명세](docs/requirements.md)                                  | 회원·회원권·휴회·출석·태블릿·설정 기능, 업무 규칙과 완료 기준 |
 | [구조와 서버 연동](docs/architecture.md)                           | 계층 분리, 데이터 모델, API 계약, 서버 권한·중복 처리         |
+| [Workers 개발 안내](docs/workers-development.md)                   | 로컬 Worker·D1 실행, 환경 분리, 무료 한도와 실측 범위         |
 | [개발 로드맵](docs/roadmap.md)                                     | 현재 구현 범위와 GitHub 이슈 관리 안내                        |
 | [코너맨 참고 조사](docs/reference-cornerman.md)                    | 공개 기능·스크린샷 출처, 확인되지 않은 동작 구분              |
 | [회원권 기간의 법적 근거](docs/reference-membership-period-law.md) | 민법 조문·계약 적용 조건·안내 문구 초안                       |
@@ -121,6 +135,7 @@ npm run dev
 - 뒤 4자리 조회, 중복 회원 선택, 일부 가린 이름과 회원권 상태·만료일·남은 기간 표시.
 - 조회 자동 초기화, 회원 없음 안내, 회원권 미등록·만료·휴회·시작 전 상태.
 - 기능 범위 표시와 순수 날짜 계산 단위테스트, 브라우저 흐름 테스트.
+- 개발용 Workers·로컬 D1 연결 확인과 환경별 저장 분리 검증.
 
 ## 앞으로 연결할 업무
 
@@ -161,6 +176,7 @@ npm run dev
 - React Router: SPA 화면 이동.
 - Lucide React: 아이콘.
 - Octokit: 서버에서 비공개 GitHub JSON 조회.
+- Wrangler: Workers 로컬 런타임·D1 연결, 타입 생성과 dry-run 빌드.
 - Oxlint + Prettier: 코드 검사와 서식.
 - Vitest + Playwright: 날짜 규칙과 기본 브라우저 흐름 검증.
 
@@ -173,6 +189,7 @@ src/
   pages/            관리자·태블릿 페이지
   services/         서버 조회 API 클라이언트
 server/             GitHub JSON 로더·검증·캐시·미리보기 API
+workers/            개발용 Workers·로컬 D1 연결 확인 API
 docs/               기능 명세·설계·로드맵·참고 조사
 tests/e2e/          기본 브라우저 흐름 검증
 tests/fixtures/     네트워크 없이 테스트하는 가상 JSON (제품 번들에 미포함)
@@ -186,32 +203,32 @@ npm run start:api
 
 독립 API는 `127.0.0.1:3001`에 바인딩합니다. 처음 실행할 때 `.env.example`을 `.env.server`로 복사하고 `DATABASE_GITHUB_TOKEN`을 설정합니다. 정적 사이트 배포 시 같은 출처의 `/api`를 이 API 서버로 연결하는 역방향 프록시가 필요합니다. Vite의 개발 플러그인은 `dist/`에 API 서버를 포함하지 않습니다. 운영 인증·권한은 별도 구현 대상입니다.
 
-운영 저장소는 D1 Free로 확정했으며 아직 연결하지 않았습니다. `VITE_` 변수는 브라우저에 공개되므로 현재 GitHub 자격 증명이나 향후 Cloudflare 관리 자격 증명을 넣지 않습니다.
+운영 저장소는 D1 Free로 확정했습니다. 현재 D1 연결은 로컬과 별도 원격 개발 DB의 health 확인에 한정하며 위 회원 조회는 계속 GitHub 미리보기 API를 사용합니다. 원격 운영 DB·회원 조회·업무 저장은 연결 전입니다. `VITE_` 변수는 브라우저에 공개되므로 현재 GitHub 자격 증명이나 향후 Cloudflare 관리 자격 증명을 넣지 않습니다.
 
 ## 코드 스타일과 자동 검사
 
 기술 구성은 Vite + React + TypeScript, Node.js 24를 유지합니다. `chaos-board`의 작업 원칙을 현재 구성에 맞게 루트·프런트엔드·서버 AGENTS.md에 정리했습니다.
 
-| 설정                                             | 담당                                                                         |
-| ------------------------------------------------ | ---------------------------------------------------------------------------- |
-| `.prettierrc.json`                               | 세미콜론 없음, 작은따옴표, trailing comma, 줄 너비 100                       |
-| `.editorconfig`                                  | 들여쓰기 2칸, UTF-8, LF, 파일 끝 개행. Markdown의 의미 있는 뒤 공백은 보존   |
-| `.oxlintrc.json`                                 | const 우선, var·중첩 삼항·명시적 any 금지, 엄격한 동등 비교, 기존 React 규칙 |
-| `scripts/check-code-style.ts`                    | TypeScript AST로 else·else if 금지. 문자열·주석·JSX 텍스트는 허용            |
-| `tsconfig.app.json`, `tsconfig.node.json`        | 프런트엔드·서버·검사 스크립트에 strict 타입 검사                             |
-| `tsconfig.e2e.json`                              | Playwright 설정·E2E 테스트에 NodeNext 모듈 및 Node·DOM 타입으로 strict 검사  |
-| `AGENTS.md`, `src/AGENTS.md`, `server/AGENTS.md` | 책임 분리, 명명, 상수, 객체·순수 함수 구분과 리뷰 기준                       |
-| `.github/workflows/check.yml`                    | PR과 main 푸시에서 동일 검사 및 브라우저 테스트                              |
+| 설정                                                                                           | 담당                                                                         |
+| ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `.prettierrc.json`                                                                             | 세미콜론 없음, 작은따옴표, trailing comma, 줄 너비 100                       |
+| `.editorconfig`                                                                                | 들여쓰기 2칸, UTF-8, LF, 파일 끝 개행. Markdown의 의미 있는 뒤 공백은 보존   |
+| `.oxlintrc.json`                                                                               | const 우선, var·중첩 삼항·명시적 any 금지, 엄격한 동등 비교, 기존 React 규칙 |
+| `scripts/check-code-style.ts`                                                                  | TypeScript AST로 else·else if 금지. 문자열·주석·JSX 텍스트는 허용            |
+| `tsconfig.app.json`, `tsconfig.node.json`, `tsconfig.worker.json`, `tsconfig.worker-test.json` | 프런트엔드·서버·검사 스크립트·Worker와 테스트에 strict 타입 검사             |
+| `tsconfig.e2e.json`                                                                            | Playwright 설정·E2E 테스트에 NodeNext 모듈 및 Node·DOM 타입으로 strict 검사  |
+| `AGENTS.md`, `src/AGENTS.md`, `server/AGENTS.md`, `workers/AGENTS.md`                          | 책임 분리, 명명, 상수, 객체·순수 함수 구분과 리뷰 기준                       |
+| `.github/workflows/check.yml`                                                                  | PR과 main 푸시에서 동일 검사 및 브라우저 테스트                              |
 
 ```bash
 npm run format       # Prettier로 서식 수정
 npm run lint         # Oxlint와 AST 스타일 검사. 경고도 실패로 처리
 npm run lint:style   # else·else if 금지만 별도 검사
-npm run check        # 포맷 → 린트·AST → 타입 → 단위 테스트 → 빌드
+npm run check        # 포맷 → 린트·AST → 타입 → 단위 테스트 → 빌드 → 로컬 Worker 검증
 npm run test:e2e     # 화면·조회 API 회귀 검증
 ```
 
-AST 검사는 src·server·scripts·tests와 루트의 JS/TS 설정 파일을 읽습니다. 의존성·빌드 산출물·JSON·CSS는 대상이 아닙니다. Oxlint의 `no-else-return`은 모든 else를 금지하지 않으므로 AST 검사로 보완했습니다. 기존 TypeScript를 사용하며 추가 검사 라이브러리는 도입하지 않았습니다.
+AST 검사는 src·server·workers·scripts·tests와 루트의 JS/TS 설정 파일을 읽습니다. 의존성·빌드 산출물·Wrangler 생성 타입·JSON·CSS는 대상이 아닙니다. Oxlint의 `no-else-return`은 모든 else를 금지하지 않으므로 AST 검사로 보완했습니다. 기존 TypeScript를 사용하며 추가 검사 라이브러리는 도입하지 않았습니다.
 
 검사 설정과 구현이 다른 상태를 만들지 않도록 기존 중첩 삼항은 early return 렌더링 함수로 바꾸고, JSON 검증 테스트의 any는 manifest·지점 fixture 타입으로 교체했습니다. API·JSON·캐시 동작은 그대로 유지합니다.
 
