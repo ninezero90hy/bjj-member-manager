@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "lint": "oxlint",
+    "lint": "oxlint --deny-warnings && npm run lint:style",
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "test": "vitest run",
@@ -15,7 +15,9 @@
     "test:e2e:install": "playwright install chromium",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "start:api": "node --env-file-if-exists=.env.server server/start.ts"
+    "start:api": "node --env-file-if-exists=.env.server server/start.ts",
+    "lint:style": "node scripts/check-code-style.ts",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
     "lucide-react": "^1.51.0",

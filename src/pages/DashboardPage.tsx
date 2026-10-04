@@ -15,6 +15,35 @@ export function DashboardPage() {
   const expiringMembers = activeMembers.filter(
     (member) => member.membership && daysUntil(member.membership.endDate, today) <= 7,
   )
+  function renderExpiringMembers() {
+    if (loading) return <p className="muted">회원 정보를 불러오는 중입니다.</p>
+    if (expiringMembers.length)
+      return (
+        <div className="member-summary-list">
+          {expiringMembers.map((member) => (
+            <Link
+              key={member.id}
+              to={`${adminPath}/members/${member.id}`}
+              className="member-summary"
+            >
+              <div>
+                <strong>{member.name}</strong>
+                <span>
+                  {member.membership?.productName} · {member.membership?.endDate}
+                </span>
+              </div>
+              <span className="status-badge status-expired">
+                {daysUntil(member.membership!.endDate, today) === 0
+                  ? '오늘 만료'
+                  : `D-${daysUntil(member.membership!.endDate, today)}`}
+              </span>
+            </Link>
+          ))}
+        </div>
+      )
+    return <p className="muted">7일 이내 만료 예정인 샘플 회원이 없습니다.</p>
+  }
+
   if (error) {
     return (
       <>
@@ -82,33 +111,7 @@ export function DashboardPage() {
               <ArrowRight size={15} aria-hidden="true" />
             </Link>
           </div>
-          {loading ? (
-            <p className="muted">회원 정보를 불러오는 중입니다.</p>
-          ) : expiringMembers.length ? (
-            <div className="member-summary-list">
-              {expiringMembers.map((member) => (
-                <Link
-                  key={member.id}
-                  to={`${adminPath}/members/${member.id}`}
-                  className="member-summary"
-                >
-                  <div>
-                    <strong>{member.name}</strong>
-                    <span>
-                      {member.membership?.productName} · {member.membership?.endDate}
-                    </span>
-                  </div>
-                  <span className="status-badge status-expired">
-                    {daysUntil(member.membership!.endDate, today) === 0
-                      ? '오늘 만료'
-                      : `D-${daysUntil(member.membership!.endDate, today)}`}
-                  </span>
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <p className="muted">7일 이내 만료 예정인 샘플 회원이 없습니다.</p>
-          )}
+          {renderExpiringMembers()}
         </section>
         <section className="panel kiosk-teaser">
           <Tablet size={32} aria-hidden="true" />

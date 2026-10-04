@@ -26,6 +26,69 @@ export function MembersPage() {
       (member.name.toLowerCase().includes(normalizedQuery) ||
         member.phone.replace(/-/g, '').includes(normalizedQuery)),
   )
+  function renderMemberList() {
+    if (error) return null
+    if (loading)
+      return (
+        <p role="status" className="muted">
+          회원 정보를 불러오는 중입니다.
+        </p>
+      )
+    if (!filtered.length)
+      return (
+        <EmptyState title="검색 결과가 없습니다">
+          이름이나 전화번호, 회원권 상태를 다시 확인해주세요.
+        </EmptyState>
+      )
+    return (
+      <div className="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>회원</th>
+              <th>전화번호</th>
+              <th>벨트</th>
+              <th>회원권</th>
+              <th>종료일</th>
+              <th>상태</th>
+              <th>
+                <span className="sr-only">상세 조회</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((member) => (
+              <tr key={member.id}>
+                <td>
+                  <strong>{member.name}</strong>
+                </td>
+                <td>{member.phone}</td>
+                <td>
+                  {member.belt} · {member.stripes}그랄
+                </td>
+                <td>{member.membership?.productName ?? '—'}</td>
+                <td>{member.membership?.endDate ?? '—'}</td>
+                <td>
+                  <StatusBadge status={getMembershipStatus(member)} />
+                </td>
+                <td>
+                  <Link
+                    className="table-link"
+                    to={`${adminPath}/members/${member.id}`}
+                    aria-label={`${member.name} 상세 조회`}
+                  >
+                    상세
+                    <ArrowRight size={14} aria-hidden="true" />
+                  </Link>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )
+  }
+
   return (
     <>
       <PageHeading
@@ -70,61 +133,7 @@ export function MembersPage() {
             {error}
           </p>
         )}
-        {error ? null : loading ? (
-          <p role="status" className="muted">
-            회원 정보를 불러오는 중입니다.
-          </p>
-        ) : filtered.length === 0 ? (
-          <EmptyState title="검색 결과가 없습니다">
-            이름이나 전화번호, 회원권 상태를 다시 확인해주세요.
-          </EmptyState>
-        ) : (
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>회원</th>
-                  <th>전화번호</th>
-                  <th>벨트</th>
-                  <th>회원권</th>
-                  <th>종료일</th>
-                  <th>상태</th>
-                  <th>
-                    <span className="sr-only">상세 조회</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((member) => (
-                  <tr key={member.id}>
-                    <td>
-                      <strong>{member.name}</strong>
-                    </td>
-                    <td>{member.phone}</td>
-                    <td>
-                      {member.belt} · {member.stripes}그랄
-                    </td>
-                    <td>{member.membership?.productName ?? '—'}</td>
-                    <td>{member.membership?.endDate ?? '—'}</td>
-                    <td>
-                      <StatusBadge status={getMembershipStatus(member)} />
-                    </td>
-                    <td>
-                      <Link
-                        className="table-link"
-                        to={`${adminPath}/members/${member.id}`}
-                        aria-label={`${member.name} 상세 조회`}
-                      >
-                        상세
-                        <ArrowRight size={14} aria-hidden="true" />
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        {renderMemberList()}
         {!error && (
           <p className="table-caption" aria-live="polite">
             총 {filtered.length}명 · 가상 회원 데이터

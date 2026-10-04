@@ -9,6 +9,12 @@ import { daysUntil, getMembershipStatus } from '../domain/membership'
 import { memberRepository } from '../services/memberRepository'
 import type { KioskMember } from '../services/memberRepository'
 
+const KIOSK_SAMPLE_HINTS: Readonly<Record<string, string>> = {
+  suwon: '샘플 번호: 5678 / 중복 회원: 1234',
+  gwangju: '샘플 번호: 5678',
+  seongnam: '샘플 번호: 9876',
+}
+
 export function KioskPage() {
   const { branchSlug } = useParams()
   const branch = findBranch(branchSlug)
@@ -126,6 +132,138 @@ function BranchKiosk({ branch }: { branch: Branch }) {
         membership: selected.membership,
       })
     : null
+  function renderKioskContent() {
+    if (selected && selectedStatus)
+      return (
+        <div className="kiosk-result" aria-live="polite">
+          <div className="result-icon">
+            <Check size={30} aria-hidden="true" />
+          </div>
+          <p className="eyebrow">MEMBERSHIP</p>
+          <h1>{selected.displayName}님</h1>
+          <p>회원권 정보를 확인해주세요.</p>
+          <StatusBadge status={selectedStatus} />
+          <dl className="detail-list">
+            <div>
+              <dt>회원권</dt>
+              <dd>{selected.membership?.productName ?? '등록된 회원권 없음'}</dd>
+            </div>
+            <div>
+              <dt>만료일</dt>
+              <dd>{selected.membership?.endDate ?? '—'}</dd>
+            </div>
+            {selectedStatus === 'active' && selected.membership && (
+              <div>
+                <dt>남은 기간</dt>
+                <dd>{daysUntil(selected.membership.endDate) + 1}일 · 종료일 포함</dd>
+              </div>
+            )}
+          </dl>
+          {selectedStatus !== 'active' && (
+            <p className="kiosk-status-note">이용 상태는 안내 데스크에 문의해주세요.</p>
+          )}
+          <p className="preview-notice">조회 미리보기입니다. 출석 기록은 저장되지 않습니다.</p>
+          <button className="button button-primary kiosk-reset" onClick={reset}>
+            처음으로
+            <RotateCcw size={16} aria-hidden="true" />
+          </button>
+          <p className="helper-text">5초 후 자동으로 처음 화면으로 돌아갑니다.</p>
+        </div>
+      )
+    if (matches)
+      return (
+        <div className="kiosk-selection">
+          <p className="eyebrow">FIND YOUR MEMBERSHIP</p>
+          <h1>{matches.length ? '본인을 선택해주세요' : '회원을 찾을 수 없습니다'}</h1>
+          <p>
+            {matches.length
+              ? '같은 번호로 등록된 회원이 있습니다.'
+              : '입력한 번호를 확인하거나 안내 데스크에 문의해주세요.'}
+          </p>
+          <div className="kiosk-candidates">
+            {matches.map((member) => (
+              <button
+                className="candidate-button"
+                key={member.id}
+                onClick={() => setSelected(member)}
+              >
+                {member.displayName}
+                <span>선택</span>
+              </button>
+            ))}
+          </div>
+          <button className="button button-outline kiosk-reset" onClick={reset}>
+            <ArrowLeft size={16} aria-hidden="true" />
+            다시 입력
+          </button>
+        </div>
+      )
+    return (
+      <>
+        <p className="eyebrow">WELCOME TO THE MAT</p>
+        <h1>출석 · 회원권 확인</h1>
+        <p className="kiosk-instruction">휴대폰 번호 뒤 4자리를 입력해주세요.</p>
+        <div
+          className="digit-slots"
+          aria-label={`4자리 중 ${digits.length}자리 입력됨`}
+          aria-live="polite"
+        >
+          {[0, 1, 2, 3].map((index) => (
+            <span key={index} className={digits[index] ? 'filled' : ''}>
+              {digits[index] ?? '—'}
+            </span>
+          ))}
+        </div>
+        <div className="keypad">
+          {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((digit) => (
+            <button
+              key={digit}
+              disabled={loading || digits.length === 4}
+              aria-label={`숫자 ${digit}`}
+              onClick={() => setDigits((value) => value + digit)}
+            >
+              {digit}
+            </button>
+          ))}
+          <button className="secondary-key" onClick={reset} disabled={loading || !digits}>
+            전체 삭제
+          </button>
+          <button
+            disabled={loading || digits.length === 4}
+            aria-label="숫자 0"
+            onClick={() => setDigits((value) => value + '0')}
+          >
+            0
+          </button>
+          <button
+            className="secondary-key"
+            disabled={loading || !digits}
+            aria-label="마지막 숫자 지우기"
+            onClick={() => setDigits((value) => value.slice(0, -1))}
+          >
+            <Delete size={26} aria-hidden="true" />
+          </button>
+        </div>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+        <button
+          className="button button-primary kiosk-submit"
+          disabled={digits.length !== 4 || loading}
+          onClick={lookup}
+        >
+          {loading ? '확인 중…' : '회원 확인'}
+        </button>
+        <p className="helper-text">
+          {KIOSK_SAMPLE_HINTS[branch.slug] ?? '이 지점에는 가상 회원이 없습니다.'}
+        </p>
+        <p className="kiosk-preview-note">가상 데이터로 회원권 조회 흐름을 확인하는 화면입니다.</p>
+      </>
+    )
+  }
+
   return (
     <main className="kiosk-page">
       <header className="kiosk-header">
@@ -135,141 +273,7 @@ function BranchKiosk({ branch }: { branch: Branch }) {
         </Link>
         <span className="preview-tag">화면 미리보기</span>
       </header>
-      <section className="kiosk-card">
-        {selected && selectedStatus ? (
-          <div className="kiosk-result" aria-live="polite">
-            <div className="result-icon">
-              <Check size={30} aria-hidden="true" />
-            </div>
-            <p className="eyebrow">MEMBERSHIP</p>
-            <h1>{selected.displayName}님</h1>
-            <p>회원권 정보를 확인해주세요.</p>
-            <StatusBadge status={selectedStatus} />
-            <dl className="detail-list">
-              <div>
-                <dt>회원권</dt>
-                <dd>{selected.membership?.productName ?? '등록된 회원권 없음'}</dd>
-              </div>
-              <div>
-                <dt>만료일</dt>
-                <dd>{selected.membership?.endDate ?? '—'}</dd>
-              </div>
-              {selectedStatus === 'active' && selected.membership && (
-                <div>
-                  <dt>남은 기간</dt>
-                  <dd>{daysUntil(selected.membership.endDate) + 1}일 · 종료일 포함</dd>
-                </div>
-              )}
-            </dl>
-            {selectedStatus !== 'active' && (
-              <p className="kiosk-status-note">이용 상태는 안내 데스크에 문의해주세요.</p>
-            )}
-            <p className="preview-notice">조회 미리보기입니다. 출석 기록은 저장되지 않습니다.</p>
-            <button className="button button-primary kiosk-reset" onClick={reset}>
-              처음으로
-              <RotateCcw size={16} aria-hidden="true" />
-            </button>
-            <p className="helper-text">5초 후 자동으로 처음 화면으로 돌아갑니다.</p>
-          </div>
-        ) : matches ? (
-          <div className="kiosk-selection">
-            <p className="eyebrow">FIND YOUR MEMBERSHIP</p>
-            <h1>{matches.length ? '본인을 선택해주세요' : '회원을 찾을 수 없습니다'}</h1>
-            <p>
-              {matches.length
-                ? '같은 번호로 등록된 회원이 있습니다.'
-                : '입력한 번호를 확인하거나 안내 데스크에 문의해주세요.'}
-            </p>
-            <div className="kiosk-candidates">
-              {matches.map((member) => (
-                <button
-                  className="candidate-button"
-                  key={member.id}
-                  onClick={() => setSelected(member)}
-                >
-                  {member.displayName}
-                  <span>선택</span>
-                </button>
-              ))}
-            </div>
-            <button className="button button-outline kiosk-reset" onClick={reset}>
-              <ArrowLeft size={16} aria-hidden="true" />
-              다시 입력
-            </button>
-          </div>
-        ) : (
-          <>
-            <p className="eyebrow">WELCOME TO THE MAT</p>
-            <h1>출석 · 회원권 확인</h1>
-            <p className="kiosk-instruction">휴대폰 번호 뒤 4자리를 입력해주세요.</p>
-            <div
-              className="digit-slots"
-              aria-label={`4자리 중 ${digits.length}자리 입력됨`}
-              aria-live="polite"
-            >
-              {[0, 1, 2, 3].map((index) => (
-                <span key={index} className={digits[index] ? 'filled' : ''}>
-                  {digits[index] ?? '—'}
-                </span>
-              ))}
-            </div>
-            <div className="keypad">
-              {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((digit) => (
-                <button
-                  key={digit}
-                  disabled={loading || digits.length === 4}
-                  aria-label={`숫자 ${digit}`}
-                  onClick={() => setDigits((value) => value + digit)}
-                >
-                  {digit}
-                </button>
-              ))}
-              <button className="secondary-key" onClick={reset} disabled={loading || !digits}>
-                전체 삭제
-              </button>
-              <button
-                disabled={loading || digits.length === 4}
-                aria-label="숫자 0"
-                onClick={() => setDigits((value) => value + '0')}
-              >
-                0
-              </button>
-              <button
-                className="secondary-key"
-                disabled={loading || !digits}
-                aria-label="마지막 숫자 지우기"
-                onClick={() => setDigits((value) => value.slice(0, -1))}
-              >
-                <Delete size={26} aria-hidden="true" />
-              </button>
-            </div>
-            {error && (
-              <p className="form-error" role="alert">
-                {error}
-              </p>
-            )}
-            <button
-              className="button button-primary kiosk-submit"
-              disabled={digits.length !== 4 || loading}
-              onClick={lookup}
-            >
-              {loading ? '확인 중…' : '회원 확인'}
-            </button>
-            <p className="helper-text">
-              {branch.slug === 'suwon'
-                ? '샘플 번호: 5678 / 중복 회원: 1234'
-                : branch.slug === 'gwangju'
-                  ? '샘플 번호: 5678'
-                  : branch.slug === 'seongnam'
-                    ? '샘플 번호: 9876'
-                    : '이 지점에는 가상 회원이 없습니다.'}
-            </p>
-            <p className="kiosk-preview-note">
-              가상 데이터로 회원권 조회 흐름을 확인하는 화면입니다.
-            </p>
-          </>
-        )}
-      </section>
+      <section className="kiosk-card">{renderKioskContent()}</section>
       <footer className="kiosk-footer">
         이용에 문제가 있다면 안내 데스크에 문의해주세요.
         <Link to={`/admin/${branch.slug}`}>관리자 화면으로 돌아가기</Link>

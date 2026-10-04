@@ -4,8 +4,23 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { configuredDatabaseLoader, createDatabaseCache, loadTestDatabase } from './database.ts'
 import { previewResponse } from './api.ts'
-import type { BranchPreviewData } from '../src/domain/types.ts'
+import type { BranchPreviewData, Member, MembershipProduct } from '../src/domain/types.ts'
+import type { Branch } from '../src/config/branches.ts'
 import type { KioskMember } from '../src/services/memberRepository.ts'
+
+// 수정 전 fixture의 구조를 표현한다. 검증 실패 사례는 값을 의도적으로 훼손한다.
+type ManifestFixture = {
+  schemaVersion: number
+  dataMode: string
+  seedDate: string
+  branches: Array<Branch & { path: string }>
+}
+type BranchFixture = {
+  schemaVersion: number
+  branchId: string
+  members: Member[]
+  products: MembershipProduct[]
+}
 
 const fixture = resolve('tests/fixtures/database')
 const temporary: string[] = []
@@ -13,12 +28,12 @@ afterEach(async () => {
   vi.unstubAllEnvs()
   await Promise.all(temporary.splice(0).map((path) => rm(path, { recursive: true, force: true })))
 })
-async function changeFile(path: string, mutate: (data: Record<string, any>) => void) {
+async function changeFile<Fixture>(path: string, mutate: (fixture: Fixture) => void) {
   const directory = await mkdtemp(join(tmpdir(), 'bjj-test-'))
   temporary.push(directory)
   await cp(fixture, directory, { recursive: true })
   const file = join(directory, path)
-  const data = JSON.parse(await readFile(file, 'utf8'))
+  const data = JSON.parse(await readFile(file, 'utf8')) as Fixture
   mutate(data)
   await writeFile(file, JSON.stringify(data))
   return directory
@@ -45,61 +60,67 @@ describe('validated fictional snapshot', () => {
   })
 
   it.each([
-    [
-      'manifest.json',
-      (data: Record<string, any>) => {
-        data.dataMode = 'production'
+    {
+      name: 'production marker',
+      mutate: (manifest: ManifestFixture) => {
+        manifest.dataMode = 'production'
       },
-    ],
-    [
-      'manifest.json',
-      (data: Record<string, any>) => {
-        data.schemaVersion = 2
+    },
+    {
+      name: 'unsupported schema version',
+      mutate: (manifest: ManifestFixture) => {
+        manifest.schemaVersion = 2
       },
-    ],
-    [
-      'manifest.json',
-      (data: Record<string, any>) => {
-        data.branches[0].path = '../secrets.json'
+    },
+    {
+      name: 'unsafe branch path',
+      mutate: (manifest: ManifestFixture) => {
+        manifest.branches[0].path = '../secrets.json'
       },
-    ],
-    [
-      'manifest.json',
-      (data: Record<string, any>) => {
-        data.branches.pop()
+    },
+    {
+      name: 'missing configured branch',
+      mutate: (manifest: ManifestFixture) => {
+        manifest.branches.pop()
       },
-    ],
-    [
-      'branches/rouge-suwon.json',
-      (data: Record<string, any>) => {
-        data.members[0].branchId = 'rouge-gwangju'
+    },
+  ])('rejects $name before publishing any cache', async ({ mutate }) => {
+    const directory = await changeFile('manifest.json', mutate)
+    await expect(loadTestDatabase(directory)).rejects.toThrow()
+  })
+
+  it.each([
+    {
+      name: 'cross-branch member',
+      mutate: (branch: BranchFixture) => {
+        branch.members[0].branchId = 'rouge-gwangju'
       },
-    ],
-    [
-      'branches/rouge-suwon.json',
-      (data: Record<string, any>) => {
-        data.members[1].id = data.members[0].id
+    },
+    {
+      name: 'duplicate member ID',
+      mutate: (branch: BranchFixture) => {
+        branch.members[1].id = branch.members[0].id
       },
-    ],
-    [
-      'branches/rouge-suwon.json',
-      (data: Record<string, any>) => {
-        data.members[0].membership.endDate = '2026-02-30'
+    },
+    {
+      name: 'invalid contract date',
+      mutate: (branch: BranchFixture) => {
+        branch.members[0].membership!.endDate = '2026-02-30'
       },
-    ],
-    [
-      'branches/rouge-suwon.json',
-      (data: Record<string, any>) => {
-        data.products[0].durationDays = 0
+    },
+    {
+      name: 'zero product duration',
+      mutate: (branch: BranchFixture) => {
+        branch.products[0].durationDays = 0
       },
-    ],
-  ])('rejects invalid data in %s before publishing any cache', async (path, mutate) => {
-    const directory = await changeFile(path, mutate)
+    },
+  ])('rejects $name before publishing any cache', async ({ mutate }) => {
+    const directory = await changeFile('branches/rouge-suwon.json', mutate)
     await expect(loadTestDatabase(directory)).rejects.toThrow()
   })
 
   it('accepts empty branch arrays without manufacturing members or products', async () => {
-    const directory = await changeFile('branches/rouge-gwangju.json', (data) => {
+    const directory = await changeFile<BranchFixture>('branches/rouge-gwangju.json', (data) => {
       data.members = []
       data.products = []
     })

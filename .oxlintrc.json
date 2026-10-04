@@ -3,6 +3,16 @@
   "plugins": ["react", "typescript", "oxc"],
   "rules": {
     "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
+    "react/only-export-components": [
+      "warn",
+      {
+        "allowConstantExport": true
+      }
+    ],
+    "prefer-const": "error",
+    "no-var": "error",
+    "no-nested-ternary": "error",
+    "typescript/no-explicit-any": "error",
+    "eqeqeq": ["error", "always"]
   }
 }

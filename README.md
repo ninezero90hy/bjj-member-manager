@@ -140,6 +140,36 @@ npm run start:api
 
 Supabase·PostgreSQL은 향후 저장소 대안이며 현재 연결하지 않았습니다. `VITE_` 변수는 브라우저에 공개되므로 GitHub 자격 증명을 넣지 않습니다.
 
+## 코드 스타일과 자동 검사
+
+기술 구성은 Vite + React + TypeScript, Node.js 24를 유지합니다. `chaos-board`의 작업 원칙을 현재 구성에 맞게 루트·프런트엔드·서버 AGENTS.md에 정리했습니다.
+
+| 설정                                             | 담당                                                                         |
+| ------------------------------------------------ | ---------------------------------------------------------------------------- |
+| `.prettierrc.json`                               | 세미콜론 없음, 작은따옴표, trailing comma, 줄 너비 100                       |
+| `.editorconfig`                                  | 들여쓰기 2칸, UTF-8, LF, 파일 끝 개행. Markdown의 의미 있는 뒤 공백은 보존   |
+| `.oxlintrc.json`                                 | const 우선, var·중첩 삼항·명시적 any 금지, 엄격한 동등 비교, 기존 React 규칙 |
+| `scripts/check-code-style.ts`                    | TypeScript AST로 else·else if 금지. 문자열·주석·JSX 텍스트는 허용            |
+| `tsconfig.app.json`, `tsconfig.node.json`        | 프런트엔드·서버·검사 스크립트에 strict 타입 검사                             |
+| `AGENTS.md`, `src/AGENTS.md`, `server/AGENTS.md` | 책임 분리, 명명, 상수, 객체·순수 함수 구분과 리뷰 기준                       |
+| `.github/workflows/check.yml`                    | PR과 main 푸시에서 동일 검사 및 브라우저 테스트                              |
+
+```bash
+npm run format       # Prettier로 서식 수정
+npm run lint         # Oxlint와 AST 스타일 검사. 경고도 실패로 처리
+npm run lint:style   # else·else if 금지만 별도 검사
+npm run check        # 포맷 → 린트·AST → 타입 → 단위 테스트 → 빌드
+npm run test:e2e     # 화면·조회 API 회귀 검증
+```
+
+AST 검사는 src·server·scripts·tests와 루트의 JS/TS 설정 파일을 읽습니다. 의존성·빌드 산출물·JSON·CSS는 대상이 아닙니다. Oxlint의 `no-else-return`은 모든 else를 금지하지 않으므로 AST 검사로 보완했습니다. 기존 TypeScript를 사용하며 추가 검사 라이브러리는 도입하지 않았습니다.
+
+검사 설정과 구현이 다른 상태를 만들지 않도록 기존 중첩 삼항은 early return 렌더링 함수로 바꾸고, JSON 검증 테스트의 any는 manifest·지점 fixture 타입으로 교체했습니다. API·JSON·캐시 동작은 그대로 유지합니다.
+
+의미 있는 이름, 책임 분리, 상수 추출, 유용한 한국어 JSDoc은 리뷰로 확인합니다. 모든 숫자를 상수로 바꾸거나 모든 함수를 클래스로 만들지는 않습니다. 이번에는 규칙과 자동 검사 설정만 적용했으며 서버 구조 분리와 스키마 라이브러리 도입은 별도 작업입니다.
+
+CI는 Node 버전을 `.nvmrc`에서 읽고 npm ci·통합 검사·Chromium 설치·브라우저 테스트를 실행합니다. JSON fixture로 검증하므로 비공개 데이터 저장소의 SSH 키나 토큰이 필요하지 않습니다.
+
 ## 검증·빌드
 
 ```bash

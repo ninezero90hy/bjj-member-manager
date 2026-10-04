@@ -31,6 +31,46 @@ export function AttendancePage() {
 
 export function SettingsPage() {
   const { products: membershipProducts, metadata, loading, error } = useMembers()
+  function renderProducts() {
+    if (error)
+      return (
+        <p role="alert" className="form-error">
+          {error}
+        </p>
+      )
+    if (loading) return <p role="status">상품을 불러오는 중입니다.</p>
+    if (!membershipProducts.length)
+      return (
+        <EmptyState title="등록된 상품이 없습니다">
+          이 지점에는 등록된 가상 상품이 없습니다.
+        </EmptyState>
+      )
+    return (
+      <div className="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>상품명</th>
+              <th>기간</th>
+              <th>예시 가격</th>
+            </tr>
+          </thead>
+          <tbody>
+            {membershipProducts.map((item) => (
+              <tr key={item.id}>
+                <td>
+                  <strong>{item.name}</strong>
+                </td>
+                <td>{item.durationDays}일</td>
+                <td>{item.price.toLocaleString('ko-KR')}원</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )
+  }
+
   return (
     <>
       <PageHeading
@@ -43,40 +83,7 @@ export function SettingsPage() {
           <h2>기간형 회원권 상품</h2>
           <span className="preview-tag">가상 상품</span>
         </div>
-        {error ? (
-          <p role="alert" className="form-error">
-            {error}
-          </p>
-        ) : loading ? (
-          <p role="status">상품을 불러오는 중입니다.</p>
-        ) : !membershipProducts.length ? (
-          <EmptyState title="등록된 상품이 없습니다">
-            이 지점에는 등록된 가상 상품이 없습니다.
-          </EmptyState>
-        ) : (
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>상품명</th>
-                  <th>기간</th>
-                  <th>예시 가격</th>
-                </tr>
-              </thead>
-              <tbody>
-                {membershipProducts.map((item) => (
-                  <tr key={item.id}>
-                    <td>
-                      <strong>{item.name}</strong>
-                    </td>
-                    <td>{item.durationDays}일</td>
-                    <td>{item.price.toLocaleString('ko-KR')}원</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        {renderProducts()}
         <p className="helper-text">
           상품 가격과 기간은 샘플입니다. 실제 상품 편집·저장은 개발 예정입니다.
         </p>
