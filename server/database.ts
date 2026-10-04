@@ -1,18 +1,9 @@
-import { execFile } from 'node:child_process'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
 import { branches } from '../src/config/branches.ts'
 import { addDays } from '../src/domain/membership.ts'
 import type { Member, MembershipProduct } from '../src/domain/types.ts'
-
-const run = promisify(execFile)
-const gitOptions = {
-  timeout: 60_000,
-  maxBuffer: 4 * 1024 * 1024,
-  env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: 'ssh -o BatchMode=yes' },
-}
+import { openGitHubSnapshot } from './githubSnapshot.ts'
 
 type BranchData = { branchId: string; members: Member[]; products: MembershipProduct[] }
 export type DatabaseSnapshot = {
@@ -21,6 +12,13 @@ export type DatabaseSnapshot = {
 }
 
 type JsonObject = Record<string, unknown>
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    throw new Error('JSON 파일 형식을 확인해주세요.')
+  }
+}
 function object(value: unknown): JsonObject {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new Error('JSON 객체가 필요합니다.')
@@ -89,7 +87,7 @@ async function readSnapshot(
   source: 'github' | 'local-test',
   commit: string,
 ): Promise<DatabaseSnapshot> {
-  const manifest = object(JSON.parse(await read('manifest.json')))
+  const manifest = object(parseJson(await read('manifest.json')))
   if (manifest.schemaVersion !== 1 || manifest.dataMode !== 'fictional')
     throw new Error('이 미리보기는 버전 1 가상 데이터만 읽을 수 있습니다.')
   const seedDate = addDays(string(manifest.seedDate), 0)
@@ -104,7 +102,7 @@ async function readSnapshot(
     const path = string(branch.path)
     if (path !== `branches/${id}.json` || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id))
       throw new Error('지점 데이터 경로를 확인해주세요.')
-    const data = object(JSON.parse(await read(path)))
+    const data = object(parseJson(await read(path)))
     if (data.schemaVersion !== 1 || data.branchId !== id)
       throw new Error('지점 파일 정보가 일치하지 않습니다.')
     if (!Array.isArray(data.members) || !Array.isArray(data.products))
@@ -125,36 +123,14 @@ async function readSnapshot(
   }
 }
 
-export async function loadGitHubDatabase(
-  repository = process.env.DATABASE_REPOSITORY ||
-    'git@github.com:ninezero90hy/bjj-member-manager-database.git',
-  ref = process.env.DATABASE_REF || 'main',
-): Promise<DatabaseSnapshot> {
-  if (
-    !/^git@github\.com:[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\.git$/.test(repository) ||
-    !/^[A-Za-z0-9][A-Za-z0-9_./-]*$/.test(ref)
-  )
-    throw new Error('GitHub SSH 저장소와 브랜치 설정을 확인해주세요.')
-  const directory = await mkdtemp(join(tmpdir(), 'bjj-database-'))
-  try {
-    await run(
-      'git',
-      ['clone', '--depth', '1', '--single-branch', '--branch', ref, '--', repository, directory],
-      gitOptions,
-    )
-    const { stdout } = await run('git', ['-C', directory, 'rev-parse', 'HEAD'], gitOptions)
-    const commit = stdout.trim()
-    return await readSnapshot(
-      async (path) => {
-        const result = await run('git', ['-C', directory, 'show', `${commit}:${path}`], gitOptions)
-        return result.stdout
-      },
-      'github',
-      commit,
-    )
-  } finally {
-    await rm(directory, { recursive: true, force: true })
-  }
+/** GitHub의 동일 커밋에서 가상 JSON을 읽고 검증한 스냅샷을 반환한다. */
+export async function loadGitHubDatabase(): Promise<DatabaseSnapshot> {
+  const snapshot = await openGitHubSnapshot({
+    repository: process.env.DATABASE_REPOSITORY || 'ninezero90hy/bjj-member-manager-database',
+    ref: process.env.DATABASE_REF || 'main',
+    token: process.env.DATABASE_GITHUB_TOKEN,
+  })
+  return readSnapshot(snapshot.read, 'github', snapshot.commit)
 }
 
 /** Test-only fixtures. Never used as a fallback when GitHub fails. */

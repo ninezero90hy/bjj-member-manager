@@ -6,7 +6,7 @@ export const featureGroups = [
     title: '가상 데이터 조회·캐시',
     description: '비공개 저장소의 지점별 JSON을 서버 시작 시 읽어 캐싱합니다.',
     preview: [
-      'SSH로 비공개 데이터 저장소 읽기',
+      'Octokit으로 비공개 데이터 저장소 읽기',
       '한 커밋의 JSON 검증·서버 메모리 캐시',
       '지점별 회원·상품 API 조회',
       '서버에서 키오스크 응답 최소화',

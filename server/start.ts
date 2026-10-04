@@ -18,7 +18,7 @@ try {
   })
 } catch {
   console.error(
-    '비공개 가상 데이터 저장소를 읽지 못했습니다. SSH 접근·브랜치·JSON 형식을 확인해주세요.',
+    '비공개 가상 데이터 저장소를 읽지 못했습니다. DATABASE_GITHUB_TOKEN·저장소·ref·JSON 형식을 확인해주세요.',
   )
   process.exitCode = 1
 }

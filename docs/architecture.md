@@ -32,20 +32,24 @@ flowchart LR
 
 ## 현재 읽기 전용 서버 구현
 
-```text
-GitHub private main (SSH) → 한 커밋의 manifest·지점 JSON → 검증 → 서버 메모리 캐시
-                                                           ↓
-                           /api/preview/branches/:branchId → 관리자 회원·상품
-                           /api/preview/branches/:branchId/kiosk (POST) → 최소 DTO
+```mermaid
+flowchart LR
+    A[GitHub 비공개 저장소] --> B[Octokit · 동일 커밋의 JSON]
+    B --> C[스키마 검증]
+    C --> D[서버 메모리 캐시]
+    D --> E[관리자 회원·상품 조회]
+    D --> F[키오스크 최소 DTO 조회]
 ```
 
-`server/database.ts`는 일회성 shallow clone, 커밋 고정 조회, 스키마 검증, 캐시를 담당한다. 로딩 성공 후 임시 clone을 제거한다. `createDatabaseCache`는 최초 Promise를 공유해 동시 조회도 한 번만 로딩하고 외부에 깊은 복사본을 반환한다. 데이터 검증 전체가 성공하기 전에는 캐시를 제공하지 않는다. 초기 실패는 유지되며 프로세스 재시작이 필요하다. 갱신 타이머나 refresh endpoint는 없다.
+`server/githubSnapshot.ts`는 Octokit으로 설정된 ref를 커밋 SHA로 한 번 확정하고 GitHub Contents API에서 그 SHA의 파일을 조회한다. `server/database.ts`는 스냅샷 조립·스키마 검증·캐시를 담당한다. Git 프로세스 실행이나 임시 clone은 사용하지 않는다. `createDatabaseCache`는 최초 Promise를 공유해 동시 조회도 한 번만 로딩하고 외부에 깊은 복사본을 반환한다. 데이터 검증 전체가 성공하기 전에는 캐시를 제공하지 않는다. 초기 실패는 유지되며 프로세스 재시작이 필요하다. 갱신 타이머나 refresh endpoint는 없다.
+
+GitHub 요청은 30초 후 중단 신호를 보내며 일시적인 실패는 최대 두 번 재시도한다. 시간 초과·인증·권한·요청 제한 오류는 재시도하지 않고 시작 실패로 처리한다. JSON 파일은 디코딩 후 최대 4 MiB로 제한한다.
 
 `server/api.ts`는 조회만 제공한다. 키오스크의 뒤 4자리는 POST 본문으로 받고 응답에서 전체 연락처·메모를 제외한다. 응답은 `Cache-Control: no-store`로 브라우저 저장을 막고 서버 캐시만 사용한다. `/api/preview`는 인증이 없는 가상 데이터 미리보기이며 실제 운영 API 계약과 구분한다.
 
 Vite의 configureServer/configurePreviewServer가 캐시를 초기화하고 미들웨어를 연결한다. 독립 실행은 Node.js 24의 TypeScript 실행으로 `server/start.ts`를 구동하며 127.0.0.1에 바인딩한다. 정적 dist 배포에는 별도 API 서버와 같은 출처 프록시가 필요하다. 브라우저는 서버 모듈과 JSON을 import하지 않는다.
 
-서버 설정은 DATABASE_REPOSITORY, DATABASE_REF, API_PORT이며 Git SSH 자격 증명은 서버 환경에만 둔다. 테스트에 한해 NODE_ENV=test와 DATABASE_TEST_PATH로 제품 밖의 fixture를 읽는다. fixture는 GitHub 실패 시 자동 대체하지 않는다. 정기 동기화·쓰기·인증은 별도 구현 대상이다.
+서버 설정은 `DATABASE_REPOSITORY`, `DATABASE_REF`, `DATABASE_GITHUB_TOKEN`, `API_PORT`다. 저장소는 `owner/repo` 형식을 기본으로 쓰며 기존 `git@github.com:owner/repo.git` 설정도 허용한다. 토큰은 선택한 비공개 데이터 저장소의 Contents 읽기 권한만 필요하며 서버 환경에만 둔다. Vite 개발·미리보기 서버는 `.env`, 독립 API는 `.env.server`에서 설정을 읽고 `VITE_` 변수는 사용하지 않는다. 테스트에 한해 `NODE_ENV=test`와 `DATABASE_TEST_PATH`로 제품 밖의 fixture를 읽는다. fixture는 GitHub 실패 시 자동 대체하지 않는다. 정기 동기화·쓰기·운영용 인증은 별도 구현 대상이다.
 
 ## 역할별 경계
 
