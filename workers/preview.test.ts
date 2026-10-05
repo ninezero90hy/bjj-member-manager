@@ -46,8 +46,10 @@ function memberHistory(page: number): MemberHistory {
 
 function fixtureReader(overrides: Partial<PreviewReader> = {}): PreviewReader {
   return {
-    referenceDate: vi.fn(async () => '2026-10-05'),
-    hasBranch: vi.fn(async (branchId) => branchId === BRANCH_ID),
+    context: vi.fn(async (branchId) => ({
+      referenceDate: '2026-10-05',
+      branchExists: branchId === BRANCH_ID,
+    })),
     members: vi.fn(async () => [MEMBER]),
     products: vi.fn(async () => [
       { id: 'fictional-product', name: '가상 1개월권', durationMonths: 1, price: 100000 },
@@ -71,7 +73,13 @@ function kioskRequest(body: string, headers: Record<string, string> = {}) {
   })
 }
 
-type FixtureDatabaseOptions = { seeded?: boolean; failingSql?: string; failure?: Error }
+type FixtureDatabaseOptions = {
+  seeded?: boolean
+  markerOperation?: string
+  markerAfterJson?: string | null
+  failingSql?: string
+  failure?: Error
+}
 
 /** 쿼리별 가상 행과 메타데이터를 분리해 반환 행 수를 소비 행 수로 사용하지 않는지 검증한다. */
 function fixtureQueryResult(
@@ -94,13 +102,15 @@ function fixtureQueryResult(
     if (options.seeded === false) return result([])
     return result([
       {
-        operation: 'development_fixture_seed',
-        afterJson: JSON.stringify({ synthetic: true, referenceDate: '2026-10-05' }),
+        operation: options.markerOperation ?? 'development_fixture_seed',
+        afterJson:
+          options.markerAfterJson === undefined
+            ? JSON.stringify({ synthetic: true, referenceDate: '2026-10-05' })
+            : options.markerAfterJson,
+        branchId: parameters[0] === BRANCH_ID ? BRANCH_ID : null,
       },
     ])
   }
-  if (sql.includes('FROM dojos'))
-    return result(parameters[0] === BRANCH_ID ? [{ id: BRANCH_ID }] : [])
   if (sql.includes('SELECT id FROM members'))
     return result(parameters[1] === MEMBER.id ? [{ id: MEMBER.id }] : [])
   if (sql.includes('FROM membership_pauses pause'))
@@ -178,6 +188,15 @@ function expectNoMetrics(response: Response) {
   for (const name of METRIC_HEADERS) expect(response.headers.has(name)).toBe(false)
 }
 
+function expectOnlyContextQuery(database: ReturnType<typeof fixtureDatabase>) {
+  expect(database.prepare).toHaveBeenCalledTimes(1)
+  const sql = database.prepare.mock.calls[0]?.[0]
+  expect(sql).toContain('FROM audit_logs audit')
+  expect(sql).toContain('LEFT JOIN dojos dojo')
+  expect(sql).not.toMatch(/\bmembers\b|membership_|\bpayments\b/)
+  expect(database.exec).not.toHaveBeenCalled()
+}
+
 beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2026-10-04T15:30:00.000Z'))
@@ -198,7 +217,7 @@ describe('fictional D1 preview HTTP boundary', () => {
       expect(response.status).toBe(503)
       expect(response.headers.get('Cache-Control')).toBe('no-store')
       expect(await response.json()).toMatchObject({ code: 'PREVIEW_NOT_CONFIGURED' })
-      expect(reader.referenceDate).not.toHaveBeenCalled()
+      expect(reader.context).not.toHaveBeenCalled()
       expect(reader.members).not.toHaveBeenCalled()
     },
   )
@@ -211,7 +230,7 @@ describe('fictional D1 preview HTTP boundary', () => {
       reader,
     )
     expect(response.status).toBe(503)
-    expect(reader.referenceDate).not.toHaveBeenCalled()
+    expect(reader.context).not.toHaveBeenCalled()
   })
 
   it('rejects a missing DB reader and does not return sample success', async () => {
@@ -221,10 +240,13 @@ describe('fictional D1 preview HTTP boundary', () => {
   })
 
   it('requires a confirmed fictional seed marker before reading business tables', async () => {
-    const reader = fixtureReader({ referenceDate: vi.fn(async () => undefined) })
+    const reader = fixtureReader({
+      context: vi.fn(async () => ({ referenceDate: undefined, branchExists: true })),
+    })
     const response = await previewResponse(new Request(BRANCH_URL), PREVIEW_ENVIRONMENT, reader)
     expect(response.status).toBe(503)
-    expect(reader.hasBranch).not.toHaveBeenCalled()
+    expect(reader.context).toHaveBeenCalledTimes(1)
+    expect(reader.context).toHaveBeenCalledWith(BRANCH_ID)
     expect(reader.members).not.toHaveBeenCalled()
     expect(reader.products).not.toHaveBeenCalled()
   })
@@ -264,7 +286,7 @@ describe('fictional D1 preview HTTP boundary', () => {
     const next = await previewResponse(new Request(BRANCH_URL), PREVIEW_ENVIRONMENT, reader)
     expect(await first.json()).toMatchObject({ members: [{ note: MEMBER.note }] })
     expect(await next.json()).toMatchObject({ members: [{ note: '갱신된 가상 메모' }] })
-    expect(reader.referenceDate).toHaveBeenCalledTimes(2)
+    expect(reader.context).toHaveBeenCalledTimes(2)
     expect(readMembers).toHaveBeenCalledTimes(2)
   })
 
@@ -300,7 +322,7 @@ describe('fictional D1 preview HTTP boundary', () => {
       )
       expect(response.status).toBe(503)
       expect(await response.json()).toMatchObject({ code: 'PREVIEW_NOT_CONFIGURED' })
-      expect(reader.referenceDate).not.toHaveBeenCalled()
+      expect(reader.context).not.toHaveBeenCalled()
     },
   )
 
@@ -331,7 +353,7 @@ describe('fictional D1 preview HTTP boundary', () => {
     const response = await previewResponse(new Request(path), PREVIEW_ENVIRONMENT, reader)
     expect(response.status).toBe(400)
     expect(await response.json()).toMatchObject({ code: 'INVALID_INPUT' })
-    expect(reader.referenceDate).not.toHaveBeenCalled()
+    expect(reader.context).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -348,7 +370,7 @@ describe('fictional D1 preview HTTP boundary', () => {
     expect(response.status).toBe(405)
     expect(response.headers.get('Allow')).toBe(allow)
     expect(response.headers.get('Cache-Control')).toBe('no-store')
-    expect(reader.referenceDate).not.toHaveBeenCalled()
+    expect(reader.context).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -363,7 +385,7 @@ describe('fictional D1 preview HTTP boundary', () => {
     const reader = fixtureReader()
     const response = await previewResponse(kioskRequest(body), PREVIEW_ENVIRONMENT, reader)
     expect(response.status).toBe(400)
-    expect(reader.referenceDate).not.toHaveBeenCalled()
+    expect(reader.context).not.toHaveBeenCalled()
     expect(reader.kioskMembers).not.toHaveBeenCalled()
   })
 
@@ -376,7 +398,7 @@ describe('fictional D1 preview HTTP boundary', () => {
     )
     expect(response.status).toBe(413)
     expect(await response.json()).toMatchObject({ code: 'PAYLOAD_TOO_LARGE' })
-    expect(reader.referenceDate).not.toHaveBeenCalled()
+    expect(reader.context).not.toHaveBeenCalled()
   })
 
   it('limits streamed bytes when length is absent and cancels the body', async () => {
@@ -397,7 +419,7 @@ describe('fictional D1 preview HTTP boundary', () => {
     )
     expect(response.status).toBe(413)
     expect(cancelled).toHaveBeenCalled()
-    expect(reader.referenceDate).not.toHaveBeenCalled()
+    expect(reader.context).not.toHaveBeenCalled()
   })
 
   it('returns only the kiosk DTO and uses the server date', async () => {
@@ -461,7 +483,7 @@ describe('fictional D1 preview HTTP boundary', () => {
     )
     expect(response.status).toBe(404)
     expect(response.headers.get('Content-Type')).toContain('application/json')
-    expect(reader.referenceDate).not.toHaveBeenCalled()
+    expect(reader.context).not.toHaveBeenCalled()
   })
 
   it('dispatches preview through the Worker while preserving health and unknown API boundaries', async () => {
@@ -480,6 +502,122 @@ describe('fictional D1 preview HTTP boundary', () => {
       APP_ENV: 'production',
     })
     expect(unknown.status).toBe(404)
+  })
+})
+
+describe('combined fictional preview context', () => {
+  it('reads the marker and requested branch with one bound query', async () => {
+    const scenarios: {
+      options: FixtureDatabaseOptions
+      expected: Awaited<ReturnType<PreviewReader['context']>>
+    }[] = [
+      { options: {}, expected: { referenceDate: '2026-10-05', branchExists: true } },
+      { options: { seeded: false }, expected: { referenceDate: undefined, branchExists: false } },
+      {
+        options: { markerOperation: 'another-operation' },
+        expected: { referenceDate: undefined, branchExists: true },
+      },
+    ]
+    for (const scenario of scenarios) {
+      const database = fixtureDatabase(scenario.options)
+      const reader = createD1PreviewReader(database)
+
+      expect(await reader.context(BRANCH_ID)).toEqual(scenario.expected)
+      expectOnlyContextQuery(database)
+      const prepared = database.prepare.mock.results[0]
+      if (prepared?.type !== 'return') {
+        throw new Error('가상 context 쿼리가 준비되지 않았습니다.')
+      }
+      expect(prepared.value.bind).toHaveBeenCalledTimes(1)
+      expect(prepared.value.bind).toHaveBeenCalledWith(BRANCH_ID, 'fixture-seed-v1')
+    }
+  })
+
+  it('rejects missing or invalid stored markers before any business SELECT', async () => {
+    const invalidMarkers: FixtureDatabaseOptions[] = [
+      { seeded: false },
+      { markerOperation: 'another-operation' },
+      { markerAfterJson: null },
+      { markerAfterJson: '{invalid-json' },
+      { markerAfterJson: JSON.stringify({ synthetic: false, referenceDate: '2026-10-05' }) },
+      { markerAfterJson: JSON.stringify({ synthetic: true, referenceDate: '2027-02-29' }) },
+    ]
+    for (const options of invalidMarkers) {
+      const database = fixtureDatabase(options)
+      const response = await worker.fetch(new Request(BRANCH_URL), {
+        ...PREVIEW_ENVIRONMENT,
+        PREVIEW_METRICS: 'true',
+        DB: database,
+      })
+
+      expect(response.status).toBe(503)
+      expect(await response.json()).toMatchObject({ code: 'PREVIEW_NOT_CONFIGURED' })
+      expectNoMetrics(response)
+      expectOnlyContextQuery(database)
+    }
+  })
+
+  it('returns 404 for a missing branch only after confirming a valid marker', async () => {
+    const database = fixtureDatabase()
+    const response = await worker.fetch(
+      new Request('https://preview.test/api/preview/branches/missing'),
+      { ...PREVIEW_ENVIRONMENT, PREVIEW_METRICS: 'true', DB: database },
+    )
+
+    expect(response.status).toBe(404)
+    expect(await response.json()).toMatchObject({ code: 'NOT_FOUND' })
+    expectNoMetrics(response)
+    expectOnlyContextQuery(database)
+  })
+
+  it('prioritizes an invalid marker when the requested branch is also missing', async () => {
+    for (const options of [{ seeded: false }, { markerOperation: 'another-operation' }]) {
+      const database = fixtureDatabase(options)
+      const response = await worker.fetch(
+        new Request('https://preview.test/api/preview/branches/missing'),
+        { ...PREVIEW_ENVIRONMENT, PREVIEW_METRICS: 'true', DB: database },
+      )
+
+      expect(response.status).toBe(503)
+      expect(await response.json()).toMatchObject({ code: 'PREVIEW_NOT_CONFIGURED' })
+      expectNoMetrics(response)
+      expectOnlyContextQuery(database)
+    }
+  })
+
+  it('checks a changed marker again instead of retaining a successful context', async () => {
+    const options: FixtureDatabaseOptions = {}
+    const database = fixtureDatabase(options)
+    const reader = createD1PreviewReader(database)
+    const first = await previewResponse(new Request(BRANCH_URL), PREVIEW_ENVIRONMENT, reader)
+    expect(first.status).toBe(200)
+    expect(database.prepare).toHaveBeenCalledTimes(4)
+
+    options.markerAfterJson = JSON.stringify({ synthetic: false, referenceDate: '2026-10-05' })
+    database.prepare.mockClear()
+    const next = await previewResponse(new Request(BRANCH_URL), PREVIEW_ENVIRONMENT, reader)
+
+    expect(next.status).toBe(503)
+    expect(await next.json()).toMatchObject({ code: 'PREVIEW_NOT_CONFIGURED' })
+    expectOnlyContextQuery(database)
+  })
+
+  it('does not reuse another requested branch after a successful context', async () => {
+    const database = fixtureDatabase()
+    const reader = createD1PreviewReader(database)
+    const first = await previewResponse(new Request(BRANCH_URL), PREVIEW_ENVIRONMENT, reader)
+    expect(first.status).toBe(200)
+    expect(database.prepare).toHaveBeenCalledTimes(4)
+
+    database.prepare.mockClear()
+    const next = await previewResponse(
+      new Request('https://preview.test/api/preview/branches/missing'),
+      PREVIEW_ENVIRONMENT,
+      reader,
+    )
+
+    expect(next.status).toBe(404)
+    expectOnlyContextQuery(database)
   })
 })
 
@@ -562,9 +700,9 @@ describe('request-scoped preview D1 measurements', () => {
 
   it.each(['development', 'test'])('reports every successful SQL result in %s', async (APP_ENV) => {
     for (const scenario of [
-      { request: new Request(BRANCH_URL), queries: 5 },
-      { request: kioskRequest('{"lastFour":"1234"}'), queries: 4 },
-      { request: new Request(`${BRANCH_URL}/members/${MEMBER.id}/history`), queries: 9 },
+      { request: new Request(BRANCH_URL), queries: 4 },
+      { request: kioskRequest('{"lastFour":"1234"}'), queries: 3 },
+      { request: new Request(`${BRANCH_URL}/members/${MEMBER.id}/history`), queries: 8 },
     ]) {
       const DB = fixtureDatabase()
       const response = await worker.fetch(scenario.request, {
@@ -587,14 +725,19 @@ describe('request-scoped preview D1 measurements', () => {
     const database = fixtureDatabase()
     const observeQuery = vi.fn()
     const reader = createD1PreviewReader(database, observeQuery)
-    expect(await reader.referenceDate()).toBe('2026-10-05')
-    expect(await reader.hasBranch(BRANCH_ID)).toBe(true)
+    expect(await reader.context(BRANCH_ID)).toEqual({
+      referenceDate: '2026-10-05',
+      branchExists: true,
+    })
     expect(await reader.history(BRANCH_ID, MEMBER.id, 1)).toEqual(memberHistory(1))
-    expect(observeQuery).toHaveBeenCalledTimes(9)
+    expect(observeQuery).toHaveBeenCalledTimes(8)
     expect(observeQuery).toHaveBeenCalledWith({ rows_read: 2, rows_written: 0, duration: 0.5 })
     const unobservedReader = createD1PreviewReader(database)
-    expect(await unobservedReader.hasBranch(BRANCH_ID)).toBe(true)
-    expect(observeQuery).toHaveBeenCalledTimes(9)
+    expect(await unobservedReader.context(BRANCH_ID)).toEqual({
+      referenceDate: '2026-10-05',
+      branchExists: true,
+    })
+    expect(observeQuery).toHaveBeenCalledTimes(8)
   })
 
   it.each([undefined, '', 'false', 'TRUE'])(
@@ -633,10 +776,10 @@ describe('request-scoped preview D1 measurements', () => {
       worker.fetch(new Request(BRANCH_URL), environment),
       worker.fetch(kioskRequest('{"lastFour":"1234"}'), environment),
     ])
-    expect(branch.headers.get('X-Bjj-D1-Queries')).toBe('5')
-    expect(branch.headers.get('X-Bjj-D1-Rows-Read')).toBe('10')
-    expect(kiosk.headers.get('X-Bjj-D1-Queries')).toBe('4')
-    expect(kiosk.headers.get('X-Bjj-D1-Rows-Read')).toBe('8')
+    expect(branch.headers.get('X-Bjj-D1-Queries')).toBe('4')
+    expect(branch.headers.get('X-Bjj-D1-Rows-Read')).toBe('8')
+    expect(kiosk.headers.get('X-Bjj-D1-Queries')).toBe('3')
+    expect(kiosk.headers.get('X-Bjj-D1-Rows-Read')).toBe('6')
   })
 
   it.each(['production', 'staging', '', undefined])(

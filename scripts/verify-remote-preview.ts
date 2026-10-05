@@ -79,10 +79,10 @@ async function observe(phase: string, kind: string, branchId: string, index = 1)
     }
     const queries = measurementHeader(response, 'Queries')
     const expectedQueries = new Map([
-      ['kiosk', 4],
-      ['branch', 5],
-      ['history', 9],
-      ['history-next', 9],
+      ['kiosk', 3],
+      ['branch', 4],
+      ['history', 8],
+      ['history-next', 8],
     ])
     assert.equal(queries, expectedQueries.get(kind))
     const rowsWritten = measurementHeader(response, 'Rows-Written')

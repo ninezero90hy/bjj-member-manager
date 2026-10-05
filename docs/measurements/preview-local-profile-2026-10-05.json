@@ -1,0 +1,40 @@
+{
+  "scope": "Local workerd V8 sampling, not remote invocation CPU",
+  "beforeCommit": "1440927",
+  "requestsPerRun": 900,
+  "warmupPerRun": 3,
+  "dataset": {
+    "synthetic": true,
+    "branches": 4,
+    "membersPerBranch": 100
+  },
+  "routesPerRun": {
+    "branch": 300,
+    "kiosk": 300,
+    "history": 300
+  },
+  "samplingIntervalUs": 100,
+  "frames": [
+    {
+      "function": "todayInSeoul",
+      "beforeSelfSampleMs": 1816.668,
+      "afterSelfSampleMs": 537.483
+    },
+    {
+      "function": "toJson",
+      "beforeSelfSampleMs": 802.642,
+      "afterSelfSampleMs": 717.391
+    },
+    {
+      "function": "jsonResponse",
+      "beforeSelfSampleMs": 115.499,
+      "afterSelfSampleMs": 115.255
+    }
+  ],
+  "limitations": [
+    "Same isolated local D1 state, no remote bindings or business writes.",
+    "Profile sampling and runtime instrumentation have overhead; aggregate self samples are for hotspot comparison, not billable per-request CPU.",
+    "Changes combine immutable date formatter reuse and marker/branch context query.",
+    "Raw profiles and script are ignored under .wrangler/cpu-profile."
+  ]
+}

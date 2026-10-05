@@ -35,8 +35,7 @@ export type KioskPreviewMember = Pick<Member, 'id' | 'membership'> & {
 }
 
 export type PreviewReader = {
-  referenceDate(): Promise<string | undefined>
-  hasBranch(branchId: string): Promise<boolean>
+  context(branchId: string): Promise<{ referenceDate: string | undefined; branchExists: boolean }>
   members(branchId: string): Promise<Member[]>
   products(branchId: string): Promise<MembershipProduct[]>
   kioskMembers(branchId: string, lastFour: string, today: string): Promise<KioskPreviewMember[]>
@@ -262,14 +261,26 @@ export function createD1PreviewReader(
     return queryRows<PauseRow>(statement.bind(...parameters))
   }
   return {
-    async referenceDate() {
-      const markers = await queryRows<{ operation: string; afterJson: string | null }>(
+    /** 회원 조회 전에 가상 표식과 요청 지점의 존재를 같은 쿼리로 확인한다. */
+    async context(branchId) {
+      const markers = await queryRows<{
+        operation: string
+        afterJson: string | null
+        branchId: string | null
+      }>(
         database
-          .prepare('SELECT operation, after_json AS afterJson FROM audit_logs WHERE id = ?')
-          .bind(FIXTURE_MARKER_ID),
+          .prepare(
+            `SELECT audit.operation, audit.after_json AS afterJson, dojo.id AS branchId
+            FROM audit_logs audit LEFT JOIN dojos dojo ON dojo.id = ? WHERE audit.id = ?`,
+          )
+          .bind(branchId, FIXTURE_MARKER_ID),
       )
       const marker = markers[0]
-      if (marker?.operation !== FIXTURE_OPERATION || !marker.afterJson) return undefined
+      const context = {
+        referenceDate: undefined,
+        branchExists: marker?.branchId === branchId,
+      }
+      if (marker?.operation !== FIXTURE_OPERATION || !marker.afterJson) return context
       try {
         const details: unknown = JSON.parse(marker.afterJson)
         if (
@@ -277,17 +288,11 @@ export function createD1PreviewReader(
           details.synthetic !== true ||
           typeof details.referenceDate !== 'string'
         )
-          return undefined
-        return addDays(details.referenceDate, 0)
+          return context
+        return { ...context, referenceDate: addDays(details.referenceDate, 0) }
       } catch {
-        return undefined
+        return context
       }
-    },
-    async hasBranch(branchId) {
-      const branches = await queryRows<{ id: string }>(
-        database.prepare('SELECT id FROM dojos WHERE id = ?').bind(branchId),
-      )
-      return branches.length > 0
     },
     async members(branchId) {
       const [members, pauseRows] = await Promise.all([
@@ -458,7 +463,7 @@ export async function previewResponse(
         },
       )
     const lastFour = route.kind === 'kiosk' ? await lastFourInput(request) : undefined
-    const referenceDate = await reader.referenceDate()
+    const { referenceDate, branchExists } = await reader.context(route.branchId)
     if (!referenceDate)
       return jsonResponse(
         {
@@ -467,7 +472,7 @@ export async function previewResponse(
         },
         503,
       )
-    if (!(await reader.hasBranch(route.branchId)))
+    if (!branchExists)
       return jsonResponse({ code: 'NOT_FOUND', message: '등록되지 않은 지점입니다.' }, 404)
     if (route.kind === 'kiosk' && lastFour !== undefined)
       return jsonResponse(await reader.kioskMembers(route.branchId, lastFour, today))

@@ -88,6 +88,20 @@ describe('Korean operating date', () => {
     vi.setSystemTime(new Date('2026-10-03T15:00:00.000Z'))
     expect(todayInSeoul()).toBe('2026-10-04')
   })
+
+  it.each([
+    ['2026-12-31', '2027-01-01'],
+    ['2028-02-28', '2028-02-29'],
+    ['2028-02-29', '2028-03-01'],
+  ])('reads the current clock across the Korean %s → %s boundary', (before, after) => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(`${before}T14:59:59.999Z`))
+    expect(todayInSeoul()).toBe(before)
+    vi.setSystemTime(new Date(`${before}T15:00:00.000Z`))
+    expect(todayInSeoul()).toBe(after)
+    vi.setSystemTime(new Date(`${before}T14:59:59.999Z`))
+    expect(todayInSeoul()).toBe(before)
+  })
 })
 
 describe('membership status', () => {
