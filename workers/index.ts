@@ -1,5 +1,6 @@
 import { adminAuthResponse } from './auth/router.ts'
 import { adminManagementResponse } from './auth/management-router.ts'
+import { requireAdminBranchAccess } from './auth/branch-access.ts'
 import type { AuthEnvironment } from './auth/http.ts'
 import {
   createD1PreviewReader,
@@ -88,7 +89,8 @@ export default {
       const measureQueries =
         (environment.APP_ENV === 'development' || environment.APP_ENV === 'test') &&
         environment.PREVIEW_ENABLED === 'true' &&
-        environment.PREVIEW_METRICS === 'true'
+        environment.PREVIEW_METRICS === 'true' &&
+        environment.AUTH_ENABLED !== 'true'
       const totals = { queries: 0, rowsRead: 0, rowsWritten: 0, sqlDurationMs: 0 }
       const observeQuery = (metrics: PreviewQueryMetrics) => {
         totals.queries += 1
@@ -101,6 +103,7 @@ export default {
         request,
         environment,
         database ? createD1PreviewReader(database, selectedObserver) : undefined,
+        (branchId) => requireAdminBranchAccess(request, environment, branchId),
       )
       if (!measureQueries || response.status !== 200) return response
       response.headers.set('X-Bjj-D1-Queries', String(totals.queries))

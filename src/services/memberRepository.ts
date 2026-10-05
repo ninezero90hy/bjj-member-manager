@@ -1,4 +1,5 @@
 import { addDays } from '../domain/membership.ts'
+import { AdminAuthError } from './adminAuth'
 import type {
   BranchPreviewData,
   CurrentMembership,
@@ -17,15 +18,25 @@ import type {
 export type KioskMember = Pick<Member, 'id' | 'membership'> & { displayName: string; today: string }
 
 export interface MemberRepository {
-  snapshot(branchId: string, signal?: AbortSignal): Promise<BranchPreviewData>
-  list(branchId: string, signal?: AbortSignal): Promise<Member[]>
-  findById(branchId: string, id: string, signal?: AbortSignal): Promise<Member | undefined>
+  snapshot(
+    branchId: string,
+    signal?: AbortSignal,
+    adminVersion?: number,
+  ): Promise<BranchPreviewData>
+  list(branchId: string, signal?: AbortSignal, adminVersion?: number): Promise<Member[]>
+  findById(
+    branchId: string,
+    id: string,
+    signal?: AbortSignal,
+    adminVersion?: number,
+  ): Promise<Member | undefined>
   lookupForKiosk(branchId: string, lastFour: string, signal?: AbortSignal): Promise<KioskMember[]>
   history(
     branchId: string,
     memberId: string,
     page?: number,
     signal?: AbortSignal,
+    adminVersion?: number,
   ): Promise<MemberHistory>
 }
 
@@ -325,23 +336,47 @@ function parseHistory(
 }
 
 async function request(path: string, options?: RequestInit): Promise<unknown> {
-  const response = await fetch(path, { ...options, cache: 'no-store' })
-  if (!response.ok) throw new Error('데이터 조회에 실패했습니다.')
+  const headers = new Headers(options?.headers)
+  headers.set('X-Bjj-Request', '1')
+  const response = await fetch(path, {
+    ...options,
+    headers,
+    cache: 'no-store',
+    credentials: 'same-origin',
+  })
+  if (!response.ok) {
+    const mediaType = response.headers.get('Content-Type')?.split(';')[0].trim()
+    if (response.status === 409 && mediaType === 'application/json') {
+      const failure: unknown = await response.json().catch(() => undefined)
+      if (isRecord(failure) && failure.code === 'ADMIN_ACCESS_CHANGED')
+        throw new AdminAuthError('ADMIN_ACCESS_CHANGED', '관리자 권한을 다시 확인합니다.', 409)
+    }
+    throw new AdminAuthError('MEMBER_QUERY_FAILED', '데이터 조회에 실패했습니다.', response.status)
+  }
   const body: unknown = await response.json()
   return body
 }
 const branchPath = (branchId: string) => `/api/preview/branches/${encodeURIComponent(branchId)}`
 
+function queryHeaders(adminVersion?: number): Record<string, string> {
+  if (adminVersion === undefined) return {}
+  integer(adminVersion, 1)
+  return { 'X-Bjj-Admin-Version': String(adminVersion) }
+}
+
 /** 로컬 개발·테스트 D1의 읽기 전용 가상 조회다. 운영 인증이나 업무 저장을 대신하지 않는다. */
 export const memberRepository: MemberRepository = {
-  async snapshot(branchId, signal) {
-    return parseSnapshot(await request(branchPath(branchId), { signal }), branchId)
+  async snapshot(branchId, signal, adminVersion) {
+    return parseSnapshot(
+      await request(branchPath(branchId), { signal, headers: queryHeaders(adminVersion) }),
+      branchId,
+    )
   },
-  async list(branchId, signal) {
-    return (await this.snapshot(branchId, signal)).members
+  async list(branchId, signal, adminVersion) {
+    return (await this.snapshot(branchId, signal, adminVersion)).members
   },
-  async findById(branchId, id, signal) {
-    return (await this.list(branchId, signal)).find((member) => member.id === id)
+  async findById(branchId, id, signal, adminVersion) {
+    return (await this.list(branchId, signal, adminVersion)).find((member) => member.id === id)
   },
   async lookupForKiosk(branchId, lastFour, signal) {
     if (!/^\d{4}$/.test(lastFour)) throw new Error('번호 뒤 4자리를 입력해주세요.')
@@ -355,12 +390,12 @@ export const memberRepository: MemberRepository = {
       parseKioskMember,
     )
   },
-  async history(branchId, memberId, page = 1, signal) {
+  async history(branchId, memberId, page = 1, signal, adminVersion) {
     integer(page, 1)
     return parseHistory(
       await request(
         `${branchPath(branchId)}/members/${encodeURIComponent(memberId)}/history?page=${page}`,
-        { signal },
+        { signal, headers: queryHeaders(adminVersion) },
       ),
       branchId,
       memberId,

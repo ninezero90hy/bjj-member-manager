@@ -116,6 +116,12 @@
 .account-detail {
   overflow-wrap: anywhere;
 }
+.branch-access-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 20px;
+}
 
 .admin-shell {
   display: grid;

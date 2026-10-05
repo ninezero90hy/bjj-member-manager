@@ -65,6 +65,22 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timeout)
   }, [refreshSession, state.session])
 
+  useEffect(() => {
+    if (state.mode !== 'authenticated') return
+    let refreshing = false
+    const recheckAccess = () => {
+      if (refreshing || document.visibilityState !== 'visible') return
+      refreshing = true
+      void refreshSession()
+    }
+    window.addEventListener('focus', recheckAccess)
+    document.addEventListener('visibilitychange', recheckAccess)
+    return () => {
+      window.removeEventListener('focus', recheckAccess)
+      document.removeEventListener('visibilitychange', recheckAccess)
+    }
+  }, [refreshSession, state.mode])
+
   const loginGoogle = useCallback(
     async (credential: string, nonce: string) => {
       const controller = startRequest()

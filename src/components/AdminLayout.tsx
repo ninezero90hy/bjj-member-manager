@@ -7,11 +7,11 @@ import {
   Settings2,
   Users,
 } from 'lucide-react'
-import { branches, findBranch } from '../config/branches'
+import { branches, defaultBranch } from '../config/branches'
 import { BranchContext } from '../hooks/useBranch'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { NotFoundPage } from '../pages/ProjectPages'
-import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, NavLink, Outlet, useNavigate, useParams } from 'react-router'
 
 const navigation = [
   { to: '/admin', label: '도장 현황', icon: LayoutDashboard, end: true },
@@ -21,13 +21,59 @@ const navigation = [
   { to: '/admin/development', label: '개발 기능', icon: ListChecks },
 ]
 
+function AdminBranchAccessNotice({ unavailable = false }: { unavailable?: boolean }) {
+  const { session, logout, refreshSession } = useAdminAuth()
+  return (
+    <main className="account-page">
+      <section className="panel">
+        <h1>{unavailable ? '이 지점에 접근할 수 없습니다' : '배정된 지점이 없습니다'}</h1>
+        <p>총관리자에게 지점 배정을 요청해주세요. 배정된 지점만 조회하고 관리할 수 있습니다.</p>
+        <nav className="branch-access-links" aria-label="접근 가능한 지점">
+          {session?.dojos.map((dojo) => (
+            <Link className="button button-outline" key={dojo.id} to={`/admin/${dojo.slug}`}>
+              {dojo.name} 열기
+            </Link>
+          ))}
+          {session?.admin.role === 'super_admin' && (
+            <Link className="button button-outline" to="/admin/accounts">
+              관리자 계정 관리
+            </Link>
+          )}
+        </nav>
+        <div className="branch-access-links">
+          <button className="button button-outline" onClick={() => void refreshSession()}>
+            권한 다시 확인
+          </button>
+          <button className="button button-outline" onClick={() => void logout()}>
+            로그아웃
+          </button>
+        </div>
+      </section>
+    </main>
+  )
+}
+
+/** 인증된 관리자는 서버가 배정한 첫 지점으로 이동한다. 지점 미배정은 안내 화면에 머문다. */
+export function AdminLandingPage() {
+  const { mode, session } = useAdminAuth()
+  if (mode === 'preview') return <Navigate to={`/admin/${defaultBranch.slug}`} replace />
+  const branch = session?.dojos[0]
+  if (!branch) return <AdminBranchAccessNotice />
+  return <Navigate to={`/admin/${branch.slug}`} replace />
+}
+
 export function AdminLayout() {
-  const { session, logout } = useAdminAuth()
+  const { mode, session, logout } = useAdminAuth()
   const { branchSlug } = useParams()
   const navigate = useNavigate()
-  const branch = findBranch(branchSlug)
-  if (!branch) return <NotFoundPage />
+  const availableBranches = mode === 'preview' ? branches : (session?.dojos ?? [])
+  const branch = availableBranches.find((candidate) => candidate.slug === branchSlug)
+  if (!branch && mode === 'preview') return <NotFoundPage />
+  if (!branch) return <AdminBranchAccessNotice unavailable />
   const adminPath = `/admin/${branch.slug}`
+  const accessKey = session
+    ? `${session.admin.id}:${session.admin.version}:${branch.id}`
+    : branch.id
   return (
     <BranchContext.Provider value={branch}>
       <div className="admin-shell">
@@ -74,7 +120,7 @@ export function AdminLayout() {
                 value={branch.slug}
                 onChange={(event) => navigate(`/admin/${event.target.value}`)}
               >
-                {branches.map((item) => (
+                {availableBranches.map((item) => (
                   <option key={item.id} value={item.slug}>
                     {item.name}
                   </option>
@@ -98,7 +144,7 @@ export function AdminLayout() {
             <div className="preview-notice">
               가상 회원으로 구성한 화면 미리보기입니다. 회원 정보와 출석은 저장되지 않습니다.
             </div>
-            <div key={branch.id}>
+            <div key={accessKey}>
               <Outlet />
             </div>
           </main>

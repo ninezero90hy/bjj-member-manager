@@ -18,6 +18,16 @@ export class AdminAuthError extends Error {
   }
 }
 
+/** 조회에서 계정·지점 권한이 달라졌으면 기존 화면을 버리고 서버 세션을 다시 확인한다. */
+export function requiresAdminSessionRefresh(error: unknown): boolean {
+  if (!(error instanceof AdminAuthError)) return false
+  return (
+    error.status === 401 ||
+    error.status === 403 ||
+    (error.status === 409 && error.code === 'ADMIN_ACCESS_CHANGED')
+  )
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }

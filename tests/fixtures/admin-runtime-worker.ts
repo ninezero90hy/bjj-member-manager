@@ -3,6 +3,8 @@ import { createLocalJWKSet } from 'jose'
 import { createGoogleVerifier } from '../../workers/auth/google.ts'
 import { adminAuthResponse } from '../../workers/auth/router.ts'
 import { adminManagementResponse } from '../../workers/auth/management-router.ts'
+import { requireAdminBranchAccess } from '../../workers/auth/branch-access.ts'
+import { createD1PreviewReader, previewResponse } from '../../workers/preview.ts'
 import {
   ADMIN_RUNTIME_TEST_CLIENT_ID,
   ADMIN_RUNTIME_TEST_KEY_ID,
@@ -42,6 +44,18 @@ export default {
     const path = new URL(request.url).pathname
     if (path === '/api/admin/admins' || path.startsWith('/api/admin/admins/')) {
       return adminManagementResponse(request, authEnvironment, { now })
+    }
+    if (path.startsWith('/api/preview/')) {
+      return previewResponse(
+        request,
+        {
+          ...authEnvironment,
+          PREVIEW_ENABLED: 'true',
+          TEST_TODAY: ADMIN_RUNTIME_TEST_NOW.slice(0, 10),
+        },
+        createD1PreviewReader(environment.DB),
+        (branchId) => requireAdminBranchAccess(request, authEnvironment, branchId, { now }),
+      )
     }
     const keySet = createLocalJWKSet({
       keys: [

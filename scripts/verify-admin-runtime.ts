@@ -37,6 +37,7 @@ const runExecutable = promisify(execFile)
 
 type LocalWorker = Awaited<ReturnType<typeof unstable_dev>>
 type SigningKeys = Awaited<ReturnType<typeof generateKeyPair>>
+type ManagementRequest = (method: string, path: string, body?: unknown) => Promise<Response>
 
 /** Wrangler 가상 fetch의 기본 Host 대신 실제 loopback HTTP 소켓으로 요청한다. */
 function runtimeFetch(worker: LocalWorker, path: string, init: RequestInit = {}) {
@@ -188,6 +189,114 @@ async function withLocalDatabase<Result>(
   }
 }
 
+/** 같은 세션에서 지점 조회·권한 삭제·재배정·버전 충돌을 실제 HTTP와 현재 D1 권한으로 확인한다. */
+async function verifyBranchAccessRuntime(
+  worker: LocalWorker,
+  managementRequest: ManagementRequest,
+  adminId: string,
+  branchCookie: string,
+  superCookie: string,
+) {
+  const suwonPath = '/api/preview/branches/rouge-suwon'
+  const historyPath = `${suwonPath}/members/fixture-suwon-active/history`
+  const read = (path: string, cookie = branchCookie, version?: number) => {
+    const headers = new Headers({ Cookie: cookie, 'X-Bjj-Request': '1' })
+    if (version !== undefined) headers.set('X-Bjj-Admin-Version', String(version))
+    return runtimeFetch(worker, path, { headers })
+  }
+  assert.equal((await responseObject(await read(suwonPath, ''), 401)).code, 'AUTH_REQUIRED')
+  const snapshot = await responseObject(await read(suwonPath, branchCookie, 1), 200)
+  assert.equal(snapshot.branchId, 'rouge-suwon')
+  assert(Array.isArray(snapshot.members) && snapshot.members.length > 0)
+  assert(
+    snapshot.members.every(
+      (member: unknown) => isRecord(member) && member.branchId === 'rouge-suwon',
+    ),
+  )
+  const history = await responseObject(await read(historyPath), 200)
+  assert.equal(history.memberId, 'fixture-suwon-active')
+  await responseObject(await read('/api/preview/branches/%72ouge-suwon', branchCookie, 1), 200)
+  for (const path of [
+    '/api/preview/branches/rouge-gwangju',
+    '/api/preview/branches/rouge-gwangju/members/fixture-gwangju-active/history',
+    '/api/preview/branches/nonexistent-dojo',
+  ]) {
+    assert.equal((await responseObject(await read(path), 403)).code, 'FORBIDDEN')
+  }
+  assert.equal(
+    (await responseObject(await read(`${suwonPath}/members/fixture-gwangju-active/history`), 404))
+      .code,
+    'NOT_FOUND',
+  )
+  for (const branchId of ['rouge-suwon', 'rouge-gwangju', '10thplanet-seongnam']) {
+    const allBranches = await responseObject(
+      await read(`/api/preview/branches/${branchId}`, superCookie, 1),
+      200,
+    )
+    assert.equal(allBranches.branchId, branchId)
+  }
+
+  const removed = await responseObject(
+    await managementRequest('PATCH', `/api/admin/admins/${adminId}`, {
+      version: 1,
+      role: 'branch_admin',
+      enabled: true,
+      dojoIds: [],
+    }),
+    200,
+  )
+  assert(isRecord(removed.admin) && removed.admin.version === 2)
+  for (const path of [suwonPath, historyPath]) {
+    assert.equal((await responseObject(await read(path, branchCookie, 1), 403)).code, 'FORBIDDEN')
+  }
+
+  const reassigned = await responseObject(
+    await managementRequest('PATCH', `/api/admin/admins/${adminId}`, {
+      version: 2,
+      role: 'branch_admin',
+      enabled: true,
+      dojoIds: ['rouge-suwon', 'rouge-gwangju'],
+    }),
+    200,
+  )
+  assert(isRecord(reassigned.admin) && reassigned.admin.version === 3)
+  for (const path of [suwonPath, historyPath]) {
+    assert.equal(
+      (await responseObject(await read(path, branchCookie, 1), 409)).code,
+      'ADMIN_ACCESS_CHANGED',
+    )
+    await responseObject(await read(path, branchCookie, 3), 200)
+  }
+  await responseObject(await read('/api/preview/branches/rouge-gwangju', branchCookie, 3), 200)
+  assert.equal(
+    (
+      await responseObject(
+        await read('/api/preview/branches/10thplanet-seongnam', branchCookie, 3),
+        403,
+      )
+    ).code,
+    'FORBIDDEN',
+  )
+
+  const kiosk = await runtimeFetch(worker, `${suwonPath}/kiosk`, {
+    method: 'POST',
+    body: JSON.stringify({ lastFour: '1001' }),
+  })
+  assert.equal(kiosk.status, 200)
+  const candidates: unknown = await kiosk.json()
+  assert(Array.isArray(candidates) && candidates.length > 0)
+  assert(
+    candidates.every(
+      (candidate: unknown) =>
+        isRecord(candidate) &&
+        !('phone' in candidate) &&
+        !('name' in candidate) &&
+        !('email' in candidate),
+    ),
+  )
+  return 3
+}
+
 /** 총관리자의 실제 쿠키·CSRF로 새 관리자를 승인하고 비활성화 결과가 기존 세션에 반영되는지 확인한다. */
 async function verifyManagementRuntime(
   worker: LocalWorker,
@@ -259,9 +368,17 @@ async function verifyManagementRuntime(
   )
   assert.equal(branchList.code, 'FORBIDDEN')
 
+  const version = await verifyBranchAccessRuntime(
+    worker,
+    managementRequest,
+    approved.admin.id,
+    branchSession.cookie,
+    superCookie,
+  )
+
   const disabled = await responseObject(
     await managementRequest('PATCH', `/api/admin/admins/${approved.admin.id}`, {
-      version: approved.admin.version,
+      version,
       role: 'branch_admin',
       enabled: false,
       dojoIds: ['rouge-suwon'],
@@ -269,7 +386,7 @@ async function verifyManagementRuntime(
     200,
   )
   assert(
-    isRecord(disabled.admin) && disabled.admin.enabled === false && disabled.admin.version === 2,
+    isRecord(disabled.admin) && disabled.admin.enabled === false && disabled.admin.version === 4,
   )
   const afterDisable = await responseObject(
     await runtimeFetch(worker, '/api/admin/me', {
@@ -278,6 +395,18 @@ async function verifyManagementRuntime(
     401,
   )
   assert.equal(afterDisable.code, 'SESSION_EXPIRED')
+  for (const path of [
+    '/api/preview/branches/rouge-suwon',
+    '/api/preview/branches/rouge-suwon/members/fixture-suwon-active/history',
+  ]) {
+    const denied = await responseObject(
+      await runtimeFetch(worker, path, {
+        headers: { Cookie: branchSession.cookie, 'X-Bjj-Request': '1' },
+      }),
+      401,
+    )
+    assert.equal(denied.code, 'SESSION_EXPIRED')
+  }
   const disabledLogin = await loginAttempt(worker, signingKeys, { identity: BRANCH_IDENTITY })
   assert.equal((await responseObject(disabledLogin.response, 403)).code, 'ADMIN_DISABLED')
 }
@@ -389,6 +518,41 @@ async function verifyAuthenticationRuntime(
   })
 }
 
+/** 운영 entry를 로컬 production 설정으로 열어 가상 조회가 인증·seed와 무관하게 닫혀 있음을 확인한다. */
+async function verifyProductionPreviewBoundary(configPath: string, statePath: string) {
+  const worker = await unstable_dev(join(PROJECT_ROOT, 'workers/index.ts'), {
+    config: configPath,
+    envFiles: [ENV_FILE],
+    vars: { APP_ENV: 'production', PREVIEW_ENABLED: 'true', AUTH_ENABLED: 'true' },
+    local: true,
+    ip: '127.0.0.1',
+    port: 0,
+    inspectorPort: 0,
+    persistTo: statePath,
+    logLevel: 'error',
+    experimental: { disableExperimentalWarning: true, disableDevRegistry: true, watch: false },
+  })
+  try {
+    const branch = await responseObject(
+      await runtimeFetch(worker, '/api/preview/branches/rouge-suwon', {
+        headers: { 'X-Bjj-Request': '1' },
+      }),
+      503,
+    )
+    assert.equal(branch.code, 'PREVIEW_NOT_CONFIGURED')
+    const kiosk = await responseObject(
+      await runtimeFetch(worker, '/api/preview/branches/rouge-suwon/kiosk', {
+        method: 'POST',
+        body: JSON.stringify({ lastFour: '1001' }),
+      }),
+      503,
+    )
+    assert.equal(kiosk.code, 'PREVIEW_NOT_CONFIGURED')
+  } finally {
+    await worker.stop()
+  }
+}
+
 const temporaryRoot = await mkdtemp(join(tmpdir(), 'bjj-admin-runtime-check-'))
 try {
   const signingKeys = await generateKeyPair('RS256')
@@ -412,8 +576,9 @@ try {
   } finally {
     await worker.stop()
   }
+  await verifyProductionPreviewBoundary(configPath, statePath)
   console.log(
-    '격리 local workerd HTTP·D1에서 RSA 서명·bootstrap·세션 교체/로그아웃, 총관리자 CSRF 승인·지점 관리자 접근 제한·비활성화 즉시 반영 검증 통과. 실제 Google 로그인·원격 CPU 검증은 아닙니다.',
+    '격리 local workerd HTTP·D1에서 RSA 서명·세션, 관리자 승인·지점 조회·권한 삭제/재배정·버전 충돌·비활성화 즉시 반영, production 가상 조회 차단 검증 통과. 실제 Google 로그인·원격 CPU 검증은 아닙니다.',
   )
 } finally {
   await rm(temporaryRoot, { recursive: true, force: true })
