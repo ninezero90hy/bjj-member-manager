@@ -104,7 +104,11 @@ export const featureGroups = [
     id: 'settings',
     title: '도장 설정·운영',
     description: '상품과 출석 기기를 관리합니다.',
-    preview: ['기본 회원권 상품 목록', 'Google 승인 계정 로그인·서버 세션·로그아웃 (설정 필요)'],
+    preview: [
+      '기본 회원권 상품 목록',
+      'Google 승인 계정 로그인·서버 세션·로그아웃 (설정 필요)',
+      '총관리자의 계정 승인·활성 상태·지점 배정과 감사 기록',
+    ],
     planned: [
       'Google 관리자 로그인·지점 권한',
       '상품 추가·가격 수정',

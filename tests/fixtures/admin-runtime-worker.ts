@@ -2,6 +2,7 @@ import type { D1Database } from '@cloudflare/workers-types'
 import { createLocalJWKSet } from 'jose'
 import { createGoogleVerifier } from '../../workers/auth/google.ts'
 import { adminAuthResponse } from '../../workers/auth/router.ts'
+import { adminManagementResponse } from '../../workers/auth/management-router.ts'
 import {
   ADMIN_RUNTIME_TEST_CLIENT_ID,
   ADMIN_RUNTIME_TEST_KEY_ID,
@@ -30,6 +31,18 @@ export default {
     ) {
       return new Response(null, { status: 503 })
     }
+    const now = () => new Date(ADMIN_RUNTIME_TEST_NOW)
+    const authEnvironment = {
+      DB: environment.DB,
+      APP_ENV: 'test',
+      AUTH_ENABLED: 'true',
+      GOOGLE_CLIENT_ID: ADMIN_RUNTIME_TEST_CLIENT_ID,
+      AUTH_ORIGIN: ADMIN_RUNTIME_TEST_ORIGIN,
+    }
+    const path = new URL(request.url).pathname
+    if (path === '/api/admin/admins' || path.startsWith('/api/admin/admins/')) {
+      return adminManagementResponse(request, authEnvironment, { now })
+    }
     const keySet = createLocalJWKSet({
       keys: [
         {
@@ -42,20 +55,9 @@ export default {
         },
       ],
     })
-    const now = () => new Date(ADMIN_RUNTIME_TEST_NOW)
-    return adminAuthResponse(
-      request,
-      {
-        DB: environment.DB,
-        APP_ENV: 'test',
-        AUTH_ENABLED: 'true',
-        GOOGLE_CLIENT_ID: ADMIN_RUNTIME_TEST_CLIENT_ID,
-        AUTH_ORIGIN: ADMIN_RUNTIME_TEST_ORIGIN,
-      },
-      {
-        verifyGoogle: createGoogleVerifier({ keySet, now }),
-        now,
-      },
-    )
+    return adminAuthResponse(request, authEnvironment, {
+      verifyGoogle: createGoogleVerifier({ keySet, now }),
+      now,
+    })
   },
 }

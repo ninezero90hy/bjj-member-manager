@@ -16,6 +16,7 @@ import {
   ADMIN_RUNTIME_TEST_ORIGIN,
 } from '../tests/fixtures/admin-runtime-settings.ts'
 import { bootstrapApprovedAdmin } from '../workers/auth/accounts.ts'
+import type { GoogleIdentity } from '../workers/auth/google.ts'
 import { credentialHash, isRecord } from '../workers/auth/http.ts'
 import { seedDatabaseFixtures } from './database/fixtures.ts'
 
@@ -25,6 +26,11 @@ const WORKER_ENTRY = join(PROJECT_ROOT, 'tests/fixtures/admin-runtime-worker.ts'
 const ENV_FILE = join(PROJECT_ROOT, '.env.worker.example')
 const TEST_SUBJECT = 'fictional-local-runtime-administrator'
 const TEST_EMAIL = 'runtime-administrator@example.invalid'
+const BRANCH_IDENTITY: GoogleIdentity = {
+  sub: 'fictional-local-runtime-branch-administrator',
+  email: 'runtime-branch-administrator@example.invalid',
+  name: '로컬 런타임 지점 관리자',
+}
 const COOKIE_PATTERN = /^[A-Za-z0-9_-]{43}$/
 const LOCAL_REQUEST_TIMEOUT_MS = 15_000
 const runExecutable = promisify(execFile)
@@ -66,8 +72,13 @@ function responseCookie(response: Response, name: string) {
 async function loginAttempt(
   worker: LocalWorker,
   signingKeys: SigningKeys,
-  previousCookie?: string,
+  options: { previousCookie?: string; identity?: GoogleIdentity } = {},
 ) {
+  const identity = options.identity ?? {
+    sub: TEST_SUBJECT,
+    email: TEST_EMAIL,
+    name: '로컬 런타임 검증 관리자',
+  }
   const challengeResponse = await runtimeFetch(worker, '/api/admin/auth/challenge', {
     headers: { 'X-Bjj-Request': '1' },
   })
@@ -78,19 +89,21 @@ async function loginAttempt(
   const issuedAt = Math.floor(Date.parse(ADMIN_RUNTIME_TEST_NOW) / 1000)
   const credential = await new SignJWT({
     nonce: challenge.nonce,
-    email: TEST_EMAIL,
+    email: identity.email,
     email_verified: true,
-    name: '로컬 런타임 검증 관리자',
+    name: identity.name,
   })
     .setProtectedHeader({ alg: 'RS256', kid: ADMIN_RUNTIME_TEST_KEY_ID })
     .setIssuer('https://accounts.google.com')
     .setAudience(ADMIN_RUNTIME_TEST_CLIENT_ID)
-    .setSubject(TEST_SUBJECT)
+    .setSubject(identity.sub)
     .setIssuedAt(issuedAt)
     .setExpirationTime(issuedAt + 3600)
     .sign(signingKeys.privateKey)
   const body = JSON.stringify({ credential, nonce: challenge.nonce })
-  const cookie = previousCookie ? `${login.cookie}; ${previousCookie}` : login.cookie
+  const cookie = options.previousCookie
+    ? `${login.cookie}; ${options.previousCookie}`
+    : login.cookie
   const request = () =>
     runtimeFetch(worker, '/api/admin/auth/google', {
       method: 'POST',
@@ -175,6 +188,100 @@ async function withLocalDatabase<Result>(
   }
 }
 
+/** 총관리자의 실제 쿠키·CSRF로 새 관리자를 승인하고 비활성화 결과가 기존 세션에 반영되는지 확인한다. */
+async function verifyManagementRuntime(
+  worker: LocalWorker,
+  signingKeys: SigningKeys,
+  superCookie: string,
+  superCsrf: string,
+) {
+  const pending = await loginAttempt(worker, signingKeys, { identity: BRANCH_IDENTITY })
+  const pendingBody = await responseObject(pending.response, 403)
+  assert.equal(pendingBody.code, 'ADMIN_APPROVAL_REQUIRED')
+  assert(typeof pendingBody.requestId === 'string', '지점 관리자 승인 요청 ID가 없습니다.')
+  const managementRequest = (method: string, path: string, body?: unknown, csrf = superCsrf) =>
+    runtimeFetch(worker, path, {
+      method,
+      headers: {
+        Origin: ADMIN_RUNTIME_TEST_ORIGIN,
+        Cookie: superCookie,
+        'X-Bjj-Request': '1',
+        'X-CSRF-Token': csrf,
+        'Content-Type': 'application/json',
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  const list = await responseObject(await managementRequest('GET', '/api/admin/admins'), 200)
+  assert(Array.isArray(list.requests), '관리자 승인 대기 목록이 없습니다.')
+  assert(
+    list.requests.some(
+      (request: unknown) => isRecord(request) && request.id === pendingBody.requestId,
+    ),
+  )
+  assert(
+    !JSON.stringify(list).includes(TEST_SUBJECT) &&
+      !JSON.stringify(list).includes(BRANCH_IDENTITY.sub),
+    '관리자 목록에 Google subject가 노출되었습니다.',
+  )
+  const approval = {
+    requestId: pendingBody.requestId,
+    role: 'branch_admin',
+    dojoIds: ['rouge-suwon'],
+  }
+  const rejectedApproval = await responseObject(
+    await managementRequest('POST', '/api/admin/admins', approval, ''),
+    403,
+  )
+  assert.equal(rejectedApproval.code, 'INVALID_CSRF')
+  const approved = await responseObject(
+    await managementRequest('POST', '/api/admin/admins', approval),
+    201,
+  )
+  assert(
+    isRecord(approved.admin) && typeof approved.admin.id === 'string',
+    '승인한 관리자 정보가 없습니다.',
+  )
+  assert.equal(approved.admin.role, 'branch_admin')
+  assert.equal(approved.admin.enabled, true)
+  assert.equal(approved.admin.version, 1)
+  assert.deepEqual(approved.admin.dojoIds, ['rouge-suwon'])
+
+  const branchLogin = await loginAttempt(worker, signingKeys, { identity: BRANCH_IDENTITY })
+  const branchBody = await responseObject(branchLogin.response, 200)
+  const branchSession = responseCookie(branchLogin.response, 'bjj_admin')
+  assert(isRecord(branchBody.admin) && branchBody.admin.role === 'branch_admin')
+  assert(Array.isArray(branchBody.dojos) && branchBody.dojos.length === 1)
+  const branchList = await responseObject(
+    await runtimeFetch(worker, '/api/admin/admins', {
+      headers: { Cookie: branchSession.cookie, 'X-Bjj-Request': '1' },
+    }),
+    403,
+  )
+  assert.equal(branchList.code, 'FORBIDDEN')
+
+  const disabled = await responseObject(
+    await managementRequest('PATCH', `/api/admin/admins/${approved.admin.id}`, {
+      version: approved.admin.version,
+      role: 'branch_admin',
+      enabled: false,
+      dojoIds: ['rouge-suwon'],
+    }),
+    200,
+  )
+  assert(
+    isRecord(disabled.admin) && disabled.admin.enabled === false && disabled.admin.version === 2,
+  )
+  const afterDisable = await responseObject(
+    await runtimeFetch(worker, '/api/admin/me', {
+      headers: { Cookie: branchSession.cookie, 'X-Bjj-Request': '1' },
+    }),
+    401,
+  )
+  assert.equal(afterDisable.code, 'SESSION_EXPIRED')
+  const disabledLogin = await loginAttempt(worker, signingKeys, { identity: BRANCH_IDENTITY })
+  assert.equal((await responseObject(disabledLogin.response, 403)).code, 'ADMIN_DISABLED')
+}
+
 /** 실제 workerd와 D1에서 승인·세션·재사용 거절·CSRF 로그아웃 전체 경로를 검증한다. */
 async function verifyAuthenticationRuntime(
   worker: LocalWorker,
@@ -223,7 +330,7 @@ async function verifyAuthenticationRuntime(
   )
   assert(!JSON.stringify(firstMe).includes(TEST_SUBJECT), 'Google subject가 JSON에 노출되었습니다.')
 
-  const rotated = await loginAttempt(worker, signingKeys, firstSession.cookie)
+  const rotated = await loginAttempt(worker, signingKeys, { previousCookie: firstSession.cookie })
   const rotatedBody = await responseObject(rotated.response, 200)
   assert(typeof rotatedBody.csrfToken === 'string')
   const currentSession = responseCookie(rotated.response, 'bjj_admin')
@@ -233,6 +340,7 @@ async function verifyAuthenticationRuntime(
   )
   assert.equal((await responseObject(await me(firstSession.cookie), 401)).code, 'SESSION_EXPIRED')
   const csrf = rotatedBody.csrfToken
+  await verifyManagementRuntime(worker, signingKeys, currentSession.cookie, csrf)
   const logout = (csrfToken?: string) =>
     runtimeFetch(worker, '/api/admin/auth/logout', {
       method: 'POST',
@@ -305,7 +413,7 @@ try {
     await worker.stop()
   }
   console.log(
-    '격리 local workerd HTTP·D1에서 RSA 서명→승인 대기→신뢰된 bootstrap→세션 발급/교체→조회→CSRF 로그아웃·폐기 검증 통과. 실제 Google 로그인·원격 CPU 검증은 아닙니다.',
+    '격리 local workerd HTTP·D1에서 RSA 서명·bootstrap·세션 교체/로그아웃, 총관리자 CSRF 승인·지점 관리자 접근 제한·비활성화 즉시 반영 검증 통과. 실제 Google 로그인·원격 CPU 검증은 아닙니다.',
   )
 } finally {
   await rm(temporaryRoot, { recursive: true, force: true })

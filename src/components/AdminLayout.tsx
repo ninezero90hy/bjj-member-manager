@@ -40,6 +40,12 @@ export function AdminLayout() {
           </Link>
           <p className="nav-caption">도장 운영</p>
           <nav aria-label="관리자 메뉴">
+            {session?.admin.role === 'super_admin' && (
+              <NavLink to="/admin/accounts" className="nav-link">
+                <Users size={19} aria-hidden="true" />
+                관리자 계정
+              </NavLink>
+            )}
             {navigation.map(({ to, label, icon: Icon, end }) => (
               <NavLink
                 key={to}

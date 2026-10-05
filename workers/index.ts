@@ -1,4 +1,5 @@
 import { adminAuthResponse } from './auth/router.ts'
+import { adminManagementResponse } from './auth/management-router.ts'
 import type { AuthEnvironment } from './auth/http.ts'
 import {
   createD1PreviewReader,
@@ -80,6 +81,8 @@ export default {
   async fetch(request: Request, environment: RuntimeEnvironment) {
     const database = environment.DB
     const path = new URL(request.url).pathname
+    if (path === '/api/admin/admins' || path.startsWith('/api/admin/admins/'))
+      return adminManagementResponse(request, environment)
     if (path.startsWith('/api/admin/')) return adminAuthResponse(request, environment)
     if (path === '/api/preview' || path.startsWith('/api/preview/')) {
       const measureQueries =
