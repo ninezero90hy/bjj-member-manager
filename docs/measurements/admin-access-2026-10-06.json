@@ -1,0 +1,385 @@
+{
+  "verifiedAt": "2026-10-06",
+  "scope": "Synthetic administrator rotation preparation; real HTTP permission removal/reassignment/disablement/logout. No Google login CPU claim.",
+  "version": "80ec6455-f6b7-4a16-8103-28a3a8b98039",
+  "startedAt": "2026-10-05T15:57:25.976Z",
+  "completedAt": "2026-10-05T15:57:37.215Z",
+  "requests": 24,
+  "failures": 0,
+  "queries": 73,
+  "rowsRead": 1301,
+  "rowsWritten": 29,
+  "dataset": {
+    "branches": 4,
+    "membersPerBranch": 100,
+    "synthetic": true
+  },
+  "cleanup": {
+    "activeTemporaryAdmins": 0,
+    "unrevokedTemporarySessions": 0,
+    "activeSuperAdmins": 1,
+    "members": 400,
+    "auditRecords": 15
+  },
+  "summary": {
+    "preflight:health": {
+      "requests": 1,
+      "queries": 1,
+      "rowsRead": 1,
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 1,
+        "min": 384.23,
+        "median": 384.23,
+        "p95": 384.23,
+        "max": 384.23,
+        "total": 384.23
+      }
+    },
+    "preflight:operator-session": {
+      "requests": 1,
+      "queries": 2,
+      "rowsRead": 7,
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 1,
+        "min": 230.09,
+        "median": 230.09,
+        "p95": 230.09,
+        "max": 230.09,
+        "total": 230.09
+      }
+    },
+    "rotation:previous-session-rejected": {
+      "requests": 1,
+      "queries": 2,
+      "rowsRead": 2,
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 1,
+        "min": 194.54,
+        "median": 194.54,
+        "p95": 194.54,
+        "max": 194.54,
+        "total": 194.54
+      }
+    },
+    "rotation:current-session": {
+      "requests": 1,
+      "queries": 2,
+      "rowsRead": 8,
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 1,
+        "min": 202.84,
+        "median": 202.84,
+        "p95": 202.84,
+        "max": 202.84,
+        "total": 202.84
+      }
+    },
+    "rotation:current-snapshot": {
+      "requests": 1,
+      "queries": 6,
+      "rowsRead": 566,
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 1,
+        "min": 322.21,
+        "median": 322.21,
+        "p95": 322.21,
+        "max": 322.21,
+        "total": 322.21
+      }
+    },
+    "preflight:logout-session": {
+      "requests": 1,
+      "queries": 2,
+      "rowsRead": 8,
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 1,
+        "min": 183.8,
+        "median": 183.8,
+        "p95": 183.8,
+        "max": 183.8,
+        "total": 183.8
+      }
+    },
+    "permission-removal:branch-role-write-rejected": {
+      "requests": 1,
+      "queries": 2,
+      "rowsRead": 8,
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 1,
+        "min": 199.19,
+        "median": 199.19,
+        "p95": 199.19,
+        "max": 199.19,
+        "total": 199.19
+      }
+    },
+    "permission-removal:invalid-csrf-write-rejected": {
+      "requests": 1,
+      "queries": 2,
+      "rowsRead": 7,
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 1,
+        "min": 189.41,
+        "median": 189.41,
+        "p95": 189.41,
+        "max": 189.41,
+        "total": 189.41
+      }
+    },
+    "permission-removal:remove-permissions": {
+      "requests": 1,
+      "queries": 8,
+      "rowsRead": 23,
+      "rowsWritten": 7,
+      "roundTripMs": {
+        "count": 1,
+        "min": 287.69,
+        "median": 287.69,
+        "p95": 287.69,
+        "max": 287.69,
+        "total": 287.69
+      }
+    },
+    "permission-removal:removed-session": {
+      "requests": 1,
+      "queries": 2,
+      "rowsRead": 7,
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 1,
+        "min": 195.95,
+        "median": 195.95,
+        "p95": 195.95,
+        "max": 195.95,
+        "total": 195.95
+      }
+    },
+    "permission-removal:removed-snapshot-rejected": {
+      "requests": 1,
+      "queries": 2,
+      "rowsRead": 7,
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 1,
+        "min": 188.54,
+        "median": 188.54,
+        "p95": 188.54,
+        "max": 188.54,
+        "total": 188.54
+      }
+    },
+    "reassignment:assign-new-branch": {
+      "requests": 1,
+      "queries": 8,
+      "rowsRead": 23,
+      "rowsWritten": 9,
+      "roundTripMs": {
+        "count": 1,
+        "min": 286.74,
+        "median": 286.74,
+        "p95": 286.74,
+        "max": 286.74,
+        "total": 286.74
+      }
+    },
+    "reassignment:reassigned-session": {
+      "requests": 1,
+      "queries": 2,
+      "rowsRead": 8,
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 1,
+        "min": 201.12,
+        "median": 201.12,
+        "p95": 201.12,
+        "max": 201.12,
+        "total": 201.12
+      }
+    },
+    "reassignment:stale-permission-version-rejected": {
+      "requests": 1,
+      "queries": 2,
+      "rowsRead": 8,
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 1,
+        "min": 177.96,
+        "median": 177.96,
+        "p95": 177.96,
+        "max": 177.96,
+        "total": 177.96
+      }
+    },
+    "reassignment:new-branch-snapshot": {
+      "requests": 1,
+      "queries": 6,
+      "rowsRead": 563,
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 1,
+        "min": 307.81,
+        "median": 307.81,
+        "p95": 307.81,
+        "max": 307.81,
+        "total": 307.81
+      }
+    },
+    "reassignment:old-branch-rejected": {
+      "requests": 1,
+      "queries": 2,
+      "rowsRead": 8,
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 1,
+        "min": 181.92,
+        "median": 181.92,
+        "p95": 181.92,
+        "max": 181.92,
+        "total": 181.92
+      }
+    },
+    "disable:disable-account": {
+      "requests": 1,
+      "queries": 8,
+      "rowsRead": 33,
+      "rowsWritten": 11,
+      "roundTripMs": {
+        "count": 1,
+        "min": 306.5,
+        "median": 306.5,
+        "p95": 306.5,
+        "max": 306.5,
+        "total": 306.5
+      }
+    },
+    "disable:disabled-session-rejected": {
+      "requests": 1,
+      "queries": 2,
+      "rowsRead": 2,
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 1,
+        "min": 187.59,
+        "median": 187.59,
+        "p95": 187.59,
+        "max": 187.59,
+        "total": 187.59
+      }
+    },
+    "disable:disabled-snapshot-rejected": {
+      "requests": 1,
+      "queries": 2,
+      "rowsRead": 2,
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 1,
+        "min": 184.75,
+        "median": 184.75,
+        "p95": 184.75,
+        "max": 184.75,
+        "total": 184.75
+      }
+    },
+    "logout:logout-logout": {
+      "requests": 1,
+      "queries": 2,
+      "rowsRead": 2,
+      "rowsWritten": 1,
+      "roundTripMs": {
+        "count": 1,
+        "min": 216.25,
+        "median": 216.25,
+        "p95": 216.25,
+        "max": 216.25,
+        "total": 216.25
+      }
+    },
+    "logout:logged-out-session-rejected": {
+      "requests": 1,
+      "queries": 2,
+      "rowsRead": 2,
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 1,
+        "min": 190.74,
+        "median": 190.74,
+        "p95": 190.74,
+        "max": 190.74,
+        "total": 190.74
+      }
+    },
+    "logout:logged-out-snapshot-rejected": {
+      "requests": 1,
+      "queries": 2,
+      "rowsRead": 2,
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 1,
+        "min": 186.07,
+        "median": 186.07,
+        "p95": 186.07,
+        "max": 186.07,
+        "total": 186.07
+      }
+    },
+    "logout:operator-logout": {
+      "requests": 1,
+      "queries": 2,
+      "rowsRead": 2,
+      "rowsWritten": 1,
+      "roundTripMs": {
+        "count": 1,
+        "min": 224.93,
+        "median": 224.93,
+        "p95": 224.93,
+        "max": 224.93,
+        "total": 224.93
+      }
+    },
+    "logout:operator-session-rejected": {
+      "requests": 1,
+      "queries": 2,
+      "rowsRead": 2,
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 1,
+        "min": 185.27,
+        "median": 185.27,
+        "p95": 185.27,
+        "max": 185.27,
+        "total": 185.27
+      }
+    }
+  },
+  "limitations": [
+    "Server preparation is not actual Google login evidence.",
+    "Setup and cleanup D1 queries excluded.",
+    "Development fixture guard included.",
+    "HTTP roundtrip and SQL duration are not CPU."
+  ],
+  "realGoogleFunctional": {
+    "version": "671db2ec-75f0-4bf5-8462-8208a20e7c7c",
+    "requests": 11,
+    "googleLogins": 2,
+    "previousSessionRevoked": true,
+    "activeSessionsAfterRotation": 1,
+    "activeSessionsAfterLogout": 0,
+    "adminAccountsScreenVerified": true,
+    "logoutHttpStatus": 204,
+    "subsequentSessionHttpStatus": 401,
+    "protectedScreenRedirectedToLogin": true,
+    "queries": 26,
+    "rowsRead": 46,
+    "rowsWritten": 21,
+    "foreignKeyViolations": 0,
+    "cpuMeasured": false
+  }
+}

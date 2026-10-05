@@ -1,0 +1,354 @@
+import { readFile } from 'node:fs/promises'
+import ts from 'typescript'
+import { googleAuthHarnessHtml } from '../prepare-google-auth-harness.ts'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { sessionCsrf } from '../../workers/auth/access.ts'
+import {
+  GOOGLE_AUTH_DEVELOPMENT_ORIGIN,
+  parseHarnessObservation,
+  parseHarnessPreflight,
+  parseHarnessSession,
+  startGoogleAuthHarness,
+} from './google-auth-harness.ts'
+
+const CLIENT_ID = '100000000000-syntheticvalidation.apps.googleusercontent.com'
+const SYNTHETIC_CSRF = 'a'.repeat(64)
+const HEALTH = {
+  status: 'ok',
+  environment: 'development',
+  synthetic: true,
+  database: { connected: true },
+}
+const CONFIGURATION = {
+  enabled: true,
+  configured: true,
+  previewEnabled: false,
+  clientId: CLIENT_ID,
+}
+const SYNTHETIC_SESSION = {
+  admin: {
+    role: 'super_admin',
+    id: 'synthetic-private-admin',
+    email: 'synthetic-account@example.invalid',
+    name: '가상 관리자 정보',
+  },
+  dojos: [{ id: 'synthetic-dojo' }],
+  csrfToken: SYNTHETIC_CSRF,
+  expiresAt: '2026-10-07T00:00:00.000Z',
+}
+
+function observation(overrides: Record<string, unknown> = {}) {
+  return {
+    requestedPhase: 'functional',
+    method: 'GET',
+    path: '/api/admin/me',
+    status: 200,
+    startedAt: '2026-10-06T00:00:00.000Z',
+    completedAt: '2026-10-06T00:00:00.125Z',
+    cfRay: '0123456789abcdef-ICN',
+    metrics: { queries: '2', rowsRead: '12', rowsWritten: '0', sqlMs: '0.375' },
+    ...overrides,
+  }
+}
+
+function measuredResponse(body: unknown, status = 200): Response {
+  const headers = {
+    'CF-Ray': '0123456789abcdef-ICN',
+    'X-Bjj-D1-Queries': '2',
+    'X-Bjj-D1-Rows-Read': '12',
+    'X-Bjj-D1-Rows-Written': '0',
+    'X-Bjj-D1-Sql-Ms': '0.375',
+  }
+  if (status === 204) return new Response(null, { status, headers })
+  return Response.json(body, { status, headers })
+}
+
+class FakeElement {
+  textContent: string | null = ''
+  readonly listeners = new Map<string, () => void>()
+
+  replaceChildren() {}
+
+  addEventListener(eventName: string, callback: () => void) {
+    this.listeners.set(eventName, callback)
+  }
+
+  click() {
+    this.listeners.get('click')?.()
+  }
+}
+
+class FakeButton extends FakeElement {
+  disabled = false
+}
+
+class FakeSelect extends FakeButton {
+  value = 'functional'
+}
+
+/** SDK는 외부 요청 없이 콜백만 재현하며 서버 응답의 민감 필드가 DOM으로 새지 않는지 확인한다. */
+function browserFixture(origin = GOOGLE_AUTH_DEVELOPMENT_ORIGIN) {
+  const nodes = {
+    report: new FakeElement(),
+    status: new FakeElement(),
+    'google-button': new FakeElement(),
+    phase: new FakeSelect(),
+    prepare: new FakeButton(),
+    session: new FakeButton(),
+    logout: new FakeButton(),
+    clear: new FakeButton(),
+  }
+  const elements = new Map(Object.entries(nodes))
+  const initialize = vi.fn()
+  const renderButton = vi.fn()
+  const disableAutoSelect = vi.fn()
+  vi.stubGlobal('HTMLElement', FakeElement)
+  vi.stubGlobal('HTMLButtonElement', FakeButton)
+  vi.stubGlobal('HTMLSelectElement', FakeSelect)
+  vi.stubGlobal('document', { getElementById: (id: string) => elements.get(id) ?? null })
+  vi.stubGlobal('location', { origin })
+  vi.stubGlobal('window', {
+    google: { accounts: { id: { initialize, renderButton, disableAutoSelect } } },
+  })
+  return { nodes, initialize, renderButton, disableAutoSelect }
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+describe('development authentication report boundaries', () => {
+  it('projects only fixed paths, timestamps, ray IDs and numeric D1 metrics', () => {
+    const projected = parseHarnessObservation(
+      observation({ credential: 'must-not-leak', cookie: 'must-not-leak', email: 'must-not-leak' }),
+    )
+    expect(projected.rayId).toBe('0123456789abcdef')
+    expect(projected.d1).toEqual({ queries: 2, rowsRead: 12, rowsWritten: 0, sqlMs: 0.375 })
+    expect(JSON.stringify(projected)).not.toContain('must-not-leak')
+  })
+
+  it('rejects query strings, foreign paths, wrong methods and arbitrary phase labels', () => {
+    const invalidObservations = [
+      { path: '/api/admin/me?token=must-not-leak' },
+      { path: 'https://other.example/api/admin/me' },
+      { path: '/api/admin/admins/private-account' },
+      { method: 'POST' },
+      { requestedPhase: 'private-account@example.invalid' },
+      { cfRay: 'must-not-leak' },
+      { startedAt: 'must-not-leak' },
+      { completedAt: '2026-10-05T23:59:59.000Z' },
+      { status: 999 },
+    ]
+    for (const invalid of invalidObservations)
+      expect(() => parseHarnessObservation(observation(invalid))).toThrow()
+  })
+
+  it('keeps missing D1 headers unknown and rejects forged numeric headers', () => {
+    expect(
+      parseHarnessObservation(
+        observation({
+          cfRay: null,
+          metrics: { queries: null, rowsRead: null, rowsWritten: null, sqlMs: null },
+        }),
+      ).d1,
+    ).toEqual({ queries: null, rowsRead: null, rowsWritten: null, sqlMs: null })
+    for (const queries of [
+      '-1',
+      '0.5',
+      'NaN',
+      'Infinity',
+      '1e3',
+      'must-not-leak',
+      '9007199254740992',
+    ]) {
+      expect(() =>
+        parseHarnessObservation(
+          observation({ metrics: { queries, rowsRead: '0', rowsWritten: '0', sqlMs: '0' } }),
+        ),
+      ).toThrow()
+    }
+  })
+
+  it('enables GIS only for the exact HTTPS development origin and synthetic connected D1', () => {
+    expect(parseHarnessPreflight(GOOGLE_AUTH_DEVELOPMENT_ORIGIN, HEALTH, CONFIGURATION)).toBe(
+      CLIENT_ID,
+    )
+    const invalidHealth = [
+      { ...HEALTH, environment: 'production' },
+      { ...HEALTH, synthetic: false },
+      { ...HEALTH, database: { connected: false } },
+    ]
+    for (const health of invalidHealth)
+      expect(() =>
+        parseHarnessPreflight(GOOGLE_AUTH_DEVELOPMENT_ORIGIN, health, CONFIGURATION),
+      ).toThrow()
+    for (const origin of [
+      'http://localhost:5173',
+      `${GOOGLE_AUTH_DEVELOPMENT_ORIGIN}.other.example`,
+      `${GOOGLE_AUTH_DEVELOPMENT_ORIGIN}/`,
+    ])
+      expect(() => parseHarnessPreflight(origin, HEALTH, CONFIGURATION)).toThrow()
+    for (const configuration of [
+      { ...CONFIGURATION, enabled: false },
+      { ...CONFIGURATION, previewEnabled: true },
+      { ...CONFIGURATION, configured: false },
+    ])
+      expect(() =>
+        parseHarnessPreflight(GOOGLE_AUTH_DEVELOPMENT_ORIGIN, HEALTH, configuration),
+      ).toThrow()
+  })
+
+  it('retains only in-memory CSRF with role and unique allowed branch count', () => {
+    expect(parseHarnessSession(SYNTHETIC_SESSION)).toEqual({
+      role: 'super_admin',
+      dojoCount: 1,
+      csrfToken: SYNTHETIC_CSRF,
+    })
+    expect(() => parseHarnessSession({ ...SYNTHETIC_SESSION, csrfToken: 'bad' })).toThrow()
+    expect(() => parseHarnessSession({ ...SYNTHETIC_SESSION, csrfToken: 'A'.repeat(43) })).toThrow()
+    expect(() =>
+      parseHarnessSession({
+        ...SYNTHETIC_SESSION,
+        dojos: [{ id: 'duplicate' }, { id: 'duplicate' }],
+      }),
+    ).toThrow()
+    expect(() =>
+      parseHarnessSession({ ...SYNTHETIC_SESSION, admin: { role: 'other_role' } }),
+    ).toThrow()
+  })
+
+  it('accepts the CSRF value derived by the actual server session contract', async () => {
+    const csrfToken = await sessionCsrf('s'.repeat(43))
+    expect(parseHarnessSession({ ...SYNTHETIC_SESSION, csrfToken }).csrfToken).toBe(csrfToken)
+  })
+
+  it('generates a standalone ES module without leaking source script boundaries', async () => {
+    const source = await readFile(new URL('./google-auth-harness.ts', import.meta.url), 'utf8')
+    const compiled = ts.transpileModule(source, {
+      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
+    }).outputText
+    const page = googleAuthHarnessHtml(compiled)
+    expect(page.match(/<script type="module">/g)).toHaveLength(1)
+    expect(page.match(/<\/script>/g)).toHaveLength(1)
+    expect(page).toContain('await startGoogleAuthHarness()')
+    expect(() => googleAuthHarnessHtml('</script><script>unsafe</script>')).toThrow()
+    expect(compiled).not.toMatch(/localStorage|sessionStorage|document\.cookie|console\./)
+  })
+})
+
+describe('real GIS flow with synthetic test transport', () => {
+  it('sends no network request or GIS initialization outside the allowed deployment', async () => {
+    const fixture = browserFixture('https://other.example')
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    await startGoogleAuthHarness()
+    expect(fetch).not.toHaveBeenCalled()
+    expect(fixture.initialize).not.toHaveBeenCalled()
+    expect(fixture.renderButton).not.toHaveBeenCalled()
+  })
+
+  it('refuses a non-synthetic environment before issuing a challenge or displaying GIS', async () => {
+    const fixture = browserFixture()
+    const fetch = vi.fn(async (path: unknown) => {
+      if (path === '/api/runtime/health') return measuredResponse({ ...HEALTH, synthetic: false })
+      return measuredResponse(CONFIGURATION)
+    })
+    vi.stubGlobal('fetch', fetch)
+    await startGoogleAuthHarness()
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(fixture.initialize).not.toHaveBeenCalled()
+    expect(fixture.renderButton).not.toHaveBeenCalled()
+  })
+
+  it('uses fresh nonce for repeated GIS initialization and excludes private response bodies from DOM', async () => {
+    const fixture = browserFixture()
+    let challenges = 0
+    const fetch = vi.fn(async (path: unknown) => {
+      if (path === '/api/runtime/health') return measuredResponse(HEALTH)
+      if (path === '/api/admin/auth/config') return measuredResponse(CONFIGURATION)
+      if (path === '/api/admin/auth/challenge') {
+        challenges += 1
+        return measuredResponse({ clientId: CLIENT_ID, nonce: String(challenges).repeat(43) })
+      }
+      return measuredResponse(SYNTHETIC_SESSION)
+    })
+    vi.stubGlobal('fetch', fetch)
+    await startGoogleAuthHarness()
+    fixture.nodes.session.click()
+    await vi.waitFor(() =>
+      expect(fixture.nodes.report.textContent).toContain('"authenticated": true'),
+    )
+    fixture.nodes.prepare.click()
+    await vi.waitFor(() => expect(fixture.initialize).toHaveBeenCalledTimes(2))
+    expect(fixture.initialize.mock.calls[0]?.[0].nonce).toBe('1'.repeat(43))
+    expect(fixture.initialize.mock.calls[1]?.[0].nonce).toBe('2'.repeat(43))
+    const rendered = Object.values(fixture.nodes)
+      .map((node) => node.textContent ?? '')
+      .join('\n')
+    for (const secret of [
+      SYNTHETIC_CSRF,
+      '1'.repeat(43),
+      '2'.repeat(43),
+      CLIENT_ID,
+      SYNTHETIC_SESSION.admin.email,
+      SYNTHETIC_SESSION.admin.name,
+      SYNTHETIC_SESSION.admin.id,
+    ])
+      expect(rendered).not.toContain(secret)
+    expect(rendered).toContain('"role": "super_admin"')
+    expect(rendered).toContain('"dojoCount": 1')
+  })
+
+  it('observes real login API rotation, logout and subsequent rejection without displaying credentials', async () => {
+    const fixture = browserFixture()
+    const rotatedCsrf = 'b'.repeat(64)
+    let loggedOut = false
+    const fetch = vi.fn(async (path: unknown) => {
+      if (path === '/api/runtime/health') return measuredResponse(HEALTH)
+      if (path === '/api/admin/auth/config') return measuredResponse(CONFIGURATION)
+      if (path === '/api/admin/auth/challenge')
+        return measuredResponse({ clientId: CLIENT_ID, nonce: 'C'.repeat(43) })
+      if (path === '/api/admin/auth/google')
+        return measuredResponse({ ...SYNTHETIC_SESSION, csrfToken: rotatedCsrf })
+      if (path === '/api/admin/auth/logout') {
+        loggedOut = true
+        return measuredResponse(undefined, 204)
+      }
+      if (loggedOut) return measuredResponse({ message: 'raw-private-error-must-not-leak' }, 401)
+      return measuredResponse(SYNTHETIC_SESSION)
+    })
+    vi.stubGlobal('fetch', fetch)
+    await startGoogleAuthHarness()
+    fixture.nodes.session.click()
+    await vi.waitFor(() =>
+      expect(fixture.nodes.report.textContent).toContain('"authenticated": true'),
+    )
+    const options: unknown = fixture.initialize.mock.calls[0]?.[0]
+    if (
+      typeof options !== 'object' ||
+      options === null ||
+      !('callback' in options) ||
+      typeof options.callback !== 'function'
+    )
+      throw new Error('가상 Google 콜백을 확인할 수 없습니다.')
+    options.callback({ credential: 'synthetic-test-google-credential' })
+    await vi.waitFor(() =>
+      expect(fixture.nodes.report.textContent).toContain('"credentialsChanged": true'),
+    )
+    fixture.nodes.logout.click()
+    await vi.waitFor(() => expect(fixture.nodes.report.textContent).toContain('"status": 204'))
+    fixture.nodes.session.click()
+    await vi.waitFor(() => expect(fixture.nodes.report.textContent).toContain('"status": 401'))
+    expect(fixture.nodes.report.textContent).toContain('"authenticated": false')
+    for (const secret of [
+      SYNTHETIC_CSRF,
+      rotatedCsrf,
+      'C'.repeat(43),
+      'synthetic-test-google-credential',
+      'raw-private-error-must-not-leak',
+    ])
+      expect(fixture.nodes.report.textContent).not.toContain(secret)
+    expect(fixture.disableAutoSelect).toHaveBeenCalledOnce()
+  })
+})

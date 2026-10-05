@@ -36,7 +36,9 @@
     "test:admin-management": "node scripts/verify-admin-management.ts",
     "test:auth:runtime": "node scripts/verify-admin-runtime.ts",
     "test:auth:measurement": "node scripts/verify-admin-measurement.ts",
-    "test:admin-session:remote": "node scripts/verify-remote-admin-session.ts"
+    "test:admin-session:remote": "node scripts/verify-remote-admin-session.ts",
+    "test:admin-access:remote": "node scripts/verify-remote-admin-access.ts",
+    "prepare:auth-harness:remote": "node scripts/prepare-google-auth-harness.ts"
   },
   "dependencies": {
     "jose": "^6.2.12",
