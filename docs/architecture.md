@@ -34,13 +34,13 @@ flowchart LR
 
 ## 계층과 지점 경계
 
-| 계층                | 책임                                                                              |
-| ------------------- | --------------------------------------------------------------------------------- |
-| React 화면·훅       | 입력, 조회 상태, 지점 전환, 확정 응답 반영, 키오스크 초기화                       |
-| 브라우저 repository | API 요청·응답 검증, 오류 변환, 요청 취소                                          |
-| Workers API·서비스  | Google·세션·기기·지점 권한, 입력 검증, 업무 명령과 조회                           |
-| 순수 도메인         | 한국 날짜·기간 상태·날짜 연산·휴회 신청 판정과 연장안, 달력 개월 계산은 후속 구현 |
-| D1 repository·SQL   | 영구 저장, 지점 조건, 유일·참조 제약, 버전·멱등·원자성                            |
+| 계층                | 책임                                                                                            |
+| ------------------- | ----------------------------------------------------------------------------------------------- |
+| React 화면·훅       | 입력, 조회 상태, 지점 전환, 확정 응답 반영, 키오스크 초기화                                     |
+| 브라우저 repository | API 요청·응답 검증, 오류 변환, 요청 취소                                                        |
+| Workers API·서비스  | Google·세션·기기·지점 권한, 입력 검증, 업무 명령과 조회                                         |
+| 순수 도메인         | 한국 날짜·기간 상태·날짜 연산·휴회 신청·출석용 회원권 판정과 연장안, 달력 개월 계산은 후속 구현 |
+| D1 repository·SQL   | 영구 저장, 지점 조건, 유일·참조 제약, 버전·멱등·원자성                                          |
 
 `src/config/branches.ts`의 안정적인 ID·영문 slug와 `/admin/:branchSlug`, `/kiosk/:branchSlug`를 유지한다. 지점 메타데이터는 D1 `dojos`에 등록하고 앱 설정과 ID·slug를 일치시킨다. 지점 추가 시 앱 설정·D1 등록·재빌드를 수행한다. 로컬 가상 seed의 예시 지점을 바꾸는 경우에는 fixture를 별도로 검토한다. URL·화면 필터는 운영 접근 권한을 대신하지 않는다.
 
@@ -198,6 +198,19 @@ interface ApiError {
 ```
 
 공통 오류 코드는 `UNAUTHENTICATED`, `FORBIDDEN`, `DEVICE_REVOKED`, `MEMBER_NOT_FOUND`, `MEMBERSHIP_NOT_STARTED`, `MEMBERSHIP_EXPIRED`, `MEMBERSHIP_PAUSED`, `MEMBERSHIP_REFUNDED`, `MEMBER_WITHDRAWN`, `INVALID_INPUT`, `CONFLICT`, `RATE_LIMITED`를 기본으로 한다. 새 출석 요청은 현재 상태가 이용 가능할 때만 당일 기존 기록과 `already_checked_in`을 반환한다.
+
+현재 순수 함수는 `evaluateAttendanceMembership(membership: CurrentMembership | undefined, today: string): AttendanceMembershipEvaluation`이다. 서버 한국 날짜를 명시적으로 주입하고 기존 `getMembershipStatus`의 날짜 검증·실제 휴회 양끝 포함·환불 우선 판정을 사용하며 잘못된 날짜·역순의 `RangeError`도 유지한다. 상태별 반환은 다음과 같은 고정된 union이다.
+
+| 상태       | `allowed` | 순수 판정의 `code`       |
+| ---------- | --------- | ------------------------ |
+| `active`   | `true`    | 없음                     |
+| `none`     | `false`   | `INVALID_INPUT`          |
+| `upcoming` | `false`   | `MEMBERSHIP_NOT_STARTED` |
+| `expired`  | `false`   | `MEMBERSHIP_EXPIRED`     |
+| `paused`   | `false`   | `MEMBERSHIP_PAUSED`      |
+| `refunded` | `false`   | `MEMBERSHIP_REFUNDED`    |
+
+허용 결과의 `status`는 `active`이며 거절 결과도 위 상태와 코드의 조합을 유지한다. 회원권 없음의 `INVALID_INPUT`은 순수 함수의 매핑이고, 회원 자체를 찾지 못한 `MEMBER_NOT_FOUND`는 조회 단계에서 구분한다. 새 API 오류 코드를 만들거나 현재 HTTP 미리보기 오류 응답을 확장하지 않는다. 함수에는 관리자·기기 권한·탈퇴·기존 출석·멱등 결과를 입력하지 않으며 `allowed: true`를 운영 출석 승인이나 저장 성공으로 사용하지 않는다. 신규 실행에서는 후속 서비스가 현재 조건을 검사한 다음 당일 기존 출석을 처리한다. 성공한 같은 멱등 키 확인은 현재 요청자 권한·본문 확인 뒤 최초 결과를 반환하는 별도 계약이며 이번 함수로 구현하지 않는다.
 
 ## 운영 REST 경로
 
