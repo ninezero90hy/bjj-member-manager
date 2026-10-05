@@ -115,6 +115,29 @@ INSERT INTO kiosk_devices (id, dojo_id, name, credential_hash, created_by_admin_
 INSERT INTO attendances (id, dojo_id, member_id, attendance_date, checked_in_at, source, kiosk_device_id, created_by_admin_id, reason, created_at) VALUES
   ('fixture-attendance', 'rouge-suwon', 'fixture-suwon-active', '2026-10-05', '2026-10-05T00:00:00.000Z', 'admin', NULL, 'fixture-admin', '가상 출석 이력. 실제 체크인 아님.', '2026-10-05T00:00:00.000Z');
 
+-- 시작 전 취소한 휴회는 원래 신청을 보존하고 실제 휴회 구간을 남기지 않는다.
+INSERT INTO members (id, dojo_id, name, phone, phone_last4, belt, stripes, registered_date, notes, withdrawn_at, current_period_id, version, created_at, updated_at) VALUES
+  ('fixture-suwon-cancelled-pause', 'rouge-suwon', '가상 휴회취소', '01000001011', '1011', 'white', 0, '2026-10-01', '시작 전 휴회 취소 검증용 가상 회원', NULL, NULL, 3, '2026-10-01T00:00:00.000Z', '2026-10-03T00:00:00.000Z');
+
+INSERT INTO membership_periods (id, dojo_id, member_id, start_date, end_date, status, version, created_at, updated_at) VALUES
+  ('fixture-suwon-cancelled-pause-period', 'rouge-suwon', 'fixture-suwon-cancelled-pause', '2026-10-01', '2026-10-31', 'active', 3, '2026-10-01T00:00:00.000Z', '2026-10-03T00:00:00.000Z');
+
+UPDATE members SET current_period_id = 'fixture-suwon-cancelled-pause-period' WHERE id = 'fixture-suwon-cancelled-pause';
+
+INSERT INTO membership_purchases (id, dojo_id, member_id, period_id, product_id, product_name_snapshot, duration_months_snapshot, amount_krw, sales_terms_snapshot_json, calculated_start_date, calculated_end_date, created_by_admin_id, purchased_at, created_at) VALUES
+  ('fixture-suwon-cancelled-pause-purchase', 'rouge-suwon', 'fixture-suwon-cancelled-pause', 'fixture-suwon-cancelled-pause-period', 'rouge-suwon-month-1', '가상 1개월권', 1, 100000, '{"version":"calendar-months-v1","startDayIncluded":true,"weekendHolidayAutoExtension":false,"minimumDaysGuaranteed":false,"description":"시작일 포함·달력 개월·동일 일자 전날 또는 월말. 별도 일수 보장 없음."}', '2026-10-01', '2026-10-31', 'fixture-admin', '2026-10-01T00:00:00.000Z', '2026-10-01T00:00:00.000Z');
+
+INSERT INTO payments (id, dojo_id, member_id, period_id, purchase_id, amount_krw, method, paid_at, notes, created_by_admin_id, created_at) VALUES
+  ('fixture-suwon-cancelled-pause-purchase-payment', 'rouge-suwon', 'fixture-suwon-cancelled-pause', 'fixture-suwon-cancelled-pause-period', 'fixture-suwon-cancelled-pause-purchase', 100000, 'cash', '2026-10-01T00:00:00.000Z', '가상 수기 결제 기록. 실제 결제 아님.', 'fixture-admin', '2026-10-01T00:00:00.000Z');
+
+INSERT INTO membership_pauses (id, dojo_id, member_id, period_id, requested_start_date, requested_end_date, actual_start_date, actual_end_date, granted_days, recovered_days, reason, status, created_by_admin_id, created_at, resolved_by_admin_id, resolved_at) VALUES
+  ('fixture-cancelled-pause', 'rouge-suwon', 'fixture-suwon-cancelled-pause', 'fixture-suwon-cancelled-pause-period', '2026-10-04', '2026-10-06', NULL, NULL, 3, 3, '가상 미래 휴회 신청', 'cancelled', 'fixture-admin', '2026-10-02T00:00:00.000Z', 'fixture-admin', '2026-10-03T00:00:00.000Z');
+
+INSERT INTO membership_period_changes (id, dojo_id, member_id, period_id, purchase_id, pause_id, refund_id, kind, before_start_date, before_end_date, after_start_date, after_end_date, before_status, after_status, duration_months, days_delta, reason, created_by_admin_id, created_at) VALUES
+  ('fixture-cancelled-pause-registration-change', 'rouge-suwon', 'fixture-suwon-cancelled-pause', 'fixture-suwon-cancelled-pause-period', 'fixture-suwon-cancelled-pause-purchase', NULL, NULL, 'registration', NULL, NULL, '2026-10-01', '2026-10-31', NULL, 'active', 1, NULL, '가상 등록', 'fixture-admin', '2026-10-01T00:00:00.000Z'),
+  ('fixture-cancelled-pause-grant-change', 'rouge-suwon', 'fixture-suwon-cancelled-pause', 'fixture-suwon-cancelled-pause-period', NULL, 'fixture-cancelled-pause', NULL, 'pause', '2026-10-01', '2026-10-31', '2026-10-01', '2026-11-03', 'active', 'active', NULL, 3, '가상 휴회 일수 보상', 'fixture-admin', '2026-10-02T00:00:00.000Z'),
+  ('fixture-cancelled-pause-cancel-change', 'rouge-suwon', 'fixture-suwon-cancelled-pause', 'fixture-suwon-cancelled-pause-period', NULL, 'fixture-cancelled-pause', NULL, 'pause_cancel', '2026-10-01', '2026-11-03', '2026-10-01', '2026-10-31', 'active', 'active', NULL, -3, '가상 시작 전 휴회 취소', 'fixture-admin', '2026-10-03T00:00:00.000Z');
+
 -- seed 표식도 같은 batch의 마지막에 기록한다. 재실행은 기존 변경을 보존한다.
 INSERT INTO audit_logs (id, dojo_id, member_id, actor_admin_id, actor_kiosk_device_id, operation, target_type, target_id, before_json, after_json, reason, created_at) VALUES
   ('fixture-seed-v1', NULL, NULL, 'fixture-admin', NULL, 'development_fixture_seed', 'development_fixture', 'v1', NULL, '{"referenceDate":"2026-10-05","synthetic":true}', '빈 개발/테스트 DB 최초 가상 seed', '2026-10-04T00:00:00.000Z');

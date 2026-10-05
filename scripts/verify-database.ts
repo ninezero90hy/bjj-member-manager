@@ -136,6 +136,183 @@ async function verifyFixtureSnapshots(database: D1Database) {
     { members: 2 },
     '같은 전화번호를 사용하는 별도 회원을 보존해야 합니다.',
   )
+  await verifyCancelledPauseFixture(database)
+}
+
+/** 취소된 휴회의 원신청·전체 일수 회수·원구매/결제와 세 번의 기간 변경을 저장된 값으로 확인한다. */
+async function verifyCancelledPauseFixture(database: D1Database) {
+  const memberId = 'fixture-suwon-cancelled-pause'
+  const currentPeriod = await database
+    .prepare(
+      `SELECT member.phone_last4, period.id, period.start_date, period.end_date, period.status
+       FROM members AS member
+       JOIN membership_periods AS period
+         ON period.id = member.current_period_id AND period.dojo_id = member.dojo_id
+         AND period.member_id = member.id
+       WHERE member.id = ?`,
+    )
+    .bind(memberId)
+    .first()
+  assert.deepEqual(currentPeriod, {
+    phone_last4: '1011',
+    id: 'fixture-suwon-cancelled-pause-period',
+    start_date: '2026-10-01',
+    end_date: '2026-10-31',
+    status: 'active',
+  })
+  const purchases = await database
+    .prepare(
+      `SELECT id, period_id, product_id, product_name_snapshot, duration_months_snapshot,
+         amount_krw, sales_terms_snapshot_json, calculated_start_date, calculated_end_date,
+         created_by_admin_id, purchased_at, created_at
+       FROM membership_purchases WHERE member_id = ? ORDER BY purchased_at, id`,
+    )
+    .bind(memberId)
+    .all()
+  assert.deepEqual(purchases.results, [
+    {
+      id: 'fixture-suwon-cancelled-pause-purchase',
+      period_id: 'fixture-suwon-cancelled-pause-period',
+      product_id: 'rouge-suwon-month-1',
+      product_name_snapshot: '가상 1개월권',
+      duration_months_snapshot: 1,
+      amount_krw: 100000,
+      sales_terms_snapshot_json:
+        '{"version":"calendar-months-v1","startDayIncluded":true,"weekendHolidayAutoExtension":false,"minimumDaysGuaranteed":false,"description":"시작일 포함·달력 개월·동일 일자 전날 또는 월말. 별도 일수 보장 없음."}',
+      calculated_start_date: '2026-10-01',
+      calculated_end_date: '2026-10-31',
+      created_by_admin_id: 'fixture-admin',
+      purchased_at: '2026-10-01T00:00:00.000Z',
+      created_at: '2026-10-01T00:00:00.000Z',
+    },
+  ])
+  const payments = await database
+    .prepare(
+      `SELECT id, period_id, purchase_id, amount_krw, method, paid_at, created_by_admin_id, created_at
+       FROM payments WHERE member_id = ? ORDER BY paid_at, id`,
+    )
+    .bind(memberId)
+    .all()
+  assert.deepEqual(payments.results, [
+    {
+      id: 'fixture-suwon-cancelled-pause-purchase-payment',
+      period_id: 'fixture-suwon-cancelled-pause-period',
+      purchase_id: 'fixture-suwon-cancelled-pause-purchase',
+      amount_krw: 100000,
+      method: 'cash',
+      paid_at: '2026-10-01T00:00:00.000Z',
+      created_by_admin_id: 'fixture-admin',
+      created_at: '2026-10-01T00:00:00.000Z',
+    },
+  ])
+  const pauses = await database
+    .prepare(
+      `SELECT id, period_id, requested_start_date, requested_end_date, actual_start_date,
+         actual_end_date, granted_days, recovered_days, reason, status, created_by_admin_id,
+         created_at, resolved_by_admin_id, resolved_at
+       FROM membership_pauses WHERE member_id = ? ORDER BY created_at, id`,
+    )
+    .bind(memberId)
+    .all()
+  assert.deepEqual(pauses.results, [
+    {
+      id: 'fixture-cancelled-pause',
+      period_id: 'fixture-suwon-cancelled-pause-period',
+      requested_start_date: '2026-10-04',
+      requested_end_date: '2026-10-06',
+      actual_start_date: null,
+      actual_end_date: null,
+      granted_days: 3,
+      recovered_days: 3,
+      reason: '가상 미래 휴회 신청',
+      status: 'cancelled',
+      created_by_admin_id: 'fixture-admin',
+      created_at: '2026-10-02T00:00:00.000Z',
+      resolved_by_admin_id: 'fixture-admin',
+      resolved_at: '2026-10-03T00:00:00.000Z',
+    },
+  ])
+  const changes = await database
+    .prepare(
+      `SELECT kind, purchase_id, pause_id, before_start_date, before_end_date, after_start_date,
+         after_end_date, before_status, after_status, duration_months, days_delta, reason,
+         created_by_admin_id, created_at
+       FROM membership_period_changes WHERE member_id = ? ORDER BY created_at, id`,
+    )
+    .bind(memberId)
+    .all()
+  assert.deepEqual(changes.results, [
+    {
+      kind: 'registration',
+      purchase_id: 'fixture-suwon-cancelled-pause-purchase',
+      pause_id: null,
+      before_start_date: null,
+      before_end_date: null,
+      after_start_date: '2026-10-01',
+      after_end_date: '2026-10-31',
+      before_status: null,
+      after_status: 'active',
+      duration_months: 1,
+      days_delta: null,
+      reason: '가상 등록',
+      created_by_admin_id: 'fixture-admin',
+      created_at: '2026-10-01T00:00:00.000Z',
+    },
+    {
+      kind: 'pause',
+      purchase_id: null,
+      pause_id: 'fixture-cancelled-pause',
+      before_start_date: '2026-10-01',
+      before_end_date: '2026-10-31',
+      after_start_date: '2026-10-01',
+      after_end_date: '2026-11-03',
+      before_status: 'active',
+      after_status: 'active',
+      duration_months: null,
+      days_delta: 3,
+      reason: '가상 휴회 일수 보상',
+      created_by_admin_id: 'fixture-admin',
+      created_at: '2026-10-02T00:00:00.000Z',
+    },
+    {
+      kind: 'pause_cancel',
+      purchase_id: null,
+      pause_id: 'fixture-cancelled-pause',
+      before_start_date: '2026-10-01',
+      before_end_date: '2026-11-03',
+      after_start_date: '2026-10-01',
+      after_end_date: '2026-10-31',
+      before_status: 'active',
+      after_status: 'active',
+      duration_months: null,
+      days_delta: -3,
+      reason: '가상 시작 전 휴회 취소',
+      created_by_admin_id: 'fixture-admin',
+      created_at: '2026-10-03T00:00:00.000Z',
+    },
+  ])
+}
+
+/** 새 빈 DB의 fixture 개수를 확인하며 기존 개발 DB를 새 자료로 갱신하지 않는다. */
+async function verifyFixtureCounts(database: D1Database) {
+  const counts = await database
+    .prepare(
+      `SELECT (SELECT count(*) FROM members) AS members,
+         (SELECT count(*) FROM members WHERE dojo_id = 'rouge-suwon') AS suwon_members,
+         (SELECT count(*) FROM membership_purchases) AS purchases,
+         (SELECT count(*) FROM payments) AS payments,
+         (SELECT count(*) FROM membership_pauses) AS pauses,
+         (SELECT count(*) FROM membership_period_changes) AS changes`,
+    )
+    .first()
+  assert.deepEqual(counts, {
+    members: 13,
+    suwon_members: 11,
+    purchases: 14,
+    payments: 14,
+    pauses: 3,
+    changes: 19,
+  })
 }
 
 /** 현재 기간과 구매가 같은 지점의 다른 회원 또는 다른 지점의 자료를 참조하지 못하게 한다. */
@@ -442,6 +619,7 @@ try {
     await verifySchema(test.env.DB)
     await verifyEnvironmentGuard(test.env.DB)
     assert.equal(await seedDatabaseFixtures(test.env.DB, 'test'), 'seeded')
+    await verifyFixtureCounts(test.env.DB)
     await verifyFixtureSnapshots(test.env.DB)
     await verifyOwnershipConstraints(test.env.DB)
     await verifyAttendanceConstraints(test.env.DB)

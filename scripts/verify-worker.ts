@@ -54,6 +54,118 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
+/** 취소된 휴회의 전체 회수·복원 결과와 원구매·결제·변경 이력을 실제 D1 조회로 확인한다. */
+async function verifyCancelledPauseApi(worker: Awaited<ReturnType<typeof unstable_dev>>) {
+  const branchPath = '/api/preview/branches/rouge-suwon'
+  const memberId = 'fixture-suwon-cancelled-pause'
+  const periodId = `${memberId}-period`
+  const kioskResponse = await worker.fetch(`${branchPath}/kiosk`, {
+    method: 'POST',
+    body: JSON.stringify({ lastFour: '1011' }),
+  })
+  assert.equal(kioskResponse.status, 200)
+  assert.equal(kioskResponse.headers.get('cache-control'), 'no-store')
+  const candidates: unknown = await kioskResponse.json()
+  assert(Array.isArray(candidates) && candidates.length === 1 && isRecord(candidates[0]))
+  assert.equal(candidates[0].id, memberId)
+  assert.equal(candidates[0].today, '2026-10-05')
+  assert.deepEqual(candidates[0].membership, {
+    id: periodId,
+    productName: '가상 1개월권',
+    startDate: '2026-10-01',
+    endDate: '2026-10-31',
+    status: 'active',
+    pauses: [],
+  })
+  assert.deepEqual(Object.keys(candidates[0]).sort(), ['displayName', 'id', 'membership', 'today'])
+
+  const historyResponse = await worker.fetch(`${branchPath}/members/${memberId}/history`)
+  assert.equal(historyResponse.status, 200)
+  assert.equal(historyResponse.headers.get('cache-control'), 'no-store')
+  const history: unknown = await historyResponse.json()
+  assert(
+    isRecord(history) &&
+      Array.isArray(history.purchases) &&
+      Array.isArray(history.payments) &&
+      Array.isArray(history.pauses) &&
+      Array.isArray(history.changes),
+  )
+  assert.equal(history.memberId, memberId)
+  assert.deepEqual(history.periods, [
+    { id: periodId, startDate: '2026-10-01', endDate: '2026-10-31', status: 'active' },
+  ])
+  assert.equal(history.purchases.length, 1)
+  const purchase = history.purchases[0]
+  assert(isRecord(purchase))
+  assert.equal(purchase.id, `${memberId}-purchase`)
+  assert.equal(purchase.durationMonths, 1)
+  assert.equal(purchase.amount, 100000)
+  assert.equal(purchase.calculatedStartDate, '2026-10-01')
+  assert.equal(purchase.calculatedEndDate, '2026-10-31')
+  assert.equal(purchase.purchasedAt, '2026-10-01T00:00:00.000Z')
+  assert.equal(
+    purchase.salesTerms,
+    '시작일 포함·달력 개월·동일 일자 전날 또는 월말. 별도 일수 보장 없음.',
+  )
+  assert.deepEqual(history.payments, [
+    {
+      id: `${memberId}-purchase-payment`,
+      purchaseId: `${memberId}-purchase`,
+      amount: 100000,
+      method: 'cash',
+      paidAt: '2026-10-01T00:00:00.000Z',
+    },
+  ])
+  assert.equal(history.pauses.length, 1)
+  const pause = history.pauses[0]
+  assert(isRecord(pause))
+  assert.equal(pause.id, 'fixture-cancelled-pause')
+  assert.equal(pause.periodId, periodId)
+  assert.equal(pause.status, 'cancelled')
+  assert.equal(pause.requestedStartDate, '2026-10-04')
+  assert.equal(pause.requestedEndDate, '2026-10-06')
+  assert.equal(pause.actualStartDate, null)
+  assert.equal(pause.actualEndDate, null)
+  assert.equal(pause.grantedDays, 3)
+  assert.equal(pause.recoveredDays, 3)
+  assert.deepEqual(
+    history.changes.map((change) => {
+      assert(isRecord(change))
+      return {
+        kind: change.kind,
+        beforeEndDate: change.beforeEndDate,
+        afterEndDate: change.afterEndDate,
+        createdAt: change.createdAt,
+      }
+    }),
+    [
+      {
+        kind: 'pause_cancel',
+        beforeEndDate: '2026-11-03',
+        afterEndDate: '2026-10-31',
+        createdAt: '2026-10-03T00:00:00.000Z',
+      },
+      {
+        kind: 'pause',
+        beforeEndDate: '2026-10-31',
+        afterEndDate: '2026-11-03',
+        createdAt: '2026-10-02T00:00:00.000Z',
+      },
+      {
+        kind: 'registration',
+        beforeEndDate: null,
+        afterEndDate: '2026-10-31',
+        createdAt: '2026-10-01T00:00:00.000Z',
+      },
+    ],
+  )
+  assert.equal(
+    (await worker.fetch(`/api/preview/branches/rouge-gwangju/members/${memberId}/history`)).status,
+    404,
+  )
+  console.log('휴회 취소의 전체 일수 회수·종료일 복원·원구매/결제 보존·조회 이력 검증 통과.')
+}
+
 /** 실제 Workers 런타임에서 D1 조회·지점 경계·민감 정보 제한과 최신 DB 반영을 확인한다. */
 async function verifyPreviewApi(
   worker: Awaited<ReturnType<typeof unstable_dev>>,
@@ -128,6 +240,8 @@ async function verifyPreviewApi(
     (await worker.fetch(`${path}/kiosk`, { method: 'POST', body: ' '.repeat(4097) })).status,
     413,
   )
+
+  await verifyCancelledPauseApi(worker)
 
   const platform = await localPlatform('test', stateRoot)
   try {
