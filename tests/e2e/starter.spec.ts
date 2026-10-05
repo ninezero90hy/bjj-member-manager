@@ -19,7 +19,7 @@ test('회원 검색·상태 필터와 상세의 현재 기간·과거 이력 분
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto('/admin/suwon/members')
-  await expect(page.locator('tbody tr')).toHaveCount(11)
+  await expect(page.locator('tbody tr')).toHaveCount(12)
   await page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }).fill('1001')
   await expect(page.locator('tbody tr')).toHaveCount(2)
   await page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }).fill('1004')
@@ -306,6 +306,66 @@ test('취소된 휴회의 원문·회수 이력과 관리자·키오스크 이�
   await lookupKioskMember(page, '1011')
   await expect(page.locator('.kiosk-result .status-badge')).toHaveText('이용 중')
   await expect(page.locator('.kiosk-result')).toContainText('2026-10-31')
+  await expect(page.locator('.kiosk-status-note')).toHaveCount(0)
+  await expect(page.locator('.kiosk-result')).toContainText('출석 기록은 저장되지 않습니다')
+})
+
+test('조기 복귀의 실제 휴회·미사용 일수 회수 이력과 복귀일 이용 상태', async ({ page }) => {
+  await page.goto('/admin/suwon/members/fixture-suwon-returned-pause')
+  await expect(page.getByRole('heading', { name: '가상 조기복귀', exact: true })).toBeVisible()
+  await expect(page.locator('.status-badge').first()).toHaveText('이용 중')
+  await expect(page.locator('.detail-list').first()).toContainText('2026-10-01 ~ 2026-11-01')
+
+  const purchase = page.getByRole('table', { name: '구매 이력', exact: true }).locator('tbody tr')
+  await expect(purchase.getByRole('cell').nth(0)).toContainText('2026. 10. 01.')
+  await expect(purchase.getByRole('cell').nth(1)).toHaveText('가상 1개월권 · 1개월')
+  await expect(purchase.getByRole('cell').nth(2)).toHaveText('2026-10-01 ~ 2026-10-31')
+  await expect(purchase.getByRole('cell').nth(3)).toHaveText('100,000원')
+  const payment = page.getByRole('table', { name: '결제 이력', exact: true }).locator('tbody tr')
+  await expect(payment.getByRole('cell').nth(0)).toContainText('2026. 10. 01.')
+  await expect(payment.getByRole('cell').nth(2)).toHaveText('100,000원')
+
+  const pause = page.getByRole('table', { name: '휴회 이력', exact: true }).locator('tbody tr')
+  await expect(pause.getByRole('cell').nth(0)).toHaveText('조기 복귀')
+  await expect(pause.getByRole('cell').nth(1)).toHaveText('2026-10-04 ~ 2026-10-06')
+  await expect(pause.getByRole('cell').nth(2)).toHaveText('2026-10-04 ~ 2026-10-04')
+  await expect(pause.getByRole('cell').nth(3)).toHaveText('3일')
+  await expect(pause.getByRole('cell').nth(4)).toHaveText('2일')
+
+  const changes = page.getByRole('table', { name: '기간 변경 이력', exact: true })
+  const registration = changes
+    .getByRole('row')
+    .filter({ has: page.getByRole('cell', { name: '가입', exact: true }) })
+  await expect(registration.getByRole('cell').nth(3)).toHaveText('2026-10-01 ~ 2026-10-31')
+  const pauseRegistration = changes
+    .getByRole('row')
+    .filter({ has: page.getByRole('cell', { name: '휴회', exact: true }) })
+  await expect(pauseRegistration.getByRole('cell').nth(2)).toHaveText('2026-10-01 ~ 2026-10-31')
+  await expect(pauseRegistration.getByRole('cell').nth(3)).toHaveText('2026-10-01 ~ 2026-11-03')
+  const returnChange = changes
+    .getByRole('row')
+    .filter({ has: page.getByRole('cell', { name: '휴회 조기 복귀', exact: true }) })
+  await expect(returnChange.getByRole('cell').nth(0)).toContainText('2026. 10. 05.')
+  await expect(returnChange.getByRole('cell').nth(2)).toHaveText('2026-10-01 ~ 2026-11-03')
+  await expect(returnChange.getByRole('cell').nth(3)).toHaveText('2026-10-01 ~ 2026-11-01')
+
+  await page.goto('/kiosk/suwon')
+  const lookupResponse = page.waitForResponse('/api/preview/branches/rouge-suwon/kiosk')
+  await lookupKioskMember(page, '1012')
+  const candidates: unknown = await (await lookupResponse).json()
+  expect(candidates).toMatchObject([
+    {
+      id: 'fixture-suwon-returned-pause',
+      today: FIXTURE_REFERENCE_DATE,
+      membership: {
+        endDate: '2026-11-01',
+        status: 'active',
+        pauses: [{ startDate: '2026-10-04', endDate: '2026-10-04' }],
+      },
+    },
+  ])
+  await expect(page.locator('.kiosk-result .status-badge')).toHaveText('이용 중')
+  await expect(page.locator('.kiosk-result')).toContainText('2026-11-01')
   await expect(page.locator('.kiosk-status-note')).toHaveCount(0)
   await expect(page.locator('.kiosk-result')).toContainText('출석 기록은 저장되지 않습니다')
 })

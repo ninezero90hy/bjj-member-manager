@@ -137,6 +137,7 @@ async function verifyFixtureSnapshots(database: D1Database) {
     '같은 전화번호를 사용하는 별도 회원을 보존해야 합니다.',
   )
   await verifyCancelledPauseFixture(database)
+  await verifyReturnedPauseFixture(database)
 }
 
 /** 취소된 휴회의 원신청·전체 일수 회수·원구매/결제와 세 번의 기간 변경을 저장된 값으로 확인한다. */
@@ -293,6 +294,138 @@ async function verifyCancelledPauseFixture(database: D1Database) {
   ])
 }
 
+/** 조기 복귀의 실제 휴회 하루·미사용 이틀 회수와 원계약 및 변경 이력을 확인한다. */
+async function verifyReturnedPauseFixture(database: D1Database) {
+  const memberId = 'fixture-suwon-returned-pause'
+  const contract = await database
+    .prepare(
+      `SELECT member.name, member.phone_last4, period.id AS period_id,
+         period.start_date, period.end_date, period.status, purchase.id AS purchase_id,
+         purchase.product_id, purchase.product_name_snapshot,
+         (SELECT count(*) FROM membership_purchases WHERE member_id = member.id) AS purchase_count,
+         purchase.duration_months_snapshot, purchase.amount_krw AS purchase_amount,
+         purchase.calculated_start_date, purchase.calculated_end_date, purchase.purchased_at,
+         json_extract(purchase.sales_terms_snapshot_json, '$.version') AS sales_terms_version,
+         json_extract(purchase.sales_terms_snapshot_json, '$.startDayIncluded') AS start_day_included,
+         json_extract(purchase.sales_terms_snapshot_json, '$.weekendHolidayAutoExtension') AS holiday_extension,
+         json_extract(purchase.sales_terms_snapshot_json, '$.minimumDaysGuaranteed') AS minimum_days,
+         payment.id AS payment_id, payment.amount_krw AS payment_amount, payment.method, payment.paid_at
+       FROM members AS member
+       JOIN membership_periods AS period
+         ON period.id = member.current_period_id AND period.dojo_id = member.dojo_id
+         AND period.member_id = member.id
+       JOIN membership_purchases AS purchase
+         ON purchase.period_id = period.id AND purchase.dojo_id = member.dojo_id
+         AND purchase.member_id = member.id
+       JOIN payments AS payment
+         ON payment.purchase_id = purchase.id AND payment.dojo_id = member.dojo_id
+         AND payment.member_id = member.id
+       WHERE member.id = ? ORDER BY purchase.purchased_at, purchase.id, payment.id`,
+    )
+    .bind(memberId)
+    .all()
+  assert.deepEqual(contract.results, [
+    {
+      name: '가상 조기복귀',
+      phone_last4: '1012',
+      period_id: 'fixture-suwon-returned-pause-period',
+      start_date: '2026-10-01',
+      end_date: '2026-11-01',
+      status: 'active',
+      purchase_id: 'fixture-suwon-returned-pause-purchase',
+      product_id: 'rouge-suwon-month-1',
+      product_name_snapshot: '가상 1개월권',
+      purchase_count: 1,
+      duration_months_snapshot: 1,
+      purchase_amount: 100000,
+      calculated_start_date: '2026-10-01',
+      calculated_end_date: '2026-10-31',
+      purchased_at: '2026-10-01T00:00:00.000Z',
+      sales_terms_version: 'calendar-months-v1',
+      start_day_included: 1,
+      holiday_extension: 0,
+      minimum_days: 0,
+      payment_id: 'fixture-suwon-returned-pause-purchase-payment',
+      payment_amount: 100000,
+      method: 'cash',
+      paid_at: '2026-10-01T00:00:00.000Z',
+    },
+  ])
+  const pauses = await database
+    .prepare(
+      `SELECT id, requested_start_date, requested_end_date, actual_start_date, actual_end_date,
+         CAST(julianday(actual_end_date) - julianday(actual_start_date) + 1 AS INTEGER) AS actual_days,
+         granted_days, recovered_days, status, created_by_admin_id, created_at,
+         resolved_by_admin_id, resolved_at
+       FROM membership_pauses WHERE member_id = ? ORDER BY created_at, id`,
+    )
+    .bind(memberId)
+    .all()
+  assert.deepEqual(pauses.results, [
+    {
+      id: 'fixture-returned-pause',
+      requested_start_date: '2026-10-04',
+      requested_end_date: '2026-10-06',
+      actual_start_date: '2026-10-04',
+      actual_end_date: '2026-10-04',
+      actual_days: 1,
+      granted_days: 3,
+      recovered_days: 2,
+      status: 'returned',
+      created_by_admin_id: 'fixture-admin',
+      created_at: '2026-10-02T00:00:00.000Z',
+      resolved_by_admin_id: 'fixture-admin',
+      resolved_at: '2026-10-05T00:00:00.000Z',
+    },
+  ])
+  const changes = await database
+    .prepare(
+      `SELECT kind, purchase_id, pause_id, before_start_date, before_end_date,
+         after_start_date, after_end_date, days_delta, created_by_admin_id, created_at
+       FROM membership_period_changes WHERE member_id = ? ORDER BY created_at, id`,
+    )
+    .bind(memberId)
+    .all()
+  assert.deepEqual(changes.results, [
+    {
+      kind: 'registration',
+      purchase_id: 'fixture-suwon-returned-pause-purchase',
+      pause_id: null,
+      before_start_date: null,
+      before_end_date: null,
+      after_start_date: '2026-10-01',
+      after_end_date: '2026-10-31',
+      days_delta: null,
+      created_by_admin_id: 'fixture-admin',
+      created_at: '2026-10-01T00:00:00.000Z',
+    },
+    {
+      kind: 'pause',
+      purchase_id: null,
+      pause_id: 'fixture-returned-pause',
+      before_start_date: '2026-10-01',
+      before_end_date: '2026-10-31',
+      after_start_date: '2026-10-01',
+      after_end_date: '2026-11-03',
+      days_delta: 3,
+      created_by_admin_id: 'fixture-admin',
+      created_at: '2026-10-02T00:00:00.000Z',
+    },
+    {
+      kind: 'pause_return',
+      purchase_id: null,
+      pause_id: 'fixture-returned-pause',
+      before_start_date: '2026-10-01',
+      before_end_date: '2026-11-03',
+      after_start_date: '2026-10-01',
+      after_end_date: '2026-11-01',
+      days_delta: -2,
+      created_by_admin_id: 'fixture-admin',
+      created_at: '2026-10-05T00:00:00.000Z',
+    },
+  ])
+}
+
 /** 새 빈 DB의 fixture 개수를 확인하며 기존 개발 DB를 새 자료로 갱신하지 않는다. */
 async function verifyFixtureCounts(database: D1Database) {
   const counts = await database
@@ -306,12 +439,12 @@ async function verifyFixtureCounts(database: D1Database) {
     )
     .first()
   assert.deepEqual(counts, {
-    members: 13,
-    suwon_members: 11,
-    purchases: 14,
-    payments: 14,
-    pauses: 3,
-    changes: 19,
+    members: 14,
+    suwon_members: 12,
+    purchases: 15,
+    payments: 15,
+    pauses: 4,
+    changes: 22,
   })
 }
 
