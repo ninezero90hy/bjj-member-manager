@@ -1,4 +1,9 @@
-import type { Member, MembershipStatus } from './types.ts'
+import type {
+  CurrentMembership,
+  Member,
+  MembershipPauseInterval,
+  MembershipStatus,
+} from './types.ts'
 
 const DAY_IN_MILLISECONDS = 86_400_000
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
@@ -90,6 +95,63 @@ export function getMembershipStatus(
     return 'paused'
   }
   return 'active'
+}
+
+export type PauseRequestEvaluation =
+  | {
+      allowed: false
+      reason:
+        | 'no_membership'
+        | 'not_started'
+        | 'expired'
+        | 'refunded'
+        | 'start_outside_period'
+        | 'overlapping_pause'
+    }
+  | {
+      allowed: true
+      periodId: string
+      beforeEndDate: string
+      afterEndDate: string
+      grantedDays: number
+    }
+
+/** 서버 한국 날짜를 받아 현재 기간·실제 휴회로 신청 자격과 전체 일수 연장안을 계산한다. */
+export function evaluatePauseRequest(
+  membership: CurrentMembership | undefined,
+  requestedPause: MembershipPauseInterval,
+  today: string,
+): PauseRequestEvaluation {
+  const status = getMembershipStatus({ membership }, today)
+
+  if (!membership) return { allowed: false, reason: 'no_membership' }
+  if (status === 'refunded') return { allowed: false, reason: 'refunded' }
+  if (status === 'upcoming') return { allowed: false, reason: 'not_started' }
+  if (status === 'expired') return { allowed: false, reason: 'expired' }
+
+  const grantedDays = daysUntil(requestedPause.endDate, requestedPause.startDate) + 1
+  if (grantedDays < 1) {
+    throw new RangeError('Pause end date must be on or after its start date.')
+  }
+  if (
+    requestedPause.startDate < membership.startDate ||
+    requestedPause.startDate > membership.endDate
+  ) {
+    return { allowed: false, reason: 'start_outside_period' }
+  }
+  const overlapsExistingPause = membership.pauses.some(
+    (pause) =>
+      requestedPause.startDate <= pause.endDate && pause.startDate <= requestedPause.endDate,
+  )
+  if (overlapsExistingPause) return { allowed: false, reason: 'overlapping_pause' }
+
+  return {
+    allowed: true,
+    periodId: membership.id,
+    beforeEndDate: membership.endDate,
+    afterEndDate: addDays(membership.endDate, grantedDays),
+    grantedDays,
+  }
 }
 
 export function daysUntil(date: string, today: string = todayInSeoul()): number {

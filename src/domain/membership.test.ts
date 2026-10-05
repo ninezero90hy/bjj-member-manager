@@ -2,13 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   addDays,
   daysUntil,
+  evaluatePauseRequest,
   getMembershipStatus,
   getRenewalStartDate,
   maskName,
   phoneLastFour,
   todayInSeoul,
 } from './membership'
-import type { CurrentMembership, Member } from './types'
+import type { CurrentMembership, Member, MembershipPauseInterval } from './types'
 
 const member: Member = {
   id: 'test-member',
@@ -205,6 +206,353 @@ describe('renewal rules', () => {
   it('rejects invalid previous dates and operating dates', () => {
     expect(() => getRenewalStartDate('', '2026-10-04')).toThrow(/Invalid calendar date/)
     expect(() => getRenewalStartDate(undefined, '2026-02-29')).toThrow(/Invalid calendar date/)
+  })
+})
+
+describe('pause request evaluation', () => {
+  const currentMembership: CurrentMembership = {
+    id: 'pause-test-period',
+    productName: '테스트 1개월권',
+    startDate: '2026-10-01',
+    endDate: '2026-10-31',
+    status: 'active',
+    pauses: [],
+  }
+  const today = '2026-10-05'
+  const requestedPause: MembershipPauseInterval = {
+    startDate: '2026-10-10',
+    endDate: '2026-10-12',
+  }
+
+  it('returns the inclusive grant and an extension proposal for the current period', () => {
+    expect(evaluatePauseRequest(currentMembership, requestedPause, today)).toEqual({
+      allowed: true,
+      periodId: 'pause-test-period',
+      beforeEndDate: '2026-10-31',
+      afterEndDate: '2026-11-03',
+      grantedDays: 3,
+    })
+  })
+
+  it('allows registration on both the first and last operating dates', () => {
+    expect(evaluatePauseRequest(currentMembership, requestedPause, '2026-10-01').allowed).toBe(true)
+    expect(evaluatePauseRequest(currentMembership, requestedPause, '2026-10-31').allowed).toBe(true)
+  })
+
+  it.each([
+    { today: '2026-09-30', reason: 'not_started' },
+    { today: '2026-11-01', reason: 'expired' },
+  ])('rejects a membership that is $reason today', ({ today: operatingDate, reason }) => {
+    expect(evaluatePauseRequest(currentMembership, requestedPause, operatingDate)).toEqual({
+      allowed: false,
+      reason,
+    })
+  })
+
+  it('requires a current membership', () => {
+    expect(evaluatePauseRequest(undefined, requestedPause, today)).toEqual({
+      allowed: false,
+      reason: 'no_membership',
+    })
+  })
+
+  it('keeps refunded memberships ineligible before, during, and after their dates', () => {
+    const refundedMembership: CurrentMembership = {
+      ...currentMembership,
+      status: 'refunded',
+      pauses: [requestedPause],
+    }
+
+    for (const operatingDate of ['2026-09-30', '2026-10-10', '2026-11-01']) {
+      expect(evaluatePauseRequest(refundedMembership, requestedPause, operatingDate)).toEqual({
+        allowed: false,
+        reason: 'refunded',
+      })
+    }
+  })
+
+  it('includes both membership boundaries when checking the requested start date', () => {
+    for (const startDate of ['2026-10-01', '2026-10-31']) {
+      expect(
+        evaluatePauseRequest(currentMembership, { startDate, endDate: startDate }, today),
+      ).toEqual({
+        allowed: true,
+        periodId: 'pause-test-period',
+        beforeEndDate: '2026-10-31',
+        afterEndDate: '2026-11-01',
+        grantedDays: 1,
+      })
+    }
+  })
+
+  it.each(['2026-09-30', '2026-11-01'])(
+    'rejects requested start %s outside the current period',
+    (startDate) => {
+      expect(
+        evaluatePauseRequest(currentMembership, { startDate, endDate: startDate }, today),
+      ).toEqual({
+        allowed: false,
+        reason: 'start_outside_period',
+      })
+    },
+  )
+
+  it('allows a nonoverlapping future request while the member is currently paused', () => {
+    const pausedMembership: CurrentMembership = {
+      ...currentMembership,
+      endDate: '2026-11-03',
+      pauses: [{ startDate: '2026-10-04', endDate: '2026-10-06' }],
+    }
+
+    expect(getMembershipStatus({ membership: pausedMembership }, today)).toBe('paused')
+    expect(
+      evaluatePauseRequest(
+        pausedMembership,
+        { startDate: '2026-10-07', endDate: '2026-10-09' },
+        today,
+      ),
+    ).toEqual({
+      allowed: true,
+      periodId: 'pause-test-period',
+      beforeEndDate: '2026-11-03',
+      afterEndDate: '2026-11-06',
+      grantedDays: 3,
+    })
+  })
+
+  const overlappingRequests: MembershipPauseInterval[] = [
+    { startDate: '2026-10-08', endDate: '2026-10-10' },
+    { startDate: '2026-10-12', endDate: '2026-10-14' },
+    { startDate: '2026-10-11', endDate: '2026-10-11' },
+    { startDate: '2026-10-09', endDate: '2026-10-13' },
+    { startDate: '2026-10-10', endDate: '2026-10-12' },
+  ]
+
+  it.each(overlappingRequests)(
+    'rejects inclusive overlap for $startDate through $endDate',
+    (pause) => {
+      const membership: CurrentMembership = {
+        ...currentMembership,
+        pauses: [requestedPause],
+      }
+
+      expect(evaluatePauseRequest(membership, pause, today)).toEqual({
+        allowed: false,
+        reason: 'overlapping_pause',
+      })
+    },
+  )
+
+  it('allows adjacent dates on either side of an existing pause', () => {
+    const membership: CurrentMembership = {
+      ...currentMembership,
+      pauses: [requestedPause],
+    }
+
+    for (const startDate of ['2026-10-09', '2026-10-13']) {
+      expect(
+        evaluatePauseRequest(membership, { startDate, endDate: startDate }, today).allowed,
+      ).toBe(true)
+    }
+  })
+
+  it('grants the whole request when its end exceeds the existing last day', () => {
+    expect(
+      evaluatePauseRequest(
+        currentMembership,
+        { startDate: '2026-10-31', endDate: '2026-11-03' },
+        today,
+      ),
+    ).toEqual({
+      allowed: true,
+      periodId: 'pause-test-period',
+      beforeEndDate: '2026-10-31',
+      afterEndDate: '2026-11-04',
+      grantedDays: 4,
+    })
+  })
+
+  it('does not add an unapproved restriction requiring the start date to be today or later', () => {
+    expect(
+      evaluatePauseRequest(
+        currentMembership,
+        { startDate: '2026-10-02', endDate: '2026-10-04' },
+        '2026-10-20',
+      ),
+    ).toEqual({
+      allowed: true,
+      periodId: 'pause-test-period',
+      beforeEndDate: '2026-10-31',
+      afterEndDate: '2026-11-03',
+      grantedDays: 3,
+    })
+  })
+
+  it('checks actual intervals without reusing cancelled or recovered pause days', () => {
+    const originalRequest: MembershipPauseInterval = {
+      startDate: '2026-10-04',
+      endDate: '2026-10-06',
+    }
+    const returnedMembership: CurrentMembership = {
+      ...currentMembership,
+      endDate: '2026-11-01',
+      pauses: [{ startDate: '2026-10-04', endDate: '2026-10-04' }],
+    }
+
+    expect(evaluatePauseRequest(currentMembership, originalRequest, today).allowed).toBe(true)
+    expect(
+      evaluatePauseRequest(
+        returnedMembership,
+        { startDate: '2026-10-05', endDate: '2026-10-06' },
+        today,
+      ),
+    ).toEqual({
+      allowed: true,
+      periodId: 'pause-test-period',
+      beforeEndDate: '2026-11-01',
+      afterEndDate: '2026-11-03',
+      grantedDays: 2,
+    })
+    expect(evaluatePauseRequest(returnedMembership, originalRequest, today)).toEqual({
+      allowed: false,
+      reason: 'overlapping_pause',
+    })
+  })
+
+  it.each([
+    { year: '2028', endDate: '2028-02-29', afterEndDate: '2028-03-03', grantedDays: 3 },
+    { year: '2027', endDate: '2027-02-28', afterEndDate: '2027-03-02', grantedDays: 2 },
+  ])('counts real calendar days across February in $year', (example) => {
+    const membership: CurrentMembership = {
+      ...currentMembership,
+      startDate: `${example.year}-02-01`,
+      endDate: example.endDate,
+    }
+
+    expect(
+      evaluatePauseRequest(
+        membership,
+        { startDate: `${example.year}-02-28`, endDate: `${example.year}-03-01` },
+        `${example.year}-02-01`,
+      ),
+    ).toEqual({
+      allowed: true,
+      periodId: 'pause-test-period',
+      beforeEndDate: example.endDate,
+      afterEndDate: example.afterEndDate,
+      grantedDays: example.grantedDays,
+    })
+  })
+
+  it.each([
+    { startDate: '2026-1-01', endDate: '2026-10-12' },
+    { startDate: '2026-10-10', endDate: '2026-02-29' },
+  ])('rejects invalid request calendar dates', (pause) => {
+    expect(() => evaluatePauseRequest(currentMembership, pause, today)).toThrow(RangeError)
+  })
+
+  it('rejects a request ending before it starts', () => {
+    expect(() =>
+      evaluatePauseRequest(
+        currentMembership,
+        { startDate: '2026-10-12', endDate: '2026-10-10' },
+        today,
+      ),
+    ).toThrow(RangeError)
+  })
+
+  it('rejects malformed or reversed current membership dates', () => {
+    const invalidMembership: CurrentMembership = {
+      ...currentMembership,
+      startDate: '2026-04-31',
+    }
+    const reversedMembership: CurrentMembership = {
+      ...currentMembership,
+      startDate: '2026-11-01',
+    }
+
+    expect(() => evaluatePauseRequest(invalidMembership, requestedPause, today)).toThrow(RangeError)
+    expect(() => evaluatePauseRequest(reversedMembership, requestedPause, today)).toThrow(
+      RangeError,
+    )
+  })
+
+  it('rejects malformed or reversed existing actual pause intervals', () => {
+    const invalidMembership: CurrentMembership = {
+      ...currentMembership,
+      pauses: [{ startDate: '2026-02-29', endDate: '2026-10-06' }],
+    }
+    const reversedMembership: CurrentMembership = {
+      ...currentMembership,
+      pauses: [{ startDate: '2026-10-06', endDate: '2026-10-04' }],
+    }
+
+    expect(() => evaluatePauseRequest(invalidMembership, requestedPause, today)).toThrow(RangeError)
+    expect(() => evaluatePauseRequest(reversedMembership, requestedPause, today)).toThrow(
+      RangeError,
+    )
+  })
+
+  it('requires a valid explicitly supplied operating date', () => {
+    expect(() => evaluatePauseRequest(currentMembership, requestedPause, '2026-02-29')).toThrow(
+      RangeError,
+    )
+  })
+
+  it('rejects an extension beyond the supported year range', () => {
+    const membership: CurrentMembership = {
+      ...currentMembership,
+      startDate: '9999-12-30',
+      endDate: '9999-12-31',
+    }
+
+    expect(() =>
+      evaluatePauseRequest(
+        membership,
+        { startDate: '9999-12-31', endDate: '9999-12-31' },
+        '9999-12-31',
+      ),
+    ).toThrow(RangeError)
+  })
+
+  it('leaves the current membership, actual intervals, and request unchanged', () => {
+    const membership: CurrentMembership = {
+      ...currentMembership,
+      pauses: [{ startDate: '2026-10-04', endDate: '2026-10-04' }],
+    }
+    const pause: MembershipPauseInterval = { ...requestedPause }
+    const originalMembership = structuredClone(membership)
+    const originalRequest = structuredClone(pause)
+    Object.freeze(membership)
+    Object.freeze(membership.pauses)
+    Object.freeze(pause)
+    for (const interval of membership.pauses) Object.freeze(interval)
+
+    expect(evaluatePauseRequest(membership, pause, today).allowed).toBe(true)
+    expect(membership).toEqual(originalMembership)
+    expect(pause).toEqual(originalRequest)
+  })
+
+  it('uses the Korean date supplied by the server across midnight', () => {
+    vi.useFakeTimers()
+    const membership: CurrentMembership = {
+      ...currentMembership,
+      startDate: '2026-10-04',
+    }
+
+    vi.setSystemTime(new Date('2026-10-03T14:59:59.000Z'))
+    expect(evaluatePauseRequest(membership, requestedPause, todayInSeoul())).toEqual({
+      allowed: false,
+      reason: 'not_started',
+    })
+    vi.setSystemTime(new Date('2026-10-03T15:00:00.000Z'))
+    expect(evaluatePauseRequest(membership, requestedPause, todayInSeoul())).toEqual({
+      allowed: true,
+      periodId: 'pause-test-period',
+      beforeEndDate: '2026-10-31',
+      afterEndDate: '2026-11-03',
+      grantedDays: 3,
+    })
   })
 })
 

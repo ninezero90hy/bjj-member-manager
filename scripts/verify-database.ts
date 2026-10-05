@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { getPlatformProxy } from 'wrangler'
 import type { D1Database } from '@cloudflare/workers-types'
+import { evaluatePauseRequest, type PauseRequestEvaluation } from '../src/domain/membership.ts'
+import type { CurrentMembership, MembershipPauseInterval } from '../src/domain/types.ts'
 import {
   BUSINESS_TABLES,
   FIXTURE_REFERENCE_DATE,
@@ -139,6 +141,319 @@ async function verifyFixtureSnapshots(database: D1Database) {
   await verifyCancelledPauseFixture(database)
   await verifyReturnedPauseFixture(database)
   await verifyAdjustedPeriodFixture(database)
+}
+
+type PauseFixturePeriod = {
+  member_id: string
+  period_id: string | null
+  start_date: string | null
+  end_date: string | null
+  status: CurrentMembership['status'] | null
+}
+
+type PauseFixtureInterval = {
+  member_id: string
+  period_id: string
+  start_date: string
+  end_date: string
+}
+
+type PauseFixtureScenario = {
+  name: string
+  memberId: string
+  requestedPause: MembershipPauseInterval
+  today?: string
+  expected: PauseRequestEvaluation
+}
+
+/** 현재 포인터에 연결된 기간과 취소·복귀를 반영한 실제 휴회만 읽어 신청 판정에 전달한다. */
+async function readPauseRequestMemberships(database: D1Database) {
+  const [periods, pauses] = await Promise.all([
+    database
+      .prepare(
+        `SELECT member.id AS member_id, period.id AS period_id,
+           period.start_date, period.end_date, period.status
+         FROM members AS member
+         LEFT JOIN membership_periods AS period
+           ON period.id = member.current_period_id AND period.dojo_id = member.dojo_id
+           AND period.member_id = member.id
+         WHERE member.dojo_id = ? ORDER BY member.id`,
+      )
+      .bind('rouge-suwon')
+      .all<PauseFixturePeriod>(),
+    database
+      .prepare(
+        `SELECT member.id AS member_id, pause.period_id,
+           pause.actual_start_date AS start_date, pause.actual_end_date AS end_date
+         FROM members AS member
+         JOIN membership_pauses AS pause
+           ON pause.period_id = member.current_period_id AND pause.dojo_id = member.dojo_id
+           AND pause.member_id = member.id
+         WHERE member.dojo_id = ? AND pause.actual_start_date IS NOT NULL
+           AND pause.actual_end_date IS NOT NULL
+         ORDER BY member.id, pause.actual_start_date, pause.id`,
+      )
+      .bind('rouge-suwon')
+      .all<PauseFixtureInterval>(),
+  ])
+  const memberships = new Map<string, CurrentMembership | undefined>()
+  for (const period of periods.results) {
+    if (period.period_id === null) {
+      memberships.set(period.member_id, undefined)
+      continue
+    }
+    assert.ok(period.start_date !== null && period.end_date !== null)
+    assert.ok(period.status === 'active' || period.status === 'refunded')
+    memberships.set(period.member_id, {
+      id: period.period_id,
+      productName: null,
+      startDate: period.start_date,
+      endDate: period.end_date,
+      status: period.status,
+      pauses: pauses.results
+        .filter(
+          (pause) => pause.member_id === period.member_id && pause.period_id === period.period_id,
+        )
+        .map((pause) => ({ startDate: pause.start_date, endDate: pause.end_date })),
+    })
+  }
+  return memberships
+}
+
+/** 허용·거절 판정 전후에 기간·구매·결제·휴회·이력을 포함한 모든 업무 행을 비교한다. */
+async function readBusinessRows(database: D1Database) {
+  const tables = await database.batch(
+    BUSINESS_TABLES.map((table) => database.prepare(`SELECT * FROM ${table} ORDER BY rowid`)),
+  )
+  return tables.map((table) => table.results)
+}
+
+/** 가상 D1의 현재 기간으로 신청 자격·전체 보상 계획을 검증한다. 허용 결과는 권한 승인이나 저장 완료가 아니다. */
+async function verifyPauseRequestEligibility(database: D1Database) {
+  const rowsBefore = await readBusinessRows(database)
+  const memberships = await readPauseRequestMemberships(database)
+  const scenarios: PauseFixtureScenario[] = [
+    {
+      name: '현재 기간이 없는 회원은 신청할 수 없다',
+      memberId: 'fixture-suwon-none',
+      requestedPause: { startDate: '2026-10-10', endDate: '2026-10-12' },
+      expected: { allowed: false, reason: 'no_membership' },
+    },
+    {
+      name: '시작 전 회원은 미래 휴회를 신청할 수 없다',
+      memberId: 'fixture-suwon-upcoming',
+      requestedPause: { startDate: '2026-10-10', endDate: '2026-10-12' },
+      expected: { allowed: false, reason: 'not_started' },
+    },
+    {
+      name: '만료 회원은 신청할 수 없다',
+      memberId: 'fixture-suwon-expired',
+      requestedPause: { startDate: '2026-09-28', endDate: '2026-09-30' },
+      expected: { allowed: false, reason: 'expired' },
+    },
+    {
+      name: '날짜가 유효해도 환불 회원은 신청할 수 없다',
+      memberId: 'fixture-suwon-refunded',
+      requestedPause: { startDate: '2026-10-10', endDate: '2026-10-12' },
+      expected: { allowed: false, reason: 'refunded' },
+    },
+    {
+      name: '현재 기간보다 앞선 시작일은 거절한다',
+      memberId: 'fixture-suwon-active',
+      requestedPause: { startDate: '2026-10-01', endDate: '2026-10-03' },
+      expected: { allowed: false, reason: 'start_outside_period' },
+    },
+    {
+      name: '현재 기간보다 뒤의 시작일은 거절한다',
+      memberId: 'fixture-suwon-active',
+      requestedPause: { startDate: '2026-11-02', endDate: '2026-11-03' },
+      expected: { allowed: false, reason: 'start_outside_period' },
+    },
+    {
+      name: '기존 휴회의 시작일을 포함하는 중복은 거절한다',
+      memberId: 'fixture-suwon-paused',
+      requestedPause: { startDate: '2026-10-03', endDate: '2026-10-04' },
+      expected: { allowed: false, reason: 'overlapping_pause' },
+    },
+    {
+      name: '기존 휴회의 종료일을 포함하는 중복은 거절한다',
+      memberId: 'fixture-suwon-paused',
+      requestedPause: { startDate: '2026-10-06', endDate: '2026-10-07' },
+      expected: { allowed: false, reason: 'overlapping_pause' },
+    },
+    {
+      name: '오늘 이용 중이어도 미래 휴회와의 중복은 거절한다',
+      memberId: 'fixture-suwon-cross-pause',
+      requestedPause: { startDate: '2026-10-28', endDate: '2026-10-28' },
+      expected: { allowed: false, reason: 'overlapping_pause' },
+    },
+    {
+      name: '조기 복귀 후에도 실제 휴회했던 날짜의 중복은 거절한다',
+      memberId: 'fixture-suwon-returned-pause',
+      requestedPause: { startDate: '2026-10-04', endDate: '2026-10-05' },
+      expected: { allowed: false, reason: 'overlapping_pause' },
+    },
+    {
+      name: '정상 회원의 시작일과 종료일을 포함해 3일을 보상한다',
+      memberId: 'fixture-suwon-active',
+      requestedPause: { startDate: '2026-10-10', endDate: '2026-10-12' },
+      expected: {
+        allowed: true,
+        periodId: 'fixture-suwon-active-period',
+        beforeEndDate: '2026-11-01',
+        afterEndDate: '2026-11-04',
+        grantedDays: 3,
+      },
+    },
+    {
+      name: '마지막 이용일에 시작해 종료일을 넘는 휴회도 전체 3일을 보상한다',
+      memberId: 'fixture-suwon-active',
+      requestedPause: { startDate: '2026-11-01', endDate: '2026-11-03' },
+      expected: {
+        allowed: true,
+        periodId: 'fixture-suwon-active-period',
+        beforeEndDate: '2026-11-01',
+        afterEndDate: '2026-11-04',
+        grantedDays: 3,
+      },
+    },
+    {
+      name: '신청 시작일은 현재 기간의 첫날을 포함한다',
+      memberId: 'fixture-suwon-active',
+      requestedPause: { startDate: '2026-10-02', endDate: '2026-10-02' },
+      expected: {
+        allowed: true,
+        periodId: 'fixture-suwon-active-period',
+        beforeEndDate: '2026-11-01',
+        afterEndDate: '2026-11-02',
+        grantedDays: 1,
+      },
+    },
+    {
+      name: '신청 시작일은 현재 기간의 마지막 날을 포함한다',
+      memberId: 'fixture-suwon-active',
+      requestedPause: { startDate: '2026-11-01', endDate: '2026-11-01' },
+      expected: {
+        allowed: true,
+        periodId: 'fixture-suwon-active-period',
+        beforeEndDate: '2026-11-01',
+        afterEndDate: '2026-11-02',
+        grantedDays: 1,
+      },
+    },
+    {
+      name: '현재 휴회 중이어도 겹치지 않는 다음 휴회는 신청할 수 있다',
+      memberId: 'fixture-suwon-paused',
+      requestedPause: { startDate: '2026-10-07', endDate: '2026-10-08' },
+      expected: {
+        allowed: true,
+        periodId: 'fixture-suwon-paused-period',
+        beforeEndDate: '2026-11-03',
+        afterEndDate: '2026-11-05',
+        grantedDays: 2,
+      },
+    },
+    {
+      name: '취소한 원신청 날짜는 실제 휴회 중복으로 판단하지 않는다',
+      memberId: 'fixture-suwon-cancelled-pause',
+      requestedPause: { startDate: '2026-10-05', endDate: '2026-10-06' },
+      expected: {
+        allowed: true,
+        periodId: 'fixture-suwon-cancelled-pause-period',
+        beforeEndDate: '2026-10-31',
+        afterEndDate: '2026-11-02',
+        grantedDays: 2,
+      },
+    },
+    {
+      name: '조기 복귀일부터 원신청 종료일까지는 실제 휴회 중복이 아니다',
+      memberId: 'fixture-suwon-returned-pause',
+      requestedPause: { startDate: '2026-10-05', endDate: '2026-10-06' },
+      expected: {
+        allowed: true,
+        periodId: 'fixture-suwon-returned-pause-period',
+        beforeEndDate: '2026-11-01',
+        afterEndDate: '2026-11-03',
+        grantedDays: 2,
+      },
+    },
+    {
+      name: '오늘이 첫 이용일이면 신청할 수 있다',
+      memberId: 'fixture-suwon-active',
+      requestedPause: { startDate: '2026-10-02', endDate: '2026-10-02' },
+      today: '2026-10-02',
+      expected: {
+        allowed: true,
+        periodId: 'fixture-suwon-active-period',
+        beforeEndDate: '2026-11-01',
+        afterEndDate: '2026-11-02',
+        grantedDays: 1,
+      },
+    },
+    {
+      name: '오늘이 마지막 이용일이면 신청할 수 있다',
+      memberId: 'fixture-suwon-active',
+      requestedPause: { startDate: '2026-11-01', endDate: '2026-11-01' },
+      today: '2026-11-01',
+      expected: {
+        allowed: true,
+        periodId: 'fixture-suwon-active-period',
+        beforeEndDate: '2026-11-01',
+        afterEndDate: '2026-11-02',
+        grantedDays: 1,
+      },
+    },
+    {
+      name: '첫 이용일 전날에는 신청할 수 없다',
+      memberId: 'fixture-suwon-active',
+      requestedPause: { startDate: '2026-10-10', endDate: '2026-10-12' },
+      today: '2026-10-01',
+      expected: { allowed: false, reason: 'not_started' },
+    },
+    {
+      name: '마지막 이용일 다음 날에는 신청할 수 없다',
+      memberId: 'fixture-suwon-active',
+      requestedPause: { startDate: '2026-11-01', endDate: '2026-11-01' },
+      today: '2026-11-02',
+      expected: { allowed: false, reason: 'expired' },
+    },
+    {
+      name: '미래 휴회 종료 다음 날의 별도 휴회는 신청할 수 있다',
+      memberId: 'fixture-suwon-cross-pause',
+      requestedPause: { startDate: '2026-11-04', endDate: '2026-11-05' },
+      expected: {
+        allowed: true,
+        periodId: 'fixture-suwon-cross-pause-period',
+        beforeEndDate: '2026-12-07',
+        afterEndDate: '2026-12-09',
+        grantedDays: 2,
+      },
+    },
+  ]
+  for (const scenario of scenarios) {
+    assert.ok(memberships.has(scenario.memberId), `${scenario.name}: 가상 회원이 없습니다.`)
+    const membership = memberships.get(scenario.memberId)
+    const inputsBefore = structuredClone({ membership, requestedPause: scenario.requestedPause })
+    const evaluation = evaluatePauseRequest(
+      membership,
+      scenario.requestedPause,
+      scenario.today ?? FIXTURE_REFERENCE_DATE,
+    )
+    assert.deepEqual(evaluation, scenario.expected, scenario.name)
+    assert.deepEqual(
+      { membership, requestedPause: scenario.requestedPause },
+      inputsBefore,
+      `${scenario.name}: 신청 판정이 입력을 변경했습니다.`,
+    )
+  }
+  assert.deepEqual(
+    await readBusinessRows(database),
+    rowsBefore,
+    '휴회 신청 판정은 허용·거절 모두 기간·구매·결제·휴회·이력을 변경하지 않아야 합니다.',
+  )
+  console.log(
+    `휴회 신청 자격·전체 일수 연장안 ${scenarios.length}개와 업무 행 보존 검증 통과. 실제 등록 API는 미구현입니다.`,
+  )
 }
 
 /** 취소된 휴회의 원신청·전체 일수 회수·원구매/결제와 세 번의 기간 변경을 저장된 값으로 확인한다. */
@@ -918,6 +1233,7 @@ try {
     assert.equal(await seedDatabaseFixtures(test.env.DB, 'test'), 'seeded')
     await verifyFixtureCounts(test.env.DB)
     await verifyFixtureSnapshots(test.env.DB)
+    await verifyPauseRequestEligibility(test.env.DB)
     await verifyOwnershipConstraints(test.env.DB)
     await verifyAttendanceConstraints(test.env.DB)
     await verifyValueConstraints(test.env.DB)
@@ -930,7 +1246,7 @@ try {
   await verifyEnvironmentIsolation(stateRoot)
   await verifyOccupiedDatabaseGuard(stateRoot)
   console.log(
-    'D1 로컬 마이그레이션·참조/중복 제약·가상 시드 보존·환경 분리·롤백 검증 통과. 인증·업무 API·원격 Free 성능 검증은 포함하지 않습니다.',
+    'D1 로컬 마이그레이션·참조/중복 제약·가상 시드 보존·휴회 신청 자격/보상 계획·환경 분리·롤백 검증 통과. 신청 허용은 권한 승인·저장 완료가 아니며 인증·업무 API·원격 Free 성능 검증은 포함하지 않습니다.',
   )
 } finally {
   await rm(stateRoot, { recursive: true, force: true })
