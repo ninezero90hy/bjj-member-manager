@@ -1,0 +1,180 @@
+{
+  "measuredAt": "2026-10-05",
+  "scope": "synthetic remote preview only; no auth or business writes",
+  "version": "2309c9db-42b2-4eba-94fb-af58d21f80e0",
+  "dataset": {
+    "branches": 4,
+    "membersPerBranch": 100,
+    "synthetic": true
+  },
+  "requests": 280,
+  "httpFailures": 0,
+  "peakWindow": {
+    "startedAt": "2026-10-05T01:41:22.068Z",
+    "completedAt": "2026-10-05T01:46:16.402Z",
+    "durationMs": 294326.02
+  },
+  "databaseBytes": 1753088,
+  "seedConsumption": {
+    "rowsRead": 17012,
+    "rowsWritten": 11673
+  },
+  "http": {
+    "baseline:branch": {
+      "requests": 20,
+      "rowsRead": {
+        "count": 20,
+        "min": 555,
+        "median": 555,
+        "p95": 558,
+        "max": 558,
+        "total": 11115
+      },
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 20,
+        "min": 128.86,
+        "median": 142.3,
+        "p95": 167.1,
+        "max": 434.27,
+        "total": 3202.21
+      }
+    },
+    "baseline:kiosk": {
+      "requests": 20,
+      "rowsRead": {
+        "count": 20,
+        "min": 58,
+        "median": 58,
+        "p95": 58,
+        "max": 58,
+        "total": 1160
+      },
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 20,
+        "min": 126.69,
+        "median": 141.02,
+        "p95": 155.73,
+        "max": 175.8,
+        "total": 2826.6000000000004
+      }
+    },
+    "baseline:history": {
+      "requests": 20,
+      "rowsRead": {
+        "count": 20,
+        "min": 206,
+        "median": 206,
+        "p95": 207,
+        "max": 207,
+        "total": 4125
+      },
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 20,
+        "min": 147.18,
+        "median": 167.56,
+        "p95": 209.2,
+        "max": 245.72,
+        "total": 3429.1399999999994
+      }
+    },
+    "baseline:history-next": {
+      "requests": 20,
+      "rowsRead": {
+        "count": 20,
+        "min": 206,
+        "median": 206,
+        "p95": 207,
+        "max": 207,
+        "total": 4125
+      },
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 20,
+        "min": 151.79,
+        "median": 167.9,
+        "p95": 200.84,
+        "max": 214.81,
+        "total": 3409.000000000001
+      }
+    },
+    "peak:kiosk": {
+      "requests": 200,
+      "rowsRead": {
+        "count": 200,
+        "min": 12,
+        "median": 12,
+        "p95": 12,
+        "max": 58,
+        "total": 2584
+      },
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 200,
+        "min": 131.27,
+        "median": 321.88,
+        "p95": 469.12,
+        "max": 511.53,
+        "total": 68342.79000000004
+      }
+    }
+  },
+  "cpu": {
+    "source": "Cloudflare invocation logs; integer milliseconds",
+    "correlation": "exact CF-Ray + method + path + status + single deployment version",
+    "expected": 280,
+    "matched": 280,
+    "versions": ["2309c9db-42b2-4eba-94fb-af58d21f80e0"],
+    "summary": {
+      "baseline:branch": {
+        "count": 20,
+        "min": 3,
+        "median": 4,
+        "p95": 8,
+        "max": 9,
+        "total": 98
+      },
+      "baseline:kiosk": {
+        "count": 20,
+        "min": 2,
+        "median": 3,
+        "p95": 4,
+        "max": 6,
+        "total": 61
+      },
+      "baseline:history": {
+        "count": 20,
+        "min": 4,
+        "median": 5,
+        "p95": 7,
+        "max": 7,
+        "total": 103
+      },
+      "baseline:history-next": {
+        "count": 20,
+        "min": 4,
+        "median": 5,
+        "p95": 6,
+        "max": 8,
+        "total": 97
+      },
+      "peak:kiosk": {
+        "count": 200,
+        "min": 1,
+        "median": 3,
+        "p95": 7,
+        "max": 12,
+        "total": 628
+      }
+    },
+    "allWithinFreeCpu": false,
+    "limitations": [
+      "0ms is rounded display, not zero CPU",
+      "No authentication or business writes measured"
+    ]
+  },
+  "cpuAbove10Ms": 2,
+  "cpuAt10Ms": 1
+}

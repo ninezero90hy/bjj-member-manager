@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "bjj-member-manager-development-auth-probe",
+  "main": "scripts/remote/auth-probe-worker.ts",
+  "compatibility_date": "2026-10-05",
+  // Temporary synthetic CPU probe only. No database, secrets, assets, or login API.
+  "account_id": "00000000000000000000000000000000",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": { "enabled": true, "invocation_logs": true },
+    "traces": { "enabled": true, "head_sampling_rate": 1 },
+  },
+}

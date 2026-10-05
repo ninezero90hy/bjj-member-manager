@@ -5,28 +5,36 @@ import { memberRepository } from '../services/memberRepository'
 
 export function useMembers() {
   const branch = useBranch()
-  const [data, setData] = useState<BranchPreviewData>()
-  const [error, setError] = useState('')
+  const [revision, setRevision] = useState(0)
+  const [result, setResult] = useState<{
+    branchId: string
+    revision: number
+    snapshot?: BranchPreviewData
+    error?: string
+  }>()
   useEffect(() => {
-    let cancelled = false
+    const controller = new AbortController()
     memberRepository
-      .snapshot(branch.id)
+      .snapshot(branch.id, controller.signal)
       .then((snapshot) => {
-        if (!cancelled) setData(snapshot)
+        if (controller.signal.aborted) return
+        setResult({ branchId: branch.id, revision, snapshot })
       })
       .catch(() => {
-        if (!cancelled) setError('회원·상품 정보를 불러오지 못했습니다.')
+        if (controller.signal.aborted) return
+        setResult({ branchId: branch.id, revision, error: '회원·상품 정보를 불러오지 못했습니다.' })
       })
-    return () => {
-      cancelled = true
-    }
-  }, [branch.id])
-  const current = data?.branchId === branch.id ? data : undefined
+    return () => controller.abort()
+  }, [branch.id, revision])
+  const current =
+    result?.branchId === branch.id && result.revision === revision ? result : undefined
   return {
-    members: current?.members ?? [],
-    products: current?.products ?? [],
-    metadata: current?.metadata,
-    loading: !current && !error,
-    error,
+    members: current?.snapshot?.members ?? [],
+    products: current?.snapshot?.products ?? [],
+    metadata: current?.snapshot?.metadata,
+    today: current?.snapshot?.metadata.today,
+    loading: !current,
+    error: current?.error ?? '',
+    reload: () => setRevision((value) => value + 1),
   }
 }

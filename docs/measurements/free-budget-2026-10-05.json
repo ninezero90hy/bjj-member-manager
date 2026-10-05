@@ -1,0 +1,85 @@
+{
+  "measuredAt": "2026-10-05",
+  "input": "docs/measurements/preview-2026-10-05.json",
+  "scope": "가상 조회 실측에 이용 가정을 적용한 일일 예산. 실제 소비 상한 보장이나 운영 승인 결과가 아님.",
+  "assumptions": {
+    "branches": 4,
+    "membersPerBranch": 100,
+    "visitsPerMember": 1,
+    "kioskRequestsPerVisit": 10,
+    "administrationRequests": 1000,
+    "reserveRequests": 100,
+    "plannedAttendanceRowsWrittenPerVisit": 20,
+    "plannedOtherRowsWritten": 2000,
+    "visitsPerDay": 400
+  },
+  "freeLimits": {
+    "requestsPerDay": 100000,
+    "rowsReadPerDay": 5000000,
+    "rowsWrittenPerDay": 100000,
+    "cpuMsPerRequest": 10,
+    "conservativeDatabaseBytes": 500000000
+  },
+  "measuredQueryCosts": {
+    "kioskRowsReadPerRequest": 58,
+    "administrationRowsReadPerRequest": 558,
+    "observedRowsWritten": 0
+  },
+  "scenarios": {
+    "normal": {
+      "requestMultiplier": 1,
+      "kioskRequests": 4000,
+      "administrationRequests": 1100,
+      "requests": 5100,
+      "rowsRead": 845800,
+      "requestsPercentOfFreeLimit": 5.1,
+      "rowsReadPercentOfFreeLimit": 16.916,
+      "withinDailyReadAndRequestLimits": true
+    },
+    "retryDouble": {
+      "requestMultiplier": 2,
+      "kioskRequests": 8000,
+      "administrationRequests": 2200,
+      "requests": 10200,
+      "rowsRead": 1691600,
+      "requestsPercentOfFreeLimit": 10.2,
+      "rowsReadPercentOfFreeLimit": 33.832,
+      "withinDailyReadAndRequestLimits": true
+    }
+  },
+  "plannedBusinessWrites": {
+    "implemented": false,
+    "rowsWrittenPerDay": 10000,
+    "rowsWrittenPercentOfFreeLimit": 10,
+    "withinDailyWriteLimit": true,
+    "retryOverheadMeasured": false
+  },
+  "oneTimeSeedConsumption": {
+    "rowsRead": 17012,
+    "rowsWritten": 11673,
+    "includedInDailyScenarios": false
+  },
+  "storage": {
+    "measuredBytes": 1753088,
+    "budgetBytes": 500000000,
+    "percentOfBudget": 0.350618,
+    "withinBudget": true
+  },
+  "cpu": {
+    "measuredMaxMs": 12,
+    "freeLimitMs": 10,
+    "aboveLimitRequests": 2,
+    "atLimitRequests": 1,
+    "allMeasuredBelowLimit": false
+  },
+  "accountUsageIncluded": false,
+  "readyForProduction": false,
+  "limitations": [
+    "경로별 관측 최대 읽기 행 수를 사용한 예산이며 자료·이력 증가나 오류 요청의 실제 비용 상한을 보장하지 않습니다.",
+    "재시도 2배 시나리오는 조회 요청·읽기만 두 배로 계산합니다. 쓰기 재시도·인증·업무 처리의 소비는 측정하지 않았습니다.",
+    "조회에서 관측한 쓰기 0행과 미구현 업무 쓰기의 설계 예산 10,000행/일은 별도입니다.",
+    "계정 전체의 다른 Worker·D1 사용량, 일회성 시드·배포 검증 요청은 일일 시나리오에 합산하지 않았습니다.",
+    "가상 조회 CPU 관측 최대는 12ms이며 요청당 무료 한도는 10ms입니다. 인증·업무 저장은 미구현이며 운영 준비 완료로 판정하지 않습니다.",
+    "DB 용량은 현재 가상 자료의 실측값이며 장기 이력 증가량을 예측하지 않습니다."
+  ]
+}

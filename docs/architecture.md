@@ -4,9 +4,11 @@
 
 운영 API는 **Cloudflare Workers Free**, 영구 데이터 원본은 **Cloudflare D1 Free**로 확정한다. Vite + React + TypeScript SPA와 React Router를 유지한다. 월 서비스 비용 0원과 직접 운영하는 상시 서버가 없는 구성을 목표로 한다.
 
-**현재 회원 조회는 Node.js·Octokit 기반 가상 데이터 미리보기다.** Workers·로컬 D1 개발 환경과 별도 원격 개발 D1·health 전용 Worker를 마련했다. 사용자 대시보드의 Free 플랜 확인 뒤 상수 health의 원격 CPU와 가상 SQL 소비를 검증했다. 업무 스키마·회원 조회 전환·운영 인증·업무 쓰기는 미구현이다. 실행·측정 결과와 남은 검증 범위는 [Workers 개발 안내](workers-development.md)를 따른다.
+**현재 회원 화면은 로컬 D1의 가상 자료를 Workers API로 조회한다.** Vite의 Cloudflare 플러그인이 실제 workerd와 개발·테스트 DB를 연결한다. 회원·개월 상품·현재 이용기간·구매/결제/휴회/환불/기간 변경 이력과 키오스크의 최소 응답을 읽으며 운영 인증·달력 개월 계산·업무 쓰기는 미구현이다. 저장 구조와 가상 자료는 [D1 개발 안내](database-development.md)를 따른다.
 
-GitHub JSON 원본·서버 시작 스냅샷·00:10 배치·파일 쓰기·브라우저 변경 큐는 운영 구조에서 제외한다. GitHub는 소스·SQL 마이그레이션·가상 fixture·이슈를 관리한다. 현재 가상 데이터 저장소는 전환 완료 전 미리보기 실행에만 사용하고 운영 개인정보 저장소로 확대하지 않는다.
+별도 원격 개발 Worker는 현재 health와 가상 회원·상품·키오스크·이력 조회 API를 제공한다. 사용자 승인 뒤 업무 테이블이 빈 별도 개발 D1을 내보내고 4지점·각 100명·총 400명의 가상 자료를 일회 수동 적용했다. 원격 배포에는 화면 assets가 없으며 로컬 화면과 15명 fixture·개발 DB는 유지한다. 가상 조회의 원격 측정과 운영 인증·업무 저장·실제 출석 검증을 구분하며 무료 운영을 보장하지 않는다. 측정 범위와 결과는 [원격 가상 조회 검증](remote-validation.md), 실행과 초기 health 검증 기록은 [Workers 개발 안내](workers-development.md)를 따른다.
+
+GitHub는 소스·SQL 마이그레이션·가상 fixture·이슈를 관리한다. 업무 원본은 D1이며 브라우저 변경 큐와 정기 파일 동기화를 사용하지 않는다. 아래 그림과 저장 성공·인증·업무 쓰기 계약은 후속 운영 구현의 기준이다.
 
 ```mermaid
 flowchart LR
@@ -18,7 +20,7 @@ flowchart LR
     D --> G[한국 날짜·회원권·출석 규칙]
 ```
 
-## 데이터 저장·조회·성공 기준
+## 운영 데이터 저장·조회·성공 기준 — 후속 계약
 
 - D1은 회원·상품·단일 이용기간·구매·결제·환불·휴회·기간 변경·출석·감사 기록과 관리자·기기·세션·멱등 결과의 원본이다. 브라우저 상태와 Workers 메모리는 영구 저장을 대신하지 않는다.
 - 첫 운영 DB는 하나로 두고 업무 데이터에 지점 ID를 넣는다. 개발·테스트·운영 DB를 분리하고 환경별 binding을 명시한다. 회원은 고유 ID로 식별하고 전화번호·뒤 4자리 중복을 허용한다.
@@ -32,21 +34,47 @@ flowchart LR
 
 ## 계층과 지점 경계
 
-| 계층                | 책임                                                        |
-| ------------------- | ----------------------------------------------------------- |
-| React 화면·훅       | 입력, 조회 상태, 지점 전환, 확정 응답 반영, 키오스크 초기화 |
-| 브라우저 repository | API 요청·응답 검증, 오류 변환, 요청 취소                    |
-| Workers API·서비스  | Google·세션·기기·지점 권한, 입력 검증, 업무 명령과 조회     |
-| 순수 도메인         | `src/domain/membership.ts`의 한국 날짜·포함 기간·연장 계산  |
-| D1 repository·SQL   | 영구 저장, 지점 조건, 유일·참조 제약, 버전·멱등·원자성      |
+| 계층                | 책임                                                                                            |
+| ------------------- | ----------------------------------------------------------------------------------------------- |
+| React 화면·훅       | 입력, 조회 상태, 지점 전환, 확정 응답 반영, 키오스크 초기화                                     |
+| 브라우저 repository | API 요청·응답 검증, 오류 변환, 요청 취소                                                        |
+| Workers API·서비스  | Google·세션·기기·지점 권한, 입력 검증, 업무 명령과 조회                                         |
+| 순수 도메인         | 한국 날짜·기간 상태·날짜 연산·휴회 신청·출석용 회원권 판정과 연장안, 달력 개월 계산은 후속 구현 |
+| D1 repository·SQL   | 영구 저장, 지점 조건, 유일·참조 제약, 버전·멱등·원자성                                          |
 
-`src/config/branches.ts`의 안정적인 ID·영문 slug와 `/admin/:branchSlug`, `/kiosk/:branchSlug`를 유지한다. URL·화면 필터는 접근 권한을 대신하지 않는다. 운영 지점 메타데이터는 D1 `dojos`에 등록하고 앱 설정과 ID·slug가 일치하도록 배포 과정에서 검증한다. 지점 추가 시 앱 설정·D1 등록·재빌드를 수행하며 GitHub manifest와 지점 JSON 추가는 전환 후 필요하지 않다.
+`src/config/branches.ts`의 안정적인 ID·영문 slug와 `/admin/:branchSlug`, `/kiosk/:branchSlug`를 유지한다. 지점 메타데이터는 D1 `dojos`에 등록하고 앱 설정과 ID·slug를 일치시킨다. 지점 추가 시 앱 설정·D1 등록·재빌드를 수행한다. 로컬 가상 seed의 예시 지점을 바꾸는 경우에는 fixture를 별도로 검토한다. URL·화면 필터는 운영 접근 권한을 대신하지 않는다.
 
 관리자 API는 `:dojoId`를 현재 관리자의 허용 지점과 비교한다. 키오스크 API는 기기 자격 증명에서 지점을 얻고 화면 URL 지점과 일치해야 한다. 본문에 임의의 기기·지점을 넣어 권한을 늘리지 못한다. 모든 관련 회원·상품·이용기간·구매·결제·환불·휴회·기간 변경·출석·감사 기록은 같은 지점 범위를 검사한다.
 
+## 현재 개발·테스트 가상 조회 계약
+
+`workers/preview.ts`는 `APP_ENV`가 `development` 또는 `test`이고 `PREVIEW_ENABLED: 'true'`·`DB` binding이 있는 경우에만 조회한다. DB의 `audit_logs`에서 `fixture-seed-v1`·`development_fixture_seed`와 `synthetic: true`·유효한 기준 날짜를 확인한다. 환경·DB·가상 표식이 없으면 JSON 503을 반환하며 운영 DB나 브라우저 샘플로 대체하지 않는다. 이 표식은 가상 자료의 개발 환경을 확인하는 용도이며 관리자·기기 인증을 대신하지 않는다.
+
+| 구현된 요청                                                            | 응답                                                    |
+| ---------------------------------------------------------------------- | ------------------------------------------------------- |
+| `GET /api/preview/branches/:branchId`                                  | 선택 지점의 가상 회원·판매 상품·조회 메타데이터         |
+| `POST /api/preview/branches/:branchId/kiosk`                           | `{ "lastFour": "1001" }`에 해당하는 지점별 가상 후보    |
+| `GET /api/preview/branches/:branchId/members/:memberId/history?page=1` | 해당 회원의 이용기간·구매·결제·환불·휴회·기간 변경 이력 |
+
+모든 SQL은 prepared statement로 지점과 회원 범위를 적용한다. 회원의 `current_period_id`를 같은 지점·회원의 기간에 연결하여 현재 `membership`을 반환한다. 상품명은 해당 기간의 최근 구매 snapshot이며 구매 시점 날짜를 현재 이용기간으로 재계산하지 않는다. 상품의 `durationMonths`는 양수 정수이고 현재 seed는 1·3개월 상품이다.
+
+현재 기간 응답은 `id`, `productName`(구매가 없으면 NULL), `startDate`, `endDate`, `status: 'active' | 'refunded'`, `pauses: [{ startDate, endDate }]`다. `pauses`에는 실제 적용 구간을 담고 원래 신청·부여/회수 일수는 별도 휴회 이력에 남긴다. 회원권이 없으면 `membership`을 생략한다. 환불 상태를 우선하며 만료·예정·휴회는 확정 기간과 서버의 한국 날짜를 기준으로 파생한다. 미래 휴회는 실제 휴회 시작 전의 회원을 휴회 상태로 표시하지 않는다.
+
+snapshot 메타데이터는 `{ source: 'd1', environment: 'development' | 'test', dataset: 'synthetic-v1', loadedAt, referenceDate, today }`다. `loadedAt`은 해당 조회 시각, `referenceDate`는 가상 자료의 기준일이며 현재는 `2026-10-05`, `today`는 Workers가 계산한 한국 날짜다. 테스트 환경에서만 유효한 `TEST_TODAY`로 날짜를 고정할 수 있다. 관리자와 키오스크의 상태·남은 일수는 응답의 서버 날짜를 사용한다.
+
+키오스크 후보는 `id`, 가린 `displayName`, 현재 `membership`, `today`만 반환한다. 연락처·메모·결제·감사·관리자·기기 자격 증명은 응답하지 않는다. 뒤 4자리는 문자열 네 자리로 검증하고 요청 본문은 실제 읽은 바이트를 기준으로 4KiB까지 허용한다. 현재 후보 조회는 출석 저장이나 운영 본인 인증이 아니다.
+
+이력은 `periods`, `purchases`, `payments`, `refunds`, `pauses`, `changes`를 분리한다. 각 종류를 시각·ID 내림차순으로 조회하며 같은 `page`를 사용해 종류별 최대 20건을 반환한다. 기본 페이지는 1, 최대 1,000이며 `pageSize`는 20으로 고정한다. 각 종류를 21건까지만 조회하여 어느 한 종류라도 다음 기록이 있으면 `hasMore: true`로 알린다. 매번 전체 이력을 반환하거나 재생하지 않는다. 화면은 현재 기간·이전 기간, 구매 당시 계산 날짜·판매 조건·금액, 원래 휴회 신청과 실제 구간, 환불과 기간 변경을 구분한다.
+
+API와 브라우저 요청은 `no-store`를 사용한다. 지점 전환·재조회·키오스크 초기화·컴포넌트 종료 시 요청을 취소하고 이전 범위의 응답·오류를 새 화면에 적용하지 않는다. 브라우저 repository는 JSON을 `unknown`에서 검증해 타입·날짜·금액·페이지·지점/회원 범위를 확인한다. 잘못된 요청은 JSON 400, 본문 초과는 413, 없는 지점·회원·경로는 404, 지원하지 않는 메서드는 405, DB·가상 설정 오류는 503으로 안내한다.
+
+원격 용량 측정의 조회 메타데이터 헤더는 `PREVIEW_METRICS: 'true'`인 development/test의 가상 조회 성공 200 응답에만 제공한다. 오류·운영 환경 응답에는 포함하지 않으며 실제 개인정보나 자격 증명을 포함하지 않는다. 이 측정 기능도 가상 조회 범위이며 운영 인증·출석 성공 응답을 추가하지 않는다.
+
+가상 seed는 고정된 로컬 개발·테스트 설정에서 업무 테이블이 모두 비었을 때만 실행한다. fixture와 표식을 같은 D1 batch로 저장하고 재실행으로 이후 수정·추가 자료를 덮어쓰지 않는다. 운영·원격 seed 옵션을 제공하지 않으며 비활성 관리자·해제 기기 예시만 포함한다. seed 실행은 업무 쓰기 API 구현을 의미하지 않는다.
+
 ## D1 데이터 모델·마이그레이션
 
-D1의 SQLite 모델을 사용한다. 다음은 논리 업무 스키마이며 아직 업무 SQL 마이그레이션·가상 회원 seed를 작성하지 않았다. 현재 로컬·별도 원격 개발 D1은 연결 검증에만 사용한다. 원격의 가상 SQL 진단 테이블은 제거했으며 업무 테이블은 없다. 전환 작업의 다음 범위에서 버전이 있는 SQL 마이그레이션과 가상 seed를 작성한다. [D1 마이그레이션](https://developers.cloudflare.com/d1/reference/migrations/)
+D1의 SQLite 모델을 사용한다. 아래 16개 업무 테이블을 `migrations/0001_initial_schema.sql`의 STRICT 테이블·복합 참조·유일 제약으로 구현했다. 로컬 화면은 가상 회원·상품과 관련 업무 이력을 조회한다. 별도 원격 개발 DB는 초기 스키마 적용 당시 회원 0명이었고, 이후 사용자 승인으로 용량 측정용 가상 회원 400명을 일회 수동 적용해 조회 API에 사용한다. 원격 health 자체는 업무 테이블을 읽지 않는다. 적용·재실행·환경 분리와 DB 제약 검증은 [D1 개발 안내](database-development.md)를 따른다. [D1 마이그레이션](https://developers.cloudflare.com/d1/reference/migrations/)
 
 | 테이블                      | 핵심 데이터                                                                                     | 제약·규칙                                          |
 | --------------------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------- |
@@ -81,6 +109,8 @@ D1의 SQLite 모델을 사용한다. 다음은 논리 업무 스키마이며 아
 
 휴회는 회원과 기간을 한 번 입력하여 현재 이용기간의 마지막 이용일에 시작일·종료일을 포함한 전체 일수를 한 번 더한다. 미래 휴회도 사전에 기록할 수 있고 실제 휴회 날짜에만 키오스크·관리자 수동 출석을 차단한다. 사유는 선택이며 횟수·개별/누적 기간에 운영상 제한을 두지 않는다. 같은 요청 재시도와 겹치는 휴회 일수의 중복 보상을 검사한다. 등록 시 서버 오늘과 휴회 시작일이 모두 현재 이용기간 안이어야 한다. 기간 없음·시작 전·만료·기간 밖 휴회 시작일은 거절하고 관리자가 먼저 기간을 등록·연장·조정한 뒤 신청한다. 휴회 종료일이 기존 마지막 이용일을 넘는 것은 기존 전체 일수 연장 규칙을 따르며 별도 최대 기간을 두지 않는다. 현재 휴회 상태를 회원권 만료로 간주하지 않고 기간 유효성과 겹침을 따로 검사한다.
 
+순수 판정은 `src/domain/membership.ts`의 `evaluatePauseRequest(membership: CurrentMembership | undefined, requestedPause: MembershipPauseInterval, today: string)`로 분리한다. `today`는 서버가 계산한 한국 날짜를 명시적으로 주입한다. 거절은 `allowed: false`와 `no_membership`·`not_started`·`expired`·`refunded`·`start_outside_period`·`overlapping_pause` 중 사유를 반환한다. 허용은 `allowed: true`, `periodId`, `beforeEndDate`, `afterEndDate`, `grantedDays`의 계산안을 반환한다. 오늘과 요청 시작일은 현재 이용기간의 양끝을 포함하며, 겹침은 실제 휴회 구간과 신청 구간의 양끝을 포함해 검사한다. 취소된 휴회의 원신청 구간은 중복 검사에 넣지 않고 조기 복귀는 보존된 실제 구간만 사용한다. 잘못된 달력 날짜·역순 구간·연장 결과의 지원 연도 `0001~9999` 초과는 `RangeError`다. 사유·횟수 제한이나 신청 시작일이 오늘 이상이어야 한다는 새 조건을 추가하지 않는다. 입력과 DB를 바꾸지 않는 함수이며 실제 등록 UI·API·권한·버전·원자적 저장·출석은 연결하지 않는다. 단위 및 기존 가상 D1 조회 결과를 재사용하는 통합 검증 범위다.
+
 휴회 시작 전 취소는 원래 부여한 전체 일수를 현재 마지막 이용일에서 차감한다. 진행 중 조기 복귀는 서버 한국 날짜 오늘을 복귀일로 삼아 어제까지 실제 휴회일수만 유지하고 오늘부터 기존 휴회 종료일까지의 미사용 일수만 회수한다. 복귀일은 휴회 날짜에서 제외하고 다른 출석 조건은 그대로 검사한다. 미래 날짜 변경은 허용되는 시작 전 취소 후 새 등록으로 처리하며 종료일 다음 날 이후의 휴회 취소·수정은 막는다. 해당 휴회 등록 뒤 같은 이용기간에 완료된 추가 구매가 있어도 취소·수정을 막고 등록 전 구매만으로는 막지 않는다. 구매 시작일이나 변경 전 종료일이 아닌 업무 발생 순서로 검사한다. 원래 휴회 신청 날짜·부여한 일수와 취소/복귀 적용 날짜·회수 일수는 이력으로 보존한다.
 
 허용 지점의 관리자는 필수 사유를 남기고 현재 관리 대상 이용기간의 시작일·마지막 이용일을 직접 원하는 날짜로 변경할 수 있다. 연장·단축을 허용하며 유효한 날짜·`시작일 ≤ 마지막 이용일`·권한을 검사한다. 상품 개월 수·구매·결제·기존 휴회 기록을 다시 쓰거나 후속 날짜를 재계산하지 않는다. 수정이 금지된 휴회의 보상·오류 조정도 이 별도 업무로 처리하고 현재 휴회 날짜의 출석 차단은 유지한다. 변경 전후 날짜·증감·사유·관리자·시각을 남기며 종료된 이전 이용기간은 보존한다.
@@ -89,7 +119,7 @@ D1의 SQLite 모델을 사용한다. 다음은 논리 업무 스키마이며 아
 
 환불은 단일 업무로 실제 지급 금액·환불일·필수 사유를 `membership_refunds`에 기록하고 현재 기간을 `refunded` 이용 중지 상태로 저장한다. 부분 취소·부분 환불·분할 환불·금액 자동 산정·결제사 환불 실행은 하지 않는다. 회원 삭제·탈퇴와 구분하며 원래 구매·결제·날짜와 과거 출석·휴회는 그대로 보존한다. 환불 기록·기간 중지·상태 변경 이력·감사·멱등 결과를 원자적으로 확정하고 기간별 환불 유일 조건으로 반복 기록을 막는다. 날짜가 유효해 보여도 출석과 휴회 등록을 차단하며 직접 기간 변경·보상으로 이용 중지를 해제하지 않는다. 별도 환불 취소·중지 해제 기능은 첫 버전에 추가하지 않는다.
 
-화면은 현재 시작일·마지막 이용일과 “YYYY-MM-DD까지 이용 가능”을 안내하며 상품명은 최근 구매 상품 정보로 구분한다. 조회·출석은 현재 기간과 실제 휴회 날짜를 함께 판단하고 구매 이력의 계산 날짜로 현재 이용 가능 여부를 대신하지 않는다. 단일 기간·이력 저장·달력 개월 계산은 미구현이고 현재 `durationDays` 가상 미리보기는 유지한다.
+운영 화면은 현재 시작일·마지막 이용일과 “YYYY-MM-DD까지 이용 가능”을 안내하며 상품명은 최근 구매 상품 정보로 구분한다. 조회·출석은 현재 기간과 실제 휴회 날짜를 함께 판단하고 구매 이력의 계산 날짜로 현재 이용 가능 여부를 대신하지 않는다. 현재 가상 화면은 저장된 현재 기간·이력·개월 상품을 읽으며 일수 기준 계산 화면은 제거했다. 달력 개월 계산은 후속 회원권 구현에서 처리하고 기존 확정 날짜를 재계산하지 않는다. 기간의 상태는 `active`·`refunded`만 저장하고 만료·예정·휴회는 서버 한국 날짜와 실제 구간으로 파생한다. 권한·업무 쓰기·과거 이력 불변성은 후속 API에서 검증한다.
 
 [민법 근거와 적용 조건](reference-membership-period-law.md)을 함께 따른다. 시작일 포함과 토요일·공휴일 자동 연장 제외는 회원 계약의 명시 조건이며 같은 조건이 없는 기존 계약에 일괄 적용하지 않는다. 계약의 판매 당시 기간 산정·주말 처리·별도 약정 혜택과 확정 종료일을 보존하고 조회·출석은 보존된 판매 조건을 바탕으로 확정한 현재 이용기간의 마지막 이용일을 기준으로 판단한다. 시설 휴관 보상은 별도 운영 규칙이다. 이 문서 반영은 개별 약관의 유효성을 확인한 법률 검토나 공휴일 기능 구현이 아니다.
 
@@ -116,11 +146,11 @@ Workers는 Google 자격 증명의 서명·발급자·대상 `aud`·만료를 �
 | `POST /api/admin/admins`           | 등록·승인                  | 총관리자           |
 | `PATCH /api/admin/admins/:adminId` | 역할·지점·활성 상태 변경   | 총관리자           |
 
-현재 `/api/preview`는 인증 없는 가상 데이터 API다. 위 경로와 아래 운영 경로는 설계 계약이며 구현된 API가 아니다. `/me`와 업무 응답에는 Google 토큰·세션 원문·Cloudflare 자격 증명을 반환하지 않는다.
+현재 `/api/preview`는 로컬 개발·테스트와 별도 원격 개발 D1의 가상 표식이 있는 자료에 한정한 인증 없는 조회 API다. 위 경로와 아래 운영 경로는 후속 설계 계약이며 구현된 API가 아니다. 운영 `/me`와 업무 응답에는 Google 토큰·세션 원문·Cloudflare 자격 증명을 반환하지 않는다.
 
 ## 운영 API 데이터 계약
 
-아래는 Workers 구현의 계약이다. 현재 starter의 구현 타입이나 제공 API가 아니며 각 업무 이슈에서 입력 검증·페이지네이션·버전·멱등 필드를 구체화한다.
+아래는 후속 운영 Workers API의 계약이다. 현재 가상 조회 DTO는 `src/domain/types.ts`와 앞의 로컬 조회 계약을 따른다. 아래 운영 타입·경로는 아직 제공하지 않으며 각 업무 이슈에서 입력 검증·페이지네이션·버전·멱등 필드를 구체화한다.
 
 ```ts
 type LocalDate = string // YYYY-MM-DD, 서버에서 형식과 유효 날짜 검사
@@ -170,6 +200,19 @@ interface ApiError {
 ```
 
 공통 오류 코드는 `UNAUTHENTICATED`, `FORBIDDEN`, `DEVICE_REVOKED`, `MEMBER_NOT_FOUND`, `MEMBERSHIP_NOT_STARTED`, `MEMBERSHIP_EXPIRED`, `MEMBERSHIP_PAUSED`, `MEMBERSHIP_REFUNDED`, `MEMBER_WITHDRAWN`, `INVALID_INPUT`, `CONFLICT`, `RATE_LIMITED`를 기본으로 한다. 새 출석 요청은 현재 상태가 이용 가능할 때만 당일 기존 기록과 `already_checked_in`을 반환한다.
+
+현재 순수 함수는 `evaluateAttendanceMembership(membership: CurrentMembership | undefined, today: string): AttendanceMembershipEvaluation`이다. 서버 한국 날짜를 명시적으로 주입하고 기존 `getMembershipStatus`의 날짜 검증·실제 휴회 양끝 포함·환불 우선 판정을 사용하며 잘못된 날짜·역순의 `RangeError`도 유지한다. 상태별 반환은 다음과 같은 고정된 union이다.
+
+| 상태       | `allowed` | 순수 판정의 `code`       |
+| ---------- | --------- | ------------------------ |
+| `active`   | `true`    | 없음                     |
+| `none`     | `false`   | `INVALID_INPUT`          |
+| `upcoming` | `false`   | `MEMBERSHIP_NOT_STARTED` |
+| `expired`  | `false`   | `MEMBERSHIP_EXPIRED`     |
+| `paused`   | `false`   | `MEMBERSHIP_PAUSED`      |
+| `refunded` | `false`   | `MEMBERSHIP_REFUNDED`    |
+
+허용 결과의 `status`는 `active`이며 거절 결과도 위 상태와 코드의 조합을 유지한다. 회원권 없음의 `INVALID_INPUT`은 순수 함수의 매핑이고, 회원 자체를 찾지 못한 `MEMBER_NOT_FOUND`는 조회 단계에서 구분한다. 새 API 오류 코드를 만들거나 현재 HTTP 미리보기 오류 응답을 확장하지 않는다. 함수에는 관리자·기기 권한·탈퇴·기존 출석·멱등 결과를 입력하지 않으며 `allowed: true`를 운영 출석 승인이나 저장 성공으로 사용하지 않는다. 신규 실행에서는 후속 서비스가 현재 조건을 검사한 다음 당일 기존 출석을 처리한다. 성공한 같은 멱등 키 확인은 현재 요청자 권한·본문 확인 뒤 최초 결과를 반환하는 별도 계약이며 이번 함수로 구현하지 않는다.
 
 ## 운영 REST 경로
 
@@ -226,11 +269,11 @@ D1 prepared statement와 원자적인 `DB.batch()`를 사용해 관련 변경을
 
 ## 무료 한도와 운영 투입 검증
 
-2026-10-04 확인한 요청·D1 일일 한도와 저장 합계는 계정 전체 기준이다. Workers API 요청 100,000회/일, HTTP·예약 실행 CPU 10ms/실행, D1 읽기 5,000,000행/일·쓰기 100,000행/일·계정 총 5GB·DB 하나 500MB다. D1 Free는 계정당 DB 10개·Worker 호출당 쿼리 50개이며 개발·테스트와 다른 앱도 합산한다. 네트워크·DB 응답 대기는 Worker CPU에 포함되지 않는다. Free 초과는 추가 과금 대신 요청·쿼리 실패가 될 수 있고 일 한도는 UTC 00:00, 한국 시간 오전 9시에 초기화된다. [Workers 한도](https://developers.cloudflare.com/workers/platform/limits/), [D1 요금](https://developers.cloudflare.com/d1/platform/pricing/), [D1 저장 한도](https://developers.cloudflare.com/d1/platform/limits/)
+2026-10-05 재확인한 요청·D1 일일 한도와 저장 합계는 계정 전체 기준이다. Workers API 요청 100,000회/일, HTTP·예약 실행 CPU 10ms/실행, D1 읽기 5,000,000행/일·쓰기 100,000행/일·계정 총 5GB·DB 하나 500MB다. D1 Free는 계정당 DB 10개·Worker 호출당 쿼리 50개이며 개발·테스트와 다른 앱도 합산한다. 네트워크·DB 응답 대기는 Worker CPU에 포함되지 않는다. Free 초과는 추가 과금 대신 요청·쿼리 실패가 될 수 있고 일 한도는 UTC 00:00, 한국 시간 오전 9시에 초기화된다. [Workers 한도](https://developers.cloudflare.com/workers/platform/limits/), [D1 요금](https://developers.cloudflare.com/d1/platform/pricing/), [D1 저장 한도](https://developers.cloudflare.com/d1/platform/limits/)
 
-D1은 2026-09-01부터 Free 일일 읽기·쓰기 한도를 넘으면 초기화까지 쿼리를 거절한다. 로컬 D1 연결·메타데이터·통합 검증은 원격 계정 한도의 실측이 아니다. 2026-10-05에는 Free 개발 환경의 health 20건을 CF-Ray·GET 경로·배포 버전으로 대응한 CPU 로그와 별도 가상 SQL 소비를 확인했다. health CPU의 최대 정수 표시값은 2ms이며 0ms를 실제 CPU 0으로 해석하지 않는다. Worker 전체 22요청 GraphQL 집계와 정확한 health 20건 로그는 구분한다. 첫 배포 요청의 원인 미확정 500·측정값·Google 검증과 후속 운영 부하 절차는 [Workers 개발 안내](workers-development.md)에 기록한다. [D1 한도 적용](https://developers.cloudflare.com/changelog/post/2026-09-01-d1-free-tier-limit-enforcement/)
+D1은 2026-09-01부터 Free 일일 읽기·쓰기 한도를 넘으면 초기화까지 쿼리를 거절한다. 로컬 D1 연결·메타데이터·통합 검증은 원격 계정 한도의 실측이 아니다. 2026-10-05 초기 health 배포 당시에는 Free 개발 환경의 health 20건을 CF-Ray·GET 경로·배포 버전으로 대응한 CPU 로그와 별도 가상 SQL 소비를 확인했다. health CPU의 최대 정수 표시값은 2ms이며 0ms를 실제 CPU 0으로 해석하지 않는다. Worker 전체 22요청 GraphQL 집계와 정확한 health 20건 로그는 구분한다. 첫 배포 요청의 원인 미확정 500·측정값·Google 검증과 후속 운영 부하 절차는 [Workers 개발 안내](workers-development.md)에 기록한다. 현재 400명 가상 자료의 조회 측정은 이 초기 health 결과와 별도로 [원격 가상 조회 검증](remote-validation.md)에 기록하며 실제 인증·출석 검증이나 계정 전체 무료 운영 보장으로 해석하지 않는다. [D1 한도 적용](https://developers.cloudflare.com/changelog/post/2026-09-01-d1-free-tier-limit-enforcement/)
 
-지점 4개·회원 각 100명·하루 정상 출석 1회이면 출석 기록은 최대 400건/일이다. 조회·재시도를 포함한 출석당 API 10회, 관리자 1,000회, 동기화가 아닌 운영 요청 여유 100회를 잡으면 5,100회/일(5.1%)이다. 출석당 감사·멱등·인덱스 쓰기 20행과 기타 2,000행을 잡으면 10,000행/일(10%)이다. 이 값은 실측이나 보장 상한이 아닌 설계 예산이다.
+지점 4개·회원 각 100명·하루 정상 출석 1회이면 출석 기록은 최대 400건/일이다. 조회·재시도를 포함한 출석당 API 10회, 관리자 1,000회, 동기화가 아닌 운영 요청 여유 100회를 잡으면 5,100회/일(5.1%)이다. 출석당 감사·멱등·인덱스 쓰기 20행과 기타 2,000행을 잡으면 10,000행/일(10%)이다. 이 값은 실측이나 보장 상한이 아닌 설계 예산이다. 현재 가상 조회 실측을 대입한 읽기 예산은 845,800행/일(16.916%), 호출 2배 시 1,691,600행/일(33.832%)다. 같은 계정의 부분 일자 사용량과 재현 계산은 [원격 검증 2단계](remote-validation.md)에 기록한다. 초기 조회 CPU 최대는 12ms였다. 조회 개선 뒤 로그·root span 수집을 보완한 동일 조건의 새 280회는 전체 CPU를 대조했고 최대 6ms로 모두 10ms 미만이었다. 이전 미완료 회차는 별도로 보존하며 최신 근거는 원격 검증 5단계를 따른다. 이 가상 조회 결과를 운영 인증·업무 쓰기까지 포함한 무료 운영 준비 완료로 해석하지 않는다.
 
 운영 투입 전 다음을 측정한다.
 
@@ -245,20 +288,24 @@ D1은 2026-09-01부터 Free 일일 읽기·쓰기 한도를 넘으면 초기화�
 
 Vite 정적 빌드와 `/api/*` Workers API를 같은 출처로 제공한다. SPA fallback은 화면 경로에 적용하고 API 오류를 `index.html`로 대체하지 않는다. 정적 자산과 업무 API의 라우팅을 구분한다. [Workers SPA 배포](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/)
 
-현재 `wrangler.jsonc`는 `dist` assets·SPA fallback과 `run_worker_first: ['/api', '/api/*']`를 설정한다. 개발·테스트의 `DB`는 이름·로컬 UUID가 서로 다르고 `remote: false`이며, 개발 명령의 `--local`로 원격 접근을 끈다. 기본 미설정·`production` 환경에는 DB binding이 없고 인증 없는 health 요청을 거절한다. `workers_dev`·`preview_urls`를 끄고 빌드는 dry-run만 제공한다. 원격 리소스·운영 인증 없이 실제 운영 조회가 열리지 않으며 현재 Vite 회원 조회는 이 Worker에 연결하지 않았다.
+현재 `wrangler.jsonc`는 `dist/client` assets·SPA fallback과 `run_worker_first: ['/api', '/api/*']`를 설정한다. `npm run dev`의 Cloudflare Vite 플러그인은 같은 설정의 실제 workerd에서 `/api/*`를 처리한다. 기본 환경은 `development`이며 `CLOUDFLARE_ENV`는 `development`, `test`, `production`만 허용한다. 플러그인의 `remoteBindings: false`와 개발·테스트 DB의 `remote: false`로 로컬 상태를 사용한다. DB 이름·로컬 UUID와 저장 위치를 환경별로 분리하고 일반 `.env`를 Worker 변수로 자동 로드하지 않는다.
 
-별도 원격 개발 Worker는 `wrangler.remote.example.jsonc`에서 준비한 Git 제외 실제 설정으로 배포한다. 별도 개발 D1과 `APP_ENV: development`를 연결하고 화면 assets·업무 API·운영 DB·비밀을 포함하지 않는다. 로컬 설정의 `remote: false`는 배포된 Worker의 원격 DB 접근을 막지 않으므로 실제 개발 DB ID와 binding의 일치를 검증한다. 사용자 대시보드에서 Free · $0 · Current plan을 확인한 뒤 배포했으며 계정·DB ID와 개별 측정 원문은 `.wrangler/remote/`에만 보관한다.
+CLI의 로컬 마이그레이션 `--persist-to .wrangler/state/<환경>`과 Vite 플러그인의 `persistState.path`는 같은 환경 폴더를 사용하며 내부 D1 상태는 그 아래 `v3/d1`에 생성된다. seed의 `getPlatformProxy`는 `v3`를 자동 추가하지 않으므로 `.wrangler/state/<환경>/v3`를 명시한다. 이 경로가 달라지면 마이그레이션·seed·화면이 서로 다른 DB를 읽으므로 함께 검증한다. E2E는 `test` 환경과 임시 `TEST_D1_STATE_PATH`로 별도 DB를 준비하고 종료 시 정리한다.
 
-D1은 `DB` binding으로 연결한다. 환경별 DB ID·마이그레이션 위치와 공개 Google 앱 설정은 배포 설정으로 관리하고 세션·기기 서명용 비밀은 Workers secrets로 관리한다. 관리용 Cloudflare API 토큰은 로컬 또는 CI의 비밀 설정에만 둔다. `VITE_`는 공개 설정만 사용한다. GitHub 데이터 읽기 토큰은 전환 완료 후 실행 요건에서 제거한다.
+기본 미설정·`production` 환경에는 `DB` binding과 `PREVIEW_ENABLED`가 없다. 이 환경의 health·가상 조회는 DB를 읽기 전에 JSON 503으로 거절한다. `workers_dev`·`preview_urls`를 끄고 `npm run build`는 Vite의 클라이언트·Worker 출력과 Wrangler dry-run을 검증한다. 운영 배포·운영 인증·업무 저장이 이 빌드에 포함된 것으로 해석하지 않는다.
+
+별도 원격 개발 Worker는 `wrangler.remote.example.jsonc`에서 준비한 Git 제외 실제 설정으로 가상 조회 API만 배포한다. 현재 별도 개발 D1·`APP_ENV: development`·`PREVIEW_ENABLED`와 가상 표식을 사용하며 화면 assets·운영 DB·실제 회원 자료·운영 인증 비밀을 포함하지 않는다. 로컬 설정의 `remote: false`는 배포된 Worker의 원격 DB 접근을 막지 않으므로 실제 개발 DB ID와 binding의 일치를 별도로 확인한다. 일반 로컬 실행은 `remoteBindings: false`를 유지해 이 원격 DB에 접근하지 않는다. 사용자 대시보드에서 Free · $0 · Current plan을 확인한 뒤 초기 배포했으며 실제 설정·내보내기·가상 용량 SQL·개별 측정 원문은 `.wrangler/remote/`에 보관하고 Git에서 제외한다.
+
+D1은 `DB` binding으로 연결한다. 환경별 DB ID·마이그레이션 위치와 공개 Google 앱 설정은 배포 설정으로 관리하고 후속 세션·기기 서명용 비밀은 Workers secrets로 관리한다. 관리용 Cloudflare API 토큰은 로컬 또는 CI의 비밀 설정에만 둔다. `VITE_`는 공개 설정만 사용한다. 로컬 가상 조회에 외부 저장소 접근 토큰과 실제 회원 자료를 요구하지 않는다.
 
 운영 복구는 D1 Free의 최근 7일 Time Travel과 별도 SQL 내보내기·복원 절차를 기준으로 한다. 스키마 변경 전 내보내기와 격리 DB 복원 테스트를 수행하고 백업 파일은 운영자가 관리하는 별도 보관 위치에 둔다. 보관 주기·담당·복구 목표는 백업 이슈에서 정한다. 실제 운영 DB나 백업 파일을 GitHub에 커밋하지 않는다. [D1 복구](https://developers.cloudflare.com/d1/reference/time-travel/), [SQL 내보내기](https://developers.cloudflare.com/d1/best-practices/import-export-data/)
 
-## 기존 조회 구현에서 전환
+## 완료한 전환과 다음 구현 범위
 
-현재 `server/githubSnapshot.ts`는 Octokit으로 ref를 한 커밋에 고정해 manifest·지점 JSON을 읽고, `server/database.ts`는 가상 스키마 검증과 일회성 메모리 캐시를 제공한다. Vite와 독립 Node API가 `/api/preview`를 연결하며 `DATABASE_GITHUB_TOKEN` 등 설정이 필요하다. 현재 브라우저 repository와 E2E는 이 API를 사용한다.
+회원·상품·현재 이용기간·이력·가상 키오스크 조회는 로컬 D1과 Workers로 전환했다. 브라우저 repository는 실제 D1 조회 응답을 검증하고 E2E도 같은 Vite/workerd 경로를 사용한다. 지점 ID·영문 URL과 한국 날짜 도메인은 유지한다.
 
-전환 작업의 첫 범위로 Workers·로컬 D1 연결 확인·환경 분리·dry-run과 별도 원격 개발 health 배포·CPU·가상 SQL 검증을 마련했다. 다음 범위에서 D1 업무 마이그레이션·가상 seed·Workers 회원 조회 API·repository 연결을 구현한다. 개발·테스트 가상 DB만 사용하고 인증·기기·업무 쓰기는 해당 후속 이슈에서 구현한다. 인증 없는 preview가 운영 DB binding을 사용할 수 없도록 환경을 분리한다.
+Workers 통합 검증은 가상 표식·지점/회원 경계·최소 응답·이력 페이징·DB 수정 후 재조회를 실제 로컬 D1으로 확인한다. 별도 DB 검증은 마이그레이션 재실행·참조/유일/정수 제약·원자적 batch 롤백·seed 재실행 보존·환경 분리를 확인한다. 이러한 로컬 통과 결과를 원격 무료 한도·운영 권한 검증으로 표시하지 않는다.
 
-D1 기반 조회와 관련 테스트가 통과한 뒤 Octokit·GitHub 로더·manifest 의존·메모리 스냅샷·독립 Node API와 관련 `DATABASE_*` 실행 설정을 제거하고 README·환경 예시·테스트를 새 실행 방식으로 바꾼다. 날짜 도메인·지점 ID·URL·키오스크 최소 응답을 보존한다. 실제 운영 데이터 이전은 가상 seed와 별개의 절차이며 실제 데이터가 없는 현재 단계에서는 기존 가상 데이터만 로컬 테스트 자료로 재사용한다.
+달력 개월 계산·Google 관리자 인증·기기 권한·실제 회원 등록/연장/휴회/환불·출석 저장은 후속 업무 이슈에서 구현한다. 기존 확정 날짜를 개월 규칙으로 다시 계산하지 않으며 실제 운영 데이터 이전은 가상 seed와 별개의 검토·권한·복구 절차를 따른다. 인증 없는 preview가 운영 DB를 읽지 못하도록 현재 환경과 표식 조건을 유지한다.
 
-현재 로컬·원격 개발 연결 확인 API는 업무 API·D1 회원 조회 전환을 대신하지 않는다. 운영 투입은 전환·인증·업무 쓰기·복구·계정 사용량과 실제 업무의 원격 무료 한도 검증 완료 기준을 모두 충족한 뒤 진행한다.
+운영 투입은 인증·기기·업무 쓰기·복구·계정 사용량과 실제 업무의 원격 무료 한도 검증 완료 기준을 모두 충족한 뒤 진행한다.

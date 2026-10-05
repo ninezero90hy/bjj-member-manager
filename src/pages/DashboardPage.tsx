@@ -2,15 +2,14 @@ import { useBranch } from '../hooks/useBranch'
 import { ArrowRight, Clock3, Tablet, Users } from 'lucide-react'
 import { Link } from 'react-router'
 import { PageHeading, StatusBadge } from '../components/shared'
-import { daysUntil, getMembershipStatus, todayInSeoul } from '../domain/membership'
+import { daysUntil, getMembershipStatus } from '../domain/membership'
 import { useMembers } from '../hooks/useMembers'
 import { featureGroups } from '../config/features'
 
 export function DashboardPage() {
   const branch = useBranch()
   const adminPath = `/admin/${branch.slug}`
-  const { members, loading, error } = useMembers()
-  const today = todayInSeoul()
+  const { members, loading, error, today } = useMembers()
   const activeMembers = members.filter((member) => getMembershipStatus(member, today) === 'active')
   const expiringMembers = activeMembers.filter(
     (member) => member.membership && daysUntil(member.membership.endDate, today) <= 7,
@@ -117,7 +116,7 @@ export function DashboardPage() {
           <Tablet size={32} aria-hidden="true" />
           <h2>태블릿으로 회원권 확인</h2>
           <p>휴대폰 뒤 4자리로 회원을 찾는 흐름을 확인하세요.</p>
-          <p className="demo-codes">5678 · 단일 회원 / 1234 · 중복 번호</p>
+          <p className="demo-codes">1004 · 휴회 예시 / 1001 · 중복 번호</p>
           <Link className="button button-primary" to={`/kiosk/${branch.slug}`}>
             출석 화면 미리보기
             <ArrowRight size={16} aria-hidden="true" />

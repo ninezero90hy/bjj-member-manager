@@ -10,9 +10,9 @@ import { memberRepository } from '../services/memberRepository'
 import type { KioskMember } from '../services/memberRepository'
 
 const KIOSK_SAMPLE_HINTS: Readonly<Record<string, string>> = {
-  suwon: '샘플 번호: 5678 / 중복 회원: 1234',
-  gwangju: '샘플 번호: 5678',
-  seongnam: '샘플 번호: 9876',
+  suwon: '샘플 번호: 1004 / 중복 회원: 1001 / 환불: 1007',
+  gwangju: '샘플 번호: 1001',
+  seongnam: '샘플 번호: 3001',
 }
 
 export function KioskPage() {
@@ -47,7 +47,9 @@ function BranchKiosk({ branch }: { branch: Branch }) {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const requestId = useRef(0)
+  const requestController = useRef<AbortController | null>(null)
   const reset = () => {
+    requestController.current?.abort()
     requestId.current += 1
     setDigits('')
     setMatches(null)
@@ -59,6 +61,7 @@ function BranchKiosk({ branch }: { branch: Branch }) {
   useEffect(() => {
     if (!selected) return
     const timer = setTimeout(() => {
+      requestController.current?.abort()
       requestId.current += 1
       setDigits('')
       setMatches(null)
@@ -72,6 +75,7 @@ function BranchKiosk({ branch }: { branch: Branch }) {
   useEffect(() => {
     if (selected || loading || (!digits && !matches)) return
     const timer = setTimeout(() => {
+      requestController.current?.abort()
       requestId.current += 1
       setDigits('')
       setMatches(null)
@@ -84,6 +88,7 @@ function BranchKiosk({ branch }: { branch: Branch }) {
 
   useEffect(
     () => () => {
+      requestController.current?.abort()
       requestId.current += 1
     },
     [],
@@ -104,34 +109,26 @@ function BranchKiosk({ branch }: { branch: Branch }) {
   }, [matches, loading])
 
   const lookup = async () => {
+    requestController.current?.abort()
+    const controller = new AbortController()
+    requestController.current = controller
     const currentRequest = ++requestId.current
     setLoading(true)
     setError('')
     try {
-      const results = await memberRepository.lookupForKiosk(branch.id, digits)
-      if (currentRequest !== requestId.current) return
+      const results = await memberRepository.lookupForKiosk(branch.id, digits, controller.signal)
+      if (controller.signal.aborted || currentRequest !== requestId.current) return
       setMatches(results)
       if (results.length === 1) setSelected(results[0])
     } catch {
-      if (currentRequest === requestId.current)
+      if (!controller.signal.aborted && currentRequest === requestId.current)
         setError('회원 정보를 확인하지 못했습니다. 다시 시도해주세요.')
     } finally {
-      if (currentRequest === requestId.current) setLoading(false)
+      if (!controller.signal.aborted && currentRequest === requestId.current) setLoading(false)
     }
   }
 
-  const selectedStatus = selected
-    ? getMembershipStatus({
-        id: selected.id,
-        branchId: branch.id,
-        name: selected.displayName,
-        phone: '',
-        belt: '',
-        stripes: 0,
-        note: '',
-        membership: selected.membership,
-      })
-    : null
+  const selectedStatus = selected ? getMembershipStatus(selected, selected.today) : null
   function renderKioskContent() {
     if (selected && selectedStatus)
       return (
@@ -146,16 +143,22 @@ function BranchKiosk({ branch }: { branch: Branch }) {
           <dl className="detail-list">
             <div>
               <dt>회원권</dt>
-              <dd>{selected.membership?.productName ?? '등록된 회원권 없음'}</dd>
+              <dd>
+                {selected.membership
+                  ? (selected.membership.productName ?? '구매 상품 정보 없음')
+                  : '등록된 회원권 없음'}
+              </dd>
             </div>
             <div>
-              <dt>만료일</dt>
+              <dt>마지막 이용일</dt>
               <dd>{selected.membership?.endDate ?? '—'}</dd>
             </div>
             {selectedStatus === 'active' && selected.membership && (
               <div>
                 <dt>남은 기간</dt>
-                <dd>{daysUntil(selected.membership.endDate) + 1}일 · 종료일 포함</dd>
+                <dd>
+                  {daysUntil(selected.membership.endDate, selected.today) + 1}일 · 종료일 포함
+                </dd>
               </div>
             )}
           </dl>

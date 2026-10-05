@@ -1,7 +1,18 @@
-import type { Member, MembershipStatus } from './types.ts'
+import type {
+  CurrentMembership,
+  Member,
+  MembershipPauseInterval,
+  MembershipStatus,
+} from './types.ts'
 
 const DAY_IN_MILLISECONDS = 86_400_000
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
+const SEOUL_DATE_FORMATTER = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Seoul',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
 
 // Date-only values are always interpreted at UTC midnight. Local time and DST
 // must not affect a membership's calendar dates.
@@ -41,27 +52,25 @@ function formatDate(date: Date): string {
   return `${String(year).padStart(4, '0')}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`
 }
 
+/** 서버·브라우저의 시간대와 관계없이 도장의 한국 운영 날짜를 구한다. */
 export function todayInSeoul(): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Seoul',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date())
+  const parts = SEOUL_DATE_FORMATTER.formatToParts(new Date())
   const getPart = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((part) => part.type === type)?.value
 
   return `${getPart('year')}-${getPart('month')}-${getPart('day')}`
 }
 
+/** 환불 여부와 이용기간·실제 휴회 날짜를 바탕으로 오늘의 회원권 상태를 구한다. */
 export function getMembershipStatus(
-  member: Member,
+  member: Pick<Member, 'membership'>,
   today: string = todayInSeoul(),
 ): MembershipStatus {
   const todayTime = parseDate(today).getTime()
   const membership = member.membership
 
   if (!membership) return 'none'
+  if (membership.status === 'refunded') return 'refunded'
 
   const startTime = parseDate(membership.startDate).getTime()
   const endTime = parseDate(membership.endDate).getTime()
@@ -70,10 +79,103 @@ export function getMembershipStatus(
     throw new RangeError('Membership end date must be on or after its start date.')
   }
 
+  const pauses = membership.pauses.map((pause) => {
+    const pauseStartTime = parseDate(pause.startDate).getTime()
+    const pauseEndTime = parseDate(pause.endDate).getTime()
+
+    if (pauseEndTime < pauseStartTime) {
+      throw new RangeError('Pause end date must be on or after its start date.')
+    }
+
+    return { startTime: pauseStartTime, endTime: pauseEndTime }
+  })
+
   if (todayTime < startTime) return 'upcoming'
   if (todayTime > endTime) return 'expired'
-  if (membership.paused) return 'paused'
+  if (pauses.some((pause) => pause.startTime <= todayTime && todayTime <= pause.endTime)) {
+    return 'paused'
+  }
   return 'active'
+}
+
+export type AttendanceMembershipEvaluation =
+  | { allowed: true; status: 'active' }
+  | { allowed: false; status: 'none'; code: 'INVALID_INPUT' }
+  | { allowed: false; status: 'upcoming'; code: 'MEMBERSHIP_NOT_STARTED' }
+  | { allowed: false; status: 'expired'; code: 'MEMBERSHIP_EXPIRED' }
+  | { allowed: false; status: 'paused'; code: 'MEMBERSHIP_PAUSED' }
+  | { allowed: false; status: 'refunded'; code: 'MEMBERSHIP_REFUNDED' }
+
+/** 새 출석 요청의 현재 회원권 조건을 서버 한국 날짜로 판정하고 운영 거절 코드에 연결한다. */
+export function evaluateAttendanceMembership(
+  membership: CurrentMembership | undefined,
+  today: string,
+): AttendanceMembershipEvaluation {
+  const status = getMembershipStatus({ membership }, today)
+
+  if (status === 'none') return { allowed: false, status, code: 'INVALID_INPUT' }
+  if (status === 'refunded') return { allowed: false, status, code: 'MEMBERSHIP_REFUNDED' }
+  if (status === 'upcoming') return { allowed: false, status, code: 'MEMBERSHIP_NOT_STARTED' }
+  if (status === 'expired') return { allowed: false, status, code: 'MEMBERSHIP_EXPIRED' }
+  if (status === 'paused') return { allowed: false, status, code: 'MEMBERSHIP_PAUSED' }
+  return { allowed: true, status }
+}
+
+export type PauseRequestEvaluation =
+  | {
+      allowed: false
+      reason:
+        | 'no_membership'
+        | 'not_started'
+        | 'expired'
+        | 'refunded'
+        | 'start_outside_period'
+        | 'overlapping_pause'
+    }
+  | {
+      allowed: true
+      periodId: string
+      beforeEndDate: string
+      afterEndDate: string
+      grantedDays: number
+    }
+
+/** 서버 한국 날짜를 받아 현재 기간·실제 휴회로 신청 자격과 전체 일수 연장안을 계산한다. */
+export function evaluatePauseRequest(
+  membership: CurrentMembership | undefined,
+  requestedPause: MembershipPauseInterval,
+  today: string,
+): PauseRequestEvaluation {
+  const status = getMembershipStatus({ membership }, today)
+
+  if (!membership) return { allowed: false, reason: 'no_membership' }
+  if (status === 'refunded') return { allowed: false, reason: 'refunded' }
+  if (status === 'upcoming') return { allowed: false, reason: 'not_started' }
+  if (status === 'expired') return { allowed: false, reason: 'expired' }
+
+  const grantedDays = daysUntil(requestedPause.endDate, requestedPause.startDate) + 1
+  if (grantedDays < 1) {
+    throw new RangeError('Pause end date must be on or after its start date.')
+  }
+  if (
+    requestedPause.startDate < membership.startDate ||
+    requestedPause.startDate > membership.endDate
+  ) {
+    return { allowed: false, reason: 'start_outside_period' }
+  }
+  const overlapsExistingPause = membership.pauses.some(
+    (pause) =>
+      requestedPause.startDate <= pause.endDate && pause.startDate <= requestedPause.endDate,
+  )
+  if (overlapsExistingPause) return { allowed: false, reason: 'overlapping_pause' }
+
+  return {
+    allowed: true,
+    periodId: membership.id,
+    beforeEndDate: membership.endDate,
+    afterEndDate: addDays(membership.endDate, grantedDays),
+    grantedDays,
+  }
 }
 
 export function daysUntil(date: string, today: string = todayInSeoul()): number {
@@ -88,17 +190,6 @@ export function addDays(date: string, days: number): string {
   const result = parseDate(date)
   result.setUTCDate(result.getUTCDate() + days)
   return formatDate(result)
-}
-
-export function calculateMembershipDates(
-  startDate: string,
-  durationDays: number,
-): { startDate: string; endDate: string } {
-  if (!Number.isSafeInteger(durationDays) || durationDays < 1) {
-    throw new RangeError('Membership duration must be a positive integer number of days.')
-  }
-
-  return { startDate, endDate: addDays(startDate, durationDays - 1) }
 }
 
 export function getRenewalStartDate(

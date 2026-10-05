@@ -1,4 +1,15 @@
-export type MembershipStatus = 'active' | 'expired' | 'paused' | 'upcoming' | 'none'
+export type MembershipStatus = 'active' | 'expired' | 'paused' | 'upcoming' | 'none' | 'refunded'
+
+export type MembershipPauseInterval = { startDate: string; endDate: string }
+
+export type CurrentMembership = {
+  id: string
+  productName: string | null
+  startDate: string
+  endDate: string
+  status: 'active' | 'refunded'
+  pauses: MembershipPauseInterval[]
+}
 
 export type Member = {
   id: string
@@ -8,18 +19,13 @@ export type Member = {
   belt: string
   stripes: number
   note: string
-  membership?: {
-    productName: string
-    startDate: string
-    endDate: string
-    paused?: boolean
-  }
+  membership?: CurrentMembership
 }
 
 export type MembershipProduct = {
   id: string
   name: string
-  durationDays: number
+  durationMonths: number
   price: number
 }
 
@@ -28,9 +34,91 @@ export type BranchPreviewData = {
   members: Member[]
   products: MembershipProduct[]
   metadata: {
-    source: 'github' | 'local-test'
-    commit: string
+    source: 'd1'
+    environment: 'development' | 'test'
+    dataset: 'synthetic-v1'
     loadedAt: string
-    seedDate: string
+    referenceDate: string
+    today: string
   }
+}
+
+export type MembershipPeriodHistory = Pick<
+  CurrentMembership,
+  'id' | 'startDate' | 'endDate' | 'status'
+>
+
+export type MembershipPurchaseHistory = {
+  id: string
+  periodId: string
+  productName: string
+  durationMonths: number
+  amount: number
+  calculatedStartDate: string
+  calculatedEndDate: string
+  salesTerms: string
+  purchasedAt: string
+}
+
+export type PaymentHistory = {
+  id: string
+  purchaseId: string
+  amount: number
+  method: 'cash' | 'card' | 'bank_transfer' | 'other'
+  paidAt: string
+}
+
+export type MembershipRefundHistory = {
+  id: string
+  periodId: string
+  amount: number
+  refundDate: string
+  reason: string
+}
+
+export type MembershipPauseHistory = {
+  id: string
+  periodId: string
+  requestedStartDate: string
+  requestedEndDate: string
+  actualStartDate: string | null
+  actualEndDate: string | null
+  grantedDays: number
+  recoveredDays: number
+  reason: string
+  status: 'registered' | 'cancelled' | 'returned'
+}
+
+export type MembershipChangeKind =
+  | 'registration'
+  | 'extension'
+  | 'pause'
+  | 'pause_cancel'
+  | 'pause_return'
+  | 'compensation'
+  | 'adjustment'
+  | 'refund'
+
+export type MembershipChangeHistory = {
+  id: string
+  periodId: string
+  kind: MembershipChangeKind
+  beforeStartDate: string | null
+  beforeEndDate: string | null
+  afterStartDate: string
+  afterEndDate: string
+  reason: string
+  createdAt: string
+}
+
+export type MemberHistory = {
+  branchId: string
+  memberId: string
+  periods: MembershipPeriodHistory[]
+  purchases: MembershipPurchaseHistory[]
+  payments: PaymentHistory[]
+  refunds: MembershipRefundHistory[]
+  pauses: MembershipPauseHistory[]
+  changes: MembershipChangeHistory[]
+  pagination: { page: number; pageSize: number; hasMore: boolean }
 }

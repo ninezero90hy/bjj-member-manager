@@ -2,7 +2,7 @@
 
 - Vite + React + TypeScript SPA 구성을 유지한다. Next.js로 변경하지 않는다.
 - 운영 규칙은 `docs/requirements.md`, 구조는 `docs/architecture.md`를 기준으로 한다.
-- 운영 API는 Cloudflare Workers Free, 영구 데이터 원본은 D1 Free다. GitHub JSON 저장·정기 동기화는 운영 계획에서 제외한다. 현재 조회 코드는 전환 전 미리보기이며 D1이 연결된 것으로 표시하지 않는다.
+- 운영 API는 Cloudflare Workers Free, 영구 데이터 원본은 D1 Free다. GitHub JSON 저장·정기 동기화는 운영 계획에서 제외한다. 현재 조회는 로컬 개발·테스트 D1의 가상 자료 전용이며 운영 인증·업무 저장과 구분한다.
 - 새로운 기능을 구현하면 문서의 상태와 `src/config/features.ts`를 함께 갱신한다.
 - 현재 화면은 가상 데이터 미리보기다. 구현되지 않은 저장·인증 기능을 작동하는 것처럼 표시하지 않는다.
 - 날짜 계산은 `src/domain/membership.ts`에서 관리한다. 도장의 날짜는 한국 시간, 계약 시작일·종료일은 포함한다.
@@ -25,7 +25,7 @@
 - 상태와 행위가 묶이는 책임은 객체나 응집된 서비스로, 계산·변환·파생값은 순수 함수로 표현한다. 클래스 사용 자체를 목표로 삼지 않는다.
 - 공개 함수·도메인 동작·복잡한 변환에는 역할과 사용 시점을 짧은 한국어 JSDoc으로 설명한다. 자명한 UI 컴포넌트와 코드를 반복하는 주석은 추가하지 않는다.
 - 서식은 Prettier와 EditorConfig를 따른다. 린터에 들여쓰기·따옴표 등 중복 서식 규칙을 추가하지 않는다.
-- 영역별 상세 기준은 `src/AGENTS.md`, `server/AGENTS.md`를 따른다.
+- 영역별 상세 기준은 `src/AGENTS.md`, `workers/AGENTS.md`를 따른다.
 
 ## 검증과 완료 기준
 

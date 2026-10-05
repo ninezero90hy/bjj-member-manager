@@ -1,10 +1,14 @@
+import {
+  createD1PreviewReader,
+  previewResponse,
+  type PreviewEnvironment,
+  type PreviewQueryMetrics,
+} from './preview.ts'
+
 const RUNTIME_HEALTH_PATH = '/api/runtime/health'
 const DATABASE_CONNECTION_QUERY = 'SELECT 1 AS connected'
 
-type RuntimeEnvironment = {
-  APP_ENV?: string
-  DB?: D1Database
-}
+type RuntimeEnvironment = PreviewEnvironment
 
 export type DatabaseConnectionDetails = {
   connected: true
@@ -71,8 +75,34 @@ export async function runtimeHealthResponse(
 }
 
 export default {
-  fetch(request, environment) {
+  async fetch(request: Request, environment: RuntimeEnvironment) {
     const database = environment.DB
+    const path = new URL(request.url).pathname
+    if (path === '/api/preview' || path.startsWith('/api/preview/')) {
+      const measureQueries =
+        (environment.APP_ENV === 'development' || environment.APP_ENV === 'test') &&
+        environment.PREVIEW_ENABLED === 'true' &&
+        environment.PREVIEW_METRICS === 'true'
+      const totals = { queries: 0, rowsRead: 0, rowsWritten: 0, sqlDurationMs: 0 }
+      const observeQuery = (metrics: PreviewQueryMetrics) => {
+        totals.queries += 1
+        totals.rowsRead += metrics.rows_read
+        totals.rowsWritten += metrics.rows_written
+        totals.sqlDurationMs += metrics.duration
+      }
+      const selectedObserver = measureQueries ? observeQuery : undefined
+      const response = await previewResponse(
+        request,
+        environment,
+        database ? createD1PreviewReader(database, selectedObserver) : undefined,
+      )
+      if (!measureQueries || response.status !== 200) return response
+      response.headers.set('X-Bjj-D1-Queries', String(totals.queries))
+      response.headers.set('X-Bjj-D1-Rows-Read', String(totals.rowsRead))
+      response.headers.set('X-Bjj-D1-Rows-Written', String(totals.rowsWritten))
+      response.headers.set('X-Bjj-D1-Sql-Ms', String(totals.sqlDurationMs))
+      return response
+    }
     const readConnection = database ? () => readDatabaseConnection(database) : undefined
     return runtimeHealthResponse(request, environment.APP_ENV, readConnection)
   },
