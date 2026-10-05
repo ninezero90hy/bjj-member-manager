@@ -1,6 +1,7 @@
 import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types'
 import type { AdminAccount } from './accounts.ts'
 import { AuthError, credentialHash } from './http.ts'
+import { observeAuthQueryResults, type AuthQueryObserver } from './query-metrics.ts'
 
 const ADMIN_PAGE_SIZE = 20
 const MAX_ADMIN_PAGE = 1_000
@@ -199,7 +200,7 @@ function savedAdminStatement(database: D1Database, adminId: string, auditId: str
 }
 
 /** 현 세션 권한·대상 버전과 감사·지점 변경을 한 D1 transaction에서 확정한다. */
-export function createAdminManagementStore(database: D1Database) {
+export function createAdminManagementStore(database: D1Database, observe?: AuthQueryObserver) {
   return {
     async list(actor: AdminManagementActor, now: string, page = 1): Promise<AdminManagementPage> {
       if (!Number.isSafeInteger(page) || page < 1 || page > MAX_ADMIN_PAGE)
@@ -233,6 +234,7 @@ export function createAdminManagementStore(database: D1Database) {
           )
           .bind(...actorValues),
       ])
+      observeAuthQueryResults(results, observe)
       const access = results[0]?.results[0]
       if (access?.kind !== 'access' || access.allowed !== 1) failManagement('FORBIDDEN')
       const adminRows = results[1].results.filter((row) => row.kind === 'admin')
@@ -309,6 +311,7 @@ export function createAdminManagementStore(database: D1Database) {
         ...permissionStatements(database, auditId, adminId, dojoIdsJson, now),
         savedAdminStatement(database, adminId, auditId),
       ])
+      observeAuthQueryResults(results, observe)
       const saved = results.at(-1)?.results[0]
       if (saved?.kind === 'admin') return managedAdmin(saved)
       const failure = await database
@@ -324,8 +327,9 @@ export function createAdminManagementStore(database: D1Database) {
           ELSE 'REQUEST_UNAVAILABLE' END AS code`,
         )
         .bind(...actorValues, input.requestId, now, dojoIdsJson, input.dojoIds.length)
-        .first<{ code: FailureCode }>()
-      return failManagement(failure?.code ?? 'REQUEST_UNAVAILABLE')
+        .all<{ code: FailureCode }>()
+      observeAuthQueryResults([failure], observe)
+      return failManagement(failure.results[0]?.code ?? 'REQUEST_UNAVAILABLE')
     },
 
     async update(
@@ -392,6 +396,7 @@ export function createAdminManagementStore(database: D1Database) {
           .bind(now, adminId, enabled, auditId),
         savedAdminStatement(database, adminId, auditId),
       ])
+      observeAuthQueryResults(results, observe)
       const saved = results.at(-1)?.results[0]
       if (saved?.kind === 'admin') return managedAdmin(saved)
       const failure = await database
@@ -419,8 +424,9 @@ export function createAdminManagementStore(database: D1Database) {
           input.role,
           enabled,
         )
-        .first<{ code: FailureCode }>()
-      return failManagement(failure?.code ?? 'ADMIN_CONFLICT')
+        .all<{ code: FailureCode }>()
+      observeAuthQueryResults([failure], observe)
+      return failManagement(failure.results[0]?.code ?? 'ADMIN_CONFLICT')
     },
   }
 }

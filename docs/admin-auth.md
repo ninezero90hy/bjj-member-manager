@@ -8,7 +8,7 @@
 2. 서버 세션·로그아웃·로그인 화면: 구현 완료. 8시간 절대 만료·세션 교체·CSRF 로그아웃과 Google 로그인 화면을 연결했다.
 3. 총관리자의 등록 신청 승인·관리자 역할·지점 배정: 구현 완료. 승인·비활성화·역할·다중 지점 권한을 감사 기록과 함께 저장한다.
 4. 지점 접근 제한·기존 세션의 즉시 권한 반영: 구현 완료. 관리자 회원·이력 조회 전에 현재 권한을 확인하고 권한 변경 시 화면을 재확인한다.
-5. 실제 Google 로그인 경로의 원격 CPU·D1 소비: Google 클라이언트 설정과 사용자 로그인 이후 측정.
+5. 원격 CPU·D1 소비: 임시 가상 D1 세션을 사용하는 대표 경로 48회를 측정했다. 실제 Google 로그인 경로는 Google 클라이언트 설정과 사용자 로그인 이후 측정해야 하므로 5단계는 미완료다. 범위별 결과는 [인증 계측 기록](admin-auth-measurement.md)을 기준으로 한다.
 
 ## 계정 연결과 최초 총관리자
 
@@ -76,4 +76,86 @@ Workers 환경에 `AUTH_ENABLED=true`, `GOOGLE_CLIENT_ID=<웹 클라이언트 ID
 
 매 요청 primary 세션 조회를 통해 권한 변경 완료 이후 시작된 다음 요청에 최신 권한을 적용한다. 프런트가 전달하는 `X-Bjj-Admin-Version`은 권한 부여 근거가 아니라 화면 갱신 확인 값이다. 서버의 최신 버전과 다르면 409 `ADMIN_ACCESS_CHANGED`, 허용 지점이 없으면 403, 세션이 폐기됐으면 401이다. 이 응답을 받으면 기존 회원·이력을 제거하고 요청을 취소한 뒤 세션·허용 지점을 다시 확인한다. 이미 열린 화면에 서버가 자동 푸시하는 기능은 없으며 창으로 돌아올 때도 로그인 상태를 재확인한다.
 
-인증이 꺼진 개발 가상 미리보기는 기존대로 사용할 수 있다. 인증이 켜졌는데 권한 검사 연결이나 설정이 없으면 실패로 처리한다. 기존 가상 조회 측정 헤더는 인증 SQL을 포함하지 않으므로 인증 활성 환경에서는 반환하지 않는다. 전체 인증 경로의 CPU·D1 사용량은 5단계에서 별도로 측정한다.
+인증이 꺼진 개발 가상 미리보기는 기존대로 사용할 수 있다. 인증이 켜졌는데 권한 검사 연결이나 설정이 없으면 실패로 처리한다. 기존 가상 조회 측정 헤더는 인증 SQL을 포함하지 않으므로 인증 활성 환경에서는 반환하지 않는다. 별도 계측 Worker가 세션·권한 조회 SQL을 포함한 합계를 수집하며 실제 Google 로그인 경로의 측정은 남아 있다.
+
+## 5단계 원격 계측 범위
+
+현재 원격 48회 측정은 통제된 일회성 작업으로 마련한 가상 관리자 세션을 사용했다. `/api/admin/me`, 허용 지점의 회원·이력 조회, 허용되지 않은 지점 거절, 로그아웃·세션 폐기 후 거절을 확인한다. `challenge`나 `google` 로그인 경로를 호출하지 않으므로 실제 Google 로그인 성공·Google 공개키 갱신·토큰 검증 CPU의 증거로 사용하지 않는다. 상세 수치와 CPU 로그 대조 결과는 [인증 계측 기록](admin-auth-measurement.md)에 남긴다.
+
+### 계측 Worker와 가상 D1 준비
+
+추적되는 설정 예시는 [`wrangler.admin-auth.example.jsonc`](../wrangler.admin-auth.example.jsonc)다. 실제 계정·DB ID는 Git 제외 설정에만 적고, 별도 개발 Worker `bjj-member-manager-development-admin-session`과 4개 지점·지점당 100명인 격리 가상 D1에 연결한다. 템플릿의 ID는 모두 자리표시자이며 실제 환경 값으로 교체해야 한다.
+
+설정을 `.wrangler/remote/admin-session/wrangler.jsonc`에 두면 `main`은 `../../../workers/admin-auth-measurement.ts`, `migrations_dir`는 `../../../migrations`, `$schema`는 `../../../node_modules/wrangler/config-schema.json`으로 맞춘다. `AUTH_ORIGIN`은 해당 Worker의 정확한 HTTPS 출처로 바꾼다. `APP_ENV=development`, `PREVIEW_ENABLED=true`, `AUTH_ENABLED=true`, `AUTH_MEASUREMENT_ENABLED=true`가 모두 필요하다.
+
+예시의 `GOOGLE_CLIENT_ID=synthetic-admin-session-measurement.apps.googleusercontent.com`은 계측 설정용 자리표시자다. 실제 Google 로그인용 클라이언트가 아니며 Google 검증을 우회하지도 않는다. Google 서명 검증 구현은 그대로 유지한다.
+
+```bash
+npx wrangler deploy --config .wrangler/remote/admin-session/wrangler.jsonc --env-file .env.worker.example --dry-run
+npx wrangler deploy --config .wrangler/remote/admin-session/wrangler.jsonc --env-file .env.worker.example
+```
+
+배포 전 설정의 대상이 격리 가상 DB인지 확인하고, 배포 결과의 버전 ID를 기록한다. 계측 Worker는 요청마다 가상 fixture 표식을 확인한다. 이 보호 조회 **1쿼리**가 모든 요청의 D1·CPU 합계에 포함되므로 운영 경로 자체의 비용과 구분한다. D1 오류로 일부 쿼리 메타데이터를 얻지 못하면 완전한 합계처럼 표시하지 않고 계측 헤더를 생략한다.
+
+가상 세션 준비도 별도의 통제된 일회성 작업이다. 격리 가상 DB에서만 임시 `branch_admin` 계정과 수원·광주 권한, 단기 계측용 세션을 마련하고 성남·가상 네번째 지점은 배정하지 않는다. 무작위 세션 원문은 준비 프로세스의 메모리에만 두고 D1에는 해시만 저장한다. 공개 로그인 API로 임의 세션을 만들거나 실제 Google 계정의 쿠키를 복사하는 절차가 아니다. 계측 후 임시 세션·계정·권한과 계측 Worker를 정리한다.
+
+### 세션 runner 입력과 실행
+
+`node scripts/verify-remote-admin-session.ts`는 명령행 인자를 받지 않는다. 다음 필드를 가진 JSON을 **stdin으로만** 전달한다. 입력 JSON 전체나 세션 원문을 파일·`.env`·명령행 인자·터미널 기록에 남기지 않는다.
+
+| 필드                 | 값                                                                                                                |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `workerUrl`          | 별도 계측 Worker의 HTTPS 루트 주소                                                                                |
+| `expectedWorkerName` | `bjj-member-manager-development-admin-session`                                                                    |
+| `expectedVersion`    | 이번 배포의 버전 UUID                                                                                             |
+| `origin`             | `workerUrl`과 동일한 출처, 끝의 `/` 제외                                                                          |
+| `credential`         | 준비 프로세스의 메모리에 있는 43자리 base64url 세션 원문                                                          |
+| `adminVersion`       | 임시 관리자 계정의 현재 양의 정수 버전                                                                            |
+| `branches`           | `[{"id":"rouge-suwon","memberId":"capacity-suwon-001"},{"id":"rouge-gwangju","memberId":"capacity-gwangju-001"}]` |
+| `deniedBranchIds`    | `["10thplanet-seongnam","capacity-fourth"]`                                                                       |
+| `outputPath`         | 선택 항목. 기본값 `.wrangler/remote/admin-session-http.json`; `.wrangler/remote/admin-session-*.json`만 허용      |
+
+runner는 고정된 개발 Worker 이름·원격 주소·같은 출처와 기존 capacity fixture의 지점·회원 ID를 검사한다. 먼저 쿠키 없이 개발 환경·가상 DB의 health를 확인한다. 이후 `__Host-bjj_admin` 쿠키와 요청 헤더를 전송하고 `/me` 응답의 CSRF 값은 메모리에서 로그아웃에만 사용한다.
+
+이미 세션을 준비한 프로세스에서는 다음처럼 메모리 값을 자식 프로세스의 stdin에 직접 연결한다. `publicOptions`는 위 표의 공개 설정이며 `sessionCredential`은 같은 프로세스에서 생성한 세션 원문이다. 이 예시는 새로운 bootstrap 도구가 아니라 메모리 전달 방식만 보여준다.
+
+```js
+import { spawn } from 'node:child_process'
+
+const runner = spawn(process.execPath, ['scripts/verify-remote-admin-session.ts'], {
+  stdio: ['pipe', 'inherit', 'inherit'],
+})
+runner.stdin.end(JSON.stringify({ ...publicOptions, credential: sessionCredential }))
+```
+
+요청은 병렬 부하 없이 250ms 간격으로 순차 실행한다. 수원·광주 두 지점 허용과 나머지 두 지점 거절 구성의 총 요청 수는 48회다.
+
+| 경로·시나리오                  | 횟수 | 기대 결과                |
+| ------------------------------ | ---: | ------------------------ |
+| 가상 개발 health               |    1 | 200                      |
+| 현재 세션 `/api/admin/me`      |   20 | 200                      |
+| 허용 지점 회원 조회            |   10 | 각 지점 5회, 200         |
+| 허용 지점 이력 1페이지         |   10 | 각 지점 5회, 200         |
+| 미배정 지점 회원·이력 조회     |    4 | 각 지점·각 경로 1회, 403 |
+| CSRF 로그아웃                  |    1 | 204, 세션 폐기           |
+| 폐기한 쿠키로 세션·회원 재조회 |    2 | 각 401                   |
+
+### 보고서와 CPU 증거 대조
+
+출력 보고서에는 검증 실행 ID, 배포 버전, 경로·메서드·HTTP 상태·CF-Ray, 요청 시각, HTTP 왕복 시간, D1 쿼리·행 소비량만 남긴다. 쿠키·CSRF·회원 본문·계정 개인정보·외부 오류 원문은 출력하지 않는다. HTTP 왕복 시간은 CPU 시간이 아니다. 측정 헤더 누락·예상 밖 응답은 실패로 남기며 누락된 수치를 0으로 보충하지 않는다.
+
+100% 수집으로 설정한 Cloudflare invocation 로그·root span을 같은 Worker·배포 버전·CF-Ray·메서드·쿼리를 포함한 경로·상태로 대조한다. 로그가 누락되면 동일 요청의 root span CPU 증거가 있을 때만 보완한다. 둘 다 없으면 미확인으로 남긴다.
+
+```bash
+node scripts/summarize-remote-cpu.ts \
+  .wrangler/remote/admin-session-http.json \
+  .wrangler/remote/admin-session-invocations.json \
+  .wrangler/remote/admin-session-cpu.json \
+  .wrangler/remote/admin-session-root-spans.json
+```
+
+### 남은 실제 Google 로그인 검증
+
+5단계를 완료하려면 실제 웹용 Google 클라이언트 ID와 허용 JavaScript 출처를 설정하고, 사용자가 브라우저에서 Google 계정 로그인·필요한 승인을 진행해야 한다. 브라우저 앱과 API를 같은 출처의 별도 개발 환경에 연결해 최초 신청, 승인 후 로그인·세션 교체·로그아웃을 실제 경로로 확인한다. Google 토큰·쿠키를 runner 입력으로 복사하지 않는다.
+
+이 브라우저 흐름의 요청 식별자와 배포 버전을 Cloudflare CPU·D1 기록에 연결하고, 로그인·JWKS 갱신·세션 발급에 실제 사용한 비용과 오류를 별도로 보고한다. 현재의 가상 세션 48회 측정과 로컬 RSA 검증만으로 실제 Google 로그인 실측이나 전체 인증 비용 검증을 완료했다고 표시하지 않는다.

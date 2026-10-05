@@ -1,6 +1,7 @@
 import type { D1Database } from '@cloudflare/workers-types'
 import type { AdminAccount } from './accounts.ts'
 import { AuthError, credentialHash, randomCredential } from './http.ts'
+import { observeAuthQueryResults, type AuthQueryObserver } from './query-metrics.ts'
 
 export const ADMIN_SESSION_LIFETIME_SECONDS = 8 * 60 * 60
 const SESSION_CREDENTIAL_PATTERN = /^[A-Za-z0-9_-]{43}$/
@@ -19,7 +20,7 @@ type SessionPermissionRow = AdminAccount & {
 }
 
 /** 세션 원문은 브라우저에만 반환하고 D1 해시·현재 권한으로 발급·조회·폐기를 처리한다. */
-export function createAdminSessionStore(database: D1Database) {
+export function createAdminSessionStore(database: D1Database, observe?: AuthQueryObserver) {
   return {
     async issue(adminId: string, now: string, previousCredential?: string) {
       const credential = randomCredential()
@@ -50,6 +51,7 @@ export function createAdminSessionStore(database: D1Database) {
         )
       }
       const results = await database.batch<{ id: string }>(statements)
+      observeAuthQueryResults(results, observe)
       if (results[0]?.results[0]?.id !== sessionId) {
         throw new AuthError('ADMIN_DISABLED', '사용할 수 없는 관리자 계정입니다.', 403)
       }
@@ -77,6 +79,7 @@ export function createAdminSessionStore(database: D1Database) {
         )
         .bind(hash, now)
         .all<SessionPermissionRow>()
+      observeAuthQueryResults([records], observe)
       const first = records.results[0]
       if (!first) return undefined
       const admin: AdminAccount = {
@@ -99,12 +102,13 @@ export function createAdminSessionStore(database: D1Database) {
     async revoke(credential: string, now: string): Promise<void> {
       if (!SESSION_CREDENTIAL_PATTERN.test(credential)) return
       const hash = await credentialHash(credential)
-      await database
+      const result = await database
         .prepare(
           'UPDATE admin_sessions SET revoked_at = ? WHERE credential_hash = ? AND revoked_at IS NULL',
         )
         .bind(now, hash)
         .run()
+      observeAuthQueryResults([result], observe)
     },
   }
 }

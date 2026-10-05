@@ -15,6 +15,7 @@ import {
   type ManagedAdmin,
 } from '../workers/auth/management.ts'
 import { createAdminSessionStore } from '../workers/auth/sessions.ts'
+import { createAuthQueryMetrics } from '../workers/auth/query-metrics.ts'
 import { seedDatabaseFixtures } from './database/fixtures.ts'
 
 const PROJECT_ROOT = fileURLToPath(new URL('../', import.meta.url))
@@ -561,6 +562,53 @@ async function verifyPagination(database: D1Database, actor: AdminManagementActo
   await expectFailure(database, 'INVALID_INPUT', () => management.list(actor, NOW, 0))
 }
 
+/** 승인·수정 batch와 거절 원인 조회까지 실제 statement별 메타데이터에 포함한다. */
+async function verifyManagementMetrics(database: D1Database, actor: AdminManagementActor) {
+  const requestId = await approvalRequest(database, 'metrics-admin')
+  const metrics = createAuthQueryMetrics()
+  const management = createAdminManagementStore(database, metrics.observe)
+  const approved = await management.approve(
+    actor,
+    { requestId, role: 'branch_admin', dojoIds: [SUWON] },
+    NOW,
+  )
+  assert.equal(metrics.totals.queries, 6)
+  assert.ok(metrics.totals.rowsWritten > 0)
+  const writtenBeforeList = metrics.totals.rowsWritten
+  await management.list(actor, NOW, 1)
+  assert.equal(metrics.totals.queries, 10)
+  assert.equal(metrics.totals.rowsWritten, writtenBeforeList)
+  await management.update(
+    actor,
+    approved.id,
+    { version: approved.version, role: 'branch_admin', enabled: true, dojoIds: [] },
+    NOW,
+  )
+  assert.equal(metrics.totals.queries, 16)
+  const writtenBeforeConflict = metrics.totals.rowsWritten
+  await assert.rejects(
+    () =>
+      management.update(
+        actor,
+        approved.id,
+        { version: approved.version, role: 'branch_admin', enabled: true, dojoIds: [SUWON] },
+        NOW,
+      ),
+    (error: unknown) => error instanceof AuthError && error.code === 'ADMIN_CONFLICT',
+  )
+  assert.equal(metrics.totals.queries, 23)
+  assert.equal(metrics.totals.rowsWritten, writtenBeforeConflict)
+  await assert.rejects(
+    () => management.approve(actor, { requestId, role: 'branch_admin', dojoIds: [] }, NOW),
+    (error: unknown) => error instanceof AuthError && error.code === 'REQUEST_UNAVAILABLE',
+  )
+  assert.equal(metrics.totals.queries, 30)
+  assert.equal(metrics.totals.rowsWritten, writtenBeforeConflict)
+  const snapshot = { ...metrics.totals }
+  await createAdminManagementStore(database).list(actor, NOW, 1)
+  assert.deepEqual(metrics.totals, snapshot)
+}
+
 const stateRoot = await mkdtemp(join(tmpdir(), 'bjj-admin-management-check-'))
 try {
   await applyMigrations(stateRoot)
@@ -584,6 +632,7 @@ try {
     await verifyPermissionRevocation(database, remainingSuper, branch.id)
     await verifyRollback(database, remainingSuper, branch.id)
     await verifyPagination(database, remainingSuper)
+    await verifyManagementMetrics(database, remainingSuper)
   } finally {
     await platform.dispose()
   }

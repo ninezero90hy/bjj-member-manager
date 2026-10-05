@@ -1,0 +1,35 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "bjj-member-manager-development-admin-session",
+  "main": "workers/admin-auth-measurement.ts",
+  "compatibility_date": "2026-10-04",
+  // Temporary synthetic session measurements only. Copy into an ignored config and replace IDs.
+  // Adjust main, migrations_dir, and $schema relative to the copied config location.
+  "account_id": "00000000000000000000000000000000",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "APP_ENV": "development",
+    "PREVIEW_ENABLED": "true",
+    "AUTH_ENABLED": "true",
+    "AUTH_MEASUREMENT_ENABLED": "true",
+    // This placeholder does not enable successful Google sign-in or bypass token verification.
+    "GOOGLE_CLIENT_ID": "synthetic-admin-session-measurement.apps.googleusercontent.com",
+    "AUTH_ORIGIN": "https://bjj-member-manager-development-admin-session.example.workers.dev",
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "bjj-member-manager-development-admin-session",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations",
+      "remote": false,
+    },
+  ],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": { "enabled": true, "invocation_logs": true },
+    "traces": { "enabled": true, "head_sampling_rate": 1 },
+  },
+}

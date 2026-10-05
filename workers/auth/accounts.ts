@@ -1,5 +1,6 @@
 import type { D1Database } from '@cloudflare/workers-types'
 import type { GoogleIdentity } from './google.ts'
+import { observeAuthQueryResults, type AuthQueryObserver } from './query-metrics.ts'
 
 const APPROVAL_REQUEST_LIFETIME_MS = 7 * 24 * 60 * 60 * 1_000
 const FIXTURE_ADMIN_ID = 'fixture-admin'
@@ -17,7 +18,7 @@ export type AdminAccount = {
 }
 
 /** 검증된 Google 식별자와 일회용 로그인 challenge를 D1에서 관리한다. */
-export function createAdminAccountStore(database: D1Database) {
+export function createAdminAccountStore(database: D1Database, observe?: AuthQueryObserver) {
   return {
     async findBySubject(subject: string): Promise<AdminAccount | undefined> {
       const account = await database
@@ -27,8 +28,9 @@ export function createAdminAccountStore(database: D1Database) {
            FROM admins WHERE google_sub = ?`,
         )
         .bind(subject)
-        .first<AdminAccount>()
-      return account ?? undefined
+        .all<AdminAccount>()
+      observeAuthQueryResults([account], observe)
+      return account.results[0]
     },
 
     async requestApproval(identity: GoogleIdentity, now: string): Promise<string> {
@@ -49,6 +51,7 @@ export function createAdminAccountStore(database: D1Database) {
           .prepare('SELECT id FROM admin_login_requests WHERE google_sub = ?')
           .bind(identity.sub),
       ])
+      observeAuthQueryResults(results, observe)
       const requestId = results[1]?.results[0]?.id
       if (!requestId) throw new Error('관리자 승인 요청을 저장하지 못했습니다.')
       return requestId
@@ -60,7 +63,7 @@ export function createAdminAccountStore(database: D1Database) {
       expiresAt: string,
       now: string,
     ): Promise<void> {
-      await database.batch([
+      const results = await database.batch([
         database.prepare('DELETE FROM admin_login_challenges WHERE expires_at <= ?').bind(now),
         database
           .prepare(
@@ -68,6 +71,7 @@ export function createAdminAccountStore(database: D1Database) {
           )
           .bind(credentialHash, nonceHash, expiresAt),
       ])
+      observeAuthQueryResults(results, observe)
     },
 
     async consumeChallenge(credentialHash: string, now: string): Promise<string | undefined> {
@@ -77,8 +81,9 @@ export function createAdminAccountStore(database: D1Database) {
            WHERE credential_hash = ? AND expires_at > ? RETURNING nonce_hash AS nonceHash`,
         )
         .bind(credentialHash, now)
-        .first<{ nonceHash: string }>()
-      return challenge?.nonceHash
+        .all<{ nonceHash: string }>()
+      observeAuthQueryResults([challenge], observe)
+      return challenge.results[0]?.nonceHash
     },
   }
 }
@@ -88,6 +93,7 @@ export async function bootstrapApprovedAdmin(
   database: D1Database,
   requestId: string,
   now: string,
+  observe?: AuthQueryObserver,
 ): Promise<string> {
   const adminId = crypto.randomUUID()
   const results = await database.batch<{ id: string }>([
@@ -137,6 +143,7 @@ export async function bootstrapApprovedAdmin(
       )
       .bind(crypto.randomUUID(), now, adminId),
   ])
+  observeAuthQueryResults(results, observe)
   if (results[0]?.results[0]?.id !== adminId) {
     throw new Error('승인 요청이 유효하지 않거나 이미 총관리자가 등록되어 있습니다.')
   }

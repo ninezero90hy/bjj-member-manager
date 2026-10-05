@@ -66,6 +66,8 @@ npm run dev
 
 ## D1 개발 환경과 검증
 
+관리자 인증 구현과 함께 별도 가상 세션의 원격 요청 48건을 CPU 로그에 모두 대응했고 최대 6ms를 확인했습니다. 실제 Google 로그인 전체 경로는 OAuth 설정·사용자 로그인 후 측정해야 합니다. [인증 계측 결과와 남은 조건](docs/admin-auth-measurement.md)을 참고하세요.
+
 `npm run dev`는 `@cloudflare/vite-plugin`으로 Vite와 workerd를 함께 실행합니다. 개발 DB 상태는 `.wrangler/state/development/v3`, 테스트 DB는 별도 경로에 보관하며 Git에 넣지 않습니다.
 
 로컬 DB는 SQLite이며 별도 DB 서버나 계정 설정 없이 실행됩니다. 개발 서버를 켠 뒤 [Local Explorer](http://127.0.0.1:5173/cdn-cgi/local/explorer)에서 D1의 `DB`를 선택하면 테이블과 SQL을 확인할 수 있습니다. 포트가 달라지면 실행 로그의 주소에 `/cdn-cgi/local/explorer`를 붙이세요. [로컬 DB 접속 안내](docs/database-development.md#로컬-db-동작과-연결-설정)에 연결 설정, Wrangler SQL 조회, DataGrip·DBeaver 파일 연결과 현재 확인된 제한을 정리했습니다.

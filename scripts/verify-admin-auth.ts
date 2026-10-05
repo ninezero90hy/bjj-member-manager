@@ -10,6 +10,7 @@ import { getPlatformProxy } from 'wrangler'
 import { bootstrapApprovedAdmin, createAdminAccountStore } from '../workers/auth/accounts.ts'
 import { credentialHash } from '../workers/auth/http.ts'
 import { createAdminSessionStore } from '../workers/auth/sessions.ts'
+import { createAuthQueryMetrics } from '../workers/auth/query-metrics.ts'
 import { seedDatabaseFixtures } from './database/fixtures.ts'
 
 const PROJECT_ROOT = fileURLToPath(new URL('../', import.meta.url))
@@ -340,6 +341,59 @@ async function verifySessionRotationRollback(database: D1Database) {
   }
 }
 
+/** 계정·challenge·세션의 실제 D1 결과로 query 수와 읽기 전용·쓰기 경계를 계측한다. */
+async function verifyAuthenticationMetrics(database: D1Database) {
+  const accountMetrics = createAuthQueryMetrics()
+  const accounts = createAdminAccountStore(database, accountMetrics.observe)
+  await accounts.createChallenge(
+    'metrics-challenge-hash',
+    'metrics-nonce-hash',
+    CHALLENGE_EXPIRY,
+    NOW,
+  )
+  assert.equal(accountMetrics.totals.queries, 2)
+  await accounts.consumeChallenge('metrics-challenge-hash', NOW)
+  await accounts.consumeChallenge('metrics-challenge-hash', NOW)
+  await accounts.findBySubject('fixture-session-admin')
+  await accounts.requestApproval(
+    { sub: 'metrics-subject', email: 'metrics@example.invalid', name: '가상 계측' },
+    NOW,
+  )
+  assert.equal(accountMetrics.totals.queries, 7)
+  assert.ok(accountMetrics.totals.rowsRead > 0)
+  assert.ok(accountMetrics.totals.rowsWritten > 0)
+  const accountSnapshot = { ...accountMetrics.totals }
+  await createAdminAccountStore(database).findBySubject('fixture-session-admin')
+  assert.deepEqual(accountMetrics.totals, accountSnapshot)
+
+  const sessionMetrics = createAuthQueryMetrics()
+  const sessions = createAdminSessionStore(database, sessionMetrics.observe)
+  const original = await sessions.issue('session-admin', NOW)
+  assert.equal(sessionMetrics.totals.queries, 1)
+  const writtenBeforeRead = sessionMetrics.totals.rowsWritten
+  await sessions.read(original.credential, NOW)
+  assert.equal(sessionMetrics.totals.queries, 2)
+  assert.equal(sessionMetrics.totals.rowsWritten, writtenBeforeRead)
+  const rotated = await sessions.issue('session-admin', AFTER_MINUTE, original.credential)
+  assert.equal(sessionMetrics.totals.queries, 4)
+  await sessions.read(original.credential, AFTER_MINUTE)
+  await sessions.revoke(rotated.credential, AFTER_MINUTE)
+  assert.equal(sessionMetrics.totals.queries, 6)
+  const writtenBeforeDenied = sessionMetrics.totals.rowsWritten
+  await assert.rejects(() => sessions.issue('fixture-admin', NOW))
+  assert.equal(sessionMetrics.totals.queries, 7)
+  assert.equal(sessionMetrics.totals.rowsWritten, writtenBeforeDenied)
+  await sessions.read('malformed', NOW)
+  assert.equal(sessionMetrics.totals.queries, 7)
+
+  const bootstrapMetrics = createAuthQueryMetrics()
+  await assert.rejects(() =>
+    bootstrapApprovedAdmin(database, 'missing-request', NOW, bootstrapMetrics.observe),
+  )
+  assert.equal(bootstrapMetrics.totals.queries, 3)
+  assert.equal(bootstrapMetrics.totals.rowsWritten, 0)
+}
+
 const stateRoot = await mkdtemp(join(tmpdir(), 'bjj-admin-auth-check-'))
 try {
   await applyMigrations(stateRoot)
@@ -361,6 +415,7 @@ try {
     await verifySessionLifecycle(platform.env.DB)
     await verifyCurrentSessionPermissions(platform.env.DB)
     await verifySessionRotationRollback(platform.env.DB)
+    await verifyAuthenticationMetrics(platform.env.DB)
   } finally {
     await platform.dispose()
   }
