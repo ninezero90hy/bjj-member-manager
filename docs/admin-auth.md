@@ -8,7 +8,7 @@
 2. 서버 세션·로그아웃·로그인 화면: 구현 완료. 8시간 절대 만료·세션 교체·CSRF 로그아웃과 Google 로그인 화면을 연결했다.
 3. 총관리자의 등록 신청 승인·관리자 역할·지점 배정: 구현 완료. 승인·비활성화·역할·다중 지점 권한을 감사 기록과 함께 저장한다.
 4. 지점 접근 제한·기존 세션의 즉시 권한 반영: 구현 완료. 관리자 회원·이력 조회 전에 현재 권한을 확인하고 권한 변경 시 화면을 재확인한다.
-5. 원격 CPU·D1 소비: 임시 가상 D1 세션을 사용하는 대표 경로 48회를 측정했다. 실제 Google 로그인 경로는 Google 클라이언트 설정과 사용자 로그인 이후 측정해야 하므로 5단계는 미완료다. 범위별 결과는 [인증 계측 기록](admin-auth-measurement.md)을 기준으로 한다.
+5. 원격 CPU·D1 소비: 임시 가상 D1 세션을 사용하는 대표 경로 48회를 측정했다. 로컬 OAuth 설정·실제 Google 로그인·최초 총관리자 등록·승인 후 세션과 관리자 화면 접근도 확인했다. 실제 Google 로그인 전체 경로의 원격 CPU·D1 실측이 남아 있어 5단계는 미완료다. 범위별 결과는 [인증 계측 기록](admin-auth-measurement.md)을 기준으로 한다.
 
 ## 계정 연결과 최초 총관리자
 
@@ -17,17 +17,41 @@ Google 로그인이 성공한 미등록 계정은 `admin_login_requests`에 검�
 총관리자는 로그인으로 검증된 신청을 선택하고 역할과 지점을 지정한다. 공개 첫 로그인이나 이메일 일치만으로 총관리자를 생성하지 않는다. 최초 총관리자는 신뢰된 운영자가 신청 ID와 Google 계정 소유자를 확인한 뒤 로컬 CLI로 지정한다. 기존 총관리자가 있으면 중복 bootstrap을 거절하며, 개발 가상 seed의 비활성 관리자는 가상 표식을 확인한 경우만 예외로 구분한다.
 
 ```bash
-npm run db:migrate:development
 node scripts/bootstrap-admin.ts --environment development --request-id <확인한-등록-신청-ID>
 ```
 
-CLI는 명시한 로컬 개발/테스트 D1만 사용한다. 원격 운영 DB의 bootstrap은 별도 환경·대상 확인 후 검증된 신청을 관리 절차로 처리한다. 계정 이메일·Google sub·실제 자격 증명을 소스나 예시에 기록하지 않는다.
+CLI를 실행할 때는 개발 서버를 잠시 중지하고, 완료 후 다시 시작해 Google로 재로그인한다. CLI는 명시한 로컬 개발/테스트 D1만 사용한다. 원격 DB의 bootstrap은 별도 환경·대상 확인 후 검증된 신청을 관리 절차로 처리한다. 로컬 총관리자 등록은 원격 DB에 자동 반영되지 않는다. 계정 이메일·Google sub·실제 자격 증명을 소스나 예시에 기록하지 않는다.
 
 ## Google 설정
 
 Google Cloud의 웹 애플리케이션 OAuth 클라이언트에 실제 사용할 JavaScript 출처를 등록한다. 로컬 기본 출처는 `http://localhost:5173`이며 `127.0.0.1`을 사용할 경우 별도 출처로 등록하고 앱 설정과 일치시킨다. GIS popup callback 방식을 사용하며 Google API 접근 권한·refresh token·client secret은 필요하지 않다.
 
 Workers 환경에 `AUTH_ENABLED=true`, `GOOGLE_CLIENT_ID=<웹 클라이언트 ID>`, `AUTH_ORIGIN=<정확한 출처>`를 설정한다. 기본 개발 구성은 `AUTH_ENABLED=false`이며 Google 연결 준비 전에는 기존 가상 미리보기를 유지한다. 실제 ID는 Git 제외 `.dev.vars.development` 또는 별도 원격 설정에서 관리하고 예시 파일에는 넣지 않는다. 클라이언트 ID는 공개 설정이며 서버 config API가 화면에 제공한다.
+
+### 로컬 설정과 최초 로그인 순서
+
+1. Google Cloud에 웹 애플리케이션 OAuth 클라이언트를 만들고 승인된 JavaScript 출처로 `http://localhost`와 `http://localhost:5173`을 등록한다. 현재 popup·JavaScript callback에는 별도 리디렉션 URI를 사용하지 않는다. OAuth 앱이 테스트 상태라면 로그인할 계정을 테스트 사용자에 추가한다.
+2. Git 제외 `.dev.vars.development`에 아래 설정을 저장하고 로컬 인증 마이그레이션을 적용한다. 새 설정 파일을 만든 뒤에는 개발 서버를 재시작한다.
+
+   ```dotenv
+   AUTH_ENABLED=true
+   GOOGLE_CLIENT_ID=<웹 클라이언트 ID>
+   AUTH_ORIGIN=http://localhost:5173
+   ```
+
+   ```bash
+   npm run db:migrate:development
+   npm run dev -- --port 5173 --strictPort
+   ```
+
+3. `http://localhost:5173/login`에서 지정한 Google 계정으로 로그인한다. 미승인 계정에는 등록 신청 번호가 표시된다. `/api/admin/auth/config`의 `configured`는 설정·DB binding 유무이며 인증 테이블 적용이나 로그인 성공의 증거가 아니다.
+4. 신청 계정과 소유자를 확인하고 개발 서버를 중지한 뒤 위 CLI로 최초 총관리자를 등록한다. 개발 서버를 다시 시작하고 재로그인하면 `/admin/accounts`에서 총관리자·전체 지점·사용 허용 상태를 확인할 수 있다.
+
+### 2026-10-05 로컬 확인 결과
+
+실제 Google 발급 토큰의 검증과 미승인 신청 저장, 지정한 계정의 최초 총관리자 등록을 확인했다. 승인 신청·검증된 sub·활성 총관리자·`admin_bootstrap` 감사 기록을 연결한 검증 결과는 1건이며 활성 총관리자는 1명이다. 승인 후 재로그인으로 세션을 발급하고 관리자 계정 관리 화면과 허용 지점의 가상 회원 대시보드 조회를 확인했다.
+
+이 결과는 로컬 development D1에 해당한다. 원격 관리자 등록·실제 Google 로그인 CPU·D1 소비와 실제 회원 업무 저장은 남아 있다. 실제 계정·클라이언트 설정·로컬 D1 상태·화면 증빙은 Git 제외 영역에만 보관한다.
 
 ## 총관리자의 계정 관리
 
@@ -156,6 +180,6 @@ node scripts/summarize-remote-cpu.ts \
 
 ### 남은 실제 Google 로그인 검증
 
-5단계를 완료하려면 실제 웹용 Google 클라이언트 ID와 허용 JavaScript 출처를 설정하고, 사용자가 브라우저에서 Google 계정 로그인·필요한 승인을 진행해야 한다. 브라우저 앱과 API를 같은 출처의 별도 개발 환경에 연결해 최초 신청, 승인 후 로그인·세션 교체·로그아웃을 실제 경로로 확인한다. Google 토큰·쿠키를 runner 입력으로 복사하지 않는다.
+로컬 OAuth 설정·실제 로그인·최초 총관리자 등록과 승인 후 세션은 확인했다. 5단계를 완료하려면 브라우저 앱과 API를 같은 HTTPS 출처의 별도 원격 개발 환경에 연결하고 Google 허용 출처와 Workers 인증 설정을 맞춰야 한다. 해당 원격 D1에 최초 신청·총관리자 등록을 별도로 처리한 뒤 승인 후 로그인·세션 교체·로그아웃을 실제 경로로 확인한다. Google 토큰·쿠키를 runner 입력으로 복사하지 않는다.
 
 이 브라우저 흐름의 요청 식별자와 배포 버전을 Cloudflare CPU·D1 기록에 연결하고, 로그인·JWKS 갱신·세션 발급에 실제 사용한 비용과 오류를 별도로 보고한다. 현재의 가상 세션 48회 측정과 로컬 RSA 검증만으로 실제 Google 로그인 실측이나 전체 인증 비용 검증을 완료했다고 표시하지 않는다.
