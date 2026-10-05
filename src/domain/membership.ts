@@ -97,6 +97,29 @@ export function getMembershipStatus(
   return 'active'
 }
 
+export type AttendanceMembershipEvaluation =
+  | { allowed: true; status: 'active' }
+  | { allowed: false; status: 'none'; code: 'INVALID_INPUT' }
+  | { allowed: false; status: 'upcoming'; code: 'MEMBERSHIP_NOT_STARTED' }
+  | { allowed: false; status: 'expired'; code: 'MEMBERSHIP_EXPIRED' }
+  | { allowed: false; status: 'paused'; code: 'MEMBERSHIP_PAUSED' }
+  | { allowed: false; status: 'refunded'; code: 'MEMBERSHIP_REFUNDED' }
+
+/** 새 출석 요청의 현재 회원권 조건을 서버 한국 날짜로 판정하고 운영 거절 코드에 연결한다. */
+export function evaluateAttendanceMembership(
+  membership: CurrentMembership | undefined,
+  today: string,
+): AttendanceMembershipEvaluation {
+  const status = getMembershipStatus({ membership }, today)
+
+  if (status === 'none') return { allowed: false, status, code: 'INVALID_INPUT' }
+  if (status === 'refunded') return { allowed: false, status, code: 'MEMBERSHIP_REFUNDED' }
+  if (status === 'upcoming') return { allowed: false, status, code: 'MEMBERSHIP_NOT_STARTED' }
+  if (status === 'expired') return { allowed: false, status, code: 'MEMBERSHIP_EXPIRED' }
+  if (status === 'paused') return { allowed: false, status, code: 'MEMBERSHIP_PAUSED' }
+  return { allowed: true, status }
+}
+
 export type PauseRequestEvaluation =
   | {
       allowed: false

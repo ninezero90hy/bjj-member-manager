@@ -7,7 +7,12 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { getPlatformProxy } from 'wrangler'
 import type { D1Database } from '@cloudflare/workers-types'
-import { evaluatePauseRequest, type PauseRequestEvaluation } from '../src/domain/membership.ts'
+import {
+  evaluateAttendanceMembership,
+  evaluatePauseRequest,
+  type AttendanceMembershipEvaluation,
+  type PauseRequestEvaluation,
+} from '../src/domain/membership.ts'
 import type { CurrentMembership, MembershipPauseInterval } from '../src/domain/types.ts'
 import {
   BUSINESS_TABLES,
@@ -453,6 +458,68 @@ async function verifyPauseRequestEligibility(database: D1Database) {
   )
   console.log(
     `휴회 신청 자격·전체 일수 연장안 ${scenarios.length}개와 업무 행 보존 검증 통과. 실제 등록 API는 미구현입니다.`,
+  )
+}
+
+/** 기존 가상 기간의 상태와 출석 거절 코드를 연결한다. 이용 가능 판정은 권한 승인·출석 저장이 아니다. */
+async function verifyAttendanceMemberships(database: D1Database) {
+  const rowsBefore = await readBusinessRows(database)
+  const memberships = await readPauseRequestMemberships(database)
+  const scenarios: { memberId: string; expected: AttendanceMembershipEvaluation }[] = [
+    {
+      memberId: 'fixture-suwon-active',
+      expected: { allowed: true, status: 'active' },
+    },
+    {
+      memberId: 'fixture-suwon-paused',
+      expected: { allowed: false, status: 'paused', code: 'MEMBERSHIP_PAUSED' },
+    },
+    {
+      memberId: 'fixture-suwon-expired',
+      expected: { allowed: false, status: 'expired', code: 'MEMBERSHIP_EXPIRED' },
+    },
+    {
+      memberId: 'fixture-suwon-refunded',
+      expected: { allowed: false, status: 'refunded', code: 'MEMBERSHIP_REFUNDED' },
+    },
+    {
+      memberId: 'fixture-suwon-upcoming',
+      expected: { allowed: false, status: 'upcoming', code: 'MEMBERSHIP_NOT_STARTED' },
+    },
+    {
+      memberId: 'fixture-suwon-none',
+      expected: { allowed: false, status: 'none', code: 'INVALID_INPUT' },
+    },
+  ]
+  const refundedMembership = memberships.get('fixture-suwon-refunded')
+  assert.ok(refundedMembership)
+  assert.ok(
+    refundedMembership.startDate <= FIXTURE_REFERENCE_DATE &&
+      FIXTURE_REFERENCE_DATE < refundedMembership.endDate,
+    '환불 사례는 날짜가 남아 있어도 이용 중지 상태여야 합니다.',
+  )
+  for (const scenario of scenarios) {
+    assert.ok(memberships.has(scenario.memberId), `${scenario.memberId}: 가상 회원이 없습니다.`)
+    const membership = memberships.get(scenario.memberId)
+    const membershipBefore = structuredClone(membership)
+    assert.deepEqual(
+      evaluateAttendanceMembership(membership, FIXTURE_REFERENCE_DATE),
+      scenario.expected,
+      `${scenario.memberId}: 현재 회원권 상태와 출석 거절 코드가 일치하지 않습니다.`,
+    )
+    assert.deepEqual(
+      membership,
+      membershipBefore,
+      `${scenario.memberId}: 출석 회원권 판정이 현재 기간이나 실제 휴회를 변경했습니다.`,
+    )
+  }
+  assert.deepEqual(
+    await readBusinessRows(database),
+    rowsBefore,
+    '출석 회원권 판정은 기간·결제·휴회·출석·이력을 변경하지 않아야 합니다.',
+  )
+  console.log(
+    `회원권 상태·출석 거절 코드 ${scenarios.length}개와 업무 행 보존 검증 통과. 실제 출석 API·권한 검사는 미구현입니다.`,
   )
 }
 
@@ -972,6 +1039,28 @@ async function verifyOwnershipConstraints(database: D1Database) {
 
 /** 하루 한 건의 출석 제약과 다른 지점 회원의 같은 날 기록을 확인한다. 출석 승인 API 검증은 아니다. */
 async function verifyAttendanceConstraints(database: D1Database) {
+  const initialAttendance = database
+    .prepare(
+      `SELECT * FROM attendances
+       WHERE dojo_id = ? AND member_id = ? AND attendance_date = ? ORDER BY id`,
+    )
+    .bind('rouge-suwon', 'fixture-suwon-active', FIXTURE_REFERENCE_DATE)
+  const initialRecords = await initialAttendance.all()
+  assert.deepEqual(initialRecords.results, [
+    {
+      id: 'fixture-attendance',
+      dojo_id: 'rouge-suwon',
+      member_id: 'fixture-suwon-active',
+      attendance_date: FIXTURE_REFERENCE_DATE,
+      checked_in_at: FIXTURE_INSTANT,
+      source: 'admin',
+      kiosk_device_id: null,
+      created_by_admin_id: 'fixture-admin',
+      reason: '가상 출석 이력. 실제 체크인 아님.',
+      created_at: FIXTURE_INSTANT,
+    },
+  ])
+  const duplicateAttendanceInstant = `${FIXTURE_REFERENCE_DATE}T01:00:00.000Z`
   const attendance = database.prepare(
     `INSERT INTO attendances
      (id, dojo_id, member_id, attendance_date, checked_in_at, source, created_by_admin_id, reason, created_at)
@@ -985,11 +1074,18 @@ async function verifyAttendanceConstraints(database: D1Database) {
           'rouge-suwon',
           'fixture-suwon-active',
           FIXTURE_REFERENCE_DATE,
-          FIXTURE_INSTANT,
-          FIXTURE_INSTANT,
+          duplicateAttendanceInstant,
+          duplicateAttendanceInstant,
         )
         .run(),
     /UNIQUE constraint failed/,
+  )
+  const preservedRecords = await initialAttendance.all()
+  assert.equal(preservedRecords.results.length, 1, '같은 날의 출석은 최초 한 건만 유지합니다.')
+  assert.deepEqual(
+    preservedRecords.results,
+    initialRecords.results,
+    '중복 출석이 거절된 뒤 최초 출석 ID·시각·처리자 등 원문이 변경되었습니다.',
   )
   await attendance
     .bind(
@@ -1234,6 +1330,7 @@ try {
     await verifyFixtureCounts(test.env.DB)
     await verifyFixtureSnapshots(test.env.DB)
     await verifyPauseRequestEligibility(test.env.DB)
+    await verifyAttendanceMemberships(test.env.DB)
     await verifyOwnershipConstraints(test.env.DB)
     await verifyAttendanceConstraints(test.env.DB)
     await verifyValueConstraints(test.env.DB)
@@ -1246,7 +1343,7 @@ try {
   await verifyEnvironmentIsolation(stateRoot)
   await verifyOccupiedDatabaseGuard(stateRoot)
   console.log(
-    'D1 로컬 마이그레이션·참조/중복 제약·가상 시드 보존·휴회 신청 자격/보상 계획·환경 분리·롤백 검증 통과. 신청 허용은 권한 승인·저장 완료가 아니며 인증·업무 API·원격 Free 성능 검증은 포함하지 않습니다.',
+    'D1 로컬 마이그레이션·참조/중복 제약·가상 시드 보존·휴회 신청 자격/보상 계획·회원권 상태/출석 거절 코드·최초 출석 원문 보존·환경 분리·롤백 검증 통과. 순수 판정의 허용은 권한 승인·저장 완료가 아니며 인증·업무 API·원격 Free 성능 검증은 포함하지 않습니다.',
   )
 } finally {
   await rm(stateRoot, { recursive: true, force: true })

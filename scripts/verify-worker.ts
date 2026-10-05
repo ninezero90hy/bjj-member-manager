@@ -6,7 +6,12 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { getPlatformProxy, unstable_dev } from 'wrangler'
 import type { D1Database } from '@cloudflare/workers-types'
-import { seedDatabaseFixtures } from './database/fixtures.ts'
+import {
+  evaluateAttendanceMembership,
+  type AttendanceMembershipEvaluation,
+} from '../src/domain/membership.ts'
+import type { CurrentMembership } from '../src/domain/types.ts'
+import { FIXTURE_REFERENCE_DATE, seedDatabaseFixtures } from './database/fixtures.ts'
 
 const ENV_FILE = '.env.worker.example'
 const HEALTH_PATH = '/api/runtime/health'
@@ -388,6 +393,117 @@ async function verifyAdjustedPeriodApi(worker: Awaited<ReturnType<typeof unstabl
   console.log('관리자 기간 연장·단축 이력과 현재 기간·이전 기간·원구매/결제 보존 조회 검증 통과.')
 }
 
+/** 가상 HTTP 응답의 현재 기간과 실제 휴회 필드를 검증해 순수 회원권 판정에 전달한다. */
+function membershipFromPreview(value: unknown): CurrentMembership | undefined {
+  if (value === undefined) return undefined
+  assert(isRecord(value))
+  assert(typeof value.id === 'string')
+  assert(value.productName === null || typeof value.productName === 'string')
+  assert(typeof value.startDate === 'string' && typeof value.endDate === 'string')
+  assert(value.status === 'active' || value.status === 'refunded')
+  assert(Array.isArray(value.pauses))
+  const pauses = value.pauses.map((pause: unknown) => {
+    assert(isRecord(pause))
+    assert(typeof pause.startDate === 'string' && typeof pause.endDate === 'string')
+    return { startDate: pause.startDate, endDate: pause.endDate }
+  })
+  return {
+    id: value.id,
+    productName: value.productName,
+    startDate: value.startDate,
+    endDate: value.endDate,
+    status: value.status,
+    pauses,
+  }
+}
+
+/** 같은 서버 날짜의 관리자·키오스크 조회를 출석 회원권 조건과 거절 코드에 연결한다. */
+async function verifyAttendanceMembershipApi(
+  worker: Awaited<ReturnType<typeof unstable_dev>>,
+  members: unknown[],
+  today: string,
+) {
+  assert.equal(today, FIXTURE_REFERENCE_DATE)
+  const scenarios: {
+    memberId: string
+    lastFour: string
+    expected: AttendanceMembershipEvaluation
+  }[] = [
+    {
+      memberId: 'fixture-suwon-active',
+      lastFour: '1001',
+      expected: { allowed: true, status: 'active' },
+    },
+    {
+      memberId: 'fixture-suwon-paused',
+      lastFour: '1004',
+      expected: { allowed: false, status: 'paused', code: 'MEMBERSHIP_PAUSED' },
+    },
+    {
+      memberId: 'fixture-suwon-expired',
+      lastFour: '1003',
+      expected: { allowed: false, status: 'expired', code: 'MEMBERSHIP_EXPIRED' },
+    },
+    {
+      memberId: 'fixture-suwon-refunded',
+      lastFour: '1007',
+      expected: { allowed: false, status: 'refunded', code: 'MEMBERSHIP_REFUNDED' },
+    },
+    {
+      memberId: 'fixture-suwon-upcoming',
+      lastFour: '1005',
+      expected: { allowed: false, status: 'upcoming', code: 'MEMBERSHIP_NOT_STARTED' },
+    },
+    {
+      memberId: 'fixture-suwon-none',
+      lastFour: '1006',
+      expected: { allowed: false, status: 'none', code: 'INVALID_INPUT' },
+    },
+  ]
+  for (const scenario of scenarios) {
+    const member = members.find((entry) => isRecord(entry) && entry.id === scenario.memberId)
+    assert(isRecord(member), `관리자 조회에 ${scenario.memberId} 회원이 없습니다.`)
+    const membership = membershipFromPreview(member.membership)
+    assert.deepEqual(evaluateAttendanceMembership(membership, today), scenario.expected)
+
+    const response = await worker.fetch('/api/preview/branches/rouge-suwon/kiosk', {
+      method: 'POST',
+      body: JSON.stringify({ lastFour: scenario.lastFour }),
+    })
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('cache-control'), 'no-store')
+    const candidates: unknown = await response.json()
+    assert(Array.isArray(candidates))
+    const candidate: unknown = candidates.find(
+      (entry: unknown) => isRecord(entry) && entry.id === scenario.memberId,
+    )
+    assert(isRecord(candidate), `키오스크 조회에 ${scenario.memberId} 회원이 없습니다.`)
+    assert.equal(candidate.today, today)
+    assert.deepEqual(
+      Object.keys(candidate).sort(),
+      ['displayName', 'id', 'membership', 'today'].filter(
+        (key) => key !== 'membership' || membership !== undefined,
+      ),
+    )
+    const kioskMembership = membershipFromPreview(candidate.membership)
+    assert.deepEqual(kioskMembership, membership)
+    assert.deepEqual(evaluateAttendanceMembership(kioskMembership, today), scenario.expected)
+  }
+  for (const path of ['/api/kiosk/check-ins', '/api/admin/dojos/rouge-suwon/attendances']) {
+    const response = await worker.fetch(path, {
+      method: 'POST',
+      body: JSON.stringify({ memberId: 'fixture-suwon-active' }),
+    })
+    assert.equal(response.status, 404)
+    assert.equal(response.headers.get('cache-control'), 'no-store')
+    const error: unknown = await response.json()
+    assert(isRecord(error) && error.code === 'NOT_FOUND')
+  }
+  console.log(
+    'D1 관리자·키오스크 가상 조회의 6개 회원권 상태/거절 코드 검증 통과. 실제 출석 API는 미구현입니다.',
+  )
+}
+
 /** 실제 Workers 런타임에서 D1 조회·지점 경계·민감 정보 제한과 최신 DB 반영을 확인한다. */
 async function verifyPreviewApi(
   worker: Awaited<ReturnType<typeof unstable_dev>>,
@@ -401,6 +517,8 @@ async function verifyPreviewApi(
   assert(isRecord(snapshot) && Array.isArray(snapshot.members) && Array.isArray(snapshot.products))
   assert(isRecord(snapshot.metadata) && snapshot.metadata.source === 'd1')
   assert.equal(snapshot.metadata.today, '2026-10-05')
+  assert(typeof snapshot.metadata.today === 'string')
+  await verifyAttendanceMembershipApi(worker, snapshot.members, snapshot.metadata.today)
   assert(
     snapshot.products.every(
       (product) =>

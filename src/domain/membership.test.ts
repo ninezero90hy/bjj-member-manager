@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   addDays,
   daysUntil,
+  evaluateAttendanceMembership,
   evaluatePauseRequest,
   getMembershipStatus,
   getRenewalStartDate,
@@ -9,6 +10,7 @@ import {
   phoneLastFour,
   todayInSeoul,
 } from './membership'
+import type { AttendanceMembershipEvaluation } from './membership'
 import type { CurrentMembership, Member, MembershipPauseInterval } from './types'
 
 const member: Member = {
@@ -189,6 +191,229 @@ describe('membership status', () => {
     expect(getMembershipStatus(pausedMember)).toBe('active')
     vi.setSystemTime(new Date('2026-10-03T15:00:00.000Z'))
     expect(getMembershipStatus(pausedMember)).toBe('paused')
+  })
+})
+
+describe('attendance membership evaluation', () => {
+  const currentMembership: CurrentMembership = {
+    id: 'attendance-test-period',
+    productName: '테스트 1개월권',
+    startDate: '2026-10-01',
+    endDate: '2026-10-31',
+    status: 'active',
+    pauses: [],
+  }
+  const today = '2026-10-05'
+  const stateExamples: {
+    name: string
+    membership: CurrentMembership | undefined
+    expected: AttendanceMembershipEvaluation
+  }[] = [
+    {
+      name: 'missing membership',
+      membership: undefined,
+      expected: { allowed: false, status: 'none', code: 'INVALID_INPUT' },
+    },
+    {
+      name: 'active membership',
+      membership: currentMembership,
+      expected: { allowed: true, status: 'active' },
+    },
+    {
+      name: 'upcoming membership',
+      membership: { ...currentMembership, startDate: '2026-10-10', endDate: '2026-11-09' },
+      expected: { allowed: false, status: 'upcoming', code: 'MEMBERSHIP_NOT_STARTED' },
+    },
+    {
+      name: 'expired membership',
+      membership: { ...currentMembership, startDate: '2026-09-01', endDate: '2026-09-30' },
+      expected: { allowed: false, status: 'expired', code: 'MEMBERSHIP_EXPIRED' },
+    },
+    {
+      name: 'currently paused membership',
+      membership: {
+        ...currentMembership,
+        pauses: [{ startDate: '2026-10-04', endDate: '2026-10-06' }],
+      },
+      expected: { allowed: false, status: 'paused', code: 'MEMBERSHIP_PAUSED' },
+    },
+    {
+      name: 'refunded membership',
+      membership: { ...currentMembership, status: 'refunded' },
+      expected: { allowed: false, status: 'refunded', code: 'MEMBERSHIP_REFUNDED' },
+    },
+  ]
+
+  it.each(stateExamples)('maps $name to its membership condition result', (example) => {
+    expect(evaluateAttendanceMembership(example.membership, today)).toEqual(example.expected)
+  })
+
+  it('allows both period boundaries and rejects the immediately surrounding dates', () => {
+    expect(evaluateAttendanceMembership(currentMembership, '2026-10-01')).toEqual({
+      allowed: true,
+      status: 'active',
+    })
+    expect(evaluateAttendanceMembership(currentMembership, '2026-10-31')).toEqual({
+      allowed: true,
+      status: 'active',
+    })
+    expect(evaluateAttendanceMembership(currentMembership, '2026-09-30')).toEqual({
+      allowed: false,
+      status: 'upcoming',
+      code: 'MEMBERSHIP_NOT_STARTED',
+    })
+    expect(evaluateAttendanceMembership(currentMembership, '2026-11-01')).toEqual({
+      allowed: false,
+      status: 'expired',
+      code: 'MEMBERSHIP_EXPIRED',
+    })
+  })
+
+  it('uses the refund denial before upcoming, paused, or expired date conditions', () => {
+    const refundedMembership: CurrentMembership = {
+      ...currentMembership,
+      status: 'refunded',
+      pauses: [{ startDate: '2026-10-04', endDate: '2026-10-06' }],
+    }
+
+    for (const operatingDate of ['2026-09-30', '2026-10-05', '2026-11-01']) {
+      expect(evaluateAttendanceMembership(refundedMembership, operatingDate)).toEqual({
+        allowed: false,
+        status: 'refunded',
+        code: 'MEMBERSHIP_REFUNDED',
+      })
+    }
+  })
+
+  it.each(['2026-10-04', '2026-10-06'])(
+    'denies the inclusive actual pause boundary %s',
+    (operatingDate) => {
+      const membership: CurrentMembership = {
+        ...currentMembership,
+        pauses: [{ startDate: '2026-10-04', endDate: '2026-10-06' }],
+      }
+
+      expect(evaluateAttendanceMembership(membership, operatingDate)).toEqual({
+        allowed: false,
+        status: 'paused',
+        code: 'MEMBERSHIP_PAUSED',
+      })
+    },
+  )
+
+  it('denies a one-day actual pause and allows the following day', () => {
+    const membership: CurrentMembership = {
+      ...currentMembership,
+      pauses: [{ startDate: '2026-10-10', endDate: '2026-10-10' }],
+    }
+
+    expect(evaluateAttendanceMembership(membership, '2026-10-10')).toEqual({
+      allowed: false,
+      status: 'paused',
+      code: 'MEMBERSHIP_PAUSED',
+    })
+    expect(evaluateAttendanceMembership(membership, '2026-10-11')).toEqual({
+      allowed: true,
+      status: 'active',
+    })
+  })
+
+  it('allows the membership condition before a future pause starts', () => {
+    const membership: CurrentMembership = {
+      ...currentMembership,
+      pauses: [{ startDate: '2026-10-10', endDate: '2026-10-12' }],
+    }
+
+    expect(evaluateAttendanceMembership(membership, '2026-10-09')).toEqual({
+      allowed: true,
+      status: 'active',
+    })
+  })
+
+  it('allows the membership condition when no actual pause remains after cancellation', () => {
+    const cancelledPauseMembership: CurrentMembership = { ...currentMembership, pauses: [] }
+
+    expect(evaluateAttendanceMembership(cancelledPauseMembership, today)).toEqual({
+      allowed: true,
+      status: 'active',
+    })
+  })
+
+  it('denies the retained actual pause day and allows the early return date', () => {
+    const returnedMembership: CurrentMembership = {
+      ...currentMembership,
+      endDate: '2026-11-01',
+      pauses: [{ startDate: '2026-10-04', endDate: '2026-10-04' }],
+    }
+
+    expect(evaluateAttendanceMembership(returnedMembership, '2026-10-04')).toEqual({
+      allowed: false,
+      status: 'paused',
+      code: 'MEMBERSHIP_PAUSED',
+    })
+    expect(evaluateAttendanceMembership(returnedMembership, today)).toEqual({
+      allowed: true,
+      status: 'active',
+    })
+  })
+
+  it('uses the server-supplied Korean date across midnight', () => {
+    vi.useFakeTimers()
+    const membership: CurrentMembership = { ...currentMembership, startDate: '2026-10-04' }
+
+    vi.setSystemTime(new Date('2026-10-03T14:59:59.000Z'))
+    expect(evaluateAttendanceMembership(membership, todayInSeoul())).toEqual({
+      allowed: false,
+      status: 'upcoming',
+      code: 'MEMBERSHIP_NOT_STARTED',
+    })
+    vi.setSystemTime(new Date('2026-10-03T15:00:00.000Z'))
+    expect(evaluateAttendanceMembership(membership, todayInSeoul())).toEqual({
+      allowed: true,
+      status: 'active',
+    })
+  })
+
+  it('does not change the membership or its actual pause intervals', () => {
+    const membership: CurrentMembership = {
+      ...currentMembership,
+      pauses: [{ startDate: '2026-10-04', endDate: '2026-10-06' }],
+    }
+    const originalMembership = structuredClone(membership)
+    Object.freeze(membership)
+    Object.freeze(membership.pauses)
+    for (const pause of membership.pauses) Object.freeze(pause)
+
+    expect(evaluateAttendanceMembership(membership, today)).toEqual({
+      allowed: false,
+      status: 'paused',
+      code: 'MEMBERSHIP_PAUSED',
+    })
+    expect(membership).toEqual(originalMembership)
+  })
+
+  it('propagates an invalid explicit operating date instead of allowing the condition', () => {
+    expect(() => evaluateAttendanceMembership(currentMembership, '2026-02-29')).toThrow(RangeError)
+  })
+
+  it('propagates a reversed membership period', () => {
+    const membership: CurrentMembership = { ...currentMembership, startDate: '2026-11-01' }
+
+    expect(() => evaluateAttendanceMembership(membership, today)).toThrow(RangeError)
+  })
+
+  it('propagates invalid or reversed actual pause intervals', () => {
+    const invalidMembership: CurrentMembership = {
+      ...currentMembership,
+      pauses: [{ startDate: '2026-02-29', endDate: '2026-10-06' }],
+    }
+    const reversedMembership: CurrentMembership = {
+      ...currentMembership,
+      pauses: [{ startDate: '2026-10-06', endDate: '2026-10-04' }],
+    }
+
+    expect(() => evaluateAttendanceMembership(invalidMembership, today)).toThrow(RangeError)
+    expect(() => evaluateAttendanceMembership(reversedMembership, today)).toThrow(RangeError)
   })
 })
 
