@@ -1,0 +1,138 @@
+{
+  "measuredAt": "2026-10-05",
+  "scope": "Synthetic RS256 verification and separate Google public-key fetch/import only; no actual Google login, claim policy, session, permission query, or business writes.",
+  "version": "f7bf4471-3e56-4d09-8f9c-d07e1c4db2d5",
+  "finalRun": {
+    "startedAt": "2026-10-05T02:03:27.009Z",
+    "completedAt": "2026-10-05T02:03:35.098Z",
+    "requests": 81,
+    "httpFailures": 0,
+    "cpu": {
+      "source": "Cloudflare invocation logs; integer milliseconds",
+      "correlation": "exact CF-Ray + method + path + status + single deployment version",
+      "expected": 81,
+      "matched": 81,
+      "versions": ["f7bf4471-3e56-4d09-8f9c-d07e1c4db2d5"],
+      "summary": {
+        "prime:warm-imported": {
+          "count": 1,
+          "min": 3,
+          "median": 3,
+          "p95": 3,
+          "max": 3,
+          "total": 3
+        },
+        "probe:baseline": {
+          "count": 20,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0,
+          "total": 0
+        },
+        "probe:cold": {
+          "count": 20,
+          "min": 0,
+          "median": 1,
+          "p95": 1,
+          "max": 2,
+          "total": 18
+        },
+        "probe:warm-reused": {
+          "count": 20,
+          "min": 0,
+          "median": 1,
+          "p95": 1,
+          "max": 3,
+          "total": 13
+        },
+        "probe:google-keys-refresh": {
+          "count": 20,
+          "min": 2,
+          "median": 2,
+          "p95": 3,
+          "max": 6,
+          "total": 47
+        }
+      },
+      "allWithinFreeCpu": true,
+      "limitations": [
+        "0ms is rounded display, not zero CPU",
+        "No authentication or business writes measured"
+      ]
+    },
+    "roundTripMs": {
+      "prime:warm-imported": {
+        "count": 1,
+        "min": 360.72,
+        "median": 360.72,
+        "p95": 360.72,
+        "max": 360.72,
+        "total": 360.72
+      },
+      "probe:baseline": {
+        "count": 20,
+        "min": 80.34,
+        "median": 88.83,
+        "p95": 105.4,
+        "max": 257.91,
+        "total": 1935.3900000000003
+      },
+      "probe:cold": {
+        "count": 20,
+        "min": 81.59,
+        "median": 91.67,
+        "p95": 96.95,
+        "max": 105.79,
+        "total": 1828.61
+      },
+      "probe:warm-reused": {
+        "count": 20,
+        "min": 85.51,
+        "median": 90.97,
+        "p95": 101.64,
+        "max": 134.95,
+        "total": 1871.77
+      },
+      "probe:google-keys-refresh": {
+        "count": 20,
+        "min": 92.91,
+        "median": 103.37,
+        "p95": 113.93,
+        "max": 139.49,
+        "total": 2085.76
+      }
+    },
+    "googleKeysImportedPerRequest": [2]
+  },
+  "earlierAttempts": {
+    "requests": 63,
+    "successful": 61,
+    "failed": 2,
+    "failedScenario": "google-keys-refresh",
+    "httpStatus": 503,
+    "firstVersion": "79ab598e-c683-4e48-96df-0bd19fa4302a",
+    "diagnosticVersion": "26d04501-9d62-4679-acf6-f69ca8fb779e",
+    "observedFailure": {
+      "stage": "fetch",
+      "errorName": "TypeError",
+      "reason": "redirect_option"
+    },
+    "correction": "Use manual redirects; reject non-2xx without following Location. Exact exception text was not logged."
+  },
+  "totalProbeRequests": 144,
+  "temporaryWorkerRemoved": true,
+  "validation": {
+    "unitTests": 218,
+    "e2eTests": 16,
+    "checkPassed": true,
+    "e2ePassed": true
+  },
+  "limitations": [
+    "Integer CPU display; 0ms is not zero work.",
+    "Cold key import is not a measurement of isolate startup.",
+    "Synthetic RSA 2048 signature verification and separate public-key refresh; no real Google login or combined auth request measured.",
+    "No production JWT library, expiry policy, CSRF, sessions, D1 permissions, or business writes included.",
+    "The earlier member-query CPU maximum remains 12ms; this probe does not resolve it."
+  ]
+}

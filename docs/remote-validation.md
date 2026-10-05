@@ -86,3 +86,60 @@ Workers adaptive 집계는 개발 Worker 한 개가 요청 276회·오류 0건�
 현재 Workers Logs Free는 200,000 events/일·3일 보관이다. invocation·사용자 로그·trace 수는 요청 수와 같다고 가정하지 않으며 운영에서는 별도로 추적한다. 2026-12-01부터 안내된 로그·trace 통합 0.5GB/일·7일 보관 정책은 현재 한도와 구분하고 적용 시점에 재확인한다. [현재 Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/), [예정 Observability 정책](https://developers.cloudflare.com/observability/pricing/)
 
 2단계 검증은 예산 산술·불완전 입력 거절 단위 테스트 2개를 포함한 `npm run check` 전체를 통과했다. 앱·조회 API의 동작은 바꾸지 않아 1단계에서 통과한 E2E 결과를 유지한다.
+
+## 3단계 — 오류 처리·Google 인증 CPU 사전 진단
+
+### 오류 처리 범위
+
+DB 일반 장애와 일일 quota 예외를 가상 주입해 health·목록·키오스크·이력의 공통 실패 경계를 검사한다. 쿼리 일부가 이미 성공한 뒤 실패해도 전체 요청은 `503 DATABASE_UNAVAILABLE`, `no-store`로 끝나며 부분 회원 응답·부분 측정 헤더·SQL·자격 증명·회원 원문을 내보내지 않아야 한다. 이는 실제 계정의 무료 한도를 소진한 시험이 아니다. 실패 전에 완료한 D1 쿼리가 있다면 소비가 0이라는 뜻도 아니다.
+
+플랫폼이 Worker 실행 전에 거절하거나 CPU 실행을 중단하면 앱의 JSON 503 대신 HTML 등 다른 오류를 돌려줄 수 있다. 저장소 클라이언트의 non-JSON 429·503·500과 네트워크 오류 거절을 검사하고, 브라우저는 성공 → 실패 → 수동 재시도 회복에서 이전 회원 결과를 현재 결과로 표시하지 않는지 검증한다. 자동 무한 재시도나 빈 목록·샘플 성공으로 대체하지 않는다. 상태 코드만으로 quota와 모든 DB 장애의 원인을 구분한다고 주장하지 않는다.
+
+한도 장애 시 관리자는 Cloudflare 대시보드의 계정 Workers·D1 사용량을 확인한다. 일 한도 소진이면 한국 오전 9시 초기화까지 불필요한 재시도를 중단하고 이후 수동 조회한다. CPU 한도 오류는 하루 초기화로 해결되지 않으므로 해당 코드의 CPU 개선이 필요하다. 일반 DB·통신 장애는 연결이 복구된 뒤 다시 조회한다. 현재 실제 출석·저장 API가 없으므로 오프라인 출석 완료를 표시하거나 변경을 임의 적재하지 않는다. 향후 쓰기의 불명확한 결과는 기존 명세의 동일 멱등 키 확인·재시도 계약을 구현한다.
+
+### CPU 측정 방식
+
+`wrangler.auth-probe.example.jsonc`는 DB·비밀·화면 assets가 없는 임시 Worker 템플릿이다. 기존 조회 Worker와 별도로 `bjj-member-manager-development-auth-probe`를 만들며 측정 후 제거한다. `scripts/remote/auth-probe-worker.ts`는 고정된 합성 자료만 사용하고 요청에서 Google 토큰이나 임의 키·외부 URL을 받지 않는다. 실제 로그인 API나 운영 JWT 검증기로 재사용하지 않는다.
+
+| 경로                   | 측정하는 작업                                                           |
+| ---------------------- | ----------------------------------------------------------------------- |
+| `/baseline`            | JSON 응답의 최소 기준 비용                                              |
+| `/cold`                | 고정 합성 JWT decode·JSON parse, RSA 공개키 import, RS256 서명 검증     |
+| `/warm`                | 매번 JWT decode·parse·RS256 검증, isolate에 이미 import한 공개키 재사용 |
+| `/google-keys-refresh` | 고정 Google JWKS HTTPS 조회·JSON 검사·현재 공개 RSA 키 import           |
+
+합성 서명은 RSA 2048비트이며 issuer·audience가 Google·실제 앱과 무관하다. 개인키는 생성 시에만 사용하고 소스·배포에 넣지 않는다. cold는 매번 강제로 키를 import하는 경로이지 isolate 시작 CPU 전체의 측정은 아니다. warm 응답의 `imported`로 해당 요청에서 import가 발생했는지 구분하므로 isolate 변경을 재사용 성공으로 잘못 계산하지 않는다. Google 키 갱신 경로는 실제 Google 토큰의 서명·claims를 검증하지 않으며 세 경로를 더해서 실제 로그인 CPU로 표시하지 않는다.
+
+정상 측정 한 번은 예열 1회 뒤 네 경로를 각각 20회씩, 총 81회 순차 실행한다. 실패한 실행과 진단 요청은 별도로 보존한다. 원격 진단은 일반 check에 포함하지 않는다. 요청별 CF-Ray·경로·메서드·상태·배포 버전으로 invocation CPU를 대응하고 HTTP 왕복 시간과 구분한다. 클라이언트와 플랫폼 시각 차이를 고려해 로그 검색 구간 앞뒤에 여유를 두되 실제 표본은 CF-Ray로 정확히 연결한다. 응답 본문·토큰·IP·헤더 원문은 추적 보고서에 남기지 않는다.
+
+```bash
+# 템플릿의 계정·main 경로를 맞춘 별도 Git 제외 config로 배포한다.
+npx wrangler deploy --config .wrangler/remote/auth-probe.jsonc \
+  --env-file .env.worker.example --dry-run
+npx wrangler deploy --config .wrangler/remote/auth-probe.jsonc --env-file .env.worker.example
+REMOTE_WORKER_URL=https://bjj-member-manager-development-auth-probe.gkoreamanr.workers.dev \
+REMOTE_WORKER_VERSION=<배포-버전> npm run test:auth:remote
+# 1단계와 같은 로그 조회 절차로 auth-probe-invocations.json에 대응용 필드만 저장한다.
+node scripts/summarize-remote-cpu.ts .wrangler/remote/auth-probe-http.json \
+  .wrangler/remote/auth-probe-invocations.json .wrangler/remote/auth-probe-cpu.json
+```
+
+실제 인증은 신뢰할 수 있는 JWT 라이브러리 선정, Google 서명·`aud`·`iss`·`exp`와 선택한 로그인 흐름의 요청 위조 방지, 공개키 `Cache-Control`에 따른 갱신, 앱 세션·현재 지점 권한 D1 조회까지 구현한 뒤 다시 측정한다. 이번 갱신 경로는 진단을 위해 매번 fetch하며 운영 캐시 정책을 구현하지 않는다. [Google ID 토큰 검증](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token), [Workers Web Crypto](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/)
+
+### 2026-10-05 진단 결과
+
+최종 배포 `f7bf4471-3e56-4d09-8f9c-d07e1c4db2d5`의 81요청 모두 HTTP 200·outcome `ok`였고 CPU 로그도 81/81건 일치했다. warm 본 측정 20건 모두 실제 공개키 재사용(`imported:false`)이었으며 Google 갱신은 매번 RSA 공개키 2개를 import했다.
+
+| 경로                      | 표본 | CPU 중앙/P95/최대(ms) | HTTP P95(ms) |
+| ------------------------- | ---: | --------------------: | -----------: |
+| 기준 JSON                 |   20 |             0 / 0 / 0 |       105.40 |
+| 합성 서명·매번 키 import  |   20 |             1 / 1 / 2 |        96.95 |
+| 합성 서명·키 재사용       |   20 |             1 / 1 / 3 |       101.64 |
+| Google 공개키 조회·import |   20 |             2 / 3 / 6 |       113.93 |
+| warm 최초 예열            |    1 |             3 / 3 / 3 |       360.72 |
+
+모두 표시값 기준 10ms 미만이다. 정수 반올림·작은 표본 때문에 기준 JSON의 0을 CPU 0이나 warm이 반드시 cold보다 빠르다는 뜻으로 해석하지 않는다. 실제 Google 로그인·세션·권한 조회를 합한 성능은 미측정이며, **1단계 회원 조회의 최대 12ms 문제도 그대로 남아 있다.** 결과는 [진단 JSON](measurements/auth-probe-2026-10-05.json)에 보관한다.
+
+첫 실행은 61회 성공 후 Google 키 갱신에서 503을 반환했고, 분류 로그를 넣은 추가 진단 1회도 503이었다. 진단에서는 fetch 단계의 `TypeError`·`redirect_option`을 관측했으며 원문 예외는 보관하지 않았다. `redirect: 'manual'`과 비정상 상태 거절로 바꾸어 리다이렉트를 따라가지 않게 한 뒤 최종 81회를 통과했다. 이전 실행·진단의 63회까지 포함한 실제 진단 요청은 총 144회이며 실패 2회를 성공 표본에서 숨기지 않는다. 302 응답을 따라가지 않고 503으로 처리하는 회귀 테스트도 추가했다.
+
+오류 주입·공개키 진단 테스트를 포함한 `npm run check` 전체(단위 218개·포맷·린트·타입·빌드·실제 로컬 Worker/D1 통합)와 화면 E2E 16개를 통과했다. 기존 오류 처리의 동작 변경은 필요 없었고 관리자·키오스크의 수동 복구 검증을 추가했다. 최종 측정과 로그 확보 후 이번에 만든 임시 인증 진단 Worker를 삭제했으며 API 성공을 확인했다. 기존 가상 조회 Worker와 개발 DB는 유지한다. #20은 조회 CPU 개선·재측정과 남은 전체 완료 기준을 충족할 때까지 열린 상태다.

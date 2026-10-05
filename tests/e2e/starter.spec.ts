@@ -175,6 +175,102 @@ test('관리자 지점 전환·새로고침·직접 상세 접근의 데이터 �
   await expect(page.locator('tbody')).toContainText('가상 성남')
 })
 
+test('주입한 관리자 조회 실패는 기존 결과를 숨기고 수동 재조회로만 회복', async ({ page }) => {
+  await page.goto('/admin/suwon/members')
+  await expect(page.locator('tbody tr')).toHaveCount(13)
+  let failureMode: 'platform' | 'network' | 'recovered' = 'recovered'
+  let lookupRequests = 0
+  await page.route('**/api/preview/branches/rouge-suwon', async (route) => {
+    lookupRequests += 1
+    if (failureMode === 'platform') {
+      await route.fulfill({
+        status: 503,
+        contentType: 'text/html',
+        body: '<html>Injected platform failure: SQL token=fixture-secret</html>',
+      })
+      return
+    }
+    if (failureMode === 'network') {
+      await route.abort('failed')
+      return
+    }
+    await route.continue()
+  })
+
+  for (const injectedFailure of ['platform', 'network'] as const) {
+    failureMode = injectedFailure
+    const requestsBeforeFailure = lookupRequests
+    await page.getByRole('button', { name: '다시 불러오기', exact: true }).click()
+    await expect(page.getByRole('alert')).toHaveText('회원·상품 정보를 불러오지 못했습니다.')
+    await expect(page.locator('tbody tr')).toHaveCount(0)
+    await expect(page.getByText('가상 정상', { exact: true })).toHaveCount(0)
+    await expect(
+      page.getByRole('heading', { name: '검색 결과가 없습니다', exact: true }),
+    ).toHaveCount(0)
+    await expect(page.locator('body')).not.toContainText('fixture-secret')
+    await page.clock.fastForward(1000)
+    expect(lookupRequests).toBe(requestsBeforeFailure + 1)
+
+    failureMode = 'recovered'
+    await page.getByRole('button', { name: '다시 불러오기', exact: true }).click()
+    await expect(page.locator('tbody tr')).toHaveCount(13)
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    expect(lookupRequests).toBe(requestsBeforeFailure + 2)
+  }
+})
+
+test('주입한 키오스크 조회 실패는 이전 성공을 재사용하지 않고 수동 재시도로 회복', async ({
+  page,
+}) => {
+  await page.goto('/kiosk/suwon')
+  await lookupKioskMember(page, '1008')
+  await expect(page.locator('.kiosk-result')).toContainText('2026-12-07')
+  let failureMode: 'platform' | 'network' | 'recovered' = 'recovered'
+  let lookupRequests = 0
+  await page.route('**/api/preview/branches/rouge-suwon/kiosk', async (route) => {
+    lookupRequests += 1
+    if (failureMode === 'platform') {
+      await route.fulfill({
+        status: 429,
+        contentType: 'text/html',
+        body: '<html>Injected platform quota failure: SQL token=fixture-secret</html>',
+        headers: { 'Retry-After': '60' },
+      })
+      return
+    }
+    if (failureMode === 'network') {
+      await route.abort('failed')
+      return
+    }
+    await route.continue()
+  })
+
+  for (const injectedFailure of ['platform', 'network'] as const) {
+    failureMode = injectedFailure
+    const requestsBeforeFailure = lookupRequests
+    await page.getByRole('button', { name: '처음으로', exact: true }).click()
+    await lookupKioskMember(page, '1008')
+    await expect(page.getByRole('alert')).toHaveText(
+      '회원 정보를 확인하지 못했습니다. 다시 시도해주세요.',
+    )
+    await expect(page.locator('.kiosk-result')).toHaveCount(0)
+    await expect(page.locator('.candidate-button')).toHaveCount(0)
+    await expect(
+      page.getByRole('heading', { name: '회원을 찾을 수 없습니다', exact: true }),
+    ).toHaveCount(0)
+    await expect(page.locator('body')).not.toContainText('fixture-secret')
+    await page.clock.fastForward(1000)
+    expect(lookupRequests).toBe(requestsBeforeFailure + 1)
+
+    failureMode = 'recovered'
+    await page.getByRole('button', { name: '회원 확인', exact: true }).click()
+    await expect(page.locator('.kiosk-result')).toContainText('2026-12-07')
+    await expect(page.locator('.kiosk-result')).toContainText('출석 기록은 저장되지 않습니다')
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    expect(lookupRequests).toBe(requestsBeforeFailure + 2)
+  }
+})
+
 test('키오스크 지점 선택·동일 번호 분리·없는 지점 안내', async ({ page }) => {
   await page.goto('/kiosk')
   await expect(page.getByRole('heading', { name: '이용 지점을 선택해주세요' })).toBeVisible()

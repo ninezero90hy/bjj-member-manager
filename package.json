@@ -30,7 +30,8 @@
     "test:worker:remote": "node scripts/verify-remote-worker.ts",
     "test:preview:remote": "node scripts/verify-remote-preview.ts",
     "prepare:fixtures:remote": "node scripts/database/remote-capacity.ts",
-    "budget:free": "node scripts/calculate-free-budget.ts"
+    "budget:free": "node scripts/calculate-free-budget.ts",
+    "test:auth:remote": "node scripts/verify-remote-auth-probe.ts"
   },
   "dependencies": {
     "lucide-react": "^1.51.0",

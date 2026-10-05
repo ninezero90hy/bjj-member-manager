@@ -95,6 +95,54 @@ afterEach(() => {
 })
 
 describe('read-only preview API client', () => {
+  const failedLookups: { label: string; lookup: () => Promise<unknown> }[] = [
+    { label: 'snapshot', lookup: () => memberRepository.snapshot('rouge-suwon') },
+    { label: 'member list', lookup: () => memberRepository.list('rouge-suwon') },
+    {
+      label: 'single member',
+      lookup: () => memberRepository.findById('rouge-suwon', 'fixture-member'),
+    },
+    {
+      label: 'kiosk candidates',
+      lookup: () => memberRepository.lookupForKiosk('rouge-suwon', '1001'),
+    },
+    {
+      label: 'member history',
+      lookup: () => memberRepository.history('rouge-suwon', 'fixture-member'),
+    },
+  ]
+
+  it.each([429, 503, 500])(
+    'rejects non-JSON platform %s responses once without parsing private details or returning fallback',
+    async (status) => {
+      for (const { lookup } of failedLookups) {
+        const response = new Response(
+          '<html>Injected platform failure: private SQL token=fixture-secret</html>',
+          { status, headers: { 'Content-Type': 'text/html', 'Retry-After': '60' } },
+        )
+        const parseJson = vi.spyOn(response, 'json')
+        const fetchMock = vi.fn().mockResolvedValue(response)
+        vi.stubGlobal('fetch', fetchMock)
+
+        await expect(lookup()).rejects.toThrow('데이터 조회에 실패했습니다.')
+        expect(parseJson).not.toHaveBeenCalled()
+        expect(fetchMock).toHaveBeenCalledTimes(1)
+      }
+    },
+  )
+
+  it.each(failedLookups)(
+    'rejects network failure for $label once rather than returning cached success or an empty result',
+    async ({ lookup }) => {
+      const failure = new TypeError('Failed to fetch (injected network failure)')
+      const fetchMock = vi.fn().mockRejectedValue(failure)
+      vi.stubGlobal('fetch', fetchMock)
+
+      await expect(lookup()).rejects.toBe(failure)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    },
+  )
+
   it('requests the selected branch from the server', async () => {
     const fetchMock = vi.fn().mockResolvedValue(Response.json(snapshot))
     vi.stubGlobal('fetch', fetchMock)

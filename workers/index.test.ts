@@ -54,21 +54,34 @@ describe('Workers runtime health boundary', () => {
     expect(await response.json()).toMatchObject({ code: 'RUNTIME_NOT_CONFIGURED' })
   })
 
-  it('does not expose database errors or silently fall back', async () => {
+  it.each([
+    {
+      label: 'injected daily quota exhaustion, not actual account exhaustion',
+      message:
+        'D1_ERROR: daily read quota exhausted (injected); SELECT phone FROM members; token=fixture-secret',
+    },
+    {
+      label: 'generic database failure',
+      message: 'private credential, SQL and member information',
+    },
+  ])('does not expose $label or silently fall back', async ({ message }) => {
+    const readConnection = vi.fn(async () => {
+      throw new Error(message)
+    })
     const response = await runtimeHealthResponse(
       new Request(HEALTH_URL),
       'development',
-      async () => {
-        throw new Error('private credential, SQL and member information')
-      },
+      readConnection,
     )
 
     expect(response.status).toBe(503)
     expect(response.headers.get('Cache-Control')).toBe('no-store')
+    expect(response.headers.get('Content-Type')).toContain('application/json')
     expect(await response.json()).toEqual({
       code: 'DATABASE_UNAVAILABLE',
       message: 'D1 연결을 확인할 수 없습니다.',
     })
+    expect(readConnection).toHaveBeenCalledTimes(1)
   })
 
   it.each(['POST', 'PUT', 'DELETE', 'HEAD'])('rejects %s without querying D1', async (method) => {

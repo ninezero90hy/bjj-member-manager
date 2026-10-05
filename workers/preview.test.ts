@@ -71,7 +71,7 @@ function kioskRequest(body: string, headers: Record<string, string> = {}) {
   })
 }
 
-type FixtureDatabaseOptions = { seeded?: boolean; failingSql?: string }
+type FixtureDatabaseOptions = { seeded?: boolean; failingSql?: string; failure?: Error }
 
 /** 쿼리별 가상 행과 메타데이터를 분리해 반환 행 수를 소비 행 수로 사용하지 않는지 검증한다. */
 function fixtureQueryResult(
@@ -134,7 +134,7 @@ function fixtureDatabase(options: FixtureDatabaseOptions = {}) {
   const prepare = vi.fn<D1Database['prepare']>((sql) => {
     const setQueryResult = (parameters: unknown[]) => {
       if (options.failingSql && sql.includes(options.failingSql)) {
-        all.mockRejectedValue(new Error('private SQL detail'))
+        all.mockRejectedValue(options.failure ?? new Error('private SQL detail'))
         return
       }
       all.mockResolvedValue(fixtureQueryResult(sql, parameters, options))
@@ -484,6 +484,82 @@ describe('fictional D1 preview HTTP boundary', () => {
 })
 
 describe('request-scoped preview D1 measurements', () => {
+  const injectedFailures: { label: string; failure: Error }[] = [
+    {
+      label: 'injected daily quota exhaustion, not actual account exhaustion',
+      failure: new Error(
+        'D1_ERROR: daily read quota exhausted (injected); SELECT phone FROM members; token=fixture-secret; member=fixture-private',
+      ),
+    },
+    {
+      label: 'generic database failure',
+      failure: new Error(
+        'D1_ERROR: unavailable; SELECT phone FROM members; token=fixture-secret; member=fixture-private',
+      ),
+    },
+  ]
+
+  it.each(injectedFailures)(
+    'returns only safe 503 without partial DTO or metrics on $label',
+    async ({ failure }) => {
+      const scenarios: { request: () => Request; failingSql: string }[] = [
+        { request: () => new Request(BRANCH_URL), failingSql: 'FROM audit_logs' },
+        { request: () => new Request(BRANCH_URL), failingSql: 'FROM membership_products' },
+        {
+          request: () => kioskRequest('{"lastFour":"1234"}'),
+          failingSql: 'FROM membership_pauses pause',
+        },
+        {
+          request: () => new Request(`${BRANCH_URL}/members/${MEMBER.id}/history`),
+          failingSql: 'FROM membership_refunds',
+        },
+      ]
+      for (const { request, failingSql } of scenarios) {
+        const database = fixtureDatabase({ failingSql, failure })
+        const response = await worker.fetch(request(), {
+          ...PREVIEW_ENVIRONMENT,
+          PREVIEW_METRICS: 'true',
+          DB: database,
+        })
+        expect(response.status).toBe(503)
+        expect(response.headers.get('Cache-Control')).toBe('no-store')
+        expect(response.headers.get('Content-Type')).toContain('application/json')
+        expectNoMetrics(response)
+        const body: unknown = await response.json()
+        expect(body).toEqual({
+          code: 'DATABASE_UNAVAILABLE',
+          message: 'D1 미리보기 데이터를 조회하지 못했습니다.',
+        })
+        const serialized = JSON.stringify(body)
+        for (const privateDetail of [
+          'SELECT',
+          'phone',
+          'token',
+          'fixture-secret',
+          'fixture-private',
+          MEMBER.name,
+          MEMBER.phone,
+        ]) {
+          expect(serialized).not.toContain(privateDetail)
+        }
+        expect(database.prepare).toHaveBeenCalled()
+        expect(database.exec).not.toHaveBeenCalled()
+      }
+      const health = await worker.fetch(new Request('https://preview.test/api/runtime/health'), {
+        ...PREVIEW_ENVIRONMENT,
+        PREVIEW_METRICS: 'true',
+        DB: fixtureDatabase({ failingSql: 'SELECT 1 AS connected', failure }),
+      })
+      expect(health.status).toBe(503)
+      expect(health.headers.get('Cache-Control')).toBe('no-store')
+      expectNoMetrics(health)
+      expect(await health.json()).toEqual({
+        code: 'DATABASE_UNAVAILABLE',
+        message: 'D1 연결을 확인할 수 없습니다.',
+      })
+    },
+  )
+
   it.each(['development', 'test'])('reports every successful SQL result in %s', async (APP_ENV) => {
     for (const scenario of [
       { request: new Request(BRANCH_URL), queries: 5 },
