@@ -6,8 +6,9 @@ import { CAPACITY_BRANCHES, remoteCapacitySql } from './remote-capacity.ts'
 
 describe('remote fictional capacity fixture', () => {
   it('fills four branches while preserving every original row and two history pages', async () => {
-    const [schemaSql, originalFixtureSql, capacityFixtureSql] = await Promise.all([
+    const [schemaSql, authSchemaSql, originalFixtureSql, capacityFixtureSql] = await Promise.all([
       readFile(new URL('../../migrations/0001_initial_schema.sql', import.meta.url), 'utf8'),
+      readFile(new URL('../../migrations/0002_admin_auth.sql', import.meta.url), 'utf8'),
       readFile(new URL('../../fixtures/database/development.sql', import.meta.url), 'utf8'),
       remoteCapacitySql(),
     ])
@@ -16,8 +17,8 @@ describe('remote fictional capacity fixture', () => {
     try {
       original.exec('PRAGMA foreign_keys = ON')
       capacity.exec('PRAGMA foreign_keys = ON')
-      original.exec(`BEGIN;\n${schemaSql}\n${originalFixtureSql}\nCOMMIT;`)
-      capacity.exec(`BEGIN;\n${schemaSql}\n${capacityFixtureSql}\nCOMMIT;`)
+      original.exec(`BEGIN;\n${schemaSql}\n${authSchemaSql}\n${originalFixtureSql}\nCOMMIT;`)
+      capacity.exec(`BEGIN;\n${schemaSql}\n${authSchemaSql}\n${capacityFixtureSql}\nCOMMIT;`)
 
       expect(capacity.prepare('PRAGMA foreign_key_check').all()).toEqual([])
       expect(
@@ -44,7 +45,7 @@ describe('remote fictional capacity fixture', () => {
         })
       }
 
-      expect(BUSINESS_TABLES).toHaveLength(16)
+      expect(BUSINESS_TABLES).toHaveLength(18)
       for (const table of BUSINESS_TABLES) {
         const originalRows = original.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all()
         const capacityRows = new Set(

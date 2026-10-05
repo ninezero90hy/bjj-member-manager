@@ -68,7 +68,10 @@ async function verifySchema(database: D1Database) {
   const history = await database
     .prepare('SELECT name FROM d1_migrations ORDER BY id')
     .all<{ name: string }>()
-  assert.deepEqual(history.results, [{ name: '0001_initial_schema.sql' }])
+  assert.deepEqual(history.results, [
+    { name: '0001_initial_schema.sql' },
+    { name: '0002_admin_auth.sql' },
+  ])
   const tables = await database
     .prepare(
       `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (${BUSINESS_TABLES.map(() => '?').join(', ')}) ORDER BY name`,

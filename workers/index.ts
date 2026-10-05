@@ -1,3 +1,5 @@
+import { adminAuthResponse } from './auth/router.ts'
+import type { AuthEnvironment } from './auth/http.ts'
 import {
   createD1PreviewReader,
   previewResponse,
@@ -8,7 +10,7 @@ import {
 const RUNTIME_HEALTH_PATH = '/api/runtime/health'
 const DATABASE_CONNECTION_QUERY = 'SELECT 1 AS connected'
 
-type RuntimeEnvironment = PreviewEnvironment
+type RuntimeEnvironment = PreviewEnvironment & AuthEnvironment
 
 export type DatabaseConnectionDetails = {
   connected: true
@@ -78,6 +80,7 @@ export default {
   async fetch(request: Request, environment: RuntimeEnvironment) {
     const database = environment.DB
     const path = new URL(request.url).pathname
+    if (path.startsWith('/api/admin/')) return adminAuthResponse(request, environment)
     if (path === '/api/preview' || path.startsWith('/api/preview/')) {
       const measureQueries =
         (environment.APP_ENV === 'development' || environment.APP_ENV === 'test') &&

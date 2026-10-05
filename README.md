@@ -203,3 +203,5 @@ E2E는 `127.0.0.1:5174`의 별도 서버와 임시 test D1을 사용합니다. �
 - [React Router 설치](https://reactrouter.com/start/declarative/installation)
 - [Cloudflare Vite 플러그인](https://developers.cloudflare.com/workers/vite-plugin/)
 - [D1 로컬 개발](https://developers.cloudflare.com/d1/best-practices/local-development/)
+
+관리자 인증 #4의 단계별 구현과 Google 설정·최초 총관리자 등록은 [관리자 인증 안내](docs/admin-auth.md)를 따른다.

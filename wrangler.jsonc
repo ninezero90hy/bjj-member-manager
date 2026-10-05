@@ -14,7 +14,13 @@
   "env": {
     "development": {
       "name": "bjj-member-manager-development",
-      "vars": { "APP_ENV": "development", "PREVIEW_ENABLED": "true" },
+      "vars": {
+        "APP_ENV": "development",
+        "PREVIEW_ENABLED": "true",
+        "AUTH_ENABLED": "false",
+        "GOOGLE_CLIENT_ID": "",
+        "AUTH_ORIGIN": "http://localhost:5173",
+      },
       "d1_databases": [
         {
           "binding": "DB",
