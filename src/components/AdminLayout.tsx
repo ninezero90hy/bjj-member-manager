@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { branches, findBranch } from '../config/branches'
 import { BranchContext } from '../hooks/useBranch'
+import { useAdminAuth } from '../hooks/useAdminAuth'
 import { NotFoundPage } from '../pages/ProjectPages'
 import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router'
 
@@ -21,6 +22,7 @@ const navigation = [
 ]
 
 export function AdminLayout() {
+  const { session, logout } = useAdminAuth()
   const { branchSlug } = useParams()
   const navigate = useNavigate()
   const branch = findBranch(branchSlug)
@@ -77,6 +79,14 @@ export function AdminLayout() {
               태블릿 화면
               <ArrowUpRight size={16} aria-hidden="true" />
             </Link>
+            {session && (
+              <div className="admin-session-control">
+                <span>{session.admin.name}</span>
+                <button className="button button-outline" onClick={() => void logout()}>
+                  로그아웃
+                </button>
+              </div>
+            )}
           </header>
           <main id="main-content" className="page-content">
             <div className="preview-notice">

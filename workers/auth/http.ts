@@ -1,9 +1,12 @@
+import type { D1Database } from '@cloudflare/workers-types'
+
 const AUTH_BODY_BYTES = 20_480
 const TOKEN_BYTES = 32
 
 export type AuthEnvironment = {
   DB?: D1Database
   APP_ENV?: string
+  PREVIEW_ENABLED?: string
   AUTH_ENABLED?: string
   GOOGLE_CLIENT_ID?: string
   AUTH_ORIGIN?: string
@@ -50,7 +53,11 @@ export function authConfiguration(environment: AuthEnvironment): AuthConfigurati
 }
 
 /** 인증·권한 응답과 실패를 브라우저·중간 캐시에 보관하지 않는다. */
-export function authJson(body: unknown, status = 200, headers: HeadersInit = {}) {
+export function authJson(
+  body: unknown,
+  status = 200,
+  headers: Record<string, string> | Headers = {},
+) {
   const response = Response.json(body, { status, headers })
   response.headers.set('Cache-Control', 'no-store')
   response.headers.set('X-Content-Type-Options', 'nosniff')

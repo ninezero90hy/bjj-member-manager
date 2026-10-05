@@ -5,7 +5,7 @@
 이슈 [#4](https://github.com/ninezero90hy/bjj-member-manager/issues/4)를 다섯 단계로 진행한다. 단계마다 검증 후 커밋하며 최종 푸시·PR에서 전체 범위와 실측을 연결한다.
 
 1. Google 검증·승인 계정 연결: 구현 완료. Google RS256 서명·issuer·audience·만료·iat·nonce·sub·email_verified·azp를 검사한다. 검증된 sub가 승인 계정과 연결되어야 한다.
-2. 서버 세션·로그아웃·로그인 화면: 후속 단계.
+2. 서버 세션·로그아웃·로그인 화면: 구현 완료. 8시간 절대 만료·세션 교체·CSRF 로그아웃과 Google 로그인 화면을 연결했다.
 3. 총관리자의 등록 신청 승인·관리자 역할·지점 배정: 후속 단계.
 4. 지점 접근 제한·기존 세션의 즉시 권한 반영: 후속 단계.
 5. 실제 Google 로그인 경로의 원격 CPU·D1 소비: Google 클라이언트 설정과 사용자 로그인 이후 측정.
@@ -38,6 +38,14 @@ Workers 환경에 `AUTH_ENABLED=true`, `GOOGLE_CLIENT_ID=<웹 클라이언트 ID
 - JWT 검증에는 Web Crypto/Workers를 지원하는 `jose`를 사용한다. 공개 Google JWKS만 10분 캐시하고 계정·세션·지점 권한은 캐시하지 않는다. 이 캐시 TTL은 jose의 명시 설정이며 Google 응답 Cache-Control 자동 적용이 아니다.
 - 테스트에서만 로컬 RSA 공개 키와 시각을 코드로 주입한다. 원격 Worker 환경 값으로 Google 서명 검증을 우회하는 기능은 제공하지 않는다. 테스트 키로 발급한 JWT의 검증은 실제 Google 발급 토큰 검증과 구분한다.
 
-1단계는 RSA 서명·claims 62개와 HTTP·challenge 경계 98개 단위 사례 및 실제 격리 D1의 승인·경합·롤백 검증을 포함한다. 화면 로그인·업무 세션 발급은 다음 단계다.
+## 세션과 로그인 화면
+
+승인된 계정에는 8시간 유효한 무작위 세션 쿠키를 발급한다. D1에는 해시만 저장하며, 같은 브라우저에서 다시 로그인하면 이전 세션을 함께 폐기한다. `GET /api/admin/me`는 매 요청 D1 primary에서 활성 계정·현재 역할·허용 지점을 읽는다. 세션 확인으로 만료 시간을 늘리거나 매번 DB에 쓰지 않는다.
+
+`POST /api/admin/auth/logout`은 정확한 Origin과 세션에 연결된 CSRF 헤더를 확인하고 D1 세션을 폐기한 뒤 쿠키를 제거한다. DB 오류를 로그아웃 성공으로 표시하지 않는다. 화면에서도 실패 시 관리자 정보를 제거하고 재확인을 안내한다.
+
+브라우저에는 Google 토큰·세션 응답을 영구 저장하지 않는다. 로그인 화면은 승인 대기 신청 번호와 설정·SDK 오류를 안내한다. 설정 조회 실패나 인증 미설정 상태에서는 관리자 화면을 열지 않는다. 인증이 꺼져 있고 서버가 명시적으로 개발 미리보기를 허용하는 경우에만 가상 화면을 연다.
+
+단위 검증은 RSA 서명·claims, HTTP·쿠키·CSRF·세션 경계와 프런트 응답 검증을 포함한다. 실제 격리 D1에서는 승인·세션 교체·즉시 권한 조회·경합·롤백을 검증한다. `npm run test:auth:runtime`은 임시 RSA 키로 서명한 JWT와 격리 local workerd·D1을 사용하여 승인 대기부터 세션 교체·로그아웃까지 실제 HTTP 경로를 검증한다. 개인 키·토큰·쿠키는 메모리에서만 사용한다. 로그인 화면 E2E의 Google 응답은 테스트 대역이며 실제 Google 계정 로그인 실측과 구분한다. 업무 조회 API의 세션·지점 제한은 4단계에서 연결한다.
 
 공식 자료: [Google ID 토큰 검증](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token), [GIS JavaScript API](https://developers.google.com/identity/gsi/web/reference/js-reference), [jose](https://github.com/panva/jose).

@@ -1,3 +1,10 @@
+import { createAdminSessionStore } from './sessions.ts'
+import {
+  SESSION_COOKIE,
+  requireAdminSession,
+  assertSessionCsrf,
+  adminSessionResponse,
+} from './access.ts'
 import { createAdminAccountStore } from './accounts.ts'
 import { createGoogleVerifier, GoogleVerificationError } from './google.ts'
 import {
@@ -20,10 +27,13 @@ const AUTH_ROUTES = new Map([
   ['/api/admin/auth/config', 'GET'],
   ['/api/admin/auth/challenge', 'GET'],
   ['/api/admin/auth/google', 'POST'],
+  ['/api/admin/me', 'GET'],
+  ['/api/admin/auth/logout', 'POST'],
 ])
 const verifyGoogle = createGoogleVerifier()
 export type AuthDependencies = {
   accounts?: ReturnType<typeof createAdminAccountStore>
+  sessions?: ReturnType<typeof createAdminSessionStore>
   verifyGoogle?: ReturnType<typeof createGoogleVerifier>
   now?: () => Date
 }
@@ -43,17 +53,22 @@ export async function adminAuthResponse(
         Allow: method,
       })
     if (path === '/api/admin/auth/config' && request.method === 'GET') {
+      const previewEnabled =
+        (environment.APP_ENV === 'development' || environment.APP_ENV === 'test') &&
+        environment.PREVIEW_ENABLED === 'true'
+
       if (environment.AUTH_ENABLED !== 'true')
-        return authJson({ enabled: false, configured: false })
+        return authJson({ enabled: false, configured: false, previewEnabled })
       try {
         const configuration = authConfiguration(environment)
         return authJson({
           enabled: true,
+          previewEnabled: false,
           configured: Boolean(environment.DB),
           clientId: configuration.clientId,
         })
       } catch {
-        return authJson({ enabled: true, configured: false })
+        return authJson({ enabled: true, configured: false, previewEnabled: false })
       }
     }
     const configuration = authConfiguration(environment)
@@ -66,6 +81,31 @@ export async function adminAuthResponse(
       throw new AuthError('AUTH_NOT_CONFIGURED', '관리자 데이터베이스 설정을 확인해주세요.', 503)
     assertRequestOrigin(request, configuration)
     const now = (dependencies.now ?? (() => new Date()))()
+    const sessions =
+      dependencies.sessions ??
+      (environment.DB ? createAdminSessionStore(environment.DB) : undefined)
+    if (path === '/api/admin/me') {
+      if (!sessions)
+        throw new AuthError('AUTH_NOT_CONFIGURED', '관리자 세션 설정을 확인해주세요.', 503)
+      const current = await requireAdminSession(request, configuration, sessions, now.toISOString())
+      return adminSessionResponse(current.session, current.credential)
+    }
+    if (path === '/api/admin/auth/logout') {
+      if (!sessions)
+        throw new AuthError('AUTH_NOT_CONFIGURED', '관리자 세션 설정을 확인해주세요.', 503)
+      const credential = readAuthCookie(request, SESSION_COOKIE, configuration)
+      if (credential) {
+        await assertSessionCsrf(request, credential)
+        await sessions.revoke(credential, now.toISOString())
+      }
+      return new Response(null, {
+        status: 204,
+        headers: {
+          'Cache-Control': 'no-store',
+          'Set-Cookie': authCookie(SESSION_COOKIE, '', configuration, 0),
+        },
+      })
+    }
     if (path === '/api/admin/auth/challenge' && request.method === 'GET') {
       const credential = randomCredential()
       const nonce = randomCredential()
@@ -115,14 +155,27 @@ export async function adminAuthResponse(
       }
       if (admin.disabledAt)
         throw new AuthError('ADMIN_DISABLED', '사용이 중지된 관리자 계정입니다.', 403)
-      return authJson(
-        {
-          admin: { id: admin.id, name: admin.name, email: admin.email, role: admin.role },
-          sessionIssued: false,
-        },
-        200,
-        { 'Set-Cookie': authCookie(LOGIN_COOKIE, '', configuration, 0) },
+      if (!sessions)
+        throw new AuthError('AUTH_NOT_CONFIGURED', '관리자 세션 설정을 확인해주세요.', 503)
+      const issued = await sessions.issue(
+        admin.id,
+        now.toISOString(),
+        readAuthCookie(request, SESSION_COOKIE, configuration),
       )
+      const session = await sessions.read(issued.credential, now.toISOString())
+      if (!session) throw new AuthError('SESSION_EXPIRED', '관리자 권한을 다시 확인해주세요.', 401)
+      const headers = new Headers()
+      headers.append('Set-Cookie', authCookie(LOGIN_COOKIE, '', configuration, 0))
+      headers.append(
+        'Set-Cookie',
+        authCookie(
+          SESSION_COOKIE,
+          issued.credential,
+          configuration,
+          Math.floor((Date.parse(issued.expiresAt) - now.getTime()) / 1000),
+        ),
+      )
+      return adminSessionResponse(session, issued.credential, headers)
     }
     return authJson({ code: 'NOT_FOUND', message: '경로를 찾을 수 없습니다.' }, 404)
   } catch (error) {

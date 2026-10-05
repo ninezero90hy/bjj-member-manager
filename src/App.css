@@ -1,3 +1,52 @@
+.login-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.login-panel {
+  width: 100%;
+  max-width: 460px;
+  padding: 36px;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.login-panel p {
+  color: var(--muted);
+  font-size: 14px;
+}
+.login-panel .login-error {
+  color: #a33232;
+}
+.google-login-control {
+  margin-top: 24px;
+  min-height: 44px;
+}
+.google-login-button {
+  min-height: 44px;
+}
+.login-approval {
+  padding: 16px;
+  background: #edf6f1;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.login-approval code {
+  font-size: 12px;
+}
+.login-kiosk-link {
+  display: block;
+  margin-top: 28px;
+  color: var(--green);
+  font-size: 13px;
+}
+.admin-session-control {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .admin-shell {
   display: grid;
   grid-template-columns: 232px minmax(0, 1fr);

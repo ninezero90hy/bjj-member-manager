@@ -8,6 +8,8 @@ import { promisify } from 'node:util'
 import type { D1Database } from '@cloudflare/workers-types'
 import { getPlatformProxy } from 'wrangler'
 import { bootstrapApprovedAdmin, createAdminAccountStore } from '../workers/auth/accounts.ts'
+import { credentialHash } from '../workers/auth/http.ts'
+import { createAdminSessionStore } from '../workers/auth/sessions.ts'
 import { seedDatabaseFixtures } from './database/fixtures.ts'
 
 const PROJECT_ROOT = fileURLToPath(new URL('../', import.meta.url))
@@ -214,6 +216,130 @@ async function verifyBootstrap(database: D1Database) {
   assert.equal(await seedDatabaseFixtures(database, 'test'), 'already-seeded')
 }
 
+/** 실제 세션 발급은 해시만 저장하고 재로그인 시 이전 브라우저 세션을 폐기한다. */
+async function verifySessionLifecycle(database: D1Database) {
+  await database
+    .prepare(
+      `INSERT INTO admins (id, google_sub, role, email, display_name, created_at, updated_at)
+       VALUES ('session-admin', 'fixture-session-admin', 'branch_admin', 'session@example.invalid', '세션 관리자', ?, ?)`,
+    )
+    .bind(NOW, NOW)
+    .run()
+  const sessions = createAdminSessionStore(database)
+  const first = await sessions.issue('session-admin', NOW)
+  assert.match(first.credential, /^[A-Za-z0-9_-]{43}$/)
+  assert.equal(first.expiresAt, '2026-10-05T08:00:00.000Z')
+  const stored = await database
+    .prepare(
+      'SELECT credential_hash AS hash, last_used_at AS lastUsedAt FROM admin_sessions WHERE admin_id = ?',
+    )
+    .bind('session-admin')
+    .first<{ hash: string; lastUsedAt: string | null }>()
+  assert.ok(stored)
+  assert.equal(stored.hash, await credentialHash(first.credential))
+  assert.notEqual(stored.hash, first.credential)
+  assert.equal(stored.lastUsedAt, null)
+  assert.deepEqual((await sessions.read(first.credential, NOW))?.dojos, [])
+  assert.ok(await sessions.read(first.credential, '2026-10-05T07:59:59.999Z'))
+  assert.equal(await sessions.read(first.credential, first.expiresAt), undefined)
+  const second = await sessions.issue('session-admin', AFTER_MINUTE, first.credential)
+  assert.notEqual(second.credential, first.credential)
+  assert.equal(await sessions.read(first.credential, AFTER_MINUTE), undefined)
+  assert.ok(await sessions.read(second.credential, AFTER_MINUTE))
+  await sessions.revoke(second.credential, AFTER_MINUTE)
+  await sessions.revoke(second.credential, CHALLENGE_EXPIRY)
+  assert.equal(await sessions.read(second.credential, AFTER_MINUTE), undefined)
+  const revoked = await database
+    .prepare('SELECT revoked_at AS revokedAt FROM admin_sessions WHERE credential_hash = ?')
+    .bind(await credentialHash(second.credential))
+    .first<{ revokedAt: string }>()
+  assert.equal(revoked?.revokedAt, AFTER_MINUTE)
+  const sessionWrites = await database
+    .prepare('SELECT count(*) AS count FROM admin_sessions WHERE last_used_at IS NOT NULL')
+    .first<{ count: number }>()
+  assert.equal(sessionWrites?.count, 0)
+}
+
+/** 같은 세션에서도 현재 지점 배정·역할·활성 상태를 primary에서 즉시 다시 읽는다. */
+async function verifyCurrentSessionPermissions(database: D1Database) {
+  const sessions = createAdminSessionStore(database)
+  const session = await sessions.issue('session-admin', NOW)
+  await database
+    .prepare('INSERT INTO admin_dojo_permissions (admin_id, dojo_id, created_at) VALUES (?, ?, ?)')
+    .bind('session-admin', 'rouge-suwon', NOW)
+    .run()
+  assert.deepEqual(
+    (await sessions.read(session.credential, NOW))?.dojos.map((dojo) => dojo.id),
+    ['rouge-suwon'],
+  )
+  await database
+    .prepare('DELETE FROM admin_dojo_permissions WHERE admin_id = ? AND dojo_id = ?')
+    .bind('session-admin', 'rouge-suwon')
+    .run()
+  assert.deepEqual((await sessions.read(session.credential, NOW))?.dojos, [])
+  await database
+    .prepare('INSERT INTO admin_dojo_permissions (admin_id, dojo_id, created_at) VALUES (?, ?, ?)')
+    .bind('session-admin', 'rouge-gwangju', NOW)
+    .run()
+  assert.deepEqual(
+    (await sessions.read(session.credential, NOW))?.dojos.map((dojo) => dojo.id),
+    ['rouge-gwangju'],
+  )
+  await database
+    .prepare(
+      "UPDATE admins SET role = 'super_admin', version = version + 1 WHERE id = 'session-admin'",
+    )
+    .run()
+  const promoted = await sessions.read(session.credential, NOW)
+  assert.equal(promoted?.admin.role, 'super_admin')
+  assert.equal(promoted?.admin.version, 2)
+  assert.equal(promoted?.dojos.length, 3)
+  await database
+    .prepare(
+      "UPDATE admins SET role = 'branch_admin', version = version + 1 WHERE id = 'session-admin'",
+    )
+    .run()
+  assert.equal((await sessions.read(session.credential, NOW))?.dojos.length, 1)
+  await database
+    .prepare("UPDATE admins SET disabled_at = ? WHERE id = 'session-admin'")
+    .bind(AFTER_MINUTE)
+    .run()
+  assert.equal(await sessions.read(session.credential, AFTER_MINUTE), undefined)
+  await assert.rejects(() => sessions.issue('session-admin', AFTER_MINUTE, session.credential))
+  const previous = await database
+    .prepare('SELECT revoked_at AS revokedAt FROM admin_sessions WHERE credential_hash = ?')
+    .bind(await credentialHash(session.credential))
+    .first<{ revokedAt: string | null }>()
+  assert.equal(previous?.revokedAt, null)
+  await assert.rejects(() => sessions.issue('missing-admin', NOW))
+  await database.prepare("UPDATE admins SET disabled_at = NULL WHERE id = 'session-admin'").run()
+}
+
+/** 이전 세션 폐기에 실패하면 새 세션 발급도 같은 batch에서 롤백한다. */
+async function verifySessionRotationRollback(database: D1Database) {
+  const sessions = createAdminSessionStore(database)
+  const previous = await sessions.issue('session-admin', NOW)
+  const before = await database
+    .prepare('SELECT count(*) AS count FROM admin_sessions')
+    .first<{ count: number }>()
+  await database
+    .prepare(
+      `CREATE TRIGGER reject_session_revocation BEFORE UPDATE ON admin_sessions
+       BEGIN SELECT RAISE(ABORT, 'fixture session failure'); END`,
+    )
+    .run()
+  try {
+    await assert.rejects(() => sessions.issue('session-admin', AFTER_MINUTE, previous.credential))
+    assert.ok(await sessions.read(previous.credential, AFTER_MINUTE))
+    const after = await database
+      .prepare('SELECT count(*) AS count FROM admin_sessions')
+      .first<{ count: number }>()
+    assert.deepEqual(after, before)
+  } finally {
+    await database.prepare('DROP TRIGGER reject_session_revocation').run()
+  }
+}
+
 const stateRoot = await mkdtemp(join(tmpdir(), 'bjj-admin-auth-check-'))
 try {
   await applyMigrations(stateRoot)
@@ -232,11 +358,14 @@ try {
     await verifyInvalidBootstrap(platform.env.DB)
     await verifyBootstrapRollback(platform.env.DB)
     await verifyBootstrap(platform.env.DB)
+    await verifySessionLifecycle(platform.env.DB)
+    await verifyCurrentSessionPermissions(platform.env.DB)
+    await verifySessionRotationRollback(platform.env.DB)
   } finally {
     await platform.dispose()
   }
   console.log(
-    '격리 로컬 D1의 로그인 challenge 재사용·만료, 승인 요청 상태, 최초 총관리자 경합·감사 기록·fixture 보존 검증 통과.',
+    '격리 로컬 D1의 challenge·승인·최초 관리자 경합·감사 롤백, 세션 발급/교체/만료/폐기·해시 저장·현재 권한·비활성화 검증 통과.',
   )
 } finally {
   await rm(stateRoot, { recursive: true, force: true })

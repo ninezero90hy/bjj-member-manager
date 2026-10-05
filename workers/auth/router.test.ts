@@ -3,11 +3,14 @@ import type { AdminAccount, createAdminAccountStore } from './accounts.ts'
 import { GoogleVerificationError, type GoogleIdentity } from './google.ts'
 import { credentialHash, type AuthEnvironment } from './http.ts'
 import { adminAuthResponse, type AuthDependencies } from './router.ts'
+import { sessionCsrf } from './access.ts'
+import type { AdminSession, createAdminSessionStore } from './sessions.ts'
 
 const ORIGIN = 'https://admin.example.com'
 const CLIENT_ID = 'fictional-client.apps.googleusercontent.com'
 const NOW = new Date('2026-10-05T03:00:00.000Z')
 const COOKIE_CREDENTIAL = 'c'.repeat(43)
+const SESSION_CREDENTIAL = 's'.repeat(43)
 const LOGIN_NONCE = 'n'.repeat(43)
 const GOOGLE_CREDENTIAL = 'fictional-google-credential-never-returned'
 const PRIVATE_FAILURE = 'private SQL SELECT email FROM admins, token=fictional-secret'
@@ -31,8 +34,14 @@ const ACTIVE_ADMIN: AdminAccount = {
   disabledAt: null,
   version: 1,
 }
+const ACTIVE_SESSION: AdminSession = {
+  admin: ACTIVE_ADMIN,
+  dojos: [{ id: 'fictional-suwon', slug: 'suwon', name: '가상 수원점' }],
+  expiresAt: '2026-10-05T11:00:00.000Z',
+}
 
 type AccountStore = ReturnType<typeof createAdminAccountStore>
+type SessionStore = ReturnType<typeof createAdminSessionStore>
 
 async function authenticationFixture() {
   const accounts = {
@@ -48,7 +57,15 @@ async function authenticationFixture() {
   const verifyGoogle = vi
     .fn<NonNullable<AuthDependencies['verifyGoogle']>>()
     .mockResolvedValue(GOOGLE_IDENTITY)
-  return { accounts, verifyGoogle, now: () => NOW }
+  const sessions = {
+    issue: vi.fn<SessionStore['issue']>().mockResolvedValue({
+      credential: SESSION_CREDENTIAL,
+      expiresAt: ACTIVE_SESSION.expiresAt,
+    }),
+    read: vi.fn<SessionStore['read']>().mockResolvedValue(ACTIVE_SESSION),
+    revoke: vi.fn<SessionStore['revoke']>().mockResolvedValue(undefined),
+  }
+  return { accounts, sessions, verifyGoogle, now: () => NOW }
 }
 
 function loginRequest(
@@ -72,6 +89,9 @@ function expectNoAccountLookup(dependencies: Awaited<ReturnType<typeof authentic
   expect(dependencies.verifyGoogle).not.toHaveBeenCalled()
   expect(dependencies.accounts.findBySubject).not.toHaveBeenCalled()
   expect(dependencies.accounts.requestApproval).not.toHaveBeenCalled()
+  expect(dependencies.sessions.issue).not.toHaveBeenCalled()
+  expect(dependencies.sessions.read).not.toHaveBeenCalled()
+  expect(dependencies.sessions.revoke).not.toHaveBeenCalled()
 }
 
 describe('Google administrator login challenge', () => {
@@ -156,7 +176,7 @@ describe('Google administrator login challenge', () => {
 })
 
 describe('verified Google account approval boundary', () => {
-  it('looks up the verified subject and returns only the approved account without a phase-one session', async () => {
+  it('looks up the verified subject, issues a new session and returns its current permissions', async () => {
     const dependencies = await authenticationFixture()
     const response = await adminAuthResponse(
       loginRequest({
@@ -183,6 +203,15 @@ describe('verified Google account approval boundary', () => {
     )
     expect(dependencies.accounts.findBySubject).toHaveBeenCalledExactlyOnceWith(GOOGLE_IDENTITY.sub)
     expect(dependencies.accounts.requestApproval).not.toHaveBeenCalled()
+    expect(dependencies.sessions.issue).toHaveBeenCalledExactlyOnceWith(
+      ACTIVE_ADMIN.id,
+      NOW.toISOString(),
+      undefined,
+    )
+    expect(dependencies.sessions.read).toHaveBeenCalledExactlyOnceWith(
+      SESSION_CREDENTIAL,
+      NOW.toISOString(),
+    )
     expect(dependencies.accounts.consumeChallenge.mock.invocationCallOrder[0]).toBeLessThan(
       dependencies.verifyGoogle.mock.invocationCallOrder[0],
     )
@@ -195,12 +224,16 @@ describe('verified Google account approval boundary', () => {
         name: ACTIVE_ADMIN.name,
         email: ACTIVE_ADMIN.email,
         role: 'branch_admin',
+        version: 1,
       },
-      sessionIssued: false,
+      dojos: ACTIVE_SESSION.dojos,
+      expiresAt: ACTIVE_SESSION.expiresAt,
+      csrfToken: await sessionCsrf(SESSION_CREDENTIAL),
     })
-    expect(response.headers.get('Set-Cookie')).toBe(
+    expect(response.headers.getSetCookie()).toEqual([
       '__Host-bjj_login=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Secure',
-    )
+      `__Host-bjj_admin=${SESSION_CREDENTIAL}; Path=/; HttpOnly; SameSite=Lax; Max-Age=28800; Secure`,
+    ])
     expect(response.headers.get('Cache-Control')).toBe('no-store')
   })
 
@@ -220,6 +253,7 @@ describe('verified Google account approval boundary', () => {
       requestId: 'fictional-request-id',
     })
     expect(response.headers.get('Set-Cookie')).toBeNull()
+    expect(dependencies.sessions.issue).not.toHaveBeenCalled()
   })
 
   it('rejects a disabled approved administrator without creating another approval request', async () => {
@@ -234,6 +268,7 @@ describe('verified Google account approval boundary', () => {
     expect(await response.json()).toMatchObject({ code: 'ADMIN_DISABLED' })
     expect(dependencies.accounts.requestApproval).not.toHaveBeenCalled()
     expect(response.headers.get('Set-Cookie')).toBeNull()
+    expect(dependencies.sessions.issue).not.toHaveBeenCalled()
   })
 
   it('rejects reuse of an already-consumed challenge before repeating Google verification', async () => {
@@ -249,6 +284,7 @@ describe('verified Google account approval boundary', () => {
     expect(await replayResponse.json()).toMatchObject({ code: 'INVALID_LOGIN_CHALLENGE' })
     expect(dependencies.verifyGoogle).toHaveBeenCalledOnce()
     expect(dependencies.accounts.findBySubject).toHaveBeenCalledOnce()
+    expect(dependencies.sessions.issue).toHaveBeenCalledOnce()
   })
 
   it.each([
@@ -434,11 +470,33 @@ describe('administrator login input and configuration guards', () => {
   })
 
   it.each([
-    { environment: { AUTH_ENABLED: 'false' }, expected: { enabled: false, configured: false } },
-    { environment: { AUTH_ENABLED: 'true' }, expected: { enabled: true, configured: false } },
+    {
+      environment: { AUTH_ENABLED: 'false' },
+      expected: { enabled: false, configured: false, previewEnabled: false },
+    },
+    {
+      environment: { AUTH_ENABLED: 'true' },
+      expected: { enabled: true, configured: false, previewEnabled: false },
+    },
     {
       environment: ENVIRONMENT,
-      expected: { enabled: true, configured: false, clientId: CLIENT_ID },
+      expected: { enabled: true, configured: false, clientId: CLIENT_ID, previewEnabled: false },
+    },
+    {
+      environment: { APP_ENV: 'development', PREVIEW_ENABLED: 'true', AUTH_ENABLED: 'false' },
+      expected: { enabled: false, configured: false, previewEnabled: true },
+    },
+    {
+      environment: { APP_ENV: 'test', PREVIEW_ENABLED: 'true', AUTH_ENABLED: 'false' },
+      expected: { enabled: false, configured: false, previewEnabled: true },
+    },
+    {
+      environment: { APP_ENV: 'production', PREVIEW_ENABLED: 'true', AUTH_ENABLED: 'false' },
+      expected: { enabled: false, configured: false, previewEnabled: false },
+    },
+    {
+      environment: { ...ENVIRONMENT, APP_ENV: 'development', PREVIEW_ENABLED: 'true' },
+      expected: { enabled: true, configured: false, clientId: CLIENT_ID, previewEnabled: false },
     },
   ])(
     'exposes only public setup status without touching a database',
@@ -458,4 +516,243 @@ describe('administrator login input and configuration guards', () => {
       expectNoAccountLookup(dependencies)
     },
   )
+})
+
+describe('administrator session issuance and current state', () => {
+  it('passes the existing browser session into issuance so it can be replaced atomically', async () => {
+    const dependencies = await authenticationFixture()
+    const previousCredential = 'p'.repeat(43)
+    const response = await adminAuthResponse(
+      loginRequest(undefined, {
+        Cookie: `__Host-bjj_login=${COOKIE_CREDENTIAL}; __Host-bjj_admin=${previousCredential}`,
+      }),
+      ENVIRONMENT,
+      dependencies,
+    )
+
+    expect(response.status).toBe(200)
+    expect(dependencies.sessions.issue).toHaveBeenCalledExactlyOnceWith(
+      ACTIVE_ADMIN.id,
+      NOW.toISOString(),
+      previousCredential,
+    )
+    expect(response.headers.getSetCookie()).toContain(
+      `__Host-bjj_admin=${SESSION_CREDENTIAL}; Path=/; HttpOnly; SameSite=Lax; Max-Age=28800; Secure`,
+    )
+    expect(response.headers.getSetCookie().join(';')).not.toContain(previousCredential)
+  })
+
+  it('rechecks the new session before setting a browser credential', async () => {
+    const dependencies = await authenticationFixture()
+    dependencies.sessions.read.mockResolvedValue(undefined)
+    const response = await adminAuthResponse(loginRequest(), ENVIRONMENT, dependencies)
+
+    expect(response.status).toBe(401)
+    expect(await response.json()).toMatchObject({ code: 'SESSION_EXPIRED' })
+    expect(response.headers.get('Set-Cookie')).toBeNull()
+    expect(dependencies.sessions.issue.mock.invocationCallOrder[0]).toBeLessThan(
+      dependencies.sessions.read.mock.invocationCallOrder[0],
+    )
+  })
+
+  it.each(['issue', 'read'] as const)(
+    'does not set a session cookie if %s fails',
+    async (operation) => {
+      const dependencies = await authenticationFixture()
+      dependencies.sessions[operation].mockRejectedValue(new Error(PRIVATE_FAILURE))
+      const response = await adminAuthResponse(loginRequest(), ENVIRONMENT, dependencies)
+
+      expect(response.status).toBe(503)
+      expect(await response.json()).toMatchObject({ code: 'DATABASE_UNAVAILABLE' })
+      expect(response.headers.get('Set-Cookie')).toBeNull()
+    },
+  )
+
+  it('reads current account and branch permissions on every me request', async () => {
+    const dependencies = await authenticationFixture()
+    dependencies.sessions.read.mockResolvedValueOnce(ACTIVE_SESSION).mockResolvedValueOnce({
+      ...ACTIVE_SESSION,
+      admin: { ...ACTIVE_ADMIN, version: 2 },
+      dojos: [],
+    })
+    const request = () =>
+      new Request(`${ORIGIN}/api/admin/me`, {
+        headers: { 'X-Bjj-Request': '1', Cookie: `__Host-bjj_admin=${SESSION_CREDENTIAL}` },
+      })
+    const first = await adminAuthResponse(request(), ENVIRONMENT, dependencies)
+    const second = await adminAuthResponse(request(), ENVIRONMENT, dependencies)
+
+    expect(first.status).toBe(200)
+    expect(second.status).toBe(200)
+    expect(await first.json()).toMatchObject({ admin: { version: 1 }, dojos: ACTIVE_SESSION.dojos })
+    expect(await second.json()).toMatchObject({ admin: { version: 2 }, dojos: [] })
+    expect(dependencies.sessions.read).toHaveBeenCalledTimes(2)
+    expect(dependencies.sessions.read).toHaveBeenNthCalledWith(
+      1,
+      SESSION_CREDENTIAL,
+      NOW.toISOString(),
+    )
+    expect(dependencies.sessions.read).toHaveBeenNthCalledWith(
+      2,
+      SESSION_CREDENTIAL,
+      NOW.toISOString(),
+    )
+    expect(second.headers.get('Cache-Control')).toBe('no-store')
+    expect(second.headers.get('Set-Cookie')).toBeNull()
+    expect(dependencies.sessions.issue).not.toHaveBeenCalled()
+    expect(dependencies.verifyGoogle).not.toHaveBeenCalled()
+  })
+
+  it('rejects a session that became disabled, revoked or expired', async () => {
+    const dependencies = await authenticationFixture()
+    dependencies.sessions.read.mockResolvedValue(undefined)
+    const response = await adminAuthResponse(
+      new Request(`${ORIGIN}/api/admin/me`, {
+        headers: { 'X-Bjj-Request': '1', Cookie: `__Host-bjj_admin=${SESSION_CREDENTIAL}` },
+      }),
+      ENVIRONMENT,
+      dependencies,
+    )
+
+    expect(response.status).toBe(401)
+    expect(await response.json()).toMatchObject({ code: 'SESSION_EXPIRED' })
+    expect(response.headers.get('Set-Cookie')).toBeNull()
+  })
+
+  it.each([
+    '',
+    `bjj_admin=${SESSION_CREDENTIAL}`,
+    `__Host-bjj_admin=${SESSION_CREDENTIAL}; __Host-bjj_admin=${SESSION_CREDENTIAL}`,
+  ])('rejects an absent or ambiguous session cookie before reading D1: %s', async (cookie) => {
+    const dependencies = await authenticationFixture()
+    const response = await adminAuthResponse(
+      new Request(`${ORIGIN}/api/admin/me`, { headers: { 'X-Bjj-Request': '1', Cookie: cookie } }),
+      ENVIRONMENT,
+      dependencies,
+    )
+
+    expect(response.status).toBe(401)
+    expect(await response.json()).toMatchObject({ code: 'AUTH_REQUIRED' })
+    expectNoAccountLookup(dependencies)
+  })
+})
+
+describe('administrator logout', () => {
+  it('revokes the current browser credential before clearing its cookie', async () => {
+    const dependencies = await authenticationFixture()
+    const response = await adminAuthResponse(
+      new Request(`${ORIGIN}/api/admin/auth/logout`, {
+        method: 'POST',
+        headers: {
+          Origin: ORIGIN,
+          Cookie: `__Host-bjj_admin=${SESSION_CREDENTIAL}`,
+          'X-CSRF-Token': await sessionCsrf(SESSION_CREDENTIAL),
+        },
+      }),
+      ENVIRONMENT,
+      dependencies,
+    )
+
+    expect(response.status).toBe(204)
+    expect(await response.text()).toBe('')
+    expect(dependencies.sessions.revoke).toHaveBeenCalledExactlyOnceWith(
+      SESSION_CREDENTIAL,
+      NOW.toISOString(),
+    )
+    expect(response.headers.get('Set-Cookie')).toBe(
+      '__Host-bjj_admin=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Secure',
+    )
+    expect(response.headers.get('Cache-Control')).toBe('no-store')
+    expect(dependencies.sessions.read).not.toHaveBeenCalled()
+    expect(dependencies.verifyGoogle).not.toHaveBeenCalled()
+  })
+
+  it.each(['', 'malformed', 'f'.repeat(64)])(
+    'rejects a missing or invalid CSRF token before revoke: %s',
+    async (csrf) => {
+      const dependencies = await authenticationFixture()
+      const response = await adminAuthResponse(
+        new Request(`${ORIGIN}/api/admin/auth/logout`, {
+          method: 'POST',
+          headers: {
+            Origin: ORIGIN,
+            Cookie: `__Host-bjj_admin=${SESSION_CREDENTIAL}`,
+            'X-CSRF-Token': csrf,
+          },
+        }),
+        ENVIRONMENT,
+        dependencies,
+      )
+
+      expect(response.status).toBe(403)
+      expect(await response.json()).toMatchObject({ code: 'INVALID_CSRF' })
+      expect(response.headers.get('Set-Cookie')).toBeNull()
+      expectNoAccountLookup(dependencies)
+    },
+  )
+
+  it('rejects a cross-origin logout even when it includes a valid CSRF value', async () => {
+    const dependencies = await authenticationFixture()
+    const response = await adminAuthResponse(
+      new Request(`${ORIGIN}/api/admin/auth/logout`, {
+        method: 'POST',
+        headers: {
+          Origin: 'https://attacker.example.com',
+          Cookie: `__Host-bjj_admin=${SESSION_CREDENTIAL}`,
+          'X-CSRF-Token': await sessionCsrf(SESSION_CREDENTIAL),
+        },
+      }),
+      ENVIRONMENT,
+      dependencies,
+    )
+
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ code: 'INVALID_ORIGIN' })
+    expect(response.headers.get('Set-Cookie')).toBeNull()
+    expectNoAccountLookup(dependencies)
+  })
+
+  it('keeps the browser cookie and reports failure if revocation cannot be persisted', async () => {
+    const dependencies = await authenticationFixture()
+    dependencies.sessions.revoke.mockRejectedValue(new Error(PRIVATE_FAILURE))
+    const response = await adminAuthResponse(
+      new Request(`${ORIGIN}/api/admin/auth/logout`, {
+        method: 'POST',
+        headers: {
+          Origin: ORIGIN,
+          Cookie: `__Host-bjj_admin=${SESSION_CREDENTIAL}`,
+          'X-CSRF-Token': await sessionCsrf(SESSION_CREDENTIAL),
+        },
+      }),
+      ENVIRONMENT,
+      dependencies,
+    )
+
+    expect(response.status).toBe(503)
+    expect(await response.json()).toEqual({
+      code: 'DATABASE_UNAVAILABLE',
+      message: '관리자 정보를 확인할 수 없습니다. 잠시 후 다시 시도해주세요.',
+    })
+    expect(response.headers.get('Set-Cookie')).toBeNull()
+  })
+
+  it.each([
+    '',
+    '__Host-bjj_admin=malformed',
+    `__Host-bjj_admin=${SESSION_CREDENTIAL}; __Host-bjj_admin=${SESSION_CREDENTIAL}`,
+  ])('treats a missing or invalid session cookie as a logout noop: %s', async (cookie) => {
+    const dependencies = await authenticationFixture()
+    const response = await adminAuthResponse(
+      new Request(`${ORIGIN}/api/admin/auth/logout`, {
+        method: 'POST',
+        headers: { Origin: ORIGIN, Cookie: cookie },
+      }),
+      ENVIRONMENT,
+      dependencies,
+    )
+
+    expect(response.status).toBe(204)
+    expectNoAccountLookup(dependencies)
+    expect(response.headers.get('Set-Cookie')).toContain('__Host-bjj_admin=;')
+  })
 })

@@ -1,0 +1,110 @@
+import type { D1Database } from '@cloudflare/workers-types'
+import type { AdminAccount } from './accounts.ts'
+import { AuthError, credentialHash, randomCredential } from './http.ts'
+
+export const ADMIN_SESSION_LIFETIME_SECONDS = 8 * 60 * 60
+const SESSION_CREDENTIAL_PATTERN = /^[A-Za-z0-9_-]{43}$/
+
+export type AdminSession = {
+  admin: AdminAccount
+  dojos: { id: string; slug: string; name: string }[]
+  expiresAt: string
+}
+
+type SessionPermissionRow = AdminAccount & {
+  expiresAt: string
+  dojoId: string | null
+  dojoSlug: string | null
+  dojoName: string | null
+}
+
+/** 세션 원문은 브라우저에만 반환하고 D1 해시·현재 권한으로 발급·조회·폐기를 처리한다. */
+export function createAdminSessionStore(database: D1Database) {
+  return {
+    async issue(adminId: string, now: string, previousCredential?: string) {
+      const credential = randomCredential()
+      const hash = await credentialHash(credential)
+      const sessionId = crypto.randomUUID()
+      const expiresAt = new Date(
+        Date.parse(now) + ADMIN_SESSION_LIFETIME_SECONDS * 1_000,
+      ).toISOString()
+      const statements = [
+        database
+          .prepare(
+            `INSERT INTO admin_sessions (id, admin_id, credential_hash, expires_at, created_at)
+             SELECT ?, id, ?, ?, ? FROM admins WHERE id = ? AND disabled_at IS NULL
+             RETURNING id`,
+          )
+          .bind(sessionId, hash, expiresAt, now, adminId),
+      ]
+      if (previousCredential && SESSION_CREDENTIAL_PATTERN.test(previousCredential)) {
+        const previousHash = await credentialHash(previousCredential)
+        statements.push(
+          database
+            .prepare(
+              `UPDATE admin_sessions SET revoked_at = ?
+               WHERE credential_hash = ? AND revoked_at IS NULL
+                 AND EXISTS (SELECT 1 FROM admin_sessions WHERE id = ?)`,
+            )
+            .bind(now, previousHash, sessionId),
+        )
+      }
+      const results = await database.batch<{ id: string }>(statements)
+      if (results[0]?.results[0]?.id !== sessionId) {
+        throw new AuthError('ADMIN_DISABLED', '사용할 수 없는 관리자 계정입니다.', 403)
+      }
+      return { credential, expiresAt }
+    },
+
+    async read(credential: string, now: string): Promise<AdminSession | undefined> {
+      if (!SESSION_CREDENTIAL_PATTERN.test(credential)) return undefined
+      const hash = await credentialHash(credential)
+      const records = await database
+        .withSession('first-primary')
+        .prepare(
+          `SELECT admin.id, admin.google_sub AS googleSub, admin.email, admin.display_name AS name,
+                  admin.role, admin.disabled_at AS disabledAt, admin.version,
+                  session.expires_at AS expiresAt,
+                  dojo.id AS dojoId, dojo.slug AS dojoSlug, dojo.name AS dojoName
+           FROM admin_sessions AS session
+           JOIN admins AS admin ON admin.id = session.admin_id AND admin.disabled_at IS NULL
+           LEFT JOIN dojos AS dojo ON admin.role = 'super_admin' OR EXISTS (
+             SELECT 1 FROM admin_dojo_permissions AS permission
+             WHERE permission.admin_id = admin.id AND permission.dojo_id = dojo.id
+           )
+           WHERE session.credential_hash = ? AND session.revoked_at IS NULL AND session.expires_at > ?
+           ORDER BY dojo.id`,
+        )
+        .bind(hash, now)
+        .all<SessionPermissionRow>()
+      const first = records.results[0]
+      if (!first) return undefined
+      const admin: AdminAccount = {
+        id: first.id,
+        googleSub: first.googleSub,
+        email: first.email,
+        name: first.name,
+        role: first.role,
+        disabledAt: first.disabledAt,
+        version: first.version,
+      }
+      const dojos = records.results.flatMap((record) => {
+        if (record.dojoId === null || record.dojoSlug === null || record.dojoName === null)
+          return []
+        return [{ id: record.dojoId, slug: record.dojoSlug, name: record.dojoName }]
+      })
+      return { admin, dojos, expiresAt: first.expiresAt }
+    },
+
+    async revoke(credential: string, now: string): Promise<void> {
+      if (!SESSION_CREDENTIAL_PATTERN.test(credential)) return
+      const hash = await credentialHash(credential)
+      await database
+        .prepare(
+          'UPDATE admin_sessions SET revoked_at = ? WHERE credential_hash = ? AND revoked_at IS NULL',
+        )
+        .bind(now, hash)
+        .run()
+    },
+  }
+}

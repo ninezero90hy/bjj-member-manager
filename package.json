@@ -16,7 +16,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint:style": "node scripts/check-code-style.ts",
-    "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build && npm run test:worker && npm run test:database && npm run test:admin-auth",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build && npm run test:worker && npm run test:database && npm run test:admin-auth && npm run test:auth:runtime",
     "worker:types": "wrangler --config wrangler.jsonc types --env development --env-file .env.worker.example --env-interface WorkerBindings workers/runtime.generated.d.ts",
     "dev:worker": "wrangler --config wrangler.jsonc dev --env development --env-file .env.worker.example --local --persist-to .wrangler/state/development",
     "build:worker": "wrangler --config wrangler.jsonc deploy --env development --env-file .env.worker.example --dry-run --outdir .wrangler/build",
@@ -32,7 +32,8 @@
     "prepare:fixtures:remote": "node scripts/database/remote-capacity.ts",
     "budget:free": "node scripts/calculate-free-budget.ts",
     "test:auth:remote": "node scripts/verify-remote-auth-probe.ts",
-    "test:admin-auth": "node scripts/verify-admin-auth.ts"
+    "test:admin-auth": "node scripts/verify-admin-auth.ts",
+    "test:auth:runtime": "node scripts/verify-admin-runtime.ts"
   },
   "dependencies": {
     "jose": "^6.2.12",

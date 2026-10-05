@@ -5,26 +5,36 @@ import { MembersPage, MemberDetailPage } from './pages/MembersPage'
 import { AttendancePage, DevelopmentPage, SettingsPage, NotFoundPage } from './pages/ProjectPages'
 import { defaultBranch } from './config/branches'
 import { KioskPage, KioskBranchesPage } from './pages/KioskPage'
+import { AdminAuthProvider } from './components/AdminAuthProvider'
+import { AdminAuthGate, LoginPage } from './pages/LoginPage'
 import './App.css'
 
 export default function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<Navigate to="/admin" replace />} />
-        <Route path="/admin" element={<Navigate to={`/admin/${defaultBranch.slug}`} replace />} />
-        <Route path="/admin/:branchSlug" element={<AdminLayout />}>
-          <Route index element={<DashboardPage />} />
-          <Route path="members" element={<MembersPage />} />
-          <Route path="members/:memberId" element={<MemberDetailPage />} />
-          <Route path="attendance" element={<AttendancePage />} />
-          <Route path="settings" element={<SettingsPage />} />
-          <Route path="development" element={<DevelopmentPage />} />
-        </Route>
-        <Route path="/kiosk" element={<KioskBranchesPage />} />
-        <Route path="/kiosk/:branchSlug" element={<KioskPage />} />
-        <Route path="*" element={<NotFoundPage />} />
-      </Routes>
+      <AdminAuthProvider>
+        <Routes>
+          <Route path="/" element={<Navigate to="/admin" replace />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route element={<AdminAuthGate />}>
+            <Route
+              path="/admin"
+              element={<Navigate to={`/admin/${defaultBranch.slug}`} replace />}
+            />
+            <Route path="/admin/:branchSlug" element={<AdminLayout />}>
+              <Route index element={<DashboardPage />} />
+              <Route path="members" element={<MembersPage />} />
+              <Route path="members/:memberId" element={<MemberDetailPage />} />
+              <Route path="attendance" element={<AttendancePage />} />
+              <Route path="settings" element={<SettingsPage />} />
+              <Route path="development" element={<DevelopmentPage />} />
+            </Route>
+          </Route>
+          <Route path="/kiosk" element={<KioskBranchesPage />} />
+          <Route path="/kiosk/:branchSlug" element={<KioskPage />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </AdminAuthProvider>
     </BrowserRouter>
   )
 }
