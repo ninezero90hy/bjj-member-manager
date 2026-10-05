@@ -1,0 +1,300 @@
+{
+  "measuredAt": "2026-10-05",
+  "scope": "Synthetic preview CPU evidence reconciliation; no authentication or business writes",
+  "workerCodeCommit": "c601ded",
+  "version": "5cb4d5f6-ff63-484f-866f-8304ca77db50",
+  "startedAt": "2026-10-05T02:58:59.259Z",
+  "completedAt": "2026-10-05T03:04:04.602Z",
+  "dataset": {
+    "branches": 4,
+    "membersPerBranch": 100,
+    "synthetic": true
+  },
+  "requests": 280,
+  "httpFailures": 0,
+  "peakWindow": {
+    "startedAt": "2026-10-05T02:59:10.243Z",
+    "completedAt": "2026-10-05T03:04:04.601Z",
+    "durationMs": 294348.52
+  },
+  "databaseBytes": 1753088,
+  "queries": 1060,
+  "consumption": {
+    "rowsRead": 23109,
+    "rowsWritten": 0,
+    "reseeded": false
+  },
+  "http": {
+    "baseline:branch": {
+      "requests": 20,
+      "rowsRead": {
+        "count": 20,
+        "min": 555,
+        "median": 555,
+        "p95": 558,
+        "max": 558,
+        "total": 11115
+      },
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 20,
+        "min": 111.78,
+        "median": 122.31,
+        "p95": 140.32,
+        "max": 516.21,
+        "total": 2827.1800000000003
+      }
+    },
+    "baseline:kiosk": {
+      "requests": 20,
+      "rowsRead": {
+        "count": 20,
+        "min": 58,
+        "median": 58,
+        "p95": 58,
+        "max": 58,
+        "total": 1160
+      },
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 20,
+        "min": 105.45,
+        "median": 116.8,
+        "p95": 124.75,
+        "max": 124.78,
+        "total": 2320.64
+      }
+    },
+    "baseline:history": {
+      "requests": 20,
+      "rowsRead": {
+        "count": 20,
+        "min": 206,
+        "median": 206,
+        "p95": 207,
+        "max": 207,
+        "total": 4125
+      },
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 20,
+        "min": 135.68,
+        "median": 147.05,
+        "p95": 160.21,
+        "max": 167.62,
+        "total": 2967.47
+      }
+    },
+    "baseline:history-next": {
+      "requests": 20,
+      "rowsRead": {
+        "count": 20,
+        "min": 206,
+        "median": 206,
+        "p95": 207,
+        "max": 207,
+        "total": 4125
+      },
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 20,
+        "min": 134.99,
+        "median": 142.39,
+        "p95": 153.28,
+        "max": 159.59,
+        "total": 2861.5099999999998
+      }
+    },
+    "peak:kiosk": {
+      "requests": 200,
+      "rowsRead": {
+        "count": 200,
+        "min": 12,
+        "median": 12,
+        "p95": 12,
+        "max": 58,
+        "total": 2584
+      },
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 200,
+        "min": 115.95,
+        "median": 317.72,
+        "p95": 475.54,
+        "max": 3516.76,
+        "total": 88699.98
+      }
+    }
+  },
+  "cpu": {
+    "source": "Cloudflare invocation logs and root-span invocation CPU; milliseconds",
+    "correlation": "exact CF-Ray + method + path + status + single deployment version",
+    "expected": 280,
+    "matched": 280,
+    "versions": ["5cb4d5f6-ff63-484f-866f-8304ca77db50"],
+    "summary": {
+      "baseline:branch": {
+        "count": 20,
+        "min": 2,
+        "median": 3,
+        "p95": 4,
+        "max": 5,
+        "total": 55
+      },
+      "baseline:kiosk": {
+        "count": 20,
+        "min": 1,
+        "median": 2,
+        "p95": 3,
+        "max": 3,
+        "total": 32
+      },
+      "baseline:history": {
+        "count": 20,
+        "min": 2,
+        "median": 3,
+        "p95": 4,
+        "max": 5,
+        "total": 63
+      },
+      "baseline:history-next": {
+        "count": 20,
+        "min": 2,
+        "median": 3,
+        "p95": 5,
+        "max": 5,
+        "total": 58
+      },
+      "peak:kiosk": {
+        "count": 200,
+        "min": 1,
+        "median": 2,
+        "p95": 4,
+        "max": 6,
+        "total": 478
+      }
+    },
+    "sourceCounts": {
+      "invocations": 279,
+      "rootSpanFallback": 1
+    },
+    "crossChecked": 279,
+    "allWithinFreeCpu": true,
+    "limitations": [
+      "0ms is rounded display, not zero CPU",
+      "No authentication or business writes measured",
+      "Root-span input must be projected from platform root attributes, not inherited child span attributes"
+    ]
+  },
+  "collection": {
+    "invocationRows": 279,
+    "rootSpanRows": 280,
+    "rootSpanUniqueIdentities": 280,
+    "duplicateEventIdRows": 7,
+    "identity": "traceId + spanId; eventId is retained as a cursor/locator, not a globally unique root identity",
+    "pageSizes": {
+      "invocation": 80,
+      "rootSpan": 40
+    },
+    "pages": [
+      {
+        "source": "invocation",
+        "page": 1,
+        "count": 80,
+        "abrLevel": 1
+      },
+      {
+        "source": "invocation",
+        "page": 2,
+        "count": 80,
+        "abrLevel": 1
+      },
+      {
+        "source": "invocation",
+        "page": 3,
+        "count": 80,
+        "abrLevel": 1
+      },
+      {
+        "source": "invocation",
+        "page": 4,
+        "count": 39,
+        "abrLevel": 1
+      },
+      {
+        "source": "root-span",
+        "page": 1,
+        "count": 40,
+        "abrLevel": 1
+      },
+      {
+        "source": "root-span",
+        "page": 2,
+        "count": 40,
+        "abrLevel": 1
+      },
+      {
+        "source": "root-span",
+        "page": 3,
+        "count": 40,
+        "abrLevel": 1
+      },
+      {
+        "source": "root-span",
+        "page": 4,
+        "count": 40,
+        "abrLevel": 1
+      },
+      {
+        "source": "root-span",
+        "page": 5,
+        "count": 40,
+        "abrLevel": 1
+      },
+      {
+        "source": "root-span",
+        "page": 6,
+        "count": 40,
+        "abrLevel": 1
+      },
+      {
+        "source": "root-span",
+        "page": 7,
+        "count": 40,
+        "abrLevel": 1
+      },
+      {
+        "source": "root-span",
+        "page": 8,
+        "count": 0,
+        "abrLevel": 1
+      }
+    ],
+    "normalization": "Direct platform attributes only; metadata/service/ray/trace/span, Worker names and versions, root fetch/HTTP markers and request identity validated before projection",
+    "discardedInitialRootCollection": {
+      "pageSize": 80,
+      "apiRows": 280,
+      "decodedEntries": 252,
+      "truncationMarkers": 3,
+      "validObjects": 249,
+      "action": "Rejected; re-fetched all root spans in pages of 40 and checked actual array lengths before use"
+    }
+  },
+  "previousRuns": {
+    "requests": 560,
+    "invocationMatched": 557,
+    "initialMissingCpu": 3,
+    "recoveredRootSpanCpu": {
+      "requests": 1,
+      "cpuMs": 1
+    },
+    "stillMissingCpu": 2,
+    "status": "historical runs remain incomplete"
+  },
+  "limitations": [
+    "All 280 requests in this run were correlated; this does not turn the historical 560-request dataset into a complete CPU measurement.",
+    "The root cause of historical missing platform records remains unknown.",
+    "No runtime code, deployment, database rows or sampling settings were changed for this run.",
+    "This bounded synthetic workload is not a guarantee of production performance or full authentication and write costs."
+  ]
+}

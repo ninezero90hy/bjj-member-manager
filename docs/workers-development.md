@@ -181,7 +181,7 @@ D1 Free는 2026-09-01부터 일일 읽기·쓰기 한도를 초과하면 쿼리�
 
 Google 로그인 사전 성능 진단을 할 때는 공개키 import와 RS256 검증을 포함하는 cold 경로, 이미 import한 키를 재사용하는 warm 경로를 나눠 측정한다. 키 갱신 경로도 별도로 확인한다. 합성 서명이나 재사용된 키의 결과는 실제 Google 인증 완료를 의미하지 않는다. Workers Web Crypto는 RSA 서명 검증과 키 import를 지원하지만 실제 JWT 검증 라이브러리·클레임 검사·세션 발급·D1 권한 조회까지 포함한 CPU를 인증 구현에서 다시 확인해야 한다. 이 단계에는 인증 라이브러리나 진단용 로그인 API를 추가하지 않는다. [Workers Web Crypto](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/)
 
-2026-10-05 별도 임시 Worker에서 위 사전 진단을 수행했다. 최종 81회와 CPU 로그를 모두 대응했고 합성 cold·warm 최대는 각각 2ms·3ms, Google 공개키 갱신은 6ms였다. 이 임시 Worker는 측정 후 제거했으며 앱의 실제 로그인 API는 추가하지 않았다. 앞선 redirect 관련 실패 2건·수정과 한도/DB 오류 주입·화면 복구 검증은 [원격 검증 3단계](remote-validation.md)에 기록한다. 이후 조회 CPU 개선과 같은 조건의 재측정은 원격 검증 4단계에 기록했다. 실제 인증 전체 CPU는 #4에서 구현한 뒤 측정한다.
+2026-10-05 별도 임시 Worker에서 위 사전 진단을 수행했다. 최종 81회와 CPU 로그를 모두 대응했고 합성 cold·warm 최대는 각각 2ms·3ms, Google 공개키 갱신은 6ms였다. 이 임시 Worker는 측정 후 제거했으며 앱의 실제 로그인 API는 추가하지 않았다. 앞선 redirect 관련 실패 2건·수정과 한도/DB 오류 주입·화면 복구 검증은 [원격 검증 3단계](remote-validation.md)에 기록한다. 조회 CPU 개선과 같은 조건의 재측정은 원격 검증 4단계, 로그·root span 보완으로 CPU 280/280건·최대 6ms를 확인한 결과는 5단계에 기록했다. 실제 인증 전체 CPU는 #4에서 구현한 뒤 측정한다.
 
 실제 Google ID 토큰은 서명·`aud`·`iss`·`exp`를 검증하고 공개키의 `Cache-Control`을 따라 키를 갱신한다. 업무 요청마다 Google JWT를 다시 검증하는 방식 대신 확정한 앱 세션·현재 권한 계약을 구현하며 구체적인 절차는 관리자 인증 이슈에서 정한다. [Google ID 토큰 검증](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
 
