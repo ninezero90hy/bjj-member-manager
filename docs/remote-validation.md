@@ -195,6 +195,15 @@ node scripts/summarize-remote-cpu.ts .wrangler/remote/auth-probe-http.json \
 
 첫 회차의 미확인 2건 중 1건은 같은 요청의 root fetch span에서 CPU 1ms를 확보했다. 요청 CF-Ray·경로·메서드·200 응답·Worker·배포 버전·outcome을 직접 대조했다. 나머지 2건은 invocation과 root span 모두 없어 여전히 미확인이다. 이전 회차의 불완전 보고서는 당시 확인 상태로 보존하고, 이번에 찾은 1건도 다른 미확인 요청에 대신 적용하지 않는다.
 
+남은 두 요청은 모두 `POST /api/preview/branches/rouge-suwon/kiosk`다. 각 요청의 HTTP 200·D1 쿼리 3회·읽기 12행·쓰기 0행은 확인됐으며 미확인 항목은 CPU다. 2026-10-05 요청 ID의 전체 필드 검색과 Ray 필드 직접 조회를 다시 수행했지만 두 요청 모두 호출 로그·root span이 반환되지 않았다. 같은 조건으로 이미 확보한 root span은 정상 조회되어 조회 경로도 확인했다. 요청별 시각은 HTTP 원문에 저장하지 않았으므로 회차 전체 구간과 구분한다.
+
+| 이전 회차 | CF-Ray             | HTTP 왕복(ms) | CPU    |
+| --------- | ------------------ | ------------: | ------ |
+| 1회차     | `a459099ccd1cfd14` |        303.24 | 미확인 |
+| 2회차     | `a4590e8f096e135a` |        358.15 | 미확인 |
+
+기존 560회 중 invocation 557개와 같은 요청의 root span 1개로 558건을 확인한 상태다. 성공 응답·SQL 시간·다른 요청의 CPU로 나머지 2건의 CPU를 추정하거나 10ms 미만으로 판정하지 않는다.
+
 공식 root span의 `cloudflare.cpu_time_ms`는 해당 Worker 호출의 CPU(ms)다. 실제 조회 API에서는 `source.cpu_time_ms`로 반환되는 직렬화 형태를 확인했다. `wall_time_ms`·`durationMS`·HTTP 왕복 시간을 CPU로 대체하거나 자식 span의 시간을 합산하지 않는다. [공식 span 속성](https://developers.cloudflare.com/workers/observability/traces/spans-and-attributes/)
 
 CPU 원문은 아래 두 출처를 각각 보관한다.
@@ -249,4 +258,4 @@ SQL 1,060개·D1 읽기 23,109행·쓰기 0행이며 데이터·일일 예산은
 
 대조 회귀 테스트 20개를 포함한 `npm run check` 전체(단위 247개·포맷·린트·타입·빌드·실제 로컬 Workers/D1 통합)를 통과했다. 기존 인증 사전 진단의 invocation-only 81건도 그대로 통과하고, 이전 회차들은 root 증거 한 건을 보완한 뒤에도 나머지 누락을 실패로 처리하는지 확인했다. 앱·조회 API 동작 변경은 없다.
 
-#20의 가상 조회 CPU·D1 소비 및 오류 처리 측정 완료 기준을 충족했다. 남은 작업은 관련 구현 PR의 연결·최종 검토·완료 처리이며 그전까지 이슈는 열린 상태로 둔다. 다음 기능 구현은 #4 관리자 Google 로그인·세션·D1 지점 권한이다. 운영 인증·출석·회원권 쓰기를 포함한 CPU와 계정 전체 실제 운영 예산은 각 후속 이슈에서 다시 검증한다.
+#20의 가상 조회 CPU·D1 소비 및 오류 처리 측정 완료 기준을 충족했다. [구현 PR #21](https://github.com/ninezero90hy/bjj-member-manager/pull/21)에 변경·검증·제한을 연결하고 환경·지점 경계·키오스크 개인정보·스키마·화면·문서의 독립 diff 검토를 마쳤다. PR 병합 시 #20이 자동 종료되며 병합 전까지 이슈는 열린 상태로 둔다. 다음 기능 구현은 #4 관리자 Google 로그인·세션·D1 지점 권한이며 사용자 재개 요청 전까지 보류한다. 운영 인증·출석·회원권 쓰기를 포함한 CPU와 계정 전체 실제 운영 예산은 각 후속 이슈에서 다시 검증한다.
