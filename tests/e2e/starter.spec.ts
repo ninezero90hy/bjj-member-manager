@@ -19,7 +19,7 @@ test('회원 검색·상태 필터와 상세의 현재 기간·과거 이력 분
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto('/admin/suwon/members')
-  await expect(page.locator('tbody tr')).toHaveCount(12)
+  await expect(page.locator('tbody tr')).toHaveCount(13)
   await page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }).fill('1001')
   await expect(page.locator('tbody tr')).toHaveCount(2)
   await page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }).fill('1004')
@@ -366,6 +366,85 @@ test('조기 복귀의 실제 휴회·미사용 일수 회수 이력과 복귀�
   ])
   await expect(page.locator('.kiosk-result .status-badge')).toHaveText('이용 중')
   await expect(page.locator('.kiosk-result')).toContainText('2026-11-01')
+  await expect(page.locator('.kiosk-status-note')).toHaveCount(0)
+  await expect(page.locator('.kiosk-result')).toContainText('출석 기록은 저장되지 않습니다')
+})
+
+test('직접 기간 조정의 전후 날짜·사유와 원구매·이전 기간 보존', async ({ page }) => {
+  await page.goto('/admin/suwon/members/fixture-suwon-adjusted-period')
+  await expect(page.getByRole('heading', { name: '가상 기간조정', exact: true })).toBeVisible()
+  await expect(page.locator('.status-badge').first()).toHaveText('이용 중')
+  await expect(page.locator('.detail-list').first()).toContainText('2026-10-02 ~ 2026-11-03')
+
+  const periods = page.getByRole('table', { name: '이용기간 이력', exact: true })
+  await expect(periods.locator('tbody tr')).toHaveCount(2)
+  await expect(periods.getByRole('row').filter({ hasText: '현재 관리 기간' })).toContainText(
+    '2026-10-02 ~ 2026-11-03',
+  )
+  await expect(periods.getByRole('row').filter({ hasText: '이전 관리 기간' })).toContainText(
+    '2026-07-01 ~ 2026-07-31',
+  )
+  const purchases = page.getByRole('table', { name: '구매 이력', exact: true })
+  await expect(purchases.locator('tbody tr')).toHaveCount(2)
+  const currentPurchase = purchases
+    .getByRole('row')
+    .filter({ has: page.getByRole('cell', { name: '2026-10-01 ~ 2026-10-31', exact: true }) })
+  await expect(currentPurchase.getByRole('cell').nth(0)).toContainText('2026. 10. 01.')
+  await expect(currentPurchase.getByRole('cell').nth(3)).toHaveText('100,000원')
+  await expect(currentPurchase.getByRole('cell').nth(4)).toContainText('시작일 포함·달력 개월')
+  const priorPurchase = purchases
+    .getByRole('row')
+    .filter({ has: page.getByRole('cell', { name: '2026-07-01 ~ 2026-07-31', exact: true }) })
+  await expect(priorPurchase.getByRole('cell').nth(0)).toContainText('2026. 07. 01.')
+  await expect(priorPurchase.getByRole('cell').nth(3)).toHaveText('95,000원')
+  await expect(priorPurchase.getByRole('cell').nth(4)).toContainText('기존 확정 종료일 보존')
+  const payments = page.getByRole('table', { name: '결제 이력', exact: true })
+  await expect(payments.locator('tbody tr')).toHaveCount(2)
+  await expect(
+    payments.getByRole('row').filter({ hasText: '100,000원' }).getByRole('cell').nth(0),
+  ).toContainText('2026. 10. 01.')
+  await expect(
+    payments.getByRole('row').filter({ hasText: '95,000원' }).getByRole('cell').nth(0),
+  ).toContainText('2026. 07. 01.')
+
+  const changes = page.getByRole('table', { name: '기간 변경 이력', exact: true })
+  const compensation = changes.getByRole('row').filter({ hasText: '가상 시설 휴관 보상' })
+  await expect(compensation.getByRole('cell').nth(0)).toContainText('2026. 10. 02.')
+  await expect(compensation.getByRole('cell').nth(1)).toHaveText('기간 조정')
+  await expect(compensation.getByRole('cell').nth(2)).toHaveText('2026-10-01 ~ 2026-10-31')
+  await expect(compensation.getByRole('cell').nth(3)).toHaveText('2026-10-01 ~ 2026-11-05')
+  const correction = changes.getByRole('row').filter({ hasText: '가상 이용기간 입력 오류 정정' })
+  await expect(correction.getByRole('cell').nth(0)).toContainText('2026. 10. 03.')
+  await expect(correction.getByRole('cell').nth(1)).toHaveText('기간 조정')
+  await expect(correction.getByRole('cell').nth(2)).toHaveText('2026-10-01 ~ 2026-11-05')
+  await expect(correction.getByRole('cell').nth(3)).toHaveText('2026-10-02 ~ 2026-11-03')
+
+  await page.goto('/kiosk/suwon')
+  const lookupResponse = page.waitForResponse('/api/preview/branches/rouge-suwon/kiosk')
+  await lookupKioskMember(page, '1013')
+  const response = await lookupResponse
+  const candidates: unknown = await response.json()
+  expect(candidates).toMatchObject([
+    {
+      id: 'fixture-suwon-adjusted-period',
+      today: FIXTURE_REFERENCE_DATE,
+      membership: {
+        startDate: '2026-10-02',
+        endDate: '2026-11-03',
+        status: 'active',
+        pauses: [],
+      },
+    },
+  ])
+  const serializedCandidates = await response.text()
+  for (const privateField of ['phone', 'note', 'amount', 'salesTerms', 'payments', 'changes']) {
+    expect(serializedCandidates).not.toContain(privateField)
+  }
+  expect(serializedCandidates).not.toContain('01000001013')
+  expect(serializedCandidates).not.toContain('가상 기간조정')
+  await expect(page.locator('.kiosk-result .status-badge')).toHaveText('이용 중')
+  await expect(page.locator('.kiosk-result')).toContainText('2026-11-03')
+  await expect(page.locator('.kiosk-result')).not.toContainText('가상 시설 휴관 보상')
   await expect(page.locator('.kiosk-status-note')).toHaveCount(0)
   await expect(page.locator('.kiosk-result')).toContainText('출석 기록은 저장되지 않습니다')
 })

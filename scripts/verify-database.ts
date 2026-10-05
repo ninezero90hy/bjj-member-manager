@@ -138,6 +138,7 @@ async function verifyFixtureSnapshots(database: D1Database) {
   )
   await verifyCancelledPauseFixture(database)
   await verifyReturnedPauseFixture(database)
+  await verifyAdjustedPeriodFixture(database)
 }
 
 /** 취소된 휴회의 원신청·전체 일수 회수·원구매/결제와 세 번의 기간 변경을 저장된 값으로 확인한다. */
@@ -426,12 +427,174 @@ async function verifyReturnedPauseFixture(database: D1Database) {
   ])
 }
 
+/** 수동 연장·단축 결과와 필수 사유를 확인하며 원구매·결제·이전 기간 보존과 구분한다. */
+async function verifyAdjustedPeriodFixture(database: D1Database) {
+  const memberId = 'fixture-suwon-adjusted-period'
+  const currentPeriod = await database
+    .prepare(
+      `SELECT member.name, member.phone_last4, member.current_period_id,
+         member.version AS member_version, period.start_date, period.end_date,
+         period.status, period.version AS period_version
+       FROM members AS member
+       JOIN membership_periods AS period
+         ON period.id = member.current_period_id AND period.dojo_id = member.dojo_id
+         AND period.member_id = member.id
+       WHERE member.id = ?`,
+    )
+    .bind(memberId)
+    .first()
+  assert.deepEqual(currentPeriod, {
+    name: '가상 기간조정',
+    phone_last4: '1013',
+    current_period_id: 'fixture-suwon-adjusted-period-period',
+    member_version: 3,
+    start_date: '2026-10-02',
+    end_date: '2026-11-03',
+    status: 'active',
+    period_version: 3,
+  })
+  const contracts = await database
+    .prepare(
+      `SELECT period.id AS period_id, period.start_date, period.end_date,
+         purchase.id AS purchase_id, purchase.product_name_snapshot,
+         purchase.duration_months_snapshot, purchase.amount_krw AS purchase_amount,
+         purchase.calculated_start_date, purchase.calculated_end_date, purchase.purchased_at,
+         json_extract(purchase.sales_terms_snapshot_json, '$.version') AS sales_terms_version,
+         json_extract(purchase.sales_terms_snapshot_json, '$.confirmedDatesPreserved') AS confirmed_dates_preserved,
+         json_extract(purchase.sales_terms_snapshot_json, '$.startDayIncluded') AS start_day_included,
+         json_extract(purchase.sales_terms_snapshot_json, '$.weekendHolidayAutoExtension') AS holiday_extension,
+         json_extract(purchase.sales_terms_snapshot_json, '$.minimumDaysGuaranteed') AS minimum_days,
+         payment.id AS payment_id, payment.amount_krw AS payment_amount, payment.method, payment.paid_at
+       FROM membership_periods AS period
+       JOIN membership_purchases AS purchase
+         ON purchase.period_id = period.id AND purchase.dojo_id = period.dojo_id
+         AND purchase.member_id = period.member_id
+       JOIN payments AS payment
+         ON payment.purchase_id = purchase.id AND payment.dojo_id = period.dojo_id
+         AND payment.member_id = period.member_id
+       WHERE period.member_id = ? ORDER BY purchase.purchased_at, purchase.id, payment.id`,
+    )
+    .bind(memberId)
+    .all()
+  assert.deepEqual(contracts.results, [
+    {
+      period_id: 'fixture-suwon-adjusted-period-prior',
+      start_date: '2026-07-01',
+      end_date: '2026-07-31',
+      purchase_id: 'fixture-suwon-adjusted-period-prior-purchase',
+      product_name_snapshot: '가상 기존 약정 31일',
+      duration_months_snapshot: 1,
+      purchase_amount: 95000,
+      calculated_start_date: '2026-07-01',
+      calculated_end_date: '2026-07-31',
+      purchased_at: '2026-07-01T00:00:00.000Z',
+      sales_terms_version: 'legacy-fixed-contract',
+      confirmed_dates_preserved: 1,
+      start_day_included: null,
+      holiday_extension: null,
+      minimum_days: null,
+      payment_id: 'fixture-suwon-adjusted-period-prior-purchase-payment',
+      payment_amount: 95000,
+      method: 'cash',
+      paid_at: '2026-07-01T00:00:00.000Z',
+    },
+    {
+      period_id: 'fixture-suwon-adjusted-period-period',
+      start_date: '2026-10-02',
+      end_date: '2026-11-03',
+      purchase_id: 'fixture-suwon-adjusted-period-purchase',
+      product_name_snapshot: '가상 1개월권',
+      duration_months_snapshot: 1,
+      purchase_amount: 100000,
+      calculated_start_date: '2026-10-01',
+      calculated_end_date: '2026-10-31',
+      purchased_at: '2026-10-01T00:00:00.000Z',
+      sales_terms_version: 'calendar-months-v1',
+      confirmed_dates_preserved: null,
+      start_day_included: 1,
+      holiday_extension: 0,
+      minimum_days: 0,
+      payment_id: 'fixture-suwon-adjusted-period-purchase-payment',
+      payment_amount: 100000,
+      method: 'cash',
+      paid_at: '2026-10-01T00:00:00.000Z',
+    },
+  ])
+  const readAdjustments = () =>
+    database
+      .prepare(
+        `SELECT id, period_id, purchase_id, pause_id, refund_id,
+           before_start_date, before_end_date, after_start_date, after_end_date,
+           duration_months, days_delta,
+           CAST((julianday(after_end_date) - julianday(after_start_date) + 1)
+             - (julianday(before_end_date) - julianday(before_start_date) + 1) AS INTEGER) AS period_length_delta,
+           reason, created_by_admin_id, created_at
+         FROM membership_period_changes
+         WHERE member_id = ? AND kind = 'adjustment' ORDER BY created_at, id`,
+      )
+      .bind(memberId)
+      .all()
+  const adjustments = await readAdjustments()
+  assert.deepEqual(adjustments.results, [
+    {
+      id: 'fixture-suwon-adjusted-period-extend-change',
+      period_id: 'fixture-suwon-adjusted-period-period',
+      purchase_id: null,
+      pause_id: null,
+      refund_id: null,
+      before_start_date: '2026-10-01',
+      before_end_date: '2026-10-31',
+      after_start_date: '2026-10-01',
+      after_end_date: '2026-11-05',
+      duration_months: null,
+      days_delta: 5,
+      period_length_delta: 5,
+      reason: '가상 시설 휴관 보상',
+      created_by_admin_id: 'fixture-admin',
+      created_at: '2026-10-02T00:00:00.000Z',
+    },
+    {
+      id: 'fixture-suwon-adjusted-period-shorten-change',
+      period_id: 'fixture-suwon-adjusted-period-period',
+      purchase_id: null,
+      pause_id: null,
+      refund_id: null,
+      before_start_date: '2026-10-01',
+      before_end_date: '2026-11-05',
+      after_start_date: '2026-10-02',
+      after_end_date: '2026-11-03',
+      duration_months: null,
+      days_delta: -3,
+      period_length_delta: -3,
+      reason: '가상 이용기간 입력 오류 정정',
+      created_by_admin_id: 'fixture-admin',
+      created_at: '2026-10-03T00:00:00.000Z',
+    },
+  ])
+  for (const reason of ['', '   ']) {
+    await assert.rejects(
+      () =>
+        database
+          .prepare('UPDATE membership_period_changes SET reason = ? WHERE id = ?')
+          .bind(reason, 'fixture-suwon-adjusted-period-shorten-change')
+          .run(),
+      /CHECK constraint failed/,
+    )
+  }
+  assert.deepEqual(
+    (await readAdjustments()).results,
+    adjustments.results,
+    '필수 사유가 없는 기간 변경은 거절하고 기존 이력을 보존해야 합니다.',
+  )
+}
+
 /** 새 빈 DB의 fixture 개수를 확인하며 기존 개발 DB를 새 자료로 갱신하지 않는다. */
 async function verifyFixtureCounts(database: D1Database) {
   const counts = await database
     .prepare(
       `SELECT (SELECT count(*) FROM members) AS members,
          (SELECT count(*) FROM members WHERE dojo_id = 'rouge-suwon') AS suwon_members,
+         (SELECT count(*) FROM membership_periods) AS periods,
          (SELECT count(*) FROM membership_purchases) AS purchases,
          (SELECT count(*) FROM payments) AS payments,
          (SELECT count(*) FROM membership_pauses) AS pauses,
@@ -439,12 +602,13 @@ async function verifyFixtureCounts(database: D1Database) {
     )
     .first()
   assert.deepEqual(counts, {
-    members: 14,
-    suwon_members: 12,
-    purchases: 15,
-    payments: 15,
+    members: 15,
+    suwon_members: 13,
+    periods: 16,
+    purchases: 17,
+    payments: 17,
     pauses: 4,
-    changes: 22,
+    changes: 26,
   })
 }
 

@@ -274,6 +274,120 @@ async function verifyReturnedPauseApi(worker: Awaited<ReturnType<typeof unstable
   console.log('조기 복귀의 실제 휴회 1일·회수 2일·복귀일 이용 구간과 원구매/결제 보존 검증 통과.')
 }
 
+/** 직접 늘리거나 줄인 현재 기간과 원구매·결제·이전 기간을 구분한 조회 결과를 확인한다. */
+async function verifyAdjustedPeriodApi(worker: Awaited<ReturnType<typeof unstable_dev>>) {
+  const branchPath = '/api/preview/branches/rouge-suwon'
+  const memberId = 'fixture-suwon-adjusted-period'
+  const periodId = `${memberId}-period`
+  const priorPeriodId = `${memberId}-prior`
+  const kioskResponse = await worker.fetch(`${branchPath}/kiosk`, {
+    method: 'POST',
+    body: JSON.stringify({ lastFour: '1013' }),
+  })
+  assert.equal(kioskResponse.status, 200)
+  assert.equal(kioskResponse.headers.get('cache-control'), 'no-store')
+  const candidates: unknown = await kioskResponse.json()
+  assert(Array.isArray(candidates) && candidates.length === 1 && isRecord(candidates[0]))
+  assert.equal(candidates[0].id, memberId)
+  assert.equal(candidates[0].today, '2026-10-05')
+  assert.deepEqual(candidates[0].membership, {
+    id: periodId,
+    productName: '가상 1개월권',
+    startDate: '2026-10-02',
+    endDate: '2026-11-03',
+    status: 'active',
+    pauses: [],
+  })
+  assert.deepEqual(Object.keys(candidates[0]).sort(), ['displayName', 'id', 'membership', 'today'])
+
+  const historyResponse = await worker.fetch(`${branchPath}/members/${memberId}/history`)
+  assert.equal(historyResponse.status, 200)
+  assert.equal(historyResponse.headers.get('cache-control'), 'no-store')
+  const history: unknown = await historyResponse.json()
+  assert(isRecord(history) && Array.isArray(history.changes))
+  assert.equal(history.branchId, 'rouge-suwon')
+  assert.equal(history.memberId, memberId)
+  assert.deepEqual(history.periods, [
+    { id: periodId, startDate: '2026-10-02', endDate: '2026-11-03', status: 'active' },
+    { id: priorPeriodId, startDate: '2026-07-01', endDate: '2026-07-31', status: 'active' },
+  ])
+  assert.deepEqual(history.purchases, [
+    {
+      id: `${memberId}-purchase`,
+      periodId,
+      productName: '가상 1개월권',
+      durationMonths: 1,
+      amount: 100000,
+      calculatedStartDate: '2026-10-01',
+      calculatedEndDate: '2026-10-31',
+      salesTerms: '시작일 포함·달력 개월·동일 일자 전날 또는 월말. 별도 일수 보장 없음.',
+      purchasedAt: '2026-10-01T00:00:00.000Z',
+    },
+    {
+      id: `${memberId}-prior-purchase`,
+      periodId: priorPeriodId,
+      productName: '가상 기존 약정 31일',
+      durationMonths: 1,
+      amount: 95000,
+      calculatedStartDate: '2026-07-01',
+      calculatedEndDate: '2026-07-31',
+      salesTerms: '기존 확정 종료일 보존. 새 기간 규칙으로 재계산하지 않음.',
+      purchasedAt: '2026-07-01T00:00:00.000Z',
+    },
+  ])
+  assert.deepEqual(history.payments, [
+    {
+      id: `${memberId}-purchase-payment`,
+      purchaseId: `${memberId}-purchase`,
+      amount: 100000,
+      method: 'cash',
+      paidAt: '2026-10-01T00:00:00.000Z',
+    },
+    {
+      id: `${memberId}-prior-purchase-payment`,
+      purchaseId: `${memberId}-prior-purchase`,
+      amount: 95000,
+      method: 'cash',
+      paidAt: '2026-07-01T00:00:00.000Z',
+    },
+  ])
+  assert.deepEqual(history.refunds, [])
+  assert.deepEqual(history.pauses, [])
+  assert.equal(history.changes.length, 4)
+  const adjustments = history.changes.filter(
+    (change) => isRecord(change) && change.kind === 'adjustment',
+  )
+  assert.deepEqual(adjustments, [
+    {
+      id: `${memberId}-shorten-change`,
+      periodId,
+      kind: 'adjustment',
+      beforeStartDate: '2026-10-01',
+      beforeEndDate: '2026-11-05',
+      afterStartDate: '2026-10-02',
+      afterEndDate: '2026-11-03',
+      reason: '가상 이용기간 입력 오류 정정',
+      createdAt: '2026-10-03T00:00:00.000Z',
+    },
+    {
+      id: `${memberId}-extend-change`,
+      periodId,
+      kind: 'adjustment',
+      beforeStartDate: '2026-10-01',
+      beforeEndDate: '2026-10-31',
+      afterStartDate: '2026-10-01',
+      afterEndDate: '2026-11-05',
+      reason: '가상 시설 휴관 보상',
+      createdAt: '2026-10-02T00:00:00.000Z',
+    },
+  ])
+  assert.equal(
+    (await worker.fetch(`/api/preview/branches/rouge-gwangju/members/${memberId}/history`)).status,
+    404,
+  )
+  console.log('관리자 기간 연장·단축 이력과 현재 기간·이전 기간·원구매/결제 보존 조회 검증 통과.')
+}
+
 /** 실제 Workers 런타임에서 D1 조회·지점 경계·민감 정보 제한과 최신 DB 반영을 확인한다. */
 async function verifyPreviewApi(
   worker: Awaited<ReturnType<typeof unstable_dev>>,
@@ -351,6 +465,7 @@ async function verifyPreviewApi(
 
   await verifyCancelledPauseApi(worker)
   await verifyReturnedPauseApi(worker)
+  await verifyAdjustedPeriodApi(worker)
 
   const platform = await localPlatform('test', stateRoot)
   try {
