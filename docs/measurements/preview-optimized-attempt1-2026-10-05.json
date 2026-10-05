@@ -1,0 +1,178 @@
+{
+  "measuredAt": "2026-10-05",
+  "scope": "First optimization measurement; HTTP passed, CPU correlation incomplete",
+  "codeCommit": "c601ded",
+  "version": "5cb4d5f6-ff63-484f-866f-8304ca77db50",
+  "startedAt": "2026-10-05T02:31:02.678Z",
+  "completedAt": "2026-10-05T02:36:15.396Z",
+  "dataset": {
+    "branches": 4,
+    "membersPerBranch": 100,
+    "synthetic": true
+  },
+  "requests": 280,
+  "httpFailures": 0,
+  "peakWindow": {
+    "startedAt": "2026-10-05T02:31:17.943Z",
+    "completedAt": "2026-10-05T02:36:15.395Z",
+    "durationMs": 297454.06
+  },
+  "http": {
+    "baseline:branch": {
+      "requests": 20,
+      "rowsRead": {
+        "count": 20,
+        "min": 555,
+        "median": 555,
+        "p95": 558,
+        "max": 558,
+        "total": 11115
+      },
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 20,
+        "min": 160.18,
+        "median": 174.2,
+        "p95": 299.73,
+        "max": 623.16,
+        "total": 4058.9199999999996
+      }
+    },
+    "baseline:kiosk": {
+      "requests": 20,
+      "rowsRead": {
+        "count": 20,
+        "min": 58,
+        "median": 58,
+        "p95": 58,
+        "max": 58,
+        "total": 1160
+      },
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 20,
+        "min": 149.33,
+        "median": 160.71,
+        "p95": 190.24,
+        "max": 236.56,
+        "total": 3291.3400000000006
+      }
+    },
+    "baseline:history": {
+      "requests": 20,
+      "rowsRead": {
+        "count": 20,
+        "min": 206,
+        "median": 206,
+        "p95": 207,
+        "max": 207,
+        "total": 4125
+      },
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 20,
+        "min": 184.56,
+        "median": 198.86,
+        "p95": 208.62,
+        "max": 212.49,
+        "total": 3944.1900000000005
+      }
+    },
+    "baseline:history-next": {
+      "requests": 20,
+      "rowsRead": {
+        "count": 20,
+        "min": 206,
+        "median": 206,
+        "p95": 207,
+        "max": 207,
+        "total": 4125
+      },
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 20,
+        "min": 182.3,
+        "median": 199.37,
+        "p95": 211.26,
+        "max": 212.61,
+        "total": 3960.44
+      }
+    },
+    "peak:kiosk": {
+      "requests": 200,
+      "rowsRead": {
+        "count": 200,
+        "min": 12,
+        "median": 12,
+        "p95": 12,
+        "max": 58,
+        "total": 2584
+      },
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 200,
+        "min": 168,
+        "median": 308.3,
+        "p95": 453.61,
+        "max": 3585.74,
+        "total": 72220.2
+      }
+    }
+  },
+  "cpu": {
+    "source": "Cloudflare invocation logs; integer milliseconds",
+    "correlation": "exact CF-Ray + method + path + status + single deployment version",
+    "expected": 280,
+    "matched": 278,
+    "missing": 2,
+    "status": "incomplete",
+    "allWithinFreeCpu": null,
+    "observedSummary": {
+      "baseline:branch": {
+        "count": 20,
+        "min": 3,
+        "median": 4,
+        "p95": 6,
+        "max": 9,
+        "total": 87
+      },
+      "baseline:kiosk": {
+        "count": 20,
+        "min": 2,
+        "median": 2,
+        "p95": 2,
+        "max": 4,
+        "total": 42
+      },
+      "baseline:history": {
+        "count": 20,
+        "min": 3,
+        "median": 4,
+        "p95": 6,
+        "max": 7,
+        "total": 83
+      },
+      "baseline:history-next": {
+        "count": 20,
+        "min": 3,
+        "median": 4,
+        "p95": 5,
+        "max": 5,
+        "total": 79
+      },
+      "peak:kiosk": {
+        "count": 198,
+        "min": 1,
+        "median": 2,
+        "p95": 6,
+        "max": 9,
+        "total": 490
+      }
+    }
+  },
+  "limitations": [
+    "Missing CPU logs are unknown, not zero or a successful CPU check.",
+    "No code or dataset changes before repeating the same measurement.",
+    "No authentication or business writes measured."
+  ]
+}

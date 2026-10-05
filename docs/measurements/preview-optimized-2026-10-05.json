@@ -1,0 +1,207 @@
+{
+  "measuredAt": "2026-10-05",
+  "scope": "Second optimization measurement; HTTP passed, CPU correlation incomplete",
+  "codeCommit": "c601ded",
+  "version": "5cb4d5f6-ff63-484f-866f-8304ca77db50",
+  "startedAt": "2026-10-05T02:39:10.341Z",
+  "completedAt": "2026-10-05T02:44:20.013Z",
+  "dataset": {
+    "branches": 4,
+    "membersPerBranch": 100,
+    "synthetic": true
+  },
+  "requests": 280,
+  "httpFailures": 0,
+  "peakWindow": {
+    "startedAt": "2026-10-05T02:39:22.478Z",
+    "completedAt": "2026-10-05T02:44:20.012Z",
+    "durationMs": 297525.11
+  },
+  "databaseBytes": 1753088,
+  "queries": {
+    "beforePer280Requests": 1340,
+    "afterPer280Requests": 1060,
+    "byKind": {
+      "branch": 4,
+      "kiosk": 3,
+      "history": 8,
+      "history-next": 8
+    }
+  },
+  "consumption": {
+    "rowsRead": 23109,
+    "rowsWritten": 0,
+    "reseeded": false
+  },
+  "http": {
+    "baseline:branch": {
+      "requests": 20,
+      "rowsRead": {
+        "count": 20,
+        "min": 555,
+        "median": 555,
+        "p95": 558,
+        "max": 558,
+        "total": 11115
+      },
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 20,
+        "min": 120.9,
+        "median": 138.64,
+        "p95": 150.38,
+        "max": 453.72,
+        "total": 3047.38
+      }
+    },
+    "baseline:kiosk": {
+      "requests": 20,
+      "rowsRead": {
+        "count": 20,
+        "min": 58,
+        "median": 58,
+        "p95": 58,
+        "max": 58,
+        "total": 1160
+      },
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 20,
+        "min": 111.8,
+        "median": 124.63,
+        "p95": 132.35,
+        "max": 139.17,
+        "total": 2496.8600000000006
+      }
+    },
+    "baseline:history": {
+      "requests": 20,
+      "rowsRead": {
+        "count": 20,
+        "min": 206,
+        "median": 206,
+        "p95": 207,
+        "max": 207,
+        "total": 4125
+      },
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 20,
+        "min": 151.33,
+        "median": 161.98,
+        "p95": 182.59,
+        "max": 189.28,
+        "total": 3291.7900000000004
+      }
+    },
+    "baseline:history-next": {
+      "requests": 20,
+      "rowsRead": {
+        "count": 20,
+        "min": 206,
+        "median": 206,
+        "p95": 207,
+        "max": 207,
+        "total": 4125
+      },
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 20,
+        "min": 148.93,
+        "median": 161.9,
+        "p95": 186.36,
+        "max": 191.11,
+        "total": 3293.9800000000005
+      }
+    },
+    "peak:kiosk": {
+      "requests": 200,
+      "rowsRead": {
+        "count": 200,
+        "min": 12,
+        "median": 12,
+        "p95": 12,
+        "max": 58,
+        "total": 2584
+      },
+      "rowsWritten": 0,
+      "roundTripMs": {
+        "count": 200,
+        "min": 122.86,
+        "median": 313.07,
+        "p95": 460.5,
+        "max": 6724.3,
+        "total": 78129.65000000001
+      }
+    }
+  },
+  "cpu": {
+    "source": "Cloudflare invocation logs; integer milliseconds",
+    "correlation": "exact CF-Ray + method + path + status + single deployment version",
+    "expected": 280,
+    "matched": 279,
+    "missing": 1,
+    "status": "incomplete",
+    "allWithinFreeCpu": null,
+    "observedSummary": {
+      "baseline:branch": {
+        "count": 20,
+        "min": 2,
+        "median": 4,
+        "p95": 7,
+        "max": 8,
+        "total": 89
+      },
+      "baseline:kiosk": {
+        "count": 20,
+        "min": 2,
+        "median": 2,
+        "p95": 4,
+        "max": 4,
+        "total": 52
+      },
+      "baseline:history": {
+        "count": 20,
+        "min": 4,
+        "median": 4,
+        "p95": 6,
+        "max": 7,
+        "total": 91
+      },
+      "baseline:history-next": {
+        "count": 20,
+        "min": 4,
+        "median": 4,
+        "p95": 5,
+        "max": 6,
+        "total": 90
+      },
+      "peak:kiosk": {
+        "count": 199,
+        "min": 1,
+        "median": 2,
+        "p95": 4,
+        "max": 8,
+        "total": 414
+      }
+    },
+    "observedAtOrAbove10Ms": 0
+  },
+  "attempts": {
+    "requests": 560,
+    "httpFailures": 0,
+    "firstReport": "preview-optimized-attempt1-2026-10-05.json",
+    "firstCpuMatched": 278,
+    "secondCpuMatched": 279,
+    "cpuMissing": 3
+  },
+  "limitations": [
+    "Missing CPU logs are unknown, not zero or a successful CPU check.",
+    "The strict summarize-remote-cpu.ts validation failed on missing invocation logs in both runs and was not weakened.",
+    "Invocation logging and head sampling were verified enabled at 100%; cause of missing logs remains unknown.",
+    "The same code, database and workload were used in both runs.",
+    "0ms is rounded display, not zero CPU.",
+    "HTTP latency is not Worker CPU.",
+    "No authentication or business writes measured."
+  ]
+}

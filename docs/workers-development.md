@@ -105,7 +105,7 @@ npm run build:worker:remote
 
 사용자 승인으로 16개 업무 테이블이 빈 별도 원격 개발 DB를 내보낸 뒤 가상 용량 SQL을 일회 수동 적용했다. 현재 4지점·각 100명·총 400명, 이용기간 401건·구매와 결제 각 494건·외래 키 위반 0건이며 저장 크기는 1,753,088바이트다. 초기 적용의 읽기 17,012행·쓰기 11,673행은 아래 조회 측정의 소비와 분리한다. [D1 개발 안내](database-development.md)에 자료 생성·적용 범위를 기록한다.
 
-가상 조회 API 전용 Worker의 배포 버전은 `2309c9db-42b2-4eba-94fb-af58d21f80e0`다. 화면 assets를 배포하지 않았으므로 원격 프런트엔드나 운영 서비스 배포가 아니다. 가상 조회의 측정 메타데이터 헤더는 `PREVIEW_METRICS: 'true'`인 development/test의 가상 조회 성공 200 응답에만 제공하며 오류·운영 응답에는 포함하지 않는다. 실제 인증·업무 쓰기·출석 저장은 미구현이다.
+조회 CPU 개선을 반영한 가상 조회 API 전용 Worker의 배포 버전은 `5cb4d5f6-ff63-484f-866f-8304ca77db50`다. 이전 비교 버전은 `2309c9db-42b2-4eba-94fb-af58d21f80e0`로 기록한다. 화면 assets를 배포하지 않았으므로 원격 프런트엔드나 운영 서비스 배포가 아니다. 가상 조회의 측정 메타데이터 헤더는 `PREVIEW_METRICS: 'true'`인 development/test의 가상 조회 성공 200 응답에만 제공하며 오류·운영 응답에는 포함하지 않는다. 실제 인증·업무 쓰기·출석 저장은 미구현이다.
 
 측정 범위는 baseline 80요청과 4지점 동시 6초 간격 50라운드의 peak 200요청(5분 구간)이다. HTTP 왕복·D1 쿼리 시간과 Workers CPU 로그를 구분하고, 결과·CF-Ray·배포 버전 대조 및 재현 절차는 [원격 가상 조회 검증](remote-validation.md)에서 별도로 기록한다. 이 범위 설명은 측정 통과·무료 운영 보장·실제 출석이나 인증 완료를 선언하지 않는다.
 
@@ -181,7 +181,7 @@ D1 Free는 2026-09-01부터 일일 읽기·쓰기 한도를 초과하면 쿼리�
 
 Google 로그인 사전 성능 진단을 할 때는 공개키 import와 RS256 검증을 포함하는 cold 경로, 이미 import한 키를 재사용하는 warm 경로를 나눠 측정한다. 키 갱신 경로도 별도로 확인한다. 합성 서명이나 재사용된 키의 결과는 실제 Google 인증 완료를 의미하지 않는다. Workers Web Crypto는 RSA 서명 검증과 키 import를 지원하지만 실제 JWT 검증 라이브러리·클레임 검사·세션 발급·D1 권한 조회까지 포함한 CPU를 인증 구현에서 다시 확인해야 한다. 이 단계에는 인증 라이브러리나 진단용 로그인 API를 추가하지 않는다. [Workers Web Crypto](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/)
 
-2026-10-05 별도 임시 Worker에서 위 사전 진단을 수행했다. 최종 81회와 CPU 로그를 모두 대응했고 합성 cold·warm 최대는 각각 2ms·3ms, Google 공개키 갱신은 6ms였다. 이 임시 Worker는 측정 후 제거했으며 앱의 실제 로그인 API는 추가하지 않았다. 앞선 redirect 관련 실패 2건·수정과 한도/DB 오류 주입·화면 복구 검증은 [원격 검증 3단계](remote-validation.md)에 기록한다. 조회 CPU 최대 12ms의 개선은 별도로 남아 있다.
+2026-10-05 별도 임시 Worker에서 위 사전 진단을 수행했다. 최종 81회와 CPU 로그를 모두 대응했고 합성 cold·warm 최대는 각각 2ms·3ms, Google 공개키 갱신은 6ms였다. 이 임시 Worker는 측정 후 제거했으며 앱의 실제 로그인 API는 추가하지 않았다. 앞선 redirect 관련 실패 2건·수정과 한도/DB 오류 주입·화면 복구 검증은 [원격 검증 3단계](remote-validation.md)에 기록한다. 이후 조회 CPU 개선과 같은 조건의 재측정은 원격 검증 4단계에 기록했다. 실제 인증 전체 CPU는 #4에서 구현한 뒤 측정한다.
 
 실제 Google ID 토큰은 서명·`aud`·`iss`·`exp`를 검증하고 공개키의 `Cache-Control`을 따라 키를 갱신한다. 업무 요청마다 Google JWT를 다시 검증하는 방식 대신 확정한 앱 세션·현재 권한 계약을 구현하며 구체적인 절차는 관리자 인증 이슈에서 정한다. [Google ID 토큰 검증](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
 

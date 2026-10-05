@@ -13,7 +13,7 @@ export const featureGroups = [
       '개발용 Workers·로컬 및 원격 D1 연결 확인',
       '개발 health의 원격 CPU·가상 SQL 소비 확인',
       'D1 업무 스키마·로컬 개발/테스트 가상 seed',
-      '원격 400명 가상 조회 CPU·D1 소비 측정',
+      '원격 400명 가상 조회 CPU 개선·D1 소비 재측정',
       '조회 오류·수동 복구 검증과 공개키 CPU 사전 진단',
     ],
     planned: [
