@@ -1,0 +1,709 @@
+{
+  "schemaVersion": 1,
+  "runId": "39732d24-fe9f-45ba-9722-0c49b4bf4a14",
+  "version": "333b13d6-0e27-4ded-9e10-8f3b1fb84f5f",
+  "requests": 53,
+  "successfulLogins": 10,
+  "failedLogins": 0,
+  "consumption": {
+    "queries": 133,
+    "rowsRead": 263,
+    "rowsWritten": 102
+  },
+  "d1Coverage": {
+    "expected": 53,
+    "matched": 53,
+    "completeCoverage": true
+  },
+  "http": {
+    "cold:session": {
+      "requests": 2,
+      "statuses": {
+        "200": 1,
+        "401": 1
+      },
+      "queries": {
+        "count": 2,
+        "min": 1,
+        "median": 2,
+        "p95": 2,
+        "max": 2,
+        "total": 3
+      },
+      "rowsRead": {
+        "count": 2,
+        "min": 1,
+        "median": 7,
+        "p95": 7,
+        "max": 7,
+        "total": 8
+      },
+      "rowsWritten": {
+        "count": 2,
+        "min": 0,
+        "median": 0,
+        "p95": 0,
+        "max": 0,
+        "total": 0
+      },
+      "sqlMs": {
+        "count": 2,
+        "min": 0.2192,
+        "median": 0.8658,
+        "p95": 0.8658,
+        "max": 0.8658,
+        "total": 1.085
+      }
+    },
+    "cold:health": {
+      "requests": 1,
+      "statuses": {
+        "200": 1
+      },
+      "queries": {
+        "count": 1,
+        "min": 1,
+        "median": 1,
+        "p95": 1,
+        "max": 1,
+        "total": 1
+      },
+      "rowsRead": {
+        "count": 1,
+        "min": 1,
+        "median": 1,
+        "p95": 1,
+        "max": 1,
+        "total": 1
+      },
+      "rowsWritten": {
+        "count": 1,
+        "min": 0,
+        "median": 0,
+        "p95": 0,
+        "max": 0,
+        "total": 0
+      },
+      "sqlMs": {
+        "count": 1,
+        "min": 0.3051,
+        "median": 0.3051,
+        "p95": 0.3051,
+        "max": 0.3051,
+        "total": 0.3051
+      }
+    },
+    "cold:config": {
+      "requests": 1,
+      "statuses": {
+        "200": 1
+      },
+      "queries": {
+        "count": 1,
+        "min": 1,
+        "median": 1,
+        "p95": 1,
+        "max": 1,
+        "total": 1
+      },
+      "rowsRead": {
+        "count": 1,
+        "min": 1,
+        "median": 1,
+        "p95": 1,
+        "max": 1,
+        "total": 1
+      },
+      "rowsWritten": {
+        "count": 1,
+        "min": 0,
+        "median": 0,
+        "p95": 0,
+        "max": 0,
+        "total": 0
+      },
+      "sqlMs": {
+        "count": 1,
+        "min": 0.3117,
+        "median": 0.3117,
+        "p95": 0.3117,
+        "max": 0.3117,
+        "total": 0.3117
+      }
+    },
+    "cold:challenge": {
+      "requests": 1,
+      "statuses": {
+        "200": 1
+      },
+      "queries": {
+        "count": 1,
+        "min": 3,
+        "median": 3,
+        "p95": 3,
+        "max": 3,
+        "total": 3
+      },
+      "rowsRead": {
+        "count": 1,
+        "min": 2,
+        "median": 2,
+        "p95": 2,
+        "max": 2,
+        "total": 2
+      },
+      "rowsWritten": {
+        "count": 1,
+        "min": 3,
+        "median": 3,
+        "p95": 3,
+        "max": 3,
+        "total": 3
+      },
+      "sqlMs": {
+        "count": 1,
+        "min": 0.6118,
+        "median": 0.6118,
+        "p95": 0.6118,
+        "max": 0.6118,
+        "total": 0.6118
+      }
+    },
+    "cold:google-login": {
+      "requests": 1,
+      "statuses": {
+        "200": 1
+      },
+      "queries": {
+        "count": 1,
+        "min": 5,
+        "median": 5,
+        "p95": 5,
+        "max": 5,
+        "total": 5
+      },
+      "rowsRead": {
+        "count": 1,
+        "min": 13,
+        "median": 13,
+        "p95": 13,
+        "max": 13,
+        "total": 13
+      },
+      "rowsWritten": {
+        "count": 1,
+        "min": 6,
+        "median": 6,
+        "p95": 6,
+        "max": 6,
+        "total": 6
+      },
+      "sqlMs": {
+        "count": 1,
+        "min": 2.1024000000000003,
+        "median": 2.1024000000000003,
+        "p95": 2.1024000000000003,
+        "max": 2.1024000000000003,
+        "total": 2.1024000000000003
+      }
+    },
+    "warm:health": {
+      "requests": 9,
+      "statuses": {
+        "200": 9
+      },
+      "queries": {
+        "count": 9,
+        "min": 1,
+        "median": 1,
+        "p95": 1,
+        "max": 1,
+        "total": 9
+      },
+      "rowsRead": {
+        "count": 9,
+        "min": 1,
+        "median": 1,
+        "p95": 1,
+        "max": 1,
+        "total": 9
+      },
+      "rowsWritten": {
+        "count": 9,
+        "min": 0,
+        "median": 0,
+        "p95": 0,
+        "max": 0,
+        "total": 0
+      },
+      "sqlMs": {
+        "count": 9,
+        "min": 0.1783,
+        "median": 0.2783,
+        "p95": 0.4792,
+        "max": 0.4792,
+        "total": 2.7197999999999998
+      }
+    },
+    "warm:config": {
+      "requests": 9,
+      "statuses": {
+        "200": 9
+      },
+      "queries": {
+        "count": 9,
+        "min": 1,
+        "median": 1,
+        "p95": 1,
+        "max": 1,
+        "total": 9
+      },
+      "rowsRead": {
+        "count": 9,
+        "min": 1,
+        "median": 1,
+        "p95": 1,
+        "max": 1,
+        "total": 9
+      },
+      "rowsWritten": {
+        "count": 9,
+        "min": 0,
+        "median": 0,
+        "p95": 0,
+        "max": 0,
+        "total": 0
+      },
+      "sqlMs": {
+        "count": 9,
+        "min": 0.1887,
+        "median": 0.2534,
+        "p95": 0.8702,
+        "max": 0.8702,
+        "total": 3.0413
+      }
+    },
+    "warm:challenge": {
+      "requests": 9,
+      "statuses": {
+        "200": 9
+      },
+      "queries": {
+        "count": 9,
+        "min": 3,
+        "median": 3,
+        "p95": 3,
+        "max": 3,
+        "total": 27
+      },
+      "rowsRead": {
+        "count": 9,
+        "min": 2,
+        "median": 2,
+        "p95": 3,
+        "max": 3,
+        "total": 19
+      },
+      "rowsWritten": {
+        "count": 9,
+        "min": 3,
+        "median": 3,
+        "p95": 4,
+        "max": 4,
+        "total": 29
+      },
+      "sqlMs": {
+        "count": 9,
+        "min": 0.4814,
+        "median": 0.5829,
+        "p95": 0.758,
+        "max": 0.758,
+        "total": 5.5192000000000005
+      }
+    },
+    "warm:google-login": {
+      "requests": 9,
+      "statuses": {
+        "200": 9
+      },
+      "queries": {
+        "count": 9,
+        "min": 6,
+        "median": 6,
+        "p95": 6,
+        "max": 6,
+        "total": 54
+      },
+      "rowsRead": {
+        "count": 9,
+        "min": 15,
+        "median": 15,
+        "p95": 15,
+        "max": 15,
+        "total": 135
+      },
+      "rowsWritten": {
+        "count": 9,
+        "min": 7,
+        "median": 7,
+        "p95": 7,
+        "max": 7,
+        "total": 63
+      },
+      "sqlMs": {
+        "count": 9,
+        "min": 1.5083,
+        "median": 2.3603000000000005,
+        "p95": 3.0496000000000003,
+        "max": 3.0496000000000003,
+        "total": 20.564000000000004
+      }
+    },
+    "warm:session": {
+      "requests": 10,
+      "statuses": {
+        "200": 9,
+        "401": 1
+      },
+      "queries": {
+        "count": 10,
+        "min": 1,
+        "median": 2,
+        "p95": 2,
+        "max": 2,
+        "total": 19
+      },
+      "rowsRead": {
+        "count": 10,
+        "min": 1,
+        "median": 7,
+        "p95": 7,
+        "max": 7,
+        "total": 64
+      },
+      "rowsWritten": {
+        "count": 10,
+        "min": 0,
+        "median": 0,
+        "p95": 0,
+        "max": 0,
+        "total": 0
+      },
+      "sqlMs": {
+        "count": 10,
+        "min": 0.2571,
+        "median": 0.9215,
+        "p95": 1.6029,
+        "max": 1.6029,
+        "total": 8.424999999999999
+      }
+    },
+    "warm:logout": {
+      "requests": 1,
+      "statuses": {
+        "204": 1
+      },
+      "queries": {
+        "count": 1,
+        "min": 2,
+        "median": 2,
+        "p95": 2,
+        "max": 2,
+        "total": 2
+      },
+      "rowsRead": {
+        "count": 1,
+        "min": 2,
+        "median": 2,
+        "p95": 2,
+        "max": 2,
+        "total": 2
+      },
+      "rowsWritten": {
+        "count": 1,
+        "min": 1,
+        "median": 1,
+        "p95": 1,
+        "max": 1,
+        "total": 1
+      },
+      "sqlMs": {
+        "count": 1,
+        "min": 0.6322,
+        "median": 0.6322,
+        "p95": 0.6322,
+        "max": 0.6322,
+        "total": 0.6322
+      }
+    }
+  },
+  "cpu": {
+    "source": "Cloudflare invocation logs and root-span invocation CPU; milliseconds",
+    "correlation": "exact CF-Ray + method + path + status + single deployment version",
+    "expected": 53,
+    "matched": 51,
+    "versions": ["333b13d6-0e27-4ded-9e10-8f3b1fb84f5f"],
+    "summary": {
+      "cold:session": {
+        "count": 2,
+        "min": 2,
+        "median": 4,
+        "p95": 4,
+        "max": 4,
+        "total": 6
+      },
+      "cold:health": {
+        "count": 1,
+        "min": 2,
+        "median": 2,
+        "p95": 2,
+        "max": 2,
+        "total": 2
+      },
+      "cold:config": {
+        "count": 1,
+        "min": 2,
+        "median": 2,
+        "p95": 2,
+        "max": 2,
+        "total": 2
+      },
+      "cold:challenge": {
+        "count": 1,
+        "min": 3,
+        "median": 3,
+        "p95": 3,
+        "max": 3,
+        "total": 3
+      },
+      "cold:google-login": {
+        "count": 1,
+        "min": 16,
+        "median": 16,
+        "p95": 16,
+        "max": 16,
+        "total": 16
+      },
+      "warm:health": {
+        "count": 9,
+        "min": 1,
+        "median": 1,
+        "p95": 2,
+        "max": 2,
+        "total": 10
+      },
+      "warm:config": {
+        "count": 9,
+        "min": 0,
+        "median": 1,
+        "p95": 1,
+        "max": 1,
+        "total": 7
+      },
+      "warm:challenge": {
+        "count": 9,
+        "min": 1,
+        "median": 2,
+        "p95": 7,
+        "max": 7,
+        "total": 26
+      },
+      "warm:google-login": {
+        "count": 8,
+        "min": 4,
+        "median": 7,
+        "p95": 16,
+        "max": 16,
+        "total": 65
+      },
+      "warm:session": {
+        "count": 9,
+        "min": 1,
+        "median": 3,
+        "p95": 7,
+        "max": 7,
+        "total": 29
+      },
+      "warm:logout": {
+        "count": 1,
+        "min": 2,
+        "median": 2,
+        "p95": 2,
+        "max": 2,
+        "total": 2
+      }
+    },
+    "sourceCounts": {
+      "invocations": 51,
+      "rootSpanFallback": 0
+    },
+    "crossChecked": 51,
+    "allWithinFreeCpu": false,
+    "limitations": [
+      "0ms is rounded display, not zero CPU",
+      "Only the HTTP report scope is measured; unmeasured login and business write paths remain unverified",
+      "Root-span input must be projected from platform root attributes, not inherited child span attributes"
+    ],
+    "completeCoverage": false,
+    "allKnownBelowFreeCpu": false,
+    "missing": [
+      {
+        "rayId": "a45db174a836ce43",
+        "method": "POST",
+        "path": "/api/admin/auth/google",
+        "status": 200,
+        "phase": "warm",
+        "kind": "google-login"
+      },
+      {
+        "rayId": "a45db3763f5c9c20",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 200,
+        "phase": "warm",
+        "kind": "session"
+      }
+    ],
+    "freeLimitMs": 10,
+    "atLimitRequests": 2,
+    "aboveLimitRequests": 2
+  },
+  "googleKeyFetch": {
+    "classifications": {
+      "included": 4,
+      "absent": 3,
+      "incomplete": 3
+    },
+    "evidence": [
+      {
+        "rayId": "a45dac0649540af4",
+        "requestedPhase": "cold",
+        "classification": "fetch-included",
+        "jwksFetchObserved": true,
+        "traceComplete": true
+      },
+      {
+        "rayId": "a45dad27e8adfd3b",
+        "requestedPhase": "warm",
+        "classification": "fetch-included",
+        "jwksFetchObserved": true,
+        "traceComplete": true
+      },
+      {
+        "rayId": "a45daea47d984e3c",
+        "requestedPhase": "warm",
+        "classification": "fetch-absent",
+        "jwksFetchObserved": false,
+        "traceComplete": true
+      },
+      {
+        "rayId": "a45dafe37926ce43",
+        "requestedPhase": "warm",
+        "classification": "fetch-included",
+        "jwksFetchObserved": true,
+        "traceComplete": true
+      },
+      {
+        "rayId": "a45db048df07ce43",
+        "requestedPhase": "warm",
+        "classification": "incomplete",
+        "jwksFetchObserved": false,
+        "traceComplete": false
+      },
+      {
+        "rayId": "a45db0d21846ce43",
+        "requestedPhase": "warm",
+        "classification": "fetch-absent",
+        "jwksFetchObserved": false,
+        "traceComplete": true
+      },
+      {
+        "rayId": "a45db174a836ce43",
+        "requestedPhase": "warm",
+        "classification": "incomplete",
+        "jwksFetchObserved": false,
+        "traceComplete": false
+      },
+      {
+        "rayId": "a45db25e9bce9c20",
+        "requestedPhase": "warm",
+        "classification": "fetch-included",
+        "jwksFetchObserved": true,
+        "traceComplete": true
+      },
+      {
+        "rayId": "a45db317ae779c20",
+        "requestedPhase": "warm",
+        "classification": "fetch-absent",
+        "jwksFetchObserved": false,
+        "traceComplete": true
+      },
+      {
+        "rayId": "a45db392cbfe9c20",
+        "requestedPhase": "warm",
+        "classification": "incomplete",
+        "jwksFetchObserved": false,
+        "traceComplete": false
+      }
+    ],
+    "completeCoverage": false,
+    "isolateColdStartConfirmed": false
+  },
+  "accountUsageIncluded": false,
+  "readyForProduction": false,
+  "limitations": [
+    "requestedPhase는 사람이 선택한 구분이며 cold/warm/refresh가 캐시 상태나 isolate 시작을 증명하지 않습니다.",
+    "완전한 로그인 trace의 Google JWKS fetch 포함 여부만 구분합니다. 외부 조회를 하지 않았다는 증거는 전체 부모 연결과 span 개수 확인이 필요합니다.",
+    "0ms는 정수 표시 정밀도입니다. 개별 CPU가 10ms에 도달하면 보수적으로 무료 CPU 기준 아래로 판정하지 않습니다.",
+    "전체 HTTP·D1 소비와 확보한 CPU 표본은 별도로 집계합니다. 누락된 요청에는 CPU 숫자를 넣지 않으며 표본이 모두 없으면 CPU 분포도 만들지 않습니다.",
+    "D1 소비와 CPU에는 가상 fixture 보호 조회가 포함됩니다. 계정 전체 소비·업무 저장·장기 자료 증가와 일일 로그인 횟수는 별도입니다.",
+    "자격 증명과 HTTP 본문 없이 실제 GIS 검증 흐름에서 수집된 메타데이터를 대조합니다. 메타데이터 파일만으로 Google 발급 원문을 재검증하지 않습니다."
+  ],
+  "measuredAt": "2026-10-06",
+  "implementationBase": "b436754",
+  "environment": {
+    "workerName": "bjj-member-manager-development-google-auth",
+    "dataset": "synthetic",
+    "branches": 4,
+    "membersPerBranch": 100,
+    "actualApprovedAdministrators": 1,
+    "paidPlanChanged": false
+  },
+  "timeframe": {
+    "startedAt": "2026-10-05T16:05:55.267Z",
+    "completedAt": "2026-10-05T16:11:42.129Z",
+    "timezone": "Asia/Seoul"
+  },
+  "collection": {
+    "pageLimit": 8,
+    "invocationPagesIncludingFinalEmpty": 8,
+    "rootSpanPagesIncludingFinalEmpty": 8,
+    "invocations": 51,
+    "rootSpans": 51,
+    "traceReports": 9,
+    "tracePagesPerReportIncludingFinalEmpty": 2,
+    "additionalQueries": [
+      "unpaginated full version",
+      "whole worker without version or event type filter",
+      "exact CF-Ray without version filter",
+      "wide account time window and metadata/full-text Ray search",
+      "narrow time window around each missing request"
+    ],
+    "missingCpuRecovered": false,
+    "missingCauseConfirmed": false,
+    "traceD1Corroboration": {
+      "matched": 7,
+      "unmatched": 2,
+      "rootMissing": 1,
+      "metrics": ["SQL statement count", "rows read", "rows written"],
+      "batchWrapperNotDoubleCounted": true
+    }
+  },
+  "cleanup": {
+    "actualSessionsRemainingActive": 0,
+    "temporaryAdministratorsRemainingActive": 0,
+    "actualSuperAdministratorsRemainingActive": 1,
+    "syntheticMembers": 400,
+    "foreignKeyViolations": 0
+  }
+}

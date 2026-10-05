@@ -8,7 +8,7 @@
 2. 서버 세션·로그아웃·로그인 화면: 구현 완료. 8시간 절대 만료·세션 교체·CSRF 로그아웃과 Google 로그인 화면을 연결했다.
 3. 총관리자의 등록 신청 승인·관리자 역할·지점 배정: 구현 완료. 승인·비활성화·역할·다중 지점 권한을 감사 기록과 함께 저장한다.
 4. 지점 접근 제한·기존 세션의 즉시 권한 반영: 구현 완료. 관리자 회원·이력 조회 전에 현재 권한을 확인하고 권한 변경 시 화면을 재확인한다.
-5. 원격 CPU·D1 소비: 임시 가상 D1 세션을 사용하는 대표 경로 48회를 측정했다. 로컬 OAuth 설정·실제 Google 로그인·최초 총관리자 등록·승인 후 세션과 관리자 화면 접근도 확인했다. 실제 Google 로그인 전체 경로의 원격 CPU·D1 실측이 남아 있어 5단계는 미완료다. 범위별 결과는 [인증 계측 기록](admin-auth-measurement.md)을 기준으로 한다.
+5. 원격 CPU·D1 소비: 임시 가상 D1 세션의 대표 경로 48회와 실제 Google 로그인 10회를 각각 측정했다. 실제 인증 회차의 HTTP·D1 53건 중 CPU 51건을 대조했으며 최대 16ms로 Free의 10ms 기준을 충족하지 못했다. CPU 개선·로그 전체 대조·재측정이 남아 있어 5단계는 미완료다. 범위별 결과는 [가상 세션 계측 기록](admin-auth-measurement.md)과 [실제 Google 인증 실측](google-auth-measurement.md)을 기준으로 한다.
 
 ## 계정 연결과 최초 총관리자
 
@@ -51,7 +51,7 @@ Workers 환경에 `AUTH_ENABLED=true`, `GOOGLE_CLIENT_ID=<웹 클라이언트 ID
 
 실제 Google 발급 토큰의 검증과 미승인 신청 저장, 지정한 계정의 최초 총관리자 등록을 확인했다. 승인 신청·검증된 sub·활성 총관리자·`admin_bootstrap` 감사 기록을 연결한 검증 결과는 1건이며 활성 총관리자는 1명이다. 승인 후 재로그인으로 세션을 발급하고 관리자 계정 관리 화면과 허용 지점의 가상 회원 대시보드 조회를 확인했다.
 
-이 결과는 로컬 development D1에 해당한다. [동일 출처 SPA·API의 원격 개발 환경](google-auth-remote-development.md)을 배포하고 Google 허용 출처도 등록했다. 해당 원격 DB의 실제 Google 등록 신청과 최초 총관리자 승인은 별도로 확인했다. 2026-10-06 사용자가 승인 후 원격 Google 로그인 성공을 확인했고 원격 D1의 세션 발급 기록도 확인했다. 원격 관리자 화면·실제 Google 세션 교체·로그아웃과 가상 관리자 권한 변경·해제는 [상세 검증](admin-access-validation.md)을 완료했다. 실제 Google 로그인 CPU·D1 소비와 회원 업무 저장은 남아 있다. 실제 계정·클라이언트 설정·로컬 D1 상태·화면 증빙은 Git 제외 영역에만 보관한다.
+이 결과는 로컬 development D1에 해당한다. [동일 출처 SPA·API의 원격 개발 환경](google-auth-remote-development.md)을 배포하고 Google 허용 출처도 등록했다. 해당 원격 DB의 실제 Google 등록 신청과 최초 총관리자 승인은 별도로 확인했다. 2026-10-06 사용자가 승인 후 원격 Google 로그인 성공을 확인했고 원격 D1의 세션 발급 기록도 확인했다. 원격 관리자 화면·실제 Google 세션 교체·로그아웃과 가상 관리자 권한 변경·해제는 [상세 검증](admin-access-validation.md)을 완료했다. [실제 Google 인증 실측](google-auth-measurement.md)은 실행했으나 CPU 최대 16ms와 51/53건의 불완전한 CPU 대조로 개선·재측정이 필요하다. 회원 업무 저장은 미구현이다. 실제 계정·클라이언트 설정·로컬 D1 상태·화면 증빙은 Git 제외 영역에만 보관한다.
 
 ## 총관리자의 계정 관리
 
@@ -178,8 +178,8 @@ node scripts/summarize-remote-cpu.ts \
   .wrangler/remote/admin-session-root-spans.json
 ```
 
-### 남은 실제 Google 로그인 검증
+### 실제 Google 로그인 검증과 남은 성능 검증
 
 로컬 OAuth 설정·실제 로그인·최초 총관리자 등록과 승인 후 세션은 확인했다. [별도 원격 개발 환경](google-auth-remote-development.md)에 SPA와 API를 같은 HTTPS 출처로 배포하고 Google 허용 출처와 Workers 인증 설정을 맞췄다. 해당 원격 D1의 실제 Google 등록 신청을 검증하여 최초 총관리자 1명을 승인했다. 승인 신청·계정·감사 기록의 연결을 확인했고 승인 후 원격 Google 로그인 성공은 사용자 확인과 D1 세션 발급 기록으로 확인했다. 원격 관리자 화면·실제 Google 세션 교체·로그아웃과 가상 관리자 권한 변경·해제의 [상세 검증](admin-access-validation.md)을 완료했다. Google 토큰·쿠키를 runner 입력으로 복사하지 않는다.
 
-이 브라우저 흐름의 요청 식별자와 배포 버전을 Cloudflare CPU·D1 기록에 연결하고, 로그인·JWKS 갱신·세션 발급에 실제 사용한 비용과 오류를 별도로 보고한다. 현재의 가상 세션 48회 측정과 로컬 RSA 검증만으로 실제 Google 로그인 실측이나 전체 인증 비용 검증을 완료했다고 표시하지 않는다.
+2026-10-06 이 브라우저 흐름의 요청 식별자와 배포 버전을 Cloudflare CPU·D1 기록에 연결했다. 실제 Google 로그인 10회는 모두 200이며 전체 HTTP·D1 53건을 수집했다. CPU는 invocation·root span 51건을 교차 대조했고 최대 16ms로 Free 기준을 충족하지 못했다. Google 요청의 JWKS 추적은 포함 4건·없음 3건·불완전 3건이며 첫 요청이라는 이유만으로 새 isolate나 캐시 초기 상태를 확정하지 않는다. [실제 Google 인증 실측](google-auth-measurement.md)에 누락과 예산을 보존하며 다음은 CPU 개선·로그 전체 대조·재측정이다. 가상 세션 48회 측정과 로컬 RSA 검증은 실제 로그인 실측과 별도 근거로 유지한다.

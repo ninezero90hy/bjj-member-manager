@@ -81,6 +81,6 @@ npx wrangler deploy \
 
 검증 페이지는 `npm run build` 다음 `npm run prepare:auth-harness:remote`로 명시적으로 추가하고 위 별도 config로 배포한다. 확인 버전은 `671db2ec-75f0-4bf5-8462-8208a20e7c7c`다. 일반 빌드에는 포함하지 않으며 실제 Google 검증을 우회하는 API를 추가하지 않는다.
 
-**실제 Google 최초·반복 요청의 CPU/D1 실측은 다음 단계다.** 배포 HTTP·기능 확인과 성능 실측은 구분한다. 이슈 [#4](https://github.com/ninezero90hy/bjj-member-manager/issues/4)와 [Draft PR #22](https://github.com/ninezero90hy/bjj-member-manager/pull/22)는 실제 CPU/D1 검증 전까지 완료로 표시하지 않는다.
+**실제 Google 인증 실측을 실행했으나 CPU 최대 16ms로 Free의 10ms 기준을 충족하지 못했다.** Google 로그인 10회는 모두 성공했고 HTTP·D1 53건을 수집했지만 CPU는 invocation·root span 51/53건만 교차 대조했다. [실제 Google 인증 실측](google-auth-measurement.md)에 누락과 일일 가정 예산을 기록했다. 다음은 CPU 개선·로그 전체 대조·재측정이다. 이슈 [#4](https://github.com/ninezero90hy/bjj-member-manager/issues/4)는 열어 두고 [PR #22](https://github.com/ninezero90hy/bjj-member-manager/pull/22)는 Draft로 유지한다. 회원 등록·검색·상세 이슈 #5는 아직 착수하지 않았다.
 
-관련 안내: [관리자 인증](admin-auth.md), [가상 세션 실측](admin-auth-measurement.md). 공식 자료: [Workers SPA 라우팅](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/), [Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/).
+관련 안내: [관리자 인증](admin-auth.md), [가상 세션 실측](admin-auth-measurement.md), [실제 Google 인증 실측](google-auth-measurement.md). 공식 자료: [Workers SPA 라우팅](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/), [Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/).

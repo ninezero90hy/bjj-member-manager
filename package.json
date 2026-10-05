@@ -38,7 +38,9 @@
     "test:auth:measurement": "node scripts/verify-admin-measurement.ts",
     "test:admin-session:remote": "node scripts/verify-remote-admin-session.ts",
     "test:admin-access:remote": "node scripts/verify-remote-admin-access.ts",
-    "prepare:auth-harness:remote": "node scripts/prepare-google-auth-harness.ts"
+    "prepare:auth-harness:remote": "node scripts/prepare-google-auth-harness.ts",
+    "report:google-auth:remote": "node scripts/verify-google-auth-evidence.ts",
+    "budget:google-auth:free": "node scripts/calculate-google-auth-budget.ts"
   },
   "dependencies": {
     "jose": "^6.2.12",
