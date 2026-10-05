@@ -11,11 +11,11 @@
 | 관리자 화면                 | 지점별 회원·개월 단위 상품·현재 이용기간·구매/결제/환불/휴회/변경 이력 조회 |
 | 키오스크 화면               | 지점별 뒤 4자리 조회·가린 이름·현재 이용기간·Worker 기준 한국 날짜          |
 | 화면 경로·API 경로          | SPA fallback과 `/api`·`/api/*` Worker 처리 분리                             |
-| 원격 개발 D1·Worker         | 이전 배포의 health API와 빈 업무 스키마 16개, 회원 0명                      |
+| 원격 개발 D1·Worker         | 가상 4지점·각 100명, API 전용 health·회원·상품·키오스크·이력 조회 배포      |
 | 관리자·기기 인증·업무 저장  | 해당 후속 이슈, 미구현                                                      |
 | 달력 개월 구매·연장 계산    | 확정 명세, 업무 API 구현 전                                                 |
 | Free 개발 health CPU        | 사용자 Free 확인·이전 원격 health 20건 CPU 로그 확인                        |
-| 회원 API 원격 CPU·운영 부하 | 이번 로컬 조회로 검증하지 않으며 후속 측정 필요                             |
+| 회원 API 원격 CPU·운영 부하 | 가상 조회 baseline·peak 측정 범위, 실제 인증·출석·계정 전체는 후속 검증     |
 
 로컬 D1은 Cloudflare에 생성된 DB가 아니다. 로컬 연결·조회·dry-run 성공은 운영 저장이나 무료 운영 검증 완료를 의미하지 않는다.
 
@@ -66,7 +66,7 @@ health는 `SELECT 1 AS connected`만 실행하고 환경·연결 여부·D1의 �
 
 Wrangler 명령은 `--config wrangler.jsonc`·`--env-file .env.worker.example`·`--local`을 명시하고 Vite와 proxy는 `remoteBindings: false`를 사용한다. Cloudflare 플러그인이 빌드 후 생성한 배포 설정으로 CLI가 자동 전환되는 것을 명시적 원본 config로 방지한다. `.env.worker.example`에는 비밀이 없으며 Vite 실행에서 dotenv를 통한 Worker 비밀 자동 로딩을 끈다. [Vite 플러그인](https://developers.cloudflare.com/workers/vite-plugin/), [로컬 데이터](https://developers.cloudflare.com/workers/local-development/local-data/)
 
-실제 자격 증명·운영 자료·로컬 D1 상태·생성 타입·빌드 산출물은 Git에 넣지 않고 `VITE_`에 비밀을 넣지 않는다. 로컬 설정의 `workers_dev`·`preview_urls`는 꺼져 있고 빌드는 `--dry-run`이다. 원격 개발 health는 별도 설정과 이전 배포 기록으로 구분한다.
+실제 자격 증명·운영 자료·로컬 D1 상태·생성 타입·빌드 산출물은 Git에 넣지 않고 `VITE_`에 비밀을 넣지 않는다. 로컬 설정의 `workers_dev`·`preview_urls`는 꺼져 있고 빌드는 `--dry-run`이다. 원격 개발 가상 조회는 별도 설정으로 배포하며 초기 health 기록과 현재 조회 측정을 구분한다.
 
 정적 assets는 `dist/client`이며 `not_found_handling: single-page-application`으로 화면 경로를 SPA에 연결한다. `run_worker_first: ['/api', '/api/*']`로 API는 항상 Worker에 전달한다. 브라우저 내비게이션 헤더가 있어도 API 오류를 HTML로 바꾸지 않는다. [SPA 라우팅](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/), [정적 assets 요금](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/)
 
@@ -93,23 +93,35 @@ npm run test:e2e
 
 `wrangler.remote.example.jsonc`는 원격 개발 Worker의 템플릿이다. 계정 ID와 DB UUID는 예시값이며 실제 원격 설정은 `.wrangler/remote/wrangler.jsonc`에 Git에서 제외한 파일로 보관한다. 실제 설정의 Worker 진입점은 설정 파일 위치를 기준으로 `../../workers/index.ts`를 사용하며 별도 개발 DB ID를 연결한다. 기존 `wrangler.jsonc`의 로컬 UUID와 운영 환경은 유지한다.
 
-원격 템플릿은 회원 화면 assets·업무 API·운영 DB·비밀을 포함하지 않는다. 별도 개발 D1의 상수 health 쿼리만 연결하고 `workers_dev`를 사용한다. 호출 CPU 기록을 위해 Workers Logs를 활성화하며 미리보기 URL은 비활성화한다. 로그에 실제 회원 정보나 자격 증명을 넣지 않는다. D1의 `remote: false`는 로컬 개발의 binding 접근 설정이며 배포된 Worker의 원격 D1 접근을 차단하는 옵션이 아니다. 실제 배포에서 별도 개발 DB ID와 binding의 일치를 확인했다.
+원격 템플릿은 회원 화면 assets·업무 쓰기 API·운영 DB·비밀을 포함하지 않는다. 현재 별도 개발 D1의 상수 health와 가상 조회 API를 연결하고 `workers_dev`를 사용한다. 호출 CPU 기록을 위해 Workers Logs를 활성화하며 미리보기 URL은 비활성화한다. 로그에 실제 회원 정보나 자격 증명을 넣지 않는다. D1의 `remote: false`는 로컬 개발의 binding 접근 설정이며 배포된 Worker의 원격 D1 접근을 차단하는 옵션이 아니다. 실제 배포에서 별도 개발 DB ID와 binding의 일치를 확인했다.
 
 ```bash
 npm run build:worker:remote
 ```
 
-이 명령은 템플릿의 번들을 dry-run으로 검사하며 실제 배포하지 않는다. 앞서 수행한 원격 health 배포는 실제 개발 설정과 명시한 환경 파일로 별도 실행했다.
+이 명령은 템플릿의 번들을 dry-run으로 검사하며 실제 배포하지 않는다. 실제 원격 health·가상 조회 배포는 개발 설정과 명시한 환경 파일로 별도 실행한다.
+
+### 현재 원격 가상 조회 측정 배포
+
+사용자 승인으로 16개 업무 테이블이 빈 별도 원격 개발 DB를 내보낸 뒤 가상 용량 SQL을 일회 수동 적용했다. 현재 4지점·각 100명·총 400명, 이용기간 401건·구매와 결제 각 494건·외래 키 위반 0건이며 저장 크기는 1,753,088바이트다. 초기 적용의 읽기 17,012행·쓰기 11,673행은 아래 조회 측정의 소비와 분리한다. [D1 개발 안내](database-development.md)에 자료 생성·적용 범위를 기록한다.
+
+가상 조회 API 전용 Worker의 배포 버전은 `2309c9db-42b2-4eba-94fb-af58d21f80e0`다. 화면 assets를 배포하지 않았으므로 원격 프런트엔드나 운영 서비스 배포가 아니다. 가상 조회의 측정 메타데이터 헤더는 `PREVIEW_METRICS: 'true'`인 development/test의 가상 조회 성공 200 응답에만 제공하며 오류·운영 응답에는 포함하지 않는다. 실제 인증·업무 쓰기·출석 저장은 미구현이다.
+
+측정 범위는 baseline 80요청과 4지점 동시 6초 간격 50라운드의 peak 200요청(5분 구간)이다. HTTP 왕복·D1 쿼리 시간과 Workers CPU 로그를 구분하고, 결과·CF-Ray·배포 버전 대조 및 재현 절차는 [원격 가상 조회 검증](remote-validation.md)에서 별도로 기록한다. 이 범위 설명은 측정 통과·무료 운영 보장·실제 출석이나 인증 완료를 선언하지 않는다.
+
+실제 설정·적용 전 내보내기·가상 용량 SQL·측정 원문은 `.wrangler/remote/`에 보관하고 Git에서 제외한다. 로컬 15명 fixture·기존 개발 DB는 유지하며 일반 시드 CLI에는 원격 기능을 추가하지 않았다. 일반 로컬 실행의 `remoteBindings: false`와 환경별 저장 경로도 유지한다.
+
+### 초기 원격 health 검증 기록 — 조회 배포 전
 
 Free 플랜의 확인 근거는 2026-10-05 사용자가 Cloudflare 대시보드의 **Compute → Workers plans → Free · $0 · Current plan**을 확인한 것이다. 로그인된 OAuth 토큰의 `GET /accounts/:accountId/subscriptions` 조회는 권한 오류 403을 반환했다. 이 오류와 `workers/account-settings`의 `default_usage_model: standard`는 Free 판정에 사용하지 않는다. [계정 구독 API와 권한](https://developers.cloudflare.com/api/resources/accounts/subresources/subscriptions/methods/get/)
 
-APAC의 별도 개발 D1과 `bjj-member-manager-development-remote` Worker를 생성했다. 공개 개발 URL에서는 [연결 확인 API](https://bjj-member-manager-development-remote.gkoreamanr.workers.dev/api/runtime/health)만 제공한다. 회원 화면은 이 URL에 배포하거나 연결하지 않았다.
+초기 배포에서 APAC의 별도 개발 D1과 `bjj-member-manager-development-remote` Worker를 생성했다. 당시 공개 개발 URL에서는 [연결 확인 API](https://bjj-member-manager-development-remote.gkoreamanr.workers.dev/api/runtime/health)만 제공했으며 회원 조회 API는 아직 배포하지 않았다. 회원 화면 assets는 당시와 현재 모두 이 URL에 배포하거나 연결하지 않았다.
 
 ```bash
 REMOTE_WORKER_URL=https://bjj-member-manager-development-remote.gkoreamanr.workers.dev npm run test:worker:remote
 ```
 
-검증은 health `GET` 20회·미구현 API `GET` 1회·health `POST` 1회, 총 HTTP 요청 22회를 실행한다. 모든 요청에 같은 `X-Bjj-Validation-Run`을 보내고 health 응답의 CF-Ray를 보관한다. 왕복 시간·쿼리 메타데이터·상태는 `.wrangler/remote/health-verification.json`에 기록하며 이 시간은 CPU가 아니다. 원격 테스트는 `npm run check`에 넣지 않아 CI가 계정 로그인이나 원격 리소스를 요구하지 않는다.
+당시 검증은 health `GET` 20회·미구현 API `GET` 1회·health `POST` 1회, 총 HTTP 요청 22회를 실행했다. 모든 요청에 같은 `X-Bjj-Validation-Run`을 보내고 health 응답의 CF-Ray를 보관했다. 왕복 시간·쿼리 메타데이터·상태는 `.wrangler/remote/health-verification.json`에 기록하며 이 시간은 CPU가 아니다. 원격 테스트는 `npm run check`에 넣지 않아 CI가 계정 로그인이나 원격 리소스를 요구하지 않는다.
 
 2026-10-05 한국 시간 00:25:39~00:25:41의 성공 검증 결과는 다음과 같다.
 
@@ -128,7 +140,7 @@ GraphQL의 별도 Worker 시간 구간 집계는 22요청·오류 0건, CPU 최�
 
 배포 직후 첫 요청은 HTTP 500을 반환했고 7초 뒤 요청은 200이었다. 첫 500에 대응하는 Worker 호출 로그를 찾지 못했으며 원인은 미확정이다. 이 실패는 `.wrangler/remote/health-verification-first-deployment.json`에 보존하고 이후 성공한 실행과 구분한다.
 
-원격 D1 관리 API에서는 가상 검증용 테이블 1행만 사용했다. INSERT는 읽기 1행·쓰기 1행, SELECT는 읽기 1행·쓰기 0행이었고 테이블 생성·삭제·삭제 확인까지 전체 쿼리 메타데이터는 읽기 7행·쓰기 3행이었다. 당시 임시 테이블을 제거했으며 이 진단 직후 업무 테이블 수는 0, DB 크기는 12,288바이트(12KiB)였다. 이후 초기 업무 마이그레이션으로 빈 업무 테이블 16개를 만들었으며 그 적용은 [D1 개발 안내](database-development.md)에 별도로 기록했다. 이 진단 쿼리는 업무 스키마·회원 seed·쓰기 API 구현을 검증한 것이 아니다.
+초기 원격 D1 관리 API 진단에서는 가상 검증용 테이블 1행만 사용했다. INSERT는 읽기 1행·쓰기 1행, SELECT는 읽기 1행·쓰기 0행이었고 테이블 생성·삭제·삭제 확인까지 전체 쿼리 메타데이터는 읽기 7행·쓰기 3행이었다. 당시 임시 테이블을 제거했으며 이 진단 직후 업무 테이블 수는 0, DB 크기는 12,288바이트(12KiB)였다. 이후 초기 업무 마이그레이션으로 빈 업무 테이블 16개를 만들었고, 현재 가상 용량 측정 자료는 그 뒤 사용자 승인으로 별도 적용했다. 두 적용은 [D1 개발 안내](database-development.md)에 구분해 기록한다. 초기 진단 쿼리는 업무 스키마·회원 seed·쓰기 API 구현을 검증한 것이 아니다.
 
 CPU를 다시 확인할 때는 [Workers Observability 조회 API](https://developers.cloudflare.com/api/resources/workers/subresources/observability/subresources/telemetry/methods/query/)에서 같은 Worker·배포 버전·측정 시간 구간을 선택하고 `GET`과 health 경로로 범위를 제한한다. 각 health 응답의 CF-Ray와 대응한 로그의 `$workers.cpuTimeMs`·outcome을 확인한다. 실행 헤더만으로 집계하면 오류 응답 2건까지 섞일 수 있다. GraphQL의 Worker 집계는 별도 모집단과 sampling 정보를 함께 기록한다. [Query Builder의 CPU 필드](https://developers.cloudflare.com/workers/observability/query-builder/)
 
@@ -159,16 +171,16 @@ D1 Free는 2026-09-01부터 일일 읽기·쓰기 한도를 초과하면 쿼리�
 
 원격 환경에서는 Workers invocation logs·CPU metrics와 `exceededCpu` 오류를 확인한다. CPU 한도 설정의 증가는 Paid 기능이므로 Free 한도를 설정값으로 늘리는 방식은 사용하지 않는다. [CPU 한도와 관찰 방법](https://developers.cloudflare.com/workers/platform/limits/), [Workers CPU metrics](https://developers.cloudflare.com/workers/observability/metrics-and-analytics/)
 
-| 검증           | 로컬에서 가능한 범위                                        | 원격 환경에서 남은 확인                            |
-| -------------- | ----------------------------------------------------------- | -------------------------------------------------- |
-| 런타임·D1      | 연결·타입·번들·환경 분리·오류 응답                          | Free 개발 DB·health 배포 확인, 업무 전환 후 재검증 |
-| 회원 조회·출석 | 가상 회원 조회 검증 완료, 출석 저장·중복·재시도는 후속 구현 | 실제 행 소비·지연·저장 확정                        |
-| CPU            | 프로파일로 병목 찾기                                        | health CPU 확인, 실제 업무 호출과 한도 재검증      |
-| 동시 사용      | 가상 자료로 지점 4개·각 50명/5분 요청                       | 한국에서의 실제 지연·오류와 계정 사용량            |
-| 인증           | 인증 이슈에서 구현·검증                                     | Google 로그인·세션·기기·지점 검사 전체 CPU         |
+| 검증           | 로컬에서 가능한 범위                                        | 원격 환경에서 남은 확인                                             |
+| -------------- | ----------------------------------------------------------- | ------------------------------------------------------------------- |
+| 런타임·D1      | 연결·타입·번들·환경 분리·오류 응답                          | 가상 조회 API 배포·별도 개발 D1 준비, 업무 전환 후 재검증           |
+| 회원 조회·출석 | 가상 회원 조회 검증 완료, 출석 저장·중복·재시도는 후속 구현 | 가상 조회의 행 소비·지연·CPU 측정, 실제 출석 저장은 후속            |
+| CPU            | 프로파일로 병목 찾기                                        | 초기 health CPU와 현재 가상 조회 CPU 측정 구분, 운영 경로 재검증    |
+| 동시 사용      | 기존 임시 fixture의 조회 흐름                               | 가상 4지점·각 50회/5분 조회 측정, 실제 인증·출석·계정 사용량은 후속 |
+| 인증           | 인증 이슈에서 구현·검증                                     | Google 로그인·세션·기기·지점 검사 전체 CPU                          |
 
 Google 로그인 사전 성능 진단을 할 때는 공개키 import와 RS256 검증을 포함하는 cold 경로, 이미 import한 키를 재사용하는 warm 경로를 나눠 측정한다. 키 갱신 경로도 별도로 확인한다. 합성 서명이나 재사용된 키의 결과는 실제 Google 인증 완료를 의미하지 않는다. Workers Web Crypto는 RSA 서명 검증과 키 import를 지원하지만 실제 JWT 검증 라이브러리·클레임 검사·세션 발급·D1 권한 조회까지 포함한 CPU를 인증 구현에서 다시 확인해야 한다. 이 단계에는 인증 라이브러리나 진단용 로그인 API를 추가하지 않는다. [Workers Web Crypto](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/)
 
 실제 Google ID 토큰은 서명·`aud`·`iss`·`exp`를 검증하고 공개키의 `Cache-Control`을 따라 키를 갱신한다. 업무 요청마다 Google JWT를 다시 검증하는 방식 대신 확정한 앱 세션·현재 권한 계약을 구현하며 구체적인 절차는 관리자 인증 이슈에서 정한다. [Google ID 토큰 검증](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
 
-원격 개발 health의 CPU와 가상 SQL 소비는 위 기록으로 확인했다. 업무 API가 준비되기 전까지 D1 운영 소비·실제 출석·로그인 성능은 미실측으로 남긴다. 한도에 맞지 않는 경로는 업무 단위·쿼리·반환 자료를 줄이고 같은 무료 구성 안에서 다시 검증한다.
+초기 원격 개발 health의 CPU와 가상 SQL 소비는 위 역사 기록으로 보존하고, 현재 가상 회원 조회 측정은 [별도 보고서](remote-validation.md)로 구분한다. 업무 API가 준비되기 전까지 D1 운영 소비·실제 출석·로그인 성능은 미실측으로 남긴다. 한도에 맞지 않는 경로는 업무 단위·쿼리·반환 자료를 줄이고 같은 무료 구성 안에서 다시 검증한다.

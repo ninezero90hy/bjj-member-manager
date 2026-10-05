@@ -6,7 +6,7 @@
 
 **현재 회원 화면은 로컬 D1의 가상 자료를 Workers API로 조회한다.** Vite의 Cloudflare 플러그인이 실제 workerd와 개발·테스트 DB를 연결한다. 회원·개월 상품·현재 이용기간·구매/결제/휴회/환불/기간 변경 이력과 키오스크의 최소 응답을 읽으며 운영 인증·달력 개월 계산·업무 쓰기는 미구현이다. 저장 구조와 가상 자료는 [D1 개발 안내](database-development.md)를 따른다.
 
-별도 원격 개발 Worker는 기존의 health API만 제공한다. 사용자 Free 플랜 확인 뒤 상수 health의 원격 CPU·가상 SQL 소비를 검증하고 개발 D1에 빈 업무 스키마를 적용했다. 이번 가상 조회 버전은 원격에 배포하지 않았다. 로컬 조회·E2E 통과와 운영 인증·회원 API의 원격 CPU·출석 부하 검증을 구분한다. 측정 결과와 남은 범위는 [Workers 개발 안내](workers-development.md)를 따른다.
+별도 원격 개발 Worker는 현재 health와 가상 회원·상품·키오스크·이력 조회 API를 제공한다. 사용자 승인 뒤 업무 테이블이 빈 별도 개발 D1을 내보내고 4지점·각 100명·총 400명의 가상 자료를 일회 수동 적용했다. 원격 배포에는 화면 assets가 없으며 로컬 화면과 15명 fixture·개발 DB는 유지한다. 가상 조회의 원격 측정과 운영 인증·업무 저장·실제 출석 검증을 구분하며 무료 운영을 보장하지 않는다. 측정 범위와 결과는 [원격 가상 조회 검증](remote-validation.md), 실행과 초기 health 검증 기록은 [Workers 개발 안내](workers-development.md)를 따른다.
 
 GitHub는 소스·SQL 마이그레이션·가상 fixture·이슈를 관리한다. 업무 원본은 D1이며 브라우저 변경 큐와 정기 파일 동기화를 사용하지 않는다. 아래 그림과 저장 성공·인증·업무 쓰기 계약은 후속 운영 구현의 기준이다.
 
@@ -46,7 +46,7 @@ flowchart LR
 
 관리자 API는 `:dojoId`를 현재 관리자의 허용 지점과 비교한다. 키오스크 API는 기기 자격 증명에서 지점을 얻고 화면 URL 지점과 일치해야 한다. 본문에 임의의 기기·지점을 넣어 권한을 늘리지 못한다. 모든 관련 회원·상품·이용기간·구매·결제·환불·휴회·기간 변경·출석·감사 기록은 같은 지점 범위를 검사한다.
 
-## 현재 로컬 가상 조회 계약
+## 현재 개발·테스트 가상 조회 계약
 
 `workers/preview.ts`는 `APP_ENV`가 `development` 또는 `test`이고 `PREVIEW_ENABLED: 'true'`·`DB` binding이 있는 경우에만 조회한다. DB의 `audit_logs`에서 `fixture-seed-v1`·`development_fixture_seed`와 `synthetic: true`·유효한 기준 날짜를 확인한다. 환경·DB·가상 표식이 없으면 JSON 503을 반환하며 운영 DB나 브라우저 샘플로 대체하지 않는다. 이 표식은 가상 자료의 개발 환경을 확인하는 용도이며 관리자·기기 인증을 대신하지 않는다.
 
@@ -68,11 +68,13 @@ snapshot 메타데이터는 `{ source: 'd1', environment: 'development' | 'test'
 
 API와 브라우저 요청은 `no-store`를 사용한다. 지점 전환·재조회·키오스크 초기화·컴포넌트 종료 시 요청을 취소하고 이전 범위의 응답·오류를 새 화면에 적용하지 않는다. 브라우저 repository는 JSON을 `unknown`에서 검증해 타입·날짜·금액·페이지·지점/회원 범위를 확인한다. 잘못된 요청은 JSON 400, 본문 초과는 413, 없는 지점·회원·경로는 404, 지원하지 않는 메서드는 405, DB·가상 설정 오류는 503으로 안내한다.
 
+원격 용량 측정의 조회 메타데이터 헤더는 `PREVIEW_METRICS: 'true'`인 development/test의 가상 조회 성공 200 응답에만 제공한다. 오류·운영 환경 응답에는 포함하지 않으며 실제 개인정보나 자격 증명을 포함하지 않는다. 이 측정 기능도 가상 조회 범위이며 운영 인증·출석 성공 응답을 추가하지 않는다.
+
 가상 seed는 고정된 로컬 개발·테스트 설정에서 업무 테이블이 모두 비었을 때만 실행한다. fixture와 표식을 같은 D1 batch로 저장하고 재실행으로 이후 수정·추가 자료를 덮어쓰지 않는다. 운영·원격 seed 옵션을 제공하지 않으며 비활성 관리자·해제 기기 예시만 포함한다. seed 실행은 업무 쓰기 API 구현을 의미하지 않는다.
 
 ## D1 데이터 모델·마이그레이션
 
-D1의 SQLite 모델을 사용한다. 아래 16개 업무 테이블을 `migrations/0001_initial_schema.sql`의 STRICT 테이블·복합 참조·유일 제약으로 구현했다. 로컬 화면은 가상 회원·상품과 관련 업무 이력을 조회한다. 별도 원격 개발 DB에는 같은 스키마만 적용하여 회원은 0명이며 원격 health는 업무 테이블을 읽지 않는다. 적용·재실행·환경 분리와 DB 제약 검증은 [D1 개발 안내](database-development.md)를 따른다. [D1 마이그레이션](https://developers.cloudflare.com/d1/reference/migrations/)
+D1의 SQLite 모델을 사용한다. 아래 16개 업무 테이블을 `migrations/0001_initial_schema.sql`의 STRICT 테이블·복합 참조·유일 제약으로 구현했다. 로컬 화면은 가상 회원·상품과 관련 업무 이력을 조회한다. 별도 원격 개발 DB는 초기 스키마 적용 당시 회원 0명이었고, 이후 사용자 승인으로 용량 측정용 가상 회원 400명을 일회 수동 적용해 조회 API에 사용한다. 원격 health 자체는 업무 테이블을 읽지 않는다. 적용·재실행·환경 분리와 DB 제약 검증은 [D1 개발 안내](database-development.md)를 따른다. [D1 마이그레이션](https://developers.cloudflare.com/d1/reference/migrations/)
 
 | 테이블                      | 핵심 데이터                                                                                     | 제약·규칙                                          |
 | --------------------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------- |
@@ -269,7 +271,7 @@ D1 prepared statement와 원자적인 `DB.batch()`를 사용해 관련 변경을
 
 2026-10-04 확인한 요청·D1 일일 한도와 저장 합계는 계정 전체 기준이다. Workers API 요청 100,000회/일, HTTP·예약 실행 CPU 10ms/실행, D1 읽기 5,000,000행/일·쓰기 100,000행/일·계정 총 5GB·DB 하나 500MB다. D1 Free는 계정당 DB 10개·Worker 호출당 쿼리 50개이며 개발·테스트와 다른 앱도 합산한다. 네트워크·DB 응답 대기는 Worker CPU에 포함되지 않는다. Free 초과는 추가 과금 대신 요청·쿼리 실패가 될 수 있고 일 한도는 UTC 00:00, 한국 시간 오전 9시에 초기화된다. [Workers 한도](https://developers.cloudflare.com/workers/platform/limits/), [D1 요금](https://developers.cloudflare.com/d1/platform/pricing/), [D1 저장 한도](https://developers.cloudflare.com/d1/platform/limits/)
 
-D1은 2026-09-01부터 Free 일일 읽기·쓰기 한도를 넘으면 초기화까지 쿼리를 거절한다. 로컬 D1 연결·메타데이터·통합 검증은 원격 계정 한도의 실측이 아니다. 2026-10-05에는 Free 개발 환경의 health 20건을 CF-Ray·GET 경로·배포 버전으로 대응한 CPU 로그와 별도 가상 SQL 소비를 확인했다. health CPU의 최대 정수 표시값은 2ms이며 0ms를 실제 CPU 0으로 해석하지 않는다. Worker 전체 22요청 GraphQL 집계와 정확한 health 20건 로그는 구분한다. 첫 배포 요청의 원인 미확정 500·측정값·Google 검증과 후속 운영 부하 절차는 [Workers 개발 안내](workers-development.md)에 기록한다. [D1 한도 적용](https://developers.cloudflare.com/changelog/post/2026-09-01-d1-free-tier-limit-enforcement/)
+D1은 2026-09-01부터 Free 일일 읽기·쓰기 한도를 넘으면 초기화까지 쿼리를 거절한다. 로컬 D1 연결·메타데이터·통합 검증은 원격 계정 한도의 실측이 아니다. 2026-10-05 초기 health 배포 당시에는 Free 개발 환경의 health 20건을 CF-Ray·GET 경로·배포 버전으로 대응한 CPU 로그와 별도 가상 SQL 소비를 확인했다. health CPU의 최대 정수 표시값은 2ms이며 0ms를 실제 CPU 0으로 해석하지 않는다. Worker 전체 22요청 GraphQL 집계와 정확한 health 20건 로그는 구분한다. 첫 배포 요청의 원인 미확정 500·측정값·Google 검증과 후속 운영 부하 절차는 [Workers 개발 안내](workers-development.md)에 기록한다. 현재 400명 가상 자료의 조회 측정은 이 초기 health 결과와 별도로 [원격 가상 조회 검증](remote-validation.md)에 기록하며 실제 인증·출석 검증이나 계정 전체 무료 운영 보장으로 해석하지 않는다. [D1 한도 적용](https://developers.cloudflare.com/changelog/post/2026-09-01-d1-free-tier-limit-enforcement/)
 
 지점 4개·회원 각 100명·하루 정상 출석 1회이면 출석 기록은 최대 400건/일이다. 조회·재시도를 포함한 출석당 API 10회, 관리자 1,000회, 동기화가 아닌 운영 요청 여유 100회를 잡으면 5,100회/일(5.1%)이다. 출석당 감사·멱등·인덱스 쓰기 20행과 기타 2,000행을 잡으면 10,000행/일(10%)이다. 이 값은 실측이나 보장 상한이 아닌 설계 예산이다.
 
@@ -292,7 +294,7 @@ CLI의 로컬 마이그레이션 `--persist-to .wrangler/state/<환경>`과 Vite
 
 기본 미설정·`production` 환경에는 `DB` binding과 `PREVIEW_ENABLED`가 없다. 이 환경의 health·가상 조회는 DB를 읽기 전에 JSON 503으로 거절한다. `workers_dev`·`preview_urls`를 끄고 `npm run build`는 Vite의 클라이언트·Worker 출력과 Wrangler dry-run을 검증한다. 운영 배포·운영 인증·업무 저장이 이 빌드에 포함된 것으로 해석하지 않는다.
 
-별도 원격 개발 Worker는 `wrangler.remote.example.jsonc`에서 준비한 Git 제외 실제 설정으로 배포한 기존 health 버전이다. 별도 개발 D1과 `APP_ENV: development`를 연결하지만 `PREVIEW_ENABLED`·화면 assets·운영 DB·비밀을 포함하지 않는다. 이번 로컬 가상 조회 버전은 원격에 배포하지 않았다. 로컬 설정의 `remote: false`는 배포된 Worker의 원격 DB 접근을 막지 않으므로 실제 개발 DB ID와 binding의 일치를 별도로 검증했다. 사용자 대시보드에서 Free · $0 · Current plan을 확인한 뒤 배포했으며 계정·DB ID와 개별 측정 원문은 `.wrangler/remote/`에만 보관한다.
+별도 원격 개발 Worker는 `wrangler.remote.example.jsonc`에서 준비한 Git 제외 실제 설정으로 가상 조회 API만 배포한다. 현재 별도 개발 D1·`APP_ENV: development`·`PREVIEW_ENABLED`와 가상 표식을 사용하며 화면 assets·운영 DB·실제 회원 자료·운영 인증 비밀을 포함하지 않는다. 로컬 설정의 `remote: false`는 배포된 Worker의 원격 DB 접근을 막지 않으므로 실제 개발 DB ID와 binding의 일치를 별도로 확인한다. 일반 로컬 실행은 `remoteBindings: false`를 유지해 이 원격 DB에 접근하지 않는다. 사용자 대시보드에서 Free · $0 · Current plan을 확인한 뒤 초기 배포했으며 실제 설정·내보내기·가상 용량 SQL·개별 측정 원문은 `.wrangler/remote/`에 보관하고 Git에서 제외한다.
 
 D1은 `DB` binding으로 연결한다. 환경별 DB ID·마이그레이션 위치와 공개 Google 앱 설정은 배포 설정으로 관리하고 후속 세션·기기 서명용 비밀은 Workers secrets로 관리한다. 관리용 Cloudflare API 토큰은 로컬 또는 CI의 비밀 설정에만 둔다. `VITE_`는 공개 설정만 사용한다. 로컬 가상 조회에 외부 저장소 접근 토큰과 실제 회원 자료를 요구하지 않는다.
 

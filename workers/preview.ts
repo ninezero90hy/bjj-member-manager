@@ -24,6 +24,7 @@ const ASCII_DELETE = 127
 export type PreviewEnvironment = {
   APP_ENV?: string
   PREVIEW_ENABLED?: string
+  PREVIEW_METRICS?: string
   TEST_TODAY?: string
   DB?: D1Database
 }
@@ -41,6 +42,9 @@ export type PreviewReader = {
   kioskMembers(branchId: string, lastFour: string, today: string): Promise<KioskPreviewMember[]>
   history(branchId: string, memberId: string, page: number): Promise<MemberHistory | undefined>
 }
+
+export type PreviewQueryMetrics = Pick<D1Meta, 'rows_read' | 'rows_written' | 'duration'>
+type PreviewQueryObserver = (metrics: PreviewQueryMetrics) => void
 
 type PeriodColumns = {
   periodId: string | null
@@ -186,12 +190,6 @@ async function lastFourInput(request: Request): Promise<string> {
   return body.lastFour
 }
 
-async function queryRows<Row>(statement: D1PreparedStatement): Promise<Row[]> {
-  const result = await statement.all<Row>()
-  if (!result.success) throw new Error('D1 조회에 실패했습니다.')
-  return result.results
-}
-
 function currentMembership(
   row: PeriodColumns,
   pauses: Map<string, CurrentMembership['pauses']>,
@@ -237,8 +235,21 @@ function memberSummary(row: MemberRow, pauses: Map<string, CurrentMembership['pa
   }
 }
 
-/** 가상 표식을 확인하고 매 요청의 D1 현재 상태를 읽는다. 프로세스 스냅샷이나 쓰기는 사용하지 않는다. */
-export function createD1PreviewReader(database: D1Database): PreviewReader {
+/** 매 요청의 D1 현재 상태를 읽고 선택한 observer에 성공 쿼리의 메타데이터를 전달한다. 캐시·쓰기는 사용하지 않는다. */
+export function createD1PreviewReader(
+  database: D1Database,
+  observeQuery?: PreviewQueryObserver,
+): PreviewReader {
+  const queryRows = async <Row>(statement: D1PreparedStatement): Promise<Row[]> => {
+    const result = await statement.all<Row>()
+    if (!result.success) throw new Error('D1 조회에 실패했습니다.')
+    observeQuery?.({
+      rows_read: result.meta.rows_read,
+      rows_written: result.meta.rows_written,
+      duration: result.meta.duration,
+    })
+    return result.results
+  }
   const readPauses = (branchId: string, lastFour?: string) => {
     const filter = lastFour === undefined ? '' : 'AND m.phone_last4 = ? AND m.withdrawn_at IS NULL'
     const statement = database.prepare(`
@@ -252,10 +263,12 @@ export function createD1PreviewReader(database: D1Database): PreviewReader {
   }
   return {
     async referenceDate() {
-      const marker = await database
-        .prepare('SELECT operation, after_json AS afterJson FROM audit_logs WHERE id = ?')
-        .bind(FIXTURE_MARKER_ID)
-        .first<{ operation: string; afterJson: string | null }>()
+      const markers = await queryRows<{ operation: string; afterJson: string | null }>(
+        database
+          .prepare('SELECT operation, after_json AS afterJson FROM audit_logs WHERE id = ?')
+          .bind(FIXTURE_MARKER_ID),
+      )
+      const marker = markers[0]
       if (marker?.operation !== FIXTURE_OPERATION || !marker.afterJson) return undefined
       try {
         const details: unknown = JSON.parse(marker.afterJson)
@@ -271,11 +284,10 @@ export function createD1PreviewReader(database: D1Database): PreviewReader {
       }
     },
     async hasBranch(branchId) {
-      const branch = await database
-        .prepare('SELECT id FROM dojos WHERE id = ?')
-        .bind(branchId)
-        .first()
-      return branch !== null
+      const branches = await queryRows<{ id: string }>(
+        database.prepare('SELECT id FROM dojos WHERE id = ?').bind(branchId),
+      )
+      return branches.length > 0
     },
     async members(branchId) {
       const [members, pauseRows] = await Promise.all([
@@ -328,11 +340,12 @@ export function createD1PreviewReader(database: D1Database): PreviewReader {
       })
     },
     async history(branchId, memberId, page) {
-      const member = await database
-        .prepare('SELECT id FROM members WHERE dojo_id = ? AND id = ?')
-        .bind(branchId, memberId)
-        .first()
-      if (!member) return undefined
+      const members = await queryRows<{ id: string }>(
+        database
+          .prepare('SELECT id FROM members WHERE dojo_id = ? AND id = ?')
+          .bind(branchId, memberId),
+      )
+      if (members.length === 0) return undefined
       const historyRows = <Row>(columns: string, table: string, order: string) =>
         queryRows<Row>(
           database

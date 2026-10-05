@@ -10,7 +10,9 @@ Vite + React + TypeScript SPA로 만드는 다지점 주짓수 도장 회원 관
 
 GitHub는 소스·마이그레이션·가상 테스트 자료·로드맵을 관리합니다.
 
-Workers·D1 개발 환경, 업무 스키마와 가상 seed, 관리자·키오스크의 D1 읽기 전용 조회를 연결했습니다. **로컬 개발·테스트에서만** 가상 데이터 표식을 확인한 뒤 조회 API가 열립니다. 각 요청은 D1을 다시 읽고 응답은 `no-store`로 반환합니다. 실제 운영 인증·업무 저장·회원 API의 원격 CPU 검증은 후속 범위입니다. 별도 원격 개발 Worker는 이전에 배포한 health API만 제공하며 이번 화면 조회를 배포하지 않았습니다.
+Workers·D1 개발 환경, 업무 스키마와 가상 seed, 관리자·키오스크의 D1 읽기 전용 조회를 연결했습니다. 개발·테스트 설정과 가상 데이터 표식을 확인한 뒤 조회 API가 열립니다. 각 요청은 D1을 다시 읽고 응답은 `no-store`로 반환합니다. 별도 원격 개발 Worker에는 **조회 API만** 배포하고, 측정용 D1에 네 지점 각 100명·총 400명의 가상 자료를 준비했습니다. 관리자·키오스크 화면은 로컬에서 실행하며 실제 운영 인증·업무 저장은 후속 범위입니다.
+
+원격 가상 조회 280회의 CPU·D1 행 소비와 동시 구간을 측정했습니다. CPU 최대 12ms로 Free 기준 10ms를 넘는 사례가 있어 개선·재측정이 필요합니다. 기존 로컬 15명 fixture와 개발 DB는 변경하지 않았으며, 원격 적용은 빈 개발 DB 확인·내보내기 이후 승인된 수동 절차로 수행했습니다. 측정 절차·결과와 남은 범위는 [원격 가상 조회 검증](docs/remote-validation.md)에 기록합니다. 이 측정을 운영 인증·출석 저장이나 무료 운영 보장으로 표시하지 않습니다.
 
 [전환 작업 #20](https://github.com/ninezero90hy/bjj-member-manager/issues/20), [기능 명세](docs/requirements.md), [구조](docs/architecture.md)를 기준으로 진행합니다.
 
@@ -75,7 +77,9 @@ npm run dev:worker
 
 기본 `http://localhost:8787`에서 같은 미리보기 API와 빌드된 SPA를 제공합니다. `/api/runtime/health`는 상수 SQL의 연결·쿼리 메타데이터만 확인합니다. `production`·기본 미설정 환경은 DB binding이 없고 조회를 거절합니다. 빌드와 `build:worker`는 실제 업로드를 하지 않습니다.
 
-[D1 개발 안내](docs/database-development.md)는 마이그레이션·시드 보호·저장 구조를, [Workers 개발 안내](docs/workers-development.md)는 실행·환경 분리·검증 범위를 설명합니다. 이전 원격 health CPU 측정은 실제 회원 조회·인증·출석 부하 검증과 구분합니다.
+[D1 개발 안내](docs/database-development.md)는 마이그레이션·시드 보호·저장 구조를, [Workers 개발 안내](docs/workers-development.md)는 실행·환경 분리·검증 범위를 설명합니다. 이전 원격 health CPU 측정은 당시의 상수 SQL 확인 기록으로 보존하며, 현재 원격 가상 조회 측정은 [별도 검증 문서](docs/remote-validation.md)에서 관리합니다. 실제 Google 로그인·운영 권한·출석 쓰기는 이번 조회 측정에 포함하지 않습니다.
+
+`node scripts/database/remote-capacity.ts`는 기존 fixture를 보존한 측정용 SQL을 Git 제외 경로 `.wrangler/remote/capacity-fixture.sql`에 생성합니다. DB에 연결하거나 적용하지 않으며, 일반 로컬 마이그레이션·seed·검사는 원격 자료를 변경하지 않습니다. 측정용 네 번째 지점 `capacity-fourth`는 원격 가상 API 자료에만 포함하고 앱의 세 지점 설정은 유지합니다.
 
 ## 개발 명세
 
@@ -85,6 +89,7 @@ npm run dev:worker
 | [구조와 서버 연동](docs/architecture.md)                           | 데이터 모델·읽기 미리보기·운영 API 계약   |
 | [D1 개발·DB 접속 안내](docs/database-development.md)               | 로컬 DB 접속·마이그레이션·가상 seed·제약  |
 | [Workers 개발 안내](docs/workers-development.md)                   | 로컬 실행·환경 분리·무료 한도와 실측 범위 |
+| [원격 가상 조회 검증](docs/remote-validation.md)                   | 400명 조회의 CPU·D1 소비와 측정 제한      |
 | [개발 로드맵](docs/roadmap.md)                                     | 구현 범위와 GitHub 이슈 관리              |
 | [코너맨 참고 조사](docs/reference-cornerman.md)                    | 공개 기능·출처                            |
 | [회원권 기간의 법적 근거](docs/reference-membership-period-law.md) | 민법 조문·계약 적용 조건                  |

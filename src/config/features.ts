@@ -4,7 +4,7 @@ export const featureGroups = [
   {
     id: 'database',
     title: 'D1 가상 데이터 조회',
-    description: 'Workers가 로컬 D1의 지점별 가상 회원·상품을 요청마다 조회합니다.',
+    description: 'Workers가 개발·테스트 D1의 지점별 가상 회원·상품을 요청마다 조회합니다.',
     preview: [
       'Workers·로컬 D1의 개발/테스트 조회',
       '현재 이용기간·구매/결제/환불 이력 분리',
@@ -13,6 +13,7 @@ export const featureGroups = [
       '개발용 Workers·로컬 및 원격 D1 연결 확인',
       '개발 health의 원격 CPU·가상 SQL 소비 확인',
       'D1 업무 스키마·로컬 개발/테스트 가상 seed',
+      '원격 400명 가상 조회 CPU·D1 소비 측정',
     ],
     planned: [
       '실제 회원 데이터·권한을 연결한 운영 전환',

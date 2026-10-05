@@ -1,11 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import worker from './index.ts'
-import { previewResponse, type PreviewReader } from './preview.ts'
+import { createD1PreviewReader, previewResponse, type PreviewReader } from './preview.ts'
 import type { Member, MemberHistory } from '../src/domain/types.ts'
 
 const BRANCH_ID = 'rouge-suwon'
 const BRANCH_URL = `https://preview.test/api/preview/branches/${BRANCH_ID}`
 const PREVIEW_ENVIRONMENT = { APP_ENV: 'development', PREVIEW_ENABLED: 'true' }
+const METRIC_HEADERS = [
+  'X-Bjj-D1-Queries',
+  'X-Bjj-D1-Rows-Read',
+  'X-Bjj-D1-Rows-Written',
+  'X-Bjj-D1-Sql-Ms',
+]
 const MEMBER: Member = {
   id: 'fictional-member',
   branchId: BRANCH_ID,
@@ -63,6 +69,113 @@ function kioskRequest(body: string, headers: Record<string, string> = {}) {
     headers: { 'Content-Type': 'application/json', ...headers },
     body,
   })
+}
+
+type FixtureDatabaseOptions = { seeded?: boolean; failingSql?: string }
+
+/** 쿼리별 가상 행과 메타데이터를 분리해 반환 행 수를 소비 행 수로 사용하지 않는지 검증한다. */
+function fixtureQueryResult(
+  sql: string,
+  parameters: unknown[],
+  options: FixtureDatabaseOptions,
+): D1Result<Record<string, unknown>> {
+  const meta = {
+    rows_read: 2,
+    rows_written: 0,
+    duration: 0.5,
+    size_after: 12288,
+    last_row_id: 0,
+    changed_db: false,
+    changes: 0,
+  }
+  const result = (results: Record<string, unknown>[]) => ({ success: true as const, meta, results })
+  if (sql.includes('SELECT 1 AS connected')) return result([{ connected: 1 }])
+  if (sql.includes('FROM audit_logs')) {
+    if (options.seeded === false) return result([])
+    return result([
+      {
+        operation: 'development_fixture_seed',
+        afterJson: JSON.stringify({ synthetic: true, referenceDate: '2026-10-05' }),
+      },
+    ])
+  }
+  if (sql.includes('FROM dojos'))
+    return result(parameters[0] === BRANCH_ID ? [{ id: BRANCH_ID }] : [])
+  if (sql.includes('SELECT id FROM members'))
+    return result(parameters[1] === MEMBER.id ? [{ id: MEMBER.id }] : [])
+  if (sql.includes('FROM membership_pauses pause'))
+    return result([
+      { periodId: 'fictional-period', startDate: '2026-10-10', endDate: '2026-10-12' },
+    ])
+  if (sql.includes('FROM membership_products'))
+    return result([
+      { id: 'fictional-product', name: '가상 1개월권', durationMonths: 1, price: 100000 },
+    ])
+  if (sql.includes('FROM members m')) {
+    const { membership, ...member } = MEMBER
+    expect(membership).toBeDefined()
+    if (!membership) throw new Error('가상 현재 기간이 없습니다.')
+    return result([
+      {
+        ...member,
+        periodId: membership.id,
+        productName: membership.productName,
+        startDate: membership.startDate,
+        endDate: membership.endDate,
+        status: membership.status,
+      },
+    ])
+  }
+  return result([])
+}
+
+/** 전체 D1 단언 없이 읽기 결과와 메타데이터를 제공하며 사용하지 않는 SQL 메서드는 거절한다. */
+function fixtureDatabase(options: FixtureDatabaseOptions = {}) {
+  const prepare = vi.fn<D1Database['prepare']>((sql) => {
+    const setQueryResult = (parameters: unknown[]) => {
+      if (options.failingSql && sql.includes(options.failingSql)) {
+        all.mockRejectedValue(new Error('private SQL detail'))
+        return
+      }
+      all.mockResolvedValue(fixtureQueryResult(sql, parameters, options))
+    }
+    const statement: D1PreparedStatement = {
+      async all() {
+        throw new Error('가상 조회 결과를 먼저 지정해주세요.')
+      },
+      bind: vi.fn<D1PreparedStatement['bind']>((...parameters) => {
+        setQueryResult(parameters)
+        return statement
+      }),
+      async first() {
+        throw new Error('all로 계측해야 합니다.')
+      },
+      async run() {
+        throw new Error('쓰기는 허용하지 않습니다.')
+      },
+      async raw() {
+        throw new Error('all로 계측해야 합니다.')
+      },
+    }
+    const all = vi.spyOn(statement, 'all')
+    setQueryResult([])
+    return statement
+  })
+  return {
+    prepare,
+    async batch() {
+      throw new Error('개별 조회만 허용합니다.')
+    },
+    exec: vi.fn<D1Database['exec']>().mockRejectedValue(new Error('쓰기는 허용하지 않습니다.')),
+    dump: vi.fn<D1Database['dump']>().mockRejectedValue(new Error('내보내기는 허용하지 않습니다.')),
+    withSession: vi.fn<D1Database['withSession']>(() => {
+      throw new Error('기본 binding 조회만 허용합니다.')
+    }),
+  } satisfies D1Database
+}
+
+function expectNoMetrics(response: Response) {
+  for (const name of METRIC_HEADERS) expect(response.headers.has(name)).toBe(false)
 }
 
 beforeEach(() => {
@@ -367,5 +480,147 @@ describe('fictional D1 preview HTTP boundary', () => {
       APP_ENV: 'production',
     })
     expect(unknown.status).toBe(404)
+  })
+})
+
+describe('request-scoped preview D1 measurements', () => {
+  it.each(['development', 'test'])('reports every successful SQL result in %s', async (APP_ENV) => {
+    for (const scenario of [
+      { request: new Request(BRANCH_URL), queries: 5 },
+      { request: kioskRequest('{"lastFour":"1234"}'), queries: 4 },
+      { request: new Request(`${BRANCH_URL}/members/${MEMBER.id}/history`), queries: 9 },
+    ]) {
+      const DB = fixtureDatabase()
+      const response = await worker.fetch(scenario.request, {
+        APP_ENV,
+        PREVIEW_ENABLED: 'true',
+        PREVIEW_METRICS: 'true',
+        DB,
+      })
+      expect(response.status).toBe(200)
+      expect(response.headers.get('Cache-Control')).toBe('no-store')
+      expect(response.headers.get('X-Bjj-D1-Queries')).toBe(String(scenario.queries))
+      expect(response.headers.get('X-Bjj-D1-Rows-Read')).toBe(String(scenario.queries * 2))
+      expect(response.headers.get('X-Bjj-D1-Rows-Written')).toBe('0')
+      expect(response.headers.get('X-Bjj-D1-Sql-Ms')).toBe(String(scenario.queries * 0.5))
+      expect(DB.prepare).toHaveBeenCalledTimes(scenario.queries)
+    }
+  })
+
+  it('keeps the observer optional and includes marker, branch, and history ownership reads', async () => {
+    const database = fixtureDatabase()
+    const observeQuery = vi.fn()
+    const reader = createD1PreviewReader(database, observeQuery)
+    expect(await reader.referenceDate()).toBe('2026-10-05')
+    expect(await reader.hasBranch(BRANCH_ID)).toBe(true)
+    expect(await reader.history(BRANCH_ID, MEMBER.id, 1)).toEqual(memberHistory(1))
+    expect(observeQuery).toHaveBeenCalledTimes(9)
+    expect(observeQuery).toHaveBeenCalledWith({ rows_read: 2, rows_written: 0, duration: 0.5 })
+    const unobservedReader = createD1PreviewReader(database)
+    expect(await unobservedReader.hasBranch(BRANCH_ID)).toBe(true)
+    expect(observeQuery).toHaveBeenCalledTimes(9)
+  })
+
+  it.each([undefined, '', 'false', 'TRUE'])(
+    'omits metrics unless the flag is exactly true: %s',
+    async (PREVIEW_METRICS) => {
+      const response = await worker.fetch(new Request(BRANCH_URL), {
+        ...PREVIEW_ENVIRONMENT,
+        PREVIEW_METRICS,
+        DB: fixtureDatabase(),
+      })
+      expect(response.status).toBe(200)
+      expectNoMetrics(response)
+    },
+  )
+
+  it('preserves the response DTO when measurements are enabled', async () => {
+    const unmeasured = await worker.fetch(new Request(BRANCH_URL), {
+      ...PREVIEW_ENVIRONMENT,
+      DB: fixtureDatabase(),
+    })
+    const measured = await worker.fetch(new Request(BRANCH_URL), {
+      ...PREVIEW_ENVIRONMENT,
+      PREVIEW_METRICS: 'true',
+      DB: fixtureDatabase(),
+    })
+    expect(await measured.json()).toEqual(await unmeasured.json())
+  })
+
+  it('keeps concurrent request measurements separate', async () => {
+    const environment = {
+      ...PREVIEW_ENVIRONMENT,
+      PREVIEW_METRICS: 'true',
+      DB: fixtureDatabase(),
+    }
+    const [branch, kiosk] = await Promise.all([
+      worker.fetch(new Request(BRANCH_URL), environment),
+      worker.fetch(kioskRequest('{"lastFour":"1234"}'), environment),
+    ])
+    expect(branch.headers.get('X-Bjj-D1-Queries')).toBe('5')
+    expect(branch.headers.get('X-Bjj-D1-Rows-Read')).toBe('10')
+    expect(kiosk.headers.get('X-Bjj-D1-Queries')).toBe('4')
+    expect(kiosk.headers.get('X-Bjj-D1-Rows-Read')).toBe('8')
+  })
+
+  it.each(['production', 'staging', '', undefined])(
+    'does not query or expose metrics in %s',
+    async (APP_ENV) => {
+      const DB = fixtureDatabase()
+      const response = await worker.fetch(new Request(BRANCH_URL), {
+        APP_ENV,
+        PREVIEW_ENABLED: 'true',
+        PREVIEW_METRICS: 'true',
+        DB,
+      })
+      expect(response.status).toBe(503)
+      expectNoMetrics(response)
+      expect(DB.prepare).not.toHaveBeenCalled()
+    },
+  )
+
+  it('omits incomplete measurements from all preview failures', async () => {
+    for (const scenario of [
+      { request: new Request(`${BRANCH_URL}/missing`), options: {}, status: 404 },
+      { request: new Request(BRANCH_URL, { method: 'POST' }), options: {}, status: 405 },
+      { request: kioskRequest('{invalid'), options: {}, status: 400 },
+      { request: kioskRequest(' '.repeat(4097)), options: {}, status: 413 },
+      { request: new Request(BRANCH_URL), options: { seeded: false }, status: 503 },
+      {
+        request: new Request('https://preview.test/api/preview/branches/other'),
+        options: {},
+        status: 404,
+      },
+      { request: new Request(`${BRANCH_URL}/members/other/history`), options: {}, status: 404 },
+      {
+        request: new Request(BRANCH_URL),
+        options: { failingSql: 'FROM membership_products' },
+        status: 503,
+      },
+    ]) {
+      const response = await worker.fetch(scenario.request, {
+        ...PREVIEW_ENVIRONMENT,
+        PREVIEW_METRICS: 'true',
+        DB: fixtureDatabase(scenario.options),
+      })
+      expect(response.status).toBe(scenario.status)
+      expectNoMetrics(response)
+    }
+    const missingDatabase = await worker.fetch(new Request(BRANCH_URL), {
+      ...PREVIEW_ENVIRONMENT,
+      PREVIEW_METRICS: 'true',
+    })
+    expect(missingDatabase.status).toBe(503)
+    expectNoMetrics(missingDatabase)
+  })
+
+  it('does not add preview metrics to health responses', async () => {
+    const response = await worker.fetch(new Request('https://preview.test/api/runtime/health'), {
+      ...PREVIEW_ENVIRONMENT,
+      PREVIEW_METRICS: 'true',
+      DB: fixtureDatabase(),
+    })
+    expect(response.status).toBe(200)
+    expectNoMetrics(response)
   })
 })
