@@ -1,0 +1,42 @@
+{
+  "collectedAt": "2026-10-05T01:52:57.554Z",
+  "utcWindow": {
+    "from": "2026-10-05T00:00:00Z",
+    "to": "2026-10-05T01:52:57.554Z"
+  },
+  "source": "Cloudflare account GraphQL analytics; partial UTC day",
+  "workers": {
+    "groups": [
+      {
+        "avg": {
+          "sampleInterval": 1.0909090909090908
+        },
+        "dimensions": {
+          "scriptName": "bjj-member-manager-development-remote"
+        },
+        "sum": {
+          "errors": 0,
+          "requests": 276
+        }
+      }
+    ],
+    "sampled": true,
+    "limitations": "Adaptive estimate and ingestion delay; not an exact counter or a full-day forecast."
+  },
+  "d1": {
+    "readQueries": 1368,
+    "rowsRead": 44899,
+    "rowsWritten": 11673,
+    "writeQueries": 1
+  },
+  "storage": {
+    "databaseCount": 1,
+    "bytes": 1753088,
+    "source": "D1 database list and detail after synthetic seed"
+  },
+  "limitations": [
+    "Includes remote seed and administrative queries, not only measured HTTP requests.",
+    "Account-wide quotas are shared; later or future applications are not reserved by this snapshot.",
+    "Stage 1 exact CF-Ray request count is 280; the adaptive count cannot replace it."
+  ]
+}

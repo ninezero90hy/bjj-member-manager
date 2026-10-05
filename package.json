@@ -29,7 +29,8 @@
     "build:worker:remote": "wrangler deploy --config wrangler.remote.example.jsonc --env-file .env.worker.example --dry-run --outdir .wrangler/remote-build",
     "test:worker:remote": "node scripts/verify-remote-worker.ts",
     "test:preview:remote": "node scripts/verify-remote-preview.ts",
-    "prepare:fixtures:remote": "node scripts/database/remote-capacity.ts"
+    "prepare:fixtures:remote": "node scripts/database/remote-capacity.ts",
+    "budget:free": "node scripts/calculate-free-budget.ts"
   },
   "dependencies": {
     "lucide-react": "^1.51.0",

@@ -146,7 +146,7 @@ Workers는 Google 자격 증명의 서명·발급자·대상 `aud`·만료를 �
 | `POST /api/admin/admins`           | 등록·승인                  | 총관리자           |
 | `PATCH /api/admin/admins/:adminId` | 역할·지점·활성 상태 변경   | 총관리자           |
 
-현재 `/api/preview`는 로컬 개발·테스트 D1에 한정한 인증 없는 가상 조회 API다. 위 경로와 아래 운영 경로는 후속 설계 계약이며 구현된 API가 아니다. 운영 `/me`와 업무 응답에는 Google 토큰·세션 원문·Cloudflare 자격 증명을 반환하지 않는다.
+현재 `/api/preview`는 로컬 개발·테스트와 별도 원격 개발 D1의 가상 표식이 있는 자료에 한정한 인증 없는 조회 API다. 위 경로와 아래 운영 경로는 후속 설계 계약이며 구현된 API가 아니다. 운영 `/me`와 업무 응답에는 Google 토큰·세션 원문·Cloudflare 자격 증명을 반환하지 않는다.
 
 ## 운영 API 데이터 계약
 
@@ -269,11 +269,11 @@ D1 prepared statement와 원자적인 `DB.batch()`를 사용해 관련 변경을
 
 ## 무료 한도와 운영 투입 검증
 
-2026-10-04 확인한 요청·D1 일일 한도와 저장 합계는 계정 전체 기준이다. Workers API 요청 100,000회/일, HTTP·예약 실행 CPU 10ms/실행, D1 읽기 5,000,000행/일·쓰기 100,000행/일·계정 총 5GB·DB 하나 500MB다. D1 Free는 계정당 DB 10개·Worker 호출당 쿼리 50개이며 개발·테스트와 다른 앱도 합산한다. 네트워크·DB 응답 대기는 Worker CPU에 포함되지 않는다. Free 초과는 추가 과금 대신 요청·쿼리 실패가 될 수 있고 일 한도는 UTC 00:00, 한국 시간 오전 9시에 초기화된다. [Workers 한도](https://developers.cloudflare.com/workers/platform/limits/), [D1 요금](https://developers.cloudflare.com/d1/platform/pricing/), [D1 저장 한도](https://developers.cloudflare.com/d1/platform/limits/)
+2026-10-05 재확인한 요청·D1 일일 한도와 저장 합계는 계정 전체 기준이다. Workers API 요청 100,000회/일, HTTP·예약 실행 CPU 10ms/실행, D1 읽기 5,000,000행/일·쓰기 100,000행/일·계정 총 5GB·DB 하나 500MB다. D1 Free는 계정당 DB 10개·Worker 호출당 쿼리 50개이며 개발·테스트와 다른 앱도 합산한다. 네트워크·DB 응답 대기는 Worker CPU에 포함되지 않는다. Free 초과는 추가 과금 대신 요청·쿼리 실패가 될 수 있고 일 한도는 UTC 00:00, 한국 시간 오전 9시에 초기화된다. [Workers 한도](https://developers.cloudflare.com/workers/platform/limits/), [D1 요금](https://developers.cloudflare.com/d1/platform/pricing/), [D1 저장 한도](https://developers.cloudflare.com/d1/platform/limits/)
 
 D1은 2026-09-01부터 Free 일일 읽기·쓰기 한도를 넘으면 초기화까지 쿼리를 거절한다. 로컬 D1 연결·메타데이터·통합 검증은 원격 계정 한도의 실측이 아니다. 2026-10-05 초기 health 배포 당시에는 Free 개발 환경의 health 20건을 CF-Ray·GET 경로·배포 버전으로 대응한 CPU 로그와 별도 가상 SQL 소비를 확인했다. health CPU의 최대 정수 표시값은 2ms이며 0ms를 실제 CPU 0으로 해석하지 않는다. Worker 전체 22요청 GraphQL 집계와 정확한 health 20건 로그는 구분한다. 첫 배포 요청의 원인 미확정 500·측정값·Google 검증과 후속 운영 부하 절차는 [Workers 개발 안내](workers-development.md)에 기록한다. 현재 400명 가상 자료의 조회 측정은 이 초기 health 결과와 별도로 [원격 가상 조회 검증](remote-validation.md)에 기록하며 실제 인증·출석 검증이나 계정 전체 무료 운영 보장으로 해석하지 않는다. [D1 한도 적용](https://developers.cloudflare.com/changelog/post/2026-09-01-d1-free-tier-limit-enforcement/)
 
-지점 4개·회원 각 100명·하루 정상 출석 1회이면 출석 기록은 최대 400건/일이다. 조회·재시도를 포함한 출석당 API 10회, 관리자 1,000회, 동기화가 아닌 운영 요청 여유 100회를 잡으면 5,100회/일(5.1%)이다. 출석당 감사·멱등·인덱스 쓰기 20행과 기타 2,000행을 잡으면 10,000행/일(10%)이다. 이 값은 실측이나 보장 상한이 아닌 설계 예산이다.
+지점 4개·회원 각 100명·하루 정상 출석 1회이면 출석 기록은 최대 400건/일이다. 조회·재시도를 포함한 출석당 API 10회, 관리자 1,000회, 동기화가 아닌 운영 요청 여유 100회를 잡으면 5,100회/일(5.1%)이다. 출석당 감사·멱등·인덱스 쓰기 20행과 기타 2,000행을 잡으면 10,000행/일(10%)이다. 이 값은 실측이나 보장 상한이 아닌 설계 예산이다. 현재 가상 조회 실측을 대입한 읽기 예산은 845,800행/일(16.916%), 호출 2배 시 1,691,600행/일(33.832%)다. 같은 계정의 부분 일자 사용량과 재현 계산은 [원격 검증 2단계](remote-validation.md)에 기록한다. 조회 CPU 최대 12ms가 10ms 기준을 넘었으므로 무료 운영 준비 완료로 판정하지 않는다.
 
 운영 투입 전 다음을 측정한다.
 

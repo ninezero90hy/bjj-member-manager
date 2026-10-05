@@ -34,11 +34,7 @@ CPU는 HTTP 타이머 대신 Cloudflare invocation log의 `cpuTimeMs`를 사용�
 
 원문은 Git 제외 경로의 `preview-http.json`, `preview-invocations.json`, `preview-cpu.json`에 남긴다. 로그 조회 시 `view=events`, `dry=true`, 측정 시각의 epoch ms 구간, `$metadata.service`, `$metadata.type=cf-worker-event`, `$workers.scriptVersion.id` 필터를 사용한다. 최대 2,000건 제한을 넘으면 커서 페이지를 모두 조회해야 한다. 로그에는 요청 헤더·IP가 포함될 수 있으므로 아래 필드만 추출한다.
 
-```typescript
-{
-  ;(rayId, method, path, status, cpuMs, outcome, version)
-}
-```
+수집 필드: `rayId`, `method`, `path`, `status`, `cpuMs`, `outcome`, `version`.
 
 ```bash
 node scripts/summarize-remote-cpu.ts
@@ -63,3 +59,30 @@ node scripts/summarize-remote-cpu.ts
 **CPU 최대 12ms는 Free의 HTTP 기준 10ms를 넘는다.** 이 실행에서 `exceededCpu` 없이 모두 `ok`였더라도 CPU 여유가 확보됐다는 판정은 하지 않는다. 한도 초과 실패가 발생하지 않은 것과 기준 아래라는 것은 별개다. 요청·D1 일일 예산 비교는 2단계에서 수행하며 운영 투입 전 해당 조회 경로의 CPU 개선·재측정이 필요하다. [Workers CPU 한도](https://developers.cloudflare.com/workers/platform/limits/#cpu-time)
 
 집계 원문은 [조회 측정 JSON](measurements/preview-2026-10-05.json)에 보관했다. 원래 15명 fixture 보존·400명 구성·이력 두 페이지 회귀 테스트를 추가했고, `npm run check`(단위 189개·타입·포맷·린트·빌드·Workers/D1 통합)와 화면 E2E 14개를 통과했다. 이 결과는 운영 인증·출석 저장의 실측이 아니다.
+
+## 2단계 — 예상 이용량과 Free 예산
+
+2026-10-05 공식 한도를 재확인했다. 계정 전체 Workers 실행 100,000회/일, D1 읽기 5,000,000행/일·쓰기 100,000행/일·저장 합계 5GB, DB 하나 500MB다. Free CPU 10ms/호출은 일일 합계와 별도의 조건이다. [Workers 한도](https://developers.cloudflare.com/workers/platform/limits/), [D1 요금](https://developers.cloudflare.com/d1/platform/pricing/), [D1 한도](https://developers.cloudflare.com/d1/platform/limits/)
+
+네 지점 각 100명 모두 하루 한 번 방문하고, 방문당 키오스크 API를 10회 호출한다고 가정한다. 관리자 1,000회와 기타 요청 여유 100회도 포함한다. 1단계에서 측정한 키오스크 최대 58행, 관리자 목록·이력 중 최대 558행을 각 요청에 적용한다. 사용자 예상인 지점당 50명/5분은 혼잡 시간의 조건이므로 일일 호출량은 이처럼 별도로 가정한다. 회원별 구매 이력이 더 쌓이거나 조회 구현이 달라지면 다시 계산해야 한다.
+
+| 항목        |       기본 시나리오 | 전체 호출이 2배인 시나리오 | Free 일일 한도 |
+| ----------- | ------------------: | -------------------------: | -------------: |
+| Worker 요청 |      5,100회 (5.1%) |           10,200회 (10.2%) |      100,000회 |
+| D1 읽기     | 845,800행 (16.916%) |      1,691,600행 (33.832%) |    5,000,000행 |
+
+계산식은 `4,000 × 58 + 1,100 × 558 = 845,800`이다. 재시도 예산 2배는 모든 요청에 여유를 더한 가정이며 실제 재시도 정책이나 무제한 재시도를 뜻하지 않는다. 자동 폴링·봇·외부 호출·다른 서비스의 사용량은 별도로 더해야 한다. 현재 공개 개발 주소에도 접속 제한이 없으므로 이 계산이 실제 사용량의 상한은 아니다.
+
+**요청·읽기 예산에는 여유가 있으나 무료 운영 검증은 미완료다.** 조회의 실제 쓰기는 0행이며, 출석당 20행과 기타 2,000행을 잡은 향후 업무 쓰기 10,000행/일(10%)은 미구현 기능의 설계 예산이다. 출석·감사·멱등·인덱스 변경이 구현되면 실측해야 한다. 저장량 1,753,088바이트는 보수적으로 500,000,000바이트 기준 0.351%이며 장기 이력 증가·백업·운영 DB 추가까지 보장하지 않는다. CPU 최대 12ms로 10ms 조건을 넘었으므로 일일 예산 통과를 전체 합격으로 바꾸지 않는다.
+
+`npm run budget:free`는 추적 중인 1단계 측정 JSON을 검사하고 [예산 JSON](measurements/free-budget-2026-10-05.json)을 재생성한다. 원격 API를 호출하지 않는다. 누락·잘못된 행 수를 0으로 처리하지 않고 계산을 중단한다.
+
+### 같은 계정의 현재 사용량
+
+2026-10-05 00:00~01:52:57 UTC 구간(한국 09:00~10:52:57)에 계정 GraphQL을 조회했다. D1은 읽기 44,899행·쓰기 11,673행으로 각각 일 한도의 약 0.898%·11.673%였다. 초기 seed·관리 쿼리도 포함한 값이며 위 예상 예산에 중복해서 더하지 않는다. 계정의 DB 목록은 1개, 저장 합계 1,753,088바이트다. 시점별 집계는 [계정 사용량 JSON](measurements/account-2026-10-05.json)에 보관한다. [D1 Analytics](https://developers.cloudflare.com/d1/observability/metrics-analytics/)
+
+Workers adaptive 집계는 개발 Worker 한 개가 요청 276회·오류 0건으로 나타났으며 평균 sample interval은 약 1.091이었다. 샘플링·수집 지연이 있는 참고값이므로 1단계의 CF-Ray로 확인한 정확한 280건을 대체하지 않는다. 해당 시간대에 다른 Worker 사용량이 나타나지 않았다는 뜻이며 이후·다른 날짜의 소비를 보장하지 않는다. 일일 한도는 UTC 00:00(한국 09:00)에 초기화되며 출석 날짜의 한국 자정과 다르다.
+
+현재 Workers Logs Free는 200,000 events/일·3일 보관이다. invocation·사용자 로그·trace 수는 요청 수와 같다고 가정하지 않으며 운영에서는 별도로 추적한다. 2026-12-01부터 안내된 로그·trace 통합 0.5GB/일·7일 보관 정책은 현재 한도와 구분하고 적용 시점에 재확인한다. [현재 Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/), [예정 Observability 정책](https://developers.cloudflare.com/observability/pricing/)
+
+2단계 검증은 예산 산술·불완전 입력 거절 단위 테스트 2개를 포함한 `npm run check` 전체를 통과했다. 앱·조회 API의 동작은 바꾸지 않아 1단계에서 통과한 E2E 결과를 유지한다.
