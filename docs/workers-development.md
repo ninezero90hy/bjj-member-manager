@@ -1,6 +1,6 @@
 # Workers·D1 개발 환경과 무료 한도 검증
 
-[전환 작업 #20](https://github.com/ninezero90hy/bjj-member-manager/issues/20)에서 Workers·D1 개발 환경, 업무 스키마·가상 seed, 화면의 D1 읽기 전용 조회를 연결했다. Vite + React + TypeScript SPA를 유지한다. 기존 GitHub JSON 로더·Octokit·Node API 서버·토큰 설정은 제거했다.
+[전환 작업 #20](https://github.com/ninezero90hy/bjj-member-manager/issues/20)에서 Workers·D1 개발 환경, 업무 스키마·가상 seed, 화면의 D1 읽기 전용 조회를 연결했다. Vite + React + TypeScript SPA를 유지한다.
 
 ## 현재 확인 범위
 
@@ -30,7 +30,7 @@ npm run db:seed:development
 npm run dev
 ```
 
-개발 DB가 준비되어 있으면 `npm run dev`만 실행한다. 기본 `http://127.0.0.1:5173`에서 Vite HMR과 실제 Workers 런타임이 함께 실행된다. GitHub 토큰·Cloudflare 로그인 없이 로컬 D1을 사용한다. 기존 `.env`·`.env.server`의 데이터 저장소 변수는 더 이상 읽지 않는다.
+개발 DB가 준비되어 있으면 `npm run dev`만 실행한다. 기본 `http://127.0.0.1:5173`에서 Vite HMR과 실제 Workers 런타임이 함께 실행된다. Cloudflare 로그인 없이 로컬 D1을 사용한다.
 
 개발 서버 실행 후 `/cdn-cgi/local/explorer`에서 D1의 `DB`를 선택해 테이블·SQL을 확인할 수 있다. 기본 주소는 `http://127.0.0.1:5173/cdn-cgi/local/explorer`이며 실제 실행 포트를 사용한다. 로컬 SQLite 동작, 설정 파일, 터미널 조회와 DB 툴 파일 연결은 [로컬 DB 접속 안내](database-development.md#로컬-db-동작과-연결-설정)를 따른다.
 
@@ -83,11 +83,11 @@ npm run test:e2e
 - `test:database`: 참조·유일·타입·날짜 제약, 실패 batch 롤백, 환경 분리·재시드 보존을 검증한다.
 - `test:e2e`: 임시 test D1을 만들고 실제 Vite/workerd에서 관리자·키오스크 흐름을 검증한다. Worker와 브라우저 날짜는 `2026-10-05`로 고정하고 종료 후 해당 임시 상태만 제거한다.
 
-검증은 계정 로그인·GitHub 토큰 없이 가상 자료로 실행하며 기존 개발 DB·원격 DB에 테스트를 실행하지 않는다.
+검증은 계정 로그인 없이 가상 자료로 실행하며 기존 개발 DB·원격 DB에 테스트를 실행하지 않는다.
 
 ## 로컬 검증 기록 — 2026-10-05
 
-실제 Vite 플러그인·workerd에서 GitHub 토큰 없이 development health와 가상 회원 목록이 200으로 응답하는 것을 확인했다. Worker 통합 검증은 지점별 D1 회원·상품·이력, 제한된 키오스크 응답, 변경 후 재조회와 production 거절을 통과했다. E2E는 실제 임시 D1에서 11개를 통과했다. 로컬 HTTP 왕복 시간·D1 쿼리 시간은 원격 Free CPU 합격 판정으로 사용하지 않는다.
+실제 Vite 플러그인·workerd에서 development health와 가상 회원 목록이 200으로 응답하는 것을 확인했다. Worker 통합 검증은 지점별 D1 회원·상품·이력, 제한된 키오스크 응답, 변경 후 재조회와 production 거절을 통과했다. E2E는 실제 임시 D1에서 11개를 통과했다. 로컬 HTTP 왕복 시간·D1 쿼리 시간은 원격 Free CPU 합격 판정으로 사용하지 않는다.
 
 ## 원격 개발 환경과 검증 — 2026-10-05
 
@@ -99,7 +99,7 @@ npm run test:e2e
 npm run build:worker:remote
 ```
 
-이 명령은 템플릿의 번들을 dry-run으로 검사하며 실제 배포하지 않는다. 이번 원격 배포는 실제 개발 설정과 명시한 환경 파일로 별도 실행했다.
+이 명령은 템플릿의 번들을 dry-run으로 검사하며 실제 배포하지 않는다. 앞서 수행한 원격 health 배포는 실제 개발 설정과 명시한 환경 파일로 별도 실행했다.
 
 Free 플랜의 확인 근거는 2026-10-05 사용자가 Cloudflare 대시보드의 **Compute → Workers plans → Free · $0 · Current plan**을 확인한 것이다. 로그인된 OAuth 토큰의 `GET /accounts/:accountId/subscriptions` 조회는 권한 오류 403을 반환했다. 이 오류와 `workers/account-settings`의 `default_usage_model: standard`는 Free 판정에 사용하지 않는다. [계정 구독 API와 권한](https://developers.cloudflare.com/api/resources/accounts/subresources/subscriptions/methods/get/)
 

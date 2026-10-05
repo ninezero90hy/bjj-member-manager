@@ -8,7 +8,7 @@ Vite + React + TypeScript SPA로 만드는 다지점 주짓수 도장 회원 관
 
 운영 API는 **Cloudflare Workers Free**, 영구 데이터 원본은 **Cloudflare D1 Free**로 결정했습니다. Vite + React + TypeScript SPA를 유지하며 월 서비스 비용 0원을 목표로 합니다. 관리자 저장 완료 후 별도 태블릿의 다음 조회에서 최신 정보를 확인하는 방식입니다.
 
-GitHub JSON 저장·정기 동기화·브라우저 변경분 배치는 제외했습니다. GitHub 조회 코드·Octokit·토큰 설정도 제거했습니다. GitHub는 소스·마이그레이션·가상 테스트 자료·로드맵을 관리합니다.
+GitHub는 소스·마이그레이션·가상 테스트 자료·로드맵을 관리합니다.
 
 Workers·D1 개발 환경, 업무 스키마와 가상 seed, 관리자·키오스크의 D1 읽기 전용 조회를 연결했습니다. **로컬 개발·테스트에서만** 가상 데이터 표식을 확인한 뒤 조회 API가 열립니다. 각 요청은 D1을 다시 읽고 응답은 `no-store`로 반환합니다. 실제 운영 인증·업무 저장·회원 API의 원격 CPU 검증은 후속 범위입니다. 별도 원격 개발 Worker는 이전에 배포한 health API만 제공하며 이번 화면 조회를 배포하지 않았습니다.
 
@@ -25,7 +25,7 @@ npm run db:seed:development
 npm run dev
 ```
 
-이미 로컬 DB를 준비했다면 `npm run dev`만 실행합니다. **GitHub 토큰이나 Cloudflare 로그인은 로컬 실행에 필요하지 않습니다.** 기존 `.env`·`.env.server`의 데이터 저장소 설정은 사용하지 않습니다. 시드를 다시 실행해도 기존 변경을 덮어쓰지 않습니다.
+이미 로컬 DB를 준비했다면 `npm run dev`만 실행합니다. **Cloudflare 로그인은 로컬 실행에 필요하지 않습니다.** 시드를 다시 실행해도 기존 변경을 덮어쓰지 않습니다.
 
 개발 서버 기본 주소는 `http://127.0.0.1:5173`입니다. Vite가 화면과 실제 로컬 Workers 런타임을 함께 실행합니다. 포트가 사용 중이면 터미널에 표시한 주소를 확인하세요.
 
@@ -62,7 +62,7 @@ npm run dev
 
 ## D1 개발 환경과 검증
 
-`npm run dev`는 `@cloudflare/vite-plugin`으로 Vite와 workerd를 함께 실행합니다. 기존 Node API 서버는 제거했습니다. 개발 DB 상태는 `.wrangler/state/development/v3`, 테스트 DB는 별도 경로에 보관하며 Git에 넣지 않습니다.
+`npm run dev`는 `@cloudflare/vite-plugin`으로 Vite와 workerd를 함께 실행합니다. 개발 DB 상태는 `.wrangler/state/development/v3`, 테스트 DB는 별도 경로에 보관하며 Git에 넣지 않습니다.
 
 로컬 DB는 SQLite이며 별도 DB 서버나 계정 설정 없이 실행됩니다. 개발 서버를 켠 뒤 [Local Explorer](http://127.0.0.1:5173/cdn-cgi/local/explorer)에서 D1의 `DB`를 선택하면 테이블과 SQL을 확인할 수 있습니다. 포트가 달라지면 실행 로그의 주소에 `/cdn-cgi/local/explorer`를 붙이세요. [로컬 DB 접속 안내](docs/database-development.md#로컬-db-동작과-연결-설정)에 연결 설정, Wrangler SQL 조회, DataGrip·DBeaver 파일 연결과 현재 확인된 제한을 정리했습니다.
 

@@ -1,6 +1,6 @@
 # D1 개발·로컬 DB 접속 안내
 
-[전환 작업 #20](https://github.com/ninezero90hy/bjj-member-manager/issues/20)의 저장 구조를 `migrations/0001_initial_schema.sql`에 구현했다. 회원별 현재 이용기간과 구매·결제·변경 이력을 분리한 16개 업무 테이블이다. 회원 화면은 로컬 개발·테스트 D1의 가상 회원·상품·현재 이용기간·구매/결제/환불/휴회/변경 이력을 읽는다. GitHub JSON 런타임은 제거했다. 달력 개월의 신규 계산, 관리자·기기 인증과 업무 쓰기 API는 후속 범위다.
+[전환 작업 #20](https://github.com/ninezero90hy/bjj-member-manager/issues/20)의 저장 구조를 `migrations/0001_initial_schema.sql`에 구현했다. 회원별 현재 이용기간과 구매·결제·변경 이력을 분리한 16개 업무 테이블이다. 회원 화면은 로컬 개발·테스트 D1의 가상 회원·상품·현재 이용기간·구매/결제/환불/휴회/변경 이력을 읽는다. 달력 개월의 신규 계산, 관리자·기기 인증과 업무 쓰기 API는 후속 범위다.
 
 ## 로컬 적용
 
@@ -34,7 +34,7 @@ Wrangler가 `d1_migrations`에 적용 파일명을 기록한다. 같은 명령�
 
 처음에는 위 마이그레이션·개발 시드를 실행하고 이후에는 `npm run dev`만 실행한다. 서버를 재시작해도 같은 파일의 데이터가 남아 있다. `npm run dev`는 마이그레이션·시드를 자동 적용하지 않는다. `fixtures/database/development.sql`은 초기 자료를 넣는 SQL이며 DB 파일 자체가 아니다. fixture를 수정하거나 시드를 재실행해도 이미 저장한 자료는 자동 변경되지 않는다.
 
-로컬 DB와 Cloudflare의 원격 D1은 별개다. 로컬 자료를 수정해도 원격 DB에 자동 동기화되지 않으며, 로컬 실행에는 Cloudflare 로그인이나 GitHub 토큰이 필요하지 않다.
+로컬 DB와 Cloudflare의 원격 D1은 별개다. 로컬 자료를 수정해도 원격 DB에 자동 동기화되지 않으며, 로컬 실행에는 Cloudflare 로그인이 필요하지 않다.
 
 ### 브라우저에서 접속: Local Explorer 권장
 
