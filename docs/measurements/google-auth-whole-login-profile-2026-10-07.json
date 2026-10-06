@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 1,
+  "measuredAt": "2026-10-07",
+  "sourceKind": "local-synthetic-whole-login-v8-profile",
+  "units": "non-idle sampled milliseconds; not remote invocation CPU",
+  "includes": [
+    "measurement Worker",
+    "local isolated D1",
+    "synthetic RS256 credential",
+    "synthetic JWKS response",
+    "nonce and session verification"
+  ],
+  "excludes": [
+    "real Google identity",
+    "remote D1",
+    "network fetch",
+    "challenge issuance and token signing in profiled window"
+  ],
+  "results": [
+    {
+      "round": 1,
+      "phase": "first-google-post",
+      "iterations": 1,
+      "sampleCount": 53,
+      "sampledWindowMs": 25.777,
+      "idleSampleMs": 10.623,
+      "unattributedProgramSampleMs": 0.387,
+      "nonIdleSampleMs": 15.154,
+      "nonIdleSampleMsPerOperation": 15.154
+    },
+    {
+      "round": 1,
+      "phase": "warm-no-session",
+      "iterations": 40,
+      "sampleCount": 503,
+      "sampledWindowMs": 370.888,
+      "idleSampleMs": 69.493,
+      "unattributedProgramSampleMs": 32.982,
+      "nonIdleSampleMs": 301.395,
+      "nonIdleSampleMsPerOperation": 7.5348749999999995
+    },
+    {
+      "round": 1,
+      "phase": "warm-session-replacement",
+      "iterations": 40,
+      "sampleCount": 450,
+      "sampledWindowMs": 326.714,
+      "idleSampleMs": 69.183,
+      "unattributedProgramSampleMs": 15.389,
+      "nonIdleSampleMs": 257.531,
+      "nonIdleSampleMsPerOperation": 6.438275
+    },
+    {
+      "round": 2,
+      "phase": "first-google-post",
+      "iterations": 1,
+      "sampleCount": 51,
+      "sampledWindowMs": 24.047,
+      "idleSampleMs": 12.555,
+      "unattributedProgramSampleMs": 0.474,
+      "nonIdleSampleMs": 11.492,
+      "nonIdleSampleMsPerOperation": 11.492
+    },
+    {
+      "round": 2,
+      "phase": "warm-no-session",
+      "iterations": 40,
+      "sampleCount": 447,
+      "sampledWindowMs": 324.281,
+      "idleSampleMs": 34.72,
+      "unattributedProgramSampleMs": 15.331,
+      "nonIdleSampleMs": 289.561,
+      "nonIdleSampleMsPerOperation": 7.239025
+    },
+    {
+      "round": 2,
+      "phase": "warm-session-replacement",
+      "iterations": 40,
+      "sampleCount": 473,
+      "sampledWindowMs": 340.159,
+      "idleSampleMs": 64.311,
+      "unattributedProgramSampleMs": 28.155,
+      "nonIdleSampleMs": 275.848,
+      "nonIdleSampleMsPerOperation": 6.8962
+    },
+    {
+      "round": 3,
+      "phase": "first-google-post",
+      "iterations": 1,
+      "sampleCount": 54,
+      "sampledWindowMs": 23.724,
+      "idleSampleMs": 10.009,
+      "unattributedProgramSampleMs": 1.439,
+      "nonIdleSampleMs": 13.715,
+      "nonIdleSampleMsPerOperation": 13.715
+    },
+    {
+      "round": 3,
+      "phase": "warm-no-session",
+      "iterations": 40,
+      "sampleCount": 517,
+      "sampledWindowMs": 339.844,
+      "idleSampleMs": 71.656,
+      "unattributedProgramSampleMs": 33.198,
+      "nonIdleSampleMs": 268.188,
+      "nonIdleSampleMsPerOperation": 6.7047
+    },
+    {
+      "round": 3,
+      "phase": "warm-session-replacement",
+      "iterations": 40,
+      "sampleCount": 502,
+      "sampledWindowMs": 319.733,
+      "idleSampleMs": 57.991,
+      "unattributedProgramSampleMs": 22.319,
+      "nonIdleSampleMs": 261.742,
+      "nonIdleSampleMsPerOperation": 6.543550000000001
+    }
+  ],
+  "limitations": [
+    "The first POST follows a challenge in the same runtime and does not prove an isolate cold start.",
+    "Local sampled time and response time do not establish the remote Free CPU limit.",
+    "First-request variance prevents attributing all cost to a single operation."
+  ]
+}

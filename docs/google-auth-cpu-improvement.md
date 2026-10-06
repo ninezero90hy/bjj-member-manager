@@ -34,4 +34,30 @@
 
 첫 로그인·반복 로그인·10분 TTL 경과 뒤 새 nonce의 Google 로그인을 같은 배포 버전에서 수행한다. TTL 갱신은 같은 cache instance의 `hasLoaded=true`·`freshBefore=false`와 실제 certs fetch를 함께 확인한다. ID가 바뀌면 새 캐시 초기 요청으로 구분하고 요청 순서만으로 갱신이나 warm을 확정하지 않는다. 모든 HTTP의 invocation/root CPU·D1 메타데이터를 끝의 빈 페이지까지 수집한다. 기존 회차의 누락은 남겨 두고 새 회차의 완전 대조 여부를 별도로 판정한다.
 
-현재 단계는 코드 개선과 로컬 진단이다. 원격 재측정·무료 한도 판정은 다음 단계에서 확정한다. 업무 규칙은 [요구사항](requirements.md), 인증·저장 계약은 [아키텍처](architecture.md), 검사·원격 증거 기준은 [검증 기준](validation.md)을 따른다.
+업무 규칙은 [요구사항](requirements.md), 인증·저장 계약은 [아키텍처](architecture.md), 검사·원격 증거 기준은 [검증 기준](validation.md)을 따른다.
+
+## 2단계 실제 Google 재측정 — 2026-10-07
+
+개선 구현 커밋 `519f9a19fecd4d36b18afcaaf73ca1ba710f2505`를 기존 별도 개발 Worker에 minify 배포했다. 배포 버전은 `d426f741-7486-4e7e-9445-2390dfea99be`이며 4지점·가상 회원 400명·승인된 실제 Google 계정 1개를 유지했다. 요금제·OAuth 권한·키 TTL·업무 규칙을 변경하지 않았다.
+
+한국 시간 00:47:27~01:03:01에 공식 GIS에서 매번 새 nonce로 Google 로그인 10회를 수행했고 모두 200이었다. 전체 HTTP 53건의 D1 계측은 SQL 134개·읽기 269행·쓰기 102행이다. 로그아웃 204와 이후 세션 401도 확인했다. [캐시 관측 요약](measurements/google-auth-cache-observations-2026-10-07.json)은 CPU 전체 대조 전의 측정 사실을 보존한다.
+
+실제 캐시 상태는 최초 키 조회 6건·fresh 재사용 4건이고 캐시 객체는 6개였다. 첫 키 조회 후 10분 이상 경과한 요청도 새 객체의 `initial`이었다. `refresh`로 선택한 요청에 `expired` 상태가 없었으므로 **같은 캐시의 실제 TTL 갱신은 미확인**이다. 캐시 TTL을 줄이거나 시계를 조작해 성공으로 바꾸지 않는다. 설치된 jose의 10분 경계 갱신은 단위 테스트에서 별도로 검증하며 실제 원격 갱신의 대용으로 표시하지 않는다.
+
+증거 CLI에 `--require-cache-lifecycle` 선택 기준을 추가했다. 같은 객체의 initial·fresh·expired 상태와 연결된 완전한 Google fetch trace를 함께 요구하며, 누락·동시 요청·객체 교체는 갱신 증거로 채택하지 않는다. 미완료 보고서는 저장하고 종료 코드 1을 반환한다. 기존 회차의 6개 인자 호출과 CPU strict 검증은 유지한다.
+
+초기 수집에서는 첫 키 조회 10ms·재사용 3ms를 invocation/root 양쪽에서 확인했다. 이후 키 조회에서 13ms가 live tail·invocation·root에 모두 나타났다. **개선 후에도 Free의 10ms 초과 표본이 남았다.** 전체 요청의 최종 CPU·D1 대조와 일일 예산은 3단계에서 기록한다. 저장 로그 일부가 조회되지 않아 실시간 tail을 붙인 별도 회차도 수행하며, 재시도한 요청으로 이전 누락을 채우지 않는다.
+
+### 전체 합성 로그인 추가 진단
+
+세 개의 격리 local workerd·D1에서 measurement Worker의 전체 로그인 경로를 profile했다. JWKS만 합성 응답으로 바꾸었고 RS256·nonce·세션 발급·현재 권한 검증을 실행했다. Challenge와 토큰 생성은 profile 밖이며 실제 Google·원격 DB·네트워크는 포함하지 않는다. [비민감 집계](measurements/google-auth-whole-login-profile-2026-10-07.json)에 9개 profile을 보존한다.
+
+| 경로               |        반복 수 | 연산당 non-idle 표본 중앙값 |
+| ------------------ | -------------: | --------------------------: |
+| 최초 Google POST   |  runtime당 1회 |                    13.715ms |
+| fresh 키·새 세션   | runtime당 40회 |                     7.239ms |
+| fresh 키·세션 교체 | runtime당 40회 |                     6.544ms |
+
+반복 신규 로그인에서 D1 binding 호출 스택의 표본은 약 3.83ms/회, 선택한 jose 검증 스택은 약 0.42ms/회였다. 최초 jose 스택은 2.31~2.79ms였고 전체 최초 표본의 편차도 컸다. D1 직렬화·binding 처리와 최초 검증을 추가 조사할 근거이며 특정 함수가 원격 초과의 전부라는 결론은 아니다. 최초 POST 이전에 challenge가 실행됐으므로 isolate cold start도 증명하지 않는다. 로컬 응답 시간은 CPU로 사용하지 않는다.
+
+로컬 검증은 `npm run check`의 단위 733건·포맷·린트·타입·빌드·격리 Workers/D1 통합과 `npm run test:e2e` 37건이 통과했다. 이 단계의 추가 변경은 로컬 증거 집계기·CLI·문서·기능 안내다. 원격 성능·갱신 미확인을 로컬 검사 성공으로 대체하지 않는다.

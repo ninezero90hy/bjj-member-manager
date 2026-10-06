@@ -5,10 +5,15 @@ import { summarizeGoogleAuthAttempt } from './remote/google-auth-evidence.ts'
 /** 안전한 파일만 대조하며 JSON·파일 오류 원문은 출력하지 않는다. */
 async function verifyGoogleAuthEvidence() {
   const usage =
-    '사용법: node scripts/verify-google-auth-evidence.ts harness.json invocations.json roots.json traces.json VERSION output.json'
-  assert(process.argv.length === 8, usage)
+    '사용법: node scripts/verify-google-auth-evidence.ts harness.json invocations.json roots.json traces.json VERSION output.json [--require-cache-lifecycle]'
+  const suppliedArguments = process.argv.slice(2)
+  const requireCacheLifecycle = suppliedArguments.at(-1) === '--require-cache-lifecycle'
+  const argumentsWithoutFlag = requireCacheLifecycle
+    ? suppliedArguments.slice(0, -1)
+    : suppliedArguments
+  assert(argumentsWithoutFlag.length === 6, usage)
   const [harnessPath, invocationsPath, rootsPath, tracesPath, version, outputPath] =
-    process.argv.slice(2)
+    argumentsWithoutFlag
   assert(harnessPath && invocationsPath && rootsPath && tracesPath && version && outputPath, usage)
   const inputs: unknown[] = await Promise.all(
     [harnessPath, invocationsPath, rootsPath, tracesPath].map(async (path) =>
@@ -26,6 +31,11 @@ async function verifyGoogleAuthEvidence() {
         cpuMatched: summary.cpu.matched,
         allBelowFreeCpu: summary.cpu.allWithinFreeCpu,
         keyFetch: summary.googleKeyFetch.classifications,
+        keyCache: {
+          conditions: summary.googleKeyCache.conditions,
+          lifecycleConfirmed: summary.googleKeyCache.lifecycleConfirmed,
+          metadataComplete: summary.googleKeyCache.metadataCoverage.completeCoverage,
+        },
         consumption: summary.consumption,
       },
       null,
@@ -34,6 +44,17 @@ async function verifyGoogleAuthEvidence() {
   )
   if (!summary.cpu.completeCoverage || !summary.googleKeyFetch.completeCoverage) {
     console.error('미완료 계측 회차를 저장했습니다. 누락 CPU·로그인 trace를 추가 확인해주세요.')
+    process.exitCode = 1
+    return
+  }
+  if (
+    requireCacheLifecycle &&
+    (!summary.googleKeyCache.metadataCoverage.completeCoverage ||
+      !summary.googleKeyCache.lifecycleConfirmed)
+  ) {
+    console.error(
+      '미완료 캐시 계측 회차를 저장했습니다. 같은 캐시의 초기·반복·TTL 갱신 증거가 필요합니다.',
+    )
     process.exitCode = 1
   }
 }

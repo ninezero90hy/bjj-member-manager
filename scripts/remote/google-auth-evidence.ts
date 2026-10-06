@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import type { GoogleJwksObservation } from '../../workers/auth/google.ts'
 import { summarizeCpuEvidence, type CpuEvidenceSummary } from './cpu-evidence.ts'
 import {
   GOOGLE_AUTH_DEVELOPMENT_ORIGIN,
@@ -9,6 +10,7 @@ import {
 import { distribution, isRecord } from './measurements.ts'
 
 const FREE_CPU_MS = 10
+const GOOGLE_JWKS_TTL_MS = 10 * 60 * 1_000
 const UUID_PATTERN = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
 const RAY_PATTERN = /^[a-f0-9]{16}$/
 const TRACE_PATTERN = /^[a-f0-9]{32}$/
@@ -23,6 +25,32 @@ const REQUEST_KINDS = new Map([
 ])
 
 type KeyFetchClassification = 'fetch-included' | 'fetch-absent' | 'incomplete'
+type CacheCondition = GoogleJwksObservation['cacheStateBefore'] | 'unconfirmed'
+type CacheClassification =
+  | 'initial-load'
+  | 'fresh-reuse'
+  | 'expired-refresh'
+  | 'fresh-fetch'
+  | 'concurrent'
+  | 'incomplete'
+  | 'unconfirmed'
+type CacheEvidence = {
+  rayId: string
+  requestedPhase: string
+  startedAt: string
+  completedAt: string
+  observedCondition: CacheCondition
+  classification: CacheClassification
+  traceComplete: boolean
+  jwks?: GoogleJwksObservation
+}
+type KeyFetchEvidence = {
+  rayId: string
+  requestedPhase: string
+  classification: KeyFetchClassification
+  jwksFetchObserved: boolean
+  traceComplete: boolean
+}
 type SafeSpan = {
   spanId: string
   parentSpanId: string | null
@@ -74,6 +102,70 @@ function timestamp(value: unknown): string {
   return value
 }
 
+function boolean(value: unknown): boolean {
+  assert(typeof value === 'boolean', '공개 키 캐시 상태는 참·거짓이어야 합니다.')
+  return value
+}
+
+function keyResolutionTimestamp(value: unknown): number | null {
+  if (value === null) return null
+  const result = measuredNumber(value, '공개 키 선택 시각')
+  assert(result > 0, '공개 키 선택 시각이 잘못됐습니다.')
+  return result
+}
+
+/** 저장된 공개 캐시 메타만 검사한다. 키·계정·자격 증명의 추가 필드는 버린다. */
+function publicJwksObservation(value: unknown): GoogleJwksObservation | undefined {
+  if (value === undefined) return undefined
+  const input = record(value, '공개 키 캐시')
+  const cacheStateBefore = input.cacheStateBefore
+  assert(
+    cacheStateBefore === 'initial' ||
+      cacheStateBefore === 'fresh' ||
+      cacheStateBefore === 'expired' ||
+      cacheStateBefore === 'concurrent',
+    '공개 키 캐시 상태가 잘못됐습니다.',
+  )
+  const result: GoogleJwksObservation = {
+    cacheInstanceId: identifier(input.cacheInstanceId, UUID_PATTERN, '공개 키 캐시 객체'),
+    cacheStateBefore,
+    freshBefore: boolean(input.freshBefore),
+    freshAfter: boolean(input.freshAfter),
+    reloadingBefore: boolean(input.reloadingBefore),
+    reloadingAfter: boolean(input.reloadingAfter),
+    hasLoadedBefore: boolean(input.hasLoadedBefore),
+    hasLoadedAfter: boolean(input.hasLoadedAfter),
+    lastSuccessfulKeyResolutionAtBefore: keyResolutionTimestamp(
+      input.lastSuccessfulKeyResolutionAtBefore,
+    ),
+    lastSuccessfulKeyResolutionAtAfter: keyResolutionTimestamp(
+      input.lastSuccessfulKeyResolutionAtAfter,
+    ),
+    keyResolved: boolean(input.keyResolved),
+    concurrent: boolean(input.concurrent),
+  }
+  assert(
+    (result.cacheStateBefore === 'concurrent') === result.concurrent,
+    '동시 공개 키 선택 상태가 일치하지 않습니다.',
+  )
+  assert(
+    !(result.cacheStateBefore === 'initial' && (result.hasLoadedBefore || result.freshBefore)) &&
+      !(result.cacheStateBefore === 'fresh' && !result.freshBefore) &&
+      !(result.cacheStateBefore === 'expired' && (!result.hasLoadedBefore || result.freshBefore)) &&
+      !((result.reloadingBefore || result.reloadingAfter) && !result.concurrent) &&
+      !(
+        result.keyResolved &&
+        (!result.hasLoadedAfter || result.lastSuccessfulKeyResolutionAtAfter === null)
+      ),
+    '공개 키 캐시 전후 상태가 일치하지 않습니다.',
+  )
+  const before = result.lastSuccessfulKeyResolutionAtBefore
+  const after = result.lastSuccessfulKeyResolutionAtAfter
+  if (before !== null && after !== null)
+    assert(after >= before, '공개 키 선택 시각 순서가 잘못됐습니다.')
+  return result
+}
+
 function requestIdentity(value: unknown) {
   const input = record(value, 'HTTP')
   const path = HARNESS_PATHS.find((candidate) => candidate === input.path)
@@ -96,12 +188,15 @@ function observation(value: unknown) {
   const d1 = record(input.d1, 'D1')
   const queries = measuredNumber(d1.queries, 'D1.queries')
   assert(queries > 0, '가상 자료 보호 쿼리를 포함한 계측이 필요합니다.')
+  const jwks = publicJwksObservation(input.jwks)
+  assert(!jwks || identity.path === '/api/admin/auth/google', '로그인 외 캐시 계측입니다.')
   return {
     ...identity,
     phase: parseHarnessPhase(input.requestedPhase),
     kind: REQUEST_KINDS.get(identity.path) ?? 'unknown',
     startedAt,
     completedAt,
+    ...(jwks ? { jwks } : {}),
     d1: {
       queries,
       rowsRead: measuredNumber(d1.rowsRead, 'D1.rowsRead'),
@@ -202,6 +297,140 @@ function connectedTrace(input: SafeTrace): boolean {
     if (!current) return false
   }
   return true
+}
+
+/** 캐시 객체의 공개 상태와 해당 요청의 전체 trace를 함께 확인한다. */
+function classifyCache(
+  jwks: GoogleJwksObservation | undefined,
+  fetch: KeyFetchEvidence,
+): CacheClassification {
+  if (!jwks) return 'unconfirmed'
+  if (jwks.concurrent) return 'concurrent'
+  if (!fetch.traceComplete) return 'incomplete'
+  if (!jwks.keyResolved || !jwks.freshAfter || !jwks.hasLoadedAfter) return 'unconfirmed'
+  if (jwks.cacheStateBefore === 'fresh') {
+    if (fetch.classification === 'fetch-included') return 'fresh-fetch'
+    if (jwks.hasLoadedBefore) return 'fresh-reuse'
+    return 'unconfirmed'
+  }
+  if (fetch.classification !== 'fetch-included') return 'unconfirmed'
+  if (jwks.cacheStateBefore === 'expired') return 'expired-refresh'
+  if (jwks.lastSuccessfulKeyResolutionAtBefore === null) return 'initial-load'
+  return 'unconfirmed'
+}
+
+function followsSameCache(candidate: CacheEvidence, earlier: CacheEvidence): boolean {
+  return (
+    Boolean(candidate.jwks && earlier.jwks) &&
+    candidate.jwks?.cacheInstanceId === earlier.jwks?.cacheInstanceId &&
+    Date.parse(candidate.startedAt) >= Date.parse(earlier.completedAt)
+  )
+}
+
+/** 마지막 키 선택 시각은 TTL 시계로 쓰지 않는다. fresh 상태와 전체 fetch 증거가 기준이다. */
+function summarizeKeyCache(
+  successfulLogins: ReturnType<typeof observation>[],
+  keyFetchEvidence: KeyFetchEvidence[],
+  cpuByRay: Map<string, number>,
+) {
+  const evidence = successfulLogins.map((entry): CacheEvidence => {
+    const fetch = keyFetchEvidence.find((candidate) => candidate.rayId === entry.rayId)
+    assert(fetch, '로그인 공개 키 trace 판정이 누락됐습니다.')
+    return {
+      rayId: entry.rayId,
+      requestedPhase: entry.phase,
+      startedAt: entry.startedAt,
+      completedAt: entry.completedAt,
+      observedCondition: entry.jwks?.cacheStateBefore ?? 'unconfirmed',
+      classification: classifyCache(entry.jwks, fetch),
+      traceComplete: fetch.traceComplete,
+      ...(entry.jwks ? { jwks: entry.jwks } : {}),
+    }
+  })
+  const initialLoads = evidence.filter((entry) => entry.classification === 'initial-load')
+  const freshPairs = initialLoads.flatMap((initial) =>
+    evidence
+      .filter(
+        (candidate) =>
+          candidate.classification === 'fresh-reuse' && followsSameCache(candidate, initial),
+      )
+      .map((fresh) => ({ initial, fresh })),
+  )
+  const expiredPairs = initialLoads.flatMap((initial) =>
+    evidence
+      .filter(
+        (candidate) =>
+          candidate.classification === 'expired-refresh' &&
+          followsSameCache(candidate, initial) &&
+          Date.parse(candidate.startedAt) - Date.parse(initial.completedAt) >= GOOGLE_JWKS_TTL_MS,
+      )
+      .map((expired) => ({ initial, expired })),
+  )
+  const lifecycle = freshPairs
+    .flatMap(({ initial, fresh }) =>
+      expiredPairs
+        .filter(
+          (pair) => pair.initial.rayId === initial.rayId && followsSameCache(pair.expired, fresh),
+        )
+        .map(({ expired }) => ({ initial, fresh, expired })),
+    )
+    .at(0)
+  const conditions = [...new Set(evidence.map((entry) => entry.observedCondition))]
+  const summary = Object.fromEntries(
+    conditions.map((condition) => {
+      const requests = successfulLogins.filter(
+        (entry) => (entry.jwks?.cacheStateBefore ?? 'unconfirmed') === condition,
+      )
+      const knownCpu = requests.flatMap((entry) => {
+        const cpuMs = cpuByRay.get(entry.rayId)
+        return cpuMs === undefined ? [] : [cpuMs]
+      })
+      return [
+        condition,
+        {
+          requests: requests.length,
+          cpuKnownSamples: knownCpu.length,
+          cpuMissingSamples: requests.length - knownCpu.length,
+          ...(knownCpu.length > 0 ? { cpuMs: distribution(knownCpu) } : {}),
+          queries: distribution(requests.map((entry) => entry.d1.queries)),
+          rowsRead: distribution(requests.map((entry) => entry.d1.rowsRead)),
+          rowsWritten: distribution(requests.map((entry) => entry.d1.rowsWritten)),
+        },
+      ]
+    }),
+  )
+  const missingMetadata = evidence.filter((entry) => !entry.jwks).map((entry) => entry.rayId)
+  return {
+    metadataCoverage: {
+      expected: successfulLogins.length,
+      matched: successfulLogins.length - missingMetadata.length,
+      completeCoverage: missingMetadata.length === 0,
+      missing: missingMetadata,
+    },
+    conditions: {
+      initialLoad: initialLoads.length > 0,
+      freshRepeatSameInstance: freshPairs.length > 0,
+      expiredSameInstanceWithFetch: expiredPairs.length > 0,
+    },
+    lifecycleConfirmed: lifecycle !== undefined,
+    proof: lifecycle
+      ? {
+          cacheInstanceId: lifecycle.initial.jwks?.cacheInstanceId,
+          initialRayId: lifecycle.initial.rayId,
+          freshRayId: lifecycle.fresh.rayId,
+          expiredRayId: lifecycle.expired.rayId,
+          initialCompletedAt: lifecycle.initial.completedAt,
+          expiredStartedAt: lifecycle.expired.startedAt,
+          observedWaitMs:
+            Date.parse(lifecycle.expired.startedAt) - Date.parse(lifecycle.initial.completedAt),
+        }
+      : null,
+    ttlConfigurationMs: GOOGLE_JWKS_TTL_MS,
+    ttlStartTimestampObserved: false,
+    cloudflareIsolateIdentityConfirmed: false,
+    summary,
+    evidence,
+  }
 }
 
 /** 모든 HTTP·D1은 보존하고 확보한 CPU 표본만 엄격히 대조한다. 누락은 별도로 남긴다. */
@@ -384,10 +613,13 @@ export function summarizeGoogleAuthAttempt(
       completeCoverage: keyFetchEvidence.every((entry) => entry.traceComplete),
       isolateColdStartConfirmed: false,
     },
+    googleKeyCache: summarizeKeyCache(successfulLogins, keyFetchEvidence, cpuByRay),
     accountUsageIncluded: false,
     readyForProduction: false,
     limitations: [
       'requestedPhase는 사람이 선택한 구분이며 cold/warm/refresh가 캐시 상태나 isolate 시작을 증명하지 않습니다.',
+      '공개 캐시 객체 ID는 Cloudflare 내부 isolate ID가 아닙니다. TTL 만료는 공식 fresh 상태와 전체 JWKS fetch로 확인하며 마지막 성공 키 선택 시각은 TTL 시작으로 계산하지 않습니다.',
+      '초기 완료 후 10분 대기는 보조 재현 조건입니다. 동시 키 선택·캐시 메타 누락·불완전 trace는 같은 캐시의 초기·반복·만료 갱신 증명으로 채택하지 않습니다.',
       '완전한 로그인 trace의 Google JWKS fetch 포함 여부만 구분합니다. 외부 조회를 하지 않았다는 증거는 전체 부모 연결과 span 개수 확인이 필요합니다.',
       '0ms는 정수 표시 정밀도입니다. 개별 CPU가 10ms에 도달하면 보수적으로 무료 CPU 기준 아래로 판정하지 않습니다.',
       '전체 HTTP·D1 소비와 확보한 CPU 표본은 별도로 집계합니다. 누락된 요청에는 CPU 숫자를 넣지 않으며 표본이 모두 없으면 CPU 분포도 만들지 않습니다.',

@@ -14,6 +14,8 @@ const VERSION = '11111111-1111-4111-8111-111111111111'
 const RUN_ID = '22222222-2222-4222-8222-222222222222'
 const FIRST_RAY = '0123456789abcdef'
 const SECOND_RAY = 'fedcba9876543210'
+const THIRD_RAY = '1111222233334444'
+const CACHE_ID = '33333333-3333-4333-8333-333333333333'
 const CHILD_SPAN = '3333333333333333'
 const SECOND_CHILD = '4444444444444444'
 const PRIVATE_MARKER = 'private-content-must-not-leak'
@@ -136,7 +138,289 @@ function incompleteAttemptFixture() {
   }
 }
 
+function cacheObservation(overrides: Record<string, unknown> = {}) {
+  return {
+    cacheInstanceId: CACHE_ID,
+    cacheStateBefore: 'initial',
+    freshBefore: false,
+    freshAfter: true,
+    reloadingBefore: false,
+    reloadingAfter: false,
+    hasLoadedBefore: false,
+    hasLoadedAfter: true,
+    lastSuccessfulKeyResolutionAtBefore: null,
+    lastSuccessfulKeyResolutionAtAfter: Date.parse('2026-10-06T00:00:00.400Z'),
+    keyResolved: true,
+    concurrent: false,
+    ...overrides,
+  }
+}
+
+/** warm 선택 시각이 갱신돼도 TTL 시작으로 오인하지 않는 실제 순서의 가상 메타다. */
+function cacheLifecycleFixture() {
+  const firstResolution = Date.parse('2026-10-06T00:00:00.400Z')
+  const freshResolution = Date.parse('2026-10-06T00:09:30.400Z')
+  const observations = [
+    observation(FIRST_RAY, { requestedPhase: 'warm', jwks: cacheObservation() }),
+    observation(SECOND_RAY, {
+      requestedPhase: 'cold',
+      startedAt: '2026-10-06T00:09:30.000Z',
+      completedAt: '2026-10-06T00:09:30.500Z',
+      jwks: cacheObservation({
+        cacheStateBefore: 'fresh',
+        freshBefore: true,
+        hasLoadedBefore: true,
+        lastSuccessfulKeyResolutionAtBefore: firstResolution,
+        lastSuccessfulKeyResolutionAtAfter: freshResolution,
+      }),
+    }),
+    observation(THIRD_RAY, {
+      requestedPhase: 'functional',
+      startedAt: '2026-10-06T00:10:11.000Z',
+      completedAt: '2026-10-06T00:10:11.500Z',
+      jwks: cacheObservation({
+        cacheStateBefore: 'expired',
+        hasLoadedBefore: true,
+        lastSuccessfulKeyResolutionAtBefore: freshResolution,
+        lastSuccessfulKeyResolutionAtAfter: Date.parse('2026-10-06T00:10:11.400Z'),
+      }),
+    }),
+  ]
+  const costs = [8, 3, 9]
+  return {
+    harness: harness(observations),
+    invocations: observations.map((entry, index) =>
+      invocation(entry.rayId, { cpuMs: costs[index] }),
+    ),
+    roots: observations.map((entry, index) => root(entry.rayId, { cpuMs: costs[index] })),
+    traces: [completeTrace(), completeTrace(SECOND_RAY, false), completeTrace(THIRD_RAY)],
+  }
+}
+
 describe('actual Google authentication evidence summaries', () => {
+  it('proves initial, fresh reuse and TTL refresh on one cache using complete child traces', () => {
+    const report = summary(cacheLifecycleFixture())
+    expect(report.googleKeyCache).toMatchObject({
+      metadataCoverage: { expected: 3, matched: 3, completeCoverage: true, missing: [] },
+      conditions: {
+        initialLoad: true,
+        freshRepeatSameInstance: true,
+        expiredSameInstanceWithFetch: true,
+      },
+      lifecycleConfirmed: true,
+      proof: {
+        cacheInstanceId: CACHE_ID,
+        initialRayId: FIRST_RAY,
+        freshRayId: SECOND_RAY,
+        expiredRayId: THIRD_RAY,
+        observedWaitMs: 610_500,
+      },
+      ttlStartTimestampObserved: false,
+      cloudflareIsolateIdentityConfirmed: false,
+    })
+    expect(report.googleKeyCache.summary.initial?.cpuMs?.max).toBe(8)
+    expect(report.googleKeyCache.summary.fresh?.cpuMs?.max).toBe(3)
+    expect(report.googleKeyCache.summary.expired?.cpuMs?.max).toBe(9)
+    expect(report.googleKeyCache.evidence.map((entry) => entry.requestedPhase)).toEqual([
+      'warm',
+      'cold',
+      'functional',
+    ])
+    // 마지막 warm 선택으로부터 41초여도 공식 fresh=false와 전체 fetch로 만료를 확인한다.
+    const expired = report.googleKeyCache.evidence[2]?.jwks
+    expect(expired?.lastSuccessfulKeyResolutionAtBefore).toBe(
+      Date.parse('2026-10-06T00:09:30.400Z'),
+    )
+  })
+
+  it('keeps legacy headerless cache conditions unconfirmed without weakening CPU strictness', () => {
+    const report = summary()
+    expect(report.googleKeyCache).toMatchObject({
+      metadataCoverage: { expected: 1, matched: 0, completeCoverage: false, missing: [FIRST_RAY] },
+      conditions: {
+        initialLoad: false,
+        freshRepeatSameInstance: false,
+        expiredSameInstanceWithFetch: false,
+      },
+      lifecycleConfirmed: false,
+      proof: null,
+    })
+    expect(report.googleKeyCache.summary.unconfirmed?.requests).toBe(1)
+    expect(report.googleKeyCache.evidence[0]).not.toHaveProperty('jwks')
+    expect(() => summary({ invocations: [], roots: [] })).toThrow()
+  })
+
+  it('does not call a different cache instance or reversed request order a TTL lifecycle', () => {
+    const changedCache = cacheLifecycleFixture()
+    changedCache.harness.observations[2] = observation(THIRD_RAY, {
+      ...changedCache.harness.observations[2],
+      jwks: cacheObservation({
+        cacheStateBefore: 'expired',
+        hasLoadedBefore: true,
+        cacheInstanceId: RUN_ID,
+      }),
+    })
+    expect(summary(changedCache).googleKeyCache.lifecycleConfirmed).toBe(false)
+    const reversed = cacheLifecycleFixture()
+    reversed.harness.observations[1] = observation(SECOND_RAY, {
+      ...reversed.harness.observations[1],
+      startedAt: '2026-10-05T23:59:00.000Z',
+      completedAt: '2026-10-05T23:59:00.500Z',
+    })
+    expect(summary(reversed).googleKeyCache.conditions.freshRepeatSameInstance).toBe(false)
+  })
+
+  it('separates concurrent metadata and rejects incomplete lifecycle traces at every step', () => {
+    for (const missingIndex of [0, 1, 2]) {
+      const fixture = cacheLifecycleFixture()
+      fixture.traces[missingIndex] = {
+        ...fixture.traces[missingIndex]!,
+        complete: false,
+      }
+      const cache = summary(fixture).googleKeyCache
+      expect(cache.lifecycleConfirmed).toBe(false)
+      expect(cache.evidence[missingIndex]?.classification).toBe('incomplete')
+    }
+    const concurrent = cacheLifecycleFixture()
+    concurrent.harness.observations[1] = observation(SECOND_RAY, {
+      ...concurrent.harness.observations[1],
+      jwks: cacheObservation({
+        cacheStateBefore: 'concurrent',
+        freshBefore: true,
+        hasLoadedBefore: true,
+        concurrent: true,
+      }),
+    })
+    const report = summary(concurrent)
+    expect(report.googleKeyCache.evidence[1]?.classification).toBe('concurrent')
+    expect(report.googleKeyCache.summary.concurrent?.requests).toBe(1)
+    expect(report.googleKeyCache.lifecycleConfirmed).toBe(false)
+  })
+
+  it('requires the supporting ten-minute wait and never infers fetches from metadata alone', () => {
+    const early = cacheLifecycleFixture()
+    early.harness.observations[2] = observation(THIRD_RAY, {
+      ...early.harness.observations[2],
+      startedAt: '2026-10-06T00:09:59.000Z',
+      completedAt: '2026-10-06T00:09:59.500Z',
+    })
+    expect(summary(early).googleKeyCache.conditions.expiredSameInstanceWithFetch).toBe(false)
+    for (const index of [0, 2]) {
+      const noFetch = cacheLifecycleFixture()
+      noFetch.traces[index] = completeTrace(noFetch.harness.observations[index]!.rayId, false)
+      expect(summary(noFetch).googleKeyCache.lifecycleConfirmed).toBe(false)
+    }
+    const freshFetch = cacheLifecycleFixture()
+    freshFetch.traces[1] = completeTrace(SECOND_RAY)
+    const cache = summary(freshFetch).googleKeyCache
+    expect(cache.evidence[1]?.classification).toBe('fresh-fetch')
+    expect(cache.conditions.freshRepeatSameInstance).toBe(false)
+  })
+
+  it('preserves actual cache groups with missing CPU instead of substituting zero', () => {
+    const fixture = cacheLifecycleFixture()
+    const report = summarizeGoogleAuthAttempt(
+      fixture.harness,
+      fixture.invocations.slice(0, 2),
+      fixture.roots.slice(0, 2),
+      fixture.traces,
+      VERSION,
+    )
+    expect(report.googleKeyCache.summary.expired).toMatchObject({
+      requests: 1,
+      cpuKnownSamples: 0,
+      cpuMissingSamples: 1,
+      rowsRead: { count: 1, total: 25 },
+    })
+    expect(report.googleKeyCache.summary.expired).not.toHaveProperty('cpuMs')
+    expect(report.cpu.matched).toBe(2)
+    expect(report.cpu.allWithinFreeCpu).toBe(false)
+    expect(report.googleKeyCache.lifecycleConfirmed).toBe(false)
+  })
+
+  it('strictly validates public metadata types, state consistency and safe extra-field projection', () => {
+    const invalid = [
+      { cacheInstanceId: PRIVATE_MARKER },
+      { cacheStateBefore: 'unknown' },
+      { freshBefore: 0 },
+      { hasLoadedAfter: undefined },
+      { concurrent: true },
+      { reloadingBefore: true },
+      { lastSuccessfulKeyResolutionAtAfter: null },
+      { lastSuccessfulKeyResolutionAtBefore: 100, lastSuccessfulKeyResolutionAtAfter: 99 },
+      { cacheStateBefore: 'expired', hasLoadedBefore: false },
+    ]
+    for (const overrides of invalid) {
+      expect(() =>
+        summary({
+          harness: harness([observation(FIRST_RAY, { jwks: cacheObservation(overrides) })]),
+        }),
+      ).toThrow()
+    }
+    const report = summary({
+      harness: harness([
+        observation(FIRST_RAY, {
+          jwks: cacheObservation({ credential: PRIVATE_MARKER, kid: PRIVATE_MARKER }),
+        }),
+      ]),
+    })
+    expect(JSON.stringify(report)).not.toContain(PRIVATE_MARKER)
+    expect(() =>
+      summary({
+        harness: harness([
+          observation(FIRST_RAY, {
+            path: '/api/admin/me',
+            method: 'GET',
+            jwks: cacheObservation(),
+          }),
+        ]),
+      }),
+    ).toThrow()
+  })
+
+  it('saves cache reports before an opt-in failure while preserving legacy CLI arguments', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'bjj-auth-cache-evidence-test-'))
+    try {
+      const inputPaths = ['harness', 'invocations', 'roots', 'traces'].map((name) =>
+        join(directory, `${name}.json`),
+      )
+      const outputPath = join(directory, 'attempt.json')
+      const scriptPath = fileURLToPath(
+        new URL('../verify-google-auth-evidence.ts', import.meta.url),
+      )
+      const legacy = {
+        harness: harness(),
+        invocations: [invocation()],
+        roots: [root()],
+        traces: [completeTrace()],
+      }
+      const cases = [
+        { fixture: cacheLifecycleFixture(), flag: ['--require-cache-lifecycle'], status: 0 },
+        { fixture: legacy, flag: ['--require-cache-lifecycle'], status: 1 },
+        { fixture: legacy, flag: [], status: 0 },
+      ]
+      for (const { fixture, flag, status } of cases) {
+        const inputs = [fixture.harness, fixture.invocations, fixture.roots, fixture.traces]
+        await Promise.all(
+          inputPaths.map((path, index) => writeFile(path, JSON.stringify(inputs[index]))),
+        )
+        const result = spawnSync(
+          process.execPath,
+          [scriptPath, ...inputPaths, VERSION, outputPath, ...flag],
+          { encoding: 'utf8' },
+        )
+        expect(result.status).toBe(status)
+        const saved: unknown = JSON.parse(await readFile(outputPath, 'utf8'))
+        expect(saved).toMatchObject({
+          googleKeyCache: { lifecycleConfirmed: fixture !== legacy },
+        })
+        if (status === 1) expect(result.stderr).toContain('미완료 캐시 계측 회차')
+      }
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+
   it('preserves all 53 HTTP/D1 observations while strictly correlating only 51 known CPU samples', () => {
     const fixture = incompleteAttemptFixture()
     const attempt = summarizeGoogleAuthAttempt(
