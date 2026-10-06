@@ -151,3 +151,15 @@ npm run budget:google-auth:free -- \
 1단계의 반복 연산·D1 호출 감소는 적용했지만 전체 원격 CPU 감소를 입증하지 못했다. 다음 조사는 D1 binding 처리·직렬화와 최초 JWT 검증의 비용, 같은 캐시의 실제 TTL 갱신 및 요청 전체 증거 수집이다. [이슈 #4](https://github.com/ninezero90hy/bjj-member-manager/issues/4)와 [PR #22](https://github.com/ninezero90hy/bjj-member-manager/pull/22)는 완료 처리하지 않으며 회원 저장 구현 #5는 시작하지 않는다.
 
 이 단계의 로컬 검증은 `npm run check`의 단위 753건·포맷·린트·타입·빌드·격리 Workers/D1 통합과 `npm run test:e2e` 37건이 모두 성공했다. 검사 시 2단계 커밋 `9b9d857`에 이번 미커밋 변경을 포함했다. CPU 출처 충돌·누락, D1 부모 그래프·batch 합산, 미완료 시 CLI 실패, 날짜·예산 출처를 추가 검증했으며 기대값 완화나 검사 제외는 하지 않았다. 독립 diff 리뷰와 실제 입력의 D1 재집계에서도 불일치가 없었다. GitHub CI는 푸시 후 해당 SHA의 결과를 PR에 기록하며 로컬 성공과 구분한다.
+
+## 추가 개선 1단계 — 검증된 subject의 primary batch
+
+2026-10-07 추가 개선에서 승인 계정 조회와 세션 발급·교체·현재 권한 조회를 같은 `first-primary` batch로 묶었다. `issueForSubject`는 Google 서명·claims·nonce 검증이 끝난 subject만 받는다. 미등록 계정은 세션을 만들지 않고 기존 승인 요청 절차로 이동하며 비활성 계정은 거절한다. 이전 세션 폐기는 새 세션 INSERT 성공 조건을 유지한다. 권한 조회 실패는 전체 batch를 롤백한다. 매 요청 권한 확인·10분 JWKS TTL·RS256 검증은 유지한다.
+
+개발 계측 보호 조회까지 포함한 D1 binding 호출은 4회에서 3회로 줄었고 SQL 문장 수는 신규 로그인 5개·교체 6개로 같다. account 조회는 비활성 여부 한 열만 반환하므로 계정 전체 행을 별도로 직렬화하지 않는다. 계측 meta를 잃는 `raw()` 조회는 사용하지 않았다. [D1 API](https://developers.cloudflare.com/d1/worker-api/d1-database/), [prepared statement 결과](https://developers.cloudflare.com/d1/worker-api/prepared-statements/)
+
+같은 local workerd 실행기의 3라운드 비idle 표본 중앙값은 최초 POST 13.715→10.802ms, fresh 신규 7.239→6.018ms, fresh 교체 6.544→5.543ms였다. [추가 프로파일](measurements/google-auth-subject-batch-profile-2026-10-07.json)에 기존과 새 표본을 분리했다. 이는 로컬 합성 JWKS·D1 진단이며 실제 Google 원격 CPU 개선율이나 무료 합격의 근거가 아니다. 최초 검증의 jose 알고리즘·키 import·claim 검사를 바꾸지 않았으며 JWT 검증 자체의 비용 감소를 입증하지 않는다.
+
+실제 로컬 D1에서 subject 발급·세션 교체, 미등록·비활성 거절, 이전 세션 보존과 권한 조회 실패 롤백을 검증했다. 추가 원격 회차의 배포·TTL·전체 CPU/D1 결과는 후속 절에 기록한다. 이전 실패·누락은 보존한다.
+
+추가 개선의 로컬 `npm run check`와 E2E 37개가 통과했다. 기존 계정 조회 실패 테스트는 합친 batch의 계정 조회 실패로 이동했으며 동일한 503·쿠키 미발급·민감 오류 비노출 기대를 유지한다.

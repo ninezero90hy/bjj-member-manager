@@ -1,0 +1,195 @@
+{
+  "runtime": "Local workerd with local D1; actual measurement Worker source and actual jose RS256 verification; synthetic JWKS fetch only",
+  "limitations": [
+    "Not remote invocation CPU or Free-pass evidence",
+    "First Google POST follows DB setup and one actual challenge request; not complete isolate cold start",
+    "Challenge requests and synthetic JWT signing occur outside each profile",
+    "100µs sampling and single first request are noisy; non-idle includes unattributed program samples",
+    "Synthetic JWKS fetch has no actual Internet/TLS latency; loginWallTimeMs is wall time and never CPU"
+  ],
+  "baselineCommit": "19864a6",
+  "baseline": [
+    {
+      "round": 1,
+      "phase": "first-google-post",
+      "iterations": 1,
+      "nonIdleSampleMsPerOperation": 15.154,
+      "firstObservation": null
+    },
+    {
+      "round": 1,
+      "phase": "warm-no-session",
+      "iterations": 40,
+      "nonIdleSampleMsPerOperation": 7.5348749999999995,
+      "firstObservation": null
+    },
+    {
+      "round": 1,
+      "phase": "warm-session-replacement",
+      "iterations": 40,
+      "nonIdleSampleMsPerOperation": 6.438275,
+      "firstObservation": null
+    },
+    {
+      "round": 2,
+      "phase": "first-google-post",
+      "iterations": 1,
+      "nonIdleSampleMsPerOperation": 11.492,
+      "firstObservation": null
+    },
+    {
+      "round": 2,
+      "phase": "warm-no-session",
+      "iterations": 40,
+      "nonIdleSampleMsPerOperation": 7.239025,
+      "firstObservation": null
+    },
+    {
+      "round": 2,
+      "phase": "warm-session-replacement",
+      "iterations": 40,
+      "nonIdleSampleMsPerOperation": 6.8962,
+      "firstObservation": null
+    },
+    {
+      "round": 3,
+      "phase": "first-google-post",
+      "iterations": 1,
+      "nonIdleSampleMsPerOperation": 13.715,
+      "firstObservation": null
+    },
+    {
+      "round": 3,
+      "phase": "warm-no-session",
+      "iterations": 40,
+      "nonIdleSampleMsPerOperation": 6.7047,
+      "firstObservation": null
+    },
+    {
+      "round": 3,
+      "phase": "warm-session-replacement",
+      "iterations": 40,
+      "nonIdleSampleMsPerOperation": 6.543550000000001,
+      "firstObservation": null
+    }
+  ],
+  "candidate": [
+    {
+      "round": 1,
+      "phase": "first-google-post",
+      "iterations": 1,
+      "nonIdleSampleMsPerOperation": 10.802,
+      "firstObservation": {
+        "wallTimeMs": 12.22730300000012,
+        "jwksCacheStateBefore": "initial",
+        "d1Queries": 5,
+        "d1RowsRead": 13,
+        "d1RowsWritten": 6
+      }
+    },
+    {
+      "round": 1,
+      "phase": "warm-no-session",
+      "iterations": 40,
+      "nonIdleSampleMsPerOperation": 6.01785,
+      "firstObservation": {
+        "wallTimeMs": 7.176612000000205,
+        "jwksCacheStateBefore": "fresh",
+        "d1Queries": 5,
+        "d1RowsRead": 13,
+        "d1RowsWritten": 6
+      }
+    },
+    {
+      "round": 1,
+      "phase": "warm-session-replacement",
+      "iterations": 40,
+      "nonIdleSampleMsPerOperation": 5.5372,
+      "firstObservation": {
+        "wallTimeMs": 6.511027999999897,
+        "jwksCacheStateBefore": "fresh",
+        "d1Queries": 6,
+        "d1RowsRead": 15,
+        "d1RowsWritten": 7
+      }
+    },
+    {
+      "round": 2,
+      "phase": "first-google-post",
+      "iterations": 1,
+      "nonIdleSampleMsPerOperation": 10.54,
+      "firstObservation": {
+        "wallTimeMs": 12.728172000000086,
+        "jwksCacheStateBefore": "initial",
+        "d1Queries": 5,
+        "d1RowsRead": 13,
+        "d1RowsWritten": 6
+      }
+    },
+    {
+      "round": 2,
+      "phase": "warm-no-session",
+      "iterations": 40,
+      "nonIdleSampleMsPerOperation": 5.0112000000000005,
+      "firstObservation": {
+        "wallTimeMs": 6.786536000000069,
+        "jwksCacheStateBefore": "fresh",
+        "d1Queries": 5,
+        "d1RowsRead": 13,
+        "d1RowsWritten": 6
+      }
+    },
+    {
+      "round": 2,
+      "phase": "warm-session-replacement",
+      "iterations": 40,
+      "nonIdleSampleMsPerOperation": 5.549575,
+      "firstObservation": {
+        "wallTimeMs": 6.827033999999912,
+        "jwksCacheStateBefore": "fresh",
+        "d1Queries": 6,
+        "d1RowsRead": 15,
+        "d1RowsWritten": 7
+      }
+    },
+    {
+      "round": 3,
+      "phase": "first-google-post",
+      "iterations": 1,
+      "nonIdleSampleMsPerOperation": 11.897,
+      "firstObservation": {
+        "wallTimeMs": 12.318503999999848,
+        "jwksCacheStateBefore": "initial",
+        "d1Queries": 5,
+        "d1RowsRead": 13,
+        "d1RowsWritten": 6
+      }
+    },
+    {
+      "round": 3,
+      "phase": "warm-no-session",
+      "iterations": 40,
+      "nonIdleSampleMsPerOperation": 6.059225,
+      "firstObservation": {
+        "wallTimeMs": 7.565466000000015,
+        "jwksCacheStateBefore": "fresh",
+        "d1Queries": 5,
+        "d1RowsRead": 13,
+        "d1RowsWritten": 6
+      }
+    },
+    {
+      "round": 3,
+      "phase": "warm-session-replacement",
+      "iterations": 40,
+      "nonIdleSampleMsPerOperation": 5.5425249999999995,
+      "firstObservation": {
+        "wallTimeMs": 8.12522700000045,
+        "jwksCacheStateBefore": "fresh",
+        "d1Queries": 6,
+        "d1RowsRead": 15,
+        "d1RowsWritten": 7
+      }
+    }
+  ]
+}

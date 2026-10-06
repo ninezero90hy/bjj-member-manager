@@ -405,6 +405,53 @@ async function verifySessionIssuancePermissions(database: D1Database) {
   await assert.rejects(() => sessions.issueAndRead('missing-admin', NOW), {
     code: 'ADMIN_DISABLED',
   })
+
+  const subjectMetrics = createAuthQueryMetrics()
+  const subjectSessions = createAdminSessionStore(database, subjectMetrics.observe)
+  const bySubject = await subjectSessions.issueForSubject('fixture-session-admin', NOW)
+  assert.ok(bySubject?.session)
+  assert.equal(bySubject.session.admin.id, 'session-admin')
+  assert.equal(subjectMetrics.totals.queries, 3)
+  const replaced = await subjectSessions.issueForSubject(
+    'fixture-session-admin',
+    AFTER_MINUTE,
+    bySubject.credential,
+  )
+  assert.ok(replaced?.session)
+  assert.equal(subjectMetrics.totals.queries, 7)
+  assert.equal(await sessions.read(bySubject.credential, AFTER_MINUTE), undefined)
+  const countSessions = () =>
+    database.prepare('SELECT count(*) AS count FROM admin_sessions').first<{ count: number }>()
+  const beforeSubjectFailures = await countSessions()
+  assert.equal(
+    await subjectSessions.issueForSubject('missing-subject', NOW, replaced.credential),
+    undefined,
+  )
+  assert.ok(await sessions.read(replaced.credential, AFTER_MINUTE))
+  await database
+    .prepare("UPDATE admins SET disabled_at = ? WHERE id = 'session-admin'")
+    .bind(AFTER_MINUTE)
+    .run()
+  try {
+    await assert.rejects(
+      () =>
+        subjectSessions.issueForSubject('fixture-session-admin', AFTER_MINUTE, replaced.credential),
+      { code: 'ADMIN_DISABLED' },
+    )
+    assert.deepEqual(await countSessions(), beforeSubjectFailures)
+  } finally {
+    await database.prepare("UPDATE admins SET disabled_at = NULL WHERE id = 'session-admin'").run()
+  }
+  await database.prepare('ALTER TABLE dojos RENAME TO unavailable_subject_permissions').run()
+  try {
+    await assert.rejects(() =>
+      subjectSessions.issueForSubject('fixture-session-admin', AFTER_MINUTE, replaced.credential),
+    )
+  } finally {
+    await database.prepare('ALTER TABLE unavailable_subject_permissions RENAME TO dojos').run()
+  }
+  assert.deepEqual(await countSessions(), beforeSubjectFailures)
+  assert.ok(await sessions.read(replaced.credential, AFTER_MINUTE))
 }
 
 /** 계정·challenge·세션의 실제 D1 결과로 query 수와 읽기 전용·쓰기 경계를 계측한다. */

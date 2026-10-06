@@ -65,6 +65,7 @@ type ManagementStore = NonNullable<ManagementDependencies['management']>
 
 function dependenciesFixture() {
   const sessions = {
+    issueForSubject: vi.fn(),
     issueAndRead: vi.fn<SessionStore['issueAndRead']>(),
     issue: vi.fn<SessionStore['issue']>(),
     read: vi.fn<SessionStore['read']>().mockResolvedValue(SUPER_SESSION),

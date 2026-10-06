@@ -117,7 +117,7 @@ export const featureGroups = [
       '인증 반복 처리 축소·실시간 CPU 18/18건 대조 (한도 경계·TTL 미확인)',
     ],
     planned: [
-      '로그인 D1·최초 검증 CPU 추가 개선·TTL 갱신·전체 재검증',
+      '로그인 D1 primary batch 축소 후 실제 CPU·TTL 갱신·전체 재검증',
       '상품 추가·가격 수정',
       '태블릿 등록·해제',
       '백업·복구와 데이터 내보내기',

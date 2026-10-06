@@ -19,7 +19,8 @@ type SessionPermissionRow = AdminAccount & {
   dojoName: string | null
 }
 
-type SessionBatchRow = { id: string } | SessionPermissionRow
+type AccountStatusRow = { disabledAt: string | null }
+type SessionBatchRow = { id: string } | SessionPermissionRow | AccountStatusRow
 
 const SESSION_PERMISSION_QUERY = `SELECT admin.id, admin.google_sub AS googleSub, admin.email, admin.display_name AS name,
        admin.role, admin.disabled_at AS disabledAt, admin.version,
@@ -61,10 +62,11 @@ function readSessionPermissions(records: readonly SessionBatchRow[]): AdminSessi
 /** 세션 원문은 브라우저에만 반환하고 D1 해시·현재 권한으로 발급·조회·폐기를 처리한다. */
 export function createAdminSessionStore(database: D1Database, observe?: AuthQueryObserver) {
   async function issueSession(
-    adminId: string,
+    accountIdentifier: string,
     now: string,
     previousCredential: string | undefined,
     includeCurrentPermissions: boolean,
+    accountSelector: 'id' | 'google_sub' = 'id',
   ) {
     const credential = randomCredential()
     const hash = await credentialHash(credential)
@@ -77,10 +79,10 @@ export function createAdminSessionStore(database: D1Database, observe?: AuthQuer
       execution
         .prepare(
           `INSERT INTO admin_sessions (id, admin_id, credential_hash, expires_at, created_at)
-           SELECT ?, id, ?, ?, ? FROM admins WHERE id = ? AND disabled_at IS NULL
+           SELECT ?, id, ?, ?, ? FROM admins WHERE ${accountSelector} = ? AND disabled_at IS NULL
            RETURNING id`,
         )
-        .bind(sessionId, hash, expiresAt, now, adminId),
+        .bind(sessionId, hash, expiresAt, now, accountIdentifier),
     ]
     if (previousCredential && SESSION_CREDENTIAL_PATTERN.test(previousCredential)) {
       const previousHash = await credentialHash(previousCredential)
@@ -97,9 +99,28 @@ export function createAdminSessionStore(database: D1Database, observe?: AuthQuer
     if (includeCurrentPermissions) {
       statements.push(execution.prepare(SESSION_PERMISSION_QUERY).bind(hash, now))
     }
+    const lookupBySubject = accountSelector === 'google_sub'
+    if (lookupBySubject) {
+      statements.unshift(
+        execution
+          .prepare('SELECT disabled_at AS disabledAt FROM admins WHERE google_sub = ?')
+          .bind(accountIdentifier),
+      )
+    }
     const results = await execution.batch<SessionBatchRow>(statements)
     observeAuthQueryResults(results, observe)
-    if (results[0]?.results[0]?.id !== sessionId) {
+    const accountStatus = results[0]?.results[0]
+    if (lookupBySubject && !accountStatus) return undefined
+    if (
+      lookupBySubject &&
+      accountStatus &&
+      'disabledAt' in accountStatus &&
+      accountStatus.disabledAt !== null
+    ) {
+      throw new AuthError('ADMIN_DISABLED', '사용할 수 없는 관리자 계정입니다.', 403)
+    }
+    const inserted = results[lookupBySubject ? 1 : 0]?.results[0]
+    if (!inserted || !('id' in inserted) || inserted.id !== sessionId) {
       throw new AuthError('ADMIN_DISABLED', '사용할 수 없는 관리자 계정입니다.', 403)
     }
     const permissionRows = includeCurrentPermissions ? (results.at(-1)?.results ?? []) : []
@@ -108,13 +129,22 @@ export function createAdminSessionStore(database: D1Database, observe?: AuthQuer
 
   return {
     async issue(adminId: string, now: string, previousCredential?: string) {
-      const { credential, expiresAt } = await issueSession(adminId, now, previousCredential, false)
+      const issued = await issueSession(adminId, now, previousCredential, false)
+      if (!issued) throw new Error('관리자 세션 발급 결과를 확인해주세요.')
+      const { credential, expiresAt } = issued
       return { credential, expiresAt }
     },
 
     /** 로그인은 발급·기존 세션 폐기·현재 권한을 한 primary batch에서 처리한다. */
     async issueAndRead(adminId: string, now: string, previousCredential?: string) {
-      return issueSession(adminId, now, previousCredential, true)
+      const issued = await issueSession(adminId, now, previousCredential, true)
+      if (!issued) throw new Error('관리자 세션 발급 결과를 확인해주세요.')
+      return issued
+    },
+
+    /** 검증된 Google subject의 계정 확인·발급·회전·권한을 같은 primary batch에서 처리한다. */
+    async issueForSubject(subject: string, now: string, previousCredential?: string) {
+      return issueSession(subject, now, previousCredential, true, 'google_sub')
     },
 
     async read(credential: string, now: string): Promise<AdminSession | undefined> {

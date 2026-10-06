@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AdminAccount, createAdminAccountStore } from './accounts.ts'
 import { GoogleVerificationError, type GoogleIdentity } from './google.ts'
-import { credentialHash, type AuthEnvironment } from './http.ts'
+import { AuthError, credentialHash, type AuthEnvironment } from './http.ts'
 import { adminAuthResponse, type AuthDependencies } from './router.ts'
 import { sessionCsrf } from './access.ts'
 import type { AdminSession, createAdminSessionStore } from './sessions.ts'
@@ -62,7 +62,8 @@ async function authenticationFixture() {
       credential: SESSION_CREDENTIAL,
       expiresAt: ACTIVE_SESSION.expiresAt,
     }),
-    issueAndRead: vi.fn<SessionStore['issueAndRead']>().mockResolvedValue({
+    issueAndRead: vi.fn<SessionStore['issueAndRead']>(),
+    issueForSubject: vi.fn<SessionStore['issueForSubject']>().mockResolvedValue({
       credential: SESSION_CREDENTIAL,
       expiresAt: ACTIVE_SESSION.expiresAt,
       session: ACTIVE_SESSION,
@@ -94,6 +95,7 @@ function expectNoAccountLookup(dependencies: Awaited<ReturnType<typeof authentic
   expect(dependencies.verifyGoogle).not.toHaveBeenCalled()
   expect(dependencies.accounts.findBySubject).not.toHaveBeenCalled()
   expect(dependencies.accounts.requestApproval).not.toHaveBeenCalled()
+  expect(dependencies.sessions.issueForSubject).not.toHaveBeenCalled()
   expect(dependencies.sessions.issueAndRead).not.toHaveBeenCalled()
   expect(dependencies.sessions.issue).not.toHaveBeenCalled()
   expect(dependencies.sessions.read).not.toHaveBeenCalled()
@@ -207,10 +209,10 @@ describe('verified Google account approval boundary', () => {
       CLIENT_ID,
       LOGIN_NONCE,
     )
-    expect(dependencies.accounts.findBySubject).toHaveBeenCalledExactlyOnceWith(GOOGLE_IDENTITY.sub)
+    expect(dependencies.accounts.findBySubject).not.toHaveBeenCalled()
     expect(dependencies.accounts.requestApproval).not.toHaveBeenCalled()
-    expect(dependencies.sessions.issueAndRead).toHaveBeenCalledExactlyOnceWith(
-      ACTIVE_ADMIN.id,
+    expect(dependencies.sessions.issueForSubject).toHaveBeenCalledExactlyOnceWith(
+      GOOGLE_IDENTITY.sub,
       NOW.toISOString(),
       undefined,
     )
@@ -220,7 +222,7 @@ describe('verified Google account approval boundary', () => {
       dependencies.verifyGoogle.mock.invocationCallOrder[0],
     )
     expect(dependencies.verifyGoogle.mock.invocationCallOrder[0]).toBeLessThan(
-      dependencies.accounts.findBySubject.mock.invocationCallOrder[0],
+      dependencies.sessions.issueForSubject.mock.invocationCallOrder[0],
     )
     expect(await response.json()).toEqual({
       admin: {
@@ -243,7 +245,7 @@ describe('verified Google account approval boundary', () => {
 
   it('records an unregistered verified subject as pending and returns 403 without granting a role', async () => {
     const dependencies = await authenticationFixture()
-    dependencies.accounts.findBySubject.mockResolvedValue(undefined)
+    dependencies.sessions.issueForSubject.mockResolvedValue(undefined)
     const response = await adminAuthResponse(loginRequest(), ENVIRONMENT, dependencies)
 
     expect(response.status).toBe(403)
@@ -257,22 +259,21 @@ describe('verified Google account approval boundary', () => {
       requestId: 'fictional-request-id',
     })
     expect(response.headers.get('Set-Cookie')).toBeNull()
-    expect(dependencies.sessions.issueAndRead).not.toHaveBeenCalled()
+    expect(dependencies.sessions.issueForSubject).toHaveBeenCalledOnce()
   })
 
   it('rejects a disabled approved administrator without creating another approval request', async () => {
     const dependencies = await authenticationFixture()
-    dependencies.accounts.findBySubject.mockResolvedValue({
-      ...ACTIVE_ADMIN,
-      disabledAt: '2026-10-04T01:00:00.000Z',
-    })
+    dependencies.sessions.issueForSubject.mockRejectedValue(
+      new AuthError('ADMIN_DISABLED', '사용이 중지된 관리자 계정입니다.', 403),
+    )
     const response = await adminAuthResponse(loginRequest(), ENVIRONMENT, dependencies)
 
     expect(response.status).toBe(403)
     expect(await response.json()).toMatchObject({ code: 'ADMIN_DISABLED' })
     expect(dependencies.accounts.requestApproval).not.toHaveBeenCalled()
     expect(response.headers.get('Set-Cookie')).toBeNull()
-    expect(dependencies.sessions.issueAndRead).not.toHaveBeenCalled()
+    expect(dependencies.sessions.issueForSubject).toHaveBeenCalledOnce()
   })
 
   it('rejects reuse of an already-consumed challenge before repeating Google verification', async () => {
@@ -287,8 +288,8 @@ describe('verified Google account approval boundary', () => {
     expect(replayResponse.status).toBe(401)
     expect(await replayResponse.json()).toMatchObject({ code: 'INVALID_LOGIN_CHALLENGE' })
     expect(dependencies.verifyGoogle).toHaveBeenCalledOnce()
-    expect(dependencies.accounts.findBySubject).toHaveBeenCalledOnce()
-    expect(dependencies.sessions.issueAndRead).toHaveBeenCalledOnce()
+    expect(dependencies.accounts.findBySubject).not.toHaveBeenCalled()
+    expect(dependencies.sessions.issueForSubject).toHaveBeenCalledOnce()
   })
 
   it.each([
@@ -308,12 +309,12 @@ describe('verified Google account approval boundary', () => {
     },
   )
 
-  it.each(['consumeChallenge', 'findBySubject', 'requestApproval'] as const)(
+  it.each(['consumeChallenge', 'requestApproval'] as const)(
     'does not expose SQL, credentials or account details on %s failure',
     async (operation) => {
       const dependencies = await authenticationFixture()
       if (operation === 'requestApproval')
-        dependencies.accounts.findBySubject.mockResolvedValue(undefined)
+        dependencies.sessions.issueForSubject.mockResolvedValue(undefined)
       dependencies.accounts[operation].mockRejectedValue(new Error(PRIVATE_FAILURE))
       const response = await adminAuthResponse(loginRequest(), ENVIRONMENT, dependencies)
 
@@ -535,8 +536,8 @@ describe('administrator session issuance and current state', () => {
     )
 
     expect(response.status).toBe(200)
-    expect(dependencies.sessions.issueAndRead).toHaveBeenCalledExactlyOnceWith(
-      ACTIVE_ADMIN.id,
+    expect(dependencies.sessions.issueForSubject).toHaveBeenCalledExactlyOnceWith(
+      GOOGLE_IDENTITY.sub,
       NOW.toISOString(),
       previousCredential,
     )
@@ -548,7 +549,7 @@ describe('administrator session issuance and current state', () => {
 
   it('requires current permissions from the issuance batch before setting a browser credential', async () => {
     const dependencies = await authenticationFixture()
-    dependencies.sessions.issueAndRead.mockResolvedValue({
+    dependencies.sessions.issueForSubject.mockResolvedValue({
       credential: SESSION_CREDENTIAL,
       expiresAt: ACTIVE_SESSION.expiresAt,
       session: undefined,
@@ -558,16 +559,16 @@ describe('administrator session issuance and current state', () => {
     expect(response.status).toBe(401)
     expect(await response.json()).toMatchObject({ code: 'SESSION_EXPIRED' })
     expect(response.headers.get('Set-Cookie')).toBeNull()
-    expect(dependencies.sessions.issueAndRead).toHaveBeenCalledOnce()
+    expect(dependencies.sessions.issueForSubject).toHaveBeenCalledOnce()
     expect(dependencies.sessions.read).not.toHaveBeenCalled()
   })
 
-  it.each(['issuance statement', 'permissions statement'] as const)(
+  it.each(['account lookup statement', 'issuance statement', 'permissions statement'] as const)(
     'does not set a session cookie if %s fails',
     async (operation) => {
       const dependencies = await authenticationFixture()
       // 실제 각 statement 실패와 전체 롤백은 verify-admin-auth.ts의 로컬 D1에서 검증한다.
-      dependencies.sessions.issueAndRead.mockRejectedValue(
+      dependencies.sessions.issueForSubject.mockRejectedValue(
         new Error(`${PRIVATE_FAILURE}: ${operation}`),
       )
       const response = await adminAuthResponse(loginRequest(), ENVIRONMENT, dependencies)
@@ -609,7 +610,7 @@ describe('administrator session issuance and current state', () => {
     )
     expect(second.headers.get('Cache-Control')).toBe('no-store')
     expect(second.headers.get('Set-Cookie')).toBeNull()
-    expect(dependencies.sessions.issueAndRead).not.toHaveBeenCalled()
+    expect(dependencies.sessions.issueForSubject).not.toHaveBeenCalled()
     expect(dependencies.verifyGoogle).not.toHaveBeenCalled()
   })
 
