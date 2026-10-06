@@ -209,3 +209,15 @@ initial 로그인 CPU는 8·7·11ms, fresh는 3·6·6ms였다. 11ms 요청은 �
 새 전체 로그인 프로파일의 3회 중앙값은 최초 11.926ms·반복 신규 5.545ms·교체 5.643ms이며 이전 10.802·6.018·5.543ms와 비교해 최초 개선은 입증되지 않았다. 표본 오차와 unattributed sample을 포함하고 원격 CPU가 아니다. 정확한 중복 연산 제거와 실제 무료 CPU 합격을 구분한다. 이후 실제 Google 원격 재측정과 독립 CPU/D1 대조에서 판정한다.
 
 1단계 원격 개발 배포 `e031c163-a946-404c-b9d5-3e00ac1034c9`에서 첫 실제 Google 로그인은 200·actual initial이었다. live tail CPU 표시값은 14ms로 무료 합격은 입증되지 않았다. 저장 invocation/root 및 전체 D1 대조는 3단계에서 확정한다. 로컬 check(단위 760개·전체 통합)와 E2E 37개는 통과했다. 중복 해싱 제거를 최초 JWT 비용 감소나 초과 해소로 표시하지 않는다.
+
+## 고정 해시 비교 2단계 — 요청 연결 내 공개키 TTL probe
+
+일반 실제 Google 로그인은 여러 캐시로 분산되므로, 공개키 resolver의 수명과 로그인 전체 비용을 분리해 측정한다. `createGoogleSigningKeySet` factory로 인증과 probe가 같은 Google certs URL·TTL 600000ms·cooldown 30000ms·timeout 5000ms를 사용한다. 인증 모듈의 resolver는 기존처럼 module당 한 번 생성한다.
+
+별도 임시 개발 entry `google-key-lifecycle-measurement.ts`는 명시적 development·AUTH_MEASUREMENT_ENABLED·AUTH_ENABLED·PREVIEW_ENABLED 환경에서만 `/api/runtime/public-key-lifecycle` GET을 허용한다. 기존 인증 경로는 그대로 위임한다. 이 경로는 공개 서명 키만 선택하며 사용자 자격 증명·nonce·ID token·D1을 처리하지 않는다. 운영 entry와 일반 SPA에 연결하지 않는다. 실측 후 원래 개발 entry를 재배포해 경로를 제거한다.
+
+한 HTTP stream 안에서 request-local resolver 한 개를 유지하고 최초 reload·warm 선택을 기록한다. 이후 30초 heartbeat는 캐시를 갱신하지 않으며 실제 시간 10분+1초를 지난 후 같은 resolver에 RS256 key 선택을 요청한다. TTL 단축·시계 조작은 원격에서 사용하지 않는다. 단위 테스트의 가짜 시간으로 resolver 1개·fetch 2회와 만료 전후 상태, 개발 환경 제한·fetch 실패의 정보 비노출을 검사한다. 별도 새 Worker 주소의 HTTP1042·브라우저 차단 때문에 해당 Worker는 삭제했고 기존 개발 측정 출처로 실행한다. 이 probe의 대기는 로그인 CPU나 전체 로그인 갱신 증거가 아니다.
+
+[원격 공개키 수명 probe](measurements/google-key-lifecycle-probe-2026-10-07.json)는 같은 캐시 1개에서 초기 fetch·warm·600000ms 시점 만료·630038ms 시점 자동 갱신을 확인했다. 배포 `2d086e17-3c3e-4c6a-a363-5deca36f7fe0`, 동일 root trace 아래 Google fetch는 2개다. 총 요청 CPU는 저장 invocation/root 모두 15ms이며 21회의 heartbeat와 두 fetch를 포함한다. 이를 JWT 한 번의 CPU나 무료 합격으로 사용하지 않는다. 일반 로그인 요청의 실제 expired 관측은 별도 미확인이다. 원격 시계·TTL 조작 없이 초기 fetch만 명시적 reload를 사용하고 갱신은 자동 key 선택이었다.
+
+임시 공개키 Worker를 삭제했고 기존 개발 Worker도 원래 `admin-auth-measurement.ts` entry로 복구했다. 복구 버전은 `3c3c6298-07de-4643-951d-25bff4eec358`이다. 로컬 check 단위765개·전체 통합, E2E37개와 최종 포맷 검사를 통과했다. 인증 factory의 설정·module당 캐시 재사용은 그대로 유지한다.

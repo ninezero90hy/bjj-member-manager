@@ -9,7 +9,7 @@ const GOOGLE_EMAIL_MAX_LENGTH = 254
 const GOOGLE_NAME_MAX_LENGTH = 200
 const GOOGLE_NONCE_MAX_LENGTH = 256
 const GOOGLE_CLIENT_ID_MAX_LENGTH = 256
-const GOOGLE_JWKS_CACHE_MILLISECONDS = 10 * 60 * 1000
+export const GOOGLE_JWKS_CACHE_MILLISECONDS = 10 * 60 * 1000
 const GOOGLE_JWKS_COOLDOWN_MILLISECONDS = 30 * 1000
 const GOOGLE_JWKS_TIMEOUT_MILLISECONDS = 5 * 1000
 const COMPACT_JWT_PATTERN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/
@@ -17,11 +17,16 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const CONTROL_CHARACTER_PATTERN = /\p{Cc}/u
 
 // 공개 서명 키만 재사용한다. 이 TTL은 Google 응답의 Cache-Control과 별개인 jose 설정이다.
-const googleKeySet = createRemoteJWKSet(new URL(GOOGLE_JWKS_URL), {
-  cacheMaxAge: GOOGLE_JWKS_CACHE_MILLISECONDS,
-  cooldownDuration: GOOGLE_JWKS_COOLDOWN_MILLISECONDS,
-  timeoutDuration: GOOGLE_JWKS_TIMEOUT_MILLISECONDS,
-})
+/** 인증과 공개키 수명 probe가 같은 출처·TTL·cooldown 설정을 사용한다. */
+export function createGoogleSigningKeySet() {
+  return createRemoteJWKSet(new URL(GOOGLE_JWKS_URL), {
+    cacheMaxAge: GOOGLE_JWKS_CACHE_MILLISECONDS,
+    cooldownDuration: GOOGLE_JWKS_COOLDOWN_MILLISECONDS,
+    timeoutDuration: GOOGLE_JWKS_TIMEOUT_MILLISECONDS,
+  })
+}
+
+const googleKeySet = createGoogleSigningKeySet()
 
 export type GoogleJwksObservation = {
   cacheInstanceId: string
