@@ -239,3 +239,13 @@ initial 로그인 CPU는 8·7·11ms, fresh는 3·6·6ms였다. 11ms 요청은 �
 이 별도 전체 흐름의 [일일 가정 예산](measurements/google-auth-hash-budget-2026-10-07.json)은 정상 요청6220·읽기861060행·쓰기10220행이며 2배 재시도12440·읽기1722120·쓰기20440행으로 일일 한도 안이다. 미구현 업무 계획 쓰기10000행/일을 포함한다. 예산 계산 CLI는 exit0이나 최대CPU10ms 경계·실제 로그인 TTL 미확인으로 overall=false다. 앞선 최대15ms·과거 누락은 여전히 보존한다. 예산 계산 성공을 무료 운영 합격으로 바꾸지 않는다.
 
 로컬 최종 check는 단위765개·전체 통합, E2E37개를 통과했다. 이번 결과로 #4를 닫거나 PR을 병합하지 않는다. 남은 완료 조건은 실제 최초 로그인의 CPU 초과·경계 해소와 일반 Google 로그인 객체의 TTL 갱신 실측이다. 과거 플랫폼 기록 누락은 복구되지 않은 상태로 보존한다.
+
+## 활성 계정 경로 1단계 — 중복 상태 SQL 제거
+
+2026-10-07 재개 작업은 JWT의 RS256·claims·nonce·10분 공개키 TTL을 유지한다. 기존 전체 로그인 프로파일에서 최초 비용의 큰 비중이 D1 binding의 `_send`·`toJson`에 있었으며 JWT 자체의 단독 최대11ms로 해석하지 않는다. 활성 계정의 조건부 INSERT가 성공하면 이미 활성 상태를 확인했으므로 별도 상태 SELECT를 없앴다. 신규 발급 batch는 SQL3→2개·교체는4→3개, binding 횟수는 같다. INSERT가 실패한 subject만 같은 primary에서 조회해 미등록과 비활성을 구분하며 기존 세션 폐기는 새 세션 INSERT 성공을 계속 요구한다. 이후 모든 요청의 현재 권한 조회도 유지한다.
+
+[로컬 프로파일](measurements/google-auth-active-status-profile-2026-10-07.json)의 중앙값은 최초12.594ms·반복 신규6.249ms·교체5.801ms다. 원격 CPU나 개선율이 아니며 최초 감소는 이 프로파일로 입증하지 못했다. 조건부 실패 조회의 읽기와 binding 비용 증가는 실패 경로에만 적용된다. 실제 격리 D1에서 미등록·비활성의 발급/기존 세션 보존, 권한 조회 장애와 회전 실패 롤백을 검증했다. 기대 쿼리 수 변경은 정상 경로 SQL1개 제거를 확인한다. [D1 batch 원자성](https://developers.cloudflare.com/d1/worker-api/d1-database/).
+
+개발 배포 `725d0287-bd8d-4f49-aa5b-fc38dbca3f13`의 실제 Google 로그인2회는 initial8ms·같은 캐시 fresh3ms다. HTTP15건 모두 저장 invocation/root/live tail CPU와 독립 D1이 일치했으며 최대8ms로 이번 표본은 `<10ms`다. SQL31개·읽기55행·쓰기23행이다. 저장 로그2페이지·span4페이지의 끝 빈 페이지와 ABR1, 플랫폼 trace count15건을 확인했다. HTTP 전사 길이4920·rolling checksum3185577626이 일치했다. 재현 자료는 Git 제외 `active-status-20261007/`에 보관하며 전체 공개 증거는 3단계에 추가한다. 이전15ms·10ms·11ms 회차를 덮어쓰거나 이 두 로그인만으로 장기 무료 합격을 보장하지 않는다. 실제 expired 표본은 아직 없고 엄격 캐시 대조 CLI는 exit1이다.
+
+이번 변경의 `npm run check` 단위765개·전체 통합과 E2E37개를 통과했다. 다음은 같은 캐시의 실제 만료·갱신과 전체 CPU/D1 재대조다.

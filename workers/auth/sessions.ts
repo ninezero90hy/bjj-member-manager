@@ -20,7 +20,7 @@ type SessionPermissionRow = AdminAccount & {
 }
 
 type AccountStatusRow = { disabledAt: string | null }
-type SessionBatchRow = { id: string } | SessionPermissionRow | AccountStatusRow
+type SessionBatchRow = { id: string } | SessionPermissionRow
 
 const SESSION_PERMISSION_QUERY = `SELECT admin.id, admin.google_sub AS googleSub, admin.email, admin.display_name AS name,
        admin.role, admin.disabled_at AS disabledAt, admin.version,
@@ -99,28 +99,19 @@ export function createAdminSessionStore(database: D1Database, observe?: AuthQuer
     if (includeCurrentPermissions) {
       statements.push(execution.prepare(SESSION_PERMISSION_QUERY).bind(hash, now))
     }
-    const lookupBySubject = accountSelector === 'google_sub'
-    if (lookupBySubject) {
-      statements.unshift(
-        execution
-          .prepare('SELECT disabled_at AS disabledAt FROM admins WHERE google_sub = ?')
-          .bind(accountIdentifier),
-      )
-    }
     const results = await execution.batch<SessionBatchRow>(statements)
     observeAuthQueryResults(results, observe)
-    const accountStatus = results[0]?.results[0]
-    if (lookupBySubject && !accountStatus) return undefined
-    if (
-      lookupBySubject &&
-      accountStatus &&
-      'disabledAt' in accountStatus &&
-      accountStatus.disabledAt !== null
-    ) {
-      throw new AuthError('ADMIN_DISABLED', '사용할 수 없는 관리자 계정입니다.', 403)
-    }
-    const inserted = results[lookupBySubject ? 1 : 0]?.results[0]
+    const inserted = results[0]?.results[0]
     if (!inserted || !('id' in inserted) || inserted.id !== sessionId) {
+      // 정상 발급은 INSERT의 활성 계정 조건으로 충분하다. 실패한 subject만 상태를 구분한다.
+      if (accountSelector === 'google_sub') {
+        const account = await execution
+          .prepare('SELECT disabled_at AS disabledAt FROM admins WHERE google_sub = ?')
+          .bind(accountIdentifier)
+          .all<AccountStatusRow>()
+        observeAuthQueryResults([account], observe)
+        if (!account.results[0]) return undefined
+      }
       throw new AuthError('ADMIN_DISABLED', '사용할 수 없는 관리자 계정입니다.', 403)
     }
     const permissionRows = includeCurrentPermissions ? (results.at(-1)?.results ?? []) : []

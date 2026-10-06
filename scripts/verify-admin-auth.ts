@@ -411,14 +411,14 @@ async function verifySessionIssuancePermissions(database: D1Database) {
   const bySubject = await subjectSessions.issueForSubject('fixture-session-admin', NOW)
   assert.ok(bySubject?.session)
   assert.equal(bySubject.session.admin.id, 'session-admin')
-  assert.equal(subjectMetrics.totals.queries, 3)
+  assert.equal(subjectMetrics.totals.queries, 2)
   const replaced = await subjectSessions.issueForSubject(
     'fixture-session-admin',
     AFTER_MINUTE,
     bySubject.credential,
   )
   assert.ok(replaced?.session)
-  assert.equal(subjectMetrics.totals.queries, 7)
+  assert.equal(subjectMetrics.totals.queries, 5)
   assert.equal(await sessions.read(bySubject.credential, AFTER_MINUTE), undefined)
   const countSessions = () =>
     database.prepare('SELECT count(*) AS count FROM admin_sessions').first<{ count: number }>()

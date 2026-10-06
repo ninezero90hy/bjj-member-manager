@@ -116,6 +116,7 @@ export const featureGroups = [
       '새 Google 로그인 회차 CPU·독립 D1 20/20건 대조',
       '별도 로그인·세션·로그아웃 CPU/D1 12/12건 대조 (10ms 경계)',
       '로그인 D1 binding 4→3회·nonce/CSRF 고정 해시 중복 연산 제거',
+      '활성 계정 로그인 batch의 중복 상태 SQL 제거',
       '별도 공개키 probe의 같은 캐시 TTL 만료·자동 갱신 실측',
     ],
     planned: [
