@@ -5,6 +5,8 @@ const HEARTBEAT_MILLISECONDS = 30_000
 type SigningKeySet = ReturnType<typeof createGoogleSigningKeySet>
 type ProbeDependencies = {
   createKeySet?: () => SigningKeySet
+  cacheInstanceId?: string
+  onKeyResolved?: () => void
   sleep?: (milliseconds: number) => Promise<void>
 }
 
@@ -17,7 +19,7 @@ export function googleKeyLifecycleResponse(dependencies: ProbeDependencies = {})
   const keySet = (dependencies.createKeySet ?? createGoogleSigningKeySet)()
   const wait = dependencies.sleep ?? sleep
   const encoder = new TextEncoder()
-  const cacheInstanceId = crypto.randomUUID()
+  const cacheInstanceId = dependencies.cacheInstanceId ?? crypto.randomUUID()
   let cancelled = false
   const body = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -38,6 +40,7 @@ export function googleKeyLifecycleResponse(dependencies: ProbeDependencies = {})
         const key = keySet.jwks()?.keys.find((candidate) => candidate.kty === 'RSA')
         if (!key || typeof key.kid !== 'string') throw new Error('Public RSA key unavailable')
         await keySet({ alg: 'RS256', kid: key.kid })
+        dependencies.onKeyResolved?.()
         if (cancelled) return
         emit('warm-resolution', true, keySet.fresh)
         const expiresAfter = loadedAt + GOOGLE_JWKS_CACHE_MILLISECONDS
@@ -48,6 +51,7 @@ export function googleKeyLifecycleResponse(dependencies: ProbeDependencies = {})
         }
         const expiredBefore = keySet.fresh
         await keySet({ alg: 'RS256', kid: key.kid })
+        dependencies.onKeyResolved?.()
         if (cancelled) return
         emit('ttl-resolution', expiredBefore, keySet.fresh)
         controller.close()

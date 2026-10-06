@@ -58,6 +58,19 @@ const observedKeyCache: {
   lastSuccessfulKeyResolutionAt: null,
 }
 
+/** 별도 개발 probe가 실제 로그인 모듈의 공개키 캐시를 같은 연결 안에서 관측하도록 제공한다. */
+export function googleSigningKeyCacheForMeasurement() {
+  if (!observedKeyCache.instanceId) observedKeyCache.instanceId = crypto.randomUUID()
+  return {
+    keySet: googleKeySet,
+    cacheInstanceId: observedKeyCache.instanceId,
+    recordKeyResolution() {
+      observedKeyCache.hasLoaded = true
+      observedKeyCache.lastSuccessfulKeyResolutionAt = Date.now()
+    },
+  }
+}
+
 export type GoogleIdentity = { sub: string; email: string; name: string }
 
 type GoogleVerificationCode = 'GOOGLE_UNAVAILABLE' | 'INVALID_GOOGLE_TOKEN'

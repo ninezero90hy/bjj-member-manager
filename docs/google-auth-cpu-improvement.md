@@ -249,3 +249,13 @@ initial 로그인 CPU는 8·7·11ms, fresh는 3·6·6ms였다. 11ms 요청은 �
 개발 배포 `725d0287-bd8d-4f49-aa5b-fc38dbca3f13`의 실제 Google 로그인2회는 initial8ms·같은 캐시 fresh3ms다. HTTP15건 모두 저장 invocation/root/live tail CPU와 독립 D1이 일치했으며 최대8ms로 이번 표본은 `<10ms`다. SQL31개·읽기55행·쓰기23행이다. 저장 로그2페이지·span4페이지의 끝 빈 페이지와 ABR1, 플랫폼 trace count15건을 확인했다. HTTP 전사 길이4920·rolling checksum3185577626이 일치했다. 재현 자료는 Git 제외 `active-status-20261007/`에 보관하며 전체 공개 증거는 3단계에 추가한다. 이전15ms·10ms·11ms 회차를 덮어쓰거나 이 두 로그인만으로 장기 무료 합격을 보장하지 않는다. 실제 expired 표본은 아직 없고 엄격 캐시 대조 CLI는 exit1이다.
 
 이번 변경의 `npm run check` 단위765개·전체 통합과 E2E37개를 통과했다. 다음은 같은 캐시의 실제 만료·갱신과 전체 CPU/D1 재대조다.
+
+## 활성 계정 경로 2단계 — 로그인 모듈 공개키 캐시의 실제 TTL
+
+별도 요청의 읽기 전용 관측 연결을 유지하는 시도는 curl·브라우저 모두 일반 로그인과 다른 캐시 ID에 배정됐다. 이를 같은 캐시 증거로 사용하지 않으며 해당 관측 도구는 최종 코드에 남기지 않는다. 두 진단 배포의 최초 로그인 CPU는 저장 invocation/root/tail에서9ms·7ms로 일치했다. 이 표본은 주회차15건과 다른 배포이며 합산하지 않는다.
+
+임시 개발 wrapper의 공개키 probe가 새 resolver를 만드는 대신 실제 `createGoogleVerifier()` 기본 경로와 동일한 module resolver를 사용하도록 했다. 같은 객체·ID의 재사용은 단위 테스트로 확인하며 서명·claims·nonce·TTL·cooldown을 바꾸지 않는다. probe의 성공한 key 선택만 기존 공개 관측 상태에 반영한다. 운영 entry에는 probe 경로를 추가하지 않았다.
+
+[실제 module 캐시 스트림](measurements/google-login-module-key-ttl-2026-10-07.json)은 같은 ID에서 초기 fetch·warm 재사용·600000ms 만료·630024ms 자동 key 갱신을 확인했다. 원격 시계나 TTL을 조작하지 않았고 초기 fetch만 명시적 reload다. 이후 갱신은 기존 jose resolver의 자동 key 선택이다. 배포는 `8099f7ba-f0fd-4404-9ed2-d929b0d49c64`이다. 저장 조회는 현재 초기 fetch1개만 반환하며 두 번째 fetch·root·invocation CPU의 독립 확인은 아직 미완료다. 없는 CPU를0으로 대체하지 않는다. 이 스트림에는 실제 Google 토큰 검증·D1 로그인은 없으며 일반 Google 로그인 POST의 expired 표본과 구분한다.
+
+원래 개발 entry와 정적 파일 경로로 복구한 버전은 `8d702fe5-86e3-4120-bc15-989266ccee98`이며 probe 경로404를 확인했다. 정리 후 가상 회원400·지점4·활성 관리자1·활성 세션0·FK 오류0이다. 수정본 check 단위766개·전체 통합, E2E37개를 통과했다. 원격 재현 파일은 Git 제외 `shared-ttl-20261007/`에 보존한다.

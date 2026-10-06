@@ -1,9 +1,20 @@
 import { generateKeyPair, exportJWK, createRemoteJWKSet, customFetch } from 'jose'
 import { afterEach, expect, it, vi } from 'vitest'
 import probe, { googleKeyLifecycleResponse } from './google-key-lifecycle-probe.ts'
-import { GOOGLE_JWKS_CACHE_MILLISECONDS } from './auth/google.ts'
+import {
+  GOOGLE_JWKS_CACHE_MILLISECONDS,
+  googleSigningKeyCacheForMeasurement,
+} from './auth/google.ts'
 
 afterEach(() => vi.restoreAllMocks())
+
+it('exposes the same module resolver and public cache ID without loading keys', () => {
+  const first = googleSigningKeyCacheForMeasurement()
+  const second = googleSigningKeyCacheForMeasurement()
+  expect(first.keySet).toBe(second.keySet)
+  expect(first.cacheInstanceId).toBe(second.cacheInstanceId)
+  expect(first.keySet.jwks()).toBeUndefined()
+})
 
 it('rejects production and unexpected paths or methods before starting a probe', () => {
   const url = 'https://fixture.invalid/public-key-lifecycle'
@@ -33,8 +44,11 @@ it('keeps one resolver and distinguishes warm reuse from expired automatic fetch
       [customFetch]: fetchKeys,
     }),
   )
+  const onKeyResolved = vi.fn()
   const response = googleKeyLifecycleResponse({
     createKeySet,
+    cacheInstanceId: 'fixture-module-cache',
+    onKeyResolved,
     sleep: async (milliseconds) => {
       clock += milliseconds
     },
@@ -45,6 +59,8 @@ it('keeps one resolver and distinguishes warm reuse from expired automatic fetch
     .map((line: string) => JSON.parse(line))
   expect(createKeySet).toHaveBeenCalledOnce()
   expect(fetchKeys).toHaveBeenCalledTimes(2)
+  expect(onKeyResolved).toHaveBeenCalledTimes(2)
+  for (const line of lines) expect(line).toMatchObject({ cacheInstanceId: 'fixture-module-cache' })
   expect(lines[0]).toMatchObject({ phase: 'initial-fetch', freshBefore: false, freshAfter: true })
   expect(lines[1]).toMatchObject({ phase: 'warm-resolution', freshBefore: true, freshAfter: true })
   expect(lines.at(-1)).toMatchObject({

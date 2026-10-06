@@ -1,5 +1,6 @@
 import measurement from './admin-auth-measurement.ts'
 import { googleKeyLifecycleResponse } from './google-key-lifecycle-probe.ts'
+import { googleSigningKeyCacheForMeasurement } from './auth/google.ts'
 
 /** 기존 개발 측정 출처에서만 임시 공개키 스트림을 제공하며 인증 경로는 그대로 위임한다. */
 export default {
@@ -17,6 +18,11 @@ export default {
     )
       return new Response(null, { status: 503 })
     if (request.method !== 'GET') return new Response(null, { status: 405 })
-    return googleKeyLifecycleResponse()
+    const cache = googleSigningKeyCacheForMeasurement()
+    return googleKeyLifecycleResponse({
+      createKeySet: () => cache.keySet,
+      cacheInstanceId: cache.cacheInstanceId,
+      onKeyResolved: cache.recordKeyResolution,
+    })
   },
 }
