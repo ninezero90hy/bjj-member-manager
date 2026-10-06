@@ -190,5 +190,17 @@
     "초기 reload만 명시적이며 TTL 갱신은 같은 resolver의 자동 key 선택이다.",
     "저장 조회에서 초기 fetch span만 반환됐다. 갱신 fetch·root·invocation CPU는 확인 전까지 미확인으로 둔다.",
     "새 NDJSON 증거는 이전 요청별 resolver의 두 fetch trace를 덮어쓰지 않는다."
-  ]
+  ],
+  "initialGoogleFetchSpan": {
+    "eventId": "01M49563XY0000000000000002",
+    "traceId": "8dfd1093298934618cc5bdcf4f3a9542",
+    "spanId": "b5957f35f0257083",
+    "parentSpanId": "5faa7ef82f6ea43a",
+    "kind": "fetch",
+    "isGoogleJwksFetch": true,
+    "timestamp": 1791308795838,
+    "durationMs": 12,
+    "version": "8099f7ba-f0fd-4404-9ed2-d929b0d49c64",
+    "d1": null
+  }
 }

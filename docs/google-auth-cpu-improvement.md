@@ -259,3 +259,15 @@ initial 로그인 CPU는 8·7·11ms, fresh는 3·6·6ms였다. 11ms 요청은 �
 [실제 module 캐시 스트림](measurements/google-login-module-key-ttl-2026-10-07.json)은 같은 ID에서 초기 fetch·warm 재사용·600000ms 만료·630024ms 자동 key 갱신을 확인했다. 원격 시계나 TTL을 조작하지 않았고 초기 fetch만 명시적 reload다. 이후 갱신은 기존 jose resolver의 자동 key 선택이다. 배포는 `8099f7ba-f0fd-4404-9ed2-d929b0d49c64`이다. 저장 조회는 현재 초기 fetch1개만 반환하며 두 번째 fetch·root·invocation CPU의 독립 확인은 아직 미완료다. 없는 CPU를0으로 대체하지 않는다. 이 스트림에는 실제 Google 토큰 검증·D1 로그인은 없으며 일반 Google 로그인 POST의 expired 표본과 구분한다.
 
 원래 개발 entry와 정적 파일 경로로 복구한 버전은 `8d702fe5-86e3-4120-bc15-989266ccee98`이며 probe 경로404를 확인했다. 정리 후 가상 회원400·지점4·활성 관리자1·활성 세션0·FK 오류0이다. 수정본 check 단위766개·전체 통합, E2E37개를 통과했다. 원격 재현 파일은 Git 제외 `shared-ttl-20261007/`에 보존한다.
+
+## 활성 계정 경로 3단계 — 전체 증거와 일일 가정 재대조
+
+[주회차15건의 공개 대조](measurements/google-auth-active-status-2026-10-07.json)는 실제 Google 로그인2회·세션 조회·교체·logout204·이후401을 포함한다. 저장 invocation/root/live tail CPU15/15·독립 연결 D115/15가 모두 일치하며 미배정 D1 span은0개다. 최대8ms·경계0·초과0으로 이번 표본의 CPU 기준은 통과했다. initial8ms·같은 캐시 fresh3ms이며 actual expired는0이다. SQL31개·읽기55행·쓰기23행이다. 로그2페이지·span4페이지의 마지막 빈 페이지, 플랫폼 trace count15건과 ABR1을 확인했다. tail의 잘림·sampling 경고·잘못된 JSON·buffer 누락은 모두0이다. 정규화 HTTP 길이4920·rolling checksum3185577626이 일치하며 보안 무결성 증거로 사용하지 않는다.
+
+[일일 가정 예산](measurements/google-auth-active-status-budget-2026-10-07.json)은 정상 요청6220·읽기861060·쓰기10220행, 2배 재시도12440·읽기1722120·쓰기20440행이다. 관측 CPU와 D1 일일 가정의 계산 overall=true·CLI exit0이다. 그러나 이는 실제 로그인 TTL·계정 전체 사용량·장기 용량·미구현 업무 쓰기·과거 플랫폼 증거 복구까지 통과한 것이 아니다. 정상 업무 쓰기10000행/일은 여전히 계획값이다. 엄격 `--require-cache-lifecycle` CLI는 일반 로그인 expired 표본이 없어 exit1을 유지하며 검증 옵션·기준을 낮추지 않는다.
+
+과거 누락 trace를 원래16:39 구간에서 service/version 필터 없이 다시 조회했다. root CPU2ms1개만 반환했고 독립 D1과 저장 invocation은 복구되지 않았다. 과거52/53은 그대로 보존한다. 새 회차는 수집 누락 없이15/15이나 이를 과거 누락 복구로 표시하지 않는다. 별도 curl/브라우저 관측 시도의 최초 CPU9ms·7ms는 invocation/root/tail에서 일치했으며 주회차와 다른 배포다. 별도 cleanup은 logout204·세션401, CPU4ms·1ms와 연결 D1 SQL2/1·읽기2/1·쓰기1/0을 확인했다. 이들을 주회차의 일일 예산 입력에 합치지 않는다.
+
+무료 CPU의 이번 표본과 새 D1 대조는 통과했으나 #4 전체 운영 완료는 미완료다. 일반 Google 로그인 POST의 실제 TTL 갱신 CPU와 새 module probe의 독립 저장 trace 확인이 남았다. 과거 플랫폼 누락은 복원되지 않은 상태로 보존한다. #4 OPEN·PR #22 Draft·#5 미착수를 유지한다.
+
+최종 로컬 `npm run check`의 단위766개·포맷·린트·AST·타입·빌드·전체 격리 통합과 E2E37개를 통과했다. 문서·JSON의 마지막 포맷 검사와 diff 리뷰도 확인했다. 수정본 GitHub CI는 푸시 후 해당 SHA의 결과로 이슈·PR에서 별도 관리한다.
