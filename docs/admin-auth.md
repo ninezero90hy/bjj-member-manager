@@ -1,14 +1,10 @@
 # 관리자 Google 로그인·계정·권한
 
-## 구현 순서와 상태
+## 문서 범위와 검증 기록
 
-이슈 [#4](https://github.com/ninezero90hy/bjj-member-manager/issues/4)를 다섯 단계로 진행한다. 단계마다 검증 후 커밋하며 최종 푸시·PR에서 전체 범위와 실측을 연결한다.
+이 문서는 구현한 관리자 인증의 설정·최초 등록·개발 환경 검증 절차를 설명한다. 관리자 승인·역할·지점 권한의 업무 규칙은 [요구사항](requirements.md), API·세션·저장 계약은 [아키텍처](architecture.md)를 기준으로 한다. 작업 순서·남은 완료 기준·진행 상태는 [이슈 #4](https://github.com/ninezero90hy/bjj-member-manager/issues/4)와 [PR #22](https://github.com/ninezero90hy/bjj-member-manager/pull/22), 작업·검증 절차는 [프로젝트 작업 지침](../AGENTS.md)과 [검증 기준](validation.md)을 따른다.
 
-1. Google 검증·승인 계정 연결: 구현 완료. Google RS256 서명·issuer·audience·만료·iat·nonce·sub·email_verified·azp를 검사한다. 검증된 sub가 승인 계정과 연결되어야 한다.
-2. 서버 세션·로그아웃·로그인 화면: 구현 완료. 8시간 절대 만료·세션 교체·CSRF 로그아웃과 Google 로그인 화면을 연결했다.
-3. 총관리자의 등록 신청 승인·관리자 역할·지점 배정: 구현 완료. 승인·비활성화·역할·다중 지점 권한을 감사 기록과 함께 저장한다.
-4. 지점 접근 제한·기존 세션의 즉시 권한 반영: 구현 완료. 관리자 회원·이력 조회 전에 현재 권한을 확인하고 권한 변경 시 화면을 재확인한다.
-5. 원격 CPU·D1 소비: 임시 가상 D1 세션의 대표 경로 48회와 실제 Google 로그인 10회를 각각 측정했다. 실제 인증 회차의 HTTP·D1 53건 중 CPU 51건을 대조했으며 최대 16ms로 Free의 10ms 기준을 충족하지 못했다. CPU 개선·로그 전체 대조·재측정이 남아 있어 5단계는 미완료다. 범위별 결과는 [가상 세션 계측 기록](admin-auth-measurement.md)과 [실제 Google 인증 실측](google-auth-measurement.md)을 기준으로 한다.
+Google 검증·승인 계정 연결, 서버 세션·로그아웃, 총관리자의 계정 승인·역할·지점 배정, 요청별 현재 권한 검사를 구현했다. 2026-10-05 별도 가상 D1 세션 48회와 2026-10-06 실제 Google 로그인 10회를 각각 측정했다. 실제 인증 회차의 HTTP·D1 53건 중 CPU 51건을 대조했으며 최대 16ms로 Free의 10ms 기준을 충족하지 못했다. 범위별 근거는 [가상 세션 계측 기록](admin-auth-measurement.md)과 [실제 Google 인증 실측](google-auth-measurement.md)에 보존하며 무료 운영 검증 완료로 해석하지 않는다.
 
 ## 계정 연결과 최초 총관리자
 
@@ -100,11 +96,11 @@ Workers 환경에 `AUTH_ENABLED=true`, `GOOGLE_CLIENT_ID=<웹 클라이언트 ID
 
 매 요청 primary 세션 조회를 통해 권한 변경 완료 이후 시작된 다음 요청에 최신 권한을 적용한다. 프런트가 전달하는 `X-Bjj-Admin-Version`은 권한 부여 근거가 아니라 화면 갱신 확인 값이다. 서버의 최신 버전과 다르면 409 `ADMIN_ACCESS_CHANGED`, 허용 지점이 없으면 403, 세션이 폐기됐으면 401이다. 이 응답을 받으면 기존 회원·이력을 제거하고 요청을 취소한 뒤 세션·허용 지점을 다시 확인한다. 이미 열린 화면에 서버가 자동 푸시하는 기능은 없으며 창으로 돌아올 때도 로그인 상태를 재확인한다.
 
-인증이 꺼진 개발 가상 미리보기는 기존대로 사용할 수 있다. 인증이 켜졌는데 권한 검사 연결이나 설정이 없으면 실패로 처리한다. 기존 가상 조회 측정 헤더는 인증 SQL을 포함하지 않으므로 인증 활성 환경에서는 반환하지 않는다. 별도 계측 Worker가 세션·권한 조회 SQL을 포함한 합계를 수집하며 실제 Google 로그인 경로의 측정은 남아 있다.
+인증이 꺼진 개발 가상 미리보기는 기존대로 사용할 수 있다. 인증이 켜졌는데 권한 검사 연결이나 설정이 없으면 실패로 처리한다. 기존 가상 조회 측정 헤더는 인증 SQL을 포함하지 않으므로 인증 활성 환경에서는 반환하지 않는다. 별도 계측 Worker가 세션·권한 조회 SQL을 포함한 합계를 수집한다. 가상 세션과 실제 Google 로그인 경로의 측정 범위·결과는 각각의 실측 기록으로 구분한다.
 
-## 5단계 원격 계측 범위
+## 가상 세션 원격 계측 재현 — 2026-10-05
 
-현재 원격 48회 측정은 통제된 일회성 작업으로 마련한 가상 관리자 세션을 사용했다. `/api/admin/me`, 허용 지점의 회원·이력 조회, 허용되지 않은 지점 거절, 로그아웃·세션 폐기 후 거절을 확인한다. `challenge`나 `google` 로그인 경로를 호출하지 않으므로 실제 Google 로그인 성공·Google 공개키 갱신·토큰 검증 CPU의 증거로 사용하지 않는다. 상세 수치와 CPU 로그 대조 결과는 [인증 계측 기록](admin-auth-measurement.md)에 남긴다.
+2026-10-05 원격 48회 측정은 통제된 일회성 작업으로 마련한 가상 관리자 세션을 사용했다. `/api/admin/me`, 허용 지점의 회원·이력 조회, 허용되지 않은 지점 거절, 로그아웃·세션 폐기 후 거절을 확인한다. `challenge`나 `google` 로그인 경로를 호출하지 않으므로 실제 Google 로그인 성공·Google 공개키 갱신·토큰 검증 CPU의 증거로 사용하지 않는다. 상세 수치와 CPU 로그 대조 결과는 [인증 계측 기록](admin-auth-measurement.md)에 남긴다.
 
 ### 계측 Worker와 가상 D1 준비
 
@@ -182,4 +178,4 @@ node scripts/summarize-remote-cpu.ts \
 
 로컬 OAuth 설정·실제 로그인·최초 총관리자 등록과 승인 후 세션은 확인했다. [별도 원격 개발 환경](google-auth-remote-development.md)에 SPA와 API를 같은 HTTPS 출처로 배포하고 Google 허용 출처와 Workers 인증 설정을 맞췄다. 해당 원격 D1의 실제 Google 등록 신청을 검증하여 최초 총관리자 1명을 승인했다. 승인 신청·계정·감사 기록의 연결을 확인했고 승인 후 원격 Google 로그인 성공은 사용자 확인과 D1 세션 발급 기록으로 확인했다. 원격 관리자 화면·실제 Google 세션 교체·로그아웃과 가상 관리자 권한 변경·해제의 [상세 검증](admin-access-validation.md)을 완료했다. Google 토큰·쿠키를 runner 입력으로 복사하지 않는다.
 
-2026-10-06 이 브라우저 흐름의 요청 식별자와 배포 버전을 Cloudflare CPU·D1 기록에 연결했다. 실제 Google 로그인 10회는 모두 200이며 전체 HTTP·D1 53건을 수집했다. CPU는 invocation·root span 51건을 교차 대조했고 최대 16ms로 Free 기준을 충족하지 못했다. Google 요청의 JWKS 추적은 포함 4건·없음 3건·불완전 3건이며 첫 요청이라는 이유만으로 새 isolate나 캐시 초기 상태를 확정하지 않는다. [실제 Google 인증 실측](google-auth-measurement.md)에 누락과 예산을 보존하며 다음은 CPU 개선·로그 전체 대조·재측정이다. 가상 세션 48회 측정과 로컬 RSA 검증은 실제 로그인 실측과 별도 근거로 유지한다.
+2026-10-06 이 브라우저 흐름의 요청 식별자와 배포 버전을 Cloudflare CPU·D1 기록에 연결했다. 실제 Google 로그인 10회는 모두 200이며 전체 HTTP·D1 53건을 수집했다. CPU는 invocation·root span 51건을 교차 대조했고 최대 16ms로 Free 기준을 충족하지 못했다. Google 요청의 JWKS 추적은 포함 4건·없음 3건·불완전 3건이며 첫 요청이라는 이유만으로 새 isolate나 캐시 초기 상태를 확정하지 않는다. [실제 Google 인증 실측](google-auth-measurement.md)에 누락과 예산을 보존한다. 후속 작업과 완료 기준은 [이슈 #4](https://github.com/ninezero90hy/bjj-member-manager/issues/4)와 [PR #22](https://github.com/ninezero90hy/bjj-member-manager/pull/22)를 따른다. 가상 세션 48회 측정과 로컬 RSA 검증은 실제 로그인 실측과 별도 근거로 유지한다.

@@ -12,10 +12,11 @@
 | 키오스크 화면               | 지점별 뒤 4자리 조회·가린 이름·현재 이용기간·Worker 기준 한국 날짜          |
 | 화면 경로·API 경로          | SPA fallback과 `/api`·`/api/*` Worker 처리 분리                             |
 | 원격 개발 D1·Worker         | 가상 4지점·각 100명, API 전용 health·회원·상품·키오스크·이력 조회 배포      |
-| 관리자·기기 인증·업무 저장  | 해당 후속 이슈, 미구현                                                      |
+| 관리자 인증·지점 권한       | 개발 환경 구현, 설정·검증은 [관리자 인증 안내](admin-auth.md)               |
+| 기기 인증·회원 업무 저장    | 후속 업무 범위, 미구현                                                      |
 | 달력 개월 구매·연장 계산    | 확정 명세, 업무 API 구현 전                                                 |
 | Free 개발 health CPU        | 사용자 Free 확인·이전 원격 health 20건 CPU 로그 확인                        |
-| 회원 API 원격 CPU·운영 부하 | 가상 조회 baseline·peak 측정 범위, 실제 인증·출석·계정 전체는 후속 검증     |
+| 회원 API 원격 CPU·운영 부하 | 가상 조회 baseline·peak 측정, 실제 인증은 별도 기록, 출석·계정 전체는 후속  |
 
 로컬 D1은 Cloudflare에 생성된 DB가 아니다. 로컬 연결·조회·dry-run 성공은 운영 저장이나 무료 운영 검증 완료를 의미하지 않는다.
 
@@ -50,7 +51,7 @@ curl http://localhost:8787/api/preview/branches/rouge-suwon
 
 health는 `SELECT 1 AS connected`만 실행하고 환경·연결 여부·D1의 읽기/쓰기 행·쿼리 시간을 반환한다. 회원 조회는 D1을 요청마다 읽는다. 개발·테스트 환경, `PREVIEW_ENABLED: true`, 가상 시드 표식을 모두 확인한 경우에만 미리보기 조회를 허용한다. 시드를 적용하지 않거나 설정이 빠지면 503을 반환한다.
 
-모든 API 응답은 `Cache-Control: no-store`다. DB 실패를 빈 목록·성공·가상 fallback으로 바꾸지 않는다. 미구현 경로는 JSON 404, 잘못된 입력은 400, 메서드는 405, 제한을 넘긴 키오스크 본문은 413으로 반환한다. 관리자·기기 인증이 없으므로 실제 개인정보를 입력하지 않는다.
+모든 API 응답은 `Cache-Control: no-store`다. DB 실패를 빈 목록·성공·가상 fallback으로 바꾸지 않는다. 미구현 경로는 JSON 404, 잘못된 입력은 400, 메서드는 405, 제한을 넘긴 키오스크 본문은 413으로 반환한다. 기본 개발 구성은 인증 없는 가상 미리보기다. Google 관리자 인증의 활성 설정은 [관리자 인증 안내](admin-auth.md)를 따르며 실제 회원 개인정보는 개발·테스트 DB에 입력하지 않는다.
 
 ## 설정과 환경 분리
 
@@ -105,7 +106,7 @@ npm run build:worker:remote
 
 사용자 승인으로 16개 업무 테이블이 빈 별도 원격 개발 DB를 내보낸 뒤 가상 용량 SQL을 일회 수동 적용했다. 현재 4지점·각 100명·총 400명, 이용기간 401건·구매와 결제 각 494건·외래 키 위반 0건이며 저장 크기는 1,753,088바이트다. 초기 적용의 읽기 17,012행·쓰기 11,673행은 아래 조회 측정의 소비와 분리한다. [D1 개발 안내](database-development.md)에 자료 생성·적용 범위를 기록한다.
 
-조회 CPU 개선을 반영한 가상 조회 API 전용 Worker의 배포 버전은 `5cb4d5f6-ff63-484f-866f-8304ca77db50`다. 이전 비교 버전은 `2309c9db-42b2-4eba-94fb-af58d21f80e0`로 기록한다. 화면 assets를 배포하지 않았으므로 원격 프런트엔드나 운영 서비스 배포가 아니다. 가상 조회의 측정 메타데이터 헤더는 `PREVIEW_METRICS: 'true'`인 development/test의 가상 조회 성공 200 응답에만 제공하며 오류·운영 응답에는 포함하지 않는다. 실제 인증·업무 쓰기·출석 저장은 미구현이다.
+조회 CPU 개선을 반영한 가상 조회 API 전용 Worker의 배포 버전은 `5cb4d5f6-ff63-484f-866f-8304ca77db50`다. 이전 비교 버전은 `2309c9db-42b2-4eba-94fb-af58d21f80e0`로 기록한다. 화면 assets를 배포하지 않았으므로 원격 프런트엔드나 운영 서비스 배포가 아니다. 가상 조회의 측정 메타데이터 헤더는 `PREVIEW_METRICS: 'true'`인 development/test의 가상 조회 성공 200 응답에만 제공하며 오류·운영 응답에는 포함하지 않는다. 이 가상 조회 전용 Worker에는 인증·업무 쓰기·출석 저장을 연결하지 않았다. 별도 인증 개발 환경은 [원격 인증 개발 안내](google-auth-remote-development.md)로 구분한다.
 
 측정 범위는 baseline 80요청과 4지점 동시 6초 간격 50라운드의 peak 200요청(5분 구간)이다. HTTP 왕복·D1 쿼리 시간과 Workers CPU 로그를 구분하고, 결과·CF-Ray·배포 버전 대조 및 재현 절차는 [원격 가상 조회 검증](remote-validation.md)에서 별도로 기록한다. 이 범위 설명은 측정 통과·무료 운영 보장·실제 출석이나 인증 완료를 선언하지 않는다.
 
@@ -181,8 +182,8 @@ D1 Free는 2026-09-01부터 일일 읽기·쓰기 한도를 초과하면 쿼리�
 
 Google 로그인 사전 성능 진단을 할 때는 공개키 import와 RS256 검증을 포함하는 cold 경로, 이미 import한 키를 재사용하는 warm 경로를 나눠 측정한다. 키 갱신 경로도 별도로 확인한다. 합성 서명이나 재사용된 키의 결과는 실제 Google 인증 완료를 의미하지 않는다. Workers Web Crypto는 RSA 서명 검증과 키 import를 지원하지만 실제 JWT 검증 라이브러리·클레임 검사·세션 발급·D1 권한 조회까지 포함한 CPU를 인증 구현에서 다시 확인해야 한다. 이 단계에는 인증 라이브러리나 진단용 로그인 API를 추가하지 않는다. [Workers Web Crypto](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/)
 
-2026-10-05 별도 임시 Worker에서 위 사전 진단을 수행했다. 최종 81회와 CPU 로그를 모두 대응했고 합성 cold·warm 최대는 각각 2ms·3ms, Google 공개키 갱신은 6ms였다. 이 임시 Worker는 측정 후 제거했으며 앱의 실제 로그인 API는 추가하지 않았다. 앞선 redirect 관련 실패 2건·수정과 한도/DB 오류 주입·화면 복구 검증은 [원격 검증 3단계](remote-validation.md)에 기록한다. 조회 CPU 개선과 같은 조건의 재측정은 원격 검증 4단계, 로그·root span 보완으로 CPU 280/280건·최대 6ms를 확인한 결과는 5단계에 기록했다. 실제 인증 전체 CPU는 #4에서 구현한 뒤 측정한다.
+2026-10-05 별도 임시 Worker에서 위 사전 진단을 수행했다. 최종 81회와 CPU 로그를 모두 대응했고 합성 cold·warm 최대는 각각 2ms·3ms, Google 공개키 갱신은 6ms였다. 이 임시 Worker는 측정 후 제거했으며 앱의 실제 로그인 API는 추가하지 않았다. 앞선 redirect 관련 실패 2건·수정과 한도/DB 오류 주입·화면 복구 검증은 [원격 검증 3단계](remote-validation.md)에 기록한다. 조회 CPU 개선과 같은 조건의 재측정은 원격 검증 4단계, 로그·root span 보완으로 CPU 280/280건·최대 6ms를 확인한 결과는 5단계에 기록했다. 이후 실제 Google 로그인 경로의 측정은 [실제 Google 인증 실측](google-auth-measurement.md)에 별도 기록했다.
 
-실제 Google ID 토큰은 서명·`aud`·`iss`·`exp`를 검증하고 공개키의 `Cache-Control`을 따라 키를 갱신한다. 업무 요청마다 Google JWT를 다시 검증하는 방식 대신 확정한 앱 세션·현재 권한 계약을 구현하며 구체적인 절차는 관리자 인증 이슈에서 정한다. [Google ID 토큰 검증](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
+실제 Google 검증·공개키 캐시·앱 세션·요청별 현재 권한의 구현 계약은 [아키텍처](architecture.md), 인증 설정과 검증 경계는 [관리자 인증 안내](admin-auth.md)를 따른다. [Google ID 토큰 검증](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
 
-초기 원격 개발 health의 CPU와 가상 SQL 소비는 위 역사 기록으로 보존하고, 현재 가상 회원 조회 측정은 [별도 보고서](remote-validation.md)로 구분한다. 업무 API가 준비되기 전까지 D1 운영 소비·실제 출석·로그인 성능은 미실측으로 남긴다. 한도에 맞지 않는 경로는 업무 단위·쿼리·반환 자료를 줄이고 같은 무료 구성 안에서 다시 검증한다.
+초기 원격 개발 health의 CPU와 가상 SQL 소비는 위 역사 기록으로 보존하고, 가상 회원 조회 측정은 [원격 가상 조회 검증](remote-validation.md), 실제 Google 로그인 측정은 [실제 Google 인증 실측](google-auth-measurement.md)으로 구분한다. 업무 저장·실제 출석·계정 전체 운영 소비는 아직 실측하지 않았다. 후속 작업과 완료 기준은 [로드맵 #1](https://github.com/ninezero90hy/bjj-member-manager/issues/1)과 연결된 이슈·PR에서 관리한다.
