@@ -264,7 +264,7 @@ initial 로그인 CPU는 8·7·11ms, fresh는 3·6·6ms였다. 11ms 요청은 �
 
 [주회차15건의 공개 대조](measurements/google-auth-active-status-2026-10-07.json)는 실제 Google 로그인2회·세션 조회·교체·logout204·이후401을 포함한다. 저장 invocation/root/live tail CPU15/15·독립 연결 D115/15가 모두 일치하며 미배정 D1 span은0개다. 최대8ms·경계0·초과0으로 이번 표본의 CPU 기준은 통과했다. initial8ms·같은 캐시 fresh3ms이며 actual expired는0이다. SQL31개·읽기55행·쓰기23행이다. 로그2페이지·span4페이지의 마지막 빈 페이지, 플랫폼 trace count15건과 ABR1을 확인했다. tail의 잘림·sampling 경고·잘못된 JSON·buffer 누락은 모두0이다. 정규화 HTTP 길이4920·rolling checksum3185577626이 일치하며 보안 무결성 증거로 사용하지 않는다.
 
-[일일 가정 예산](measurements/google-auth-active-status-budget-2026-10-07.json)은 정상 요청6220·읽기861060·쓰기10220행, 2배 재시도12440·읽기1722120·쓰기20440행이다. 관측 CPU와 D1 일일 가정의 계산 overall=true·CLI exit0이다. 그러나 이는 실제 로그인 TTL·계정 전체 사용량·장기 용량·미구현 업무 쓰기·과거 플랫폼 증거 복구까지 통과한 것이 아니다. 정상 업무 쓰기10000행/일은 여전히 계획값이다. 엄격 `--require-cache-lifecycle` CLI는 일반 로그인 expired 표본이 없어 exit1을 유지하며 검증 옵션·기준을 낮추지 않는다.
+[일일 가정 예산](measurements/google-auth-active-status-budget-2026-10-07.json)은 정상 요청6220·읽기861040·쓰기10220행, 2배 재시도12440·읽기1722080·쓰기20440행이다. 관측 CPU와 D1 일일 가정의 계산 overall=true·CLI exit0이다. 그러나 이는 실제 로그인 TTL·계정 전체 사용량·장기 용량·미구현 업무 쓰기·과거 플랫폼 증거 복구까지 통과한 것이 아니다. 정상 업무 쓰기10000행/일은 여전히 계획값이다. 엄격 `--require-cache-lifecycle` CLI는 일반 로그인 expired 표본이 없어 exit1을 유지하며 검증 옵션·기준을 낮추지 않는다.
 
 과거 누락 trace를 원래16:39 구간에서 service/version 필터 없이 다시 조회했다. root CPU2ms1개만 반환했고 독립 D1과 저장 invocation은 복구되지 않았다. 과거52/53은 그대로 보존한다. 새 회차는 수집 누락 없이15/15이나 이를 과거 누락 복구로 표시하지 않는다. 별도 curl/브라우저 관측 시도의 최초 CPU9ms·7ms는 invocation/root/tail에서 일치했으며 주회차와 다른 배포다. 별도 cleanup은 logout204·세션401, CPU4ms·1ms와 연결 D1 SQL2/1·읽기2/1·쓰기1/0을 확인했다. 이들을 주회차의 일일 예산 입력에 합치지 않는다.
 
