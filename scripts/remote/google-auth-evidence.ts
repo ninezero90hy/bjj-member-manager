@@ -15,6 +15,7 @@ const UUID_PATTERN = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{
 const RAY_PATTERN = /^[a-f0-9]{16}$/
 const TRACE_PATTERN = /^[a-f0-9]{32}$/
 const SPAN_PATTERN = /^[a-f0-9]{16}$/
+const LIVE_TAIL_PROVENANCE = 'Cloudflare TraceItem via live Wrangler JSON'
 const REQUEST_KINDS = new Map([
   ['/api/runtime/health', 'health'],
   ['/api/admin/auth/config', 'config'],
@@ -64,6 +65,39 @@ type SafeTrace = {
   complete: boolean
   expectedSpans: number | null
   spans: SafeSpan[]
+}
+type CpuSource = 'invocation' | 'root-span' | 'tail-invocation'
+type TailCpuSample = ReturnType<typeof requestIdentity> & {
+  source: 'tail-invocation'
+  provenance: typeof LIVE_TAIL_PROVENANCE
+  workerName: string
+  version: string
+  outcome: 'ok'
+  cpuMs: number
+  wallMs: number
+  eventTimestamp: number
+  capturedAt: string
+  truncated: boolean
+}
+type GoogleCpuEvidenceSummary = CpuEvidenceSummary & {
+  observedSourceCounts?: {
+    storedInvocations: number
+    rootSpans: number
+    liveTailInvocations: number
+  }
+  selectedSourceCounts?: {
+    storedInvocations: number
+    rootSpanFallback: number
+    liveTailFallback: number
+  }
+  crossCheckCounts?: {
+    storedInvocationAndRoot: number
+    storedInvocationAndTail: number
+    rootAndTail: number
+    allThree: number
+  }
+  evidence?: { rayId: string; selectedSource: CpuSource; sources: CpuSource[]; cpuMs: number }[]
+  liveTail?: { provenance: typeof LIVE_TAIL_PROVENANCE; samples: TailCpuSample[] }
 }
 
 function record(value: unknown, label: string): Record<string, unknown> {
@@ -229,6 +263,163 @@ function cpuEvidence(value: unknown, source: 'invocation' | 'root-span') {
     eventId: identifier(input.eventId, /^[a-zA-Z0-9_-]{1,100}$/, 'root event'),
     traceId: identifier(input.traceId, TRACE_PATTERN, 'root trace'),
     spanId: identifier(input.spanId, SPAN_PATTERN, 'root span'),
+  }
+}
+
+/** live Wrangler CPU는 별도 출처로 검사한다. wall 시간과 로그 본문은 CPU를 대신하지 않는다. */
+function tailCpuEvidence(value: unknown): TailCpuSample {
+  const input = record(value, 'live tail')
+  assert(input.source === 'tail-invocation', 'live tail CPU 출처가 다릅니다.')
+  assert(input.provenance === LIVE_TAIL_PROVENANCE, 'live tail CPU의 수집 근거가 다릅니다.')
+  assert(input.workerName === GOOGLE_AUTH_DEVELOPMENT_WORKER, 'live tail Worker가 다릅니다.')
+  assert(input.outcome === 'ok', '정상 live tail 호출이 아닙니다.')
+  const eventTimestamp = measuredNumber(input.eventTimestamp, 'live tail 요청 시각')
+  assert(eventTimestamp > 0, 'live tail 요청 시각이 잘못됐습니다.')
+  return {
+    ...requestIdentity(input),
+    source: 'tail-invocation',
+    provenance: LIVE_TAIL_PROVENANCE,
+    workerName: GOOGLE_AUTH_DEVELOPMENT_WORKER,
+    version: identifier(input.version, UUID_PATTERN, 'live tail 배포 버전'),
+    outcome: 'ok',
+    cpuMs: measuredNumber(input.cpuMs, 'live tail CPU'),
+    wallMs: measuredNumber(input.wallMs, 'live tail wall 시간'),
+    eventTimestamp,
+    capturedAt: timestamp(input.capturedAt),
+    truncated: boolean(input.truncated),
+  }
+}
+
+function emptyCpuEvidence(): CpuEvidenceSummary {
+  return {
+    source: 'No matching Cloudflare CPU evidence',
+    correlation: 'No CPU values were substituted for missing observations',
+    expected: 0,
+    matched: 0,
+    versions: [],
+    summary: {},
+    sourceCounts: { invocations: 0, rootSpanFallback: 0 },
+    crossChecked: 0,
+    allWithinFreeCpu: false,
+    limitations: ['CPU 증거가 없습니다. HTTP·SQL 시간이나 다른 요청의 CPU로 대체하지 않습니다.'],
+  }
+}
+
+/** 세 출처는 같은 요청의 값만 대조하고 통계에 한 번 선택한다. 저장 로그의 출처는 바꾸지 않는다. */
+function collectGoogleCpu(
+  observations: ReturnType<typeof observation>[],
+  invocationSamples: ReturnType<typeof cpuEvidence>[],
+  rootSamples: ReturnType<typeof cpuEvidence>[],
+  tailSamples: TailCpuSample[],
+  expectedVersion: string,
+  origin: string,
+  includeLiveTail: boolean,
+): { cpuByRay: Map<string, number>; cpu: GoogleCpuEvidenceSummary } {
+  const persistedByRay = new Map(
+    [...rootSamples, ...invocationSamples].map((entry) => [entry.rayId, entry.cpuMs]),
+  )
+  const persistedObservations = observations.filter((entry) => persistedByRay.has(entry.rayId))
+  const persisted =
+    persistedObservations.length > 0
+      ? summarizeCpuEvidence(
+          {
+            status: 'passed',
+            expectedVersion,
+            workerUrl: origin,
+            observations: persistedObservations,
+          },
+          invocationSamples,
+          rootSamples,
+        )
+      : emptyCpuEvidence()
+  const cpuByRay = new Map(persistedByRay)
+  const tailByRay = new Map<string, TailCpuSample>()
+  for (const entry of tailSamples) {
+    assert(!tailByRay.has(entry.rayId), 'live tail CF-Ray가 중복됐습니다.')
+    const http = observations.find((candidate) => candidate.rayId === entry.rayId)
+    assert(http, 'HTTP와 연결되지 않은 live tail CPU입니다.')
+    assert(
+      entry.method === http.method && entry.path === http.path && entry.status === http.status,
+      'live tail HTTP 요청이 일치하지 않습니다.',
+    )
+    assert(entry.version === expectedVersion, 'live tail 배포 버전이 일치하지 않습니다.')
+    const existingCpu = cpuByRay.get(entry.rayId)
+    if (existingCpu !== undefined)
+      assert(existingCpu === entry.cpuMs, 'live tail과 다른 출처의 CPU 값이 충돌합니다.')
+    tailByRay.set(entry.rayId, entry)
+    cpuByRay.set(entry.rayId, entry.cpuMs)
+  }
+  if (!includeLiveTail) return { cpuByRay, cpu: persisted }
+  const invocationRays = new Set(invocationSamples.map((entry) => entry.rayId))
+  const rootRays = new Set(rootSamples.map((entry) => entry.rayId))
+  const knownObservations = observations.filter((entry) => cpuByRay.has(entry.rayId))
+  const evidence = knownObservations.map((entry) => {
+    const sources: CpuSource[] = []
+    if (invocationRays.has(entry.rayId)) sources.push('invocation')
+    if (rootRays.has(entry.rayId)) sources.push('root-span')
+    if (tailByRay.has(entry.rayId)) sources.push('tail-invocation')
+    const selectedSource = sources[0]
+    const cpuMs = cpuByRay.get(entry.rayId)
+    assert(selectedSource && cpuMs !== undefined, '선택한 CPU 출처가 누락됐습니다.')
+    return { rayId: entry.rayId, selectedSource, sources, cpuMs }
+  })
+  const groups = [...new Set(knownObservations.map((entry) => `${entry.phase}:${entry.kind}`))]
+  const summary = Object.fromEntries(
+    groups.map((group) => [
+      group,
+      distribution(
+        knownObservations
+          .filter((entry) => `${entry.phase}:${entry.kind}` === group)
+          .map((entry) => {
+            const cpuMs = cpuByRay.get(entry.rayId)
+            assert(cpuMs !== undefined, 'CPU 분포 표본이 누락됐습니다.')
+            return cpuMs
+          }),
+      ),
+    ]),
+  )
+  return {
+    cpuByRay,
+    cpu: {
+      ...persisted,
+      source:
+        'Cloudflare stored invocation/root-span and live Wrangler TraceItem CPU; milliseconds',
+      expected: knownObservations.length,
+      matched: knownObservations.length,
+      versions: knownObservations.length > 0 ? [expectedVersion] : [],
+      summary,
+      allWithinFreeCpu: evidence.length > 0 && evidence.every((entry) => entry.cpuMs < FREE_CPU_MS),
+      observedSourceCounts: {
+        storedInvocations: invocationSamples.length,
+        rootSpans: rootSamples.length,
+        liveTailInvocations: tailSamples.length,
+      },
+      selectedSourceCounts: {
+        storedInvocations: evidence.filter((entry) => entry.selectedSource === 'invocation').length,
+        rootSpanFallback: evidence.filter((entry) => entry.selectedSource === 'root-span').length,
+        liveTailFallback: evidence.filter((entry) => entry.selectedSource === 'tail-invocation')
+          .length,
+      },
+      crossCheckCounts: {
+        storedInvocationAndRoot: persisted.crossChecked,
+        storedInvocationAndTail: evidence.filter(
+          (entry) =>
+            entry.sources.includes('invocation') && entry.sources.includes('tail-invocation'),
+        ).length,
+        rootAndTail: evidence.filter(
+          (entry) =>
+            entry.sources.includes('root-span') && entry.sources.includes('tail-invocation'),
+        ).length,
+        allThree: evidence.filter((entry) => entry.sources.length === 3).length,
+      },
+      evidence,
+      liveTail: { provenance: LIVE_TAIL_PROVENANCE, samples: tailSamples },
+      limitations: [
+        ...(persisted.matched > 0 || evidence.length === 0 ? persisted.limitations : []),
+        'live tail은 저장 invocation 로그와 별도 출처입니다. 수집 시작 전에 누락된 요청이나 다른 요청의 CPU를 복원하지 않습니다.',
+        '출처가 겹치는 CPU는 모두 일치해야 합니다. 저장 invocation·root·live tail 순서로 한 번만 선택하며 wall 시간을 CPU로 쓰지 않습니다.',
+      ],
+    },
   }
 }
 
@@ -433,13 +624,13 @@ function summarizeKeyCache(
   }
 }
 
-/** 모든 HTTP·D1은 보존하고 확보한 CPU 표본만 엄격히 대조한다. 누락은 별도로 남긴다. */
-export function summarizeGoogleAuthAttempt(
+function summarizeAuthCollection(
   harness: unknown,
   invocations: unknown,
   rootSpans: unknown,
   traces: unknown,
   expectedVersion: string,
+  tailInvocations?: unknown,
 ) {
   identifier(expectedVersion, UUID_PATTERN, '예상 배포 버전')
   const report = record(harness, 'harness')
@@ -460,16 +651,25 @@ export function summarizeGoogleAuthAttempt(
   assert(observationRays.size === observations.length, 'HTTP CF-Ray가 중복됐습니다.')
   const invocationSamples = invocations.map((entry: unknown) => cpuEvidence(entry, 'invocation'))
   const rootSamples = rootSpans.map((entry: unknown) => cpuEvidence(entry, 'root-span'))
+  if (tailInvocations !== undefined)
+    assert(Array.isArray(tailInvocations), 'live tail CPU 배열이 필요합니다.')
+  const tailSamples = Array.isArray(tailInvocations) ? tailInvocations.map(tailCpuEvidence) : []
   const traceSamples = traces.map((entry: unknown) => trace(entry, expectedVersion))
   assert(
     new Set(traceSamples.map((entry) => entry.rayId)).size === traceSamples.length,
     'trace CF-Ray가 중복됐습니다.',
   )
-  const cpuByRay = new Map(
-    [...rootSamples, ...invocationSamples].map((entry) => [entry.rayId, entry.cpuMs]),
-  )
   for (const entry of [...invocationSamples, ...rootSamples])
     assert(observationRays.has(entry.rayId), 'HTTP와 연결되지 않은 CPU 증거입니다.')
+  const { cpuByRay, cpu } = collectGoogleCpu(
+    observations,
+    invocationSamples,
+    rootSamples,
+    tailSamples,
+    expectedVersion,
+    GOOGLE_AUTH_DEVELOPMENT_ORIGIN,
+    tailInvocations !== undefined,
+  )
   const knownObservations = observations.filter((entry) => cpuByRay.has(entry.rayId))
   const missing = observations
     .filter((entry) => !cpuByRay.has(entry.rayId))
@@ -481,34 +681,7 @@ export function summarizeGoogleAuthAttempt(
       phase,
       kind,
     }))
-  const cpu = summarizeKnownCpu()
   const completeCpuCoverage = knownObservations.length === observations.length
-
-  function summarizeKnownCpu(): CpuEvidenceSummary {
-    if (knownObservations.length > 0)
-      return summarizeCpuEvidence(
-        {
-          status: 'passed',
-          expectedVersion,
-          workerUrl: report.origin,
-          observations: knownObservations,
-        },
-        invocationSamples,
-        rootSamples,
-      )
-    return {
-      source: 'No matching Cloudflare CPU evidence',
-      correlation: 'No CPU values were substituted for missing observations',
-      expected: 0,
-      matched: 0,
-      versions: [],
-      summary: {},
-      sourceCounts: { invocations: 0, rootSpanFallback: 0 },
-      crossChecked: 0,
-      allWithinFreeCpu: false,
-      limitations: ['CPU 증거가 없습니다. HTTP·SQL 시간이나 다른 요청의 CPU로 대체하지 않습니다.'],
-    }
-  }
   const loginObservations = observations.filter((entry) => entry.kind === 'google-login')
   assert(
     loginObservations.some((entry) => entry.status === 200),
@@ -627,6 +800,37 @@ export function summarizeGoogleAuthAttempt(
       '자격 증명과 HTTP 본문 없이 실제 GIS 검증 흐름에서 수집된 메타데이터를 대조합니다. 메타데이터 파일만으로 Google 발급 원문을 재검증하지 않습니다.',
     ],
   }
+}
+
+/** 모든 HTTP·D1은 보존하고 확보한 저장 로그 CPU만 엄격히 대조한다. 누락은 별도로 남긴다. */
+export function summarizeGoogleAuthAttempt(
+  harness: unknown,
+  invocations: unknown,
+  rootSpans: unknown,
+  traces: unknown,
+  expectedVersion: string,
+) {
+  return summarizeAuthCollection(harness, invocations, rootSpans, traces, expectedVersion)
+}
+
+/** 명시한 live tail만 별도 출처로 함께 대조하며 기존 저장 로그의 strict 경계를 유지한다. */
+export function summarizeGoogleAuthCollection(
+  harness: unknown,
+  invocations: unknown,
+  rootSpans: unknown,
+  traces: unknown,
+  expectedVersion: string,
+  tailInvocations: unknown,
+) {
+  assert(tailInvocations !== undefined, '명시한 live tail CPU 입력이 필요합니다.')
+  return summarizeAuthCollection(
+    harness,
+    invocations,
+    rootSpans,
+    traces,
+    expectedVersion,
+    tailInvocations,
+  )
 }
 
 /** CPU 증거가 하나라도 누락된 회차는 기존의 전체 대조 성공으로 반환하지 않는다. */

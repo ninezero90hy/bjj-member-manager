@@ -4,7 +4,7 @@
 
 이 문서는 구현한 관리자 인증의 설정·최초 등록·개발 환경 검증 절차를 설명한다. 관리자 승인·역할·지점 권한의 업무 규칙은 [요구사항](requirements.md), API·세션·저장 계약은 [아키텍처](architecture.md)를 기준으로 한다. 작업 순서·남은 완료 기준·진행 상태는 [이슈 #4](https://github.com/ninezero90hy/bjj-member-manager/issues/4)와 [PR #22](https://github.com/ninezero90hy/bjj-member-manager/pull/22), 작업·검증 절차는 [프로젝트 작업 지침](../AGENTS.md)과 [검증 기준](validation.md)을 따른다.
 
-Google 검증·승인 계정 연결, 서버 세션·로그아웃, 총관리자의 계정 승인·역할·지점 배정, 요청별 현재 권한 검사를 구현했다. 2026-10-05 별도 가상 D1 세션 48회와 2026-10-06 실제 Google 로그인 10회를 각각 측정했다. 실제 인증 회차의 HTTP·D1 53건 중 CPU 51건을 대조했으며 최대 16ms로 Free의 10ms 기준을 충족하지 못했다. 범위별 근거는 [가상 세션 계측 기록](admin-auth-measurement.md)과 [실제 Google 인증 실측](google-auth-measurement.md)에 보존하며 무료 운영 검증 완료로 해석하지 않는다.
+Google 검증·승인 계정 연결, 서버 세션·로그아웃, 총관리자의 계정 승인·역할·지점 배정, 요청별 현재 권한 검사를 구현했다. 최신 원격 비용과 남은 검증은 [Google 인증 CPU 개선·재측정](google-auth-cpu-improvement.md)을 따른다. [가상 세션 계측 기록](admin-auth-measurement.md)과 [2026-10-06 실제 Google 실측](google-auth-measurement.md)은 별도 회차로 보존하며 무료 운영 검증 완료로 해석하지 않는다.
 
 ## 계정 연결과 최초 총관리자
 

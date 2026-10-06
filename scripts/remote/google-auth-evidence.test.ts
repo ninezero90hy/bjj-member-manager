@@ -4,7 +4,11 @@ import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { summarizeGoogleAuthAttempt, summarizeGoogleAuthEvidence } from './google-auth-evidence.ts'
+import {
+  summarizeGoogleAuthAttempt,
+  summarizeGoogleAuthCollection,
+  summarizeGoogleAuthEvidence,
+} from './google-auth-evidence.ts'
 import {
   GOOGLE_AUTH_DEVELOPMENT_ORIGIN,
   GOOGLE_AUTH_DEVELOPMENT_WORKER,
@@ -69,6 +73,20 @@ function root(rayId = FIRST_RAY, overrides: Record<string, unknown> = {}) {
     eventId: `synthetic-${rayId}`,
     traceId: rayId.repeat(2),
     spanId: rayId,
+    ...overrides,
+  }
+}
+
+function liveTail(rayId = FIRST_RAY, overrides: Record<string, unknown> = {}) {
+  return {
+    ...invocation(rayId),
+    source: 'tail-invocation',
+    provenance: 'Cloudflare TraceItem via live Wrangler JSON',
+    workerName: GOOGLE_AUTH_DEVELOPMENT_WORKER,
+    wallMs: 500,
+    eventTimestamp: Date.parse('2026-10-06T00:00:00.000Z'),
+    capturedAt: '2026-10-06T00:00:01.000Z',
+    truncated: false,
     ...overrides,
   }
 }
@@ -198,6 +216,251 @@ function cacheLifecycleFixture() {
 }
 
 describe('actual Google authentication evidence summaries', () => {
+  it('selects each real request once from three independent CPU sources and reuses cache statistics', () => {
+    const fixture = cacheLifecycleFixture()
+    const report = summarizeGoogleAuthCollection(
+      fixture.harness,
+      fixture.invocations.slice(0, 1),
+      fixture.roots.slice(0, 2),
+      fixture.traces,
+      VERSION,
+      [
+        liveTail(FIRST_RAY, { cpuMs: 8 }),
+        liveTail(SECOND_RAY, { cpuMs: 3 }),
+        liveTail(THIRD_RAY, { cpuMs: 9 }),
+      ],
+    )
+    expect(report.cpu).toMatchObject({
+      expected: 3,
+      matched: 3,
+      completeCoverage: true,
+      observedSourceCounts: { storedInvocations: 1, rootSpans: 2, liveTailInvocations: 3 },
+      selectedSourceCounts: { storedInvocations: 1, rootSpanFallback: 1, liveTailFallback: 1 },
+      crossCheckCounts: {
+        storedInvocationAndRoot: 1,
+        storedInvocationAndTail: 1,
+        rootAndTail: 2,
+        allThree: 1,
+      },
+    })
+    expect(report.cpu.evidence?.map((entry) => entry.selectedSource)).toEqual([
+      'invocation',
+      'root-span',
+      'tail-invocation',
+    ])
+    expect(report.cpu.evidence?.[0]?.sources).toEqual([
+      'invocation',
+      'root-span',
+      'tail-invocation',
+    ])
+    expect(report.googleKeyCache.summary.expired).toMatchObject({
+      requests: 1,
+      cpuKnownSamples: 1,
+      cpuMissingSamples: 0,
+      cpuMs: { count: 1, max: 9 },
+    })
+    // live CPU가 있어도 별도의 공식 root trace를 대신하지 않는다.
+    expect(report.googleKeyCache.lifecycleConfirmed).toBe(false)
+    expect(report.googleKeyFetch.evidence[2]?.classification).toBe('incomplete')
+    expect(report.cpu.liveTail?.samples[2]).toMatchObject({
+      source: 'tail-invocation',
+      capturedAt: '2026-10-06T00:00:01.000Z',
+      wallMs: 500,
+    })
+  })
+
+  it('keeps 13ms CPU decisive after all three sources agree without tripling consumption', () => {
+    const report = summarizeGoogleAuthCollection(
+      harness([observation(FIRST_RAY, { jwks: cacheObservation() })]),
+      [invocation(FIRST_RAY, { cpuMs: 13 })],
+      [root(FIRST_RAY, { cpuMs: 13 })],
+      [completeTrace()],
+      VERSION,
+      [liveTail(FIRST_RAY, { cpuMs: 13 })],
+    )
+    expect(report.cpu).toMatchObject({
+      matched: 1,
+      aboveLimitRequests: 1,
+      allWithinFreeCpu: false,
+      crossCheckCounts: { allThree: 1 },
+    })
+    expect(report.cpu.summary['cold:google-login']).toMatchObject({ count: 1, max: 13, total: 13 })
+    expect(report.googleKeyCache.summary.initial?.cpuMs).toMatchObject({ count: 1, max: 13 })
+    expect(report.consumption).toEqual({ queries: 8, rowsRead: 25, rowsWritten: 5 })
+  })
+
+  it('accepts tail-only CPU without pretending it is a stored invocation or full trace', () => {
+    const report = summarizeGoogleAuthCollection(harness(), [], [], [], VERSION, [liveTail()])
+    expect(report.cpu).toMatchObject({
+      matched: 1,
+      completeCoverage: true,
+      sourceCounts: { invocations: 0, rootSpanFallback: 0 },
+      observedSourceCounts: { storedInvocations: 0, rootSpans: 0, liveTailInvocations: 1 },
+      selectedSourceCounts: { storedInvocations: 0, rootSpanFallback: 0, liveTailFallback: 1 },
+    })
+    expect(report.googleKeyFetch.completeCoverage).toBe(false)
+    expect(() => summary({ invocations: [liveTail()] })).toThrow()
+    expect(() => summary({ invocations: [], roots: [liveTail()] })).toThrow()
+  })
+
+  it('leaves two earlier unknown CPUs missing when later live tail samples only overlap known requests', () => {
+    const fixture = incompleteAttemptFixture()
+    const existing = fixture.invocations[50]!
+    const report = summarizeGoogleAuthCollection(
+      fixture.harness,
+      fixture.invocations,
+      fixture.roots,
+      fixture.traces,
+      VERSION,
+      [
+        liveTail(existing.rayId, {
+          method: existing.method,
+          path: existing.path,
+          cpuMs: existing.cpuMs,
+        }),
+      ],
+    )
+    expect(report.cpu.matched).toBe(51)
+    expect(report.cpu.missing).toHaveLength(2)
+    expect(report.cpu.completeCoverage).toBe(false)
+    expect(report.cpu.selectedSourceCounts?.liveTailFallback).toBe(0)
+    expect(report.d1Coverage).toMatchObject({ expected: 53, matched: 53, completeCoverage: true })
+    for (const missing of report.cpu.missing) expect(missing).not.toHaveProperty('cpuMs')
+  })
+
+  it('rejects conflicts for every pair of CPU sources rather than choosing a convenient value', () => {
+    const pairs = [
+      { invocations: [invocation()], roots: [], tails: [liveTail(FIRST_RAY, { cpuMs: 5 })] },
+      { invocations: [], roots: [root()], tails: [liveTail(FIRST_RAY, { cpuMs: 5 })] },
+      { invocations: [invocation()], roots: [root(FIRST_RAY, { cpuMs: 5 })], tails: [liveTail()] },
+    ]
+    for (const inputs of pairs)
+      expect(() =>
+        summarizeGoogleAuthCollection(
+          harness(),
+          inputs.invocations,
+          inputs.roots,
+          [],
+          VERSION,
+          inputs.tails,
+        ),
+      ).toThrow()
+  })
+
+  it('validates tail provenance, exact HTTP identity, integer CPU and capture metadata without leaking extras', () => {
+    const invalid = [
+      { source: 'invocation' },
+      { provenance: PRIVATE_MARKER },
+      { workerName: 'other-worker' },
+      { rayId: SECOND_RAY },
+      { version: RUN_ID },
+      { method: 'GET' },
+      { path: '/api/admin/me' },
+      { status: 401 },
+      { outcome: 'exceededCpu' },
+      { cpuMs: null },
+      { cpuMs: 0.5 },
+      { eventTimestamp: null },
+      { capturedAt: PRIVATE_MARKER },
+      { truncated: undefined },
+    ]
+    for (const fields of invalid) {
+      try {
+        summarizeGoogleAuthCollection(harness(), [], [], [], VERSION, [liveTail(FIRST_RAY, fields)])
+        throw new Error('잘못된 live tail을 거절하지 않았습니다.')
+      } catch (error) {
+        expect(String(error)).not.toContain(PRIVATE_MARKER)
+        expect(String(error)).not.toContain('잘못된 live tail을 거절하지 않았습니다.')
+      }
+    }
+    expect(() =>
+      summarizeGoogleAuthCollection(harness(), [], [], [], VERSION, [liveTail(), liveTail()]),
+    ).toThrow()
+    expect(() => summarizeGoogleAuthCollection(harness(), [], [], [], VERSION, undefined)).toThrow()
+    const report = summarizeGoogleAuthCollection(harness(), [], [], [], VERSION, [
+      liveTail(FIRST_RAY, {
+        credential: PRIVATE_MARKER,
+        cookie: PRIVATE_MARKER,
+        headers: PRIVATE_MARKER,
+        email: PRIVATE_MARKER,
+      }),
+    ])
+    expect(JSON.stringify(report)).not.toContain(PRIVATE_MARKER)
+  })
+
+  it('supports explicit tail files in either flag order and saves incomplete trace reports before exit 1', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'bjj-auth-tail-evidence-test-'))
+    try {
+      const fixture = cacheLifecycleFixture()
+      const inputPaths = ['harness', 'invocations', 'roots', 'traces', 'tail'].map((name) =>
+        join(directory, `${name}.json`),
+      )
+      const tails = fixture.invocations.map((entry) =>
+        liveTail(entry.rayId, { cpuMs: entry.cpuMs }),
+      )
+      const inputs = [fixture.harness, fixture.invocations, fixture.roots, fixture.traces, tails]
+      await Promise.all(
+        inputPaths.map((path, index) => writeFile(path, JSON.stringify(inputs[index]))),
+      )
+      const tailPath = inputPaths[4]!
+      const outputPath = join(directory, 'attempt.json')
+      const scriptPath = fileURLToPath(
+        new URL('../verify-google-auth-evidence.ts', import.meta.url),
+      )
+      const baseArguments = [scriptPath, ...inputPaths.slice(0, 4), VERSION, outputPath]
+      for (const flags of [
+        ['--tail-invocations', tailPath, '--require-cache-lifecycle'],
+        ['--require-cache-lifecycle', '--tail-invocations', tailPath],
+      ]) {
+        const result = spawnSync(process.execPath, [...baseArguments, ...flags], {
+          encoding: 'utf8',
+        })
+        expect(result.status).toBe(0)
+        const saved: unknown = JSON.parse(await readFile(outputPath, 'utf8'))
+        expect(saved).toMatchObject({
+          cpu: {
+            observedSourceCounts: { liveTailInvocations: 3 },
+            crossCheckCounts: { allThree: 3 },
+          },
+          googleKeyCache: { lifecycleConfirmed: true },
+        })
+      }
+      await Promise.all([writeFile(inputPaths[1]!, '[]'), writeFile(inputPaths[2]!, '[]')])
+      const incomplete = spawnSync(
+        process.execPath,
+        [...baseArguments, '--tail-invocations', tailPath],
+        { encoding: 'utf8' },
+      )
+      expect(incomplete.status).toBe(1)
+      expect(incomplete.stderr).toContain('미완료 계측 회차')
+      const saved: unknown = JSON.parse(await readFile(outputPath, 'utf8'))
+      expect(saved).toMatchObject({
+        cpu: { matched: 3, selectedSourceCounts: { liveTailFallback: 3 } },
+        googleKeyFetch: { completeCoverage: false },
+      })
+      for (const flags of [
+        ['--tail-invocations'],
+        ['--tail-invocations', tailPath, '--tail-invocations', tailPath],
+        ['--require-cache-lifecycle', '--require-cache-lifecycle'],
+      ]) {
+        const invalid = spawnSync(process.execPath, [...baseArguments, ...flags], {
+          encoding: 'utf8',
+        })
+        expect(invalid.status).toBe(1)
+      }
+      await writeFile(tailPath, `{"credential":"${PRIVATE_MARKER}",`)
+      const malformed = spawnSync(
+        process.execPath,
+        [...baseArguments, '--tail-invocations', tailPath],
+        { encoding: 'utf8' },
+      )
+      expect(malformed.status).toBe(1)
+      expect(`${malformed.stdout}${malformed.stderr}`).not.toContain(PRIVATE_MARKER)
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+
   it('proves initial, fresh reuse and TTL refresh on one cache using complete child traces', () => {
     const report = summary(cacheLifecycleFixture())
     expect(report.googleKeyCache).toMatchObject({

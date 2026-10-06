@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
-import { resolve } from 'node:path'
+import { relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isRecord } from './remote/measurements.ts'
 
@@ -13,6 +13,16 @@ const OUTPUT_PATH = new URL(
   '../docs/measurements/google-auth-free-budget-2026-10-06.json',
   import.meta.url,
 )
+const PROJECT_ROOT = fileURLToPath(new URL('../', import.meta.url))
+const DEFAULT_SOURCES = {
+  measurement: 'docs/measurements/google-auth-2026-10-06.json',
+  baseline: 'docs/measurements/free-budget-2026-10-05.json',
+}
+const EXTERNAL_SOURCES = {
+  measurement: 'external-measurement.json',
+  baseline: 'external-baseline.json',
+}
+const PUBLIC_SOURCE_PATTERN = /^docs\/measurements\/[A-Za-z0-9][A-Za-z0-9._-]*\.json$/
 const DAILY_ASSUMPTIONS = { loginFlows: 20, additionalSessionRequests: 1_000 }
 const FLOW_KINDS = ['health', 'config', 'challenge', 'google-login', 'session', 'logout'] as const
 const PHASES = ['functional', 'cold', 'warm', 'refresh']
@@ -102,14 +112,51 @@ function percentage(used: number, limit: number): number {
   return Number(((used * 100) / limit).toFixed(6))
 }
 
+function measurementDate(value: unknown): string {
+  assert(
+    typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number(value.slice(0, 4)) > 0,
+    '측정일 형식이 잘못됐습니다.',
+  )
+  const parsed = new Date(`${value}T00:00:00.000Z`)
+  assert(
+    Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value,
+    '측정일에 실제 달력 날짜가 필요합니다.',
+  )
+  return value
+}
+
+function sourceLabel(value: unknown, kind: keyof typeof DEFAULT_SOURCES): string {
+  assert(
+    typeof value === 'string' &&
+      (PUBLIC_SOURCE_PATTERN.test(value) || value === EXTERNAL_SOURCES[kind]),
+    '공개 측정 출처 표시가 잘못됐습니다.',
+  )
+  return value
+}
+
+/** 공개 문서 경로만 출처로 기록하고 다른 로컬 입력은 이름·절대 경로 없이 표시한다. */
+function inputSourceLabel(path: string | URL, kind: keyof typeof DEFAULT_SOURCES): string {
+  const absolutePath = path instanceof URL ? fileURLToPath(path) : resolve(path)
+  const projectPath = relative(PROJECT_ROOT, absolutePath).split(sep).join('/')
+  if (PUBLIC_SOURCE_PATTERN.test(projectPath)) return projectPath
+  return EXTERNAL_SOURCES[kind]
+}
+
 /** 인증의 관측 최대 비용을 일일 가정에 적용한다. 상한 보장이나 운영 승인으로 쓰지 않는다. */
-export function calculateGoogleAuthBudget(measurement: unknown, baseline: unknown) {
+export function calculateGoogleAuthBudget(
+  measurement: unknown,
+  baseline: unknown,
+  sourceLabels: unknown = DEFAULT_SOURCES,
+) {
   const report = record(measurement, 'Google 인증 측정')
   const previous = record(baseline, '가상 조회 예산')
-  assert(
-    report.measuredAt === '2026-10-06' && previous.measuredAt === '2026-10-05',
-    '예산 입력의 측정일이 다릅니다.',
-  )
+  const measuredAt = measurementDate(report.measuredAt)
+  assert(previous.measuredAt === '2026-10-05', '기존 조회 예산의 측정일이 다릅니다.')
+  const sources = record(sourceLabels, '예산 입력 출처')
+  const inputs = [
+    sourceLabel(sources.measurement, 'measurement'),
+    sourceLabel(sources.baseline, 'baseline'),
+  ]
   const requests = integer(report.requests, '측정 요청 수')
   assert(
     requests > 0 && integer(report.successfulLogins, '성공 로그인 수') > 0,
@@ -322,11 +369,8 @@ export function calculateGoogleAuthBudget(measurement: unknown, baseline: unknow
   }
   const scenarios = { normal: scenario(1), retryDouble: scenario(2) }
   return {
-    measuredAt: '2026-10-06',
-    inputs: [
-      'docs/measurements/google-auth-2026-10-06.json',
-      'docs/measurements/free-budget-2026-10-05.json',
-    ],
+    measuredAt,
+    inputs,
     assumptions: {
       ...DAILY_ASSUMPTIONS,
       httpRequestsPerLoginFlow: FLOW_KINDS.length,
@@ -354,6 +398,9 @@ export function calculateGoogleAuthBudget(measurement: unknown, baseline: unknow
     accountUsageIncluded: false,
     readyForProduction: false,
     limitations: [
+      ...(inputs.some((input) => Object.values(EXTERNAL_SOURCES).includes(input))
+        ? ['공개 문서 밖 입력의 실제 경로와 파일 이름은 출처에서 생략합니다.']
+        : []),
       '일일 조회 5,100회·읽기 845,800행은 이전 가상 조회 예산이며 이번 계정 전체의 실제 소비가 아닙니다.',
       '경로별 관측 최대 비용을 하루 로그인 20회·추가 세션 조회 1,000회에 적용한 가정이며 장기 자료·백로그·재시도 비용 상한을 보장하지 않습니다.',
       '기존 관리자 조회 1,100회에 세션 확인의 최대 읽기 비용을 추가합니다. 추가 HTTP 요청은 만들지 않으며 가상 표식 보호 조회도 포함해 보수적으로 계산합니다.',
@@ -377,7 +424,10 @@ async function writeGoogleAuthBudget() {
   const inputs: unknown[] = await Promise.all(
     [measurementPath, baselinePath].map(async (path) => JSON.parse(await readFile(path, 'utf8'))),
   )
-  const budget = calculateGoogleAuthBudget(inputs[0], inputs[1])
+  const budget = calculateGoogleAuthBudget(inputs[0], inputs[1], {
+    measurement: inputSourceLabel(measurementPath, 'measurement'),
+    baseline: inputSourceLabel(baselinePath, 'baseline'),
+  })
   await writeFile(outputPath, `${JSON.stringify(budget, null, 2)}\n`, 'utf8')
   console.log(
     JSON.stringify(

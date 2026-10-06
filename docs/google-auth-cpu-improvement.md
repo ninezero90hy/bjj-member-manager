@@ -61,3 +61,93 @@
 반복 신규 로그인에서 D1 binding 호출 스택의 표본은 약 3.83ms/회, 선택한 jose 검증 스택은 약 0.42ms/회였다. 최초 jose 스택은 2.31~2.79ms였고 전체 최초 표본의 편차도 컸다. D1 직렬화·binding 처리와 최초 검증을 추가 조사할 근거이며 특정 함수가 원격 초과의 전부라는 결론은 아니다. 최초 POST 이전에 challenge가 실행됐으므로 isolate cold start도 증명하지 않는다. 로컬 응답 시간은 CPU로 사용하지 않는다.
 
 로컬 검증은 `npm run check`의 단위 733건·포맷·린트·타입·빌드·격리 Workers/D1 통합과 `npm run test:e2e` 37건이 통과했다. 이 단계의 추가 변경은 로컬 증거 집계기·CLI·문서·기능 안내다. 원격 성능·갱신 미확인을 로컬 검사 성공으로 대체하지 않는다.
+
+## 3단계 전체 증거 대조와 무료 예산 — 2026-10-07
+
+같은 배포 버전에서 주회차와 별도 수집 회차를 각각 대조했다. HTTP의 CF-Ray·메서드·경로·상태·배포 버전이 일치하는 CPU만 사용한다. 저장 invocation·HTTP root span·live Wrangler TraceItem을 서로 다른 출처로 보존하며 중복 CPU를 합산하지 않는다. 출처가 겹치면 CPU가 같아야 한다. wall 시간·SQL 시간·다른 요청의 CPU로 누락을 채우지 않는다.
+
+| 확인 항목                              |          주회차 | 별도 수집 회차 |
+| -------------------------------------- | --------------: | -------------: |
+| HTTP / 실제 Google 로그인 성공         |         53 / 10 |         18 / 3 |
+| 저장 invocation / root CPU             |         51 / 51 |        18 / 18 |
+| live tail CPU / 세 출처 모두 일치      |         14 / 14 |        18 / 18 |
+| CPU 대조                               |           51/53 |          18/18 |
+| 최대 CPU                               |            25ms |           10ms |
+| 10ms 경계 / 10ms 초과                  |           1 / 5 |          1 / 0 |
+| 완전한 Google trace                    |            9/10 |            3/3 |
+| 실제 initial / fresh / expired 키 상태 |       6 / 4 / 0 |      3 / 0 / 0 |
+| HTTP D1 헤더 확보                      |           53/53 |          18/18 |
+| HTTP와 연결 D1 span 카운터 일치        |           51/53 |          18/18 |
+| 전체 HTTP SQL / 읽기 / 쓰기            | 134 / 269 / 102 |   42 / 80 / 30 |
+| 독립 연결 span SQL / 읽기 / 쓰기       |  125 / 252 / 92 |   42 / 80 / 30 |
+
+[주회차 전체 집계](measurements/google-auth-2026-10-07.json)와 [별도 수집 집계](measurements/google-auth-recollection-2026-10-07.json)에 요청별 출처·캐시 조건·D1 대조·누락·수집 페이지를 남겼다. `cold/warm/refresh`는 브라우저에서 선택한 요청 단계이며 실제 캐시 상태는 아니다. 주회차 initial CPU는 10·20·13·25·13·12ms, fresh CPU는 3·5·5ms와 미확인 1건이다. 별도 회차의 로그인 10·9·9ms는 모두 새 캐시의 initial이었다. 서로 다른 회차나 캐시 상태의 최대값 차이를 개선율로 해석하지 않는다.
+
+저장 invocation·span은 끝의 빈 페이지까지 조회했고 모든 페이지 ABR은 1이었다. 주회차 invocation 8페이지·span 21페이지, 별도 회차 4페이지·8페이지를 보존한다. 이는 조회 완료의 근거이며 저장 누락이 없다는 근거는 아니다. live tail은 주회차 중간부터 연결했으므로 앞선 누락을 복원하지 못한다. 별도 회차는 수집된 18개 HTTP 전부에서 invocation·root·tail의 CPU와 wall 표시가 일치했다. upstream의 정확한 drop 카운터는 제공되지 않아 전달받지 않은 이벤트의 손실률을 0으로 보장하지 않는다. Tail 원문은 메모리에서 안전한 필드만 골랐으며 원문·자격 증명·SQL·Wrangler 디스크 로그는 저장하지 않았다. [실시간 로그](https://developers.cloudflare.com/workers/observability/logs/real-time-logs/), [TraceItem CPU의 ms 단위 구현](https://github.com/cloudflare/workerd/blob/main/src/workerd/api/trace.c%2B%2B#L191-L210)
+
+### 이전 미확인과 이번 누락
+
+| 회차            | CPU 미확인 요청                                      | 재조회 결과   |
+| --------------- | ---------------------------------------------------- | ------------- |
+| 이전 2026-10-06 | `POST /api/admin/auth/google` · `a45db174a836ce43`   | 복원하지 못함 |
+| 이전 2026-10-06 | `GET /api/admin/me` · `a45db3763f5c9c20`             | 복원하지 못함 |
+| 이번 주회차     | `GET /api/admin/auth/challenge` · `a465cf8cbcaad3d9` | 복원하지 못함 |
+| 이번 주회차     | `POST /api/admin/auth/google` · `a465d0db8e23d3d9`   | 복원하지 못함 |
+
+이전 회차는 원래 버전의 invocation·span을 다시 끝 페이지까지 조회했지만 CPU 51/53 상태였다. [재조회 기록](measurements/google-auth-log-recovery-2026-10-07.json)을 별도로 남기며 기존 실측 파일은 수정하지 않는다. 이번 주회차도 정확한 Ray 조회와 버전 필터를 뺀 시간 구간 조회를 수행했지만 두 CPU는 없었다. root와 연결되지 않은 D1 span 3개는 주회차에 배정하지 않는다. 별도 회차의 완전 대조는 새로운 18개 요청의 결과이며 이전 또는 주회차의 미확인을 해결한 결과가 아니다.
+
+### 재현과 검사 결과의 의미
+
+`report:google-auth:remote`의 기존 6개 파일 인자는 유지한다. `--tail-invocations`는 안전하게 투영한 실시간 CPU, `--d1-spans`는 독립 D1 카운터 대조, `--require-cache-lifecycle`는 같은 캐시의 initial·fresh·expired와 완전한 fetch trace 확인을 추가한다. D1 span은 실제 trace·부모 연결로만 HTTP에 배정하며 batch의 SQL 문장 수를 한 번 합산한다. 카운터 일치와 전체 trace 완전성은 별개다.
+
+아래 원본은 Git 제외 개발 산출물이다. 재현 명령은 새 로그인을 만들거나 원격 데이터를 변경하지 않는다.
+
+```sh
+measurement_dir=.wrangler/remote/google-auth-spa/remeasure-20261007
+measurement_version=d426f741-7486-4e7e-9445-2390dfea99be
+primary_dir="$measurement_dir/attempt-01"
+npm run report:google-auth:remote -- \
+  "$primary_dir/google-measurement-http.json" \
+  "$primary_dir/google-measurement-invocations.json" \
+  "$primary_dir/google-measurement-roots.json" \
+  "$primary_dir/google-measurement-traces.json" \
+  "$measurement_version" "$primary_dir/verified-summary.json" \
+  --tail-invocations "$primary_dir/google-measurement-tail-invocations.json" \
+  --d1-spans "$primary_dir/google-measurement-spans.json" \
+  --require-cache-lifecycle
+
+recollection_dir="$measurement_dir/attempt-02"
+npm run report:google-auth:remote -- \
+  "$recollection_dir/google-measurement-http.json" \
+  "$recollection_dir/google-measurement-invocations.json" \
+  "$recollection_dir/google-measurement-roots.json" \
+  "$recollection_dir/google-measurement-traces.json" \
+  "$measurement_version" "$recollection_dir/verified-summary.json" \
+  --tail-invocations "$recollection_dir/google-measurement-tail-invocations.json" \
+  --d1-spans "$recollection_dir/google-measurement-spans.json"
+
+npm run budget:google-auth:free -- \
+  docs/measurements/google-auth-2026-10-07.json \
+  docs/measurements/free-budget-2026-10-05.json \
+  docs/measurements/google-auth-free-budget-2026-10-07.json
+```
+
+주회차 대조 명령은 미완료 보고서를 저장하고 종료 코드 1을 반환했다. 이번 코드 변경의 검사 실패가 아니라 누락 CPU·로그인 trace·D1·TTL 조건의 미충족을 그대로 드러낸 결과다. 별도 회차는 CPU·D1 대조가 완료되어 코드 0이지만 캐시 TTL 검증 옵션을 적용하지 않았고 CPU 안전성도 충족하지 않았다. 예산 명령의 코드 0은 계산 성공을 뜻하며 무료 한도 판정은 `overall: false`다.
+
+### 무료 한도 판정
+
+일일 가정은 기존 가상 조회 5,100회·읽기 845,800행, Google 로그인 흐름 20회, 추가 세션 조회 1,000회, 기존 관리자 요청 1,100회의 현재 권한 확인과 미구현 업무 쓰기 10,000행을 포함한다. [최신 예산 집계](measurements/google-auth-free-budget-2026-10-07.json)는 경로별 관측 최대 비용을 적용한다.
+
+| 일일 가정  |            요청 |              D1 읽기 |         D1 쓰기 |
+| ---------- | --------------: | -------------------: | --------------: |
+| 기본       |   6,220 (6.22%) |   861,080 (17.2216%) | 10,260 (10.26%) |
+| 재시도 2배 | 12,440 (12.44%) | 1,722,160 (34.4432%) | 20,520 (20.52%) |
+| Free 한도  |         100,000 |            5,000,000 |         100,000 |
+
+일일 요청·D1 가정은 한도 안이다. HTTP 요청 CPU 한도는 10ms이며 현재 보수적 검증 기준 `<10ms`를 유지한다. 주회차 25ms 초과, 별도 회차 10ms 경계, 주회차 CPU 누락 때문에 **무료 운영 적합성은 미확인·미충족**이다. HTTP 200이나 일일 예산 여유만으로 CPU 통과를 판정하지 않는다. [Workers 한도](https://developers.cloudflare.com/workers/platform/limits/), [D1 Free 가격·일일 한도](https://developers.cloudflare.com/d1/platform/pricing/), [D1 저장·쿼리 제한](https://developers.cloudflare.com/d1/platform/limits/)
+
+다른 Worker·DB의 계정 전체 소비, 실제 미구현 업무 쓰기, 장기 저장 용량은 이번 예산에 포함하지 않는다. 계정 요금제 API는 조회 권한이 없어 이전 사용자의 Free 대시보드 확인을 유지했으며 요금제를 변경하지 않았다. 마지막 읽기 전용 DB 확인에서 가상 회원 400명·지점 4개·활성 실제 관리자 1명·활성 실제 세션 0개·FK 오류 0개였다. 로그아웃 뒤 `/me` 401을 확인했고 정리 확인 쿼리는 회차 D1 소비에 섞지 않았다.
+
+1단계의 반복 연산·D1 호출 감소는 적용했지만 전체 원격 CPU 감소를 입증하지 못했다. 다음 조사는 D1 binding 처리·직렬화와 최초 JWT 검증의 비용, 같은 캐시의 실제 TTL 갱신 및 요청 전체 증거 수집이다. [이슈 #4](https://github.com/ninezero90hy/bjj-member-manager/issues/4)와 [PR #22](https://github.com/ninezero90hy/bjj-member-manager/pull/22)는 완료 처리하지 않으며 회원 저장 구현 #5는 시작하지 않는다.
+
+이 단계의 로컬 검증은 `npm run check`의 단위 753건·포맷·린트·타입·빌드·격리 Workers/D1 통합과 `npm run test:e2e` 37건이 모두 성공했다. 검사 시 2단계 커밋 `9b9d857`에 이번 미커밋 변경을 포함했다. CPU 출처 충돌·누락, D1 부모 그래프·batch 합산, 미완료 시 CLI 실패, 날짜·예산 출처를 추가 검증했으며 기대값 완화나 검사 제외는 하지 않았다. 독립 diff 리뷰와 실제 입력의 D1 재집계에서도 불일치가 없었다. GitHub CI는 푸시 후 해당 SHA의 결과를 PR에 기록하며 로컬 성공과 구분한다.

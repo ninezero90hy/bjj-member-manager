@@ -43,7 +43,9 @@
 
 원격 명령은 모두 `npm run <명령>` 형식이다. `test:auth:remote`는 별도 개발 probe의 합성 서명·공개키 사전 진단으로, 실제 Google 로그인 전체 경로를 대신하지 않는다. 가상 계정·해시 세션의 준비도 실제 Google 발급 증거가 아니다.
 
-원격 배포·DB 준비·세션 폐기·권한 변경은 대상과 실행 범위가 확정된 작업에서만 수행한다. 위 표는 원격 작업의 자동 실행 허가가 아니다. 이번 CI·문서 정리에서는 Cloudflare 배포·원격 DB 변경·성능 재측정을 실행하지 않는다. 실제 자격 증명·회원 자료를 테스트 fixture·콘솔·artifact에 추가하지 않는다.
+원격 배포·DB 준비·세션 폐기·권한 변경은 대상과 실행 범위가 확정된 작업에서만 수행한다. 위 표는 원격 작업의 자동 실행 허가가 아니다. CI·문서만 정리하는 작업에서는 Cloudflare 배포·원격 DB 변경·성능 재측정을 실행하지 않는다. 실제 자격 증명·회원 자료를 테스트 fixture·콘솔·artifact에 추가하지 않는다.
+
+Google CPU의 최신 실제 회차는 [CPU 개선·전체 대조](google-auth-cpu-improvement.md)를 따른다. `report:google-auth:remote`의 `--tail-invocations`는 live TraceItem을 저장 invocation·root와 별도 출처로 대조하고, `--d1-spans`는 모든 HTTP의 D1 헤더와 연결 span 카운터를 확인한다. `--require-cache-lifecycle`는 같은 캐시의 실제 초기·반복·TTL 갱신을 요구한다. 회차 간 누락을 채우거나 SQL·wall 시간을 CPU로 쓰지 않는다. 대조 명령 성공·로컬 검사 성공과 무료 CPU·TTL 통과를 각각 보고한다.
 
 ## 테스트 변경 기준
 

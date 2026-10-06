@@ -72,6 +72,103 @@ async function baseline(): Promise<unknown> {
 }
 
 describe('daily Google authentication budget', () => {
+  it('uses a later report date and explicit public sources without weakening partial CPU evidence', async () => {
+    const input = measurement(13)
+    const cpuSummary = { ...input.cpu.summary }
+    delete cpuSummary['cold:session']
+    const report = {
+      ...input,
+      measuredAt: '2026-10-07',
+      d1Coverage: { expected: 6, matched: 6, completeCoverage: true },
+      cpu: {
+        ...input.cpu,
+        matched: 5,
+        completeCoverage: false,
+        allWithinFreeCpu: false,
+        summary: cpuSummary,
+        missing: [
+          {
+            rayId: '0000000000000001',
+            method: 'GET',
+            path: '/api/admin/me',
+            status: 200,
+            phase: 'cold',
+            kind: 'session',
+          },
+        ],
+      },
+    }
+    const previous = await baseline()
+    const budget = calculateGoogleAuthBudget(report, previous, {
+      measurement: 'docs/measurements/google-auth-2026-10-07.json',
+      baseline: 'docs/measurements/free-budget-2026-10-05.json',
+    })
+    expect(budget.measuredAt).toBe('2026-10-07')
+    expect(budget.inputs).toEqual([
+      'docs/measurements/google-auth-2026-10-07.json',
+      'docs/measurements/free-budget-2026-10-05.json',
+    ])
+    expect(budget.cpu).toMatchObject({
+      expected: 6,
+      matched: 5,
+      completeCoverage: false,
+      measuredMaxMs: 13,
+      allKnownBelowLimit: false,
+      allMeasuredBelowLimit: false,
+    })
+    expect(budget.d1Coverage).toEqual({ expected: 6, matched: 6, completeCoverage: true })
+    expect(budget.overall).toBe(false)
+    expect(calculateGoogleAuthBudget(report, previous).inputs).toEqual([
+      'docs/measurements/google-auth-2026-10-06.json',
+      'docs/measurements/free-budget-2026-10-05.json',
+    ])
+  })
+
+  it('accepts canonical Gregorian dates and rejects malformed or nonexistent dates', async () => {
+    const previous = await baseline()
+    for (const measuredAt of ['2026-10-07', '2028-02-29', '2000-02-29'])
+      expect(calculateGoogleAuthBudget({ ...measurement(), measuredAt }, previous).measuredAt).toBe(
+        measuredAt,
+      )
+    for (const measuredAt of [
+      undefined,
+      null,
+      20261007,
+      '2026-1-07',
+      '2026-10-7',
+      '2026-10-07T00:00:00Z',
+      '2026-02-29',
+      '2026-02-30',
+      '1900-02-29',
+      '2026-04-31',
+      '0000-01-01',
+      '2026-13-01',
+      '2026-00-01',
+    ])
+      expect(() => calculateGoogleAuthBudget({ ...measurement(), measuredAt }, previous)).toThrow()
+  })
+
+  it('rejects private or ambiguous provenance labels without reflecting their values', async () => {
+    const previous = await baseline()
+    for (const source of [
+      `/Users/${PRIVATE_MARKER}/input.json`,
+      '../private.json',
+      'docs/measurements/../private.json',
+      'docs/measurements/input.json?token=private',
+      'docs\\measurements\\input.json',
+      'external-baseline.json',
+      null,
+    ]) {
+      const calculate = () =>
+        calculateGoogleAuthBudget(measurement(), previous, {
+          measurement: source,
+          baseline: 'docs/measurements/free-budget-2026-10-05.json',
+        })
+      expect(calculate).toThrow('공개 측정 출처 표시가 잘못됐습니다.')
+      expect(calculate).not.toThrow(PRIVATE_MARKER)
+    }
+  })
+
   it('calculates all 53 HTTP/D1 costs independently from an incomplete 51-request CPU sample', async () => {
     const counts = [8, 8, 8, 10, 10, 9]
     const input = measurement()
@@ -123,6 +220,11 @@ describe('daily Google authentication budget', () => {
       await baseline(),
     )
     expect(budget.d1Coverage).toEqual({ expected: 53, matched: 53, completeCoverage: true })
+    expect(budget.measuredAt).toBe('2026-10-06')
+    expect(budget.inputs).toEqual([
+      'docs/measurements/google-auth-2026-10-06.json',
+      'docs/measurements/free-budget-2026-10-05.json',
+    ])
     expect(budget.cpu).toMatchObject({
       expected: 53,
       matched: 51,
@@ -295,7 +397,7 @@ describe('daily Google authentication budget', () => {
       missingCpu,
       wrongVersion,
       falseCpu,
-      { ...measurement(), measuredAt: '2026-10-05' },
+      { ...measurement(), measuredAt: '2026-02-30' },
     ])
       expect(() => calculateGoogleAuthBudget(input, previous)).toThrow()
   })
@@ -323,6 +425,83 @@ describe('daily Google authentication budget', () => {
       plannedBusinessWrites: { implemented: true, rowsWrittenPerDay: 10_000 },
     }
     expect(() => calculateGoogleAuthBudget(measurement(), invalid)).toThrow()
+    expect(() =>
+      calculateGoogleAuthBudget(measurement(), { ...previous, measuredAt: '2026-10-06' }),
+    ).toThrow()
+  })
+
+  it('records public relative sources for absolute CLI inputs and preserves the historical budget', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'bjj-budget-public-test-'))
+    try {
+      const scriptPath = fileURLToPath(
+        new URL('./calculate-google-auth-budget.ts', import.meta.url),
+      )
+      const measurementPath = fileURLToPath(
+        new URL('../docs/measurements/google-auth-2026-10-06.json', import.meta.url),
+      )
+      const baselinePath = fileURLToPath(
+        new URL('../docs/measurements/free-budget-2026-10-05.json', import.meta.url),
+      )
+      const outputPath = join(directory, 'budget.json')
+      const result = spawnSync(
+        process.execPath,
+        [scriptPath, measurementPath, baselinePath, outputPath],
+        { encoding: 'utf8' },
+      )
+      expect(result.status).toBe(0)
+      const output: unknown = JSON.parse(await readFile(outputPath, 'utf8'))
+      expect(output).toMatchObject({
+        measuredAt: '2026-10-06',
+        inputs: [
+          'docs/measurements/google-auth-2026-10-06.json',
+          'docs/measurements/free-budget-2026-10-05.json',
+        ],
+        cpu: { expected: 53, matched: 51, measuredMaxMs: 16, completeCoverage: false },
+        overall: false,
+      })
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+
+  it('keeps explicit external CLI inputs usable while redacting their paths and file names', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'bjj-budget-external-test-'))
+    try {
+      const scriptPath = fileURLToPath(
+        new URL('./calculate-google-auth-budget.ts', import.meta.url),
+      )
+      const measurementPath = join(directory, `${PRIVATE_MARKER}-measurement.json`)
+      const baselinePath = join(directory, `${PRIVATE_MARKER}-baseline.json`)
+      const outputPath = join(directory, 'budget.json')
+      await writeFile(
+        measurementPath,
+        JSON.stringify({ ...measurement(13), measuredAt: '2026-10-07' }),
+      )
+      await writeFile(baselinePath, JSON.stringify(await baseline()))
+      const result = spawnSync(
+        process.execPath,
+        [scriptPath, measurementPath, baselinePath, outputPath],
+        { encoding: 'utf8' },
+      )
+      expect(result.status).toBe(0)
+      const outputText = await readFile(outputPath, 'utf8')
+      const output: unknown = JSON.parse(outputText)
+      expect(output).toMatchObject({
+        measuredAt: '2026-10-07',
+        inputs: ['external-measurement.json', 'external-baseline.json'],
+        limitations: expect.arrayContaining([
+          '공개 문서 밖 입력의 실제 경로와 파일 이름은 출처에서 생략합니다.',
+        ]),
+        cpu: { measuredMaxMs: 13, allMeasuredBelowLimit: false },
+        overall: false,
+      })
+      for (const text of [outputText, result.stdout, result.stderr]) {
+        expect(text).not.toContain(PRIVATE_MARKER)
+        expect(text).not.toContain(directory)
+      }
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
   })
 
   it('prints only a generic error when malformed JSON includes private input', async () => {

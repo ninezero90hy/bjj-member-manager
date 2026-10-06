@@ -84,7 +84,7 @@
 
 관리자·복수 지점 권한·세션은 D1에 저장하고 Workers가 Google 자격 증명과 요청별 현재 권한을 검증한다. 로그인·세션·계정 승인 및 관리 화면을 구현했으며 새 환경에서는 OAuth 설정과 최초 총관리자 등록이 필요하다. 승인·권한 변경·감사 저장은 원자적으로 처리하고 마지막 활성 총관리자를 보호한다. 비활성화는 기존 세션도 폐기한다. 인증이 켜진 환경의 회원·이력 조회에 현재 권한을 적용하며 기본 개발 환경은 인증 없는 가상 미리보기를 유지한다. 구현·설정·검증 경계는 [아키텍처](architecture.md)와 [관리자 인증 안내](admin-auth.md)를 따른다.
 
-2026-10-06 [실제 Google 인증 실측](google-auth-measurement.md)에서 로그인 10회는 모두 성공했고 HTTP·D1 53건을 수집했으나 CPU는 51건만 교차 대조했고 최대 16ms로 Free 기준을 충족하지 못했다. 별도 가상 세션 48건의 원격 측정은 실제 Google 로그인 결과로 해석하지 않는다. 남은 완료 기준과 진행 상태는 [이슈 #4](https://github.com/ninezero90hy/bjj-member-manager/issues/4)와 [PR #22](https://github.com/ninezero90hy/bjj-member-manager/pull/22)를 기준으로 한다.
+실제 Google 인증의 측정·무료 한도 근거는 [Google 인증 CPU 개선·재측정](google-auth-cpu-improvement.md)을 따른다. 별도 가상 세션의 원격 측정은 실제 Google 로그인 결과로 해석하지 않는다. 남은 완료 기준과 진행 상태는 [이슈 #4](https://github.com/ninezero90hy/bjj-member-manager/issues/4)와 [PR #22](https://github.com/ninezero90hy/bjj-member-manager/pull/22)를 기준으로 한다.
 
 수용 기준: 미승인 계정은 Google 로그인 후에도 접근하지 못한다. 지점 관리자는 배정된 여러 지점을 전환할 수 있지만 다른 지점 URL·API 요청과 권한 변경 요청은 거절된다. 총관리자가 권한을 변경하거나 계정을 비활성화하면 기존 로그인 상태에서도 이후 요청에 새 권한을 적용한다.
 

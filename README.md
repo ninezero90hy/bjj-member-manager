@@ -66,9 +66,9 @@ npm run dev
 
 ## D1 개발 환경과 검증
 
-2026-10-05 별도 가상 세션의 원격 요청 48건을 CPU 로그에 모두 대응했고 최대 6ms를 확인했습니다. 실제 Google 계정의 로컬 로그인·총관리자 등록은 이 48건에 포함되지 않습니다. [동일 출처의 SPA·API 원격 개발 환경](docs/google-auth-remote-development.md)의 실제 Google 검증 신청·최초 총관리자 승인과 [관리자 접근 기능 검증](docs/admin-access-validation.md)은 별도로 기록했습니다. 2026-10-06 실제 Google 로그인 10회가 성공했고 전체 53요청의 D1 소비를 확인했습니다. CPU는 51/53건을 대조했으며 최대 16ms로 Free의 요청당 10ms 기준을 넘었습니다. [실제 Google 실측 기록](docs/google-auth-measurement.md)에 누락 2건과 불완전 trace를 보존합니다. 후속 작업과 완료 기준은 [이슈 #4](https://github.com/ninezero90hy/bjj-member-manager/issues/4)와 [PR #22](https://github.com/ninezero90hy/bjj-member-manager/pull/22)를 따릅니다.
+인증 설정·배포는 [동일 출처 원격 개발 안내](docs/google-auth-remote-development.md), 기능 확인은 [관리자 접근 검증](docs/admin-access-validation.md)을 따릅니다. 2026-10-07 [Google 로그인 CPU 개선·재측정](docs/google-auth-cpu-improvement.md)에서 주회차 CPU 51/53건·최대 25ms, 별도 회차 18/18건·최대 10ms를 확인했습니다. 기존 회차의 누락은 보존하며 같은 캐시의 TTL 갱신은 미확인입니다. 무료 CPU 기준은 충족하지 못했습니다. 후속 작업과 완료 기준은 [이슈 #4](https://github.com/ninezero90hy/bjj-member-manager/issues/4)와 [PR #22](https://github.com/ninezero90hy/bjj-member-manager/pull/22)를 따릅니다.
 
-인증 이용 가정을 더한 일일 예산은 요청 6,220회(6.22%)·D1 읽기 861,080행(17.2216%)·쓰기 10,240행(10.24%)입니다. 쓰기에는 **미구현 업무의 계획 예산 10,000행**을 포함하며 계정 전체의 실측 소비가 아닙니다. 일일 예산에 여유가 있어도 로그인 CPU 기준 미충족과 증거 누락 때문에 무료 운영 검증을 통과한 것으로 표시하지 않습니다.
+일일 요청·D1 가정 예산과 남은 검증은 위 재측정 문서를 따릅니다. **미구현 업무의 계획 쓰기 10,000행/일**을 포함한 예산이며 계정 전체의 실측 소비가 아닙니다. 일일 예산에 여유가 있어도 로그인 CPU 초과·갱신 미확인·증거 누락을 무료 운영 검증 완료로 표시하지 않습니다.
 
 `npm run dev`는 `@cloudflare/vite-plugin`으로 Vite와 workerd를 함께 실행합니다. 개발 DB 상태는 `.wrangler/state/development/v3`, 테스트 DB는 별도 경로에 보관하며 Git에 넣지 않습니다.
 
@@ -89,18 +89,19 @@ npm run dev:worker
 
 ## 개발 명세
 
-| 문서                                                               | 내용                                      |
-| ------------------------------------------------------------------ | ----------------------------------------- |
-| [기능 명세](docs/requirements.md)                                  | 확정 업무 규칙과 검증 예시                |
-| [구조와 서버 연동](docs/architecture.md)                           | 데이터 모델·읽기 미리보기·운영 API 계약   |
-| [검증 기준](docs/validation.md)                                    | 로컬·CI 검사와 원격 실측의 역할           |
-| [D1 개발·DB 접속 안내](docs/database-development.md)               | 로컬 DB 접속·마이그레이션·가상 seed·제약  |
-| [Workers 개발 안내](docs/workers-development.md)                   | 로컬 실행·환경 분리·무료 한도와 실측 범위 |
-| [원격 가상 조회 검증](docs/remote-validation.md)                   | 400명 조회의 CPU·D1 소비와 측정 제한      |
-| [실제 Google 인증 실측](docs/google-auth-measurement.md)           | 로그인 CPU 초과·D1 소비·증거 누락·재측정  |
-| [개발 로드맵](docs/roadmap.md)                                     | 구현 범위와 GitHub 이슈 관리              |
-| [코너맨 참고 조사](docs/reference-cornerman.md)                    | 공개 기능·출처                            |
-| [회원권 기간의 법적 근거](docs/reference-membership-period-law.md) | 민법 조문·계약 적용 조건                  |
+| 문서                                                               | 내용                                       |
+| ------------------------------------------------------------------ | ------------------------------------------ |
+| [기능 명세](docs/requirements.md)                                  | 확정 업무 규칙과 검증 예시                 |
+| [구조와 서버 연동](docs/architecture.md)                           | 데이터 모델·읽기 미리보기·운영 API 계약    |
+| [검증 기준](docs/validation.md)                                    | 로컬·CI 검사와 원격 실측의 역할            |
+| [D1 개발·DB 접속 안내](docs/database-development.md)               | 로컬 DB 접속·마이그레이션·가상 seed·제약   |
+| [Workers 개발 안내](docs/workers-development.md)                   | 로컬 실행·환경 분리·무료 한도와 실측 범위  |
+| [원격 가상 조회 검증](docs/remote-validation.md)                   | 400명 조회의 CPU·D1 소비와 측정 제한       |
+| [실제 Google 인증 실측](docs/google-auth-measurement.md)           | 로그인 CPU 초과·D1 소비·증거 누락·재측정   |
+| [Google 인증 CPU 개선·재측정](docs/google-auth-cpu-improvement.md) | 개선 근거·캐시 상태·세 출처 대조·무료 예산 |
+| [개발 로드맵](docs/roadmap.md)                                     | 구현 범위와 GitHub 이슈 관리               |
+| [코너맨 참고 조사](docs/reference-cornerman.md)                    | 공개 기능·출처                             |
+| [회원권 기간의 법적 근거](docs/reference-membership-period-law.md) | 민법 조문·계약 적용 조건                   |
 
 개발 상태는 [GitHub 로드맵 #1](https://github.com/ninezero90hy/bjj-member-manager/issues/1)과 하위 이슈에서, 화면 기능 설명은 `src/config/features.ts`에서 관리합니다.
 

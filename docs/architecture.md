@@ -271,13 +271,13 @@ D1 prepared statement와 원자적인 `DB.batch()`를 사용해 관련 변경을
 
 ## 무료 한도와 운영 투입 검증
 
-2026-10-05 재확인한 요청·D1 일일 한도와 저장 합계는 계정 전체 기준이다. Workers API 요청 100,000회/일, HTTP·예약 실행 CPU 10ms/실행, D1 읽기 5,000,000행/일·쓰기 100,000행/일·계정 총 5GB·DB 하나 500MB다. D1 Free는 계정당 DB 10개·Worker 호출당 쿼리 50개이며 개발·테스트와 다른 앱도 합산한다. 네트워크·DB 응답 대기는 Worker CPU에 포함되지 않는다. Free 초과는 추가 과금 대신 요청·쿼리 실패가 될 수 있고 일 한도는 UTC 00:00, 한국 시간 오전 9시에 초기화된다. [Workers 한도](https://developers.cloudflare.com/workers/platform/limits/), [D1 요금](https://developers.cloudflare.com/d1/platform/pricing/), [D1 저장 한도](https://developers.cloudflare.com/d1/platform/limits/)
+2026-10-07 재확인한 요청·D1 일일 한도와 저장 합계는 계정 전체 기준이다. Workers API 요청 100,000회/일, HTTP·예약 실행 CPU 10ms/실행, D1 읽기 5,000,000행/일·쓰기 100,000행/일·계정 총 5GB·DB 하나 500MB다. D1 Free는 계정당 DB 10개·Worker 호출당 쿼리 50개이며 개발·테스트와 다른 앱도 합산한다. 네트워크·DB 응답 대기는 Worker CPU에 포함되지 않는다. Free 초과는 추가 과금 대신 요청·쿼리 실패가 될 수 있고 일 한도는 UTC 00:00, 한국 시간 오전 9시에 초기화된다. [Workers 한도](https://developers.cloudflare.com/workers/platform/limits/), [D1 요금](https://developers.cloudflare.com/d1/platform/pricing/), [D1 저장 한도](https://developers.cloudflare.com/d1/platform/limits/)
 
 D1은 2026-09-01부터 Free 일일 읽기·쓰기 한도를 넘으면 초기화까지 쿼리를 거절한다. 로컬 D1 연결·메타데이터·통합 검증은 원격 계정 한도의 실측이 아니다. 2026-10-05 초기 health 배포 당시에는 Free 개발 환경의 health 20건을 CF-Ray·GET 경로·배포 버전으로 대응한 CPU 로그와 별도 가상 SQL 소비를 확인했다. health CPU의 최대 정수 표시값은 2ms이며 0ms를 실제 CPU 0으로 해석하지 않는다. Worker 전체 22요청 GraphQL 집계와 정확한 health 20건 로그는 구분한다. 첫 배포 요청의 원인 미확정 500·측정값·Google 검증과 후속 운영 부하 절차는 [Workers 개발 안내](workers-development.md)에 기록한다. 현재 400명 가상 자료의 조회 측정은 이 초기 health 결과와 별도로 [원격 가상 조회 검증](remote-validation.md)에 기록하며 실제 인증·출석 검증이나 계정 전체 무료 운영 보장으로 해석하지 않는다. [D1 한도 적용](https://developers.cloudflare.com/changelog/post/2026-09-01-d1-free-tier-limit-enforcement/)
 
 지점 4개·회원 각 100명·하루 정상 출석 1회이면 출석 기록은 최대 400건/일이다. 조회·재시도를 포함한 출석당 API 10회, 관리자 1,000회, 동기화가 아닌 운영 요청 여유 100회를 잡으면 5,100회/일(5.1%)이다. 출석당 감사·멱등·인덱스 쓰기 20행과 기타 2,000행을 잡으면 10,000행/일(10%)이다. 이 값은 실측이나 보장 상한이 아닌 설계 예산이다. 현재 가상 조회 실측을 대입한 읽기 예산은 845,800행/일(16.916%), 호출 2배 시 1,691,600행/일(33.832%)다. 같은 계정의 부분 일자 사용량과 재현 계산은 [원격 검증 2단계](remote-validation.md)에 기록한다. 초기 조회 CPU 최대는 12ms였다. 조회 개선 뒤 로그·root span 수집을 보완한 동일 조건의 새 280회는 전체 CPU를 대조했고 최대 6ms로 모두 10ms 미만이었다. 이전 미완료 회차는 별도로 보존하며 최신 근거는 원격 검증 5단계를 따른다. 이 가상 조회 결과를 운영 인증·업무 쓰기까지 포함한 무료 운영 준비 완료로 해석하지 않는다.
 
-2026-10-06 실제 Google 인증의 경로별 관측 최대 D1 소비와 하루 로그인 20회·추가 세션 조회 1,000회·기존 관리자 요청의 권한 조회를 더한 일일 가정은 요청 6,220회(6.22%)·읽기 861,080행(17.2216%)·쓰기 10,240행(10.24%)이다. 모든 요청과 계획 쓰기를 두 배로 잡으면 12,440회·1,722,160행·20,480행이다. 쓰기 예산에는 **미구현 업무의 계획 쓰기 10,000행/일**이 포함되며 실제 인증 관측 쓰기와 구분한다. 이 값은 계정 전체 실측이나 보장 상한이 아니다. D1 일일 가정 예산과 별개로 인증 CPU 최대 16ms가 Free 기준을 넘었고 CPU 전체 대조도 미완료이므로 무료 운영 검증 완료로 표시하지 않는다. 재현 가정과 결과는 [실제 Google 인증 실측](google-auth-measurement.md)을 따른다.
+실제 Google 인증을 더한 일일 가정 예산·측정별 CPU·D1 소비는 [Google 인증 CPU 개선·재측정](google-auth-cpu-improvement.md)을 따른다. 미구현 업무의 계획 쓰기 10,000행/일을 포함하며 계정 전체 실측이나 보장 상한이 아니다. 일일 요청·D1 예산에 여유가 있어도 요청당 CPU 초과·TTL 갱신 미확인·로그 누락은 별도 미충족 조건이다.
 
 운영 투입 전 다음을 측정한다.
 
@@ -312,7 +312,7 @@ D1은 `DB` binding으로 연결한다. 환경별 DB ID·마이그레이션 위�
 
 Workers 통합 검증은 가상 표식·지점/회원 경계·최소 응답·이력 페이징·DB 수정 후 재조회를 실제 로컬 D1으로 확인한다. 별도 DB 검증은 마이그레이션 재실행·참조/유일/정수 제약·원자적 batch 롤백·seed 재실행 보존·환경 분리를 확인한다. 이러한 로컬 통과 결과를 원격 무료 한도·운영 권한 검증으로 표시하지 않는다.
 
-Google 관리자 인증·계정·현재 지점 권한 검사는 구현했고 로컬 및 별도 동일 출처 원격 개발 환경에서 실제 Google 계정 연결을 확인했다. 원격 기능 검증은 [관리자 접근 검증](admin-access-validation.md)을 따른다. 2026-10-06 [실제 Google 인증 실측](google-auth-measurement.md)의 CPU 최대 16ms는 Free 기준을 충족하지 못했고 CPU 51/53건의 전체 대조도 미완료다. 기존 가상 세션 48건의 원격 측정과 구분한다. 남은 완료 기준과 진행 상태는 [이슈 #4](https://github.com/ninezero90hy/bjj-member-manager/issues/4)와 [PR #22](https://github.com/ninezero90hy/bjj-member-manager/pull/22)를 따른다.
+Google 관리자 인증·계정·현재 지점 권한 검사는 구현했고 로컬 및 별도 동일 출처 원격 개발 환경에서 실제 Google 계정 연결을 확인했다. 기능 검증은 [관리자 접근 검증](admin-access-validation.md), 최신 비용·캐시·로그 대조는 [Google 인증 CPU 개선·재측정](google-auth-cpu-improvement.md)을 따른다. 날짜별 이전 측정은 별도 회차로 보존한다. 남은 완료 기준과 진행 상태는 [이슈 #4](https://github.com/ninezero90hy/bjj-member-manager/issues/4)와 [PR #22](https://github.com/ninezero90hy/bjj-member-manager/pull/22)를 따른다.
 
 달력 개월 계산·기기 권한·실제 회원 등록/연장/휴회/환불·출석 저장은 미구현이다. 기존 확정 날짜를 개월 규칙으로 다시 계산하지 않으며 실제 운영 데이터 이전은 가상 seed와 별개의 검토·권한·복구 절차를 따른다. 인증 없는 preview가 운영 DB를 읽지 못하도록 현재 환경과 표식 조건을 유지한다.
 
