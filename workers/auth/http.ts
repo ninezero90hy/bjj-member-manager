@@ -79,17 +79,39 @@ export async function credentialHash(value: string) {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-/** 비밀에서 파생한 두 값을 Web Crypto HMAC 검증으로 비교한다. */
+type NativeSecretComparison = {
+  timingSafeEqual(left: ArrayBuffer, right: ArrayBuffer): boolean
+}
+type SecretComparisonCrypto = typeof crypto.subtle
+
+function supportsNativeSecretComparison(
+  subtle: SecretComparisonCrypto,
+): subtle is SecretComparisonCrypto & NativeSecretComparison {
+  return 'timingSafeEqual' in subtle && typeof subtle.timingSafeEqual === 'function'
+}
+
+/** 두 문자열을 고정 크기 해시의 native 비교로 확인하고 미지원 런타임은 HMAC을 사용한다. */
 export async function equalSecret(left: string, right: string) {
+  const encoder = new TextEncoder()
+  const leftBytes = encoder.encode(left)
+  const rightBytes = encoder.encode(right)
+  const subtle = crypto.subtle
+  if (supportsNativeSecretComparison(subtle)) {
+    const [leftDigest, rightDigest] = await Promise.all([
+      crypto.subtle.digest('SHA-256', leftBytes),
+      crypto.subtle.digest('SHA-256', rightBytes),
+    ])
+    return subtle.timingSafeEqual(leftDigest, rightDigest)
+  }
   const key = await crypto.subtle.importKey(
     'raw',
-    new TextEncoder().encode(left),
+    leftBytes,
     { name: 'HMAC', hash: 'SHA-256' },
     false,
     ['sign', 'verify'],
   )
-  const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(left))
-  return crypto.subtle.verify('HMAC', key, signature, new TextEncoder().encode(right))
+  const signature = await crypto.subtle.sign('HMAC', key, leftBytes)
+  return crypto.subtle.verify('HMAC', key, signature, rightBytes)
 }
 
 /** HTTPS는 host 전용 쿠키를 사용하고 로컬 HTTP에만 개발 쿠키를 허용한다. */

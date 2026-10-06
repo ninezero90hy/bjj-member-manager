@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
+import { timingSafeEqual } from 'node:crypto'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   assertRequestOrigin,
   authConfiguration,
@@ -34,6 +35,11 @@ const CONFIGURED_ENVIRONMENT: AuthEnvironment = {
   GOOGLE_CLIENT_ID: CLIENT_ID,
   AUTH_ORIGIN: ORIGIN,
 }
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
 
 function jsonRequest(body: BodyInit | null, headers: HeadersInit = {}) {
   return new Request(`${ORIGIN}/api/admin/auth/google`, {
@@ -281,5 +287,83 @@ describe('authentication credential derivation', () => {
     await expect(equalSecret(digest, digest)).resolves.toBe(true)
     await expect(equalSecret(digest, `${digest.slice(0, -1)}x`)).resolves.toBe(false)
     await expect(equalSecret(digest, digest.slice(0, -1))).resolves.toBe(false)
+  })
+
+  it.each([
+    { left: 'fictional-value', right: 'fictional-value', expected: true },
+    { left: 'fictional-value', right: 'fictional-other', expected: false },
+    { left: 'fictional-value', right: 'short', expected: false },
+    { left: '가상 값 🥋', right: '가상 값 🥋', expected: true },
+    { left: '가상 값 🥋', right: '가상 값 🏅', expected: false },
+    { left: '', right: '', expected: true },
+    { left: '', right: 'fictional-value', expected: false },
+  ])(
+    'compares fixed-size digests with the native extension: $left / $right',
+    async ({ left, right, expected }) => {
+      const subtle = crypto.subtle
+      const nativeComparison = vi.fn<(left: ArrayBuffer, right: ArrayBuffer) => boolean>(
+        (leftDigest, rightDigest) =>
+          timingSafeEqual(new Uint8Array(leftDigest), new Uint8Array(rightDigest)),
+      )
+      const importKey = vi.fn<typeof subtle.importKey>()
+      const sign = vi.fn<typeof subtle.sign>()
+      const verify = vi.fn<typeof subtle.verify>()
+      vi.stubGlobal('crypto', {
+        subtle: {
+          digest: subtle.digest.bind(subtle),
+          timingSafeEqual: nativeComparison,
+          importKey,
+          sign,
+          verify,
+        },
+      })
+
+      await expect(equalSecret(left, right)).resolves.toBe(expected)
+
+      expect(nativeComparison).toHaveBeenCalledOnce()
+      const [leftDigest, rightDigest] = nativeComparison.mock.calls[0]
+      expect(leftDigest.byteLength).toBe(32)
+      expect(rightDigest.byteLength).toBe(32)
+      expect(importKey).not.toHaveBeenCalled()
+      expect(sign).not.toHaveBeenCalled()
+      expect(verify).not.toHaveBeenCalled()
+    },
+  )
+
+  it('uses HMAC only when the native comparison extension is absent', async () => {
+    const subtle = crypto.subtle
+    const importKey = vi.fn(subtle.importKey.bind(subtle))
+    const sign = vi.fn(subtle.sign.bind(subtle))
+    const verify = vi.fn(subtle.verify.bind(subtle))
+    const digest = vi.fn<typeof subtle.digest>()
+    vi.stubGlobal('crypto', { subtle: { importKey, sign, verify, digest } })
+
+    await expect(equalSecret('가상 값 🥋', '가상 값 🥋')).resolves.toBe(true)
+    await expect(equalSecret('가상 값 🥋', 'short')).resolves.toBe(false)
+
+    expect(importKey).toHaveBeenCalledTimes(2)
+    expect(sign).toHaveBeenCalledTimes(2)
+    expect(verify).toHaveBeenCalledTimes(2)
+    expect(digest).not.toHaveBeenCalled()
+  })
+
+  it('does not switch to HMAC after a native comparison failure', async () => {
+    const subtle = crypto.subtle
+    const nativeComparison = vi.fn<(left: ArrayBuffer, right: ArrayBuffer) => boolean>(() => {
+      throw new Error('fictional-native-failure')
+    })
+    const importKey = vi.fn<typeof subtle.importKey>()
+    vi.stubGlobal('crypto', {
+      subtle: {
+        digest: subtle.digest.bind(subtle),
+        timingSafeEqual: nativeComparison,
+        importKey,
+      },
+    })
+
+    await expect(equalSecret('fictional-value', 'fictional-value')).rejects.toThrow(
+      'fictional-native-failure',
+    )
+    expect(importKey).not.toHaveBeenCalled()
   })
 })

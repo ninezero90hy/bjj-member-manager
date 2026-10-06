@@ -6,8 +6,12 @@ import {
   SignJWT,
   type JWTVerifyGetKey,
 } from 'jose'
-import { describe, expect, it, vi } from 'vitest'
-import { createGoogleVerifier, GoogleVerificationError } from './google.ts'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  createGoogleVerifier,
+  GoogleVerificationError,
+  type GoogleJwksObservation,
+} from './google.ts'
 
 const CLIENT_ID = 'fictional-app.apps.googleusercontent.com'
 const LOGIN_NONCE = 'fictional-browser-login-nonce'
@@ -41,6 +45,11 @@ function signClaims(claims: Record<string, unknown> = VALID_CLAIMS) {
     .setProtectedHeader({ alg: 'RS256', kid: SIGNING_KEY_ID })
     .sign(SIGNING_KEYS.privateKey)
 }
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 describe('Google ID token verification', () => {
   it.each(['https://accounts.google.com', 'accounts.google.com'])(
@@ -248,5 +257,176 @@ describe('Google ID token verification', () => {
     expect(JSON.stringify(failure)).not.toContain(credential)
     expect(failure).not.toHaveProperty('cause')
     expect(failure).not.toHaveProperty('payload')
+  })
+})
+
+describe('public Google key cache observations', () => {
+  function publicKeyResponse() {
+    return Response.json({
+      keys: [{ ...PUBLIC_KEY, alg: 'RS256', use: 'sig', kid: SIGNING_KEY_ID }],
+    })
+  }
+
+  async function observedVerifier(observations: GoogleJwksObservation[]) {
+    vi.resetModules()
+    const module = await import('./google.ts')
+    return module.createGoogleVerifier({
+      now: () => NOW,
+      observeJwks: (observation) => observations.push(observation),
+    })
+  }
+
+  it('lazily identifies the unchanged singleton and records initial then fresh key selection', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(NOW.getTime())
+    const randomId = vi.spyOn(crypto, 'randomUUID')
+    const fetch = vi.fn(async () => publicKeyResponse())
+    vi.stubGlobal('fetch', fetch)
+    const observations: GoogleJwksObservation[] = []
+    const verify = await observedVerifier(observations)
+    expect(randomId).not.toHaveBeenCalled()
+    const credential = await signClaims()
+    await verify(credential, CLIENT_ID, LOGIN_NONCE)
+    await verify(credential, CLIENT_ID, LOGIN_NONCE)
+
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(randomId).toHaveBeenCalledOnce()
+    expect(observations).toHaveLength(2)
+    expect(observations[0]).toMatchObject({
+      cacheStateBefore: 'initial',
+      freshBefore: false,
+      freshAfter: true,
+      hasLoadedBefore: false,
+      hasLoadedAfter: true,
+      lastSuccessfulKeyResolutionAtBefore: null,
+      lastSuccessfulKeyResolutionAtAfter: NOW.getTime(),
+      keyResolved: true,
+      concurrent: false,
+    })
+    expect(observations[1]).toMatchObject({
+      cacheInstanceId: observations[0]?.cacheInstanceId,
+      cacheStateBefore: 'fresh',
+      freshBefore: true,
+      freshAfter: true,
+      hasLoadedBefore: true,
+      lastSuccessfulKeyResolutionAtBefore: NOW.getTime(),
+      concurrent: false,
+    })
+    const serialized = JSON.stringify(observations)
+    for (const privateValue of [credential, SIGNING_KEY_ID, VALID_CLAIMS.sub, VALID_CLAIMS.email])
+      expect(serialized).not.toContain(privateValue)
+    expect(serialized).not.toContain('jwks')
+    expect(serialized).not.toContain('cpu')
+  })
+
+  it('uses the resolver fresh flag at the actual ten-minute cache boundary', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW.getTime())
+    const fetch = vi.fn(async () => publicKeyResponse())
+    vi.stubGlobal('fetch', fetch)
+    const observations: GoogleJwksObservation[] = []
+    const verify = await observedVerifier(observations)
+    const credential = await signClaims()
+    await verify(credential, CLIENT_ID, LOGIN_NONCE)
+    clock.mockReturnValue(NOW.getTime() + 599_999)
+    await verify(credential, CLIENT_ID, LOGIN_NONCE)
+    clock.mockReturnValue(NOW.getTime() + 600_000)
+    await verify(credential, CLIENT_ID, LOGIN_NONCE)
+
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(observations[1]?.cacheStateBefore).toBe('fresh')
+    expect(observations[2]).toMatchObject({
+      cacheInstanceId: observations[0]?.cacheInstanceId,
+      cacheStateBefore: 'expired',
+      freshBefore: false,
+      freshAfter: true,
+      lastSuccessfulKeyResolutionAtBefore: NOW.getTime() + 599_999,
+      keyResolved: true,
+      concurrent: false,
+    })
+  })
+
+  it('marks overlapping resolutions unconfirmed rather than assigning a fetch to either request', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(NOW.getTime())
+    let completeFetch: ((response: Response) => void) | undefined
+    const pending = new Promise<Response>((resolve) => {
+      completeFetch = resolve
+    })
+    const fetch = vi.fn(() => pending)
+    vi.stubGlobal('fetch', fetch)
+    const observations: GoogleJwksObservation[] = []
+    const verify = await observedVerifier(observations)
+    const credential = await signClaims()
+    const first = verify(credential, CLIENT_ID, LOGIN_NONCE)
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
+    const second = verify(credential, CLIENT_ID, LOGIN_NONCE)
+    if (!completeFetch) throw new Error('가상 공개 키 응답을 준비하지 못했습니다.')
+    completeFetch(publicKeyResponse())
+    await Promise.all([first, second])
+
+    expect(observations).toHaveLength(2)
+    expect(observations.every((entry) => entry.concurrent)).toBe(true)
+    expect(observations.every((entry) => entry.cacheStateBefore === 'concurrent')).toBe(true)
+    expect(JSON.stringify(observations)).not.toContain('fetchCount')
+  })
+
+  it('keeps a failed public key lookup observable without leaking its upstream error', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new Error('private-upstream-detail')
+      }),
+    )
+    const observations: GoogleJwksObservation[] = []
+    const verify = await observedVerifier(observations)
+    const credential = await signClaims()
+    await expect(verify(credential, CLIENT_ID, LOGIN_NONCE)).rejects.toMatchObject({
+      code: 'GOOGLE_UNAVAILABLE',
+    })
+    expect(observations[0]).toMatchObject({
+      cacheStateBefore: 'initial',
+      freshAfter: false,
+      keyResolved: false,
+      lastSuccessfulKeyResolutionAtAfter: null,
+    })
+    expect(JSON.stringify(observations)).not.toContain('private-upstream-detail')
+  })
+
+  it('does not enable cache observation for injected test keys or ordinary verification', async () => {
+    const observe = vi.fn()
+    const credential = await signClaims()
+    await createGoogleVerifier({ keySet: LOCAL_KEY_SET, now: () => NOW, observeJwks: observe })(
+      credential,
+      CLIENT_ID,
+      LOGIN_NONCE,
+    )
+    expect(observe).not.toHaveBeenCalled()
+
+    vi.resetModules()
+    const module = await import('./google.ts')
+    const randomId = vi.spyOn(crypto, 'randomUUID')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => publicKeyResponse()),
+    )
+    await module.createGoogleVerifier({ now: () => NOW })(credential, CLIENT_ID, LOGIN_NONCE)
+    expect(randomId).not.toHaveBeenCalled()
+  })
+
+  it('keeps the real verification result when an optional observer throws', async () => {
+    vi.resetModules()
+    const module = await import('./google.ts')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => publicKeyResponse()),
+    )
+    const credential = await signClaims()
+    const verify = module.createGoogleVerifier({
+      now: () => NOW,
+      observeJwks: () => {
+        throw new Error('private-observer-failure')
+      },
+    })
+    await expect(verify(credential, CLIENT_ID, LOGIN_NONCE)).resolves.toMatchObject({
+      sub: VALID_CLAIMS.sub,
+    })
   })
 })

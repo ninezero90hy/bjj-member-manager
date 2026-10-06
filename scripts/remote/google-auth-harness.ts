@@ -1,3 +1,5 @@
+import type { GoogleJwksObservation } from '../../workers/auth/google.ts'
+
 export const GOOGLE_AUTH_DEVELOPMENT_ORIGIN =
   'https://bjj-member-manager-development-google-auth.gkoreamanr.workers.dev'
 export const GOOGLE_AUTH_DEVELOPMENT_WORKER = 'bjj-member-manager-development-google-auth'
@@ -15,6 +17,8 @@ const INVALID_CONTRACT = '개발 인증 검증 응답 형식을 확인해주세�
 const GOOGLE_IDENTITY_SCRIPT = 'https://accounts.google.com/gsi/client'
 const SCRIPT_TIMEOUT_MS = 15_000
 const MAX_CREDENTIAL_CHARACTERS = 20_000
+const MAX_JWKS_HEADER_CHARACTERS = 512
+const JWKS_HEADER_FIELDS = 13
 
 // Node용 생성기와 브라우저 모듈이 공유하므로 필요한 DOM API만 모듈 범위로 정의한다.
 type HarnessElement = {
@@ -58,12 +62,81 @@ export type HarnessObservation = {
   startedAt: string
   completedAt: string
   rayId: string | null
+  jwks?: GoogleJwksObservation
   d1: {
     queries: number | null
     rowsRead: number | null
     rowsWritten: number | null
     sqlMs: number | null
   }
+}
+
+function headerBoolean(value: unknown): boolean {
+  if (value !== 0 && value !== 1) throw new Error(INVALID_CONTRACT)
+  return value === 1
+}
+
+function resolutionTimestamp(value: unknown): number | null {
+  if (value === null) return null
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0)
+    throw new Error(INVALID_CONTRACT)
+  return value
+}
+
+/** 개발 전용 공개 캐시 헤더를 검증한다. 없는 이전 응답은 유지하고 원문 필드는 투영하지 않는다. */
+export function parseHarnessJwksHeader(value: unknown): GoogleJwksObservation | undefined {
+  if (value === undefined || value === null) return undefined
+  if (typeof value !== 'string' || value.length > MAX_JWKS_HEADER_CHARACTERS)
+    throw new Error(INVALID_CONTRACT)
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(value)
+  } catch {
+    throw new Error(INVALID_CONTRACT)
+  }
+  if (!Array.isArray(parsed) || parsed.length !== JWKS_HEADER_FIELDS || parsed[0] !== 1)
+    throw new Error(INVALID_CONTRACT)
+  const fields: readonly unknown[] = parsed
+  const cacheInstanceId = fields[1]
+  if (
+    typeof cacheInstanceId !== 'string' ||
+    !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(cacheInstanceId)
+  )
+    throw new Error(INVALID_CONTRACT)
+  const cacheStateBefore = fields[2]
+  if (
+    cacheStateBefore !== 'initial' &&
+    cacheStateBefore !== 'fresh' &&
+    cacheStateBefore !== 'expired' &&
+    cacheStateBefore !== 'concurrent'
+  )
+    throw new Error(INVALID_CONTRACT)
+  const observation: GoogleJwksObservation = {
+    cacheInstanceId,
+    cacheStateBefore,
+    freshBefore: headerBoolean(fields[3]),
+    freshAfter: headerBoolean(fields[4]),
+    reloadingBefore: headerBoolean(fields[5]),
+    reloadingAfter: headerBoolean(fields[6]),
+    hasLoadedBefore: headerBoolean(fields[7]),
+    hasLoadedAfter: headerBoolean(fields[8]),
+    lastSuccessfulKeyResolutionAtBefore: resolutionTimestamp(fields[9]),
+    lastSuccessfulKeyResolutionAtAfter: resolutionTimestamp(fields[10]),
+    keyResolved: headerBoolean(fields[11]),
+    concurrent: headerBoolean(fields[12]),
+  }
+  if ((cacheStateBefore === 'concurrent') !== observation.concurrent)
+    throw new Error(INVALID_CONTRACT)
+  if (
+    (cacheStateBefore === 'initial' && (observation.hasLoadedBefore || observation.freshBefore)) ||
+    (cacheStateBefore === 'fresh' && !observation.freshBefore) ||
+    (cacheStateBefore === 'expired' && (!observation.hasLoadedBefore || observation.freshBefore)) ||
+    ((observation.reloadingBefore || observation.reloadingAfter) && !observation.concurrent) ||
+    (observation.keyResolved &&
+      (!observation.hasLoadedAfter || observation.lastSuccessfulKeyResolutionAtAfter === null))
+  )
+    throw new Error(INVALID_CONTRACT)
+  return observation
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -135,6 +208,8 @@ export function parseHarnessObservation(value: unknown): HarnessObservation {
   if (cfRay !== null && (typeof cfRay !== 'string' || !/^[a-f0-9]{16}-[A-Z]{3}$/.test(cfRay)))
     throw new Error(INVALID_CONTRACT)
   const headers = requiredRecord(observation.metrics)
+  const jwks = parseHarnessJwksHeader(observation.jwksHeader)
+  if (jwks && path !== '/api/admin/auth/google') throw new Error(INVALID_CONTRACT)
   return {
     requestedPhase: parseHarnessPhase(observation.requestedPhase),
     method,
@@ -143,6 +218,7 @@ export function parseHarnessObservation(value: unknown): HarnessObservation {
     startedAt,
     completedAt,
     rayId: typeof cfRay === 'string' ? cfRay.split('-')[0] : null,
+    ...(jwks ? { jwks } : {}),
     d1: {
       queries: metricNumber(headers.queries, true),
       rowsRead: metricNumber(headers.rowsRead, true),
@@ -308,6 +384,7 @@ export async function startGoogleAuthHarness(): Promise<void> {
         startedAt,
         completedAt: new Date().toISOString(),
         cfRay: response.headers.get('CF-Ray'),
+        jwksHeader: response.headers.get('X-Bjj-Google-Jwks'),
         metrics: {
           queries: response.headers.get('X-Bjj-D1-Queries'),
           rowsRead: response.headers.get('X-Bjj-D1-Rows-Read'),

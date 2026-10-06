@@ -331,6 +331,9 @@ async function verifySessionRotationRollback(database: D1Database) {
     .run()
   try {
     await assert.rejects(() => sessions.issue('session-admin', AFTER_MINUTE, previous.credential))
+    await assert.rejects(() =>
+      sessions.issueAndRead('session-admin', AFTER_MINUTE, previous.credential),
+    )
     assert.ok(await sessions.read(previous.credential, AFTER_MINUTE))
     const after = await database
       .prepare('SELECT count(*) AS count FROM admin_sessions')
@@ -339,6 +342,69 @@ async function verifySessionRotationRollback(database: D1Database) {
   } finally {
     await database.prepare('DROP TRIGGER reject_session_revocation').run()
   }
+}
+
+/** 로그인 batch의 현재 권한·회전·조회 실패 롤백을 실제 격리 D1에서 검증한다. */
+async function verifySessionIssuancePermissions(database: D1Database) {
+  const metrics = createAuthQueryMetrics()
+  const sessions = createAdminSessionStore(database, metrics.observe)
+  const original = await sessions.issueAndRead('session-admin', NOW)
+  assert.equal(metrics.totals.queries, 2)
+  assert.equal(original.session?.admin.role, 'branch_admin')
+  assert.equal(original.session?.admin.version, 3)
+  assert.deepEqual(
+    original.session?.dojos.map((dojo) => dojo.id),
+    ['rouge-gwangju'],
+  )
+  assert.equal(original.session?.expiresAt, original.expiresAt)
+
+  const rotated = await sessions.issueAndRead('session-admin', AFTER_MINUTE, original.credential)
+  assert.equal(metrics.totals.queries, 5)
+  assert.notEqual(rotated.credential, original.credential)
+  assert.equal(await sessions.read(original.credential, AFTER_MINUTE), undefined)
+  assert.deepEqual(
+    rotated.session?.dojos.map((dojo) => dojo.id),
+    ['rouge-gwangju'],
+  )
+
+  const before = await database
+    .prepare('SELECT count(*) AS count FROM admin_sessions')
+    .first<{ count: number }>()
+  // 마지막 SELECT가 실패해야 앞선 INSERT와 이전 세션 폐기도 모두 롤백된다.
+  await database.prepare('ALTER TABLE dojos RENAME TO unavailable_session_permissions').run()
+  try {
+    await assert.rejects(() =>
+      sessions.issueAndRead('session-admin', AFTER_MINUTE, rotated.credential),
+    )
+  } finally {
+    await database.prepare('ALTER TABLE unavailable_session_permissions RENAME TO dojos').run()
+  }
+  const after = await database
+    .prepare('SELECT count(*) AS count FROM admin_sessions')
+    .first<{ count: number }>()
+  assert.deepEqual(after, before)
+  assert.ok(await sessions.read(rotated.credential, AFTER_MINUTE))
+
+  await database
+    .prepare("UPDATE admins SET disabled_at = ? WHERE id = 'session-admin'")
+    .bind(AFTER_MINUTE)
+    .run()
+  try {
+    await assert.rejects(
+      () => sessions.issueAndRead('session-admin', AFTER_MINUTE, rotated.credential),
+      { code: 'ADMIN_DISABLED' },
+    )
+    const previous = await database
+      .prepare('SELECT revoked_at AS revokedAt FROM admin_sessions WHERE credential_hash = ?')
+      .bind(await credentialHash(rotated.credential))
+      .first<{ revokedAt: string | null }>()
+    assert.equal(previous?.revokedAt, null)
+  } finally {
+    await database.prepare("UPDATE admins SET disabled_at = NULL WHERE id = 'session-admin'").run()
+  }
+  await assert.rejects(() => sessions.issueAndRead('missing-admin', NOW), {
+    code: 'ADMIN_DISABLED',
+  })
 }
 
 /** 계정·challenge·세션의 실제 D1 결과로 query 수와 읽기 전용·쓰기 경계를 계측한다. */
@@ -415,6 +481,7 @@ try {
     await verifySessionLifecycle(platform.env.DB)
     await verifyCurrentSessionPermissions(platform.env.DB)
     await verifySessionRotationRollback(platform.env.DB)
+    await verifySessionIssuancePermissions(platform.env.DB)
     await verifyAuthenticationMetrics(platform.env.DB)
   } finally {
     await platform.dispose()

@@ -51,6 +51,7 @@ function request(
 
 function fixtureSessions() {
   return {
+    issueAndRead: vi.fn<AdminSessionStore['issueAndRead']>(),
     issue: vi.fn<AdminSessionStore['issue']>(),
     read: vi.fn<AdminSessionStore['read']>().mockResolvedValue(SESSION),
     revoke: vi.fn<AdminSessionStore['revoke']>(),

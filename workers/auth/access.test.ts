@@ -33,6 +33,7 @@ const ACTIVE_SESSION: CurrentAdminSession = {
 
 function fixtureSessions() {
   return {
+    issueAndRead: vi.fn<AdminSessionStore['issueAndRead']>(),
     issue: vi.fn<AdminSessionStore['issue']>().mockResolvedValue({
       credential: CREDENTIAL,
       expiresAt: ACTIVE_SESSION.expiresAt,

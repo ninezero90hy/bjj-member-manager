@@ -23,6 +23,36 @@ const googleKeySet = createRemoteJWKSet(new URL(GOOGLE_JWKS_URL), {
   timeoutDuration: GOOGLE_JWKS_TIMEOUT_MILLISECONDS,
 })
 
+export type GoogleJwksObservation = {
+  cacheInstanceId: string
+  cacheStateBefore: 'initial' | 'fresh' | 'expired' | 'concurrent'
+  freshBefore: boolean
+  freshAfter: boolean
+  reloadingBefore: boolean
+  reloadingAfter: boolean
+  hasLoadedBefore: boolean
+  hasLoadedAfter: boolean
+  lastSuccessfulKeyResolutionAtBefore: number | null
+  lastSuccessfulKeyResolutionAtAfter: number | null
+  keyResolved: boolean
+  concurrent: boolean
+}
+
+// 공개 키 캐시 상태만 공유한다. 요청 정보 없이 ID는 첫 계측 요청 안에서 생성한다.
+const observedKeyCache: {
+  instanceId: string
+  activeResolutions: number
+  overlapSequence: number
+  hasLoaded: boolean
+  lastSuccessfulKeyResolutionAt: number | null
+} = {
+  instanceId: '',
+  activeResolutions: 0,
+  overlapSequence: 0,
+  hasLoaded: false,
+  lastSuccessfulKeyResolutionAt: null,
+}
+
 export type GoogleIdentity = { sub: string; email: string; name: string }
 
 type GoogleVerificationCode = 'GOOGLE_UNAVAILABLE' | 'INVALID_GOOGLE_TOKEN'
@@ -45,6 +75,67 @@ export class GoogleVerificationError extends Error {
 interface GoogleVerifierOptions {
   keySet?: JWTVerifyGetKey
   now?: () => Date
+  observeJwks?: (observation: GoogleJwksObservation) => void
+}
+
+/** 공개 키 캐시 상태만 관측한다. 시각은 마지막 키 선택 성공이며 TTL 시작이나 CPU가 아니다. */
+async function resolveObservedSigningKey(
+  protectedHeader: Parameters<JWTVerifyGetKey>[0],
+  token: Parameters<JWTVerifyGetKey>[1],
+  observe: (observation: GoogleJwksObservation) => void,
+) {
+  if (!observedKeyCache.instanceId) observedKeyCache.instanceId = crypto.randomUUID()
+  const freshBefore = googleKeySet.fresh
+  const reloadingBefore = googleKeySet.reloading
+  const hasLoadedBefore = observedKeyCache.hasLoaded
+  const lastSuccessfulKeyResolutionAtBefore = observedKeyCache.lastSuccessfulKeyResolutionAt
+  const alreadyActive = observedKeyCache.activeResolutions > 0
+  if (alreadyActive) observedKeyCache.overlapSequence += 1
+  const overlapSequence = observedKeyCache.overlapSequence
+  observedKeyCache.activeResolutions += 1
+  let keyResolved = false
+  try {
+    const key = await googleKeySet(protectedHeader, token)
+    keyResolved = true
+    observedKeyCache.lastSuccessfulKeyResolutionAt = Date.now()
+    return key
+  } finally {
+    const freshAfter = googleKeySet.fresh
+    const reloadingAfter = googleKeySet.reloading
+    if (freshAfter || keyResolved) observedKeyCache.hasLoaded = true
+    const concurrent =
+      alreadyActive ||
+      overlapSequence !== observedKeyCache.overlapSequence ||
+      reloadingBefore ||
+      reloadingAfter
+    observedKeyCache.activeResolutions -= 1
+    const cacheStateBefore = cacheState()
+    try {
+      observe({
+        cacheInstanceId: observedKeyCache.instanceId,
+        cacheStateBefore,
+        freshBefore,
+        freshAfter,
+        reloadingBefore,
+        reloadingAfter,
+        hasLoadedBefore,
+        hasLoadedAfter: observedKeyCache.hasLoaded,
+        lastSuccessfulKeyResolutionAtBefore,
+        lastSuccessfulKeyResolutionAtAfter: observedKeyCache.lastSuccessfulKeyResolutionAt,
+        keyResolved,
+        concurrent,
+      })
+    } catch {
+      // 계측 소비자의 오류로 Google 검증 결과를 변경하지 않는다.
+    }
+
+    function cacheState(): GoogleJwksObservation['cacheStateBefore'] {
+      if (concurrent) return 'concurrent'
+      if (freshBefore) return 'fresh'
+      if (hasLoadedBefore) return 'expired'
+      return 'initial'
+    }
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -104,6 +195,8 @@ export function createGoogleVerifier(options: GoogleVerifierOptions = {}) {
   const now = options.now ?? (() => new Date())
   const readSigningKey: JWTVerifyGetKey = async (protectedHeader, token) => {
     try {
+      if (options.observeJwks && options.keySet === undefined)
+        return await resolveObservedSigningKey(protectedHeader, token, options.observeJwks)
       return await keySet(protectedHeader, token)
     } catch (error) {
       if (error instanceof errors.JWKSNoMatchingKey) return invalidGoogleToken()

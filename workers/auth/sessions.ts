@@ -19,43 +19,102 @@ type SessionPermissionRow = AdminAccount & {
   dojoName: string | null
 }
 
+type SessionBatchRow = { id: string } | SessionPermissionRow
+
+const SESSION_PERMISSION_QUERY = `SELECT admin.id, admin.google_sub AS googleSub, admin.email, admin.display_name AS name,
+       admin.role, admin.disabled_at AS disabledAt, admin.version,
+       session.expires_at AS expiresAt,
+       dojo.id AS dojoId, dojo.slug AS dojoSlug, dojo.name AS dojoName
+FROM admin_sessions AS session
+JOIN admins AS admin ON admin.id = session.admin_id AND admin.disabled_at IS NULL
+LEFT JOIN dojos AS dojo ON admin.role = 'super_admin' OR EXISTS (
+  SELECT 1 FROM admin_dojo_permissions AS permission
+  WHERE permission.admin_id = admin.id AND permission.dojo_id = dojo.id
+)
+WHERE session.credential_hash = ? AND session.revoked_at IS NULL AND session.expires_at > ?
+ORDER BY dojo.id`
+
+/** 동일한 권한 조회 행을 로그인 batch와 이후 요청의 현재 세션으로 변환한다. */
+function readSessionPermissions(records: readonly SessionBatchRow[]): AdminSession | undefined {
+  const permissions = records.map((record) => {
+    if (!('expiresAt' in record)) throw new Error('관리자 세션 조회 결과를 확인해주세요.')
+    return record
+  })
+  const first = permissions[0]
+  if (!first) return undefined
+  const admin: AdminAccount = {
+    id: first.id,
+    googleSub: first.googleSub,
+    email: first.email,
+    name: first.name,
+    role: first.role,
+    disabledAt: first.disabledAt,
+    version: first.version,
+  }
+  const dojos = permissions.flatMap((record) => {
+    if (record.dojoId === null || record.dojoSlug === null || record.dojoName === null) return []
+    return [{ id: record.dojoId, slug: record.dojoSlug, name: record.dojoName }]
+  })
+  return { admin, dojos, expiresAt: first.expiresAt }
+}
+
 /** 세션 원문은 브라우저에만 반환하고 D1 해시·현재 권한으로 발급·조회·폐기를 처리한다. */
 export function createAdminSessionStore(database: D1Database, observe?: AuthQueryObserver) {
+  async function issueSession(
+    adminId: string,
+    now: string,
+    previousCredential: string | undefined,
+    includeCurrentPermissions: boolean,
+  ) {
+    const credential = randomCredential()
+    const hash = await credentialHash(credential)
+    const sessionId = crypto.randomUUID()
+    const expiresAt = new Date(
+      Date.parse(now) + ADMIN_SESSION_LIFETIME_SECONDS * 1_000,
+    ).toISOString()
+    const execution = includeCurrentPermissions ? database.withSession('first-primary') : database
+    const statements = [
+      execution
+        .prepare(
+          `INSERT INTO admin_sessions (id, admin_id, credential_hash, expires_at, created_at)
+           SELECT ?, id, ?, ?, ? FROM admins WHERE id = ? AND disabled_at IS NULL
+           RETURNING id`,
+        )
+        .bind(sessionId, hash, expiresAt, now, adminId),
+    ]
+    if (previousCredential && SESSION_CREDENTIAL_PATTERN.test(previousCredential)) {
+      const previousHash = await credentialHash(previousCredential)
+      statements.push(
+        execution
+          .prepare(
+            `UPDATE admin_sessions SET revoked_at = ?
+             WHERE credential_hash = ? AND revoked_at IS NULL
+               AND EXISTS (SELECT 1 FROM admin_sessions WHERE id = ?)`,
+          )
+          .bind(now, previousHash, sessionId),
+      )
+    }
+    if (includeCurrentPermissions) {
+      statements.push(execution.prepare(SESSION_PERMISSION_QUERY).bind(hash, now))
+    }
+    const results = await execution.batch<SessionBatchRow>(statements)
+    observeAuthQueryResults(results, observe)
+    if (results[0]?.results[0]?.id !== sessionId) {
+      throw new AuthError('ADMIN_DISABLED', '사용할 수 없는 관리자 계정입니다.', 403)
+    }
+    const permissionRows = includeCurrentPermissions ? (results.at(-1)?.results ?? []) : []
+    return { credential, expiresAt, session: readSessionPermissions(permissionRows) }
+  }
+
   return {
     async issue(adminId: string, now: string, previousCredential?: string) {
-      const credential = randomCredential()
-      const hash = await credentialHash(credential)
-      const sessionId = crypto.randomUUID()
-      const expiresAt = new Date(
-        Date.parse(now) + ADMIN_SESSION_LIFETIME_SECONDS * 1_000,
-      ).toISOString()
-      const statements = [
-        database
-          .prepare(
-            `INSERT INTO admin_sessions (id, admin_id, credential_hash, expires_at, created_at)
-             SELECT ?, id, ?, ?, ? FROM admins WHERE id = ? AND disabled_at IS NULL
-             RETURNING id`,
-          )
-          .bind(sessionId, hash, expiresAt, now, adminId),
-      ]
-      if (previousCredential && SESSION_CREDENTIAL_PATTERN.test(previousCredential)) {
-        const previousHash = await credentialHash(previousCredential)
-        statements.push(
-          database
-            .prepare(
-              `UPDATE admin_sessions SET revoked_at = ?
-               WHERE credential_hash = ? AND revoked_at IS NULL
-                 AND EXISTS (SELECT 1 FROM admin_sessions WHERE id = ?)`,
-            )
-            .bind(now, previousHash, sessionId),
-        )
-      }
-      const results = await database.batch<{ id: string }>(statements)
-      observeAuthQueryResults(results, observe)
-      if (results[0]?.results[0]?.id !== sessionId) {
-        throw new AuthError('ADMIN_DISABLED', '사용할 수 없는 관리자 계정입니다.', 403)
-      }
+      const { credential, expiresAt } = await issueSession(adminId, now, previousCredential, false)
       return { credential, expiresAt }
+    },
+
+    /** 로그인은 발급·기존 세션 폐기·현재 권한을 한 primary batch에서 처리한다. */
+    async issueAndRead(adminId: string, now: string, previousCredential?: string) {
+      return issueSession(adminId, now, previousCredential, true)
     },
 
     async read(credential: string, now: string): Promise<AdminSession | undefined> {
@@ -63,40 +122,11 @@ export function createAdminSessionStore(database: D1Database, observe?: AuthQuer
       const hash = await credentialHash(credential)
       const records = await database
         .withSession('first-primary')
-        .prepare(
-          `SELECT admin.id, admin.google_sub AS googleSub, admin.email, admin.display_name AS name,
-                  admin.role, admin.disabled_at AS disabledAt, admin.version,
-                  session.expires_at AS expiresAt,
-                  dojo.id AS dojoId, dojo.slug AS dojoSlug, dojo.name AS dojoName
-           FROM admin_sessions AS session
-           JOIN admins AS admin ON admin.id = session.admin_id AND admin.disabled_at IS NULL
-           LEFT JOIN dojos AS dojo ON admin.role = 'super_admin' OR EXISTS (
-             SELECT 1 FROM admin_dojo_permissions AS permission
-             WHERE permission.admin_id = admin.id AND permission.dojo_id = dojo.id
-           )
-           WHERE session.credential_hash = ? AND session.revoked_at IS NULL AND session.expires_at > ?
-           ORDER BY dojo.id`,
-        )
+        .prepare(SESSION_PERMISSION_QUERY)
         .bind(hash, now)
         .all<SessionPermissionRow>()
       observeAuthQueryResults([records], observe)
-      const first = records.results[0]
-      if (!first) return undefined
-      const admin: AdminAccount = {
-        id: first.id,
-        googleSub: first.googleSub,
-        email: first.email,
-        name: first.name,
-        role: first.role,
-        disabledAt: first.disabledAt,
-        version: first.version,
-      }
-      const dojos = records.results.flatMap((record) => {
-        if (record.dojoId === null || record.dojoSlug === null || record.dojoName === null)
-          return []
-        return [{ id: record.dojoId, slug: record.dojoSlug, name: record.dojoName }]
-      })
-      return { admin, dojos, expiresAt: first.expiresAt }
+      return readSessionPermissions(records.results)
     },
 
     async revoke(credential: string, now: string): Promise<void> {

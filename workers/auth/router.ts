@@ -157,12 +157,12 @@ export async function adminAuthResponse(
         throw new AuthError('ADMIN_DISABLED', '사용이 중지된 관리자 계정입니다.', 403)
       if (!sessions)
         throw new AuthError('AUTH_NOT_CONFIGURED', '관리자 세션 설정을 확인해주세요.', 503)
-      const issued = await sessions.issue(
+      const issued = await sessions.issueAndRead(
         admin.id,
         now.toISOString(),
         readAuthCookie(request, SESSION_COOKIE, configuration),
       )
-      const session = await sessions.read(issued.credential, now.toISOString())
+      const session = issued.session
       if (!session) throw new AuthError('SESSION_EXPIRED', '관리자 권한을 다시 확인해주세요.', 401)
       const headers = new Headers()
       headers.append('Set-Cookie', authCookie(LOGIN_COOKIE, '', configuration, 0))

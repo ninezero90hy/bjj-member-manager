@@ -6,6 +6,7 @@ import { sessionCsrf } from '../../workers/auth/access.ts'
 import {
   GOOGLE_AUTH_DEVELOPMENT_ORIGIN,
   parseHarnessObservation,
+  parseHarnessJwksHeader,
   parseHarnessPreflight,
   parseHarnessSession,
   startGoogleAuthHarness,
@@ -13,6 +14,23 @@ import {
 
 const CLIENT_ID = '100000000000-syntheticvalidation.apps.googleusercontent.com'
 const SYNTHETIC_CSRF = 'a'.repeat(64)
+const CACHE_INSTANCE_ID = '01234567-89ab-4cde-8fab-0123456789ab'
+const KEY_RESOLUTION_TIME = Date.parse('2026-10-06T00:00:00.000Z')
+const PUBLIC_JWKS_HEADER = JSON.stringify([
+  1,
+  CACHE_INSTANCE_ID,
+  'initial',
+  0,
+  1,
+  0,
+  0,
+  0,
+  1,
+  null,
+  KEY_RESOLUTION_TIME,
+  1,
+  0,
+])
 const HEALTH = {
   status: 'ok',
   environment: 'development',
@@ -51,14 +69,15 @@ function observation(overrides: Record<string, unknown> = {}) {
   }
 }
 
-function measuredResponse(body: unknown, status = 200): Response {
-  const headers = {
+function measuredResponse(body: unknown, status = 200, jwksHeader?: string): Response {
+  const headers: Record<string, string> = {
     'CF-Ray': '0123456789abcdef-ICN',
     'X-Bjj-D1-Queries': '2',
     'X-Bjj-D1-Rows-Read': '12',
     'X-Bjj-D1-Rows-Written': '0',
     'X-Bjj-D1-Sql-Ms': '0.375',
   }
+  if (jwksHeader !== undefined) headers['X-Bjj-Google-Jwks'] = jwksHeader
   if (status === 204) return new Response(null, { status, headers })
   return Response.json(body, { status, headers })
 }
@@ -126,6 +145,79 @@ describe('development authentication report boundaries', () => {
     expect(projected.rayId).toBe('0123456789abcdef')
     expect(projected.d1).toEqual({ queries: 2, rowsRead: 12, rowsWritten: 0, sqlMs: 0.375 })
     expect(JSON.stringify(projected)).not.toContain('must-not-leak')
+  })
+
+  it('projects optional public cache metadata only on the Google POST and supports old responses', () => {
+    expect(parseHarnessJwksHeader(undefined)).toBeUndefined()
+    expect(parseHarnessJwksHeader(null)).toBeUndefined()
+    expect(parseHarnessObservation(observation())).not.toHaveProperty('jwks')
+    const projected = parseHarnessObservation(
+      observation({
+        method: 'POST',
+        path: '/api/admin/auth/google',
+        jwksHeader: PUBLIC_JWKS_HEADER,
+        credential: 'must-not-leak',
+        kid: 'must-not-leak',
+      }),
+    )
+    expect(projected.jwks).toEqual({
+      cacheInstanceId: CACHE_INSTANCE_ID,
+      cacheStateBefore: 'initial',
+      freshBefore: false,
+      freshAfter: true,
+      reloadingBefore: false,
+      reloadingAfter: false,
+      hasLoadedBefore: false,
+      hasLoadedAfter: true,
+      lastSuccessfulKeyResolutionAtBefore: null,
+      lastSuccessfulKeyResolutionAtAfter: KEY_RESOLUTION_TIME,
+      keyResolved: true,
+      concurrent: false,
+    })
+    expect(JSON.stringify(projected)).not.toContain('must-not-leak')
+    expect(() => parseHarnessObservation(observation({ jwksHeader: PUBLIC_JWKS_HEADER }))).toThrow()
+  })
+
+  it('rejects malformed or inconsistent metadata without exposing the header original', () => {
+    const validFields: unknown = JSON.parse(PUBLIC_JWKS_HEADER)
+    if (!Array.isArray(validFields)) throw new Error('가상 공개 캐시 헤더 형식을 확인해주세요.')
+    const invalidFields = [
+      [0, 2],
+      [1, 'must-not-leak'],
+      [2, 'ttl-refresh-confirmed'],
+      [3, true],
+      [3, 1],
+      [5, 1],
+      [8, 0],
+      [9, -1],
+      [10, null],
+      [10, 1.5],
+      [10, Number.MAX_SAFE_INTEGER + 1],
+      [12, 1],
+    ] as const
+    const invalidHeaders = [
+      'private-header-that-is-not-json',
+      JSON.stringify({ credential: 'private-header-value' }),
+      `${PUBLIC_JWKS_HEADER}${' '.repeat(512)}`,
+      JSON.stringify([...validFields, 'private-extra-field']),
+      ...invalidFields.map(([index, value]) => {
+        const fields = [...validFields]
+        fields[index] = value
+        return JSON.stringify(fields)
+      }),
+    ]
+    for (const header of invalidHeaders) {
+      const error = (() => {
+        try {
+          parseHarnessJwksHeader(header)
+        } catch (failure: unknown) {
+          return failure
+        }
+      })()
+      expect(error).toBeInstanceOf(Error)
+      expect(String(error)).not.toContain(header)
+      expect(String(error)).not.toContain('private-header')
+    }
   })
 
   it('rejects query strings, foreign paths, wrong methods and arbitrary phase labels', () => {
@@ -310,7 +402,11 @@ describe('real GIS flow with synthetic test transport', () => {
       if (path === '/api/admin/auth/challenge')
         return measuredResponse({ clientId: CLIENT_ID, nonce: 'C'.repeat(43) })
       if (path === '/api/admin/auth/google')
-        return measuredResponse({ ...SYNTHETIC_SESSION, csrfToken: rotatedCsrf })
+        return measuredResponse(
+          { ...SYNTHETIC_SESSION, csrfToken: rotatedCsrf },
+          200,
+          PUBLIC_JWKS_HEADER,
+        )
       if (path === '/api/admin/auth/logout') {
         loggedOut = true
         return measuredResponse(undefined, 204)
@@ -336,6 +432,8 @@ describe('real GIS flow with synthetic test transport', () => {
     await vi.waitFor(() =>
       expect(fixture.nodes.report.textContent).toContain('"credentialsChanged": true'),
     )
+    expect(fixture.nodes.report.textContent).toContain(CACHE_INSTANCE_ID)
+    expect(fixture.nodes.report.textContent).toContain('"cacheStateBefore": "initial"')
     fixture.nodes.logout.click()
     await vi.waitFor(() => expect(fixture.nodes.report.textContent).toContain('"status": 204'))
     fixture.nodes.session.click()

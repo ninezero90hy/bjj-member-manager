@@ -62,6 +62,11 @@ async function authenticationFixture() {
       credential: SESSION_CREDENTIAL,
       expiresAt: ACTIVE_SESSION.expiresAt,
     }),
+    issueAndRead: vi.fn<SessionStore['issueAndRead']>().mockResolvedValue({
+      credential: SESSION_CREDENTIAL,
+      expiresAt: ACTIVE_SESSION.expiresAt,
+      session: ACTIVE_SESSION,
+    }),
     read: vi.fn<SessionStore['read']>().mockResolvedValue(ACTIVE_SESSION),
     revoke: vi.fn<SessionStore['revoke']>().mockResolvedValue(undefined),
   }
@@ -89,6 +94,7 @@ function expectNoAccountLookup(dependencies: Awaited<ReturnType<typeof authentic
   expect(dependencies.verifyGoogle).not.toHaveBeenCalled()
   expect(dependencies.accounts.findBySubject).not.toHaveBeenCalled()
   expect(dependencies.accounts.requestApproval).not.toHaveBeenCalled()
+  expect(dependencies.sessions.issueAndRead).not.toHaveBeenCalled()
   expect(dependencies.sessions.issue).not.toHaveBeenCalled()
   expect(dependencies.sessions.read).not.toHaveBeenCalled()
   expect(dependencies.sessions.revoke).not.toHaveBeenCalled()
@@ -203,15 +209,13 @@ describe('verified Google account approval boundary', () => {
     )
     expect(dependencies.accounts.findBySubject).toHaveBeenCalledExactlyOnceWith(GOOGLE_IDENTITY.sub)
     expect(dependencies.accounts.requestApproval).not.toHaveBeenCalled()
-    expect(dependencies.sessions.issue).toHaveBeenCalledExactlyOnceWith(
+    expect(dependencies.sessions.issueAndRead).toHaveBeenCalledExactlyOnceWith(
       ACTIVE_ADMIN.id,
       NOW.toISOString(),
       undefined,
     )
-    expect(dependencies.sessions.read).toHaveBeenCalledExactlyOnceWith(
-      SESSION_CREDENTIAL,
-      NOW.toISOString(),
-    )
+    // 발급과 현재 권한은 같은 primary batch에서 확인하며 별도 조회를 반복하지 않는다.
+    expect(dependencies.sessions.read).not.toHaveBeenCalled()
     expect(dependencies.accounts.consumeChallenge.mock.invocationCallOrder[0]).toBeLessThan(
       dependencies.verifyGoogle.mock.invocationCallOrder[0],
     )
@@ -253,7 +257,7 @@ describe('verified Google account approval boundary', () => {
       requestId: 'fictional-request-id',
     })
     expect(response.headers.get('Set-Cookie')).toBeNull()
-    expect(dependencies.sessions.issue).not.toHaveBeenCalled()
+    expect(dependencies.sessions.issueAndRead).not.toHaveBeenCalled()
   })
 
   it('rejects a disabled approved administrator without creating another approval request', async () => {
@@ -268,7 +272,7 @@ describe('verified Google account approval boundary', () => {
     expect(await response.json()).toMatchObject({ code: 'ADMIN_DISABLED' })
     expect(dependencies.accounts.requestApproval).not.toHaveBeenCalled()
     expect(response.headers.get('Set-Cookie')).toBeNull()
-    expect(dependencies.sessions.issue).not.toHaveBeenCalled()
+    expect(dependencies.sessions.issueAndRead).not.toHaveBeenCalled()
   })
 
   it('rejects reuse of an already-consumed challenge before repeating Google verification', async () => {
@@ -284,7 +288,7 @@ describe('verified Google account approval boundary', () => {
     expect(await replayResponse.json()).toMatchObject({ code: 'INVALID_LOGIN_CHALLENGE' })
     expect(dependencies.verifyGoogle).toHaveBeenCalledOnce()
     expect(dependencies.accounts.findBySubject).toHaveBeenCalledOnce()
-    expect(dependencies.sessions.issue).toHaveBeenCalledOnce()
+    expect(dependencies.sessions.issueAndRead).toHaveBeenCalledOnce()
   })
 
   it.each([
@@ -531,7 +535,7 @@ describe('administrator session issuance and current state', () => {
     )
 
     expect(response.status).toBe(200)
-    expect(dependencies.sessions.issue).toHaveBeenCalledExactlyOnceWith(
+    expect(dependencies.sessions.issueAndRead).toHaveBeenCalledExactlyOnceWith(
       ACTIVE_ADMIN.id,
       NOW.toISOString(),
       previousCredential,
@@ -542,24 +546,30 @@ describe('administrator session issuance and current state', () => {
     expect(response.headers.getSetCookie().join(';')).not.toContain(previousCredential)
   })
 
-  it('rechecks the new session before setting a browser credential', async () => {
+  it('requires current permissions from the issuance batch before setting a browser credential', async () => {
     const dependencies = await authenticationFixture()
-    dependencies.sessions.read.mockResolvedValue(undefined)
+    dependencies.sessions.issueAndRead.mockResolvedValue({
+      credential: SESSION_CREDENTIAL,
+      expiresAt: ACTIVE_SESSION.expiresAt,
+      session: undefined,
+    })
     const response = await adminAuthResponse(loginRequest(), ENVIRONMENT, dependencies)
 
     expect(response.status).toBe(401)
     expect(await response.json()).toMatchObject({ code: 'SESSION_EXPIRED' })
     expect(response.headers.get('Set-Cookie')).toBeNull()
-    expect(dependencies.sessions.issue.mock.invocationCallOrder[0]).toBeLessThan(
-      dependencies.sessions.read.mock.invocationCallOrder[0],
-    )
+    expect(dependencies.sessions.issueAndRead).toHaveBeenCalledOnce()
+    expect(dependencies.sessions.read).not.toHaveBeenCalled()
   })
 
-  it.each(['issue', 'read'] as const)(
+  it.each(['issuance statement', 'permissions statement'] as const)(
     'does not set a session cookie if %s fails',
     async (operation) => {
       const dependencies = await authenticationFixture()
-      dependencies.sessions[operation].mockRejectedValue(new Error(PRIVATE_FAILURE))
+      // 실제 각 statement 실패와 전체 롤백은 verify-admin-auth.ts의 로컬 D1에서 검증한다.
+      dependencies.sessions.issueAndRead.mockRejectedValue(
+        new Error(`${PRIVATE_FAILURE}: ${operation}`),
+      )
       const response = await adminAuthResponse(loginRequest(), ENVIRONMENT, dependencies)
 
       expect(response.status).toBe(503)
@@ -599,7 +609,7 @@ describe('administrator session issuance and current state', () => {
     )
     expect(second.headers.get('Cache-Control')).toBe('no-store')
     expect(second.headers.get('Set-Cookie')).toBeNull()
-    expect(dependencies.sessions.issue).not.toHaveBeenCalled()
+    expect(dependencies.sessions.issueAndRead).not.toHaveBeenCalled()
     expect(dependencies.verifyGoogle).not.toHaveBeenCalled()
   })
 
