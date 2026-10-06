@@ -171,3 +171,31 @@ npm run budget:google-auth:free -- \
 [안전한 캐시 관측](measurements/google-auth-subject-cache-2026-10-07.json)에서 같은 첫 캐시의 initial·fresh를 확인했다. 최초 키 선택 성공에서 10분 이상 실제 시간이 지난 후 새 nonce의 Google 로그인 3회를 수행했지만 다른 캐시의 initial·fresh·fresh였다. 전체 캐시 객체는 3개, initial 3건·fresh 3건·expired 0건이다. **같은 캐시의 실제 TTL 갱신은 미확인**이다. 계속된 세션 조회로 Cloudflare isolate의 고정을 보장할 수 없으며 요청 단계 `refresh`를 실제 갱신 증거로 바꾸지 않는다. TTL 단축·시계 조작·서명 우회는 하지 않았다.
 
 로그인 6회는 모두 200이었고 로그아웃은 204, 이후 세션 조회는 401이었다. 토큰·nonce·계정·쿠키 본문 없이 공개 캐시 상태·CF-Ray·D1 헤더만 보관했다. CPU·D1 전체 대조와 무료 판정은 다음 절을 따른다. 과거 회차의 실패·누락은 유지하며 이 측정만으로 #4를 완료하거나 PR #22를 병합하지 않는다.
+
+## 추가 개선 3단계 — 전체 증거 대조·무료 판정
+
+추가 개선 버전의 [전체 집계](measurements/google-auth-subject-batch-2026-10-07.json)는 HTTP 53건·Google 로그인 6건을 보존한다. 저장 invocation 52건, root CPU 53건, 실시간 tail CPU 53건이다. root와 tail은 53건 모두 일치하고 세 출처가 있는 52건도 일치했다. 저장 invocation이 없는 세션 조회 한 건은 같은 CF-Ray·메서드·경로·상태·배포 버전의 root와 tail로 CPU 2ms를 확인했다. 저장 누락을 복원했다고 표시하지 않는다.
+
+| 항목                              | 추가 개선 회차 |
+| --------------------------------- | -------------: |
+| HTTP / 실제 Google 로그인 성공    |         53 / 6 |
+| 저장 invocation / root / tail CPU |   52 / 53 / 53 |
+| CPU 대조 / 최대                   |   53/53 / 11ms |
+| 실제 initial / fresh / expired    |      3 / 3 / 0 |
+| HTTP D1 헤더 / 독립 span 일치     |  53/53 / 52/53 |
+| HTTP SQL / 읽기 / 쓰기            | 122 / 304 / 61 |
+| 독립 연결 SQL / 읽기 / 쓰기       | 120 / 297 / 61 |
+
+initial 로그인 CPU는 8·7·11ms, fresh는 3·6·6ms였다. 11ms 요청은 저장 invocation·root·tail에서 모두 일치했다. 10ms 경계 표본은 없고 초과 1건이다. 과거 최대 25ms와 새 최대 11ms의 차이를 동일 표본 개선율로 해석하지 않는다. 최초 JWT 자체의 비용 감소나 운영 부하에서의 상한도 입증하지 않는다.
+
+저장 로그는 4페이지, span은 9페이지를 끝의 빈 페이지까지 조회했다. 모든 페이지 ABR은 1이다. trace view의 보고된 span 수와 로그인 6건의 전체 연결 span이 일치하고 Google 공개키 fetch는 initial 3건에서 확인했다. root만 남은 세션 조회 `a4661a116c9176b3`의 D1 연결 span 두 개와 저장 invocation은 없다. service·version 필터를 빼고 정확한 trace ID `319356e719fe041389478906555ca018`로 재조회해도 root 하나만 반환됐다. 이 요청의 HTTP D1 헤더는 SQL 2개·읽기 7행·쓰기 0행이다. 다른 요청·다른 회차의 span으로 이 누락을 채우지 않는다. 플랫폼이 보고한 span 수와 일치한다는 사실만으로 D1 전체 비용 증거가 완전하다고 판단하지 않는다.
+
+안전한 HTTP 저장본은 화면 보고서의 모든 숫자·날짜·Ray·캐시 필드를 정규화한 길이·rolling checksum과 대조했다. 이는 전사 확인이며 보안 무결성의 근거는 아니다. Cloudflare 조회는 작은 페이지에서 허용된 숫자·공개 메타데이터만 투영했고 토큰·쿠키·계정·SQL 원문을 저장하지 않았다. live tail의 전달받은 표본은 53건이며 정확한 upstream 손실률은 알 수 없다.
+
+[새 일일 예산](measurements/google-auth-subject-budget-2026-10-07.json)의 가정·계정 범위는 앞선 회차와 같다. 일일 기본 요청 6,220건·읽기 861,060행·쓰기 10,240행, 재시도 2배는 12,440건·읽기 1,722,120행·쓰기 20,480행으로 일일 한도 안이다. 다만 **최대 CPU 11ms 초과·동일 캐시 TTL 갱신 미확인·D1 독립 대조 1건 누락으로 무료 운영 적합성은 미충족**이다. 예산 `overall`은 false이며 대조 CLI는 미완료 보고서를 저장하고 코드 1을 반환했다. CPU 53/53 대조·로컬 검사 성공·예산 계산 성공을 무료 운영 합격과 구분한다. [Workers CPU 한도](https://developers.cloudflare.com/workers/platform/limits/), [D1 Free 가격](https://developers.cloudflare.com/d1/platform/pricing/)
+
+재현 파일은 Git 제외 `.wrangler/remote/google-auth-spa/subject-batch-20261007/`다. 앞 절의 재현 명령에서 디렉터리와 버전을 `7124f722-92e3-45ae-83e8-f2992bf6d6db`로 바꾸며 `--tail-invocations`·`--d1-spans`·`--require-cache-lifecycle`를 모두 적용한다. 예산 입력은 이번 추가 개선 집계이며 과거 측정 파일을 덮어쓰지 않는다.
+
+정리 후 읽기 전용 D1 확인은 가상 회원 400명·지점 4개·활성 관리자 1명·활성 실제 세션 0개·외래 키 오류 0개였다. 로그아웃 이후 401과 별도로 확인했으며 정리 조회를 측정 합계에 포함하지 않았다.
+
+로컬 `npm run check`는 단위 753개·포맷·린트·타입·빌드·격리 Workers/D1 통합 검사를 통과했다. 런타임 변경의 E2E 37개도 통과했다. 그 뒤에는 측정 집계·문서·기능 안내만 추가했고 최종 포맷과 diff를 검토한다. #4는 OPEN, PR #22는 Draft를 유지하며 #5는 착수하지 않는다. 남은 작업은 최초 검증 CPU의 추가 원인 분리, 같은 캐시의 실제 TTL 조건 확보와 누락 없는 독립 D1 대조다.

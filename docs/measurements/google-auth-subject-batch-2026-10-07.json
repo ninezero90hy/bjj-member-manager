@@ -1,0 +1,3955 @@
+{
+  "schemaVersion": 1,
+  "runId": "592438fc-af6c-422b-b948-7191fd950a84",
+  "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+  "requests": 53,
+  "successfulLogins": 6,
+  "failedLogins": 0,
+  "consumption": {
+    "queries": 122,
+    "rowsRead": 304,
+    "rowsWritten": 61
+  },
+  "d1Coverage": {
+    "expected": 53,
+    "matched": 53,
+    "completeCoverage": true
+  },
+  "http": {
+    "functional:health": {
+      "requests": 1,
+      "statuses": {
+        "200": 1
+      },
+      "queries": {
+        "count": 1,
+        "min": 1,
+        "median": 1,
+        "p95": 1,
+        "max": 1,
+        "total": 1
+      },
+      "rowsRead": {
+        "count": 1,
+        "min": 1,
+        "median": 1,
+        "p95": 1,
+        "max": 1,
+        "total": 1
+      },
+      "rowsWritten": {
+        "count": 1,
+        "min": 0,
+        "median": 0,
+        "p95": 0,
+        "max": 0,
+        "total": 0
+      },
+      "sqlMs": {
+        "count": 1,
+        "min": 0.6566,
+        "median": 0.6566,
+        "p95": 0.6566,
+        "max": 0.6566,
+        "total": 0.6566
+      }
+    },
+    "functional:config": {
+      "requests": 1,
+      "statuses": {
+        "200": 1
+      },
+      "queries": {
+        "count": 1,
+        "min": 1,
+        "median": 1,
+        "p95": 1,
+        "max": 1,
+        "total": 1
+      },
+      "rowsRead": {
+        "count": 1,
+        "min": 1,
+        "median": 1,
+        "p95": 1,
+        "max": 1,
+        "total": 1
+      },
+      "rowsWritten": {
+        "count": 1,
+        "min": 0,
+        "median": 0,
+        "p95": 0,
+        "max": 0,
+        "total": 0
+      },
+      "sqlMs": {
+        "count": 1,
+        "min": 0.3411,
+        "median": 0.3411,
+        "p95": 0.3411,
+        "max": 0.3411,
+        "total": 0.3411
+      }
+    },
+    "functional:challenge": {
+      "requests": 1,
+      "statuses": {
+        "200": 1
+      },
+      "queries": {
+        "count": 1,
+        "min": 3,
+        "median": 3,
+        "p95": 3,
+        "max": 3,
+        "total": 3
+      },
+      "rowsRead": {
+        "count": 1,
+        "min": 2,
+        "median": 2,
+        "p95": 2,
+        "max": 2,
+        "total": 2
+      },
+      "rowsWritten": {
+        "count": 1,
+        "min": 3,
+        "median": 3,
+        "p95": 3,
+        "max": 3,
+        "total": 3
+      },
+      "sqlMs": {
+        "count": 1,
+        "min": 1.0598999999999998,
+        "median": 1.0598999999999998,
+        "p95": 1.0598999999999998,
+        "max": 1.0598999999999998,
+        "total": 1.0598999999999998
+      }
+    },
+    "cold:google-login": {
+      "requests": 1,
+      "statuses": {
+        "200": 1
+      },
+      "queries": {
+        "count": 1,
+        "min": 5,
+        "median": 5,
+        "p95": 5,
+        "max": 5,
+        "total": 5
+      },
+      "rowsRead": {
+        "count": 1,
+        "min": 13,
+        "median": 13,
+        "p95": 13,
+        "max": 13,
+        "total": 13
+      },
+      "rowsWritten": {
+        "count": 1,
+        "min": 6,
+        "median": 6,
+        "p95": 6,
+        "max": 6,
+        "total": 6
+      },
+      "sqlMs": {
+        "count": 1,
+        "min": 1.1942,
+        "median": 1.1942,
+        "p95": 1.1942,
+        "max": 1.1942,
+        "total": 1.1942
+      }
+    },
+    "warm:session": {
+      "requests": 26,
+      "statuses": {
+        "200": 26
+      },
+      "queries": {
+        "count": 26,
+        "min": 2,
+        "median": 2,
+        "p95": 2,
+        "max": 2,
+        "total": 52
+      },
+      "rowsRead": {
+        "count": 26,
+        "min": 7,
+        "median": 7,
+        "p95": 7,
+        "max": 7,
+        "total": 182
+      },
+      "rowsWritten": {
+        "count": 26,
+        "min": 0,
+        "median": 0,
+        "p95": 0,
+        "max": 0,
+        "total": 0
+      },
+      "sqlMs": {
+        "count": 26,
+        "min": 0.4548,
+        "median": 0.6484,
+        "p95": 0.8194,
+        "max": 0.8462,
+        "total": 16.7765
+      }
+    },
+    "warm:health": {
+      "requests": 2,
+      "statuses": {
+        "200": 2
+      },
+      "queries": {
+        "count": 2,
+        "min": 1,
+        "median": 1,
+        "p95": 1,
+        "max": 1,
+        "total": 2
+      },
+      "rowsRead": {
+        "count": 2,
+        "min": 1,
+        "median": 1,
+        "p95": 1,
+        "max": 1,
+        "total": 2
+      },
+      "rowsWritten": {
+        "count": 2,
+        "min": 0,
+        "median": 0,
+        "p95": 0,
+        "max": 0,
+        "total": 0
+      },
+      "sqlMs": {
+        "count": 2,
+        "min": 0.2081,
+        "median": 0.2702,
+        "p95": 0.2702,
+        "max": 0.2702,
+        "total": 0.4783
+      }
+    },
+    "warm:config": {
+      "requests": 2,
+      "statuses": {
+        "200": 2
+      },
+      "queries": {
+        "count": 2,
+        "min": 1,
+        "median": 1,
+        "p95": 1,
+        "max": 1,
+        "total": 2
+      },
+      "rowsRead": {
+        "count": 2,
+        "min": 1,
+        "median": 1,
+        "p95": 1,
+        "max": 1,
+        "total": 2
+      },
+      "rowsWritten": {
+        "count": 2,
+        "min": 0,
+        "median": 0,
+        "p95": 0,
+        "max": 0,
+        "total": 0
+      },
+      "sqlMs": {
+        "count": 2,
+        "min": 0.1971,
+        "median": 0.2159,
+        "p95": 0.2159,
+        "max": 0.2159,
+        "total": 0.41300000000000003
+      }
+    },
+    "warm:challenge": {
+      "requests": 2,
+      "statuses": {
+        "200": 2
+      },
+      "queries": {
+        "count": 2,
+        "min": 3,
+        "median": 3,
+        "p95": 3,
+        "max": 3,
+        "total": 6
+      },
+      "rowsRead": {
+        "count": 2,
+        "min": 2,
+        "median": 2,
+        "p95": 2,
+        "max": 2,
+        "total": 4
+      },
+      "rowsWritten": {
+        "count": 2,
+        "min": 3,
+        "median": 4,
+        "p95": 4,
+        "max": 4,
+        "total": 7
+      },
+      "sqlMs": {
+        "count": 2,
+        "min": 0.506,
+        "median": 0.6762999999999999,
+        "p95": 0.6762999999999999,
+        "max": 0.6762999999999999,
+        "total": 1.1823
+      }
+    },
+    "warm:google-login": {
+      "requests": 2,
+      "statuses": {
+        "200": 2
+      },
+      "queries": {
+        "count": 2,
+        "min": 6,
+        "median": 6,
+        "p95": 6,
+        "max": 6,
+        "total": 12
+      },
+      "rowsRead": {
+        "count": 2,
+        "min": 15,
+        "median": 15,
+        "p95": 15,
+        "max": 15,
+        "total": 30
+      },
+      "rowsWritten": {
+        "count": 2,
+        "min": 7,
+        "median": 7,
+        "p95": 7,
+        "max": 7,
+        "total": 14
+      },
+      "sqlMs": {
+        "count": 2,
+        "min": 1.1303999999999998,
+        "median": 1.5249,
+        "p95": 1.5249,
+        "max": 1.5249,
+        "total": 2.6552999999999995
+      }
+    },
+    "refresh:health": {
+      "requests": 3,
+      "statuses": {
+        "200": 3
+      },
+      "queries": {
+        "count": 3,
+        "min": 1,
+        "median": 1,
+        "p95": 1,
+        "max": 1,
+        "total": 3
+      },
+      "rowsRead": {
+        "count": 3,
+        "min": 1,
+        "median": 1,
+        "p95": 1,
+        "max": 1,
+        "total": 3
+      },
+      "rowsWritten": {
+        "count": 3,
+        "min": 0,
+        "median": 0,
+        "p95": 0,
+        "max": 0,
+        "total": 0
+      },
+      "sqlMs": {
+        "count": 3,
+        "min": 0.2326,
+        "median": 0.2444,
+        "p95": 0.4815,
+        "max": 0.4815,
+        "total": 0.9584999999999999
+      }
+    },
+    "refresh:config": {
+      "requests": 3,
+      "statuses": {
+        "200": 3
+      },
+      "queries": {
+        "count": 3,
+        "min": 1,
+        "median": 1,
+        "p95": 1,
+        "max": 1,
+        "total": 3
+      },
+      "rowsRead": {
+        "count": 3,
+        "min": 1,
+        "median": 1,
+        "p95": 1,
+        "max": 1,
+        "total": 3
+      },
+      "rowsWritten": {
+        "count": 3,
+        "min": 0,
+        "median": 0,
+        "p95": 0,
+        "max": 0,
+        "total": 0
+      },
+      "sqlMs": {
+        "count": 3,
+        "min": 0.2029,
+        "median": 0.208,
+        "p95": 0.2416,
+        "max": 0.2416,
+        "total": 0.6525
+      }
+    },
+    "refresh:challenge": {
+      "requests": 3,
+      "statuses": {
+        "200": 3
+      },
+      "queries": {
+        "count": 3,
+        "min": 3,
+        "median": 3,
+        "p95": 3,
+        "max": 3,
+        "total": 9
+      },
+      "rowsRead": {
+        "count": 3,
+        "min": 2,
+        "median": 2,
+        "p95": 2,
+        "max": 2,
+        "total": 6
+      },
+      "rowsWritten": {
+        "count": 3,
+        "min": 3,
+        "median": 3,
+        "p95": 3,
+        "max": 3,
+        "total": 9
+      },
+      "sqlMs": {
+        "count": 3,
+        "min": 0.4589,
+        "median": 0.48379999999999995,
+        "p95": 0.6783,
+        "max": 0.6783,
+        "total": 1.621
+      }
+    },
+    "refresh:google-login": {
+      "requests": 3,
+      "statuses": {
+        "200": 3
+      },
+      "queries": {
+        "count": 3,
+        "min": 6,
+        "median": 6,
+        "p95": 6,
+        "max": 6,
+        "total": 18
+      },
+      "rowsRead": {
+        "count": 3,
+        "min": 15,
+        "median": 15,
+        "p95": 15,
+        "max": 15,
+        "total": 45
+      },
+      "rowsWritten": {
+        "count": 3,
+        "min": 7,
+        "median": 7,
+        "p95": 7,
+        "max": 7,
+        "total": 21
+      },
+      "sqlMs": {
+        "count": 3,
+        "min": 1.0584999999999998,
+        "median": 1.1951,
+        "p95": 1.2196,
+        "max": 1.2196,
+        "total": 3.4731999999999994
+      }
+    },
+    "refresh:session": {
+      "requests": 2,
+      "statuses": {
+        "200": 1,
+        "401": 1
+      },
+      "queries": {
+        "count": 2,
+        "min": 1,
+        "median": 2,
+        "p95": 2,
+        "max": 2,
+        "total": 3
+      },
+      "rowsRead": {
+        "count": 2,
+        "min": 1,
+        "median": 7,
+        "p95": 7,
+        "max": 7,
+        "total": 8
+      },
+      "rowsWritten": {
+        "count": 2,
+        "min": 0,
+        "median": 0,
+        "p95": 0,
+        "max": 0,
+        "total": 0
+      },
+      "sqlMs": {
+        "count": 2,
+        "min": 0.1516,
+        "median": 0.5004,
+        "p95": 0.5004,
+        "max": 0.5004,
+        "total": 0.6519999999999999
+      }
+    },
+    "refresh:logout": {
+      "requests": 1,
+      "statuses": {
+        "204": 1
+      },
+      "queries": {
+        "count": 1,
+        "min": 2,
+        "median": 2,
+        "p95": 2,
+        "max": 2,
+        "total": 2
+      },
+      "rowsRead": {
+        "count": 1,
+        "min": 2,
+        "median": 2,
+        "p95": 2,
+        "max": 2,
+        "total": 2
+      },
+      "rowsWritten": {
+        "count": 1,
+        "min": 1,
+        "median": 1,
+        "p95": 1,
+        "max": 1,
+        "total": 1
+      },
+      "sqlMs": {
+        "count": 1,
+        "min": 0.42369999999999997,
+        "median": 0.42369999999999997,
+        "p95": 0.42369999999999997,
+        "max": 0.42369999999999997,
+        "total": 0.42369999999999997
+      }
+    }
+  },
+  "cpu": {
+    "source": "Cloudflare stored invocation/root-span and live Wrangler TraceItem CPU; milliseconds",
+    "correlation": "exact CF-Ray + method + path + status + single deployment version",
+    "expected": 53,
+    "matched": 53,
+    "versions": ["7124f722-92e3-45ae-83e8-f2992bf6d6db"],
+    "summary": {
+      "functional:health": {
+        "count": 1,
+        "min": 3,
+        "median": 3,
+        "p95": 3,
+        "max": 3,
+        "total": 3
+      },
+      "functional:config": {
+        "count": 1,
+        "min": 1,
+        "median": 1,
+        "p95": 1,
+        "max": 1,
+        "total": 1
+      },
+      "functional:challenge": {
+        "count": 1,
+        "min": 3,
+        "median": 3,
+        "p95": 3,
+        "max": 3,
+        "total": 3
+      },
+      "cold:google-login": {
+        "count": 1,
+        "min": 8,
+        "median": 8,
+        "p95": 8,
+        "max": 8,
+        "total": 8
+      },
+      "warm:session": {
+        "count": 26,
+        "min": 1,
+        "median": 2,
+        "p95": 8,
+        "max": 9,
+        "total": 69
+      },
+      "warm:health": {
+        "count": 2,
+        "min": 0,
+        "median": 1,
+        "p95": 1,
+        "max": 1,
+        "total": 1
+      },
+      "warm:config": {
+        "count": 2,
+        "min": 0,
+        "median": 1,
+        "p95": 1,
+        "max": 1,
+        "total": 1
+      },
+      "warm:challenge": {
+        "count": 2,
+        "min": 1,
+        "median": 3,
+        "p95": 3,
+        "max": 3,
+        "total": 4
+      },
+      "warm:google-login": {
+        "count": 2,
+        "min": 3,
+        "median": 7,
+        "p95": 7,
+        "max": 7,
+        "total": 10
+      },
+      "refresh:health": {
+        "count": 3,
+        "min": 1,
+        "median": 1,
+        "p95": 1,
+        "max": 1,
+        "total": 3
+      },
+      "refresh:config": {
+        "count": 3,
+        "min": 1,
+        "median": 1,
+        "p95": 1,
+        "max": 1,
+        "total": 3
+      },
+      "refresh:challenge": {
+        "count": 3,
+        "min": 3,
+        "median": 3,
+        "p95": 4,
+        "max": 4,
+        "total": 10
+      },
+      "refresh:google-login": {
+        "count": 3,
+        "min": 6,
+        "median": 6,
+        "p95": 11,
+        "max": 11,
+        "total": 23
+      },
+      "refresh:session": {
+        "count": 2,
+        "min": 2,
+        "median": 2,
+        "p95": 2,
+        "max": 2,
+        "total": 4
+      },
+      "refresh:logout": {
+        "count": 1,
+        "min": 3,
+        "median": 3,
+        "p95": 3,
+        "max": 3,
+        "total": 3
+      }
+    },
+    "sourceCounts": {
+      "invocations": 52,
+      "rootSpanFallback": 1
+    },
+    "crossChecked": 52,
+    "allWithinFreeCpu": false,
+    "limitations": [
+      "0ms is rounded display, not zero CPU",
+      "Only the HTTP report scope is measured; unmeasured login and business write paths remain unverified",
+      "Root-span input must be projected from platform root attributes, not inherited child span attributes",
+      "live tail은 저장 invocation 로그와 별도 출처입니다. 수집 시작 전에 누락된 요청이나 다른 요청의 CPU를 복원하지 않습니다.",
+      "출처가 겹치는 CPU는 모두 일치해야 합니다. 저장 invocation·root·live tail 순서로 한 번만 선택하며 wall 시간을 CPU로 쓰지 않습니다."
+    ],
+    "observedSourceCounts": {
+      "storedInvocations": 52,
+      "rootSpans": 53,
+      "liveTailInvocations": 53
+    },
+    "selectedSourceCounts": {
+      "storedInvocations": 52,
+      "rootSpanFallback": 1,
+      "liveTailFallback": 0
+    },
+    "crossCheckCounts": {
+      "storedInvocationAndRoot": 52,
+      "storedInvocationAndTail": 52,
+      "rootAndTail": 53,
+      "allThree": 52
+    },
+    "evidence": [
+      {
+        "rayId": "a46614d5880a09d8",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 3
+      },
+      {
+        "rayId": "a46614d6889b09d8",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 1
+      },
+      {
+        "rayId": "a46614d7690009d8",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 3
+      },
+      {
+        "rayId": "a46615597de909d8",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 8
+      },
+      {
+        "rayId": "a46615aafbe409d8",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 1
+      },
+      {
+        "rayId": "a46615ad2d3d09d8",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 0
+      },
+      {
+        "rayId": "a46615ae0d9909d8",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 0
+      },
+      {
+        "rayId": "a46615af0e0f09d8",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 1
+      },
+      {
+        "rayId": "a46615fab80d09d8",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 3
+      },
+      {
+        "rayId": "a4661694780409d8",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 2
+      },
+      {
+        "rayId": "a46616f54efb09d8",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 1
+      },
+      {
+        "rayId": "a466175519f709d8",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 2
+      },
+      {
+        "rayId": "a46617b4cb5409d8",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 1
+      },
+      {
+        "rayId": "a466185f29a709d8",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 2
+      },
+      {
+        "rayId": "a46618bebf9e09d8",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 1
+      },
+      {
+        "rayId": "a466191e3a6109d8",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 1
+      },
+      {
+        "rayId": "a4661a116c9176b3",
+        "selectedSource": "root-span",
+        "sources": ["root-span", "tail-invocation"],
+        "cpuMs": 2
+      },
+      {
+        "rayId": "a4661a706d0376b3",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 1
+      },
+      {
+        "rayId": "a4661acfdad776b3",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 1
+      },
+      {
+        "rayId": "a4661ba76d7ef92a",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 4
+      },
+      {
+        "rayId": "a4661c069e3af92a",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 2
+      },
+      {
+        "rayId": "a4661c664d14f92a",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 2
+      },
+      {
+        "rayId": "a4661cdbca44f92a",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 1
+      },
+      {
+        "rayId": "a4661cdcaae1f92a",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 1
+      },
+      {
+        "rayId": "a4661cdd9b80f92a",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 3
+      },
+      {
+        "rayId": "a4661d183fcff92a",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 7
+      },
+      {
+        "rayId": "a4661e0f8aba44b2",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 9
+      },
+      {
+        "rayId": "a4661e6efcdd44b2",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 3
+      },
+      {
+        "rayId": "a4661ecf2d1d44b2",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 4
+      },
+      {
+        "rayId": "a4661fe5adf5fcfa",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 5
+      },
+      {
+        "rayId": "a4662044fcaafcfa",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 2
+      },
+      {
+        "rayId": "a46620a4eac3fcfa",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 2
+      },
+      {
+        "rayId": "a46621c42a0d8209",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 8
+      },
+      {
+        "rayId": "a466222368c08209",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 3
+      },
+      {
+        "rayId": "a4662283a96a8209",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 2
+      },
+      {
+        "rayId": "a466232c6f4c8209",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 2
+      },
+      {
+        "rayId": "a466238cbe218209",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 4
+      },
+      {
+        "rayId": "a46623ecef078209",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 2
+      },
+      {
+        "rayId": "a4662474df418209",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 1
+      },
+      {
+        "rayId": "a46624761f918209",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 1
+      },
+      {
+        "rayId": "a4662476ffb08209",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 4
+      },
+      {
+        "rayId": "a46624bb8e2e8209",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 11
+      },
+      {
+        "rayId": "a4662544f8408209",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 1
+      },
+      {
+        "rayId": "a466254638828209",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 1
+      },
+      {
+        "rayId": "a466254718a68209",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 3
+      },
+      {
+        "rayId": "a46625924d798209",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 6
+      },
+      {
+        "rayId": "a46625e5edab8209",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 1
+      },
+      {
+        "rayId": "a46625e76e138209",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 1
+      },
+      {
+        "rayId": "a46625e87e3d8209",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 3
+      },
+      {
+        "rayId": "a46626292b318209",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 6
+      },
+      {
+        "rayId": "a4662641c8a88209",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 2
+      },
+      {
+        "rayId": "a4662643f9268209",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 3
+      },
+      {
+        "rayId": "a466265a8e258209",
+        "selectedSource": "invocation",
+        "sources": ["invocation", "root-span", "tail-invocation"],
+        "cpuMs": 2
+      }
+    ],
+    "liveTail": {
+      "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+      "samples": [
+        {
+          "rayId": "a46614d5880a09d8",
+          "method": "GET",
+          "path": "/api/runtime/health",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 3,
+          "wallMs": 20,
+          "eventTimestamp": 1791304548733,
+          "capturedAt": "2026-10-06T16:35:47.482Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a46614d6889b09d8",
+          "method": "GET",
+          "path": "/api/admin/auth/config",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 1,
+          "wallMs": 18,
+          "eventTimestamp": 1791304548885,
+          "capturedAt": "2026-10-06T16:35:47.496Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a46614d7690009d8",
+          "method": "GET",
+          "path": "/api/admin/auth/challenge",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 3,
+          "wallMs": 70,
+          "eventTimestamp": 1791304549027,
+          "capturedAt": "2026-10-06T16:35:47.585Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a46615597de909d8",
+          "method": "POST",
+          "path": "/api/admin/auth/google",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 8,
+          "wallMs": 178,
+          "eventTimestamp": 1791304569834,
+          "capturedAt": "2026-10-06T16:36:08.063Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a46615aafbe409d8",
+          "method": "GET",
+          "path": "/api/admin/me",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 1,
+          "wallMs": 25,
+          "eventTimestamp": 1791304582878,
+          "capturedAt": "2026-10-06T16:36:20.959Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a46615ad2d3d09d8",
+          "method": "GET",
+          "path": "/api/runtime/health",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 0,
+          "wallMs": 16,
+          "eventTimestamp": 1791304583231,
+          "capturedAt": "2026-10-06T16:36:21.294Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a46615ae0d9909d8",
+          "method": "GET",
+          "path": "/api/admin/auth/config",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 0,
+          "wallMs": 15,
+          "eventTimestamp": 1791304583372,
+          "capturedAt": "2026-10-06T16:36:21.437Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a46615af0e0f09d8",
+          "method": "GET",
+          "path": "/api/admin/auth/challenge",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 1,
+          "wallMs": 75,
+          "eventTimestamp": 1791304583525,
+          "capturedAt": "2026-10-06T16:36:21.660Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a46615fab80d09d8",
+          "method": "POST",
+          "path": "/api/admin/auth/google",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 3,
+          "wallMs": 168,
+          "eventTimestamp": 1791304595639,
+          "capturedAt": "2026-10-06T16:36:33.859Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a4661694780409d8",
+          "method": "GET",
+          "path": "/api/admin/me",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 2,
+          "wallMs": 43,
+          "eventTimestamp": 1791304620235,
+          "capturedAt": "2026-10-06T16:36:58.329Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a46616f54efb09d8",
+          "method": "GET",
+          "path": "/api/admin/me",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 1,
+          "wallMs": 33,
+          "eventTimestamp": 1791304635729,
+          "capturedAt": "2026-10-06T16:37:13.820Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a466175519f709d8",
+          "method": "GET",
+          "path": "/api/admin/me",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 2,
+          "wallMs": 39,
+          "eventTimestamp": 1791304651059,
+          "capturedAt": "2026-10-06T16:37:29.155Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a46617b4cb5409d8",
+          "method": "GET",
+          "path": "/api/admin/me",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 1,
+          "wallMs": 44,
+          "eventTimestamp": 1791304666365,
+          "capturedAt": "2026-10-06T16:37:44.470Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a466185f29a709d8",
+          "method": "GET",
+          "path": "/api/admin/me",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 2,
+          "wallMs": 44,
+          "eventTimestamp": 1791304693627,
+          "capturedAt": "2026-10-06T16:38:11.729Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a46618bebf9e09d8",
+          "method": "GET",
+          "path": "/api/admin/me",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 1,
+          "wallMs": 34,
+          "eventTimestamp": 1791304708913,
+          "capturedAt": "2026-10-06T16:38:27.004Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a466191e3a6109d8",
+          "method": "GET",
+          "path": "/api/admin/me",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 1,
+          "wallMs": 40,
+          "eventTimestamp": 1791304724198,
+          "capturedAt": "2026-10-06T16:38:42.291Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a4661a116c9176b3",
+          "method": "GET",
+          "path": "/api/admin/me",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 2,
+          "wallMs": 38,
+          "eventTimestamp": 1791304763114,
+          "capturedAt": "2026-10-06T16:39:21.207Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a4661a706d0376b3",
+          "method": "GET",
+          "path": "/api/admin/me",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 1,
+          "wallMs": 30,
+          "eventTimestamp": 1791304778306,
+          "capturedAt": "2026-10-06T16:39:36.391Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a4661acfdad776b3",
+          "method": "GET",
+          "path": "/api/admin/me",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 1,
+          "wallMs": 30,
+          "eventTimestamp": 1791304793583,
+          "capturedAt": "2026-10-06T16:39:51.666Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a4661ba76d7ef92a",
+          "method": "GET",
+          "path": "/api/admin/me",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 4,
+          "wallMs": 103,
+          "eventTimestamp": 1791304828078,
+          "capturedAt": "2026-10-06T16:40:26.734Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a4661c069e3af92a",
+          "method": "GET",
+          "path": "/api/admin/me",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 2,
+          "wallMs": 102,
+          "eventTimestamp": 1791304843299,
+          "capturedAt": "2026-10-06T16:40:41.423Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a4661c664d14f92a",
+          "method": "GET",
+          "path": "/api/admin/me",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 2,
+          "wallMs": 99,
+          "eventTimestamp": 1791304858608,
+          "capturedAt": "2026-10-06T16:40:56.726Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a4661cdbca44f92a",
+          "method": "GET",
+          "path": "/api/runtime/health",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 1,
+          "wallMs": 57,
+          "eventTimestamp": 1791304877405,
+          "capturedAt": "2026-10-06T16:41:15.483Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a4661cdcaae1f92a",
+          "method": "GET",
+          "path": "/api/admin/auth/config",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 1,
+          "wallMs": 45,
+          "eventTimestamp": 1791304877552,
+          "capturedAt": "2026-10-06T16:41:15.620Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a4661cdd9b80f92a",
+          "method": "GET",
+          "path": "/api/admin/auth/challenge",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 3,
+          "wallMs": 148,
+          "eventTimestamp": 1791304877708,
+          "capturedAt": "2026-10-06T16:41:15.872Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a4661d183fcff92a",
+          "method": "POST",
+          "path": "/api/admin/auth/google",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 7,
+          "wallMs": 262,
+          "eventTimestamp": 1791304887081,
+          "capturedAt": "2026-10-06T16:41:25.367Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a4661e0f8aba44b2",
+          "method": "GET",
+          "path": "/api/admin/me",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 9,
+          "wallMs": 134,
+          "eventTimestamp": 1791304926662,
+          "capturedAt": "2026-10-06T16:42:05.419Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a4661e6efcdd44b2",
+          "method": "GET",
+          "path": "/api/admin/me",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 3,
+          "wallMs": 117,
+          "eventTimestamp": 1791304941926,
+          "capturedAt": "2026-10-06T16:42:20.072Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a4661ecf2d1d44b2",
+          "method": "GET",
+          "path": "/api/admin/me",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 4,
+          "wallMs": 111,
+          "eventTimestamp": 1791304957317,
+          "capturedAt": "2026-10-06T16:42:35.456Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a4661fe5adf5fcfa",
+          "method": "GET",
+          "path": "/api/admin/me",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 5,
+          "wallMs": 201,
+          "eventTimestamp": 1791305001876,
+          "capturedAt": "2026-10-06T16:43:20.688Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a4662044fcaafcfa",
+          "method": "GET",
+          "path": "/api/admin/me",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 2,
+          "wallMs": 158,
+          "eventTimestamp": 1791305017119,
+          "capturedAt": "2026-10-06T16:43:35.300Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a46620a4eac3fcfa",
+          "method": "GET",
+          "path": "/api/admin/me",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 2,
+          "wallMs": 101,
+          "eventTimestamp": 1791305032473,
+          "capturedAt": "2026-10-06T16:43:50.596Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a46621c42a0d8209",
+          "method": "GET",
+          "path": "/api/admin/me",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 8,
+          "wallMs": 118,
+          "eventTimestamp": 1791305078446,
+          "capturedAt": "2026-10-06T16:44:37.165Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a466222368c08209",
+          "method": "GET",
+          "path": "/api/admin/me",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 3,
+          "wallMs": 106,
+          "eventTimestamp": 1791305093671,
+          "capturedAt": "2026-10-06T16:44:51.807Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a4662283a96a8209",
+          "method": "GET",
+          "path": "/api/admin/me",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 2,
+          "wallMs": 110,
+          "eventTimestamp": 1791305109071,
+          "capturedAt": "2026-10-06T16:45:07.205Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a466232c6f4c8209",
+          "method": "GET",
+          "path": "/api/admin/me",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 2,
+          "wallMs": 114,
+          "eventTimestamp": 1791305136070,
+          "capturedAt": "2026-10-06T16:45:34.212Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a466238cbe218209",
+          "method": "GET",
+          "path": "/api/admin/me",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 4,
+          "wallMs": 116,
+          "eventTimestamp": 1791305151480,
+          "capturedAt": "2026-10-06T16:45:49.621Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a46623ecef078209",
+          "method": "GET",
+          "path": "/api/admin/me",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 2,
+          "wallMs": 107,
+          "eventTimestamp": 1791305166873,
+          "capturedAt": "2026-10-06T16:46:05.005Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a4662474df418209",
+          "method": "GET",
+          "path": "/api/runtime/health",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 1,
+          "wallMs": 59,
+          "eventTimestamp": 1791305188625,
+          "capturedAt": "2026-10-06T16:46:26.712Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a46624761f918209",
+          "method": "GET",
+          "path": "/api/admin/auth/config",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 1,
+          "wallMs": 48,
+          "eventTimestamp": 1791305188826,
+          "capturedAt": "2026-10-06T16:46:26.901Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a4662476ffb08209",
+          "method": "GET",
+          "path": "/api/admin/auth/challenge",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 4,
+          "wallMs": 147,
+          "eventTimestamp": 1791305188961,
+          "capturedAt": "2026-10-06T16:46:27.137Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a46624bb8e2e8209",
+          "method": "POST",
+          "path": "/api/admin/auth/google",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 11,
+          "wallMs": 274,
+          "eventTimestamp": 1791305199926,
+          "capturedAt": "2026-10-06T16:46:38.228Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a4662544f8408209",
+          "method": "GET",
+          "path": "/api/runtime/health",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 1,
+          "wallMs": 56,
+          "eventTimestamp": 1791305221925,
+          "capturedAt": "2026-10-06T16:47:00.014Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a466254638828209",
+          "method": "GET",
+          "path": "/api/admin/auth/config",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 1,
+          "wallMs": 48,
+          "eventTimestamp": 1791305222119,
+          "capturedAt": "2026-10-06T16:47:00.203Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a466254718a68209",
+          "method": "GET",
+          "path": "/api/admin/auth/challenge",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 3,
+          "wallMs": 141,
+          "eventTimestamp": 1791305222264,
+          "capturedAt": "2026-10-06T16:47:00.431Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a46625924d798209",
+          "method": "POST",
+          "path": "/api/admin/auth/google",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 6,
+          "wallMs": 246,
+          "eventTimestamp": 1791305234288,
+          "capturedAt": "2026-10-06T16:47:12.565Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a46625e5edab8209",
+          "method": "GET",
+          "path": "/api/runtime/health",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 1,
+          "wallMs": 60,
+          "eventTimestamp": 1791305247675,
+          "capturedAt": "2026-10-06T16:47:25.763Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a46625e76e138209",
+          "method": "GET",
+          "path": "/api/admin/auth/config",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 1,
+          "wallMs": 53,
+          "eventTimestamp": 1791305247917,
+          "capturedAt": "2026-10-06T16:47:25.990Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a46625e87e3d8209",
+          "method": "GET",
+          "path": "/api/admin/auth/challenge",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 3,
+          "wallMs": 148,
+          "eventTimestamp": 1791305248078,
+          "capturedAt": "2026-10-06T16:47:26.254Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a46626292b318209",
+          "method": "POST",
+          "path": "/api/admin/auth/google",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 6,
+          "wallMs": 250,
+          "eventTimestamp": 1791305258435,
+          "capturedAt": "2026-10-06T16:47:36.714Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a4662641c8a88209",
+          "method": "GET",
+          "path": "/api/admin/me",
+          "status": 200,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 2,
+          "wallMs": 109,
+          "eventTimestamp": 1791305262376,
+          "capturedAt": "2026-10-06T16:47:40.516Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a4662643f9268209",
+          "method": "POST",
+          "path": "/api/admin/auth/logout",
+          "status": 204,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 3,
+          "wallMs": 143,
+          "eventTimestamp": 1791305262721,
+          "capturedAt": "2026-10-06T16:47:40.887Z",
+          "truncated": false
+        },
+        {
+          "rayId": "a466265a8e258209",
+          "method": "GET",
+          "path": "/api/admin/me",
+          "status": 401,
+          "source": "tail-invocation",
+          "provenance": "Cloudflare TraceItem via live Wrangler JSON",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+          "outcome": "ok",
+          "cpuMs": 2,
+          "wallMs": 59,
+          "eventTimestamp": 1791305266332,
+          "capturedAt": "2026-10-06T16:47:44.416Z",
+          "truncated": false
+        }
+      ]
+    },
+    "completeCoverage": true,
+    "allKnownBelowFreeCpu": false,
+    "missing": [],
+    "freeLimitMs": 10,
+    "atLimitRequests": 0,
+    "aboveLimitRequests": 1
+  },
+  "googleKeyFetch": {
+    "classifications": {
+      "included": 3,
+      "absent": 3,
+      "incomplete": 0
+    },
+    "evidence": [
+      {
+        "rayId": "a46615597de909d8",
+        "requestedPhase": "cold",
+        "classification": "fetch-included",
+        "jwksFetchObserved": true,
+        "traceComplete": true
+      },
+      {
+        "rayId": "a46615fab80d09d8",
+        "requestedPhase": "warm",
+        "classification": "fetch-absent",
+        "jwksFetchObserved": false,
+        "traceComplete": true
+      },
+      {
+        "rayId": "a4661d183fcff92a",
+        "requestedPhase": "warm",
+        "classification": "fetch-included",
+        "jwksFetchObserved": true,
+        "traceComplete": true
+      },
+      {
+        "rayId": "a46624bb8e2e8209",
+        "requestedPhase": "refresh",
+        "classification": "fetch-included",
+        "jwksFetchObserved": true,
+        "traceComplete": true
+      },
+      {
+        "rayId": "a46625924d798209",
+        "requestedPhase": "refresh",
+        "classification": "fetch-absent",
+        "jwksFetchObserved": false,
+        "traceComplete": true
+      },
+      {
+        "rayId": "a46626292b318209",
+        "requestedPhase": "refresh",
+        "classification": "fetch-absent",
+        "jwksFetchObserved": false,
+        "traceComplete": true
+      }
+    ],
+    "completeCoverage": true,
+    "isolateColdStartConfirmed": false
+  },
+  "googleKeyCache": {
+    "metadataCoverage": {
+      "expected": 6,
+      "matched": 6,
+      "completeCoverage": true,
+      "missing": []
+    },
+    "conditions": {
+      "initialLoad": true,
+      "freshRepeatSameInstance": true,
+      "expiredSameInstanceWithFetch": false
+    },
+    "lifecycleConfirmed": false,
+    "proof": null,
+    "ttlConfigurationMs": 600000,
+    "ttlStartTimestampObserved": false,
+    "cloudflareIsolateIdentityConfirmed": false,
+    "summary": {
+      "initial": {
+        "requests": 3,
+        "cpuKnownSamples": 3,
+        "cpuMissingSamples": 0,
+        "cpuMs": {
+          "count": 3,
+          "min": 7,
+          "median": 8,
+          "p95": 11,
+          "max": 11,
+          "total": 26
+        },
+        "queries": {
+          "count": 3,
+          "min": 5,
+          "median": 6,
+          "p95": 6,
+          "max": 6,
+          "total": 17
+        },
+        "rowsRead": {
+          "count": 3,
+          "min": 13,
+          "median": 15,
+          "p95": 15,
+          "max": 15,
+          "total": 43
+        },
+        "rowsWritten": {
+          "count": 3,
+          "min": 6,
+          "median": 7,
+          "p95": 7,
+          "max": 7,
+          "total": 20
+        }
+      },
+      "fresh": {
+        "requests": 3,
+        "cpuKnownSamples": 3,
+        "cpuMissingSamples": 0,
+        "cpuMs": {
+          "count": 3,
+          "min": 3,
+          "median": 6,
+          "p95": 6,
+          "max": 6,
+          "total": 15
+        },
+        "queries": {
+          "count": 3,
+          "min": 6,
+          "median": 6,
+          "p95": 6,
+          "max": 6,
+          "total": 18
+        },
+        "rowsRead": {
+          "count": 3,
+          "min": 15,
+          "median": 15,
+          "p95": 15,
+          "max": 15,
+          "total": 45
+        },
+        "rowsWritten": {
+          "count": 3,
+          "min": 7,
+          "median": 7,
+          "p95": 7,
+          "max": 7,
+          "total": 21
+        }
+      }
+    },
+    "evidence": [
+      {
+        "rayId": "a46615597de909d8",
+        "requestedPhase": "cold",
+        "startedAt": "2026-10-06T16:36:07.736Z",
+        "completedAt": "2026-10-06T16:36:08.013Z",
+        "observedCondition": "initial",
+        "classification": "initial-load",
+        "traceComplete": true,
+        "jwks": {
+          "cacheInstanceId": "80cea78b-0936-41a4-8316-e562017b381a",
+          "cacheStateBefore": "initial",
+          "freshBefore": false,
+          "freshAfter": true,
+          "reloadingBefore": false,
+          "reloadingAfter": false,
+          "hasLoadedBefore": false,
+          "hasLoadedAfter": true,
+          "lastSuccessfulKeyResolutionAtBefore": null,
+          "lastSuccessfulKeyResolutionAtAfter": 1791304569949,
+          "keyResolved": true,
+          "concurrent": false
+        }
+      },
+      {
+        "rayId": "a46615fab80d09d8",
+        "requestedPhase": "warm",
+        "startedAt": "2026-10-06T16:36:33.536Z",
+        "completedAt": "2026-10-06T16:36:33.808Z",
+        "observedCondition": "fresh",
+        "classification": "fresh-reuse",
+        "traceComplete": true,
+        "jwks": {
+          "cacheInstanceId": "80cea78b-0936-41a4-8316-e562017b381a",
+          "cacheStateBefore": "fresh",
+          "freshBefore": true,
+          "freshAfter": true,
+          "reloadingBefore": false,
+          "reloadingAfter": false,
+          "hasLoadedBefore": true,
+          "hasLoadedAfter": true,
+          "lastSuccessfulKeyResolutionAtBefore": 1791304569949,
+          "lastSuccessfulKeyResolutionAtAfter": 1791304595747,
+          "keyResolved": true,
+          "concurrent": false
+        }
+      },
+      {
+        "rayId": "a4661d183fcff92a",
+        "requestedPhase": "warm",
+        "startedAt": "2026-10-06T16:41:24.991Z",
+        "completedAt": "2026-10-06T16:41:25.352Z",
+        "observedCondition": "initial",
+        "classification": "initial-load",
+        "traceComplete": true,
+        "jwks": {
+          "cacheInstanceId": "008bbace-ac70-4c94-8957-bf187a39178c",
+          "cacheStateBefore": "initial",
+          "freshBefore": false,
+          "freshAfter": true,
+          "reloadingBefore": false,
+          "reloadingAfter": false,
+          "hasLoadedBefore": false,
+          "hasLoadedAfter": true,
+          "lastSuccessfulKeyResolutionAtBefore": null,
+          "lastSuccessfulKeyResolutionAtAfter": 1791304887236,
+          "keyResolved": true,
+          "concurrent": false
+        }
+      },
+      {
+        "rayId": "a46624bb8e2e8209",
+        "requestedPhase": "refresh",
+        "startedAt": "2026-10-06T16:46:37.848Z",
+        "completedAt": "2026-10-06T16:46:38.213Z",
+        "observedCondition": "initial",
+        "classification": "initial-load",
+        "traceComplete": true,
+        "jwks": {
+          "cacheInstanceId": "98047114-5035-47a5-8f25-4d50a8da978c",
+          "cacheStateBefore": "initial",
+          "freshBefore": false,
+          "freshAfter": true,
+          "reloadingBefore": false,
+          "reloadingAfter": false,
+          "hasLoadedBefore": false,
+          "hasLoadedAfter": true,
+          "lastSuccessfulKeyResolutionAtBefore": null,
+          "lastSuccessfulKeyResolutionAtAfter": 1791305200090,
+          "keyResolved": true,
+          "concurrent": false
+        }
+      },
+      {
+        "rayId": "a46625924d798209",
+        "requestedPhase": "refresh",
+        "startedAt": "2026-10-06T16:47:12.201Z",
+        "completedAt": "2026-10-06T16:47:12.549Z",
+        "observedCondition": "fresh",
+        "classification": "fresh-reuse",
+        "traceComplete": true,
+        "jwks": {
+          "cacheInstanceId": "98047114-5035-47a5-8f25-4d50a8da978c",
+          "cacheStateBefore": "fresh",
+          "freshBefore": true,
+          "freshAfter": true,
+          "reloadingBefore": false,
+          "reloadingAfter": false,
+          "hasLoadedBefore": true,
+          "hasLoadedAfter": true,
+          "lastSuccessfulKeyResolutionAtBefore": 1791305200090,
+          "lastSuccessfulKeyResolutionAtAfter": 1791305234424,
+          "keyResolved": true,
+          "concurrent": false
+        }
+      },
+      {
+        "rayId": "a46626292b318209",
+        "requestedPhase": "refresh",
+        "startedAt": "2026-10-06T16:47:36.352Z",
+        "completedAt": "2026-10-06T16:47:36.700Z",
+        "observedCondition": "fresh",
+        "classification": "fresh-reuse",
+        "traceComplete": true,
+        "jwks": {
+          "cacheInstanceId": "98047114-5035-47a5-8f25-4d50a8da978c",
+          "cacheStateBefore": "fresh",
+          "freshBefore": true,
+          "freshAfter": true,
+          "reloadingBefore": false,
+          "reloadingAfter": false,
+          "hasLoadedBefore": true,
+          "hasLoadedAfter": true,
+          "lastSuccessfulKeyResolutionAtBefore": 1791305234424,
+          "lastSuccessfulKeyResolutionAtAfter": 1791305258572,
+          "keyResolved": true,
+          "concurrent": false
+        }
+      }
+    ]
+  },
+  "accountUsageIncluded": false,
+  "readyForProduction": false,
+  "limitations": [
+    "requestedPhase는 사람이 선택한 구분이며 cold/warm/refresh가 캐시 상태나 isolate 시작을 증명하지 않습니다.",
+    "공개 캐시 객체 ID는 Cloudflare 내부 isolate ID가 아닙니다. TTL 만료는 공식 fresh 상태와 전체 JWKS fetch로 확인하며 마지막 성공 키 선택 시각은 TTL 시작으로 계산하지 않습니다.",
+    "초기 완료 후 10분 대기는 보조 재현 조건입니다. 동시 키 선택·캐시 메타 누락·불완전 trace는 같은 캐시의 초기·반복·만료 갱신 증명으로 채택하지 않습니다.",
+    "완전한 로그인 trace의 Google JWKS fetch 포함 여부만 구분합니다. 외부 조회를 하지 않았다는 증거는 전체 부모 연결과 span 개수 확인이 필요합니다.",
+    "0ms는 정수 표시 정밀도입니다. 개별 CPU가 10ms에 도달하면 보수적으로 무료 CPU 기준 아래로 판정하지 않습니다.",
+    "전체 HTTP·D1 소비와 확보한 CPU 표본은 별도로 집계합니다. 누락된 요청에는 CPU 숫자를 넣지 않으며 표본이 모두 없으면 CPU 분포도 만들지 않습니다.",
+    "D1 소비와 CPU에는 가상 fixture 보호 조회가 포함됩니다. 계정 전체 소비·업무 저장·장기 자료 증가와 일일 로그인 횟수는 별도입니다.",
+    "자격 증명과 HTTP 본문 없이 실제 GIS 검증 흐름에서 수집된 메타데이터를 대조합니다. 메타데이터 파일만으로 Google 발급 원문을 재검증하지 않습니다."
+  ],
+  "d1SpanCorroboration": {
+    "source": "Cloudflare connected D1 span counters compared with HTTP D1 response headers",
+    "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+    "expected": 53,
+    "matched": 52,
+    "missing": [
+      {
+        "rayId": "a4661a116c9176b3",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 200,
+        "header": {
+          "queries": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.6285000000000001
+        },
+        "traceId": "319356e719fe041389478906555ca018",
+        "rootSpanId": "21d73f204d84c12a",
+        "observed": null,
+        "matches": false,
+        "missingReason": "missing-connected-d1-spans"
+      }
+    ],
+    "mismatches": [],
+    "completeCoverage": false,
+    "httpMetadataCoverage": {
+      "expected": 53,
+      "matched": 53,
+      "completeCoverage": true
+    },
+    "evidence": [
+      {
+        "rayId": "a46614d5880a09d8",
+        "method": "GET",
+        "path": "/api/runtime/health",
+        "status": 200,
+        "header": {
+          "queries": 1,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "sqlMs": 0.6566
+        },
+        "traceId": "3788031bfd9f27c0a5766f47b2e35278",
+        "rootSpanId": "c9a4e898390bb4b4",
+        "observed": {
+          "d1Spans": 1,
+          "sqlStatements": 1,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "sqlMs": 0.6566
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a46614d6889b09d8",
+        "method": "GET",
+        "path": "/api/admin/auth/config",
+        "status": 200,
+        "header": {
+          "queries": 1,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "sqlMs": 0.3411
+        },
+        "traceId": "4bcb822aa04358874f5295f914583933",
+        "rootSpanId": "1ea15d0546f9f1f2",
+        "observed": {
+          "d1Spans": 1,
+          "sqlStatements": 1,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "sqlMs": 0.3411
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a46614d7690009d8",
+        "method": "GET",
+        "path": "/api/admin/auth/challenge",
+        "status": 200,
+        "header": {
+          "queries": 3,
+          "rowsRead": 2,
+          "rowsWritten": 3,
+          "sqlMs": 1.0598999999999998
+        },
+        "traceId": "93b99f9c8ef697d05cd57713c8245641",
+        "rootSpanId": "4d28e1df84037435",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 3,
+          "rowsRead": 2,
+          "rowsWritten": 3,
+          "sqlMs": 1.0599
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a46615597de909d8",
+        "method": "POST",
+        "path": "/api/admin/auth/google",
+        "status": 200,
+        "header": {
+          "queries": 5,
+          "rowsRead": 13,
+          "rowsWritten": 6,
+          "sqlMs": 1.1942
+        },
+        "traceId": "f98a42fcf73699fb76346926f1dcf080",
+        "rootSpanId": "b07d662b25f5d5a5",
+        "observed": {
+          "d1Spans": 3,
+          "sqlStatements": 5,
+          "rowsRead": 13,
+          "rowsWritten": 6,
+          "sqlMs": 1.1942
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a46615aafbe409d8",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 200,
+        "header": {
+          "queries": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.5458000000000001
+        },
+        "traceId": "98aa8926f7f3392b1a6cb01733aa1c79",
+        "rootSpanId": "db2e7b1085ee2966",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.5458000000000001
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a46615ad2d3d09d8",
+        "method": "GET",
+        "path": "/api/runtime/health",
+        "status": 200,
+        "header": {
+          "queries": 1,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "sqlMs": 0.2702
+        },
+        "traceId": "f38d91b53820106fbb9c2e3b152849ad",
+        "rootSpanId": "9dfc356c711c56ba",
+        "observed": {
+          "d1Spans": 1,
+          "sqlStatements": 1,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "sqlMs": 0.2702
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a46615ae0d9909d8",
+        "method": "GET",
+        "path": "/api/admin/auth/config",
+        "status": 200,
+        "header": {
+          "queries": 1,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "sqlMs": 0.2159
+        },
+        "traceId": "3f8c17e72346feec41e00334ac782faf",
+        "rootSpanId": "257bed581ca7166d",
+        "observed": {
+          "d1Spans": 1,
+          "sqlStatements": 1,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "sqlMs": 0.2159
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a46615af0e0f09d8",
+        "method": "GET",
+        "path": "/api/admin/auth/challenge",
+        "status": 200,
+        "header": {
+          "queries": 3,
+          "rowsRead": 2,
+          "rowsWritten": 3,
+          "sqlMs": 0.506
+        },
+        "traceId": "f90e63d34e99fb146262f397009e26b3",
+        "rootSpanId": "e8cb587e2ee863ff",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 3,
+          "rowsRead": 2,
+          "rowsWritten": 3,
+          "sqlMs": 0.506
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a46615fab80d09d8",
+        "method": "POST",
+        "path": "/api/admin/auth/google",
+        "status": 200,
+        "header": {
+          "queries": 6,
+          "rowsRead": 15,
+          "rowsWritten": 7,
+          "sqlMs": 1.1303999999999998
+        },
+        "traceId": "5c00f793e4ed931704cb639314d3a6db",
+        "rootSpanId": "10dcfd1b2ab53f5b",
+        "observed": {
+          "d1Spans": 3,
+          "sqlStatements": 6,
+          "rowsRead": 15,
+          "rowsWritten": 7,
+          "sqlMs": 1.1304
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a4661694780409d8",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 200,
+        "header": {
+          "queries": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.6806
+        },
+        "traceId": "42a7dbd4a4fca48209769223bc5bffae",
+        "rootSpanId": "1691b99b8de5f567",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.6806
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a46616f54efb09d8",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 200,
+        "header": {
+          "queries": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.4548
+        },
+        "traceId": "42b14c162b20e1b7be6f7530e036e457",
+        "rootSpanId": "537ff24c3e3c2a66",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.4548
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a466175519f709d8",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 200,
+        "header": {
+          "queries": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.6484
+        },
+        "traceId": "bfafac8a208d34dbe7828814fd842955",
+        "rootSpanId": "f3a03f3863b0d2b2",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.6484
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a46617b4cb5409d8",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 200,
+        "header": {
+          "queries": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.8462
+        },
+        "traceId": "1f60c7a24ca5186364884b65e390fdf5",
+        "rootSpanId": "9df9e49dfb65a2c8",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.8462
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a466185f29a709d8",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 200,
+        "header": {
+          "queries": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.8160999999999999
+        },
+        "traceId": "98391026b7c271bd9960858a8ea2f9b9",
+        "rootSpanId": "89c3a9ac648963f9",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.8160999999999999
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a46618bebf9e09d8",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 200,
+        "header": {
+          "queries": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.6243000000000001
+        },
+        "traceId": "2a61d177e98854d6702bd96025f24738",
+        "rootSpanId": "bc343e855c6bb182",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.6243000000000001
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a466191e3a6109d8",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 200,
+        "header": {
+          "queries": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.8194
+        },
+        "traceId": "1e9c95f634006fbbf27ba6987d349653",
+        "rootSpanId": "3e4b30b3140c6ef3",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.8194
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a4661a116c9176b3",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 200,
+        "header": {
+          "queries": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.6285000000000001
+        },
+        "traceId": "319356e719fe041389478906555ca018",
+        "rootSpanId": "21d73f204d84c12a",
+        "observed": null,
+        "matches": false,
+        "missingReason": "missing-connected-d1-spans"
+      },
+      {
+        "rayId": "a4661a706d0376b3",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 200,
+        "header": {
+          "queries": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.7237
+        },
+        "traceId": "807b8ec565f80a1fb96d50de43f6c7d9",
+        "rootSpanId": "8e1f9744d7f648bd",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.7237
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a4661acfdad776b3",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 200,
+        "header": {
+          "queries": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.6845
+        },
+        "traceId": "48ad13894d81a89acf367712cf3a3d1d",
+        "rootSpanId": "9d2a5adcf83f4c41",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.6845
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a4661ba76d7ef92a",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 200,
+        "header": {
+          "queries": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.6586000000000001
+        },
+        "traceId": "5b728e49aa2355c48a96e8e4a9e26cc9",
+        "rootSpanId": "0e50370389f04c09",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.6586000000000001
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a4661c069e3af92a",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 200,
+        "header": {
+          "queries": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.5495
+        },
+        "traceId": "5558a3ae3bb06289109940b30066b842",
+        "rootSpanId": "6d7b1204109fdf40",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.5495
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a4661c664d14f92a",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 200,
+        "header": {
+          "queries": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.5915
+        },
+        "traceId": "89984657dc62dc9cd99116c9a0b5a13e",
+        "rootSpanId": "d8012c37e5c2a9bc",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.5915
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a4661cdbca44f92a",
+        "method": "GET",
+        "path": "/api/runtime/health",
+        "status": 200,
+        "header": {
+          "queries": 1,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "sqlMs": 0.2081
+        },
+        "traceId": "c6002eda004cd57244417689f0039c59",
+        "rootSpanId": "fd955322e1a1a165",
+        "observed": {
+          "d1Spans": 1,
+          "sqlStatements": 1,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "sqlMs": 0.2081
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a4661cdcaae1f92a",
+        "method": "GET",
+        "path": "/api/admin/auth/config",
+        "status": 200,
+        "header": {
+          "queries": 1,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "sqlMs": 0.1971
+        },
+        "traceId": "be6f72af7ca0ed9f67b75d40349b9ed8",
+        "rootSpanId": "bc10a1070f2fafd7",
+        "observed": {
+          "d1Spans": 1,
+          "sqlStatements": 1,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "sqlMs": 0.1971
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a4661cdd9b80f92a",
+        "method": "GET",
+        "path": "/api/admin/auth/challenge",
+        "status": 200,
+        "header": {
+          "queries": 3,
+          "rowsRead": 2,
+          "rowsWritten": 4,
+          "sqlMs": 0.6762999999999999
+        },
+        "traceId": "7ee448f877f44592cf66e4f2e7470cbf",
+        "rootSpanId": "b43ffd687662be75",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 3,
+          "rowsRead": 2,
+          "rowsWritten": 4,
+          "sqlMs": 0.6763
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a4661d183fcff92a",
+        "method": "POST",
+        "path": "/api/admin/auth/google",
+        "status": 200,
+        "header": {
+          "queries": 6,
+          "rowsRead": 15,
+          "rowsWritten": 7,
+          "sqlMs": 1.5249
+        },
+        "traceId": "3f1fec4b04ed176797ea2605013830f9",
+        "rootSpanId": "8d380dde9df316cd",
+        "observed": {
+          "d1Spans": 3,
+          "sqlStatements": 6,
+          "rowsRead": 15,
+          "rowsWritten": 7,
+          "sqlMs": 1.5249
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a4661e0f8aba44b2",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 200,
+        "header": {
+          "queries": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.6691
+        },
+        "traceId": "8055712defecf94b1fcffa408f8b5457",
+        "rootSpanId": "ec59c1f333e2daeb",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.6691
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a4661e6efcdd44b2",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 200,
+        "header": {
+          "queries": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.5257000000000001
+        },
+        "traceId": "9bf5a07a1b93451c3843694b8812eaa9",
+        "rootSpanId": "ca3d2440b831c1a5",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.5257000000000001
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a4661ecf2d1d44b2",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 200,
+        "header": {
+          "queries": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.5045000000000001
+        },
+        "traceId": "0264c331b7bd4894a496b31b419e00fc",
+        "rootSpanId": "989153468a3995ec",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.5045000000000001
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a4661fe5adf5fcfa",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 200,
+        "header": {
+          "queries": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.7429
+        },
+        "traceId": "12779ce4bcbd6effcb6ec1c02e69a735",
+        "rootSpanId": "1018f11c0efe67dc",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.7429
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a4662044fcaafcfa",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 200,
+        "header": {
+          "queries": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.8116
+        },
+        "traceId": "98047f4873fc612f53bdbf41c6e61529",
+        "rootSpanId": "e9a4f0b5671d9d77",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.8116
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a46620a4eac3fcfa",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 200,
+        "header": {
+          "queries": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.6901
+        },
+        "traceId": "e1d72befd6db2ccc7411e142615af562",
+        "rootSpanId": "f5a5a28f115dc51d",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.6901
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a46621c42a0d8209",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 200,
+        "header": {
+          "queries": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.5646
+        },
+        "traceId": "9f1a5deda8e7a37b02eea2b5bd80c980",
+        "rootSpanId": "528ad04f7ab4facf",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.5646
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a466222368c08209",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 200,
+        "header": {
+          "queries": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.5578
+        },
+        "traceId": "9f02fd091765addbc44e7d50a1223027",
+        "rootSpanId": "4dbde36d3be5bd9a",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.5578
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a4662283a96a8209",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 200,
+        "header": {
+          "queries": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.5966
+        },
+        "traceId": "4528eae06d823575197c4ed0f35442c6",
+        "rootSpanId": "a6bf23d0e8ee4f3c",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.5966
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a466232c6f4c8209",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 200,
+        "header": {
+          "queries": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.717
+        },
+        "traceId": "a2c630376c45d1ae318233d8de5bedf1",
+        "rootSpanId": "414cfc0b3b9b22d9",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.717
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a466238cbe218209",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 200,
+        "header": {
+          "queries": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.5474
+        },
+        "traceId": "6a4e78c0923a640212c53d7fb2264825",
+        "rootSpanId": "c7f5def1b84e3cc4",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.5474
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a46623ecef078209",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 200,
+        "header": {
+          "queries": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.5772999999999999
+        },
+        "traceId": "d70f4bf466ef1cfae08284cc533c0e6f",
+        "rootSpanId": "e238c473101c99a0",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.5772999999999999
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a4662474df418209",
+        "method": "GET",
+        "path": "/api/runtime/health",
+        "status": 200,
+        "header": {
+          "queries": 1,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "sqlMs": 0.2326
+        },
+        "traceId": "3f8fbb0c70023436234938b9a4a68c7f",
+        "rootSpanId": "9834628e4ea2d23c",
+        "observed": {
+          "d1Spans": 1,
+          "sqlStatements": 1,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "sqlMs": 0.2326
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a46624761f918209",
+        "method": "GET",
+        "path": "/api/admin/auth/config",
+        "status": 200,
+        "header": {
+          "queries": 1,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "sqlMs": 0.2416
+        },
+        "traceId": "4c4ab2858d42214a6671b05a24090f0f",
+        "rootSpanId": "7a559fd17a687cb3",
+        "observed": {
+          "d1Spans": 1,
+          "sqlStatements": 1,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "sqlMs": 0.2416
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a4662476ffb08209",
+        "method": "GET",
+        "path": "/api/admin/auth/challenge",
+        "status": 200,
+        "header": {
+          "queries": 3,
+          "rowsRead": 2,
+          "rowsWritten": 3,
+          "sqlMs": 0.6783
+        },
+        "traceId": "cca55a15221844363a33274eff316309",
+        "rootSpanId": "042e23cfce3a0ae3",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 3,
+          "rowsRead": 2,
+          "rowsWritten": 3,
+          "sqlMs": 0.6783
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a46624bb8e2e8209",
+        "method": "POST",
+        "path": "/api/admin/auth/google",
+        "status": 200,
+        "header": {
+          "queries": 6,
+          "rowsRead": 15,
+          "rowsWritten": 7,
+          "sqlMs": 1.2196
+        },
+        "traceId": "7cb11def49232c7a18d8aa115d57726c",
+        "rootSpanId": "13e49cb3eeab70fa",
+        "observed": {
+          "d1Spans": 3,
+          "sqlStatements": 6,
+          "rowsRead": 15,
+          "rowsWritten": 7,
+          "sqlMs": 1.2196
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a4662544f8408209",
+        "method": "GET",
+        "path": "/api/runtime/health",
+        "status": 200,
+        "header": {
+          "queries": 1,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "sqlMs": 0.2444
+        },
+        "traceId": "1bc2790b5ba901039970c3882b71c429",
+        "rootSpanId": "d0f9a6bfe24fb280",
+        "observed": {
+          "d1Spans": 1,
+          "sqlStatements": 1,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "sqlMs": 0.2444
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a466254638828209",
+        "method": "GET",
+        "path": "/api/admin/auth/config",
+        "status": 200,
+        "header": {
+          "queries": 1,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "sqlMs": 0.2029
+        },
+        "traceId": "738758eb79da1f09efd9b95e8c7cabf2",
+        "rootSpanId": "2971573d301d9b14",
+        "observed": {
+          "d1Spans": 1,
+          "sqlStatements": 1,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "sqlMs": 0.2029
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a466254718a68209",
+        "method": "GET",
+        "path": "/api/admin/auth/challenge",
+        "status": 200,
+        "header": {
+          "queries": 3,
+          "rowsRead": 2,
+          "rowsWritten": 3,
+          "sqlMs": 0.48379999999999995
+        },
+        "traceId": "71d0d6980a6f89ad2ec7ab33b1995585",
+        "rootSpanId": "f10e4ccd110b1520",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 3,
+          "rowsRead": 2,
+          "rowsWritten": 3,
+          "sqlMs": 0.4838
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a46625924d798209",
+        "method": "POST",
+        "path": "/api/admin/auth/google",
+        "status": 200,
+        "header": {
+          "queries": 6,
+          "rowsRead": 15,
+          "rowsWritten": 7,
+          "sqlMs": 1.1951
+        },
+        "traceId": "79a74091e69a33175b5b04111ff11f3e",
+        "rootSpanId": "3a711f0667447b48",
+        "observed": {
+          "d1Spans": 3,
+          "sqlStatements": 6,
+          "rowsRead": 15,
+          "rowsWritten": 7,
+          "sqlMs": 1.1951
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a46625e5edab8209",
+        "method": "GET",
+        "path": "/api/runtime/health",
+        "status": 200,
+        "header": {
+          "queries": 1,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "sqlMs": 0.4815
+        },
+        "traceId": "9e1bebb944224e580db9de35c11d22ca",
+        "rootSpanId": "7d5b2e9ecd9d3318",
+        "observed": {
+          "d1Spans": 1,
+          "sqlStatements": 1,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "sqlMs": 0.4815
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a46625e76e138209",
+        "method": "GET",
+        "path": "/api/admin/auth/config",
+        "status": 200,
+        "header": {
+          "queries": 1,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "sqlMs": 0.208
+        },
+        "traceId": "13afd89446de9ca57cca797d92901355",
+        "rootSpanId": "9abb6b179515854e",
+        "observed": {
+          "d1Spans": 1,
+          "sqlStatements": 1,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "sqlMs": 0.208
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a46625e87e3d8209",
+        "method": "GET",
+        "path": "/api/admin/auth/challenge",
+        "status": 200,
+        "header": {
+          "queries": 3,
+          "rowsRead": 2,
+          "rowsWritten": 3,
+          "sqlMs": 0.4589
+        },
+        "traceId": "19f9c6bdb10b7486d9e7ea20b1f04833",
+        "rootSpanId": "35eb37ac25db978a",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 3,
+          "rowsRead": 2,
+          "rowsWritten": 3,
+          "sqlMs": 0.4589
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a46626292b318209",
+        "method": "POST",
+        "path": "/api/admin/auth/google",
+        "status": 200,
+        "header": {
+          "queries": 6,
+          "rowsRead": 15,
+          "rowsWritten": 7,
+          "sqlMs": 1.0584999999999998
+        },
+        "traceId": "3bc257bb325740cf039a301e9832f18c",
+        "rootSpanId": "d5aba0724ae04469",
+        "observed": {
+          "d1Spans": 3,
+          "sqlStatements": 6,
+          "rowsRead": 15,
+          "rowsWritten": 7,
+          "sqlMs": 1.0585
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a4662641c8a88209",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 200,
+        "header": {
+          "queries": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.5004
+        },
+        "traceId": "00d435839ae88587af29548abd1f5b4b",
+        "rootSpanId": "c18e075d1c80e504",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 2,
+          "rowsRead": 7,
+          "rowsWritten": 0,
+          "sqlMs": 0.5004
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a4662643f9268209",
+        "method": "POST",
+        "path": "/api/admin/auth/logout",
+        "status": 204,
+        "header": {
+          "queries": 2,
+          "rowsRead": 2,
+          "rowsWritten": 1,
+          "sqlMs": 0.42369999999999997
+        },
+        "traceId": "04f45572f4ae1804b8c1d1ce8cb2bb4b",
+        "rootSpanId": "72390b0f9d8d0c43",
+        "observed": {
+          "d1Spans": 2,
+          "sqlStatements": 2,
+          "rowsRead": 2,
+          "rowsWritten": 1,
+          "sqlMs": 0.42369999999999997
+        },
+        "matches": true,
+        "missingReason": null
+      },
+      {
+        "rayId": "a466265a8e258209",
+        "method": "GET",
+        "path": "/api/admin/me",
+        "status": 401,
+        "header": {
+          "queries": 1,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "sqlMs": 0.1516
+        },
+        "traceId": "d84c4fa3c3fd23b6c2fac41dadef778d",
+        "rootSpanId": "6ee55bf37f711174",
+        "observed": {
+          "d1Spans": 1,
+          "sqlStatements": 1,
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "sqlMs": 0.1516
+        },
+        "matches": true,
+        "missingReason": null
+      }
+    ],
+    "unattributedD1Spans": [],
+    "wholeTraceCompletenessClaimed": false,
+    "limitations": [
+      "HTTP D1 헤더 완전성과 독립 span 대조는 별도입니다. 누락 root·끊어진 부모·순환 span을 시간으로 추정 배정하지 않습니다.",
+      "batch span의 sqlStatements는 이미 가중된 SQL 문장 수입니다. wrapper와 SQL을 중복 합산하지 않으며 SQL 시간은 CPU로 쓰지 않습니다.",
+      "카운터가 일치해도 전체 trace의 span 개수를 확인한 결과는 아닙니다. 공개키 fetch 부재와 캐시 조건은 별도의 전체 trace 검증이 필요합니다."
+    ]
+  },
+  "measuredAt": "2026-10-07",
+  "implementationCommit": "13f2c73",
+  "collection": {
+    "timeframe": {
+      "from": 1791304540000,
+      "to": 1791305274404
+    },
+    "invocationPages": [
+      {
+        "rawReturned": 20,
+        "projected": 20,
+        "abrLevel": 1,
+        "nextOffset": "01M491N4M5000000000000000E"
+      },
+      {
+        "rawReturned": 20,
+        "projected": 20,
+        "abrLevel": 1,
+        "nextOffset": "01M4918393000000000000000E"
+      },
+      {
+        "rawReturned": 12,
+        "projected": 12,
+        "abrLevel": 1,
+        "nextOffset": "01M4914GCX0000000000000008"
+      },
+      {
+        "rawReturned": 0,
+        "projected": 0,
+        "abrLevel": 1,
+        "nextOffset": null
+      }
+    ],
+    "spanPages": [
+      {
+        "rawReturned": 20,
+        "projected": 20,
+        "abrLevel": 1,
+        "nextOffset": "01M491SDZR0000000000000006"
+      },
+      {
+        "rawReturned": 20,
+        "projected": 20,
+        "abrLevel": 1,
+        "nextOffset": "01M491R1ET0000000000000001"
+      },
+      {
+        "rawReturned": 20,
+        "projected": 20,
+        "abrLevel": 1,
+        "nextOffset": "01M491MNNE0000000000000001"
+      },
+      {
+        "rawReturned": 20,
+        "projected": 20,
+        "abrLevel": 1,
+        "nextOffset": "01M491ETX70000000000000006"
+      },
+      {
+        "rawReturned": 20,
+        "projected": 20,
+        "abrLevel": 1,
+        "nextOffset": "01M491BZFW0000000000000004"
+      },
+      {
+        "rawReturned": 20,
+        "projected": 20,
+        "abrLevel": 1,
+        "nextOffset": "01M4917M9K0000000000000002"
+      },
+      {
+        "rawReturned": 20,
+        "projected": 20,
+        "abrLevel": 1,
+        "nextOffset": "01M4915HPY0000000000000002"
+      },
+      {
+        "rawReturned": 13,
+        "projected": 13,
+        "abrLevel": 1,
+        "nextOffset": "01M4914GBX0000000000000001"
+      },
+      {
+        "rawReturned": 0,
+        "projected": 0,
+        "abrLevel": 1,
+        "nextOffset": null
+      }
+    ],
+    "traceCounts": [
+      {
+        "traceId": "d84c4fa3c3fd23b6c2fac41dadef778d",
+        "expectedSpans": 2,
+        "traceStartMs": 1791305266332,
+        "traceEndMs": 1791305266384
+      },
+      {
+        "traceId": "04f45572f4ae1804b8c1d1ce8cb2bb4b",
+        "expectedSpans": 3,
+        "traceStartMs": 1791305262721,
+        "traceEndMs": 1791305262853
+      },
+      {
+        "traceId": "00d435839ae88587af29548abd1f5b4b",
+        "expectedSpans": 3,
+        "traceStartMs": 1791305262376,
+        "traceEndMs": 1791305262474
+      },
+      {
+        "traceId": "3bc257bb325740cf039a301e9832f18c",
+        "expectedSpans": 4,
+        "traceStartMs": 1791305258435,
+        "traceEndMs": 1791305258667
+      },
+      {
+        "traceId": "19f9c6bdb10b7486d9e7ea20b1f04833",
+        "expectedSpans": 3,
+        "traceStartMs": 1791305248078,
+        "traceEndMs": 1791305248213
+      },
+      {
+        "traceId": "13afd89446de9ca57cca797d92901355",
+        "expectedSpans": 2,
+        "traceStartMs": 1791305247917,
+        "traceEndMs": 1791305247966
+      },
+      {
+        "traceId": "9e1bebb944224e580db9de35c11d22ca",
+        "expectedSpans": 2,
+        "traceStartMs": 1791305247675,
+        "traceEndMs": 1791305247728
+      },
+      {
+        "traceId": "79a74091e69a33175b5b04111ff11f3e",
+        "expectedSpans": 4,
+        "traceStartMs": 1791305234288,
+        "traceEndMs": 1791305234514
+      },
+      {
+        "traceId": "71d0d6980a6f89ad2ec7ab33b1995585",
+        "expectedSpans": 3,
+        "traceStartMs": 1791305222264,
+        "traceEndMs": 1791305222396
+      },
+      {
+        "traceId": "738758eb79da1f09efd9b95e8c7cabf2",
+        "expectedSpans": 2,
+        "traceStartMs": 1791305222119,
+        "traceEndMs": 1791305222161
+      },
+      {
+        "traceId": "1bc2790b5ba901039970c3882b71c429",
+        "expectedSpans": 2,
+        "traceStartMs": 1791305221925,
+        "traceEndMs": 1791305221975
+      },
+      {
+        "traceId": "7cb11def49232c7a18d8aa115d57726c",
+        "expectedSpans": 5,
+        "traceStartMs": 1791305199926,
+        "traceEndMs": 1791305200180
+      },
+      {
+        "traceId": "cca55a15221844363a33274eff316309",
+        "expectedSpans": 3,
+        "traceStartMs": 1791305188961,
+        "traceEndMs": 1791305189097
+      },
+      {
+        "traceId": "4c4ab2858d42214a6671b05a24090f0f",
+        "expectedSpans": 2,
+        "traceStartMs": 1791305188826,
+        "traceEndMs": 1791305188869
+      },
+      {
+        "traceId": "3f8fbb0c70023436234938b9a4a68c7f",
+        "expectedSpans": 2,
+        "traceStartMs": 1791305188625,
+        "traceEndMs": 1791305188676
+      },
+      {
+        "traceId": "d70f4bf466ef1cfae08284cc533c0e6f",
+        "expectedSpans": 3,
+        "traceStartMs": 1791305166873,
+        "traceEndMs": 1791305166969
+      },
+      {
+        "traceId": "6a4e78c0923a640212c53d7fb2264825",
+        "expectedSpans": 3,
+        "traceStartMs": 1791305151480,
+        "traceEndMs": 1791305151584
+      },
+      {
+        "traceId": "a2c630376c45d1ae318233d8de5bedf1",
+        "expectedSpans": 3,
+        "traceStartMs": 1791305136070,
+        "traceEndMs": 1791305136174
+      },
+      {
+        "traceId": "4528eae06d823575197c4ed0f35442c6",
+        "expectedSpans": 3,
+        "traceStartMs": 1791305109071,
+        "traceEndMs": 1791305109172
+      },
+      {
+        "traceId": "9f02fd091765addbc44e7d50a1223027",
+        "expectedSpans": 3,
+        "traceStartMs": 1791305093671,
+        "traceEndMs": 1791305093765
+      },
+      {
+        "traceId": "9f1a5deda8e7a37b02eea2b5bd80c980",
+        "expectedSpans": 3,
+        "traceStartMs": 1791305078446,
+        "traceEndMs": 1791305078588
+      },
+      {
+        "traceId": "e1d72befd6db2ccc7411e142615af562",
+        "expectedSpans": 3,
+        "traceStartMs": 1791305032473,
+        "traceEndMs": 1791305032568
+      },
+      {
+        "traceId": "98047f4873fc612f53bdbf41c6e61529",
+        "expectedSpans": 3,
+        "traceStartMs": 1791305017119,
+        "traceEndMs": 1791305017271
+      },
+      {
+        "traceId": "12779ce4bcbd6effcb6ec1c02e69a735",
+        "expectedSpans": 3,
+        "traceStartMs": 1791305001876,
+        "traceEndMs": 1791305002100
+      },
+      {
+        "traceId": "0264c331b7bd4894a496b31b419e00fc",
+        "expectedSpans": 3,
+        "traceStartMs": 1791304957317,
+        "traceEndMs": 1791304957413
+      },
+      {
+        "traceId": "9bf5a07a1b93451c3843694b8812eaa9",
+        "expectedSpans": 3,
+        "traceStartMs": 1791304941926,
+        "traceEndMs": 1791304942031
+      },
+      {
+        "traceId": "8055712defecf94b1fcffa408f8b5457",
+        "expectedSpans": 3,
+        "traceStartMs": 1791304926662,
+        "traceEndMs": 1791304926823
+      },
+      {
+        "traceId": "3f1fec4b04ed176797ea2605013830f9",
+        "expectedSpans": 5,
+        "traceStartMs": 1791304887081,
+        "traceEndMs": 1791304887329
+      },
+      {
+        "traceId": "7ee448f877f44592cf66e4f2e7470cbf",
+        "expectedSpans": 3,
+        "traceStartMs": 1791304877708,
+        "traceEndMs": 1791304877846
+      },
+      {
+        "traceId": "be6f72af7ca0ed9f67b75d40349b9ed8",
+        "expectedSpans": 2,
+        "traceStartMs": 1791304877552,
+        "traceEndMs": 1791304877592
+      },
+      {
+        "traceId": "c6002eda004cd57244417689f0039c59",
+        "expectedSpans": 2,
+        "traceStartMs": 1791304877405,
+        "traceEndMs": 1791304877459
+      },
+      {
+        "traceId": "89984657dc62dc9cd99116c9a0b5a13e",
+        "expectedSpans": 3,
+        "traceStartMs": 1791304858608,
+        "traceEndMs": 1791304858699
+      },
+      {
+        "traceId": "5558a3ae3bb06289109940b30066b842",
+        "expectedSpans": 3,
+        "traceStartMs": 1791304843299,
+        "traceEndMs": 1791304843391
+      },
+      {
+        "traceId": "5b728e49aa2355c48a96e8e4a9e26cc9",
+        "expectedSpans": 3,
+        "traceStartMs": 1791304828078,
+        "traceEndMs": 1791304828197
+      },
+      {
+        "traceId": "48ad13894d81a89acf367712cf3a3d1d",
+        "expectedSpans": 3,
+        "traceStartMs": 1791304793583,
+        "traceEndMs": 1791304793605
+      },
+      {
+        "traceId": "807b8ec565f80a1fb96d50de43f6c7d9",
+        "expectedSpans": 3,
+        "traceStartMs": 1791304778306,
+        "traceEndMs": 1791304778330
+      },
+      {
+        "traceId": "319356e719fe041389478906555ca018",
+        "expectedSpans": 1,
+        "traceStartMs": 1791304763114,
+        "traceEndMs": 1791304763146
+      },
+      {
+        "traceId": "1e9c95f634006fbbf27ba6987d349653",
+        "expectedSpans": 3,
+        "traceStartMs": 1791304724198,
+        "traceEndMs": 1791304724232
+      },
+      {
+        "traceId": "2a61d177e98854d6702bd96025f24738",
+        "expectedSpans": 3,
+        "traceStartMs": 1791304708913,
+        "traceEndMs": 1791304708939
+      },
+      {
+        "traceId": "98391026b7c271bd9960858a8ea2f9b9",
+        "expectedSpans": 3,
+        "traceStartMs": 1791304693627,
+        "traceEndMs": 1791304693663
+      },
+      {
+        "traceId": "1f60c7a24ca5186364884b65e390fdf5",
+        "expectedSpans": 3,
+        "traceStartMs": 1791304666365,
+        "traceEndMs": 1791304666403
+      },
+      {
+        "traceId": "bfafac8a208d34dbe7828814fd842955",
+        "expectedSpans": 3,
+        "traceStartMs": 1791304651059,
+        "traceEndMs": 1791304651090
+      },
+      {
+        "traceId": "42b14c162b20e1b7be6f7530e036e457",
+        "expectedSpans": 3,
+        "traceStartMs": 1791304635729,
+        "traceEndMs": 1791304635756
+      },
+      {
+        "traceId": "42a7dbd4a4fca48209769223bc5bffae",
+        "expectedSpans": 3,
+        "traceStartMs": 1791304620235,
+        "traceEndMs": 1791304620269
+      },
+      {
+        "traceId": "5c00f793e4ed931704cb639314d3a6db",
+        "expectedSpans": 4,
+        "traceStartMs": 1791304595639,
+        "traceEndMs": 1791304595795
+      },
+      {
+        "traceId": "f90e63d34e99fb146262f397009e26b3",
+        "expectedSpans": 3,
+        "traceStartMs": 1791304583525,
+        "traceEndMs": 1791304583593
+      },
+      {
+        "traceId": "3f8c17e72346feec41e00334ac782faf",
+        "expectedSpans": 2,
+        "traceStartMs": 1791304583372,
+        "traceEndMs": 1791304583384
+      },
+      {
+        "traceId": "f38d91b53820106fbb9c2e3b152849ad",
+        "expectedSpans": 2,
+        "traceStartMs": 1791304583231,
+        "traceEndMs": 1791304583243
+      },
+      {
+        "traceId": "98aa8926f7f3392b1a6cb01733aa1c79",
+        "expectedSpans": 3,
+        "traceStartMs": 1791304582878,
+        "traceEndMs": 1791304582894
+      },
+      {
+        "traceId": "f98a42fcf73699fb76346926f1dcf080",
+        "expectedSpans": 5,
+        "traceStartMs": 1791304569834,
+        "traceEndMs": 1791304569998
+      },
+      {
+        "traceId": "93b99f9c8ef697d05cd57713c8245641",
+        "expectedSpans": 3,
+        "traceStartMs": 1791304549027,
+        "traceEndMs": 1791304549090
+      },
+      {
+        "traceId": "4bcb822aa04358874f5295f914583933",
+        "expectedSpans": 2,
+        "traceStartMs": 1791304548885,
+        "traceEndMs": 1791304548896
+      },
+      {
+        "traceId": "3788031bfd9f27c0a5766f47b2e35278",
+        "expectedSpans": 2,
+        "traceStartMs": 1791304548733,
+        "traceEndMs": 1791304548765
+      }
+    ]
+  },
+  "liveCapture": {
+    "schemaVersion": 1,
+    "source": "Cloudflare TraceItem via live Wrangler JSON",
+    "workerName": "bjj-member-manager-development-google-auth",
+    "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+    "captureStartedAt": "2026-10-06T16:35:42.188Z",
+    "captureEndedAt": "2026-10-06T16:50:11.491Z",
+    "stopReason": "operator-stopped",
+    "wranglerDiskLogsDisabled": true,
+    "rawPayloadWritten": false,
+    "maxCaptureMs": 1200000,
+    "protocol": {
+      "method": "version-filtered wrangler tail; each request projected in memory",
+      "cpuField": "TraceItem.cpuTime",
+      "wallField": "TraceItem.wallTime",
+      "unit": "milliseconds; corroborate against persisted invocation/root before using",
+      "outputSource": "tail-invocation",
+      "exactDroppedEventCount": null,
+      "officialReferences": [
+        "https://developers.cloudflare.com/workers/observability/logs/real-time-logs/",
+        "https://developers.cloudflare.com/changelog/post/2025-04-09-workers-timing/",
+        "https://developers.cloudflare.com/logs/logpush/logpush-job/datasets/account/workers_trace_events/"
+      ]
+    },
+    "counters": {
+      "decodedObjects": 53,
+      "requestObjects": 53,
+      "captured": 53,
+      "otherOrigin": 0,
+      "otherPath": 0,
+      "otherVersion": 0,
+      "missingIdentityOrTiming": 0,
+      "duplicateRays": 0,
+      "conflictingRays": 0,
+      "truncatedMessages": 0,
+      "samplingOrDroppedSignals": 0,
+      "invalidJsonObjects": 0,
+      "stderrBytes": 0,
+      "boundedBufferDrops": 0
+    },
+    "exitCode": 0
+  },
+  "recovery": {
+    "rayId": "a4661a116c9176b3",
+    "traceId": "319356e719fe041389478906555ca018",
+    "query": "exact trace ID, no service/version filter",
+    "returnedRootSpans": 1,
+    "returnedConnectedD1Spans": 0,
+    "storedInvocationRecovered": false
+  },
+  "cleanup": {
+    "members": 400,
+    "dojos": 4,
+    "activeAdmins": 1,
+    "activeSessions": 0,
+    "foreignKeyErrors": 0,
+    "postLogoutSessionStatus": 401
+  },
+  "httpExportVerification": {
+    "normalizedEncodedLength": 7822,
+    "normalizedRollingChecksum": 167437308,
+    "matchesVisibleBrowserReport": true,
+    "checksumPurpose": "transcription check; not a cryptographic integrity claim"
+  }
+}
