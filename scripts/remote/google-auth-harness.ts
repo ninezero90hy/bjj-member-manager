@@ -19,6 +19,8 @@ const SCRIPT_TIMEOUT_MS = 15_000
 const MAX_CREDENTIAL_CHARACTERS = 20_000
 const MAX_JWKS_HEADER_CHARACTERS = 512
 const JWKS_HEADER_FIELDS = 13
+const TTL_SESSION_POLL_INTERVAL_MS = 5_000
+const TTL_SESSION_POLL_MAX_MS = 12 * 60 * 1_000
 
 // Node용 생성기와 브라우저 모듈이 공유하므로 필요한 DOM API만 모듈 범위로 정의한다.
 type HarnessElement = {
@@ -328,11 +330,14 @@ export async function startGoogleAuthHarness(): Promise<void> {
   const sessionButton = button('session')
   const logoutButton = button('logout')
   const clearButton = button('clear')
+  const ttlButton = button('ttl')
   let observations: HarnessObservation[] = []
   let runId = crypto.randomUUID()
   let currentSession: SafeSession | undefined
   let sessionCredentialsChanged: boolean | null = null
   let busy = false
+  let googleLoginPending = false
+  let ttlPoll: ReturnType<typeof setInterval> | undefined
 
   function renderReport() {
     reportElement.textContent = JSON.stringify(
@@ -359,6 +364,27 @@ export async function startGoogleAuthHarness(): Promise<void> {
     for (const control of [prepareButton, sessionButton, clearButton, phaseSelect])
       control.disabled = busy
     logoutButton.disabled = busy || !currentSession
+    ttlButton.disabled = busy || !currentSession
+  }
+
+  function stopTtlPoll() {
+    if (ttlPoll !== undefined) clearInterval(ttlPoll)
+    ttlPoll = undefined
+    ttlButton.textContent = 'TTL 대기 조회 시작'
+  }
+
+  async function checkSession() {
+    const response = await request('GET', '/api/admin/me')
+    if (response.status === 401) {
+      currentSession = undefined
+      stopTtlPoll()
+      statusElement.textContent =
+        '세션이 없거나 회수되었습니다. 서버가 HTTP 401로 접근을 거절했습니다.'
+      return
+    }
+    if (response.status !== 200) throw new Error(INVALID_CONTRACT)
+    currentSession = parseHarnessSession(response.body)
+    statusElement.textContent = '세션을 확인했습니다. 보고서에는 역할과 허용 지점 수만 표시합니다.'
   }
 
   async function request(method: 'GET' | 'POST', path: HarnessPath, options: RequestInit = {}) {
@@ -416,6 +442,7 @@ export async function startGoogleAuthHarness(): Promise<void> {
   }
 
   async function prepareLogin() {
+    googleLoginPending = true
     googleButton.replaceChildren()
     const health = await request('GET', '/api/runtime/health')
     const configuration = await request('GET', '/api/admin/auth/config')
@@ -440,6 +467,7 @@ export async function startGoogleAuthHarness(): Promise<void> {
       callback: (response: unknown) => {
         if (busy || consumed) return
         consumed = true
+        googleLoginPending = false
         googleButton.replaceChildren()
         void perform(async () => {
           const credential = requiredText(requiredRecord(response).credential)
@@ -472,19 +500,18 @@ export async function startGoogleAuthHarness(): Promise<void> {
 
   prepareButton.addEventListener('click', () => void perform(prepareLogin))
   sessionButton.addEventListener('click', () => {
-    void perform(async () => {
-      const response = await request('GET', '/api/admin/me')
-      if (response.status === 401) {
-        currentSession = undefined
-        statusElement.textContent =
-          '세션이 없거나 회수되었습니다. 서버가 HTTP 401로 접근을 거절했습니다.'
-        return
-      }
-      if (response.status !== 200) throw new Error(INVALID_CONTRACT)
-      currentSession = parseHarnessSession(response.body)
-      statusElement.textContent =
-        '세션을 확인했습니다. 보고서에는 역할과 허용 지점 수만 표시합니다.'
-    })
+    void perform(checkSession)
+  })
+  ttlButton.addEventListener('click', () => {
+    if (ttlPoll !== undefined) return stopTtlPoll()
+    if (busy || !currentSession) return
+    const deadline = Date.now() + TTL_SESSION_POLL_MAX_MS
+    ttlButton.textContent = 'TTL 대기 조회 중지'
+    ttlPoll = setInterval(() => {
+      if (Date.now() >= deadline || !currentSession) return stopTtlPoll()
+      if (busy || googleLoginPending) return
+      void perform(checkSession)
+    }, TTL_SESSION_POLL_INTERVAL_MS)
   })
   logoutButton.addEventListener('click', () => {
     void perform(async () => {
@@ -494,6 +521,7 @@ export async function startGoogleAuthHarness(): Promise<void> {
       })
       if (response.status !== 204) throw new Error(INVALID_CONTRACT)
       currentSession = undefined
+      stopTtlPoll()
       const client = identityClient()
       if (typeof client.disableAutoSelect === 'function') client.disableAutoSelect()
       statusElement.textContent = '로그아웃했습니다. 세션 확인을 눌러 HTTP 401 회수를 확인해주세요.'

@@ -39,10 +39,12 @@ export function googleAuthHarnessHtml(browserModule: string): string {
     <button id="session" type="button">세션 확인</button>
     <button id="logout" type="button" disabled>로그아웃</button>
     <button id="clear" type="button">보고서 초기화</button>
+    <button id="ttl" type="button" disabled>TTL 대기 조회 시작</button>
   </div>
   <div id="google-button" aria-label="Google로 로그인 또는 다시 인증"></div>
   <p id="status" role="status">개발 환경을 확인하고 있습니다.</p>
   <p>새 로그인 준비는 현재 세션을 유지한 상태에서 새 nonce를 발급합니다. 재인증 후 자격 증명 변경 표시는 쿠키 회수 검증을 대신하지 않습니다.</p>
+  <p>TTL 대기 조회는 최대 12분 동안 5초마다 일반 세션만 확인합니다. 공개키 TTL을 변경하지 않으며 같은 캐시 유지 여부는 재로그인 응답으로 확인합니다.</p>
   <pre id="report" data-testid="auth-validation-report"></pre>
 </main>
 <script type="module">${browserModule}\nawait startGoogleAuthHarness();</script>

@@ -66,9 +66,9 @@ npm run dev
 
 ## D1 개발 환경과 검증
 
-인증 설정·배포는 [동일 출처 원격 개발 안내](docs/google-auth-remote-development.md), 기능 확인은 [관리자 접근 검증](docs/admin-access-validation.md)을 따릅니다. 2026-10-07 [최신 CPU 개선·전체 대조](docs/google-auth-cpu-improvement.md)의 활성 계정 개선 회차는 CPU·독립 D1 15/15건, 최대8ms로 이번 CPU 표본을 통과했습니다. 실제 로그인 모듈의 공개키 캐시에서 10분 실제 만료·자동 갱신 스트림을 확인했지만 일반 로그인 POST의 expired 표본과 새 probe의 완전한 저장 trace는 미확인입니다. 과거 CPU 초과·D1 누락은 보존하며 전체 운영 검증은 미완료입니다. 후속 기준은 [이슈 #4](https://github.com/ninezero90hy/bjj-member-manager/issues/4)와 [PR #22](https://github.com/ninezero90hy/bjj-member-manager/pull/22)를 따릅니다.
+인증 설정·배포는 [동일 출처 원격 개발 안내](docs/google-auth-remote-development.md), 기능 확인은 [관리자 접근 검증](docs/admin-access-validation.md)을 따릅니다. 2026-10-07 [최종 일반 로그인 TTL 실측](docs/google-auth-cpu-improvement.md#일반-로그인-ttl-갱신-최종-확인--2026-10-07)은 같은 캐시에서 최초8ms·반복4ms·실제 만료 후 갱신3ms와 공개키 fetch 기록을 확인했습니다. 일반 인증 단계15건의 CPU·독립 D1 대조와 엄격 TTL 검증이 모두 통과해 #4의 요청된 인증 구현·CPU·TTL 완료 기준을 확인했습니다. 대기용 반복 조회127건의 별도 기록 한계와 과거 초과·누락은 보존합니다. PR 검토·진행 상태는 [이슈 #4](https://github.com/ninezero90hy/bjj-member-manager/issues/4)와 [PR #22](https://github.com/ninezero90hy/bjj-member-manager/pull/22)를 따릅니다.
 
-일일 요청·D1 가정 예산과 남은 검증은 위 재측정 문서를 따릅니다. **미구현 업무의 계획 쓰기 10,000행/일**을 포함한 예산이며 계정 전체의 실측 소비가 아닙니다. 일일 예산에 여유가 있어도 로그인 CPU 초과·갱신 미확인·증거 누락을 무료 운영 검증 완료로 표시하지 않습니다.
+일일 요청·D1 가정 예산과 남은 검증은 위 재측정 문서를 따릅니다. **미구현 업무의 계획 쓰기 10,000행/일**을 포함한 예산이며 계정 전체의 실측 소비가 아닙니다. 인증 표본의 통과를 계정 전체 사용량·장기 자료·아직 구현하지 않은 업무 저장의 운영 준비 완료로 확대하지 않습니다.
 
 `npm run dev`는 `@cloudflare/vite-plugin`으로 Vite와 workerd를 함께 실행합니다. 개발 DB 상태는 `.wrangler/state/development/v3`, 테스트 DB는 별도 경로에 보관하며 Git에 넣지 않습니다.
 

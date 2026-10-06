@@ -116,6 +116,7 @@ function browserFixture(origin = GOOGLE_AUTH_DEVELOPMENT_ORIGIN) {
     session: new FakeButton(),
     logout: new FakeButton(),
     clear: new FakeButton(),
+    ttl: new FakeButton(),
   }
   const elements = new Map(Object.entries(nodes))
   const initialize = vi.fn()
@@ -133,6 +134,7 @@ function browserFixture(origin = GOOGLE_AUTH_DEVELOPMENT_ORIGIN) {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -330,6 +332,62 @@ describe('development authentication report boundaries', () => {
 })
 
 describe('real GIS flow with synthetic test transport', () => {
+  it('bounds TTL session polling, pauses for GIS and stops at logout', async () => {
+    vi.useFakeTimers()
+    const fixture = browserFixture()
+    const fetch = vi.fn(async (path: unknown) => {
+      if (path === '/api/runtime/health') return measuredResponse(HEALTH)
+      if (path === '/api/admin/auth/config') return measuredResponse(CONFIGURATION)
+      if (path === '/api/admin/auth/challenge')
+        return measuredResponse({ clientId: CLIENT_ID, nonce: 'C'.repeat(43) })
+      return measuredResponse(SYNTHETIC_SESSION)
+    })
+    vi.stubGlobal('fetch', fetch)
+    await startGoogleAuthHarness()
+    fixture.nodes.ttl.click()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(fetch).toHaveBeenCalledTimes(3)
+    fixture.nodes.session.click()
+    await vi.advanceTimersByTimeAsync(1)
+    fixture.nodes.ttl.click()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(fetch.mock.calls.filter(([path]) => path === '/api/admin/me')).toHaveLength(1)
+    const initialization: unknown = fixture.initialize.mock.calls[0]?.[0]
+    if (
+      typeof initialization !== 'object' ||
+      initialization === null ||
+      !('callback' in initialization) ||
+      typeof initialization.callback !== 'function'
+    )
+      throw new Error('가상 Google 콜백을 확인해주세요.')
+    initialization.callback({ credential: 'private-synthetic-google-credential' })
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(fetch.mock.calls.filter(([path]) => path === '/api/admin/me')).toHaveLength(2)
+    const report = fixture.nodes.report.textContent ?? ''
+    expect(report).toContain('"authenticated": true')
+    for (const privateValue of [
+      SYNTHETIC_CSRF,
+      SYNTHETIC_SESSION.admin.email,
+      'C'.repeat(43),
+      'private-synthetic-google-credential',
+    ])
+      expect(report).not.toContain(privateValue)
+    await vi.advanceTimersByTimeAsync(12 * 60 * 1_000)
+    const finalRequests = fetch.mock.calls.length
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(fetch).toHaveBeenCalledTimes(finalRequests)
+    expect(fixture.nodes.ttl.textContent).toBe('TTL 대기 조회 시작')
+    expect(fetch.mock.calls.filter(([path]) => path === '/api/admin/auth/google')).toHaveLength(1)
+    fixture.nodes.ttl.click()
+    fetch.mockImplementationOnce(async () => measuredResponse(undefined, 204))
+    fixture.nodes.logout.click()
+    await vi.advanceTimersByTimeAsync(1)
+    const afterLogout = fetch.mock.calls.length
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(fetch).toHaveBeenCalledTimes(afterLogout)
+    expect(fixture.nodes.report.textContent).toContain('"authenticated": false')
+  })
+
   it('sends no network request or GIS initialization outside the allowed deployment', async () => {
     const fixture = browserFixture('https://other.example')
     const fetch = vi.fn()

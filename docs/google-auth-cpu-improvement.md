@@ -1,5 +1,7 @@
 # Google 로그인 CPU 개선·재측정
 
+최신 판정은 아래 [일반 로그인 TTL 갱신 최종 확인](#일반-로그인-ttl-갱신-최종-확인--2026-10-07)을 따른다. 이전 회차의 실패·미확인·누락은 측정 당시 기록으로 보존한다.
+
 ## 1단계 원인 조사와 개선 — 2026-10-07
 
 [이슈 #4](https://github.com/ninezero90hy/bjj-member-manager/issues/4)의 인증 계약과 Workers Free 구성을 유지한다. 기존 실제 Google 회차의 최대 CPU 16ms·HTTP 53건 중 CPU 51건과 미확인 두 요청은 [기존 실측](google-auth-measurement.md)에 보존한다. 2026-10-07 같은 회차의 invocation·root span을 끝 페이지까지 다시 조회했지만 두 CPU 기록을 복원하지 못했다. 기존 미확인을 새 측정이나 D1 SQL 시간으로 채우지 않는다.
@@ -271,3 +273,29 @@ initial 로그인 CPU는 8·7·11ms, fresh는 3·6·6ms였다. 11ms 요청은 �
 무료 CPU의 이번 표본과 새 D1 대조는 통과했으나 #4 전체 운영 완료는 미완료다. 일반 Google 로그인 POST의 실제 TTL 갱신 CPU와 새 module probe의 독립 저장 trace 확인이 남았다. 과거 플랫폼 누락은 복원되지 않은 상태로 보존한다. #4 OPEN·PR #22 Draft·#5 미착수를 유지한다.
 
 최종 로컬 `npm run check`의 단위766개·포맷·린트·AST·타입·빌드·전체 격리 통합과 E2E37개를 통과했다. 문서·JSON의 마지막 포맷 검사와 diff 리뷰도 확인했다. 수정본 GitHub CI는 푸시 후 해당 SHA의 결과로 이슈·PR에서 별도 관리한다.
+
+## 일반 로그인 TTL 갱신 최종 확인 — 2026-10-07
+
+마지막 남은 일반 Google 로그인 POST의 TTL 갱신 CPU와 연결 공개키 기록을 확인했다. 배포 `cc6bbdb9-fb40-468c-bba3-a2dceaf699cb`는 기존 일반 인증 측정 entry를 사용하며 JWT·RS256·claims·nonce·10분 TTL을 바꾸지 않았다. 첫 시도의 1분 안팎 세션 조회에서는 재로그인이 다른 캐시 ID의 initial로 배정돼 TTL 증거로 쓰지 않는다. 해당 진단의 최초8ms·반복2ms·다른 캐시 initial9ms는 별도 회차로 보존한다.
+
+개발 하네스에 최대12분·5초 간격의 일반 세션 조회를 추가했다. 최종 하네스는 로그인 준비 중 자동 조회를 멈추고 로그아웃·401·시간 제한에서 정리한다. 원격 회차에서도 로그인 준비 동안 조회를 수동 중지했다. 공개키 사전 조회·시계 조작·TTL 축소·토큰 재사용은 하지 않았다. 같은 캐시 배정을 추정하지 않고 응답의 공개 캐시 ID와 실제 fetch trace로 확인했다.
+
+[일반 인증 단계15건의 대조](measurements/google-auth-login-ttl-2026-10-07.json)는 기존 세션 확인1건, health/config/challenge9건, 실제 Google 로그인3건, logout204·이후401을 포함한다. 대기용 반복 세션 조회127건은 별도 부록으로 보존하며 이15건에 합산하지 않는다.
+
+| 일반 인증 조건       | CPU | 캐시 상태     | 해당 로그인의 전체 trace         |
+| -------------------- | --: | ------------- | -------------------------------- |
+| 최초 로그인          | 8ms | initial→fresh | root·D1·Google fetch 총5개       |
+| 반복 로그인          | 4ms | fresh→fresh   | root·D1 총4개, Google fetch 없음 |
+| 실제 TTL 갱신 로그인 | 3ms | expired→fresh | root·D1·Google fetch 총5개       |
+
+세 요청의 캐시 ID는 `2eec5820-184d-4f6d-a10f-e4f393af6ed6`으로 같고 비동시 key 선택이 성공했다. 최초 완료에서 갱신 요청 시작까지 실제662731ms를 기다렸다. 갱신 trace `31d9fbe865c6f45b1cb1b6b48d0ce505`의 root `2f42301cad96c422`에 Google 공개키 fetch `92c0a6c8f0a7e7b3`이 연결된다. fetch의16ms는 네트워크 span 시간이며 CPU3ms와 구분한다. 세 로그인 모두 저장 invocation·root·live tail CPU가 일치했다.
+
+일반 인증15건은 저장 invocation/root CPU15/15·독립 D115/15, live tail12/15이며 시작 직후 준비3건의 tail은 누락됐다. 없는 tail을 만들어 채우지 않는다. SQL35개·읽기64행·쓰기32행, 최대CPU8ms·10ms 경계0·초과0이다. 전체 trace 수와 부모 연결을 확인한 `--require-cache-lifecycle`·D1 대조 CLI가 exit0으로 통과했다. 이전 module probe의 불완전한 저장 trace는 별도 진단 한계로 보존하며, 이번 일반 로그인 POST의 완전한 갱신 trace로 마지막 완료 조건을 확인했다.
+
+[대기 조회를 포함한 전체142건 부록](measurements/google-auth-login-ttl-supplemental-2026-10-07.json)은 CPU142/142·최대8ms이나 독립 D1은135/142다. 저장 invocation137건·root135건·live tail139건이며 CPU 누락5건은 같은 요청의 live tail에서 확인했다. 독립 D1 누락7건·미배정 D1 span4개는 보존한다. 넓은 조회8페이지·span22페이지의 끝 빈 페이지와 ABR1, 누락 구간14회 및 서비스·버전 필터 없는14회 재조회를 확인했으나 보조 조회의 누락은 복구되지 않았다. 전체 부록 CLI의 exit1을 유지하며 인증15건이나 이전 회차로135/142를 덮어쓰지 않는다. HTTP 전사 길이37143·rolling checksum3918820909는 원문과 일치하며 보안 무결성 증거로 쓰지 않는다.
+
+[최종 일일 가정 예산](measurements/google-auth-login-ttl-budget-2026-10-07.json)은 정상 요청6220·읽기861040·쓰기10240행, 2배 재시도12440·읽기1722080·쓰기20480행이다. nonce 정리로 관측된 challenge 최대 쓰기4행을 반영해 이전 회차보다 계획 쓰기20행/일이 늘었다. 정상·2배 시나리오의 CPU와 D1 일일 가정은 overall=true·CLI exit0이다. 미구현 업무 계획 쓰기10000행/일을 포함하며 계정 전체 소비·장기 용량·운영 업무 저장의 준비를 판정하지 않는다.
+
+과거 D1 누락1건은 복구 불가한 과거 측정 한계로 종료하며 현재 완료 차단 조건에서 제외한다. 기존 주회차15/15의 전체 CPU·D1 대조를 유지하고, 이번 일반 인증15/15 및 동일 캐시 TTL 갱신의 독립 증거로 이번 요청인 일반 로그인 TTL 검증을 완료했다. 보조 대기 조회의 수집 한계는 별도 부록에 남긴다. PR 검토 상태와 병합은 GitHub에서 관리하며 #5는 사용자 재개 요청 전까지 미착수다.
+
+측정 후 logout204·세션401, 가상 회원400·지점4·활성 관리자1·활성 세션0·외래 키 오류0을 확인했다. 원문 자격 증명·계정 식별자·SQL은 공개 보고서에 추가하지 않았다. 일반 SPA 복구 배포 `b71b63fe-a9ea-4ee2-826f-9dace1b2dd7d`에서 임시 하네스가 제거됐고 해당 URL은 SPA의 페이지 없음 화면을 표시했다. 최종 로컬 `npm run check`는 단위767개·포맷·린트·AST·타입·빌드·전체 격리 통합, E2E37개를 통과했다. 수정 SHA의 GitHub CI는 푸시 뒤 이슈·PR에 별도 기록한다.
