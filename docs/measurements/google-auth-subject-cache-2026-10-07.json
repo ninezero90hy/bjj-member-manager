@@ -1,0 +1,200 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-10-07",
+  "workerName": "bjj-member-manager-development-google-auth",
+  "version": "7124f722-92e3-45ae-83e8-f2992bf6d6db",
+  "implementationCommit": "13f2c73",
+  "httpRequests": 53,
+  "successfulLogins": 6,
+  "cacheInstances": 3,
+  "conditions": {
+    "initial": 3,
+    "fresh": 3,
+    "expired": 0,
+    "concurrent": 0
+  },
+  "ttlMs": 600000,
+  "clockManipulated": false,
+  "lifecycleConfirmed": false,
+  "limitations": [
+    "Actual 10-minute TTL elapsed from the first successful key resolution; post-TTL requests used a different cache instance.",
+    "Periodic session requests do not guarantee Cloudflare isolate persistence.",
+    "Request phase labels do not prove key-cache lifecycle."
+  ],
+  "observations": [
+    {
+      "requestedPhase": "cold",
+      "method": "POST",
+      "path": "/api/admin/auth/google",
+      "status": 200,
+      "startedAt": "2026-10-06T16:36:07.736Z",
+      "completedAt": "2026-10-06T16:36:08.013Z",
+      "rayId": "a46615597de909d8",
+      "d1": {
+        "queries": 5,
+        "rowsRead": 13,
+        "rowsWritten": 6,
+        "sqlMs": 1.1942
+      },
+      "jwks": {
+        "cacheInstanceId": "80cea78b-0936-41a4-8316-e562017b381a",
+        "cacheStateBefore": "initial",
+        "freshBefore": false,
+        "freshAfter": true,
+        "reloadingBefore": false,
+        "reloadingAfter": false,
+        "hasLoadedBefore": false,
+        "hasLoadedAfter": true,
+        "lastSuccessfulKeyResolutionAtBefore": null,
+        "lastSuccessfulKeyResolutionAtAfter": 1791304569949,
+        "keyResolved": true,
+        "concurrent": false
+      }
+    },
+    {
+      "requestedPhase": "warm",
+      "method": "POST",
+      "path": "/api/admin/auth/google",
+      "status": 200,
+      "startedAt": "2026-10-06T16:36:33.536Z",
+      "completedAt": "2026-10-06T16:36:33.808Z",
+      "rayId": "a46615fab80d09d8",
+      "d1": {
+        "queries": 6,
+        "rowsRead": 15,
+        "rowsWritten": 7,
+        "sqlMs": 1.1303999999999998
+      },
+      "jwks": {
+        "cacheInstanceId": "80cea78b-0936-41a4-8316-e562017b381a",
+        "cacheStateBefore": "fresh",
+        "freshBefore": true,
+        "freshAfter": true,
+        "reloadingBefore": false,
+        "reloadingAfter": false,
+        "hasLoadedBefore": true,
+        "hasLoadedAfter": true,
+        "lastSuccessfulKeyResolutionAtBefore": 1791304569949,
+        "lastSuccessfulKeyResolutionAtAfter": 1791304595747,
+        "keyResolved": true,
+        "concurrent": false
+      }
+    },
+    {
+      "requestedPhase": "warm",
+      "method": "POST",
+      "path": "/api/admin/auth/google",
+      "status": 200,
+      "startedAt": "2026-10-06T16:41:24.991Z",
+      "completedAt": "2026-10-06T16:41:25.352Z",
+      "rayId": "a4661d183fcff92a",
+      "d1": {
+        "queries": 6,
+        "rowsRead": 15,
+        "rowsWritten": 7,
+        "sqlMs": 1.5249
+      },
+      "jwks": {
+        "cacheInstanceId": "008bbace-ac70-4c94-8957-bf187a39178c",
+        "cacheStateBefore": "initial",
+        "freshBefore": false,
+        "freshAfter": true,
+        "reloadingBefore": false,
+        "reloadingAfter": false,
+        "hasLoadedBefore": false,
+        "hasLoadedAfter": true,
+        "lastSuccessfulKeyResolutionAtBefore": null,
+        "lastSuccessfulKeyResolutionAtAfter": 1791304887236,
+        "keyResolved": true,
+        "concurrent": false
+      }
+    },
+    {
+      "requestedPhase": "refresh",
+      "method": "POST",
+      "path": "/api/admin/auth/google",
+      "status": 200,
+      "startedAt": "2026-10-06T16:46:37.848Z",
+      "completedAt": "2026-10-06T16:46:38.213Z",
+      "rayId": "a46624bb8e2e8209",
+      "d1": {
+        "queries": 6,
+        "rowsRead": 15,
+        "rowsWritten": 7,
+        "sqlMs": 1.2196
+      },
+      "jwks": {
+        "cacheInstanceId": "98047114-5035-47a5-8f25-4d50a8da978c",
+        "cacheStateBefore": "initial",
+        "freshBefore": false,
+        "freshAfter": true,
+        "reloadingBefore": false,
+        "reloadingAfter": false,
+        "hasLoadedBefore": false,
+        "hasLoadedAfter": true,
+        "lastSuccessfulKeyResolutionAtBefore": null,
+        "lastSuccessfulKeyResolutionAtAfter": 1791305200090,
+        "keyResolved": true,
+        "concurrent": false
+      }
+    },
+    {
+      "requestedPhase": "refresh",
+      "method": "POST",
+      "path": "/api/admin/auth/google",
+      "status": 200,
+      "startedAt": "2026-10-06T16:47:12.201Z",
+      "completedAt": "2026-10-06T16:47:12.549Z",
+      "rayId": "a46625924d798209",
+      "d1": {
+        "queries": 6,
+        "rowsRead": 15,
+        "rowsWritten": 7,
+        "sqlMs": 1.1951
+      },
+      "jwks": {
+        "cacheInstanceId": "98047114-5035-47a5-8f25-4d50a8da978c",
+        "cacheStateBefore": "fresh",
+        "freshBefore": true,
+        "freshAfter": true,
+        "reloadingBefore": false,
+        "reloadingAfter": false,
+        "hasLoadedBefore": true,
+        "hasLoadedAfter": true,
+        "lastSuccessfulKeyResolutionAtBefore": 1791305200090,
+        "lastSuccessfulKeyResolutionAtAfter": 1791305234424,
+        "keyResolved": true,
+        "concurrent": false
+      }
+    },
+    {
+      "requestedPhase": "refresh",
+      "method": "POST",
+      "path": "/api/admin/auth/google",
+      "status": 200,
+      "startedAt": "2026-10-06T16:47:36.352Z",
+      "completedAt": "2026-10-06T16:47:36.700Z",
+      "rayId": "a46626292b318209",
+      "d1": {
+        "queries": 6,
+        "rowsRead": 15,
+        "rowsWritten": 7,
+        "sqlMs": 1.0584999999999998
+      },
+      "jwks": {
+        "cacheInstanceId": "98047114-5035-47a5-8f25-4d50a8da978c",
+        "cacheStateBefore": "fresh",
+        "freshBefore": true,
+        "freshAfter": true,
+        "reloadingBefore": false,
+        "reloadingAfter": false,
+        "hasLoadedBefore": true,
+        "hasLoadedAfter": true,
+        "lastSuccessfulKeyResolutionAtBefore": 1791305234424,
+        "lastSuccessfulKeyResolutionAtAfter": 1791305258572,
+        "keyResolved": true,
+        "concurrent": false
+      }
+    }
+  ]
+}
