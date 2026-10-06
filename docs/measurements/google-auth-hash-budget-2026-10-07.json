@@ -1,0 +1,171 @@
+{
+  "measuredAt": "2026-10-07",
+  "inputs": [
+    "docs/measurements/google-auth-hash-complete-2026-10-07.json",
+    "docs/measurements/free-budget-2026-10-05.json"
+  ],
+  "assumptions": {
+    "loginFlows": 20,
+    "additionalSessionRequests": 1000,
+    "httpRequestsPerLoginFlow": 6,
+    "existingAdministrationRequests": 1100
+  },
+  "freeLimits": {
+    "requestsPerDay": 100000,
+    "rowsReadPerDay": 5000000,
+    "rowsWrittenPerDay": 100000,
+    "cpuMsPerRequest": 10
+  },
+  "dailyReset": {
+    "utc": "00:00",
+    "asiaSeoul": "09:00"
+  },
+  "observedCosts": {
+    "health": {
+      "maxQueries": 1,
+      "maxRowsRead": 1,
+      "maxRowsWritten": 0,
+      "maxCpuMs": 2,
+      "cpuKnownSamples": 2,
+      "cpuExpectedSamples": 2
+    },
+    "config": {
+      "maxQueries": 1,
+      "maxRowsRead": 1,
+      "maxRowsWritten": 0,
+      "maxCpuMs": 1,
+      "cpuKnownSamples": 2,
+      "cpuExpectedSamples": 2
+    },
+    "challenge": {
+      "maxQueries": 3,
+      "maxRowsRead": 2,
+      "maxRowsWritten": 3,
+      "maxCpuMs": 3,
+      "cpuKnownSamples": 2,
+      "cpuExpectedSamples": 2
+    },
+    "google-login": {
+      "maxQueries": 6,
+      "maxRowsRead": 15,
+      "maxRowsWritten": 7,
+      "maxCpuMs": 10,
+      "cpuKnownSamples": 2,
+      "cpuExpectedSamples": 2
+    },
+    "session": {
+      "maxQueries": 2,
+      "maxRowsRead": 7,
+      "maxRowsWritten": 0,
+      "maxCpuMs": 2,
+      "cpuKnownSamples": 3,
+      "cpuExpectedSamples": 3
+    },
+    "logout": {
+      "maxQueries": 2,
+      "maxRowsRead": 2,
+      "maxRowsWritten": 1,
+      "maxCpuMs": 2,
+      "cpuKnownSamples": 1,
+      "cpuExpectedSamples": 1
+    }
+  },
+  "loginFlowCost": {
+    "queries": 15,
+    "rowsRead": 28,
+    "rowsWritten": 11
+  },
+  "scenarios": {
+    "normal": {
+      "requestMultiplier": 1,
+      "baseline": {
+        "requests": 5100,
+        "rowsRead": 845800
+      },
+      "authentication": {
+        "requests": 1120,
+        "queries": 2300,
+        "rowsRead": 7560,
+        "rowsWritten": 220
+      },
+      "administrationAuthorization": {
+        "additionalHttpRequests": 0,
+        "requestsChecked": 1100,
+        "rowsRead": 7700
+      },
+      "plannedBusinessWrites": {
+        "implemented": false,
+        "rowsWritten": 10000,
+        "retryMultiplierApplied": 1
+      },
+      "requests": 6220,
+      "rowsRead": 861060,
+      "rowsWritten": 10220,
+      "requestsPercentOfFreeLimit": 6.22,
+      "rowsReadPercentOfFreeLimit": 17.2212,
+      "rowsWrittenPercentOfFreeLimit": 10.22,
+      "withinDailyLimits": true,
+      "overall": false
+    },
+    "retryDouble": {
+      "requestMultiplier": 2,
+      "baseline": {
+        "requests": 10200,
+        "rowsRead": 1691600
+      },
+      "authentication": {
+        "requests": 2240,
+        "queries": 4600,
+        "rowsRead": 15120,
+        "rowsWritten": 440
+      },
+      "administrationAuthorization": {
+        "additionalHttpRequests": 0,
+        "requestsChecked": 2200,
+        "rowsRead": 15400
+      },
+      "plannedBusinessWrites": {
+        "implemented": false,
+        "rowsWritten": 20000,
+        "retryMultiplierApplied": 2
+      },
+      "requests": 12440,
+      "rowsRead": 1722120,
+      "rowsWritten": 20440,
+      "requestsPercentOfFreeLimit": 12.44,
+      "rowsReadPercentOfFreeLimit": 34.4424,
+      "rowsWrittenPercentOfFreeLimit": 20.44,
+      "withinDailyLimits": true,
+      "overall": false
+    }
+  },
+  "cpu": {
+    "expected": 12,
+    "matched": 12,
+    "completeCoverage": true,
+    "missing": [],
+    "measuredMaxMs": 10,
+    "freeLimitMs": 10,
+    "atLimitRequests": 1,
+    "aboveLimitRequests": 0,
+    "allMeasuredBelowLimit": false,
+    "allKnownBelowLimit": false
+  },
+  "d1Coverage": {
+    "expected": 12,
+    "matched": 12,
+    "completeCoverage": true
+  },
+  "overall": false,
+  "accountUsageIncluded": false,
+  "readyForProduction": false,
+  "limitations": [
+    "일일 조회 5,100회·읽기 845,800행은 이전 가상 조회 예산이며 이번 계정 전체의 실제 소비가 아닙니다.",
+    "경로별 관측 최대 비용을 하루 로그인 20회·추가 세션 조회 1,000회에 적용한 가정이며 장기 자료·백로그·재시도 비용 상한을 보장하지 않습니다.",
+    "기존 관리자 조회 1,100회에 세션 확인의 최대 읽기 비용을 추가합니다. 추가 HTTP 요청은 만들지 않으며 가상 표식 보호 조회도 포함해 보수적으로 계산합니다.",
+    "업무 쓰기 10,000행/일은 미구현 기능의 계획 예산입니다. 재시도 2배 시나리오는 계획 쓰기에도 2배를 적용하며 실제 중복 저장·재시도 동작의 실측을 뜻하지 않습니다.",
+    "다른 Worker·D1·일회성 시드·배포 검증·관리 쿼리는 합산하지 않았습니다. CPU는 정수 표시 표본이며 10ms 경계도 기준 아래로 판정하지 않습니다.",
+    "D1 일일 가정은 전체 HTTP의 계측값을 사용합니다. 미확인 CPU는 0이나 다른 표본으로 대체하지 않으며 CPU 대조가 불완전하면 전체 무료 한도 판정은 거절합니다.",
+    "인증 외 업무 저장과 장기 DB 용량은 이번 계산으로 운영 준비 완료를 판정하지 않습니다."
+  ]
+}

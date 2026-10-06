@@ -221,3 +221,21 @@ initial 로그인 CPU는 8·7·11ms, fresh는 3·6·6ms였다. 11ms 요청은 �
 [원격 공개키 수명 probe](measurements/google-key-lifecycle-probe-2026-10-07.json)는 같은 캐시 1개에서 초기 fetch·warm·600000ms 시점 만료·630038ms 시점 자동 갱신을 확인했다. 배포 `2d086e17-3c3e-4c6a-a363-5deca36f7fe0`, 동일 root trace 아래 Google fetch는 2개다. 총 요청 CPU는 저장 invocation/root 모두 15ms이며 21회의 heartbeat와 두 fetch를 포함한다. 이를 JWT 한 번의 CPU나 무료 합격으로 사용하지 않는다. 일반 로그인 요청의 실제 expired 관측은 별도 미확인이다. 원격 시계·TTL 조작 없이 초기 fetch만 명시적 reload를 사용하고 갱신은 자동 key 선택이었다.
 
 임시 공개키 Worker를 삭제했고 기존 개발 Worker도 원래 `admin-auth-measurement.ts` entry로 복구했다. 복구 버전은 `3c3c6298-07de-4643-951d-25bff4eec358`이다. 로컬 check 단위765개·전체 통합, E2E37개와 최종 포맷 검사를 통과했다. 인증 factory의 설정·module당 캐시 재사용은 그대로 유지한다.
+
+## 고정 해시 비교 3단계 — 실제 로그인 전체 증거 재대조
+
+[새 실제 로그인 회차](measurements/google-auth-hash-compare-2026-10-07.json)는 배포 `e031c163-a946-404c-b9d5-3e00ac1034c9`의 브라우저 HTTP20건·실제 Google 로그인5회를 포함한다. 저장 invocation·root·live tail CPU 모두20/20이며 각 수치가 일치했다. 독립 D1 span도20/20 대조했고 미배정 span은 없다. HTTP와 독립 합계는 SQL54개·읽기93행·쓰기50행이다. 저장 로그2페이지·span4페이지를 마지막 빈 페이지까지 조회했고 ABR은 모두1이다. HTTP 전사 정규화 길이4343·rolling checksum3343382755를 화면 보고서와 대조했다. checksum은 전사 확인이며 보안 무결성 증거가 아니다.
+
+로그인 CPU는 actual initial14·11·15·9ms, fresh5ms다. 최대15ms·초과3건으로 **무료 CPU 기준은 미충족**이며 최초 개선 효과도 입증되지 않았다. initial4·fresh1·expired0, 로그인 trace5건은 보고된 span 수와 일치했고 Google fetch4건을 확인했다. 공개키 probe에서 같은 resolver의 TTL 갱신을 확인했지만 일반 로그인 객체의 expired 관측은 아직 없으므로 엄격 `--require-cache-lifecycle` 대조 CLI는 보고서를 저장하고 exit1을 반환했다. 검사 옵션을 낮추지 않았다.
+
+브라우저 회차 밖의 연결 확인 health1건(CPU3ms)은 별도 tail 기록으로 보존한다. 그 요청의 HTTP D1 헤더는 수집하지 않았으므로20/20 대조에 포함하지 않는다. 세션 정리는 임시 probe 배포 버전에서 logout204·세션401, 저장 invocation/root CPU4·3ms와 D1 SQL2/1개·읽기2/1행·쓰기1/0행을 별도 확인했다. 서로 다른 버전의 표본을 하나의 일일 예산 입력으로 합치지 않는다. 새 브라우저 회차에는 session/logout 종류가 없어 예산 CLI는 입력 거절(exit1)이며 새 일일 예산은 미계산이다. 이전 일일 가정 예산을 이번 측정의 예산으로 바꾸지 않는다.
+
+이전 누락 `a4661a116c9176b3`은 원래16:39 요청의 정확한 trace ID를 service/version 필터 없이 다시 조회해도 root1개(CPU2ms)만 반환했고 D1 span과 저장 invocation을 복원하지 못했다. 과거 독립 D152/53을 새20/20으로 덮어쓰지 않는다. 신규 회차의 수집 누락 해소와 과거 기록 복구 실패를 구분한다.
+
+정리 확인은 가상 회원400·지점4·활성 관리자1·활성 실제 세션0·외래 키 오류0이다. 임시 공개키 Worker는 삭제했고 원래 개발 entry 복구 후 probe 경로404를 확인했다. 실제 계정·토큰·Cookie·nonce·SQL 원문은 저장하지 않았다. Git 제외 재현 파일은 `.wrangler/remote/google-auth-spa/hash-compare-20261007/`이며 앞 명령의 버전과 입력을 이번 회차로 바꾸고 tail은 `google-measurement-tail-scoped.json`을 사용한다. 전체 tail21건과 회차 밖1건도 따로 보존한다.
+
+복구된 배포 `3c3c6298-07de-4643-951d-25bff4eec358`에서 [별도 전체 흐름12건](measurements/google-auth-hash-complete-2026-10-07.json)을 추가 측정했다. 실제 Google 로그인2회·세션 교체·인증 세션 조회·logout204·이후401을 포함하며 저장 invocation/root/tail CPU12/12와 독립 D112/12가 모두 일치했다. SQL28개·읽기53행·쓰기20행, 미배정 span0개다. initial 로그인10ms·같은 캐시 fresh3ms이며 최대10ms 경계1건으로 엄격한 `<10ms` 기준은 미충족이다. TTL 만료 표본은 없고 `--require-cache-lifecycle` CLI는 exit1을 유지한다. 정규화 길이2332·rolling checksum1345318519를 화면과 확인했다. 로그2페이지·span3페이지를 끝 빈 페이지까지 조회했으며 ABR은1이다.20건 회차와 버전을 섞거나 합계로 제시하지 않는다.
+
+이 별도 전체 흐름의 [일일 가정 예산](measurements/google-auth-hash-budget-2026-10-07.json)은 정상 요청6220·읽기861060행·쓰기10220행이며 2배 재시도12440·읽기1722120·쓰기20440행으로 일일 한도 안이다. 미구현 업무 계획 쓰기10000행/일을 포함한다. 예산 계산 CLI는 exit0이나 최대CPU10ms 경계·실제 로그인 TTL 미확인으로 overall=false다. 앞선 최대15ms·과거 누락은 여전히 보존한다. 예산 계산 성공을 무료 운영 합격으로 바꾸지 않는다.
+
+로컬 최종 check는 단위765개·전체 통합, E2E37개를 통과했다. 이번 결과로 #4를 닫거나 PR을 병합하지 않는다. 남은 완료 조건은 실제 최초 로그인의 CPU 초과·경계 해소와 일반 Google 로그인 객체의 TTL 갱신 실측이다. 과거 플랫폼 기록 누락은 복구되지 않은 상태로 보존한다.

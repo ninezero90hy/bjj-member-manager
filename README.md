@@ -66,7 +66,7 @@ npm run dev
 
 ## D1 개발 환경과 검증
 
-인증 설정·배포는 [동일 출처 원격 개발 안내](docs/google-auth-remote-development.md), 기능 확인은 [관리자 접근 검증](docs/admin-access-validation.md)을 따릅니다. 2026-10-07 [Google 로그인 CPU 개선·재측정](docs/google-auth-cpu-improvement.md)의 추가 개선 회차에서 CPU 53/53건·최대 11ms, D1 독립 대조 52/53건을 확인했습니다. D1 binding 호출은 4→3회로 줄었지만 CPU 초과 1건과 같은 캐시 TTL 갱신 미확인·D1 span 누락이 남았습니다. 과거 회차의 실패·누락은 별도로 보존하며 무료 CPU 기준은 아직 충족하지 못했습니다. 후속 작업과 완료 기준은 [이슈 #4](https://github.com/ninezero90hy/bjj-member-manager/issues/4)와 [PR #22](https://github.com/ninezero90hy/bjj-member-manager/pull/22)를 따릅니다.
+인증 설정·배포는 [동일 출처 원격 개발 안내](docs/google-auth-remote-development.md), 기능 확인은 [관리자 접근 검증](docs/admin-access-validation.md)을 따릅니다. 2026-10-07 [Google 로그인 CPU 개선·재측정](docs/google-auth-cpu-improvement.md)의 추가 개선 회차에서 CPU 20/20건·최대 15ms, D1 독립 대조 20/20건을 확인했습니다. D1 binding 호출은 4→3회로 줄었지만 CPU 초과 3건과 실제 로그인 캐시 TTL 갱신 미확인이 남았습니다. 별도 공개키 probe에서는 같은 캐시의 실제 만료·자동 갱신을 확인했고, 세션·로그아웃을 포함한 별도 12건도 CPU/D1 모두 대조했으나 최대 CPU는 10ms 경계입니다. 과거 회차의 실패·누락은 별도로 보존하며 무료 CPU 기준은 아직 충족하지 못했습니다. 후속 작업과 완료 기준은 [이슈 #4](https://github.com/ninezero90hy/bjj-member-manager/issues/4)와 [PR #22](https://github.com/ninezero90hy/bjj-member-manager/pull/22)를 따릅니다.
 
 일일 요청·D1 가정 예산과 남은 검증은 위 재측정 문서를 따릅니다. **미구현 업무의 계획 쓰기 10,000행/일**을 포함한 예산이며 계정 전체의 실측 소비가 아닙니다. 일일 예산에 여유가 있어도 로그인 CPU 초과·갱신 미확인·증거 누락을 무료 운영 검증 완료로 표시하지 않습니다.
 
