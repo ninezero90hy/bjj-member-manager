@@ -199,3 +199,13 @@ initial 로그인 CPU는 8·7·11ms, fresh는 3·6·6ms였다. 11ms 요청은 �
 정리 후 읽기 전용 D1 확인은 가상 회원 400명·지점 4개·활성 관리자 1명·활성 실제 세션 0개·외래 키 오류 0개였다. 로그아웃 이후 401과 별도로 확인했으며 정리 조회를 측정 합계에 포함하지 않았다.
 
 로컬 `npm run check`는 단위 753개·포맷·린트·타입·빌드·격리 Workers/D1 통합 검사를 통과했다. 런타임 변경의 E2E 37개도 통과했다. 그 뒤에는 측정 집계·문서·기능 안내만 추가했고 최종 포맷과 diff를 검토한다. #4는 OPEN, PR #22는 Draft를 유지하며 #5는 착수하지 않는다. 남은 작업은 최초 검증 CPU의 추가 원인 분리, 같은 캐시의 실제 TTL 조건 확보와 누락 없는 독립 D1 대조다.
+
+## 고정 해시 비교 1단계 — 최초 검증 원인 분리
+
+`d293aba`의 합성 workerd 프로파일에서 JWT local cold는 0.101~0.124ms, remote cold(합성 fetch)는 0.174~0.203ms, warm은 0.062~0.070ms의 요청당 non-idle 표본이었다. 전체 최초 로그인은 D1·라우팅·JSON·해싱을 포함한다. 이는 실제 Google 네트워크나 원격 11ms의 원인별 CPU 증거가 아니며 원격 초과를 JWT 하나의 비용으로 확정할 수 없다. 기존 jose 6.2.12는 JWK·CryptoKey를 재사용한다.
+
+로그인 nonce와 CSRF는 이미 SHA-256 hex이므로 형식을 검사한 64바이트를 native timingSafeEqual로 비교한다. 두 해시의 SHA-256 재계산을 없애며 임의 길이 문자열은 기존 equalSecret을 유지한다. native 미지원 환경은 HMAC fallback을 유지하고 native 실패는 우회하지 않는다. 서명·claims·nonce 소모·DB 권한·키 TTL은 유지한다. [Workers native 비교](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/)
+
+새 전체 로그인 프로파일의 3회 중앙값은 최초 11.926ms·반복 신규 5.545ms·교체 5.643ms이며 이전 10.802·6.018·5.543ms와 비교해 최초 개선은 입증되지 않았다. 표본 오차와 unattributed sample을 포함하고 원격 CPU가 아니다. 정확한 중복 연산 제거와 실제 무료 CPU 합격을 구분한다. 이후 실제 Google 원격 재측정과 독립 CPU/D1 대조에서 판정한다.
+
+1단계 원격 개발 배포 `e031c163-a946-404c-b9d5-3e00ac1034c9`에서 첫 실제 Google 로그인은 200·actual initial이었다. live tail CPU 표시값은 14ms로 무료 합격은 입증되지 않았다. 저장 invocation/root 및 전체 D1 대조는 3단계에서 확정한다. 로컬 check(단위 760개·전체 통합)와 E2E 37개는 통과했다. 중복 해싱 제거를 최초 JWT 비용 감소나 초과 해소로 표시하지 않는다.

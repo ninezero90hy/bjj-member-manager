@@ -14,7 +14,7 @@ import {
   authCookie,
   authJson,
   credentialHash,
-  equalSecret,
+  equalCredentialHashes,
   randomCredential,
   readAuthBody,
   readAuthCookie,
@@ -134,7 +134,7 @@ export async function adminAuthResponse(
         await credentialHash(cookie),
         now.toISOString(),
       )
-      if (!nonceHash || !(await equalSecret(nonceHash, await credentialHash(body.nonce))))
+      if (!nonceHash || !(await equalCredentialHashes(nonceHash, await credentialHash(body.nonce))))
         throw new AuthError('INVALID_LOGIN_CHALLENGE', '로그인을 새로 시작해주세요.', 401)
       const identity = await (dependencies.verifyGoogle ?? verifyGoogle)(
         body.credential,

@@ -114,7 +114,7 @@ export const featureGroups = [
       '원격 관리자 화면·실제 Google 세션 교체·로그아웃 검증',
       '가상 관리자의 지점 권한 변경·해제·계정 중지 즉시 반영 검증',
       '실제 Google 로그인 CPU 53/53·독립 D1 52/53건 대조',
-      '로그인 D1 binding 4→3회·TTL 경과 관측 (동일 캐시 갱신 미확인)',
+      '로그인 D1 binding 4→3회·nonce/CSRF 고정 해시 중복 연산 제거',
     ],
     planned: [
       '최초 검증 CPU 추가 개선·같은 캐시 TTL·누락 D1 재검증',

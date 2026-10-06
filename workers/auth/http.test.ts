@@ -7,6 +7,7 @@ import {
   authJson,
   credentialHash,
   equalSecret,
+  equalCredentialHashes,
   randomCredential,
   readAuthBody,
   readAuthCookie,
@@ -365,5 +366,36 @@ describe('authentication credential derivation', () => {
       'fictional-native-failure',
     )
     expect(importKey).not.toHaveBeenCalled()
+  })
+})
+
+describe('fixed credential hash comparison', () => {
+  it('compares validated hashes without digesting them again', async () => {
+    const digest = vi.fn()
+    const nativeComparison = vi.fn<(left: ArrayBuffer, right: ArrayBuffer) => boolean>(
+      (left, right) => timingSafeEqual(new Uint8Array(left), new Uint8Array(right)),
+    )
+    vi.stubGlobal('crypto', { subtle: { digest, timingSafeEqual: nativeComparison } })
+    await expect(equalCredentialHashes('a'.repeat(64), 'a'.repeat(64))).resolves.toBe(true)
+    await expect(equalCredentialHashes('a'.repeat(64), 'b'.repeat(64))).resolves.toBe(false)
+    expect(digest).not.toHaveBeenCalled()
+    expect(nativeComparison).toHaveBeenCalledTimes(2)
+    expect(new Uint8Array(nativeComparison.mock.calls[0][0])).toHaveLength(64)
+  })
+
+  it.each(['', 'a'.repeat(63), 'a'.repeat(65), 'A'.repeat(64), 'z'.repeat(64)])(
+    'rejects malformed hash %s before native comparison',
+    async (hash) => {
+      const nativeComparison = vi.fn()
+      vi.stubGlobal('crypto', { subtle: { timingSafeEqual: nativeComparison } })
+      await expect(equalCredentialHashes(hash, 'a'.repeat(64))).resolves.toBe(false)
+      await expect(equalCredentialHashes('a'.repeat(64), hash)).resolves.toBe(false)
+      expect(nativeComparison).not.toHaveBeenCalled()
+    },
+  )
+
+  it('retains the HMAC fallback when native comparison is absent', async () => {
+    await expect(equalCredentialHashes('a'.repeat(64), 'a'.repeat(64))).resolves.toBe(true)
+    await expect(equalCredentialHashes('a'.repeat(64), 'b'.repeat(64))).resolves.toBe(false)
   })
 })

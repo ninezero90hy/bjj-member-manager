@@ -2,7 +2,7 @@ import {
   AuthError,
   authJson,
   credentialHash,
-  equalSecret,
+  equalCredentialHashes,
   readAuthCookie,
   type AuthConfiguration,
 } from './http.ts'
@@ -42,7 +42,7 @@ export async function assertSessionCsrf(request: Request, credential: string) {
   if (
     !supplied ||
     !/^[a-f0-9]{64}$/.test(supplied) ||
-    !(await equalSecret(await sessionCsrf(credential), supplied))
+    !(await equalCredentialHashes(await sessionCsrf(credential), supplied))
   )
     throw new AuthError('INVALID_CSRF', '화면을 새로고침한 뒤 다시 요청해주세요.', 403)
 }

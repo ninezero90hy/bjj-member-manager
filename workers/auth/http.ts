@@ -80,9 +80,23 @@ export async function credentialHash(value: string) {
 }
 
 type NativeSecretComparison = {
-  timingSafeEqual(left: ArrayBuffer, right: ArrayBuffer): boolean
+  timingSafeEqual(
+    left: ArrayBuffer | ArrayBufferView,
+    right: ArrayBuffer | ArrayBufferView,
+  ): boolean
 }
 type SecretComparisonCrypto = typeof crypto.subtle
+
+const CREDENTIAL_HASH_PATTERN = /^[a-f0-9]{64}$/
+
+/** 이미 생성한 SHA-256 해시는 형식을 확인한 뒤 고정 길이 native 비교로 재해싱을 피한다. */
+export async function equalCredentialHashes(left: string, right: string): Promise<boolean> {
+  if (!CREDENTIAL_HASH_PATTERN.test(left) || !CREDENTIAL_HASH_PATTERN.test(right)) return false
+  const subtle = crypto.subtle
+  if (!supportsNativeSecretComparison(subtle)) return equalSecret(left, right)
+  const encoder = new TextEncoder()
+  return subtle.timingSafeEqual(encoder.encode(left), encoder.encode(right))
+}
 
 function supportsNativeSecretComparison(
   subtle: SecretComparisonCrypto,
