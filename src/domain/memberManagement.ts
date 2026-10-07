@@ -17,6 +17,7 @@ export type MemberRegistration = {
 }
 
 export type RegisteredMember = Member & {
+  currentPeriodVersion?: number | null
   registeredDate: string
   withdrawnAt: string | null
   version: number

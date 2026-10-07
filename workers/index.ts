@@ -1,3 +1,4 @@
+import { productManagementResponse } from './products/router.ts'
 import { adminAuthResponse } from './auth/router.ts'
 import { memberManagementResponse } from './members/router.ts'
 import { adminManagementResponse } from './auth/management-router.ts'
@@ -83,6 +84,8 @@ export default {
   async fetch(request: Request, environment: RuntimeEnvironment) {
     const database = environment.DB
     const path = new URL(request.url).pathname
+    if (/^\/api\/admin\/dojos\/[^/]+\/products(?:\/|$)/.test(path))
+      return productManagementResponse(request, environment)
     if (path.startsWith('/api/admin/dojos/')) return memberManagementResponse(request, environment)
     if (path === '/api/admin/admins' || path.startsWith('/api/admin/admins/'))
       return adminManagementResponse(request, environment)

@@ -1,3 +1,5 @@
+import { parseMemberEdit, parseMemberWithdrawal, type MemberEdit } from '../domain/memberChanges'
+import { parseMemberVersion } from '../domain/memberChanges'
 import { addDays } from '../domain/membership'
 import {
   getMemberState,
@@ -56,10 +58,24 @@ function registeredMember(value: unknown, branchId: string): RegisteredMember {
   )
     throw new Error(INVALID_RESPONSE)
   if (withdrawnAt !== null) date(withdrawnAt.slice(0, 10))
+  const parsed = parseMember(value, branchId)
+  if (
+    member.currentPeriodVersion !== undefined &&
+    (member.currentPeriodVersion === null) !== (parsed.membership === undefined)
+  )
+    throw new Error(INVALID_RESPONSE)
   return {
-    ...parseMember(value, branchId),
+    ...parsed,
     registeredDate: date(member.registeredDate),
     version: member.version,
+    ...(member.currentPeriodVersion !== undefined
+      ? {
+          currentPeriodVersion:
+            member.currentPeriodVersion === null
+              ? null
+              : parseMemberVersion(member.currentPeriodVersion),
+        }
+      : {}),
     withdrawnAt,
   }
 }
@@ -100,6 +116,93 @@ async function request(path: string, version: number, options: RequestInit = {})
 
 /** 인증 회원 API의 범위·현재 상태·페이지를 확인하며 가상 응답으로 대체하지 않는다. */
 export const memberManagement = {
+  async changes(
+    branchId: string,
+    memberId: string,
+    page: number,
+    version: number,
+    signal?: AbortSignal,
+  ) {
+    const result = record(
+      await request(
+        `${collectionPath(branchId)}/${encodeURIComponent(memberId)}/changes?page=${page}`,
+        version,
+        { signal },
+      ),
+    )
+    const pagination = record(result.pagination)
+    if (
+      result.branchId !== branchId ||
+      result.memberId !== memberId ||
+      !Array.isArray(result.entries) ||
+      result.entries.length > 20 ||
+      pagination.page !== page ||
+      pagination.pageSize !== 20 ||
+      typeof pagination.hasMore !== 'boolean'
+    )
+      throw new Error(INVALID_RESPONSE)
+    const entries: unknown[] = result.entries
+    return {
+      hasMore: pagination.hasMore,
+      entries: entries.map((entry) => {
+        const row = record(entry)
+        if (
+          typeof row.id !== 'string' ||
+          !['member_edit', 'member_withdraw'].includes(String(row.operation)) ||
+          typeof row.beforeJson !== 'string' ||
+          typeof row.afterJson !== 'string' ||
+          typeof row.recordedBy !== 'string' ||
+          typeof row.recordedAt !== 'string' ||
+          !Number.isFinite(Date.parse(row.recordedAt))
+        )
+          throw new Error(INVALID_RESPONSE)
+        const before = record(JSON.parse(row.beforeJson))
+        const after = record(JSON.parse(row.afterJson))
+        return {
+          id: row.id,
+          withdrawn: row.operation === 'member_withdraw',
+          recordedBy: row.recordedBy,
+          recordedAt: row.recordedAt,
+          before,
+          after,
+        }
+      }),
+    }
+  },
+  async change(
+    branchId: string,
+    memberId: string,
+    input: MemberEdit | { version: number },
+    withdrawal: boolean,
+    key: string,
+    csrfToken: string,
+    version: number,
+    signal?: AbortSignal,
+  ) {
+    const validated = withdrawal ? parseMemberWithdrawal(input) : parseMemberEdit(input)
+    const result = record(
+      await request(
+        `${collectionPath(branchId)}/${encodeURIComponent(memberId)}${withdrawal ? '/withdraw' : ''}`,
+        version,
+        {
+          method: withdrawal ? 'POST' : 'PATCH',
+          signal,
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': csrfToken,
+            'Idempotency-Key': key,
+          },
+          body: JSON.stringify(validated),
+        },
+      ),
+    )
+    if (
+      result.branchId !== branchId ||
+      result.targetId !== memberId ||
+      result.version !== validated.version + 1
+    )
+      throw new Error(INVALID_RESPONSE)
+  },
   async history(
     branchId: string,
     memberId: string,

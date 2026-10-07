@@ -110,7 +110,7 @@ export function AdminLayout() {
               {mode === 'authenticated' ? '관리자 화면' : '개발용 스타터'}
               <span>
                 {mode === 'authenticated'
-                  ? '회원 등록·조회 · D1 저장'
+                  ? '회원·상품 관리 · D1 저장'
                   : '가상 데이터 · 저장 기능 미연결'}
               </span>
             </div>
@@ -148,7 +148,7 @@ export function AdminLayout() {
           <main id="main-content" className="page-content">
             <div className="preview-notice">
               {mode === 'authenticated'
-                ? '회원 관리의 기본 정보 등록·조회가 연결되었습니다. 도장 현황·출석·상품 화면은 가상 미리보기입니다.'
+                ? '회원·상품 관리와 회원권 구매·연장·기간 조정이 연결되었습니다. 도장 현황·출석 화면은 가상 미리보기입니다.'
                 : '가상 회원으로 구성한 화면 미리보기입니다. 회원 정보와 출석은 저장되지 않습니다.'}
             </div>
             <div key={accessKey}>

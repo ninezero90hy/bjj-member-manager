@@ -140,3 +140,28 @@ describe('인증 회원 API 계약', () => {
     },
   )
 })
+
+it('회원 변경 응답의 ID와 확정 버전이 입력과 다르면 성공으로 표시하지 않는다', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockResolvedValue(
+        new Response(
+          JSON.stringify({ branchId: 'rouge-suwon', targetId: 'foreign-member', version: 2 }),
+          { status: 200 },
+        ),
+      ),
+  )
+  await expect(
+    memberManagement.change(
+      'rouge-suwon',
+      'member-1',
+      { version: 1 },
+      true,
+      'synthetic-change-key',
+      'synthetic-csrf',
+      1,
+    ),
+  ).rejects.toThrow()
+})

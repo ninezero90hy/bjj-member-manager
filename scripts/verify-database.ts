@@ -71,6 +71,7 @@ async function verifySchema(database: D1Database) {
   assert.deepEqual(history.results, [
     { name: '0001_initial_schema.sql' },
     { name: '0002_admin_auth.sql' },
+    { name: '0003_product_management.sql' },
   ])
   const tables = await database
     .prepare(

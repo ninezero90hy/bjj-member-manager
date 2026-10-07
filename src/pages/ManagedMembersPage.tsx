@@ -1,3 +1,7 @@
+import { MembershipAdjustmentPanel } from './MembershipAdjustmentPanel'
+import { MembershipPurchasePanel } from './MembershipPurchasePanel'
+import { MemberChangeHistory } from './MemberChangeHistory'
+import { MemberChangePanel } from './MemberChangePanel'
 import { useState } from 'react'
 import { ArrowLeft, ArrowRight, Search } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router'
@@ -267,10 +271,29 @@ export function ManagedMembersPage() {
   )
 }
 
+function membershipAvailability(member: ManagedMember) {
+  if (!member.membership) return '등록된 회원권이 없습니다.'
+  if (member.status === 'withdrawn') return '탈퇴 상태이며 이전 이용기간은 보존 기록입니다.'
+  if (member.status === 'refunded')
+    return '환불로 이용 중지된 기간입니다. 표시된 날짜는 보존 기록이며 이용 가능 안내가 아닙니다.'
+  if (member.status === 'expired') return `${member.membership.endDate}에 만료된 기간입니다.`
+  if (member.status === 'paused')
+    return `${member.membership.endDate}까지의 이용기간이며 현재 휴회 날짜에는 이용할 수 없습니다.`
+  if (member.status === 'upcoming')
+    return `${member.membership.startDate}부터 ${member.membership.endDate}까지 이용 가능 (시작 전)`
+  return `${member.membership.endDate}까지 이용 가능`
+}
+
 export function ManagedMemberDetailPage() {
   const branch = useBranch()
   const { memberId } = useParams()
-  const { loading, error, result } = useManagedMembers(branch.id, DEFAULT_SEARCH, 0, memberId)
+  const [revision, setRevision] = useState(0)
+  const { loading, error, result } = useManagedMembers(
+    branch.id,
+    DEFAULT_SEARCH,
+    revision,
+    memberId,
+  )
   if (error) return <p role="alert">{error}</p>
   if (loading || !result || !('member' in result))
     return <p role="status">회원 정보를 불러오는 중입니다.</p>
@@ -324,7 +347,28 @@ export function ManagedMemberDetailPage() {
           </div>
         </dl>
       </section>
-      <p className="helper-text">기본 정보 수정·탈퇴와 회원권 변경 저장은 후속 작업입니다.</p>
+      <p className="helper-text">{membershipAvailability(member)}</p>
+      <MemberChangePanel
+        key={`edit:${branch.id}:${member.id}:${member.version}`}
+        member={member}
+        onReload={() => setRevision(revision + 1)}
+      />
+      <MembershipPurchasePanel
+        key={`purchase:${branch.id}:${member.id}:${member.version}`}
+        member={member}
+        today={result.today}
+        onSaved={() => setRevision(revision + 1)}
+      />
+      <MembershipAdjustmentPanel
+        key={`adjustment:${branch.id}:${member.id}:${member.version}`}
+        member={member}
+        onSaved={() => setRevision(revision + 1)}
+      />
+      <MemberChangeHistory
+        key={`changes:${branch.id}:${member.id}:${member.version}`}
+        branchId={branch.id}
+        memberId={member.id}
+      />
       <MemberHistoryPanel
         branchId={branch.id}
         memberId={member.id}

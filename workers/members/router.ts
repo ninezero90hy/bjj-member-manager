@@ -1,3 +1,9 @@
+import { parseMembershipAdjustment } from '../../src/domain/membershipAdjustment.ts'
+import { createMembershipAdjustmentStore } from '../memberships/adjustments.ts'
+import { createMembershipPurchaseStore } from '../memberships/purchases.ts'
+import { parsePurchaseInput } from '../../src/domain/membershipPurchase.ts'
+import { parseMemberEdit, parseMemberWithdrawal } from '../../src/domain/memberChanges.ts'
+import { createMemberChangeStore } from './changes.ts'
 import { parseMemberRegistration, parseMemberSearch } from '../../src/domain/memberManagement.ts'
 import { addDays, todayInSeoul } from '../../src/domain/membership.ts'
 import { assertSessionCsrf } from '../auth/access.ts'
@@ -13,6 +19,12 @@ type MemberDependencies = BranchAccessDependencies & {
   history?: ReturnType<typeof createMemberHistoryStore>
 }
 
+function allowedMemberMethods(memberId: string | undefined, withdrawal: boolean) {
+  if (!memberId) return ['GET', 'POST']
+  if (withdrawal) return ['POST']
+  return ['GET', 'PATCH']
+}
+
 /** 현재 지점 권한으로 인증 회원을 검색하며 등록은 CSRF·원자적 저장까지 검사한다. */
 export async function memberManagementResponse(
   request: Request,
@@ -22,13 +34,20 @@ export async function memberManagementResponse(
   try {
     const url = new URL(request.url)
     const match =
-      /^\/api\/admin\/dojos\/([A-Za-z0-9_-]{1,100})\/members(?:\/([A-Za-z0-9_-]{1,100})(?:\/(history))?)?$/.exec(
+      /^\/api\/admin\/dojos\/([A-Za-z0-9_-]{1,100})\/members(?:\/([A-Za-z0-9_-]{1,100})(?:\/(history|withdraw|changes|purchases|membership-period))?)?$/.exec(
         url.pathname,
       )
     if (!match) return authJson({ code: 'NOT_FOUND', message: '경로를 찾을 수 없습니다.' }, 404)
     const memberId = match[2]
-    const historyRequest = match[3] === 'history'
-    const methods = memberId ? ['GET'] : ['GET', 'POST']
+    if (match[3] === 'membership-period' && request.method !== 'PATCH')
+      return authJson({ code: 'METHOD_NOT_ALLOWED', message: '수정 전용입니다.' }, 405, {
+        Allow: 'PATCH',
+      })
+    const historyRequest = match[3] === 'history' || match[3] === 'changes'
+    const withdrawalRequest = match[3] === 'withdraw' || match[3] === 'purchases'
+    const methods = allowedMemberMethods(memberId, withdrawalRequest)
+    if (historyRequest && request.method !== 'GET')
+      return authJson({ code: 'METHOD_NOT_ALLOWED', message: '조회 전용입니다.' }, 405)
     if (!methods.includes(request.method))
       return authJson({ code: 'METHOD_NOT_ALLOWED', message: '지원하지 않는 요청입니다.' }, 405, {
         Allow: methods.join(', '),
@@ -58,6 +77,23 @@ export async function memberManagementResponse(
         if ([...url.searchParams.keys()].some((key) => key !== 'page'))
           throw new AuthError('INVALID_INPUT', '이력 페이지 조건을 확인해주세요.')
         const { page } = parseMemberSearch(url.searchParams)
+        if (match[3] === 'changes') {
+          if (!environment.DB)
+            throw new AuthError(
+              'AUTH_NOT_CONFIGURED',
+              '회원 데이터베이스 설정을 확인해주세요.',
+              503,
+            )
+          return authJson(
+            await createMemberChangeStore(environment.DB).history(
+              actor,
+              branchId,
+              memberId,
+              page,
+              now,
+            ),
+          )
+        }
         const historyStore =
           dependencies.history ??
           (environment.DB ? createMemberHistoryStore(environment.DB) : undefined)
@@ -87,6 +123,42 @@ export async function memberManagementResponse(
       })
     }
     await assertSessionCsrf(request, current.credential)
+    if (memberId) {
+      if (!environment.DB)
+        throw new AuthError('AUTH_NOT_CONFIGURED', '회원 데이터베이스 설정을 확인해주세요.', 503)
+      if (match[3] === 'membership-period')
+        return authJson(
+          await createMembershipAdjustmentStore(environment.DB).adjust(
+            actor,
+            branchId,
+            memberId,
+            parseMembershipAdjustment(await readAuthBody(request)),
+            request.headers.get('Idempotency-Key') ?? '',
+            now,
+          ),
+        )
+      if (match[3] === 'purchases')
+        return authJson(
+          await createMembershipPurchaseStore(environment.DB).purchase(
+            actor,
+            branchId,
+            memberId,
+            parsePurchaseInput(await readAuthBody(request)),
+            request.headers.get('Idempotency-Key') ?? '',
+            now,
+          ),
+        )
+      const changes = createMemberChangeStore(environment.DB)
+      const body = await readAuthBody(request)
+      const key = request.headers.get('Idempotency-Key') ?? ''
+      if (withdrawalRequest)
+        return authJson(
+          await changes.withdraw(actor, branchId, memberId, parseMemberWithdrawal(body), key, now),
+        )
+      return authJson(
+        await changes.edit(actor, branchId, memberId, parseMemberEdit(body), key, now),
+      )
+    }
     const registration =
       dependencies.registration ??
       (environment.DB ? createMemberRegistrationStore(environment.DB) : undefined)
