@@ -1,3 +1,4 @@
+import { parseKioskLookup, parseKioskSelection } from '../src/domain/kioskLookup.ts'
 import assert from 'node:assert/strict'
 import { unstable_dev } from 'wrangler'
 import type { MemberActor } from '../workers/members/registration.ts'
@@ -27,6 +28,40 @@ export async function verifyDeviceRuntime(
       new Date(now.getTime() + RUNTIME_ADMIN_SESSION_MS).toISOString(),
     )
     .run()
+  const runtimeMember = crypto.randomUUID(),
+    runtimePeriod = crypto.randomUUID()
+  await database.batch([
+    database
+      .prepare(
+        'INSERT INTO members(id,dojo_id,name,phone,phone_last4,registered_date,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)',
+      )
+      .bind(
+        runtimeMember,
+        'rouge-suwon',
+        'HTTP synthetic',
+        '01088883333',
+        '3333',
+        '2026-10-01',
+        now.toISOString(),
+        now.toISOString(),
+      ),
+    database
+      .prepare(
+        'INSERT INTO membership_periods(id,dojo_id,member_id,start_date,end_date,created_at,updated_at) VALUES(?,?,?,?,?,?,?)',
+      )
+      .bind(
+        runtimePeriod,
+        'rouge-suwon',
+        runtimeMember,
+        '2026-10-01',
+        '2026-11-01',
+        now.toISOString(),
+        now.toISOString(),
+      ),
+    database
+      .prepare('UPDATE members SET current_period_id=? WHERE id=?')
+      .bind(runtimePeriod, runtimeMember),
+  ])
   const runtimeActor = { ...actor, credential }
   const worker = await unstable_dev(
     new URL('../tests/fixtures/device-runtime-worker.ts', import.meta.url).pathname,
@@ -104,6 +139,74 @@ export async function verifyDeviceRuntime(
       '/api/admin/admins',
     ])
       assert.equal((await runtimeFetch(path, { headers })).status, 401)
+    const kioskHeaders = {
+      ...headers,
+      Origin: 'http://localhost:5173',
+      'Content-Type': 'application/json',
+    }
+    const candidateResponse = await runtimeFetch(`/api/kiosk/member-lookups?branchId=${dojo}`, {
+      method: 'POST',
+      headers: kioskHeaders,
+      body: JSON.stringify({ lastFour: '3333' }),
+    })
+    assert.equal(candidateResponse.status, 200)
+    const candidates = parseKioskLookup(await candidateResponse.json())
+    assert.equal(candidates.candidates.length, 1)
+    const selectionToken = candidates.candidates[0]!.selectionToken
+    const select = () =>
+      runtimeFetch(`/api/kiosk/member-selections?branchId=${dojo}`, {
+        method: 'POST',
+        headers: kioskHeaders,
+        body: JSON.stringify({ selectionToken }),
+      })
+    const selected = await select()
+    assert.equal(selected.status, 200)
+    const selectedBody = parseKioskSelection(await selected.json())
+    assert.equal(selectedBody.status, 'active')
+    assert.equal(selectedBody.today, '2026-10-05')
+    assert.equal(selected.headers.get('Cache-Control'), 'no-store')
+    assert.equal(
+      (
+        await runtimeFetch('/api/kiosk/member-selections?branchId=rouge-gwangju', {
+          method: 'POST',
+          headers: kioskHeaders,
+          body: JSON.stringify({ selectionToken }),
+        })
+      ).status,
+      401,
+    )
+    const pauseId = crypto.randomUUID()
+    await database
+      .prepare(
+        'INSERT INTO membership_pauses(id,dojo_id,member_id,period_id,requested_start_date,requested_end_date,actual_start_date,actual_end_date,granted_days,created_by_admin_id,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+      )
+      .bind(
+        pauseId,
+        dojo,
+        runtimeMember,
+        runtimePeriod,
+        '2026-10-05',
+        '2026-10-05',
+        '2026-10-05',
+        '2026-10-05',
+        1,
+        actor.adminId,
+        now.toISOString(),
+      )
+      .run()
+    assert.equal(parseKioskSelection(await (await select()).json()).status, 'paused')
+    await database
+      .prepare(
+        "UPDATE membership_pauses SET status='cancelled',actual_start_date=NULL,actual_end_date=NULL,resolved_by_admin_id=?,resolved_at=? WHERE id=?",
+      )
+      .bind(actor.adminId, now.toISOString(), pauseId)
+      .run()
+    assert.equal(parseKioskSelection(await (await select()).json()).status, 'active')
+    await database
+      .prepare("UPDATE membership_periods SET status='refunded',version=version+1 WHERE id=?")
+      .bind(runtimePeriod)
+      .run()
+    assert.equal(parseKioskSelection(await (await select()).json()).status, 'refunded')
     const revoke = await runtimeFetch(`${base}/${receipt.targetId}`, {
       method: 'DELETE',
       headers: { ...adminHeaders, 'Idempotency-Key': 'device-runtime-revoke-key' },
@@ -114,6 +217,7 @@ export async function verifyDeviceRuntime(
       (await runtimeFetch(`/api/kiosk/session?branchId=${dojo}`, { headers })).status,
       401,
     )
+    assert.equal((await select()).status, 401)
     console.log(
       '실제 원래 Worker 라우팅의 로컬 HTTP 기기 등록·발급·연결·지점/관리자 경계·해제 즉시 차단 검증 통과.',
     )

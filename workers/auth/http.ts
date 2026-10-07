@@ -170,7 +170,10 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** 인증 입력은 스트림 크기를 제한한 뒤 JSON 객체로 검증한다. */
-export async function readAuthBody(request: Request): Promise<Record<string, unknown>> {
+export async function readAuthBody(
+  request: Request,
+  maximumBytes = AUTH_BODY_BYTES,
+): Promise<Record<string, unknown>> {
   if (
     request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json'
   )
@@ -184,7 +187,7 @@ export async function readAuthBody(request: Request): Promise<Record<string, unk
       const next = await reader.read()
       if (next.done) break
       length += next.value.byteLength
-      if (length > AUTH_BODY_BYTES) {
+      if (length > maximumBytes) {
         await reader.cancel()
         throw new AuthError('INVALID_INPUT', '입력값이 너무 큽니다.', 413)
       }
