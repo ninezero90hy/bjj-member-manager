@@ -1,3 +1,4 @@
+import { requestApi } from './apiRequest'
 import { parseMemberEdit, parseMemberWithdrawal, type MemberEdit } from '../domain/memberChanges'
 import { parseMemberVersion } from '../domain/memberChanges'
 import { addDays } from '../domain/membership'
@@ -94,13 +95,13 @@ async function request(path: string, version: number, options: RequestInit = {})
   const headers = new Headers(options.headers)
   headers.set('X-Bjj-Request', '1')
   headers.set('X-Bjj-Admin-Version', String(version))
-  const response = await fetch(path, {
+  const { response, body } = await requestApi(path, {
     ...options,
     headers,
     cache: 'no-store',
     credentials: 'same-origin',
   })
-  const body: unknown = await response.json().catch(() => undefined)
+
   if (!response.ok) {
     const failure =
       body !== null && typeof body === 'object' && !Array.isArray(body) ? record(body) : {}

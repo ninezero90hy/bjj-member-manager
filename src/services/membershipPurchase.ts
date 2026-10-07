@@ -1,3 +1,4 @@
+import { requestApi } from './apiRequest'
 import {
   parseMembershipAdjustment,
   type MembershipAdjustment,
@@ -16,7 +17,7 @@ export async function saveMembershipPurchase(
   signal?: AbortSignal,
 ) {
   const validated = parsePurchaseInput(input)
-  const response = await fetch(
+  const { response, body } = await requestApi(
     `/api/admin/dojos/${encodeURIComponent(branchId)}/members/${encodeURIComponent(memberId)}/purchases`,
     {
       method: 'POST',
@@ -33,7 +34,7 @@ export async function saveMembershipPurchase(
       body: JSON.stringify(validated),
     },
   )
-  const body: unknown = await response.json().catch(() => undefined)
+
   if (!response.ok) {
     const code =
       body && typeof body === 'object' && 'code' in body && typeof body.code === 'string'
@@ -66,7 +67,7 @@ export async function saveMembershipAdjustment(
   signal?: AbortSignal,
 ) {
   const validated = parseMembershipAdjustment(input)
-  const response = await fetch(
+  const { response, body } = await requestApi(
     `/api/admin/dojos/${encodeURIComponent(branchId)}/members/${encodeURIComponent(memberId)}/membership-period`,
     {
       method: 'PATCH',
@@ -83,7 +84,7 @@ export async function saveMembershipAdjustment(
       body: JSON.stringify(validated),
     },
   )
-  const body: unknown = await response.json().catch(() => undefined)
+
   if (!response.ok) {
     const code =
       body && typeof body === 'object' && 'code' in body && typeof body.code === 'string'

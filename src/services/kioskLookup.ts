@@ -1,3 +1,4 @@
+import { requestApi } from './apiRequest'
 import { parseKioskLookup, parseKioskSelection } from '../domain/kioskLookup'
 import { AdminAuthError } from './adminAuth'
 async function kioskRequest(
@@ -6,15 +7,18 @@ async function kioskRequest(
   body: unknown,
   signal?: AbortSignal,
 ): Promise<unknown> {
-  const response = await fetch(`/api/kiosk/${path}?branchId=${encodeURIComponent(branchId)}`, {
-    method: 'POST',
-    credentials: 'same-origin',
-    cache: 'no-store',
-    signal,
-    headers: { 'Content-Type': 'application/json', 'X-Bjj-Request': '1' },
-    body: JSON.stringify(body),
-  })
-  const result: unknown = await response.json().catch(() => undefined)
+  const { response, body: result } = await requestApi(
+    `/api/kiosk/${path}?branchId=${encodeURIComponent(branchId)}`,
+    {
+      method: 'POST',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal,
+      headers: { 'Content-Type': 'application/json', 'X-Bjj-Request': '1' },
+      body: JSON.stringify(body),
+    },
+  )
+
   if (!response.ok) {
     const message = (() => {
       if (response.status === 401)

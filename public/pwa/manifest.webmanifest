@@ -1,0 +1,28 @@
+{
+  "id": "/",
+  "name": "MAT 도장 관리",
+  "short_name": "MAT",
+  "description": "MAT 도장 회원 관리와 출석",
+  "lang": "ko",
+  "start_url": "/kiosk",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#11795e",
+  "background_color": "#edf3ef",
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "/pwa/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

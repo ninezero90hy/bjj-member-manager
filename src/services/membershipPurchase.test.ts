@@ -33,7 +33,7 @@ it('구매 결과의 다른 회원·버전은 확정 성공으로 인정하지 �
 it('구매 충돌과 서버 오류를 보존해 재조회 또는 같은 키 재시도로 넘긴다', async () => {
   vi.stubGlobal(
     'fetch',
-    vi.fn().mockResolvedValue(new Response(JSON.stringify({ code: 'CONFLICT' }), { status: 409 })),
+    vi.fn().mockResolvedValue(Response.json({ code: 'CONFLICT' }, { status: 409 })),
   )
   await expect(
     saveMembershipPurchase('dojo', 'member', input, 'synthetic-purchase-key', 'csrf', 1),

@@ -25,7 +25,7 @@ it('다른 회원의 보상 영수증을 성공으로 인정하지 않는다', a
 it('보상 충돌은 최신 자료 확인으로 넘긴다', async () => {
   vi.stubGlobal(
     'fetch',
-    vi.fn().mockResolvedValue(new Response(JSON.stringify({ code: 'CONFLICT' }), { status: 409 })),
+    vi.fn().mockResolvedValue(Response.json({ code: 'CONFLICT' }, { status: 409 })),
   )
   await expect(
     saveMembershipCompensation('dojo', 'member', input, 'synthetic-compensation-key', 'csrf', 1),

@@ -7,6 +7,7 @@ import {
   type KioskSelection,
 } from '../domain/kioskLookup'
 import { lookupRegisteredKiosk, selectRegisteredKiosk } from '../services/kioskLookup'
+import { ApiUnavailableError } from '../services/apiRequest'
 import { AdminAuthError } from '../services/adminAuth'
 import { StatusBadge } from '../components/shared'
 import { useKioskAttendance } from '../hooks/useKioskAttendance'
@@ -140,7 +141,7 @@ export function RegisteredKiosk({
         return
       }
       setError(
-        failure instanceof AdminAuthError
+        failure instanceof AdminAuthError || failure instanceof ApiUnavailableError
           ? failure.message
           : '회원 응답을 확인하지 못했습니다. 다시 입력해주세요.',
       )

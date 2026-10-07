@@ -382,7 +382,7 @@ test('늦게 도착한 후보 응답은 마지막 사용자 입력의 30초 제�
   await page.goto('/kiosk/suwon')
   await enterDigits(page, '1001')
   await expect.poll(() => routes.length).toBe(1)
-  await page.clock.fastForward(20000)
+  await page.clock.fastForward(14000)
   await routes[0]!.fulfill({
     json: {
       outcome: 'choose',
@@ -393,7 +393,152 @@ test('늦게 도착한 후보 응답은 마지막 사용자 입력의 30초 제�
     },
   })
   await expect(page.getByRole('heading', { name: '본인을 선택해주세요' })).toBeVisible()
-  await page.clock.fastForward(10000)
+  await page.clock.fastForward(16000)
   await expect(page.locator('.digit-slots')).toHaveAttribute('aria-label', '4자리 중 0자리 입력됨')
   await expect(page.getByText('가**원')).toHaveCount(0)
+})
+
+for (const status of [403, 429, 500, 503]) {
+  test(`플랫폼 비 JSON ${status} 저장 응답은 같은 키를 보존하고 완료·기기 해제로 표시하지 않는다`, async ({
+    page,
+  }) => {
+    const requests: { key: string | undefined; body: string | null }[] = []
+    await page.route('**/api/kiosk/check-ins?branchId=*', (route) => {
+      requests.push({
+        key: route.request().headers()['idempotency-key'],
+        body: route.request().postData(),
+      })
+      if (requests.length === 1)
+        return route.fulfill({
+          status,
+          contentType: 'text/html',
+          body: 'private SQL synthetic-secret',
+        })
+      return route.fulfill({ json: { ...SAVED, replayed: true } })
+    })
+    await selectedKiosk(page)
+    await page.getByRole('button', { name: '출석 저장', exact: true }).click()
+    await expect(page.getByRole('heading', { name: '출석 저장 확인', exact: true })).toBeVisible()
+    await expect(page.getByRole('alert')).toContainText('출석 저장 결과를 확인하지 못했습니다')
+    await expect(page.getByRole('heading', { name: '출석 완료', exact: true })).toHaveCount(0)
+    await expect(page.getByLabel('태블릿 연결 코드', { exact: true })).toHaveCount(0)
+    await expect(page.getByText('private SQL synthetic-secret')).toHaveCount(0)
+    await page.getByRole('button', { name: '같은 요청으로 다시 확인' }).click()
+    await expect(
+      page.getByRole('heading', { name: '이전 출석 저장 확인', exact: true }),
+    ).toBeVisible()
+    expect(requests).toHaveLength(2)
+    expect(requests[1]).toEqual(requests[0])
+  })
+}
+
+test('기기 확인의 통신·D1 장애를 코드 만료와 구분하고 직접 재확인한다', async ({ page }) => {
+  await connectedKiosk(page)
+  let calls = 0
+  await page.route('**/api/kiosk/session?branchId=*', (route) => {
+    calls += 1
+    if (calls <= 2) return route.abort('failed')
+    return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+  })
+  await page.goto('/kiosk/suwon')
+  await expect(page.getByRole('alert')).toContainText('서비스 응답을 확인하지 못했습니다')
+  // 개발 StrictMode의 취소된 최초 mount와 재mount만 요청하고 타이머로 재전송하지 않는다.
+  await expect.poll(() => calls).toBe(2)
+  await page.clock.fastForward(30000)
+  expect(calls).toBe(2)
+  await page.getByRole('button', { name: '현재 기기 권한 다시 확인' }).click()
+  await expect(page.getByRole('alert')).toContainText('서비스 응답을 확인하지 못했습니다')
+  expect(calls).toBe(3)
+})
+
+test.describe('태블릿 터치 에뮬레이션', () => {
+  test.use({ hasTouch: true })
+  for (const viewport of [
+    { width: 768, height: 1024 },
+    { width: 1024, height: 768 },
+    { width: 800, height: 1280 },
+    { width: 1280, height: 800 },
+  ]) {
+    test(`${viewport.width}×${viewport.height} 입력·선택·저장·초기화와 방향 전환`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize(viewport)
+      await connectedKiosk(page)
+      const requests: Route[] = []
+      await page.route('**/api/kiosk/member-lookups?branchId=*', (route) =>
+        route.fulfill({
+          json: {
+            outcome: 'choose',
+            candidates: [
+              { displayName: RESULT.displayName, selectionToken: TOKEN_A },
+              { displayName: '가**족', selectionToken: TOKEN_B },
+            ],
+          },
+        }),
+      )
+      await page.route('**/api/kiosk/member-selections?branchId=*', (route) =>
+        route.fulfill({ json: RESULT }),
+      )
+      await page.route('**/api/kiosk/check-ins?branchId=*', (route) => {
+        requests.push(route)
+      })
+      const assertLayout = async () => {
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        ).toBe(true)
+        const buttons = page.locator('.kiosk-card button')
+        expect(await buttons.count()).toBeGreaterThan(0)
+        for (const button of await buttons.all()) {
+          const bounds = await button.boundingBox()
+          expect(bounds).not.toBeNull()
+          expect(bounds!.height).toBeGreaterThanOrEqual(48)
+          expect(bounds!.width).toBeGreaterThanOrEqual(48)
+        }
+      }
+      await page.goto('/kiosk/suwon')
+      await expect(page.getByRole('button', { name: '숫자 1', exact: true })).toBeVisible()
+      await assertLayout()
+      const confirmBounds = await page
+        .getByRole('button', { name: '회원 확인', exact: true })
+        .boundingBox()
+      expect(confirmBounds).not.toBeNull()
+      expect(confirmBounds!.y + confirmBounds!.height).toBeLessThanOrEqual(viewport.height)
+      await page.screenshot({ path: testInfo.outputPath('keypad.png'), fullPage: true })
+      await page.getByRole('button', { name: '숫자 1', exact: true }).tap()
+      await page.clock.fastForward(30000)
+      await expect(page.locator('.digit-slots')).toHaveAttribute(
+        'aria-label',
+        '4자리 중 0자리 입력됨',
+      )
+      for (const digit of '1001')
+        await page.getByRole('button', { name: `숫자 ${digit}`, exact: true }).tap()
+      await page.getByRole('button', { name: '회원 확인', exact: true }).tap()
+      await expect(page.getByRole('heading', { name: '본인을 선택해주세요' })).toBeVisible()
+      await assertLayout()
+      await page.getByRole('button', { name: '가**원 선택' }).tap()
+      await expect(page.getByRole('button', { name: '출석 저장', exact: true })).toBeVisible()
+      await page.setViewportSize({ width: viewport.height, height: viewport.width })
+      await assertLayout()
+      await page.getByRole('button', { name: '출석 저장', exact: true }).tap()
+      await expect.poll(() => requests.length).toBe(1)
+      await expect(page.getByRole('button', { name: '저장 확인 중…' })).toBeDisabled()
+      await assertLayout()
+      // 비활성 버튼의 추가 터치는 저장 요청을 늘리지 않는다.
+      await page.getByRole('button', { name: '저장 확인 중…' }).dispatchEvent('click')
+      expect(requests).toHaveLength(1)
+      await requests[0]!.fulfill({ json: SAVED })
+      await expect(page.getByRole('heading', { name: '출석 완료', exact: true })).toBeVisible()
+      await assertLayout()
+      await page.screenshot({ path: testInfo.outputPath('confirmed.png'), fullPage: true })
+      await page.clock.fastForward(5000)
+      await expect(page.getByText('가**원님')).toHaveCount(0)
+      await expect(page.locator('.digit-slots')).toHaveAttribute(
+        'aria-label',
+        '4자리 중 0자리 입력됨',
+      )
+      expect(
+        await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } })),
+      ).toEqual({ local: {}, session: {} })
+    })
+  }
 })

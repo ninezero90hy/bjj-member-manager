@@ -7,11 +7,13 @@ import { KioskPage, KioskBranchesPage } from './pages/KioskPage'
 import { AdminAuthProvider } from './components/AdminAuthProvider'
 import { AdminAuthGate, LoginPage } from './pages/LoginPage'
 import { AdminAccountsPage } from './pages/AdminAccountsPage'
+import { PwaManifest } from './components/PwaManifest'
 import './App.css'
 
 export default function App() {
   return (
     <BrowserRouter>
+      <PwaManifest />
       <AdminAuthProvider>
         <Routes>
           <Route path="/" element={<Navigate to="/admin" replace />} />

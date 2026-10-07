@@ -1,3 +1,4 @@
+import { requestApi } from './apiRequest'
 import type { AdminRole } from '../domain/admin'
 import type {
   AdminApproval,
@@ -118,13 +119,13 @@ function parseDirectory(value: unknown, page: number): AdminDirectory {
 async function request(path: string, options: RequestInit): Promise<unknown> {
   const headers = new Headers(options.headers)
   headers.set('X-Bjj-Request', '1')
-  const response = await fetch(path, {
+  const { response, body } = await requestApi(path, {
     ...options,
     headers,
     credentials: 'same-origin',
     cache: 'no-store',
   })
-  const body: unknown = await response.json().catch(() => undefined)
+
   if (!response.ok) {
     if (!isRecord(body))
       throw new AdminAuthError('REQUEST_FAILED', REQUEST_FAILURE, response.status)

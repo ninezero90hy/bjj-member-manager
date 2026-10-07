@@ -26,7 +26,7 @@ it('다른 회원의 환불 영수증을 성공으로 인정하지 않는다', a
 it('환불 충돌은 최신 자료 확인으로 넘긴다', async () => {
   vi.stubGlobal(
     'fetch',
-    vi.fn().mockResolvedValue(new Response(JSON.stringify({ code: 'CONFLICT' }), { status: 409 })),
+    vi.fn().mockResolvedValue(Response.json({ code: 'CONFLICT' }, { status: 409 })),
   )
   await expect(
     saveMembershipRefund('dojo', 'member', input, 'synthetic-refund-key', 'csrf', 1),

@@ -1,3 +1,4 @@
+import { requestApi } from './apiRequest'
 import {
   parseMembershipPauseResolution,
   type MembershipPauseResolutionInput,
@@ -17,7 +18,7 @@ export async function saveMembershipPauseResolution(
   signal?: AbortSignal,
 ) {
   const validated = parseMembershipPauseResolution(input)
-  const response = await fetch(
+  const { response, body } = await requestApi(
     `/api/admin/dojos/${encodeURIComponent(branchId)}/members/${encodeURIComponent(memberId)}/pauses/${encodeURIComponent(pauseId)}/${action}`,
     {
       method: 'POST',
@@ -34,7 +35,7 @@ export async function saveMembershipPauseResolution(
       body: JSON.stringify(validated),
     },
   )
-  const body: unknown = await response.json().catch(() => undefined)
+
   if (!response.ok) {
     const code =
       body && typeof body === 'object' && 'code' in body && typeof body.code === 'string'

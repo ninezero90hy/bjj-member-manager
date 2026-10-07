@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ApiUnavailableError } from './apiRequest'
 import type { AdminSession } from '../domain/admin'
-import { AdminAuthError, adminAuth } from './adminAuth'
+import { adminAuth } from './adminAuth'
 
 const session: AdminSession = {
   admin: {
@@ -64,7 +65,7 @@ describe('관리자 인증 API 클라이언트', () => {
     for (const [, options] of fetchMock.mock.calls) {
       expect(options?.credentials).toBe('same-origin')
       expect(options?.cache).toBe('no-store')
-      expect(options?.signal).toBe(controller.signal)
+      expect(options?.signal).toBeInstanceOf(AbortSignal)
       expect(new Headers(options?.headers).get('X-Bjj-Request')).toBe('1')
     }
   })
@@ -145,13 +146,13 @@ describe('관리자 인증 API 클라이언트', () => {
       await expect(adminAuth.session()).rejects.toEqual(
         expect.objectContaining({
           status,
-          code: 'REQUEST_FAILED',
+          name: 'ApiUnavailableError',
         }),
       )
       try {
         await adminAuth.session()
       } catch (error) {
-        expect(error).toBeInstanceOf(AdminAuthError)
+        expect(error).toBeInstanceOf(ApiUnavailableError)
         expect(String(error)).not.toContain('private debug details')
       }
     },

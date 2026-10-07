@@ -18,7 +18,7 @@ it('교차 지점 목록을 거절하고 실패 응답을 빈 목록으로 바�
   await expect(productManagement.list('dojo', 1, 1)).rejects.toThrow()
   vi.stubGlobal(
     'fetch',
-    vi.fn().mockResolvedValue(new Response(JSON.stringify({ code: 'FORBIDDEN' }), { status: 403 })),
+    vi.fn().mockResolvedValue(Response.json({ code: 'FORBIDDEN' }, { status: 403 })),
   )
   await expect(productManagement.list('dojo', 1, 1)).rejects.toBeInstanceOf(AdminAuthError)
 })
