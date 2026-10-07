@@ -1,4 +1,5 @@
 import { adminAuthResponse } from './auth/router.ts'
+import { memberManagementResponse } from './members/router.ts'
 import { adminManagementResponse } from './auth/management-router.ts'
 import { requireAdminBranchAccess } from './auth/branch-access.ts'
 import type { AuthEnvironment } from './auth/http.ts'
@@ -82,6 +83,7 @@ export default {
   async fetch(request: Request, environment: RuntimeEnvironment) {
     const database = environment.DB
     const path = new URL(request.url).pathname
+    if (path.startsWith('/api/admin/dojos/')) return memberManagementResponse(request, environment)
     if (path === '/api/admin/admins' || path.startsWith('/api/admin/admins/'))
       return adminManagementResponse(request, environment)
     if (path.startsWith('/api/admin/')) return adminAuthResponse(request, environment)

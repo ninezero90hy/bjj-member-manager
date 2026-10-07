@@ -14,6 +14,16 @@ export async function requireAdminBranchAccess(
   branchId: string,
   dependencies: BranchAccessDependencies = {},
 ): Promise<void> {
+  await readAdminBranchSession(request, environment, branchId, dependencies)
+}
+
+/** 현재 지점 세션을 반환하여 회원 저장 요청의 처리자와 권한 버전을 서버에서 결정한다. */
+export async function readAdminBranchSession(
+  request: Request,
+  environment: AuthEnvironment,
+  branchId: string,
+  dependencies: BranchAccessDependencies = {},
+) {
   const configuration = authConfiguration(environment)
   assertRequestOrigin(request, configuration)
   const sessions =
@@ -26,7 +36,7 @@ export async function requireAdminBranchAccess(
     throw new AuthError('FORBIDDEN', '이 지점의 관리자 권한이 없습니다.', 403)
 
   const versionHeader = request.headers.get('X-Bjj-Admin-Version')
-  if (versionHeader === null) return
+  if (versionHeader === null) return current
   const version = Number(versionHeader)
   if (!/^[1-9]\d*$/.test(versionHeader) || !Number.isSafeInteger(version))
     throw new AuthError('INVALID_INPUT', '관리자 권한 버전을 확인해주세요.')
@@ -36,4 +46,5 @@ export async function requireAdminBranchAccess(
       '관리자 권한이 변경되었습니다. 현재 권한을 다시 확인해주세요.',
       409,
     )
+  return current
 }
