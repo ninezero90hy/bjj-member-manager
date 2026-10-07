@@ -1,3 +1,4 @@
+import { verifyAttendanceEligibility } from './verify-kiosk-attendance.ts'
 import {
   verifyKioskLookups,
   verifyKioskSelections,
@@ -2363,6 +2364,7 @@ async function verifyRegistration(database: D1Database) {
   await verifyKioskLookups(database, actor)
   await verifyKioskSelections(database, actor)
   await verifyKioskPrivacy(database, actor)
+  await verifyAttendanceEligibility(database, actor)
   await verifyDeviceRuntime(CONFIG, stateRoot, actor, database)
 
   await database
