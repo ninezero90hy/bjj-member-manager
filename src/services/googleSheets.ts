@@ -6,9 +6,13 @@ export const GOOGLE_SHEETS_SCOPE = 'https://www.googleapis.com/auth/spreadsheets
 const GOOGLE_AUTHORIZATION_TIMEOUT_MS = 120_000
 const GOOGLE_WRITE_TIMEOUT_MS = 15_000
 const SHEET_ID_PATTERN = /^[A-Za-z0-9_-]{20,200}$/u
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
 function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return
-  return Object.fromEntries(Object.entries(value))
+  if (!isRecord(value)) return
+  return value
 }
 
 /** HTTPS Google 문서 주소 또는 문서 ID만 받아 다른 출처로의 전송을 막는다. */
@@ -35,8 +39,8 @@ export async function prepareSheetsAuthorization(clientId: string) {
     typeof oauth.hasGrantedAllScopes !== 'function'
   )
     throw new Error('Google 시트 권한 화면을 불러오지 못했습니다.')
-  const initialize = oauth.initTokenClient
-  const granted = oauth.hasGrantedAllScopes
+  const initialize = oauth.initTokenClient.bind(oauth)
+  const granted = oauth.hasGrantedAllScopes.bind(oauth)
   return (signal: AbortSignal): Promise<string> =>
     new Promise((resolve, reject) => {
       const finish = (token?: string) => {

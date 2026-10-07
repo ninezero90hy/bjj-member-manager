@@ -109,3 +109,36 @@ it('requests separate Sheets consent only from the prepared user action, checkin
   })
   expect(granted).toHaveBeenCalledWith({ access_token: 'synthetic-token' }, GOOGLE_SHEETS_SCOPE)
 })
+
+it('preserves the Google SDK client receiver and prototype methods', async () => {
+  const response = { access_token: 'synthetic-token' }
+  class TokenClient {
+    readonly receive: (response: unknown) => void
+    constructor(receive: (response: unknown) => void) {
+      this.receive = receive
+    }
+    requestAccessToken() {
+      this.receive(response)
+    }
+  }
+  const initialize = (options: Record<string, unknown>) =>
+    new TokenClient((reply) => {
+      if (typeof options.callback === 'function') options.callback(reply)
+    })
+  const oauth = {
+    initTokenClient: initialize,
+    hasGrantedAllScopes(): boolean {
+      return this === oauth
+    },
+  }
+  vi.stubGlobal('window', {
+    google: {
+      accounts: {
+        id: {},
+        oauth2: oauth,
+      },
+    },
+  })
+  const authorize = await prepareSheetsAuthorization('synthetic-client')
+  expect(await authorize(new AbortController().signal)).toBe('synthetic-token')
+})

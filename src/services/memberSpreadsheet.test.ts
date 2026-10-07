@@ -11,6 +11,11 @@ it('rejects formulas, extra worksheets, external links and oversized zip entries
   expect(() => inspectMemberWorkbook(archive('<row><c><f>1+1</f></c></row>'))).toThrow('수식')
   expect(() => inspectMemberWorkbook(archive('<row><c><f/></c></row>'))).toThrow('수식')
   expect(() =>
+    inspectMemberWorkbook(
+      archive('<row/>', { 'xl/worksheets/hidden-members.xml': strToU8('<row/>') }),
+    ),
+  ).toThrow('단일')
+  expect(() =>
     inspectMemberWorkbook(archive('<row/>', { 'xl/worksheets/sheet2.xml': strToU8('<row/>') })),
   ).toThrow('단일')
   expect(() =>

@@ -27,7 +27,7 @@ export function inspectMemberWorkbook(bytes: Uint8Array): void {
     },
   })
   const names = Object.keys(archive)
-  const worksheets = names.filter((name) => /^xl\/worksheets\/sheet\d+\.xml$/u.test(name))
+  const worksheets = names.filter((name) => /^xl\/worksheets\/[^/]+\.xml$/u.test(name))
   if (
     !archive['xl/workbook.xml'] ||
     worksheets.length !== 1 ||
