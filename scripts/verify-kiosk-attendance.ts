@@ -4,6 +4,9 @@ import type { MemberActor } from '../workers/members/registration.ts'
 import { AuthError, credentialHash, randomCredential } from '../workers/auth/http.ts'
 import { requireDeviceIdentity } from '../workers/devices/access.ts'
 import { requireAttendanceEligibility } from '../workers/attendance/eligibility.ts'
+import { checkInKiosk, persistAttendance } from '../workers/attendance/store.ts'
+import { kioskAttendanceResponse } from '../workers/attendance/router.ts'
+import { parseKioskAttendance } from '../src/domain/kioskAttendance.ts'
 export const ATTENDANCE_NOW = '2026-10-07T00:00:00.000Z'
 /** 출석 검증마다 서로 다른 회원·기기와 해시 선택 토큰을 격리 D1에 준비한다. */
 export async function attendanceFixture(database: D1Database, actor: MemberActor) {
@@ -60,6 +63,195 @@ export async function attendanceFixture(database: D1Database, actor: MemberActor
     .run()
   const identity = await requireDeviceIdentity(database, credential, ATTENDANCE_NOW, 'rouge-suwon')
   return { memberId, periodId, deviceId, credential, token, tokenHash, identity }
+}
+
+/** 실제 D1에서 하루 한 건·최초 시각·과거 결과 확인·전체 롤백을 검사한다. */
+export async function verifyAttendanceStorage(database: D1Database, actor: MemberActor) {
+  const fixture = await attendanceFixture(database, actor)
+  const today = '2026-10-07',
+    key = 'attendance-first-request'
+  const save = (requestKey = key, token = fixture.token, date = today, now = ATTENDANCE_NOW) =>
+    checkInKiosk(database, fixture.identity, token, requestKey, date, now)
+  const count = async (table: string) =>
+    (
+      await database
+        .prepare(
+          `SELECT count(*) AS total FROM ${table} WHERE ${table === 'idempotency_requests' ? 'requester_kiosk_device_id' : 'member_id'}=?`,
+        )
+        .bind(table === 'idempotency_requests' ? fixture.deviceId : fixture.memberId)
+        .first<{ total: number }>()
+    )?.total
+  const first = await save()
+  assert.equal(first.outcome, 'created')
+  assert.equal(first.replayed, false)
+  assert.equal(first.remainingDays, 1)
+  for (const result of await Promise.all(Array.from({ length: 4 }, () => save()))) {
+    assert.equal(result.attendanceId, first.attendanceId)
+    assert.equal(result.checkedInAt, first.checkedInAt)
+    assert.equal(result.replayed, true)
+  }
+  for (const result of await Promise.all(
+    Array.from({ length: 4 }, (_, index) => save(`attendance-new-key-${index}`)),
+  )) {
+    assert.equal(result.outcome, 'already_checked_in')
+    assert.equal(result.attendanceId, first.attendanceId)
+    assert.equal(result.checkedInAt, first.checkedInAt)
+  }
+  assert.equal(await count('attendances'), 1)
+  assert.equal(await count('audit_logs'), 1)
+  assert.equal(await count('idempotency_requests'), 5)
+  await assert.rejects(
+    () => save(key, randomCredential()),
+    (error: unknown) => error instanceof AuthError && error.code === 'IDEMPOTENCY_CONFLICT',
+  )
+  const midnight = await save(key, fixture.token, '2026-10-08', '2026-10-07T15:00:00.000Z')
+  assert.deepEqual(midnight, { ...first, replayed: true })
+  await database
+    .prepare("UPDATE membership_periods SET status='refunded',version=version+1 WHERE id=?")
+    .bind(fixture.periodId)
+    .run()
+  await assert.rejects(
+    () => save('attendance-refunded-new'),
+    (error: unknown) => error instanceof AuthError && error.code === 'MEMBERSHIP_REFUNDED',
+  )
+  assert.deepEqual(await save(), { ...first, replayed: true })
+  await database
+    .prepare('UPDATE members SET withdrawn_at=?,version=version+1 WHERE id=?')
+    .bind(ATTENDANCE_NOW, fixture.memberId)
+    .run()
+  assert.deepEqual(await save(), { ...first, replayed: true })
+  assert.equal(await count('attendances'), 1)
+  assert.equal(await count('audit_logs'), 1)
+  await database
+    .prepare('UPDATE kiosk_devices SET revoked_at=? WHERE id=?')
+    .bind(ATTENDANCE_NOW, fixture.deviceId)
+    .run()
+  await assert.rejects(
+    () => save(),
+    (error: unknown) => error instanceof AuthError && error.code === 'DEVICE_UNAUTHORIZED',
+  )
+
+  const racing = await attendanceFixture(database, actor)
+  const eligible = await requireAttendanceEligibility(
+    database.withSession('first-primary'),
+    racing.identity,
+    racing.tokenHash,
+    today,
+    ATTENDANCE_NOW,
+  )
+  const racingHash = await credentialHash(
+    JSON.stringify({
+      operation: 'kiosk.attendance',
+      branchId: racing.identity.branchId,
+      tokenHash: racing.tokenHash,
+    }),
+  )
+  await database
+    .prepare("UPDATE membership_periods SET status='refunded',version=version+1 WHERE id=?")
+    .bind(racing.periodId)
+    .run()
+  await assert.rejects(
+    () =>
+      persistAttendance(
+        database,
+        racing.identity,
+        racing.tokenHash,
+        'attendance-racing-new',
+        racingHash,
+        eligible,
+        today,
+        ATTENDANCE_NOW,
+      ),
+    (error: unknown) => error instanceof AuthError && error.code === 'MEMBERSHIP_REFUNDED',
+  )
+  assert.equal(
+    (
+      await database
+        .prepare('SELECT count(*) AS total FROM attendances WHERE member_id=?')
+        .bind(racing.memberId)
+        .first<{ total: number }>()
+    )?.total,
+    0,
+  )
+  assert.equal(
+    (
+      await database
+        .prepare(
+          'SELECT count(*) AS total FROM idempotency_requests WHERE requester_kiosk_device_id=?',
+        )
+        .bind(racing.deviceId)
+        .first<{ total: number }>()
+    )?.total,
+    0,
+  )
+  await database
+    .prepare("UPDATE membership_periods SET status='active' WHERE id=?")
+    .bind(racing.periodId)
+    .run()
+  await database
+    .prepare(
+      "CREATE TRIGGER attendance_audit_failure BEFORE INSERT ON audit_logs WHEN NEW.operation='attendance.created' BEGIN SELECT RAISE(ABORT,'synthetic attendance audit failure'); END",
+    )
+    .run()
+  const environment = {
+    DB: database,
+    APP_ENV: 'test',
+    TEST_TODAY: today,
+    AUTH_ENABLED: 'true',
+    GOOGLE_CLIENT_ID: 'local-test',
+    AUTH_ORIGIN: 'http://localhost:5173',
+  }
+  const request = () =>
+    new Request('http://localhost:5173/api/kiosk/check-ins?branchId=rouge-suwon', {
+      method: 'POST',
+      headers: {
+        Origin: environment.AUTH_ORIGIN,
+        Cookie: `bjj_kiosk=${racing.credential}`,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': 'attendance-rollback-key',
+      },
+      body: JSON.stringify({ selectionToken: racing.token }),
+    })
+  try {
+    const failed = await kioskAttendanceResponse(request(), environment, ATTENDANCE_NOW)
+    assert.equal(failed.status, 503)
+    assert.equal(
+      (
+        await database
+          .prepare('SELECT count(*) AS total FROM attendances WHERE member_id=?')
+          .bind(racing.memberId)
+          .first<{ total: number }>()
+      )?.total,
+      0,
+    )
+    assert.equal(
+      (
+        await database
+          .prepare(
+            'SELECT count(*) AS total FROM idempotency_requests WHERE requester_kiosk_device_id=?',
+          )
+          .bind(racing.deviceId)
+          .first<{ total: number }>()
+      )?.total,
+      0,
+    )
+  } finally {
+    await database.prepare('DROP TRIGGER attendance_audit_failure').run()
+  }
+  const recovered = await kioskAttendanceResponse(request(), environment, ATTENDANCE_NOW)
+  assert.equal(recovered.status, 200)
+  assert.equal(recovered.headers.get('Cache-Control'), 'no-store')
+  const decoded: unknown = await recovered.json()
+  parseKioskAttendance(decoded)
+  assert(!JSON.stringify(decoded).includes(racing.memberId))
+  assert(!JSON.stringify(decoded).includes(racing.token))
+  await database
+    .prepare('UPDATE members SET withdrawn_at=? WHERE id=?')
+    .bind(ATTENDANCE_NOW, racing.memberId)
+    .run()
+  console.log(
+    '출석·생성 감사 1건·최초 시각·같은/새 키 경합·자정/환불/탈퇴 후 재확인·본문 충돌·기기 해제·저장 전 환불·SQL 전체 롤백 검증 통과.',
+  )
 }
 /** 시작·종료 포함, 환불·실제 휴회·기기·선택 경계를 저장 없이 검사한다. */
 export async function verifyAttendanceEligibility(database: D1Database, actor: MemberActor) {

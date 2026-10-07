@@ -53,8 +53,8 @@ function formatDate(date: Date): string {
 }
 
 /** 서버·브라우저의 시간대와 관계없이 도장의 한국 운영 날짜를 구한다. */
-export function todayInSeoul(): string {
-  const parts = SEOUL_DATE_FORMATTER.formatToParts(new Date())
+export function todayInSeoul(now = new Date()): string {
+  const parts = SEOUL_DATE_FORMATTER.formatToParts(now)
   const getPart = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((part) => part.type === type)?.value
 

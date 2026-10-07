@@ -1,4 +1,5 @@
 import { kioskLookupResponse } from './kiosk/router.ts'
+import { kioskAttendanceResponse } from './attendance/router.ts'
 import { kioskSessionResponse } from './devices/session-router.ts'
 import { deviceManagementResponse } from './devices/router.ts'
 import { productManagementResponse } from './products/router.ts'
@@ -87,6 +88,7 @@ export default {
   async fetch(request: Request, environment: RuntimeEnvironment) {
     const database = environment.DB
     const path = new URL(request.url).pathname
+    if (path === '/api/kiosk/check-ins') return kioskAttendanceResponse(request, environment)
     if (path === '/api/kiosk/member-lookups' || path === '/api/kiosk/member-selections')
       return kioskLookupResponse(request, environment)
     if (path === '/api/kiosk/session') return kioskSessionResponse(request, environment)
