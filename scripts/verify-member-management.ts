@@ -1,3 +1,4 @@
+import { verifyKioskLookups } from './verify-kiosk-lookups.ts'
 import { verifyDeviceRuntime } from './verify-device-runtime.ts'
 import {
   verifyKioskDevices,
@@ -2355,6 +2356,7 @@ async function verifyRegistration(database: D1Database) {
   await verifyKioskDevices(database, actor)
   await verifyDeviceCredentials(database, actor)
   await verifyDeviceBoundaries(database, actor)
+  await verifyKioskLookups(database, actor)
   await verifyDeviceRuntime(CONFIG, stateRoot, actor, database)
 
   await database
