@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
+import { EmptyState } from '../components/shared'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { memberManagement } from '../services/memberManagement'
 import { requiresAdminSessionRefresh } from '../services/adminAuth'
 
 type Changes = Awaited<ReturnType<typeof memberManagement.changes>>
+type MemberChange = Changes['entries'][number]
 const fields = [
   { key: 'name', label: '이름' },
   { key: 'phone', label: '전화번호' },
@@ -11,6 +13,85 @@ const fields = [
   { key: 'note', label: '메모' },
   { key: 'withdrawnAt', label: '탈퇴 시각' },
 ]
+
+/** 값이 없는 상태와 비운 문자열을 구분하며 저장된 원문을 표시한다. */
+function displayChangeValue(value: unknown) {
+  if (value === null || value === undefined) return '—'
+  if (value === '') return '(빈 값)'
+  return String(value)
+}
+
+/** 제공된 항목을 대조하며 표시할 항목이 없는 처리 기록도 보존한다. */
+function memberChangeFields(entry: MemberChange) {
+  const comparisons = fields
+    .filter((field) => field.key in entry.after)
+    .map((field) => ({
+      ...field,
+      before: displayChangeValue(entry.before[field.key]),
+      after: displayChangeValue(entry.after[field.key]),
+    }))
+  if (comparisons.length) return comparisons
+  return [{ key: 'record', label: '—', before: '—', after: '—' }]
+}
+
+function MemberChangeTable({ entries }: { entries: MemberChange[] }) {
+  return (
+    <div
+      className="table-scroll member-change-table-scroll"
+      role="region"
+      aria-label="회원 정보 변경 내역 표"
+      tabIndex={0}
+    >
+      <table className="member-change-table">
+        <caption className="sr-only">회원 정보 변경 내역</caption>
+        <colgroup>
+          <col className="member-change-time-column" />
+          <col className="member-change-actor-column" />
+          <col className="member-change-operation-column" />
+          <col className="member-change-field-column" />
+          <col />
+          <col />
+        </colgroup>
+        <thead>
+          <tr>
+            <th scope="col">변경 시각</th>
+            <th scope="col">처리자</th>
+            <th scope="col">처리</th>
+            <th scope="col">변경 항목</th>
+            <th scope="col">변경 전</th>
+            <th scope="col">변경 후</th>
+          </tr>
+        </thead>
+        {entries.map((entry) => {
+          const comparisons = memberChangeFields(entry)
+          return (
+            <tbody key={entry.id}>
+              {comparisons.map((comparison, index) => (
+                <tr key={comparison.key}>
+                  {index === 0 && (
+                    <>
+                      <td rowSpan={comparisons.length}>
+                        <time dateTime={entry.recordedAt}>{entry.recordedAt}</time>
+                      </td>
+                      <td rowSpan={comparisons.length}>{entry.recordedBy}</td>
+                      <td rowSpan={comparisons.length}>
+                        {entry.withdrawn ? '탈퇴 처리' : '기본 정보 수정'}
+                      </td>
+                    </>
+                  )}
+                  <th scope="row">{comparison.label}</th>
+                  <td className="member-change-value">{comparison.before}</td>
+                  <td className="member-change-value">{comparison.after}</td>
+                </tr>
+              ))}
+            </tbody>
+          )
+        })}
+      </table>
+    </div>
+  )
+}
+
 export function MemberChangeHistory({
   branchId,
   memberId,
@@ -40,32 +121,16 @@ export function MemberChangeHistory({
     return () => controller.abort()
   }, [branchId, memberId, page, session, refreshSession, key])
   return (
-    <section className="panel">
+    <section className="panel" aria-label="회원 정보 변경 이력">
       <h2>회원 정보 변경 이력</h2>
       {error && <p role="alert">{error}</p>}
       {!error && !result && <p role="status">변경 이력을 불러오는 중입니다.</p>}
-      {result && !result.entries.length && <p>회원 정보 변경 기록이 없습니다.</p>}
-      {result?.entries.map((entry) => (
-        <article key={entry.id}>
-          <h3>{entry.withdrawn ? '탈퇴 처리' : '기본 정보 수정'}</h3>
-          <p>
-            {entry.recordedBy} · {entry.recordedAt}
-          </p>
-          <dl className="detail-list">
-            {fields
-              .filter((field) => field.key in entry.after)
-              .map((field) => (
-                <div key={field.key}>
-                  <dt>{field.label}</dt>
-                  <dd>
-                    {String(entry.before[field.key] ?? '—')} →{' '}
-                    {String(entry.after[field.key] ?? '—')}
-                  </dd>
-                </div>
-              ))}
-          </dl>
-        </article>
-      ))}
+      {result && !result.entries.length && (
+        <EmptyState title="회원 정보 변경 기록이 없습니다">
+          정보를 수정하거나 탈퇴 처리하면 변경 이력을 확인할 수 있습니다.
+        </EmptyState>
+      )}
+      {result && result.entries.length > 0 && <MemberChangeTable entries={result.entries} />}
       <nav className="pagination" aria-label="회원 정보 변경 이력 페이지">
         <button
           className="button button-outline"

@@ -4,6 +4,15 @@ import type { AdminSession } from '../../src/domain/admin.ts'
 import type { ManagedMember } from '../../src/domain/memberManagement.ts'
 import type { MemberHistory } from '../../src/domain/types.ts'
 
+type MemberChangeResponseEntry = {
+  id: string
+  operation: 'member_edit' | 'member_withdraw'
+  beforeJson: string
+  afterJson: string
+  recordedBy: string
+  recordedAt: string
+}
+
 const member: ManagedMember = {
   id: 'synthetic-registered-member',
   branchId: 'rouge-suwon',
@@ -389,6 +398,218 @@ test('회원 정보 초안은 탭을 옮겨도 유지하고 서버 저장 전 �
   await expect(editor.getByRole('textbox', { name: '메모', exact: true })).toHaveValue(
     '아직 저장하지 않은 합성 초안',
   )
+})
+
+test('회원 정보 변경 이력 표는 처리별 전후 값·탈퇴·빈 값과 페이지 오류를 구분한다', async ({
+  page,
+}, testInfo) => {
+  await mockMemberDetail(page, { ...member, currentPeriodVersion: null })
+  const multilineNote = `합성 메모 첫 줄\n<img src="synthetic" onerror="alert(1)">\n${'가상긴메모'.repeat(80)}`
+  const editEntries: MemberChangeResponseEntry[] = [
+    {
+      id: 'synthetic-withdrawal-record',
+      operation: 'member_withdraw',
+      beforeJson: JSON.stringify({ withdrawnAt: null }),
+      afterJson: JSON.stringify({ withdrawnAt: '2026-10-08T00:40:00.000Z', version: 4 }),
+      recordedBy: '가상 탈퇴 처리자',
+      recordedAt: '2026-10-08T00:40:00.000Z',
+    },
+    {
+      id: 'synthetic-second-edit',
+      operation: 'member_edit',
+      beforeJson: JSON.stringify({ phone: '01088889999', note: multilineNote }),
+      afterJson: JSON.stringify({ note: '', phone: '01077778888', version: 3 }),
+      recordedBy: '가상 두 번째 처리자',
+      recordedAt: '2026-10-08T00:30:00.000Z',
+    },
+    {
+      id: 'synthetic-first-edit',
+      operation: 'member_edit',
+      beforeJson: JSON.stringify({
+        name: member.name,
+        phone: member.phone,
+        registeredDate: member.registeredDate,
+        note: null,
+        withdrawnAt: null,
+      }),
+      afterJson: JSON.stringify({
+        note: multilineNote,
+        phone: '01088889999',
+        name: member.name,
+        withdrawnAt: null,
+        registeredDate: member.registeredDate,
+        version: 2,
+      }),
+      recordedBy: '가상 첫 번째 처리자',
+      recordedAt: '2026-10-08T00:20:00.000Z',
+    },
+  ]
+  const noFieldsEntry: MemberChangeResponseEntry = {
+    id: 'synthetic-no-known-fields',
+    operation: 'member_edit',
+    beforeJson: JSON.stringify({ version: 1 }),
+    afterJson: JSON.stringify({ version: 2 }),
+    recordedBy: '가상 보존 기록 처리자',
+    recordedAt: '2026-10-07T00:10:00.000Z',
+  }
+  let failPreviousPage = false
+  const requestedPages: number[] = []
+  await page.route(`**/members/${member.id}/changes?page=*`, (route) => {
+    const requestedPage = Number(new URL(route.request().url()).searchParams.get('page'))
+    requestedPages.push(requestedPage)
+    if (failPreviousPage)
+      return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+    const entriesForPage = new Map<number, MemberChangeResponseEntry[]>([
+      [1, editEntries],
+      [2, [noFieldsEntry]],
+      [3, []],
+    ])
+    return route.fulfill({
+      json: {
+        branchId: member.branchId,
+        memberId: member.id,
+        entries: entriesForPage.get(requestedPage) ?? [],
+        pagination: { page: requestedPage, pageSize: 20, hasMore: requestedPage < 3 },
+      },
+    })
+  })
+  await page.goto(`/admin/suwon/members/${member.id}`)
+  await page.getByRole('tab', { name: '회원 정보', exact: true }).click()
+  await expect(
+    page.getByRole('heading', { name: '회원 정보 변경 이력', exact: true }),
+  ).toBeVisible()
+  await expect(page.getByText('가상 탈퇴 처리자', { exact: false })).toBeVisible()
+  await page.screenshot({
+    path: testInfo.outputPath('member-change-history-before-or-after-desktop.png'),
+    fullPage: true,
+  })
+  const history = page.getByRole('region', { name: '회원 정보 변경 이력', exact: true })
+  const table = history.getByRole('table', { name: '회원 정보 변경 내역', exact: true })
+  await expect(table.getByRole('columnheader')).toHaveText([
+    '변경 시각',
+    '처리자',
+    '처리',
+    '변경 항목',
+    '변경 전',
+    '변경 후',
+  ])
+  await expect(table.getByRole('row')).toHaveCount(9)
+  const groups = table.locator('tbody')
+  await expect(groups).toHaveCount(3)
+  const withdrawal = groups.nth(0).getByRole('row')
+  await expect(withdrawal.getByRole('rowheader')).toHaveText('탈퇴 시각')
+  await expect(withdrawal.getByRole('cell')).toHaveText([
+    '2026-10-08T00:40:00.000Z',
+    '가상 탈퇴 처리자',
+    '탈퇴 처리',
+    '—',
+    '2026-10-08T00:40:00.000Z',
+  ])
+  const secondEdit = groups.nth(1)
+  await expect(secondEdit.getByRole('rowheader')).toHaveText(['전화번호', '메모'])
+  await expect(secondEdit.getByRole('row').nth(0).getByRole('cell')).toHaveText([
+    '2026-10-08T00:30:00.000Z',
+    '가상 두 번째 처리자',
+    '기본 정보 수정',
+    '01088889999',
+    '01077778888',
+  ])
+  await expect(secondEdit.getByRole('row').nth(1).getByRole('cell')).toHaveText([
+    multilineNote,
+    '(빈 값)',
+  ])
+  const firstEdit = groups.nth(2)
+  // API가 반환한 항목은 실제 변경 여부와 관계없이 원래 필드 순서대로 보존한다.
+  await expect(firstEdit.getByRole('rowheader')).toHaveText([
+    '이름',
+    '전화번호',
+    '등록일',
+    '메모',
+    '탈퇴 시각',
+  ])
+  await expect(firstEdit.getByRole('row').nth(0).getByRole('cell')).toHaveText([
+    '2026-10-08T00:20:00.000Z',
+    '가상 첫 번째 처리자',
+    '기본 정보 수정',
+    member.name,
+    member.name,
+  ])
+  for (const metadataColumn of [0, 1, 2]) {
+    await expect(
+      firstEdit.getByRole('row').nth(0).getByRole('cell').nth(metadataColumn),
+    ).toHaveAttribute('rowspan', '5')
+  }
+  await expect(firstEdit.getByRole('row').nth(1).getByRole('cell')).toHaveText([
+    member.phone,
+    '01088889999',
+  ])
+  await expect(firstEdit.getByRole('row').nth(2).getByRole('cell')).toHaveText([
+    member.registeredDate,
+    member.registeredDate,
+  ])
+  await expect(firstEdit.getByRole('row').nth(3).getByRole('cell')).toHaveText(['—', multilineNote])
+  await expect(firstEdit.getByRole('row').nth(4).getByRole('cell')).toHaveText(['—', '—'])
+  const memoCell = firstEdit.getByRole('row').nth(3).getByRole('cell').nth(1)
+  await expect(memoCell).toHaveJSProperty('textContent', multilineNote)
+  expect(await memoCell.evaluate((cell) => cell.scrollWidth <= cell.clientWidth)).toBe(true)
+  const memoBounds = await memoCell.boundingBox()
+  const lineHeight = await memoCell.evaluate((cell) =>
+    Number.parseFloat(getComputedStyle(cell).lineHeight),
+  )
+  expect(memoBounds?.height).toBeGreaterThan(lineHeight * 2)
+  await expect(history.locator('img, script')).toHaveCount(0)
+
+  const scrollArea = history.getByRole('region', { name: '회원 정보 변경 내역 표', exact: true })
+  await expect(scrollArea).toHaveAttribute('tabindex', '0')
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      `${width}px 변경 이력 표의 스크롤은 페이지 내부에 한정된다`,
+    ).toBe(true)
+    expect(await scrollArea.evaluate((area) => area.scrollWidth > area.clientWidth)).toBe(true)
+    await scrollArea.focus()
+    await expect(scrollArea).toBeFocused()
+    const previousScroll = await scrollArea.evaluate((area) => area.scrollLeft)
+    await scrollArea.press('ArrowRight')
+    await expect
+      .poll(() => scrollArea.evaluate((area) => area.scrollLeft))
+      .toBeGreaterThan(previousScroll)
+    await page.screenshot({
+      path: testInfo.outputPath(`member-change-history-${width}.png`),
+      fullPage: true,
+    })
+  }
+  const initialRequests = requestedPages.length
+  await history.getByRole('button', { name: '다음 변경 이력', exact: true }).click()
+  await expect(table.getByRole('rowheader')).toHaveText('—')
+  await expect(table.getByRole('cell')).toHaveText([
+    '2026-10-07T00:10:00.000Z',
+    '가상 보존 기록 처리자',
+    '기본 정보 수정',
+    '—',
+    '—',
+  ])
+  await expect(table.getByText('가상 탈퇴 처리자', { exact: true })).toHaveCount(0)
+  await history.getByRole('button', { name: '다음 변경 이력', exact: true }).click()
+  await expect(
+    history.getByRole('heading', { name: '회원 정보 변경 기록이 없습니다', exact: true }),
+  ).toBeVisible()
+  await expect(
+    history.getByText('정보를 수정하거나 탈퇴 처리하면 변경 이력을 확인할 수 있습니다.', {
+      exact: true,
+    }),
+  ).toBeVisible()
+  await expect(table).toHaveCount(0)
+  failPreviousPage = true
+  await history.getByRole('button', { name: '이전 변경 이력', exact: true }).click()
+  await expect(history.getByRole('alert')).toContainText('회원 변경 이력을 불러오지 못했습니다.')
+  await expect(
+    history.getByRole('heading', { name: '회원 정보 변경 기록이 없습니다', exact: true }),
+  ).toHaveCount(0)
+  await expect(table).toHaveCount(0)
+  await expect(history.getByText('가상 보존 기록 처리자', { exact: true })).toHaveCount(0)
+  expect(requestedPages.slice(initialRequests)).toEqual([2, 3, 2])
 })
 
 test('다른 회원으로 이동하면 이전 회원 요약·초안을 제거하고 회원권 관리로 시작한다', async ({
