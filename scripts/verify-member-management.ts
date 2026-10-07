@@ -1,4 +1,10 @@
 import {
+  verifyAdminAttendanceQueries,
+  verifyAdminAttendanceWrites,
+  verifyAdminAttendanceBoundaries,
+  verifyAdminAttendanceHttp,
+} from './verify-admin-attendance.ts'
+import {
   verifyAttendanceEligibility,
   verifyAttendanceStorage,
   verifyAttendanceConcurrency,
@@ -2371,6 +2377,10 @@ async function verifyRegistration(database: D1Database) {
   await verifyAttendanceEligibility(database, actor)
   await verifyAttendanceStorage(database, actor)
   await verifyAttendanceConcurrency(database, actor)
+  await verifyAdminAttendanceQueries(database, actor)
+  await verifyAdminAttendanceWrites(database, actor)
+  await verifyAdminAttendanceBoundaries(database, actor)
+  await verifyAdminAttendanceHttp(database, actor)
   await verifyDeviceRuntime(CONFIG, stateRoot, actor, database)
 
   await database

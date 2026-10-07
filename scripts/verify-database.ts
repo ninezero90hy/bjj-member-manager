@@ -77,6 +77,7 @@ async function verifySchema(database: D1Database) {
     { name: '0006_kiosk_request_limits.sql' },
     { name: '0007_kiosk_selection_tokens.sql' },
     { name: '0008_kiosk_selection_member_version.sql' },
+    { name: '0009_attendance_version.sql' },
   ])
   const tables = await database
     .prepare(
@@ -1067,6 +1068,7 @@ async function verifyAttendanceConstraints(database: D1Database) {
       created_by_admin_id: 'fixture-admin',
       reason: '가상 출석 이력. 실제 체크인 아님.',
       created_at: FIXTURE_INSTANT,
+      version: 1,
     },
   ])
   const duplicateAttendanceInstant = `${FIXTURE_REFERENCE_DATE}T01:00:00.000Z`

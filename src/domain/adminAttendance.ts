@@ -1,0 +1,303 @@
+import { addDays, todayInSeoul } from './membership.ts'
+
+export const ATTENDANCE_PAGE_SIZE = 20
+const MAX_ATTENDANCE_PAGE = 10000
+export type AttendanceEntry = {
+  id: string
+  memberId: string
+  name: string
+  attendanceDate: string
+  checkedInAt: string
+  source: 'admin' | 'kiosk'
+  reason: string
+  version: number
+}
+export type AttendancePage = {
+  branchId: string
+  memberId: string | null
+  date: string | null
+  today: string
+  entries: AttendanceEntry[]
+  pagination: { page: number; pageSize: number; hasMore: boolean }
+}
+
+/** 출석 조회 조건을 단일 날짜 또는 회원 이력과 페이지로 제한한다. */
+export function parseAttendanceSearch(
+  query: URLSearchParams,
+  memberId?: string,
+  today = todayInSeoul(),
+) {
+  const keys = memberId ? ['page'] : ['date', 'page']
+  if ([...query.keys()].some((key) => !keys.includes(key) || query.getAll(key).length !== 1))
+    throw new RangeError('출석 조회 조건을 확인해주세요.')
+  const page = query.get('page') ?? '1'
+  if (
+    !/^[1-9]\d*$/.test(page) ||
+    !Number.isSafeInteger(Number(page)) ||
+    Number(page) > MAX_ATTENDANCE_PAGE
+  )
+    throw new RangeError('출석 페이지를 확인해주세요.')
+  const date = memberId ? null : addDays(query.get('date') ?? today, 0)
+  return { date, page: Number(page) }
+}
+
+function record(value: unknown): Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value))
+    throw new RangeError('출석 응답을 확인해주세요.')
+  return Object.fromEntries(Object.entries(value))
+}
+function text(value: unknown) {
+  if (typeof value !== 'string') throw new RangeError('출석 응답을 확인해주세요.')
+  return value
+}
+
+/** 서버가 반환한 출석 범위·페이지·한국 날짜와 시각을 검증한다. */
+export function parseAttendancePage(
+  value: unknown,
+  branchId: string,
+  memberId: string | null,
+  date: string | null,
+  page: number,
+): AttendancePage {
+  const result = record(value),
+    pagination = record(result.pagination)
+  if (
+    result.branchId !== branchId ||
+    result.memberId !== memberId ||
+    result.date !== date ||
+    !Array.isArray(result.entries) ||
+    result.entries.length > ATTENDANCE_PAGE_SIZE ||
+    pagination.page !== page ||
+    pagination.pageSize !== ATTENDANCE_PAGE_SIZE ||
+    typeof pagination.hasMore !== 'boolean'
+  )
+    throw new RangeError('출석 조회 범위를 확인해주세요.')
+  const entries: unknown[] = result.entries
+  const parsed = entries.map((value): AttendanceEntry => {
+    const row = record(value)
+    if (typeof row.version !== 'number' || !Number.isSafeInteger(row.version) || row.version < 1)
+      throw new RangeError('출석 버전을 확인해주세요.')
+    if (!text(row.id).trim() || !text(row.memberId).trim() || !text(row.name).trim())
+      throw new RangeError('출석 회원을 확인해주세요.')
+    const attendanceDate = addDays(text(row.attendanceDate), 0)
+    const checkedInAt = text(row.checkedInAt)
+    if (
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(checkedInAt) ||
+      !Number.isFinite(Date.parse(checkedInAt)) ||
+      todayInSeoul(new Date(checkedInAt)) !== attendanceDate ||
+      (row.source !== 'admin' && row.source !== 'kiosk') ||
+      (memberId && row.memberId !== memberId) ||
+      (date && attendanceDate !== date)
+    )
+      throw new RangeError('출석 기록을 확인해주세요.')
+    return {
+      id: text(row.id),
+      memberId: text(row.memberId),
+      name: text(row.name),
+      attendanceDate,
+      checkedInAt,
+      source: row.source,
+      reason: text(row.reason),
+      version: row.version,
+    }
+  })
+  if (new Set(parsed.map((entry) => entry.id)).size !== parsed.length)
+    throw new RangeError('출석 기록이 중복됐습니다.')
+  return {
+    branchId,
+    memberId,
+    date,
+    today: addDays(text(result.today), 0),
+    entries: parsed,
+    pagination: { page, pageSize: ATTENDANCE_PAGE_SIZE, hasMore: pagination.hasMore },
+  }
+}
+
+export type ManualAttendance = { reason: string }
+export type AttendanceCorrection = { version: number; checkedInAt: string; reason: string }
+export type AttendanceReceipt = {
+  branchId: string
+  attendanceId: string
+  attendanceDate: string
+  checkedInAt: string
+  version: number
+  outcome: 'created' | 'already_checked_in' | 'corrected'
+  replayed: boolean
+}
+const REASON_MAX_LENGTH = 2000
+
+/** 관리자 출석에는 공백이 아닌 필수 사유만 허용하며 임의의 날짜·회원권 예외를 받지 않는다. */
+export function parseManualAttendance(value: unknown): ManualAttendance {
+  const input = record(value)
+  if (
+    Object.keys(input).length !== 1 ||
+    typeof input.reason !== 'string' ||
+    !input.reason.trim() ||
+    input.reason.length > REASON_MAX_LENGTH
+  )
+    throw new RangeError('출석 사유를 입력해주세요.')
+  return { reason: input.reason.trim() }
+}
+
+/** 정정은 출석 버전·확정 UTC 시각·사유만 받으며 회원·날짜·경로 변경은 허용하지 않는다. */
+export function parseAttendanceCorrection(value: unknown): AttendanceCorrection {
+  const input = record(value)
+  if (
+    Object.keys(input).length !== 3 ||
+    typeof input.version !== 'number' ||
+    !Number.isSafeInteger(input.version) ||
+    input.version < 1 ||
+    input.version >= Number.MAX_SAFE_INTEGER ||
+    typeof input.checkedInAt !== 'string' ||
+    !Number.isFinite(Date.parse(input.checkedInAt)) ||
+    new Date(input.checkedInAt).toISOString() !== input.checkedInAt
+  )
+    throw new RangeError('출석 정정 입력을 확인해주세요.')
+  return {
+    version: input.version,
+    checkedInAt: input.checkedInAt,
+    ...parseManualAttendance({ reason: input.reason }),
+  }
+}
+
+/** 저장 확인은 최초 결과의 ID·시각·버전과 재확인 여부를 갖춘 응답만 허용한다. */
+export function parseAttendanceReceipt(value: unknown, branchId: string): AttendanceReceipt {
+  const result = record(value)
+  const attendanceDate = addDays(text(result.attendanceDate), 0)
+  const checkedInAt = text(result.checkedInAt)
+  if (
+    result.branchId !== branchId ||
+    !text(result.attendanceId) ||
+    typeof result.version !== 'number' ||
+    !Number.isSafeInteger(result.version) ||
+    result.version < 1 ||
+    typeof result.replayed !== 'boolean' ||
+    !['created', 'already_checked_in', 'corrected'].includes(String(result.outcome)) ||
+    !Number.isFinite(Date.parse(checkedInAt)) ||
+    new Date(checkedInAt).toISOString() !== checkedInAt ||
+    todayInSeoul(new Date(checkedInAt)) !== attendanceDate
+  )
+    throw new RangeError('출석 저장 결과를 확인해주세요.')
+  if (
+    result.outcome !== 'created' &&
+    result.outcome !== 'already_checked_in' &&
+    result.outcome !== 'corrected'
+  )
+    throw new RangeError('출석 결과를 확인해주세요.')
+  return {
+    branchId,
+    attendanceId: text(result.attendanceId),
+    attendanceDate,
+    checkedInAt,
+    version: result.version,
+    outcome: result.outcome,
+    replayed: result.replayed,
+  }
+}
+
+export type AttendanceChange = {
+  id: string
+  attendanceId: string
+  operation: 'attendance.created' | 'attendance.corrected'
+  beforeJson: string | null
+  afterJson: string
+  reason: string
+  recordedById: string | null
+  recordedBy: string
+  recordedAt: string
+}
+export type AttendanceChanges = {
+  branchId: string
+  memberId: string
+  entries: AttendanceChange[]
+  pagination: { page: number; pageSize: number; hasMore: boolean }
+}
+
+/** 변경 이력의 대상·사유·처리자와 전후 원문을 검증하여 정정을 확인할 때 사용한다. */
+export function parseAttendanceChanges(
+  value: unknown,
+  branchId: string,
+  memberId: string,
+  page: number,
+): AttendanceChanges {
+  const result = record(value),
+    pagination = record(result.pagination)
+  if (
+    result.branchId !== branchId ||
+    result.memberId !== memberId ||
+    !Array.isArray(result.entries) ||
+    result.entries.length > ATTENDANCE_PAGE_SIZE ||
+    pagination.page !== page ||
+    pagination.pageSize !== ATTENDANCE_PAGE_SIZE ||
+    typeof pagination.hasMore !== 'boolean'
+  )
+    throw new RangeError('출석 변경 이력 범위를 확인해주세요.')
+  const entries: unknown[] = result.entries
+  return {
+    branchId,
+    memberId,
+    pagination: { page, pageSize: ATTENDANCE_PAGE_SIZE, hasMore: pagination.hasMore },
+    entries: entries.map((value): AttendanceChange => {
+      const row = record(value)
+      if (row.operation !== 'attendance.created' && row.operation !== 'attendance.corrected')
+        throw new RangeError('출석 변경 종류를 확인해주세요.')
+      const beforeJson = row.beforeJson === null ? null : text(row.beforeJson),
+        afterJson = text(row.afterJson)
+      const after = record(JSON.parse(afterJson))
+      if (
+        (after.memberId !== undefined && after.memberId !== memberId) ||
+        (after.id ?? after.attendanceId) !== row.attendanceId ||
+        (row.operation === 'attendance.corrected' &&
+          (!beforeJson || record(JSON.parse(beforeJson)).memberId !== memberId))
+      )
+        throw new RangeError('출석 변경 대상을 확인해주세요.')
+      attendanceAuditTime(beforeJson)
+      attendanceAuditTime(afterJson)
+      const recordedAt = text(row.recordedAt)
+      if (!Number.isFinite(Date.parse(recordedAt)))
+        throw new RangeError('출석 변경 시각을 확인해주세요.')
+      return {
+        id: text(row.id),
+        attendanceId: text(row.attendanceId),
+        operation: row.operation,
+        beforeJson,
+        afterJson,
+        reason: text(row.reason),
+        recordedById: row.recordedById === null ? null : text(row.recordedById),
+        recordedBy: text(row.recordedBy),
+        recordedAt,
+      }
+    }),
+  }
+}
+
+const koreanTimeInput = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Seoul',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+})
+
+/** 저장 UTC 시각을 정정 입력용 한국 시각으로 변환한다. */
+export function attendanceTimeInput(instant: string) {
+  return koreanTimeInput.format(new Date(instant))
+}
+
+/** 같은 한국 날짜의 정정 시각을 검증하여 서버 전송용 UTC로 변환한다. */
+export function attendanceCorrectionInstant(date: string, time: string) {
+  const validDate = addDays(date, 0)
+  if (!/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(time))
+    throw new RangeError('출석 시각을 확인해주세요.')
+  return new Date(`${validDate}T${time}+09:00`).toISOString()
+}
+
+/** 감사 원문에서 출석 시각만 추출하여 관리자가 변경 전후를 확인할 때 사용한다. */
+export function attendanceAuditTime(snapshot: string | null) {
+  if (!snapshot) return null
+  const row = record(JSON.parse(snapshot))
+  const checkedInAt = text(row.checkedInAt)
+  if (!Number.isFinite(Date.parse(checkedInAt)))
+    throw new RangeError('출석 감사 시각을 확인해주세요.')
+  return checkedInAt
+}

@@ -1,3 +1,4 @@
+import { AdminAttendancePanel } from './AdminAttendancePanel'
 import { MembershipPausePanel } from './MembershipPausePanel'
 import { MembershipRefundPanel } from './MembershipRefundPanel'
 import { MembershipCompensationPanel } from './MembershipCompensationPanel'
@@ -383,6 +384,10 @@ export function ManagedMemberDetailPage() {
         key={`adjustment:${branch.id}:${member.id}:${member.version}`}
         member={member}
         onSaved={() => setRevision(revision + 1)}
+      />
+      <AdminAttendancePanel
+        key={`attendance:${branch.id}:${member.id}:${revision}`}
+        memberId={member.id}
       />
       <MemberChangeHistory
         key={`changes:${branch.id}:${member.id}:${member.version}`}

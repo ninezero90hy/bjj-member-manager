@@ -166,3 +166,5 @@ npm run test:e2e
 `scripts/database/remote-capacity.ts`는 기존 15명 fixture와 가상 네 번째 지점을 포함한 SQL을 로컬에서 생성할 뿐 DB에 연결하지 않는다. 생성한 `.wrangler/remote/capacity-fixture.sql`과 적용 전 내보내기·실제 설정·확인 원문은 Git에서 제외한다. 반복 적용·자동 초기화용 SQL이 아니며 로컬 15명 fixture·기존 개발 DB·일반 시드 명령은 바꾸지 않았다. 로컬 seed CLI에는 원격 기능을 추가하지 않고 `remoteBindings: false`를 유지한다.
 
 기존 원격 가상 조회 Worker에는 가상 회원·상품·키오스크·이력 조회 API를 배포했으며 화면 assets·운영 DB·실제 회원·인증·업무 쓰기는 포함하지 않는다. health 자체는 여전히 상수 SQL만 실행한다. 가상 400명 조회의 측정 범위·수치·재현 절차는 [원격 가상 조회 검증](remote-validation.md)에서 별도로 관리한다. 별도 SPA·API 인증 환경은 [원격 인증 개발 안내](google-auth-remote-development.md)로 구분한다. 원격 가상 자료 준비와 조회 배포는 실제 출석·인증이나 무료 운영 검증 완료를 뜻하지 않는다.
+
+`0009_attendance_version.sql`은 기존 출석의 ID·날짜·원래 경로·기록을 유지하며 정정용 version을 1로 추가한다. 로컬 격리 DB에서 순차 적용·기존 기록 보존을 검증한다. 원격 DB에는 적용하지 않았다.
