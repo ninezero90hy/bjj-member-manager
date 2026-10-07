@@ -103,6 +103,51 @@ async function expectVerticalGap(first: Locator, second: Locator, expectedGap: n
   expect(secondBounds.y - (firstBounds.y + firstBounds.height)).toBeCloseTo(expectedGap, 1)
 }
 
+/** 두 삭제 키의 시각적 역할과 한 자리·전체 삭제의 실제 입력 결과를 함께 확인한다. */
+async function expectKioskDeletion(scope: Locator, screenshot: () => Promise<void>) {
+  for (const digit of '123')
+    await scope.getByRole('button', { name: `숫자 ${digit}`, exact: true }).click()
+  await expect(scope.getByLabel('4자리 중 3자리 입력됨', { exact: true })).toHaveText(
+    /1\s*2\s*3\s*—/,
+  )
+  const clear = scope.getByRole('button', { name: '전체 삭제', exact: true })
+  const backspace = scope.getByRole('button', { name: '마지막 숫자 지우기', exact: true })
+  for (const action of [
+    { button: clear, color: 'rgb(133, 84, 0)', background: 'rgb(255, 244, 220)', iconSize: 18 },
+    {
+      button: backspace,
+      color: SECONDARY_TEXT_COLOR,
+      background: 'rgb(242, 244, 247)',
+      iconSize: 22,
+    },
+  ]) {
+    await expect(action.button).toBeEnabled()
+    const appearance = await action.button.evaluate((element) => ({
+      fontSize: getComputedStyle(element).fontSize,
+      color: getComputedStyle(element).color,
+      background: getComputedStyle(element).backgroundColor,
+      height: element.getBoundingClientRect().height,
+    }))
+    expect(appearance.fontSize).toBe('14px')
+    expect(appearance.color).toBe(action.color)
+    expect(appearance.background).toBe(action.background)
+    expect(appearance.height).toBeGreaterThanOrEqual(73)
+    const icon = action.button.locator('svg')
+    await expect(icon).toHaveCount(1)
+    await expect(icon).toHaveAttribute('aria-hidden', 'true')
+    expect((await icon.boundingBox())?.width).toBe(action.iconSize)
+  }
+  await screenshot()
+  await backspace.click()
+  await expect(scope.getByLabel('4자리 중 2자리 입력됨', { exact: true })).toHaveText(
+    /1\s*2\s*—\s*—/,
+  )
+  await clear.click()
+  await expect(scope.getByLabel('4자리 중 0자리 입력됨', { exact: true })).toHaveText(
+    /—\s*—\s*—\s*—/,
+  )
+}
+
 test('독립 디자인 미리보기의 실제 폰트·대비·검색·테마와 업무 API 미호출', async ({
   page,
 }, testInfo) => {
@@ -223,6 +268,14 @@ test('적용된 관리자·키오스크의 모바일 넘침·키보드 포커스
     expect(bounds?.width).toBeGreaterThanOrEqual(48)
     expect(bounds?.height).toBeGreaterThanOrEqual(73)
   }
+  await expectKioskDeletion(page.getByRole('main'), () =>
+    page
+      .screenshot({
+        path: testInfo.outputPath('mat-preview-kiosk-delete-controls-mobile.png'),
+        fullPage: true,
+      })
+      .then(() => undefined),
+  )
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({ path: testInfo.outputPath('mat-app-kiosk.png'), fullPage: true })
 })
@@ -640,6 +693,15 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
         fullPage: true,
       })
     }
+    await expectKioskDeletion(kiosk, () =>
+      page
+        .screenshot({
+          path: testInfo.outputPath('mat-registered-kiosk-delete-controls-mobile.png'),
+          fullPage: true,
+        })
+        .then(() => undefined),
+    )
+    expect(saves).toHaveLength(0)
     await kiosk.getByRole('button', { name: '숫자 1', exact: true }).click()
     await page.clock.fastForward(KIOSK_IDLE_MS - 1)
     await expect(kiosk.getByLabel('4자리 중 1자리 입력됨', { exact: true })).toBeVisible()

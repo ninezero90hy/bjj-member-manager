@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Delete, RotateCcw } from 'lucide-react'
 import type { Branch } from '../config/branches'
 import {
   KIOSK_IDLE_MS,
@@ -336,7 +337,10 @@ export function RegisteredKiosk({
               {digit}
             </button>
           ))}
-          <button onClick={clear}>전체 삭제</button>
+          <button className="secondary-key keypad-clear" onClick={clear}>
+            <RotateCcw size={18} aria-hidden="true" />
+            전체 삭제
+          </button>
           <button
             disabled={busy || digits.length === 4}
             aria-label="숫자 0"
@@ -348,6 +352,7 @@ export function RegisteredKiosk({
             0
           </button>
           <button
+            className="secondary-key keypad-backspace"
             disabled={busy}
             aria-label="마지막 숫자 지우기"
             onClick={() => {
@@ -355,6 +360,7 @@ export function RegisteredKiosk({
               setInteraction((value) => value + 1)
             }}
           >
+            <Delete size={22} aria-hidden="true" />
             삭제
           </button>
         </div>

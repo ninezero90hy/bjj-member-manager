@@ -242,7 +242,12 @@ function BranchKiosk({ branch }: { branch: Branch }) {
               {digit}
             </button>
           ))}
-          <button className="secondary-key" onClick={reset} disabled={loading || !digits}>
+          <button
+            className="secondary-key keypad-clear"
+            onClick={reset}
+            disabled={loading || !digits}
+          >
+            <RotateCcw size={18} aria-hidden="true" />
             전체 삭제
           </button>
           <button
@@ -253,12 +258,13 @@ function BranchKiosk({ branch }: { branch: Branch }) {
             0
           </button>
           <button
-            className="secondary-key"
+            className="secondary-key keypad-backspace"
             disabled={loading || !digits}
             aria-label="마지막 숫자 지우기"
             onClick={() => setDigits((value) => value.slice(0, -1))}
           >
-            <Delete size={26} aria-hidden="true" />
+            <Delete size={22} aria-hidden="true" />
+            삭제
           </button>
         </div>
         {error && (

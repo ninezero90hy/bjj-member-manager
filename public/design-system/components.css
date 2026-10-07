@@ -205,6 +205,29 @@ body .keypad button:disabled {
 }
 body .keypad .secondary-key {
   font-size: var(--mat-text-label);
+  flex-direction: column;
+  gap: var(--mat-space-1);
+}
+body .keypad .secondary-key > svg {
+  flex-shrink: 0;
+}
+body .keypad .keypad-clear:not(:disabled) {
+  background: var(--mat-warning-soft);
+  color: var(--mat-warning);
+}
+body .keypad .keypad-clear:hover:not(:disabled),
+body .keypad .keypad-clear:active:not(:disabled) {
+  background: var(--mat-warning-soft);
+  border-color: var(--mat-warning);
+}
+body .keypad .keypad-backspace:not(:disabled) {
+  background: var(--mat-surface-subtle);
+  color: var(--mat-text-secondary);
+}
+body .keypad .keypad-backspace:hover:not(:disabled),
+body .keypad .keypad-backspace:active:not(:disabled) {
+  background: var(--mat-surface-subtle);
+  border-color: var(--mat-border-strong);
 }
 body .kiosk-submit {
   min-height: 60px;
