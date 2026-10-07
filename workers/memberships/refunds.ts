@@ -1,0 +1,133 @@
+import type { D1Database } from '@cloudflare/workers-types'
+import { parseMembershipRefund, type MembershipRefund } from '../../src/domain/membershipRefund.ts'
+import { AuthError } from '../auth/http.ts'
+import { commitBusinessMutation, OWN_MUTATION } from '../business/mutation.ts'
+import type { MemberActor } from '../members/registration.ts'
+import { readMembershipForMutation } from './current.ts'
+/** 기간별 한 환불과 이용 중지·변경·감사를 함께 저장하고 원구매·결제·날짜·회원 상태는 보존한다. */
+export function createMembershipRefundStore(database: D1Database) {
+  return {
+    async refund(
+      actor: MemberActor,
+      dojoId: string,
+      memberId: string,
+      input: MembershipRefund,
+      key: string,
+      now: string,
+    ) {
+      const validated = parseMembershipRefund(input)
+      const receipt = { branchId: dojoId, targetId: memberId, version: validated.memberVersion + 1 }
+      const snapshot = await readMembershipForMutation(database, actor, dojoId, memberId, key, now)
+      const payload = { memberId, ...validated }
+      if (snapshot.replay)
+        return commitBusinessMutation(
+          database,
+          actor,
+          dojoId,
+          key,
+          now,
+          'membership_refund',
+          payload,
+          receipt,
+          { sql: '0', bindings: [] },
+          () => [],
+        )
+      const period = snapshot.period
+      if (
+        snapshot.memberVersion !== validated.memberVersion ||
+        period.id !== validated.periodId ||
+        period.version !== validated.periodVersion ||
+        period.status === 'refunded'
+      )
+        throw new AuthError('CONFLICT', '기간이 변경됐거나 이미 환불된 기간입니다.', 409)
+      const refundId = crypto.randomUUID()
+      return commitBusinessMutation(
+        database,
+        actor,
+        dojoId,
+        key,
+        now,
+        'membership_refund',
+        payload,
+        receipt,
+        {
+          sql: `EXISTS (SELECT 1 FROM members m JOIN membership_periods p ON p.dojo_id = m.dojo_id AND p.member_id = m.id AND p.id = m.current_period_id
+          WHERE m.dojo_id = ? AND m.id = ? AND m.version = ? AND p.id = ? AND p.version = ? AND p.status = 'active'
+          AND NOT EXISTS (SELECT 1 FROM membership_refunds refund WHERE refund.dojo_id = p.dojo_id AND refund.period_id = p.id))`,
+          bindings: [dojoId, memberId, validated.memberVersion, period.id, period.version],
+        },
+        (operationId) => [
+          database
+            .prepare(
+              `INSERT INTO membership_refunds (id, dojo_id, member_id, period_id, amount_krw, refund_date, reason, created_by_admin_id, created_at)
+          SELECT ?, dojo_id, member_id, id, ?, ?, ?, ?, ? FROM membership_periods WHERE dojo_id = ? AND member_id = ? AND id = ? AND version = ? AND ${OWN_MUTATION}`,
+            )
+            .bind(
+              refundId,
+              validated.amount,
+              validated.refundDate,
+              validated.reason,
+              actor.adminId,
+              now,
+              dojoId,
+              memberId,
+              period.id,
+              period.version,
+              operationId,
+            ),
+          database
+            .prepare(
+              `INSERT INTO membership_period_changes (id, dojo_id, member_id, period_id, refund_id, kind, before_start_date, before_end_date, after_start_date, after_end_date,
+          before_status, after_status, days_delta, reason, created_by_admin_id, created_at)
+          SELECT ?, dojo_id, member_id, id, ?, 'refund', start_date, end_date, start_date, end_date, status, 'refunded', 0, ?, ?, ?
+          FROM membership_periods WHERE dojo_id = ? AND member_id = ? AND id = ? AND version = ? AND ${OWN_MUTATION}`,
+            )
+            .bind(
+              operationId,
+              refundId,
+              validated.reason,
+              actor.adminId,
+              now,
+              dojoId,
+              memberId,
+              period.id,
+              period.version,
+              operationId,
+            ),
+          database
+            .prepare(
+              `INSERT INTO audit_logs (id, dojo_id, member_id, actor_admin_id, operation, target_type, target_id, before_json, after_json, reason, created_at)
+          SELECT ?, dojo_id, member_id, ?, 'membership_refund', 'membership_period', id,
+          json_object('startDate', start_date, 'endDate', end_date, 'status', status, 'version', version),
+          json_object('startDate', start_date, 'endDate', end_date, 'status', 'refunded', 'version', version + 1, 'refundId', ?, 'amount', ?, 'refundDate', ?), ?, ?
+          FROM membership_periods WHERE dojo_id = ? AND member_id = ? AND id = ? AND version = ? AND ${OWN_MUTATION}`,
+            )
+            .bind(
+              crypto.randomUUID(),
+              actor.adminId,
+              refundId,
+              validated.amount,
+              validated.refundDate,
+              validated.reason,
+              now,
+              dojoId,
+              memberId,
+              period.id,
+              period.version,
+              operationId,
+            ),
+          database
+            .prepare(
+              `UPDATE membership_periods SET status = 'refunded', version = version + 1, updated_at = ? WHERE dojo_id = ? AND member_id = ? AND id = ? AND version = ? AND ${OWN_MUTATION}`,
+            )
+            .bind(now, dojoId, memberId, period.id, period.version, operationId),
+          database
+            .prepare(
+              `UPDATE members SET version = version + 1, updated_at = ? WHERE dojo_id = ? AND id = ? AND version = ? AND ${OWN_MUTATION}`,
+            )
+            .bind(now, dojoId, memberId, validated.memberVersion, operationId),
+        ],
+      )
+    },
+  }
+}

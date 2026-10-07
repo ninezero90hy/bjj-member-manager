@@ -286,3 +286,22 @@ export function seoulDateAt(instant: Date): string {
     parts.find((item) => item.type === type)?.value
   return addDays(`${part('year')}-${part('month')}-${part('day')}`, 0)
 }
+
+/** 현재 기간의 보상 일수만 더하고 시작일·환불 중지 상태를 바꾸지 않는 전후 계획을 구한다. */
+export function planMembershipCompensation(
+  membership: Pick<CurrentMembership, 'startDate' | 'endDate' | 'status'>,
+  days: number,
+) {
+  if (!Number.isSafeInteger(days) || days < 1)
+    throw new RangeError('보상 일수는 양의 정수여야 합니다.')
+  const startDate = addDays(membership.startDate, 0)
+  const beforeEndDate = addDays(membership.endDate, 0)
+  if (startDate > beforeEndDate) throw new RangeError('이용기간 날짜 순서를 확인해주세요.')
+  return {
+    startDate,
+    beforeEndDate,
+    endDate: addDays(beforeEndDate, days),
+    status: membership.status,
+    daysDelta: days,
+  }
+}

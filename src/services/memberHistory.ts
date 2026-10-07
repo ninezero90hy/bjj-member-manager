@@ -85,6 +85,14 @@ function pauseMetadata(
   }
 }
 
+/** 이전 응답의 생략은 허용하되 실제 메모는 문자열로 검증해 관리자 이력에만 보존한다. */
+function paymentMetadata(value: unknown): { note?: string } {
+  const entry = record(value)
+  if (entry.note === undefined) return {}
+  if (typeof entry.note !== 'string' || entry.note.includes('\0')) throw new Error(INVALID_HISTORY)
+  return { note: entry.note }
+}
+
 function periodState(value: unknown): 'active' | 'refunded' {
   if (value === 'active' || value === 'refunded') return value
   throw new Error(INVALID_HISTORY)
@@ -140,6 +148,7 @@ export function parseManagedHistory(
     payments: entries(response.payments).map((entry, index) => ({
       ...history.payments[index],
       ...recording(entry),
+      ...paymentMetadata(entry),
     })),
     refunds: entries(response.refunds).map((entry, index) => ({
       ...history.refunds[index],

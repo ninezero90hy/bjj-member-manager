@@ -1,3 +1,5 @@
+import { MembershipRefundPanel } from './MembershipRefundPanel'
+import { MembershipCompensationPanel } from './MembershipCompensationPanel'
 import { MembershipAdjustmentPanel } from './MembershipAdjustmentPanel'
 import { MembershipPurchasePanel } from './MembershipPurchasePanel'
 import { MemberChangeHistory } from './MemberChangeHistory'
@@ -357,6 +359,17 @@ export function ManagedMemberDetailPage() {
         key={`purchase:${branch.id}:${member.id}:${member.version}`}
         member={member}
         today={result.today}
+        onSaved={() => setRevision(revision + 1)}
+      />
+      <MembershipRefundPanel
+        key={`refund:${branch.id}:${member.id}:${member.version}`}
+        member={member}
+        today={result.today}
+        onSaved={() => setRevision(revision + 1)}
+      />
+      <MembershipCompensationPanel
+        key={`compensation:${branch.id}:${member.id}:${member.version}`}
+        member={member}
         onSaved={() => setRevision(revision + 1)}
       />
       <MembershipAdjustmentPanel

@@ -1,3 +1,8 @@
+import { evaluateAttendanceMembership } from '../src/domain/membership.ts'
+import { createMembershipRefundStore } from '../workers/memberships/refunds.ts'
+import type { MembershipRefund } from '../src/domain/membershipRefund.ts'
+import { createMembershipCompensationStore } from '../workers/memberships/compensations.ts'
+import type { MembershipCompensation } from '../src/domain/membershipCompensation.ts'
 import { createMembershipAdjustmentStore } from '../workers/memberships/adjustments.ts'
 import { createMembershipPurchaseStore } from '../workers/memberships/purchases.ts'
 import type { PurchaseInput } from '../src/domain/membershipPurchase.ts'
@@ -728,6 +733,15 @@ async function verifyMembershipPurchases(database: D1Database, actor: MemberActo
   assert.equal(original.membership.endDate, '2026-11-06')
   const firstHistory = await historyStore.read(actor, SUWON, member.id, 1, NOW)
   assert(firstHistory)
+  assert.equal(firstHistory.payments[0].note, input.note)
+  const kiosk = await createD1PreviewReader(database).kioskMembers(
+    SUWON,
+    INPUT.phone.slice(-4),
+    input.expectedToday,
+  )
+  assert(kiosk.some((entry) => entry.id === member.id))
+  assert(!JSON.stringify(kiosk).includes(input.note))
+  assert(kiosk.every((entry) => !('payments' in entry) && !('note' in entry)))
   assert.equal(firstHistory.payments[0].amount, 90000)
   assert.equal(firstHistory.payments[0].purchaseId, firstHistory.purchases[0].id)
   assert.match(firstHistory.purchases[0].salesTerms, /보존할 도복 대여 약정/)
@@ -1347,6 +1361,770 @@ async function verifyMembershipPurchases(database: D1Database, actor: MemberActo
   )
 }
 
+/** 실제 격리 D1에서 환불 원자성·재시도·현재 기간 경계와 원문 보존을 검증한다. */
+async function verifyMembershipRefunds(database: D1Database, actor: MemberActor) {
+  const product = await createProductStore(database).create(
+    actor,
+    SUWON,
+    {
+      name: '가상 환불 검증 상품',
+      durationMonths: 1,
+      price: 100000,
+      isActive: true,
+      salesTerms: '환불 원문 보존',
+    },
+    'refund-product-key',
+    NOW,
+  )
+  const queries = createMemberQueryStore(database)
+  const store = createMembershipRefundStore(database)
+  const purchases = createMembershipPurchaseStore(database)
+  const createTarget = async (suffix: string) => {
+    const member = await createMemberRegistrationStore(database).register(
+      actor,
+      SUWON,
+      INPUT,
+      `refund-member-${suffix}`,
+      NOW,
+    )
+    await purchases.purchase(
+      actor,
+      SUWON,
+      member.id,
+      {
+        productId: product.targetId,
+        productVersion: 1,
+        memberVersion: 1,
+        periodId: null,
+        periodVersion: null,
+        amount: 100000,
+        method: 'cash',
+        note: '환불 후 보존 메모',
+        expectedToday: '2026-10-07',
+        termsConfirmed: true,
+      },
+      `refund-purchase-${suffix}`,
+      NOW,
+    )
+    const profile = await queries.find(actor, SUWON, member.id, '2026-10-07', NOW)
+    assert(profile?.membership)
+    const input: MembershipRefund = {
+      memberVersion: profile.version,
+      periodId: profile.membership.id,
+      periodVersion: profile.currentPeriodVersion ?? 0,
+      amount: 73000,
+      refundDate: '2026-10-07',
+      reason: '가상 환불 원문 검증',
+    }
+    return { member, profile, input }
+  }
+  const counts = async () =>
+    (
+      await database.batch<{ total: number }>(
+        [
+          'members',
+          'membership_periods',
+          'membership_purchases',
+          'payments',
+          'membership_refunds',
+          'membership_period_changes',
+          'audit_logs',
+          'idempotency_requests',
+        ].map((table) => database.prepare(`SELECT count(*) AS total FROM ${table}`)),
+      )
+    ).map((result) => result.results[0]?.total)
+  const target = await createTarget('original')
+  const archivedId = crypto.randomUUID()
+  await database
+    .prepare(
+      "INSERT INTO membership_periods (id, dojo_id, member_id, start_date, end_date, created_at, updated_at) VALUES (?, ?, ?, '2026-07-01', '2026-07-31', ?, ?)",
+    )
+    .bind(archivedId, SUWON, target.member.id, NOW, NOW)
+    .run()
+  await database
+    .prepare(
+      "INSERT INTO attendances (id, dojo_id, member_id, attendance_date, checked_in_at, source, created_by_admin_id, reason, created_at) VALUES (?, ?, ?, '2026-10-07', ?, 'admin', ?, '보존할 가상 출석', ?)",
+    )
+    .bind(crypto.randomUUID(), SUWON, target.member.id, NOW, actor.adminId, NOW)
+    .run()
+  await database
+    .prepare(
+      "INSERT INTO membership_pauses (id, dojo_id, member_id, period_id, requested_start_date, requested_end_date, actual_start_date, actual_end_date, granted_days, created_by_admin_id, created_at) VALUES (?, ?, ?, ?, '2026-10-08', '2026-10-09', '2026-10-08', '2026-10-09', 2, ?, ?)",
+    )
+    .bind(crypto.randomUUID(), SUWON, target.member.id, target.input.periodId, actor.adminId, NOW)
+    .run()
+  const immutable = async () =>
+    (
+      await database.batch<Record<string, unknown>>([
+        ...['membership_purchases', 'payments', 'membership_pauses', 'attendances'].map((table) =>
+          database
+            .prepare(`SELECT * FROM ${table} WHERE dojo_id = ? AND member_id = ? ORDER BY id`)
+            .bind(SUWON, target.member.id),
+        ),
+        database.prepare('SELECT * FROM membership_periods WHERE id = ?').bind(archivedId),
+      ])
+    ).map((result) => result.results)
+  const before = await immutable()
+  const receipt = await store.refund(
+    actor,
+    SUWON,
+    target.member.id,
+    target.input,
+    'refund-original-key',
+    NOW,
+  )
+  const stopped = await queries.find(actor, SUWON, target.member.id, '2026-10-07', NOW)
+  assert(stopped?.membership)
+  assert.equal(stopped.membership.status, 'refunded')
+  assert.equal(stopped.status, 'refunded')
+  assert.deepEqual(evaluateAttendanceMembership(stopped.membership, '2026-10-07'), {
+    allowed: false,
+    status: 'refunded',
+    code: 'MEMBERSHIP_REFUNDED',
+  })
+  const kiosk = (
+    await createD1PreviewReader(database).kioskMembers(SUWON, '5678', '2026-10-07')
+  ).find((candidate) => candidate.id === target.member.id)
+  assert.equal(kiosk?.membership?.status, 'refunded')
+  assert(!JSON.stringify(kiosk).includes('73000'))
+  assert(!JSON.stringify(kiosk).includes(target.input.reason))
+  assert(!JSON.stringify(kiosk).includes('환불 후 보존 메모'))
+  assert.equal(stopped.membership.startDate, target.profile.membership?.startDate)
+  assert.equal(stopped.membership.endDate, target.profile.membership?.endDate)
+  assert.equal(stopped.phone, target.profile.phone)
+  assert.equal(stopped.withdrawnAt, target.profile.withdrawnAt)
+  assert.deepEqual(await immutable(), before)
+  const history = await createMemberHistoryStore(database).read(
+    actor,
+    SUWON,
+    target.member.id,
+    1,
+    NOW,
+  )
+  assert.equal(history?.refunds[0]?.amount, 73000)
+  assert.equal(history?.refunds[0]?.reason, target.input.reason)
+  assert.equal(history?.refunds[0]?.recordedById, actor.adminId)
+  assert(
+    history?.changes.some(
+      (change) =>
+        change.kind === 'refund' &&
+        change.beforeStatus === 'active' &&
+        change.afterStatus === 'refunded' &&
+        change.daysDelta === 0,
+    ),
+  )
+  const after = await counts()
+  assert.deepEqual(
+    await store.refund(actor, SUWON, target.member.id, target.input, 'refund-original-key', NOW),
+    receipt,
+  )
+  assert.deepEqual(await counts(), after)
+  const conflict = (error: unknown) => error instanceof AuthError && error.status === 409
+  await assert.rejects(
+    () =>
+      store.refund(
+        actor,
+        SUWON,
+        target.member.id,
+        { ...target.input, amount: 1 },
+        'refund-original-key',
+        NOW,
+      ),
+    conflict,
+  )
+  await assert.rejects(
+    () =>
+      store.refund(
+        actor,
+        SUWON,
+        target.member.id,
+        {
+          ...target.input,
+          memberVersion: stopped.version,
+          periodVersion: stopped.currentPeriodVersion ?? 0,
+        },
+        'refund-second-key',
+        NOW,
+      ),
+    conflict,
+  )
+  await database
+    .prepare("UPDATE membership_periods SET status = 'active' WHERE id = ?")
+    .bind(target.input.periodId)
+    .run()
+  await assert.rejects(
+    () =>
+      store.refund(
+        actor,
+        SUWON,
+        target.member.id,
+        {
+          ...target.input,
+          memberVersion: stopped.version,
+          periodVersion: stopped.currentPeriodVersion ?? 0,
+        },
+        'refund-existing-row-key',
+        NOW,
+      ),
+    conflict,
+  )
+  assert.deepEqual(await counts(), after)
+  await database
+    .prepare("UPDATE membership_periods SET status = 'refunded' WHERE id = ?")
+    .bind(target.input.periodId)
+    .run()
+  const rollback = await createTarget('rollback')
+  const rollbackCounts = await counts()
+  for (const [table, event] of [
+    ['membership_refunds', 'INSERT'],
+    ['membership_period_changes', 'INSERT'],
+    ['audit_logs', 'INSERT'],
+    ['membership_periods', 'UPDATE'],
+    ['members', 'UPDATE'],
+  ] as const) {
+    await database.exec(
+      `CREATE TRIGGER reject_refund_write BEFORE ${event} ON ${table} BEGIN SELECT RAISE(ABORT, 'synthetic refund failure'); END`,
+    )
+    await assert.rejects(() =>
+      store.refund(
+        actor,
+        SUWON,
+        rollback.member.id,
+        rollback.input,
+        `refund-rollback-${table}`,
+        NOW,
+      ),
+    )
+    assert.deepEqual(await counts(), rollbackCounts)
+    assert.deepEqual(
+      await queries.find(actor, SUWON, rollback.member.id, '2026-10-07', NOW),
+      rollback.profile,
+    )
+    await database.exec('DROP TRIGGER reject_refund_write')
+  }
+  await assert.rejects(
+    () =>
+      store.refund(
+        actor,
+        SUWON,
+        target.member.id,
+        { ...target.input, periodId: archivedId },
+        'refund-archived-key',
+        NOW,
+      ),
+    conflict,
+  )
+  await assert.rejects(
+    () =>
+      store.refund(actor, GWANGJU, rollback.member.id, rollback.input, 'refund-foreign-key', NOW),
+    (error: unknown) => error instanceof AuthError && error.status === 404,
+  )
+  await assert.rejects(
+    () =>
+      store.refund(
+        { ...actor, version: actor.version + 1 },
+        SUWON,
+        target.member.id,
+        target.input,
+        'refund-original-key',
+        NOW,
+      ),
+    (error: unknown) => error instanceof AuthError && error.status === 403,
+  )
+  assert.deepEqual(await counts(), rollbackCounts)
+  const same = await createTarget('same-key')
+  const repeats = await Promise.all(
+    Array.from({ length: 5 }, () =>
+      store.refund(actor, SUWON, same.member.id, same.input, 'refund-concurrent-same', NOW),
+    ),
+  )
+  assert(repeats.every((result) => JSON.stringify(result) === JSON.stringify(repeats[0])))
+  const race = await createTarget('different-key')
+  const outcomes = await Promise.allSettled([
+    store.refund(actor, SUWON, race.member.id, race.input, 'refund-concurrent-first', NOW),
+    store.refund(actor, SUWON, race.member.id, race.input, 'refund-concurrent-second', NOW),
+  ])
+  assert.equal(outcomes.filter((result) => result.status === 'fulfilled').length, 1)
+  for (const result of outcomes) if (result.status === 'rejected') assert(conflict(result.reason))
+  const mixed = await createTarget('compensation-race')
+  const mixedOutcomes = await Promise.allSettled([
+    store.refund(actor, SUWON, mixed.member.id, mixed.input, 'refund-comp-race-key', NOW),
+    createMembershipCompensationStore(database).compensate(
+      actor,
+      SUWON,
+      mixed.member.id,
+      {
+        memberVersion: mixed.input.memberVersion,
+        periodId: mixed.input.periodId,
+        periodVersion: mixed.input.periodVersion,
+        days: 3,
+        reason: '동시 보상',
+      },
+      'comp-refund-race-key',
+      NOW,
+    ),
+  ])
+  assert.equal(mixedOutcomes.filter((result) => result.status === 'fulfilled').length, 1)
+  for (const result of mixedOutcomes)
+    if (result.status === 'rejected') assert(conflict(result.reason))
+  const purchaseRace = await createTarget('purchase-race')
+  const purchaseOutcomes = await Promise.allSettled([
+    store.refund(
+      actor,
+      SUWON,
+      purchaseRace.member.id,
+      purchaseRace.input,
+      'refund-purchase-race-key',
+      NOW,
+    ),
+    purchases.purchase(
+      actor,
+      SUWON,
+      purchaseRace.member.id,
+      {
+        productId: product.targetId,
+        productVersion: 1,
+        memberVersion: purchaseRace.input.memberVersion,
+        periodId: purchaseRace.input.periodId,
+        periodVersion: purchaseRace.input.periodVersion,
+        amount: 100000,
+        method: 'cash',
+        note: '경합 구매',
+        expectedToday: '2026-10-07',
+        termsConfirmed: true,
+      },
+      'purchase-refund-race-key',
+      NOW,
+    ),
+  ])
+  assert.equal(purchaseOutcomes.filter((result) => result.status === 'fulfilled').length, 1)
+  for (const result of purchaseOutcomes)
+    if (result.status === 'rejected') assert(conflict(result.reason))
+  const headers = {
+    Origin: ORIGIN,
+    'X-Bjj-Request': '1',
+    Cookie: `bjj_admin=${actor.credential}`,
+    'X-Bjj-Admin-Version': String(actor.version),
+    'X-CSRF-Token': await sessionCsrf(actor.credential),
+    'Content-Type': 'application/json',
+    'Idempotency-Key': 'refund-http-request-key',
+  }
+  const environment = {
+    APP_ENV: 'test',
+    AUTH_ENABLED: 'true',
+    AUTH_ORIGIN: ORIGIN,
+    GOOGLE_CLIENT_ID: 'synthetic-local-client',
+    DB: database,
+  }
+  const request = (overrides: Record<string, string> = {}, payload: unknown = rollback.input) =>
+    new Request(`${ORIGIN}/api/admin/dojos/${SUWON}/members/${rollback.member.id}/refunds`, {
+      method: 'POST',
+      headers: { ...headers, ...overrides },
+      body: JSON.stringify(payload),
+    })
+  for (const [overrides, status] of [
+    [{ Origin: 'https://foreign.invalid' }, 403],
+    [{ 'X-CSRF-Token': '' }, 403],
+    [{ Cookie: '' }, 401],
+  ] as const)
+    assert.equal(
+      (
+        await memberManagementResponse(request(overrides), environment, {
+          now: () => new Date(NOW),
+        })
+      ).status,
+      status,
+    )
+  assert.equal(
+    (
+      await memberManagementResponse(
+        request({}, { ...rollback.input, status: 'active' }),
+        environment,
+        { now: () => new Date(NOW) },
+      )
+    ).status,
+    400,
+  )
+  await database.exec(
+    "CREATE TRIGGER reject_refund_http BEFORE INSERT ON membership_refunds BEGIN SELECT RAISE(ABORT, 'synthetic HTTP rollback'); END",
+  )
+  const failedHttpCounts = await counts()
+  assert.equal(
+    (await memberManagementResponse(request(), environment, { now: () => new Date(NOW) })).status,
+    503,
+  )
+  assert.deepEqual(await counts(), failedHttpCounts)
+  await database.exec('DROP TRIGGER reject_refund_http')
+  assert.equal(
+    (await memberManagementResponse(request(), environment, { now: () => new Date(NOW) })).status,
+    200,
+  )
+  const afterHttp = await counts()
+  assert.equal(
+    (await memberManagementResponse(request(), environment, { now: () => new Date(NOW) })).status,
+    200,
+  )
+  assert.deepEqual(await counts(), afterHttp)
+  await createMembershipCompensationStore(database).compensate(
+    actor,
+    SUWON,
+    target.member.id,
+    {
+      memberVersion: stopped.version,
+      periodId: target.input.periodId,
+      periodVersion: stopped.currentPeriodVersion ?? 0,
+      days: 2,
+      reason: '환불 상태 보존',
+    },
+    'refund-after-comp-key',
+    NOW,
+  )
+  const compensated = await queries.find(actor, SUWON, target.member.id, '2026-10-07', NOW)
+  assert(compensated?.membership)
+  assert.equal(compensated.status, 'refunded')
+  await purchases.purchase(
+    actor,
+    SUWON,
+    target.member.id,
+    {
+      productId: product.targetId,
+      productVersion: 1,
+      memberVersion: compensated.version,
+      periodId: compensated.membership.id,
+      periodVersion: compensated.currentPeriodVersion ?? null,
+      amount: 100000,
+      method: 'cash',
+      note: '새 이용기간',
+      expectedToday: '2026-10-07',
+      termsConfirmed: true,
+    },
+    'refund-new-period-key',
+    NOW,
+  )
+  const renewed = await queries.find(actor, SUWON, target.member.id, '2026-10-07', NOW)
+  assert(renewed?.membership)
+  assert.notEqual(renewed.membership.id, target.input.periodId)
+  assert.equal(renewed.status, 'active')
+  const finalCounts = await counts()
+  assert.deepEqual(
+    await store.refund(actor, SUWON, target.member.id, target.input, 'refund-original-key', NOW),
+    receipt,
+  )
+  assert.deepEqual(await counts(), finalCounts)
+  assert.deepEqual(await queries.find(actor, SUWON, target.member.id, '2026-10-07', NOW), renewed)
+  const finalOriginals = await immutable()
+  for (const [index, records] of before.entries())
+    for (const record of records)
+      assert(
+        finalOriginals[index]?.some((saved) => JSON.stringify(saved) === JSON.stringify(record)),
+      )
+  const finalHistory = await createMemberHistoryStore(database).read(
+    actor,
+    SUWON,
+    target.member.id,
+    1,
+    NOW,
+  )
+  assert.deepEqual(finalHistory?.refunds, history?.refunds)
+}
+
+/** 보상은 구매 원문·보관 기간을 유지하며 동시 요청·불명확한 재시도·오류를 원자적으로 처리한다. */
+async function verifyMembershipCompensations(database: D1Database, actor: MemberActor) {
+  const product = await createProductStore(database).create(
+    actor,
+    SUWON,
+    {
+      name: '가상 보상 검증 상품',
+      durationMonths: 1,
+      price: 100000,
+      isActive: true,
+      salesTerms: '보존 약정',
+    },
+    'compensation-product-key',
+    NOW,
+  )
+  const member = await createMemberRegistrationStore(database).register(
+    actor,
+    SUWON,
+    INPUT,
+    'compensation-member-key',
+    NOW,
+  )
+  await createMembershipPurchaseStore(database).purchase(
+    actor,
+    SUWON,
+    member.id,
+    {
+      productId: product.targetId,
+      productVersion: 1,
+      memberVersion: 1,
+      periodId: null,
+      periodVersion: null,
+      amount: 100000,
+      method: 'cash',
+      note: '보존할 결제 메모',
+      expectedToday: '2026-10-07',
+      termsConfirmed: true,
+    },
+    'compensation-purchase-key',
+    NOW,
+  )
+  const queries = createMemberQueryStore(database)
+  const historyStore = createMemberHistoryStore(database)
+  const store = createMembershipCompensationStore(database)
+  const profile = async () => {
+    const saved = await queries.find(actor, SUWON, member.id, '2026-10-07', NOW)
+    assert(saved?.membership)
+    return saved
+  }
+  const original = await profile()
+  assert(original.membership)
+  const periodId = original.membership.id
+  const archivedId = crypto.randomUUID()
+  await database
+    .prepare(
+      `INSERT INTO membership_periods (id, dojo_id, member_id, start_date, end_date, created_at, updated_at)
+    VALUES (?, ?, ?, '2026-07-01', '2026-07-31', ?, ?)`,
+    )
+    .bind(archivedId, SUWON, member.id, NOW, NOW)
+    .run()
+  await database
+    .prepare(
+      `INSERT INTO membership_pauses (id, dojo_id, member_id, period_id, requested_start_date, requested_end_date,
+    actual_start_date, actual_end_date, granted_days, created_by_admin_id, created_at) VALUES (?, ?, ?, ?, '2026-10-08', '2026-10-09', '2026-10-08', '2026-10-09', 2, ?, ?)`,
+    )
+    .bind(crypto.randomUUID(), SUWON, member.id, periodId, actor.adminId, NOW)
+    .run()
+  await database
+    .prepare('UPDATE membership_periods SET end_date = ?, version = version + 1 WHERE id = ?')
+    .bind('2026-11-08', periodId)
+    .run()
+  const immutable = async () =>
+    (
+      await database.batch<Record<string, unknown>>([
+        ...['membership_purchases', 'payments', 'membership_pauses', 'membership_refunds'].map(
+          (table) =>
+            database
+              .prepare(`SELECT * FROM ${table} WHERE dojo_id = ? AND member_id = ? ORDER BY id`)
+              .bind(SUWON, member.id),
+        ),
+        database.prepare('SELECT * FROM membership_periods WHERE id = ?').bind(archivedId),
+      ])
+    ).map((result) => result.results)
+  const counts = async () =>
+    (
+      await database.batch<{ total: number }>(
+        [
+          'membership_periods',
+          'membership_purchases',
+          'payments',
+          'membership_period_changes',
+          'membership_refunds',
+          'audit_logs',
+          'idempotency_requests',
+        ].map((table) => database.prepare(`SELECT count(*) AS total FROM ${table}`)),
+      )
+    ).map((result) => result.results[0]?.total)
+  const nextInput = async (days = 1): Promise<MembershipCompensation> => {
+    const current = await profile()
+    assert(current.membership)
+    return {
+      memberVersion: current.version,
+      periodId: current.membership.id,
+      periodVersion: current.currentPeriodVersion ?? 0,
+      days,
+      reason: '가상 과거 보상',
+    }
+  }
+  const preserved = await immutable()
+  const input = await nextInput(5)
+  const first = await store.compensate(
+    actor,
+    SUWON,
+    member.id,
+    input,
+    'compensation-first-key',
+    NOW,
+  )
+  const after = await profile()
+  assert(after.membership)
+  assert.equal(after.membership.id, periodId)
+  assert.equal(after.membership.startDate, '2026-10-07')
+  assert.equal(after.membership.endDate, '2026-11-13')
+  assert.deepEqual(await immutable(), preserved)
+  const history = await historyStore.read(actor, SUWON, member.id, 1, NOW)
+  assert(
+    history?.changes.some(
+      (change) =>
+        change.kind === 'compensation' &&
+        change.beforeEndDate === '2026-11-08' &&
+        change.afterEndDate === '2026-11-13' &&
+        change.daysDelta === 5 &&
+        change.reason === input.reason &&
+        change.recordedById === actor.adminId,
+    ),
+  )
+  const beforeRepeat = await counts()
+  assert.deepEqual(
+    await store.compensate(actor, SUWON, member.id, input, 'compensation-first-key', NOW),
+    first,
+  )
+  assert.deepEqual(await counts(), beforeRepeat)
+  await assert.rejects(
+    () =>
+      store.compensate(
+        actor,
+        SUWON,
+        member.id,
+        { ...input, days: 6 },
+        'compensation-first-key',
+        NOW,
+      ),
+    (error: unknown) => error instanceof AuthError && error.status === 409,
+  )
+  await assert.rejects(
+    () => store.compensate(actor, SUWON, member.id, input, 'compensation-stale-key', NOW),
+    (error: unknown) => error instanceof AuthError && error.status === 409,
+  )
+  assert.deepEqual(await counts(), beforeRepeat)
+  const raceInput = await nextInput()
+  const races = await Promise.allSettled(
+    [1, 2].map((index) =>
+      store.compensate(actor, SUWON, member.id, raceInput, `compensation-race-${index}`, NOW),
+    ),
+  )
+  assert.equal(races.filter((result) => result.status === 'fulfilled').length, 1)
+  for (const result of races)
+    if (result.status === 'rejected')
+      assert(result.reason instanceof AuthError && result.reason.status === 409)
+  const sameInput = await nextInput()
+  const receipts = await Promise.all(
+    Array.from({ length: 5 }, () =>
+      store.compensate(actor, SUWON, member.id, sameInput, 'compensation-same-key', NOW),
+    ),
+  )
+  assert(receipts.every((receipt) => receipt.version === receipts[0].version))
+  const beforeRollback = await counts()
+  const beforeProfile = await profile()
+  const rollbackInput = await nextInput()
+  for (const table of ['membership_period_changes', 'audit_logs']) {
+    await database.exec(
+      `CREATE TRIGGER reject_compensation_write BEFORE INSERT ON ${table} BEGIN SELECT RAISE(ABORT, 'synthetic compensation failure'); END`,
+    )
+    await assert.rejects(() =>
+      store.compensate(
+        actor,
+        SUWON,
+        member.id,
+        rollbackInput,
+        `compensation-rollback-${table}`,
+        NOW,
+      ),
+    )
+    assert.deepEqual(await counts(), beforeRollback)
+    assert.deepEqual(await profile(), beforeProfile)
+    await database.exec('DROP TRIGGER reject_compensation_write')
+  }
+  await assert.rejects(
+    () =>
+      store.compensate(
+        actor,
+        SUWON,
+        member.id,
+        { ...rollbackInput, periodId: archivedId, periodVersion: 1 },
+        'compensation-archived-key',
+        NOW,
+      ),
+    (error: unknown) => error instanceof AuthError && error.status === 409,
+  )
+  await assert.rejects(
+    () =>
+      store.compensate(actor, GWANGJU, member.id, rollbackInput, 'compensation-foreign-key', NOW),
+    (error: unknown) => error instanceof AuthError && error.status === 404,
+  )
+  await assert.rejects(
+    () =>
+      store.compensate(
+        { ...actor, version: actor.version + 1 },
+        SUWON,
+        member.id,
+        rollbackInput,
+        'compensation-revoked-key',
+        NOW,
+      ),
+    (error: unknown) => error instanceof AuthError && error.status === 403,
+  )
+  assert.deepEqual(await counts(), beforeRollback)
+  const headers = {
+    Origin: ORIGIN,
+    'X-Bjj-Request': '1',
+    Cookie: `bjj_admin=${actor.credential}`,
+    'X-Bjj-Admin-Version': String(actor.version),
+    'X-CSRF-Token': await sessionCsrf(actor.credential),
+    'Content-Type': 'application/json',
+    'Idempotency-Key': 'compensation-http-key',
+  }
+  const environment = {
+    APP_ENV: 'test',
+    AUTH_ENABLED: 'true',
+    AUTH_ORIGIN: ORIGIN,
+    GOOGLE_CLIENT_ID: 'synthetic-local-client',
+    DB: database,
+  }
+  const request = (overrides: Record<string, string> = {}, payload: unknown = rollbackInput) =>
+    new Request(`${ORIGIN}/api/admin/dojos/${SUWON}/members/${member.id}/compensations`, {
+      method: 'POST',
+      headers: { ...headers, ...overrides },
+      body: JSON.stringify(payload),
+    })
+  for (const [overrides, status] of [
+    [{ Origin: 'https://foreign.invalid' }, 403],
+    [{ 'X-CSRF-Token': '' }, 403],
+    [{ Cookie: '' }, 401],
+  ] as const)
+    assert.equal(
+      (
+        await memberManagementResponse(request(overrides), environment, {
+          now: () => new Date(NOW),
+        })
+      ).status,
+      status,
+    )
+  assert.equal(
+    (
+      await memberManagementResponse(
+        request({}, { ...rollbackInput, endDate: '2099-12-31' }),
+        environment,
+        { now: () => new Date(NOW) },
+      )
+    ).status,
+    400,
+  )
+  assert.equal(
+    (await memberManagementResponse(request(), environment, { now: () => new Date(NOW) })).status,
+    200,
+  )
+  const afterHttp = await counts()
+  assert.equal(
+    (await memberManagementResponse(request(), environment, { now: () => new Date(NOW) })).status,
+    200,
+  )
+  assert.deepEqual(await counts(), afterHttp)
+  await database
+    .prepare(
+      "UPDATE membership_periods SET status = 'refunded', version = version + 1 WHERE id = ?",
+    )
+    .bind(periodId)
+    .run()
+  const refundInput = await nextInput()
+  await store.compensate(actor, SUWON, member.id, refundInput, 'compensation-refunded-key', NOW)
+  const refunded = await profile()
+  assert(refunded.membership)
+  assert.equal(refunded.membership.status, 'refunded')
+  assert.equal(refunded.status, 'refunded')
+  assert.deepEqual(await immutable(), preserved)
+}
+
 /** 실제 D1을 사용해 원자성·권한·동시 키 경합과 HTTP 경계의 실패를 확인한다. */
 async function verifyRegistration(database: D1Database) {
   await seedDatabaseFixtures(database, 'test')
@@ -1558,6 +2336,8 @@ async function verifyRegistration(database: D1Database) {
   )
   assert.equal((await changeStore.history(actor, SUWON, preservedId, 1, NOW)).entries.length, 2)
   await verifyMembershipPurchases(database, actor)
+  await verifyMembershipCompensations(database, actor)
+  await verifyMembershipRefunds(database, actor)
 
   await database
     .prepare('UPDATE admins SET version = version + 1 WHERE id = ?')
@@ -1679,11 +2459,39 @@ try {
           product.name === '가상 3개월 변경 상품' && !product.isActive && product.version === 2,
       ),
     )
+    const financialRows = await reconnected.env.DB.prepare(
+      "SELECT member_id AS memberId, period_id AS periodId FROM membership_refunds WHERE reason = '가상 환불 원문 검증' ORDER BY id",
+    ).all<{ memberId: string; periodId: string }>()
+    assert(financialRows.results.length >= 4)
+    const authorized = { adminId: saved.adminId, credential: renewed.credential, version: 2 }
+    for (const row of financialRows.results) {
+      const history = await createMemberHistoryStore(reconnected.env.DB).read(
+        authorized,
+        SUWON,
+        row.memberId,
+        1,
+        NOW,
+      )
+      assert(
+        history?.refunds.some(
+          (refund) =>
+            refund.periodId === row.periodId &&
+            refund.amount === 73000 &&
+            refund.recordedById === saved.adminId,
+        ),
+      )
+      assert(
+        history?.changes.some(
+          (change) => change.kind === 'refund' && change.afterStatus === 'refunded',
+        ),
+      )
+      assert(history?.payments.some((payment) => payment.note === '환불 후 보존 메모'))
+    }
   } finally {
     await reconnected.dispose()
   }
   console.log(
-    '격리 D1 회원 등록/수정/탈퇴·상품·구매/수기 결제/기간 조정·달력 명세 9개 저장·동시 버전/멱등 경합·SQL 오류 롤백·현재 권한/CSRF·이력 보존·재연결 영구 저장 검증 통과.',
+    '격리 D1 회원 등록/수정/탈퇴·상품·구매/수기 결제/기간 조정·보상·환불 기록/중지·달력 명세 9개 저장·동시 버전/멱등 경합·SQL 오류 롤백·현재 권한/CSRF·이력 보존·재연결 영구 저장 검증 통과.',
   )
 } finally {
   await rm(stateRoot, { recursive: true, force: true })
