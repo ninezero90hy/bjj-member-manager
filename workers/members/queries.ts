@@ -13,6 +13,7 @@ import { AuthError, credentialHash, isRecord } from '../auth/http.ts'
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from './registration.ts'
 
 type MemberRow = Omit<RegisteredMember, 'membership'> & {
+  periodVersion: number | null
   periodId: string | null
   productName: string | null
   startDate: string | null
@@ -25,7 +26,7 @@ type QueryRow = MemberRow | { allowed: number }
 const CURRENT_MEMBER_COLUMNS = `m.id, m.dojo_id AS branchId, m.name, m.phone,
   m.belt, m.stripes, m.notes AS note, m.registered_date AS registeredDate,
   m.withdrawn_at AS withdrawnAt, m.version,
-  p.id AS periodId, p.start_date AS startDate, p.end_date AS endDate, p.status AS periodStatus,
+  p.version AS periodVersion, p.id AS periodId, p.start_date AS startDate, p.end_date AS endDate, p.status AS periodStatus,
   (SELECT product_name_snapshot FROM membership_purchases purchase
     WHERE purchase.dojo_id = m.dojo_id AND purchase.member_id = m.id AND purchase.period_id = p.id
     ORDER BY purchased_at DESC, id DESC LIMIT 1) AS productName,
@@ -65,9 +66,19 @@ function pausesFromJson(value: string): CurrentMembership['pauses'] {
 }
 
 function memberFromRow(row: MemberRow, today: string): ManagedMember {
-  const { periodId, productName, startDate, endDate, periodStatus, pausesJson, ...member } = row
-  if (periodId === null) return { ...member, status: getMemberState(member, today) }
-  if (startDate === null || endDate === null || periodStatus === null)
+  const {
+    periodVersion,
+    periodId,
+    productName,
+    startDate,
+    endDate,
+    periodStatus,
+    pausesJson,
+    ...member
+  } = row
+  if (periodId === null)
+    return { ...member, currentPeriodVersion: null, status: getMemberState(member, today) }
+  if (periodVersion === null || startDate === null || endDate === null || periodStatus === null)
     throw new Error('회원 이용기간을 확인할 수 없습니다.')
   const membership: CurrentMembership = {
     id: periodId,
@@ -77,7 +88,7 @@ function memberFromRow(row: MemberRow, today: string): ManagedMember {
     status: periodStatus,
     pauses: pausesFromJson(pausesJson),
   }
-  const registered = { ...member, membership }
+  const registered = { ...member, membership, currentPeriodVersion: periodVersion }
   return { ...registered, status: getMemberState(registered, today) }
 }
 

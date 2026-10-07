@@ -1,3 +1,6 @@
+import { createMembershipAdjustmentStore } from '../workers/memberships/adjustments.ts'
+import { createMembershipPurchaseStore } from '../workers/memberships/purchases.ts'
+import type { PurchaseInput } from '../src/domain/membershipPurchase.ts'
 import { createProductStore } from '../workers/products/store.ts'
 import { productManagementResponse } from '../workers/products/router.ts'
 import { createD1PreviewReader } from '../workers/preview.ts'
@@ -15,7 +18,7 @@ import { seedDatabaseFixtures } from './database/fixtures.ts'
 import { bootstrapApprovedAdmin, createAdminAccountStore } from '../workers/auth/accounts.ts'
 import { createAdminSessionStore } from '../workers/auth/sessions.ts'
 import { sessionCsrf } from '../workers/auth/access.ts'
-import { AuthError, isRecord } from '../workers/auth/http.ts'
+import { AuthError, isRecord, credentialHash } from '../workers/auth/http.ts'
 import { createMemberRegistrationStore, type MemberActor } from '../workers/members/registration.ts'
 import { memberManagementResponse } from '../workers/members/router.ts'
 import { createMemberQueryStore } from '../workers/members/queries.ts'
@@ -669,6 +672,681 @@ async function verifyProducts(database: D1Database, actor: MemberActor) {
   }
 }
 
+/** 서버 달력 계산·동시 연장·재시도·각 후속 쓰기 오류 롤백과 이전 기간/구매 보존을 검사한다. */
+async function verifyMembershipPurchases(database: D1Database, actor: MemberActor) {
+  const purchases = createMembershipPurchaseStore(database)
+  const products = createProductStore(database)
+  const registration = createMemberRegistrationStore(database)
+  const queries = createMemberQueryStore(database)
+  const historyStore = createMemberHistoryStore(database)
+  const counts = async () => {
+    const tables = [
+      'members',
+      'membership_periods',
+      'membership_purchases',
+      'payments',
+      'membership_period_changes',
+      'audit_logs',
+      'idempotency_requests',
+    ]
+    const results = await database.batch<{ total: number }>(
+      tables.map((table) => database.prepare(`SELECT count(*) AS total FROM ${table}`)),
+    )
+    return results.map((result) => result.results[0]?.total)
+  }
+  const product = await products.create(
+    actor,
+    SUWON,
+    {
+      name: '가상 구매 1개월권',
+      durationMonths: 1,
+      price: 100000,
+      isActive: true,
+      salesTerms: '보존할 도복 대여 약정',
+    },
+    'purchase-product-create',
+    NOW,
+  )
+  const member = await registration.register(actor, SUWON, INPUT, 'purchase-member-create', NOW)
+  const input: PurchaseInput = {
+    productId: product.targetId,
+    productVersion: 1,
+    memberVersion: 1,
+    periodId: null,
+    periodVersion: null,
+    amount: 90000,
+    method: 'cash',
+    note: '가상 수기 결제',
+    expectedToday: '2026-10-07',
+    termsConfirmed: true,
+  }
+  const first = await purchases.purchase(actor, SUWON, member.id, input, 'purchase-first-key', NOW)
+  assert.equal(first.version, 2)
+  const original = await queries.find(actor, SUWON, member.id, input.expectedToday, NOW)
+  assert(original?.membership)
+  assert.equal(original.membership.startDate, '2026-10-07')
+  assert.equal(original.membership.endDate, '2026-11-06')
+  const firstHistory = await historyStore.read(actor, SUWON, member.id, 1, NOW)
+  assert(firstHistory)
+  assert.equal(firstHistory.payments[0].amount, 90000)
+  assert.equal(firstHistory.payments[0].purchaseId, firstHistory.purchases[0].id)
+  assert.match(firstHistory.purchases[0].salesTerms, /보존할 도복 대여 약정/)
+  assert(firstHistory.purchases[0].salesTermsSnapshotJson?.includes('weekendHolidayAutoExtension'))
+  const afterFirst = await counts()
+  assert.deepEqual(
+    await purchases.purchase(actor, SUWON, member.id, input, 'purchase-first-key', NOW),
+    first,
+  )
+  assert.deepEqual(await counts(), afterFirst)
+  await assert.rejects(
+    () => purchases.purchase(actor, SUWON, member.id, input, 'purchase-stale-key', NOW),
+    (error: unknown) => error instanceof AuthError && error.status === 409,
+  )
+  assert.deepEqual(await counts(), afterFirst)
+  const extension: PurchaseInput = {
+    ...input,
+    memberVersion: original.version,
+    periodId: original.membership.id,
+    periodVersion: original.currentPeriodVersion ?? null,
+  }
+  const races = await Promise.allSettled(
+    [1, 2].map((index) =>
+      purchases.purchase(
+        actor,
+        SUWON,
+        member.id,
+        extension,
+        `purchase-extension-race-${index}`,
+        NOW,
+      ),
+    ),
+  )
+  assert.equal(races.filter((result) => result.status === 'fulfilled').length, 1)
+  const extended = await queries.find(actor, SUWON, member.id, input.expectedToday, NOW)
+  assert(extended?.membership)
+  assert.equal(extended.membership.id, original.membership.id)
+  assert.equal(extended.membership.startDate, original.membership.startDate)
+  assert.equal(extended.membership.endDate, '2026-12-06')
+  const repeated: PurchaseInput = {
+    ...extension,
+    memberVersion: extended.version,
+    periodVersion: extended.currentPeriodVersion ?? null,
+  }
+  const repeatedResults = await Promise.all(
+    Array.from({ length: 5 }, () =>
+      purchases.purchase(actor, SUWON, member.id, repeated, 'purchase-repeat-race-key', NOW),
+    ),
+  )
+  assert.equal(new Set(repeatedResults.map((result) => result.version)).size, 1)
+  const latest = await queries.find(actor, SUWON, member.id, input.expectedToday, NOW)
+  assert(latest?.membership)
+  assert.equal(latest.membership.endDate, '2027-01-06')
+  const latestInput: PurchaseInput = {
+    ...repeated,
+    memberVersion: latest.version,
+    periodVersion: latest.currentPeriodVersion ?? null,
+  }
+  for (const table of [
+    'membership_purchases',
+    'payments',
+    'membership_period_changes',
+    'audit_logs',
+  ]) {
+    const beforeFailure = await counts()
+    const beforeProfile = await queries.find(actor, SUWON, member.id, input.expectedToday, NOW)
+    await database.exec(
+      `CREATE TRIGGER reject_purchase_write BEFORE INSERT ON ${table} BEGIN SELECT RAISE(ABORT, 'synthetic purchase failure'); END`,
+    )
+    await assert.rejects(() =>
+      purchases.purchase(actor, SUWON, member.id, latestInput, `purchase-rollback-${table}`, NOW),
+    )
+    assert.deepEqual(await counts(), beforeFailure)
+    assert.deepEqual(
+      await queries.find(actor, SUWON, member.id, input.expectedToday, NOW),
+      beforeProfile,
+    )
+    await database.exec('DROP TRIGGER reject_purchase_write')
+  }
+  const beforeProductChange = await historyStore.read(actor, SUWON, member.id, 1, NOW)
+  await products.edit(
+    actor,
+    SUWON,
+    product.targetId,
+    {
+      name: '새 조건 상품',
+      durationMonths: 3,
+      price: 270000,
+      isActive: false,
+      salesTerms: '새 혜택',
+      version: 1,
+    },
+    'purchase-product-disable',
+    NOW,
+  )
+  assert.deepEqual(await historyStore.read(actor, SUWON, member.id, 1, NOW), beforeProductChange)
+  assert.deepEqual(
+    await purchases.purchase(actor, SUWON, member.id, input, 'purchase-first-key', NOW),
+    first,
+  )
+  const beforeStopped = await counts()
+  await assert.rejects(
+    () =>
+      purchases.purchase(
+        actor,
+        SUWON,
+        member.id,
+        { ...latestInput, productVersion: 2 },
+        'purchase-stopped-key',
+        NOW,
+      ),
+    (error: unknown) => error instanceof AuthError && error.status === 400,
+  )
+  assert.deepEqual(await counts(), beforeStopped)
+  await products.edit(
+    actor,
+    SUWON,
+    product.targetId,
+    {
+      name: '가상 구매 1개월권',
+      durationMonths: 1,
+      price: 100000,
+      isActive: true,
+      salesTerms: '보존할 도복 대여 약정',
+      version: 2,
+    },
+    'purchase-product-enable',
+    NOW,
+  )
+  const currentProductVersion = 3
+  const refundedPeriodId = latest.membership.id
+  await database
+    .prepare(
+      "UPDATE membership_periods SET status = 'refunded', version = version + 1 WHERE id = ?",
+    )
+    .bind(refundedPeriodId)
+    .run()
+  await database
+    .prepare(
+      'INSERT INTO membership_refunds (id, dojo_id, member_id, period_id, amount_krw, refund_date, reason, created_by_admin_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    )
+    .bind(
+      crypto.randomUUID(),
+      SUWON,
+      member.id,
+      refundedPeriodId,
+      50000,
+      input.expectedToday,
+      '가상 환불 보존 검증',
+      actor.adminId,
+      NOW,
+    )
+    .run()
+  const refundedProfile = await queries.find(actor, SUWON, member.id, input.expectedToday, NOW)
+  assert(refundedProfile?.membership)
+  const refundHistory = await historyStore.read(actor, SUWON, member.id, 1, NOW)
+  await purchases.purchase(
+    actor,
+    SUWON,
+    member.id,
+    {
+      ...input,
+      productVersion: currentProductVersion,
+      memberVersion: refundedProfile.version,
+      periodId: refundedPeriodId,
+      periodVersion: refundedProfile.currentPeriodVersion ?? null,
+    },
+    'purchase-after-refund',
+    NOW,
+  )
+  const afterRefund = await queries.find(actor, SUWON, member.id, input.expectedToday, NOW)
+  assert.notEqual(afterRefund?.membership?.id, refundedPeriodId)
+  const afterRefundHistory = await historyStore.read(actor, SUWON, member.id, 1, NOW)
+  assert.deepEqual(afterRefundHistory?.refunds, refundHistory?.refunds)
+  assert(
+    afterRefundHistory?.periods.some(
+      (period) =>
+        period.id === refundedPeriodId &&
+        period.status === 'refunded' &&
+        period.endDate === latest.membership?.endDate,
+    ),
+  )
+  for (const purchase of refundHistory?.purchases ?? [])
+    assert(
+      afterRefundHistory?.purchases.some(
+        (saved) =>
+          saved.id === purchase.id &&
+          saved.salesTermsSnapshotJson === purchase.salesTermsSnapshotJson,
+      ),
+    )
+
+  const adjustments = createMembershipAdjustmentStore(database)
+  const beforeAdjustment = await queries.find(actor, SUWON, member.id, input.expectedToday, NOW)
+  assert(beforeAdjustment?.membership)
+  await database
+    .prepare(
+      "UPDATE membership_periods SET status = 'refunded', version = version + 1 WHERE id = ?",
+    )
+    .bind(beforeAdjustment.membership.id)
+    .run()
+  const stopped = await queries.find(actor, SUWON, member.id, input.expectedToday, NOW)
+  assert(stopped?.membership)
+  const originalRecords = await historyStore.read(actor, SUWON, member.id, 1, NOW)
+  const adjustment = {
+    memberVersion: stopped.version,
+    periodId: stopped.membership.id,
+    periodVersion: stopped.currentPeriodVersion ?? 1,
+    startDate: '2026-10-08',
+    endDate: '2026-11-10',
+    reason: '가상 시설 휴관 보상',
+  }
+  const adjustmentReceipt = await adjustments.adjust(
+    actor,
+    SUWON,
+    member.id,
+    adjustment,
+    'purchase-direct-adjustment',
+    NOW,
+  )
+  assert.equal(adjustmentReceipt.version, stopped.version + 1)
+  assert.deepEqual(
+    await adjustments.adjust(
+      actor,
+      SUWON,
+      member.id,
+      adjustment,
+      'purchase-direct-adjustment',
+      NOW,
+    ),
+    adjustmentReceipt,
+  )
+  const adjusted = await queries.find(actor, SUWON, member.id, input.expectedToday, NOW)
+  assert.equal(adjusted?.status, 'refunded')
+  assert.equal(adjusted?.membership?.endDate, adjustment.endDate)
+  const adjustedRecords = await historyStore.read(actor, SUWON, member.id, 1, NOW)
+  assert.deepEqual(adjustedRecords?.purchases, originalRecords?.purchases)
+  assert.deepEqual(adjustedRecords?.payments, originalRecords?.payments)
+  assert.deepEqual(adjustedRecords?.refunds, originalRecords?.refunds)
+  assert.deepEqual(adjustedRecords?.pauses, originalRecords?.pauses)
+  assert(
+    adjustedRecords?.changes.some(
+      (change) =>
+        change.kind === 'adjustment' &&
+        change.reason === adjustment.reason &&
+        change.daysDelta === 3 &&
+        change.beforeStatus === 'refunded' &&
+        change.afterStatus === 'refunded',
+    ),
+  )
+  const beforeOldPeriod = await counts()
+  await assert.rejects(
+    () =>
+      adjustments.adjust(
+        actor,
+        SUWON,
+        member.id,
+        { ...adjustment, memberVersion: adjusted?.version ?? 1, periodId: refundedPeriodId },
+        'purchase-archived-adjustment',
+        NOW,
+      ),
+    (error: unknown) => error instanceof AuthError && error.status === 409,
+  )
+  assert.deepEqual(await counts(), beforeOldPeriod)
+  const shortened = {
+    ...adjustment,
+    memberVersion: adjusted?.version ?? 1,
+    periodVersion: adjusted?.currentPeriodVersion ?? 1,
+    endDate: '2026-11-08',
+    reason: '가상 종료일 입력 오류 정정',
+  }
+  await database.exec(
+    "CREATE TRIGGER reject_adjustment_write BEFORE INSERT ON audit_logs WHEN NEW.operation = 'membership_adjustment' BEGIN SELECT RAISE(ABORT, 'synthetic adjustment failure'); END",
+  )
+  await assert.rejects(() =>
+    adjustments.adjust(actor, SUWON, member.id, shortened, 'purchase-adjustment-rollback', NOW),
+  )
+  assert.deepEqual(await queries.find(actor, SUWON, member.id, input.expectedToday, NOW), adjusted)
+  assert.deepEqual(await counts(), beforeOldPeriod)
+  await database.exec('DROP TRIGGER reject_adjustment_write')
+  await adjustments.adjust(actor, SUWON, member.id, shortened, 'purchase-adjustment-shorten', NOW)
+  assert.equal(
+    (await queries.find(actor, SUWON, member.id, input.expectedToday, NOW))?.status,
+    'refunded',
+  )
+  const withdrawnMember = await registration.register(
+    actor,
+    SUWON,
+    INPUT,
+    'purchase-withdrawn-member',
+    NOW,
+  )
+  await createMemberChangeStore(database).withdraw(
+    actor,
+    SUWON,
+    withdrawnMember.id,
+    { version: 1 },
+    'purchase-withdrawal',
+    NOW,
+  )
+  const beforeWithdrawn = await counts()
+  await assert.rejects(
+    () =>
+      purchases.purchase(
+        actor,
+        SUWON,
+        withdrawnMember.id,
+        { ...input, productVersion: currentProductVersion, memberVersion: 2 },
+        'purchase-withdrawn-denied',
+        NOW,
+      ),
+    (error: unknown) => error instanceof AuthError && error.code === 'MEMBER_WITHDRAWN',
+  )
+  assert.deepEqual(await counts(), beforeWithdrawn)
+  await assert.rejects(
+    () =>
+      purchases.purchase(
+        actor,
+        GWANGJU,
+        member.id,
+        { ...input, productVersion: currentProductVersion },
+        'purchase-cross-branch',
+        NOW,
+      ),
+    (error: unknown) => error instanceof AuthError && error.status === 404,
+  )
+  const foreignProduct = await products.create(
+    actor,
+    GWANGJU,
+    {
+      name: '다른 지점 가상 상품',
+      durationMonths: 1,
+      price: 100000,
+      isActive: true,
+      salesTerms: '',
+    },
+    'purchase-foreign-product',
+    NOW,
+  )
+  await assert.rejects(
+    () =>
+      purchases.purchase(
+        actor,
+        SUWON,
+        member.id,
+        { ...input, productId: foreignProduct.targetId },
+        'purchase-foreign-product-denied',
+        NOW,
+      ),
+    (error: unknown) => error instanceof AuthError && error.status === 400,
+  )
+
+  const expiry = await database
+    .prepare('SELECT expires_at AS expiry FROM admin_sessions WHERE credential_hash = ?')
+    .bind(await credentialHash(actor.credential))
+    .first<{ expiry: string }>()
+  assert(expiry)
+  await database
+    .prepare('UPDATE admin_sessions SET expires_at = ? WHERE credential_hash = ?')
+    .bind('2099-01-01T00:00:00.000Z', await credentialHash(actor.credential))
+    .run()
+  const examples: [string, number, string][] = [
+    ['2026-10-02', 1, '2026-11-01'],
+    ['2026-10-02', 3, '2027-01-01'],
+    ['2026-10-02', 6, '2027-04-01'],
+    ['2027-01-31', 1, '2027-02-28'],
+    ['2028-01-31', 1, '2028-02-29'],
+    ['2027-01-31', 3, '2027-04-30'],
+    ['2027-01-31', 6, '2027-07-30'],
+    ['2027-02-01', 1, '2027-02-28'],
+    ['2027-02-28', 1, '2027-03-27'],
+  ]
+  for (const [index, [today, months, end]] of examples.entries()) {
+    const now = `${today}T00:00:00.000Z`
+    const exampleMember = await registration.register(
+      actor,
+      SUWON,
+      INPUT,
+      `purchase-example-member-${index}`,
+      now,
+    )
+    const exampleProduct = await products.create(
+      actor,
+      SUWON,
+      {
+        name: `가상 ${months}개월 검증`,
+        durationMonths: months,
+        price: 100000,
+        isActive: true,
+        salesTerms: '',
+      },
+      `purchase-example-product-${index}`,
+      now,
+    )
+    await purchases.purchase(
+      actor,
+      SUWON,
+      exampleMember.id,
+      { ...input, productId: exampleProduct.targetId, expectedToday: today },
+      `purchase-example-save-${index}`,
+      now,
+    )
+    assert.equal(
+      (await queries.find(actor, SUWON, exampleMember.id, today, now))?.membership?.endDate,
+      end,
+    )
+  }
+  const calendarMember = await registration.register(
+    actor,
+    SUWON,
+    INPUT,
+    'purchase-calendar-member',
+    NOW,
+  )
+  await purchases.purchase(
+    actor,
+    SUWON,
+    calendarMember.id,
+    { ...input, productVersion: currentProductVersion, expectedToday: '2026-10-01' },
+    'purchase-calendar-first',
+    '2026-10-01T00:00:00.000Z',
+  )
+  const october = await queries.find(actor, SUWON, calendarMember.id, '2026-10-31', NOW)
+  assert(october?.membership)
+  assert.equal(october.membership.endDate, '2026-10-31')
+  await purchases.purchase(
+    actor,
+    SUWON,
+    calendarMember.id,
+    {
+      ...input,
+      productVersion: currentProductVersion,
+      memberVersion: october.version,
+      periodId: october.membership.id,
+      periodVersion: october.currentPeriodVersion ?? null,
+      expectedToday: '2026-10-31',
+    },
+    'purchase-calendar-extension',
+    '2026-10-31T00:00:00.000Z',
+  )
+  const november = await queries.find(actor, SUWON, calendarMember.id, '2026-10-31', NOW)
+  assert(november?.membership)
+  assert.equal(november.membership.id, october.membership.id)
+  assert.equal(november.membership.startDate, '2026-10-01')
+  assert.equal(november.membership.endDate, '2026-11-30')
+  const calendarHistory = await historyStore.read(actor, SUWON, calendarMember.id, 1, NOW)
+  assert(calendarHistory)
+  assert(
+    calendarHistory.purchases.some(
+      (purchase) =>
+        purchase.calculatedStartDate === '2026-11-01' &&
+        purchase.calculatedEndDate === '2026-11-30',
+    ),
+  )
+  await purchases.purchase(
+    actor,
+    SUWON,
+    calendarMember.id,
+    {
+      ...input,
+      productVersion: currentProductVersion,
+      memberVersion: november.version,
+      periodId: november.membership.id,
+      periodVersion: november.currentPeriodVersion ?? null,
+    },
+    'purchase-calendar-next',
+    NOW,
+  )
+  const decemberHistory = await historyStore.read(actor, SUWON, calendarMember.id, 1, NOW)
+  assert(
+    decemberHistory?.purchases.some(
+      (purchase) =>
+        purchase.calculatedStartDate === '2026-12-01' &&
+        purchase.calculatedEndDate === '2026-12-31',
+    ),
+  )
+  const expiredMember = await registration.register(
+    actor,
+    SUWON,
+    INPUT,
+    'purchase-expiry-member',
+    '2026-09-04T00:00:00.000Z',
+  )
+  await purchases.purchase(
+    actor,
+    SUWON,
+    expiredMember.id,
+    { ...input, productVersion: currentProductVersion, expectedToday: '2026-09-04' },
+    'purchase-expiry-original',
+    '2026-09-04T00:00:00.000Z',
+  )
+  const beforeExpiry = await queries.find(actor, SUWON, expiredMember.id, '2026-10-04', NOW)
+  assert(beforeExpiry?.membership)
+  const priorPeriod = { ...beforeExpiry.membership }
+  const beforeMidnight = await counts()
+  await assert.rejects(
+    () =>
+      purchases.purchase(
+        actor,
+        SUWON,
+        expiredMember.id,
+        {
+          ...input,
+          productVersion: currentProductVersion,
+          memberVersion: beforeExpiry.version,
+          periodId: priorPeriod.id,
+          periodVersion: beforeExpiry.currentPeriodVersion ?? null,
+          expectedToday: '2026-10-03',
+        },
+        'purchase-midnight-stale',
+        '2026-10-03T15:00:00.000Z',
+      ),
+    (error: unknown) => error instanceof AuthError && error.status === 409,
+  )
+  assert.deepEqual(await counts(), beforeMidnight)
+  await purchases.purchase(
+    actor,
+    SUWON,
+    expiredMember.id,
+    {
+      ...input,
+      productVersion: currentProductVersion,
+      memberVersion: beforeExpiry.version,
+      periodId: priorPeriod.id,
+      periodVersion: beforeExpiry.currentPeriodVersion ?? null,
+      expectedToday: '2026-10-04',
+    },
+    'purchase-expiry-renew',
+    '2026-10-03T15:00:00.000Z',
+  )
+  const renewed = await queries.find(actor, SUWON, expiredMember.id, '2026-10-04', NOW)
+  assert(renewed?.membership)
+  assert.notEqual(renewed.membership.id, priorPeriod.id)
+  assert.equal(renewed.membership.startDate, '2026-10-04')
+  assert.equal(renewed.membership.endDate, '2026-11-03')
+  const history = await historyStore.read(actor, SUWON, expiredMember.id, 1, NOW)
+  assert.equal(history?.periods.length, 2)
+  assert(
+    history?.periods.some(
+      (period) =>
+        period.id === priorPeriod.id &&
+        period.startDate === priorPeriod.startDate &&
+        period.endDate === priorPeriod.endDate,
+    ),
+  )
+  await database
+    .prepare('UPDATE admin_sessions SET expires_at = ? WHERE credential_hash = ?')
+    .bind(expiry.expiry, await credentialHash(actor.credential))
+    .run()
+  const headers = {
+    Origin: ORIGIN,
+    'X-Bjj-Request': '1',
+    Cookie: `bjj_admin=${actor.credential}`,
+    'X-Bjj-Admin-Version': String(actor.version),
+    'X-CSRF-Token': await sessionCsrf(actor.credential),
+    'Content-Type': 'application/json',
+    'Idempotency-Key': 'purchase-http-retry-key',
+  }
+  const environment = {
+    APP_ENV: 'test',
+    AUTH_ENABLED: 'true',
+    AUTH_ORIGIN: ORIGIN,
+    GOOGLE_CLIENT_ID: 'synthetic-local-client',
+    DB: database,
+  }
+  const dependencies = { now: () => new Date(NOW) }
+  const httpMember = await registration.register(actor, SUWON, INPUT, 'purchase-http-member', NOW)
+  const httpInput = { ...input, productVersion: currentProductVersion }
+  const positiveRequest = () =>
+    new Request(`${ORIGIN}/api/admin/dojos/${SUWON}/members/${httpMember.id}/purchases`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(httpInput),
+    })
+  const httpSaved = await memberManagementResponse(positiveRequest(), environment, dependencies)
+  assert.equal(httpSaved.status, 200)
+  assert.equal(httpSaved.headers.get('Cache-Control'), 'no-store')
+  assert.deepEqual(await httpSaved.json(), { branchId: SUWON, targetId: httpMember.id, version: 2 })
+  const afterHttp = await counts()
+  assert.equal(
+    (await memberManagementResponse(positiveRequest(), environment, dependencies)).status,
+    200,
+  )
+  assert.deepEqual(await counts(), afterHttp)
+  for (const [override, status] of [
+    [{ Origin: 'https://foreign.invalid' }, 403],
+    [{ 'X-CSRF-Token': '' }, 403],
+    [{ Cookie: '' }, 401],
+  ] as const) {
+    assert.equal(
+      (
+        await memberManagementResponse(
+          new Request(`${ORIGIN}/api/admin/dojos/${SUWON}/members/${member.id}/purchases`, {
+            method: 'POST',
+            headers: { ...headers, ...override },
+            body: JSON.stringify(input),
+          }),
+          environment,
+          dependencies,
+        )
+      ).status,
+      status,
+    )
+  }
+  assert.equal(
+    (
+      await memberManagementResponse(
+        new Request(`${ORIGIN}/api/admin/dojos/${SUWON}/members/${member.id}/purchases`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ ...input, endDate: '2099-12-31' }),
+        }),
+        environment,
+        dependencies,
+      )
+    ).status,
+    400,
+  )
+}
+
 /** 실제 D1을 사용해 원자성·권한·동시 키 경합과 HTTP 경계의 실패를 확인한다. */
 async function verifyRegistration(database: D1Database) {
   await seedDatabaseFixtures(database, 'test')
@@ -879,6 +1557,7 @@ async function verifyRegistration(database: D1Database) {
     ),
   )
   assert.equal((await changeStore.history(actor, SUWON, preservedId, 1, NOW)).entries.length, 2)
+  await verifyMembershipPurchases(database, actor)
 
   await database
     .prepare('UPDATE admins SET version = version + 1 WHERE id = ?')
@@ -1004,7 +1683,7 @@ try {
     await reconnected.dispose()
   }
   console.log(
-    '격리 D1 회원 등록·전화번호 중복·멱등 경합·CSRF·권한 버전·감사 롤백·검색/상세/이력·snapshot/처리자 보존·다른 승인 세션·재연결 영구 저장 검증 통과.',
+    '격리 D1 회원 등록/수정/탈퇴·상품·구매/수기 결제/기간 조정·달력 명세 9개 저장·동시 버전/멱등 경합·SQL 오류 롤백·현재 권한/CSRF·이력 보존·재연결 영구 저장 검증 통과.',
   )
 } finally {
   await rm(stateRoot, { recursive: true, force: true })

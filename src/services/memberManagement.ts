@@ -1,4 +1,5 @@
 import { parseMemberEdit, parseMemberWithdrawal, type MemberEdit } from '../domain/memberChanges'
+import { parseMemberVersion } from '../domain/memberChanges'
 import { addDays } from '../domain/membership'
 import {
   getMemberState,
@@ -57,10 +58,24 @@ function registeredMember(value: unknown, branchId: string): RegisteredMember {
   )
     throw new Error(INVALID_RESPONSE)
   if (withdrawnAt !== null) date(withdrawnAt.slice(0, 10))
+  const parsed = parseMember(value, branchId)
+  if (
+    member.currentPeriodVersion !== undefined &&
+    (member.currentPeriodVersion === null) !== (parsed.membership === undefined)
+  )
+    throw new Error(INVALID_RESPONSE)
   return {
-    ...parseMember(value, branchId),
+    ...parsed,
     registeredDate: date(member.registeredDate),
     version: member.version,
+    ...(member.currentPeriodVersion !== undefined
+      ? {
+          currentPeriodVersion:
+            member.currentPeriodVersion === null
+              ? null
+              : parseMemberVersion(member.currentPeriodVersion),
+        }
+      : {}),
     withdrawnAt,
   }
 }
