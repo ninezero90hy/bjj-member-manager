@@ -16,7 +16,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint:style": "node scripts/check-code-style.ts",
-    "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build && npm run test:worker && npm run test:database && npm run test:admin-auth && npm run test:admin-management && npm run test:auth:runtime && npm run test:auth:measurement && npm run test:members && npm run test:backup",
+    "check": "npm run format:check && npm run lint && npm run test:pwa && npm run typecheck && npm test && npm run build && npm run test:worker && npm run test:database && npm run test:admin-auth && npm run test:admin-management && npm run test:auth:runtime && npm run test:auth:measurement && npm run test:members && npm run test:backup",
     "worker:types": "wrangler --config wrangler.jsonc types --env development --env-file .env.worker.example --env-interface WorkerBindings workers/runtime.generated.d.ts",
     "dev:worker": "wrangler --config wrangler.jsonc dev --env development --env-file .env.worker.example --local --persist-to .wrangler/state/development",
     "build:worker": "wrangler --config wrangler.jsonc deploy --env development --env-file .env.worker.example --dry-run --outdir .wrangler/build",
@@ -42,7 +42,11 @@
     "report:google-auth:remote": "node scripts/verify-google-auth-evidence.ts",
     "budget:google-auth:free": "node scripts/calculate-google-auth-budget.ts",
     "test:members": "node scripts/verify-member-management.ts",
-    "test:backup": "node scripts/verify-database-backup.ts"
+    "test:backup": "node scripts/verify-database-backup.ts",
+    "pwa:generate": "node scripts/generate-pwa-manifests.ts",
+    "test:pwa": "node scripts/generate-pwa-manifests.ts --check",
+    "prebuild": "npm run pwa:generate",
+    "predev": "npm run pwa:generate"
   },
   "dependencies": {
     "jose": "^6.2.12",
