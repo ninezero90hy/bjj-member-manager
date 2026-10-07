@@ -17,7 +17,7 @@ export function ManagedDashboardPage() {
       <PageHeading
         eyebrow="GYM OVERVIEW"
         title="도장 현황"
-        description="저장된 회원·회원권·출석을 서버 한국 날짜로 집계합니다."
+        description="저장된 회원·회원권·출석을 한국 시간 기준으로 집계합니다."
       />
       <section aria-label="현황 조회">
         <button

@@ -88,8 +88,9 @@ export function GoogleSheetsExportPanel({
     <section aria-label="Google 시트 수동 내보내기">
       <h3>Google 시트로 수동 내보내기</h3>
       <p className="helper-text">
-        지정 문서에 현재 지점 전체 기본정보를 새 탭으로 기록합니다. 기존 탭을 덮어쓰지 않으며 시트
-        변경을 D1에 반영하지 않습니다. 앱 로그인과 별도로 Google 시트 접근 권한에 동의해야 합니다.
+        지정 문서에 현재 지점 전체 기본정보를 새 탭으로 기록합니다. 기존 탭을 덮어쓰지 않으며 시트를
+        수정해도 회원 정보는 변경되지 않습니다. 앱 로그인과 별도로 Google 시트 접근 권한에 동의해야
+        합니다.
       </p>
       <label className="filter-field">
         Google 스프레드시트 주소 또는 문서 ID
@@ -132,8 +133,8 @@ export function GoogleSheetsExportPanel({
           <a href={resultUrl} target="_blank" rel="noopener noreferrer">
             Google 대상 탭 확인
           </a>{' '}
-          · 새 내보내기는 이 화면을 닫고 다시 열어 시작해주세요. 응답이 미확정이면 먼저 대상 탭을
-          확인해주세요.
+          · 새 내보내기는 이 화면을 닫고 다시 열어 시작해주세요. 내보내기 결과를 확인하지 못했다면
+          먼저 대상 탭을 확인해주세요.
         </p>
       )}
     </section>

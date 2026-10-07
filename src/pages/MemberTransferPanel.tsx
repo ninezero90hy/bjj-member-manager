@@ -146,7 +146,8 @@ export function MemberTransferPanel({ branch, onClose }: { branch: Branch; onClo
       {saving.locked && (
         <p className="helper-text">
           행마다 저장이 확정됩니다. 오류가 나면 다음 행은 진행하지 않고 확인된 행은 재등록하지
-          않습니다. 화면을 떠나면 재확인 키가 사라지므로 회원 목록에서 결과를 먼저 확인해주세요.
+          않습니다. 화면을 닫으면 이 작업을 이어서 확인할 수 없으므로 회원 목록에서 결과를 먼저
+          확인해주세요.
         </p>
       )}
       <GoogleSheetsExportPanel key={branch.id} branch={branch} onBusyChange={setSheetsBusy} />

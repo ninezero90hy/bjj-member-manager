@@ -178,7 +178,7 @@ function AccountForm({
     >
       <h2>관리자 권한 변경</h2>
       <p>
-        {admin.name} · {admin.email || '개발용 비활성 계정'}
+        {admin.name} · {admin.email || '이메일 미등록 계정'}
       </p>
       <p>현재 역할: {admin.role === 'super_admin' ? '총관리자' : '지점 관리자'}</p>
       <fieldset disabled={saving} className="account-form-fields">
@@ -350,7 +350,7 @@ function AdminDirectoryPanel({ session }: { session: AdminSession }) {
               <div className="account-directory-row" key={admin.id}>
                 <div>
                   <strong>{admin.name}</strong>
-                  <span>{admin.email || '개발용 비활성 계정'}</span>
+                  <span>{admin.email || '이메일 미등록 계정'}</span>
                   <span>
                     {admin.role === 'super_admin'
                       ? '총관리자 · 전체 지점'

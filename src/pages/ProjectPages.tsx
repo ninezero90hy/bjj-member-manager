@@ -3,7 +3,7 @@ import { ManagedProductsPage } from './ManagedProductsPage'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { useBranch } from '../hooks/useBranch'
 import { CalendarCheck, Check, Circle, FileText } from 'lucide-react'
-import { Link } from 'react-router'
+import { Link, Navigate } from 'react-router'
 import { developmentTrackerUrl, featureGroups, laterFeatures } from '../config/features'
 import { EmptyState, PageHeading } from '../components/shared'
 import { useMembers } from '../hooks/useMembers'
@@ -22,13 +22,13 @@ function PreviewAttendancePage() {
       <PageHeading
         eyebrow="ATTENDANCE"
         title="출석 기록"
-        description="날짜별·회원별 출석 기록을 조회할 화면입니다."
+        description="미리보기에서는 출석 기록을 저장하거나 조회할 수 없습니다."
       />
       <section className="panel">
         <CalendarCheck size={30} className="muted" aria-hidden="true" />
-        <EmptyState title="출석 조회는 아직 연결하지 않았습니다">
-          개발 DB의 가상 출석 이력과 실제 출석 처리는 구분합니다. 인증 없는 미리보기에서는 출석
-          저장·조회가 제공되지 않습니다. 인증된 환경에서 저장된 출석을 확인할 수 있습니다.
+        <EmptyState title="출석 기록은 로그인 후 확인할 수 있습니다">
+          미리보기에서는 출석을 저장하거나 조회할 수 없습니다. 관리자 로그인 후 저장된 출석 기록을
+          확인할 수 있습니다.
         </EmptyState>
         <Link className="button button-outline" to={`${adminPath}/development`}>
           출석 기능 개발 범위 보기
@@ -92,7 +92,7 @@ function PreviewSettingsPage() {
       <PageHeading
         eyebrow="SETTINGS"
         title="기본 설정"
-        description="회원권 상품과 출석 태블릿을 관리할 화면입니다."
+        description="회원권 상품과 출석 태블릿 설정의 화면 미리보기입니다."
       />
       <section className="panel">
         <div className="section-heading">
@@ -101,7 +101,7 @@ function PreviewSettingsPage() {
         </div>
         {renderProducts()}
         <p className="helper-text">
-          상품 가격과 기간은 샘플입니다. 실제 상품 편집·저장은 개발 예정입니다.
+          상품 가격과 기간은 샘플입니다. 미리보기에서는 상품 편집과 저장을 제공하지 않습니다.
         </p>
       </section>
       <section className="panel">
@@ -121,14 +121,14 @@ function PreviewSettingsPage() {
             </div>
             <div>
               <dt>조회 원본</dt>
-              <dd>D1 · 개발용 가상 자료</dd>
+              <dd>가상 자료</dd>
             </div>
             <div>
               <dt>가상 자료 기준일</dt>
               <dd>{metadata.referenceDate}</dd>
             </div>
             <div>
-              <dt>서버 한국 날짜</dt>
+              <dt>한국 시간 기준 날짜</dt>
               <dd>{metadata.today}</dd>
             </div>
           </dl>
@@ -138,8 +138,9 @@ function PreviewSettingsPage() {
       </section>
       <section className="panel">
         <h2>출석 태블릿</h2>
-        <EmptyState title="등록된 기기가 없습니다">
-          기기 등록·해제와 출석 전용 인증은 서버 연결 단계에서 구현합니다.
+        <EmptyState title="태블릿 관리는 로그인 후 사용할 수 있습니다">
+          미리보기에서는 태블릿을 등록하거나 해제할 수 없습니다. 관리자 로그인 후 출석 태블릿을
+          관리해주세요.
         </EmptyState>
       </section>
     </>
@@ -147,6 +148,9 @@ function PreviewSettingsPage() {
 }
 
 export function DevelopmentPage() {
+  const { mode } = useAdminAuth()
+  const branch = useBranch()
+  if (mode === 'authenticated') return <Navigate to={`/admin/${branch.slug}`} replace />
   return (
     <>
       <PageHeading

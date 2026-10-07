@@ -81,7 +81,7 @@ export function MembershipPauseResolutionPanel({
       </p>
       {action === 'return' && (
         <p>
-          서버 한국 날짜 {today}부터 복귀합니다. 어제까지의 실제 휴회는 보존하고 오늘부터 남은
+          한국 시간 기준 {today}부터 복귀합니다. 어제까지의 실제 휴회는 보존하고 오늘부터 남은
           일수만 회수합니다.
         </p>
       )}

@@ -70,7 +70,7 @@ export function useMemberImport(branchId: string) {
           }
           const detail =
             failure instanceof AdminAuthError && failure.status === 400
-              ? '서버 입력 거절입니다. 회원 목록과 입력을 확인해주세요.'
+              ? '입력을 저장할 수 없습니다. 회원 목록과 입력을 확인해주세요.'
               : '저장 결과가 미확정입니다. 같은 요청으로 다시 확인해주세요.'
           setState({
             busy: false,

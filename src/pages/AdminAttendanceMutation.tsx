@@ -50,7 +50,7 @@ export function AdminAttendanceMutation({
       <p>
         {entry
           ? `${entry.attendanceDate}의 회원·출석 ID·날짜는 유지합니다. 변경 전후·처리자·사유를 기록합니다.`
-          : '서버 한국 날짜의 현재 회원권·휴회·환불 상태를 검사합니다. 이용 제한의 예외 출석은 허용되지 않습니다.'}
+          : '한국 시간 기준으로 오늘의 회원권·휴회·환불 상태를 확인합니다. 이용 제한의 예외 출석은 허용되지 않습니다.'}
       </p>
       <form
         onSubmit={(event) => {

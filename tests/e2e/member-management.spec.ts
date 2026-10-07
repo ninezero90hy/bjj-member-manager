@@ -1763,7 +1763,9 @@ test('연결 코드 발급의 미확정 응답은 같은 원문·키로 확인�
   await page.goto('/kiosk/suwon')
   await page.getByLabel('태블릿 연결 코드', { exact: true }).fill(issued)
   await page.getByRole('button', { name: '기기 연결', exact: true }).click()
-  await expect(page.getByRole('status')).toContainText('기기 인증을 확인했습니다')
+  await expect(page.getByRole('heading', { name: '출석 · 회원권 확인', exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: '등록 기기 회원 조회' })).toBeVisible()
+  await expect(page.getByText('기기 인증을 확인했습니다', { exact: false })).toHaveCount(0)
   await expect(page.getByLabel('태블릿 연결 코드', { exact: true })).toHaveCount(0)
   await expect(
     page.getByText('회원을 확인한 뒤 출석 저장을 눌러주세요. 저장 확인 후에만 완료됩니다.', {
@@ -1793,11 +1795,14 @@ test('태블릿 지점 불일치와 해제 후 권한 재확인은 회원 조회
     })
   })
   await page.goto('/kiosk/suwon')
-  await expect(page.getByRole('status')).toContainText('기기 인증을 확인했습니다')
+  await expect(page.getByRole('heading', { name: '출석 · 회원권 확인', exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: '등록 기기 회원 조회' })).toBeVisible()
+  await expect(page.getByText('기기 인증을 확인했습니다', { exact: false })).toHaveCount(0)
   revoked = true
   await page.getByRole('button', { name: '현재 기기 권한 다시 확인' }).click()
   await expect(page.getByRole('alert')).toContainText('기기 권한이 없거나 연결이 해제')
   await expect(page.getByText('기기 인증을 확인했습니다', { exact: false })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: '등록 기기 회원 조회' })).toHaveCount(0)
   await page.goto('/kiosk/gwangju')
   await expect(page.getByRole('alert')).toContainText('이 지점의 연결 코드')
   expect(requests.some((url) => url.endsWith('rouge-gwangju'))).toBe(true)

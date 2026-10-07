@@ -35,7 +35,7 @@ function MemberRegistrationForm({ today, onClose }: { today: string; onClose: ()
     <section className="panel" aria-label="회원 등록">
       <h2>회원 등록</h2>
       <p className="helper-text">
-        기본 정보를 D1에 저장합니다. 회원권 구매·결제는 별도 기능입니다. 같은 전화번호를 가진 가족도
+        회원 기본 정보를 등록합니다. 회원권 구매·결제는 별도 기능입니다. 같은 전화번호를 가진 가족도
         개별 회원으로 등록합니다.
       </p>
       <form
@@ -286,9 +286,7 @@ export function ManagedMembersPage() {
         {directory && (
           <p className="table-caption">
             이 페이지 {directory.members.length}명 ·{' '}
-            {directory.environment === 'production'
-              ? '회원 정보 · D1 저장'
-              : '개발/테스트 자료 · D1 저장'}
+            {directory.environment === 'production' ? '회원 정보' : '테스트 회원 정보 · 저장됨'}
           </p>
         )}
       </section>

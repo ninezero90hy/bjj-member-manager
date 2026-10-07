@@ -324,6 +324,16 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
     await page.goto('/admin/suwon/settings')
     await expect(page.getByRole('button', { name: '태블릿 등록', exact: true })).toBeEnabled()
     await expect(page.getByRole('button', { name: `${product.name} 수정` })).toBeVisible()
+    await expect(page.getByRole('link', { name: '기본 설정', exact: true })).toBeVisible()
+    await expect(page.getByRole('link', { name: '개발 기능', exact: true })).toHaveCount(0)
+    await expect(page.getByText('D1', { exact: false })).toHaveCount(0)
+    await expect(page.getByText('Workers', { exact: false })).toHaveCount(0)
+    await expect(
+      page.getByText(
+        '회원·상품·회원권 관리와 출석 조회·수동 처리·실제 도장 현황 집계가 연결되었습니다.',
+        { exact: true },
+      ),
+    ).toHaveCount(0)
     const buttons = [
       { name: '상품 등록', primary: true },
       { name: '태블릿 등록', primary: true },
@@ -588,11 +598,11 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
   }
   try {
     await page.goto('/kiosk/suwon')
-    const deviceStatus = page.getByRole('status').filter({ hasText: `${identity.name} 기기 인증` })
-    await expectKioskCopy(deviceStatus, 12, 'rgb(17, 121, 94)', 1.5)
-    expect(
-      await deviceStatus.evaluate((element) => getComputedStyle(element).backgroundColor),
-    ).toBe('rgb(234, 245, 240)')
+    await expect(kiosk).toBeVisible()
+    await expect(
+      kiosk.getByRole('heading', { name: '출석 · 회원권 확인', exact: true }),
+    ).toBeVisible()
+    await expect(page.getByText('기기 인증을 확인했습니다', { exact: false })).toHaveCount(0)
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 900 })
       await expectKioskCopy(

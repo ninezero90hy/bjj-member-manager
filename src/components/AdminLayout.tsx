@@ -74,6 +74,9 @@ export function AdminLayout() {
   const accessKey = session
     ? `${session.admin.id}:${session.admin.version}:${branch.id}`
     : branch.id
+  const visibleNavigation = navigation.filter(
+    ({ to }) => mode === 'preview' || to !== '/admin/development',
+  )
   return (
     <BranchContext.Provider value={branch}>
       <div className="admin-shell">
@@ -92,7 +95,7 @@ export function AdminLayout() {
                 관리자 계정
               </NavLink>
             )}
-            {navigation.map(({ to, label, icon: Icon, end }) => (
+            {visibleNavigation.map(({ to, label, icon: Icon, end }) => (
               <NavLink
                 key={to}
                 to={to.replace('/admin', adminPath)}
@@ -107,11 +110,9 @@ export function AdminLayout() {
           <div className="sidebar-bottom">
             <CircleHelp size={18} aria-hidden="true" />
             <div>
-              {mode === 'authenticated' ? '관리자 화면' : '개발용 스타터'}
+              {mode === 'authenticated' ? '관리자 화면' : '화면 미리보기'}
               <span>
-                {mode === 'authenticated'
-                  ? '회원·상품 관리 · D1 저장'
-                  : '가상 데이터 · 저장 기능 미연결'}
+                {mode === 'authenticated' ? '회원·회원권·출석 관리' : '가상 회원 · 조회 전용'}
               </span>
             </div>
           </div>
@@ -146,17 +147,17 @@ export function AdminLayout() {
             )}
           </header>
           <main id="main-content" className="page-content">
-            <div className="preview-notice">
-              {mode === 'authenticated'
-                ? '회원·상품·회원권 관리와 출석 조회·수동 처리·실제 도장 현황 집계가 연결되었습니다.'
-                : '가상 회원으로 구성한 화면 미리보기입니다. 회원 정보와 출석은 저장되지 않습니다.'}
-            </div>
+            {mode === 'preview' && (
+              <div className="preview-notice">
+                가상 회원으로 구성한 화면 미리보기입니다. 회원 정보와 출석은 저장되지 않습니다.
+              </div>
+            )}
             <div key={accessKey}>
               <Outlet />
             </div>
           </main>
           <footer className="footer">
-            MAT · 회원 관리 프로젝트
+            MAT · 도장 회원 관리
             <span>{branch.name} · 기간형 회원권 · 하루 1회 출석</span>
           </footer>
         </div>

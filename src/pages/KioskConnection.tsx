@@ -35,11 +35,6 @@ export function KioskConnection({ branch }: { branch: Branch }) {
     <main className="kiosk-page">
       <section className="kiosk-card">
         {!identity && <h1>{branch.name} 태블릿 연결</h1>}
-        {identity && (
-          <p className="kiosk-device-status" role="status">
-            {identity.name} 기기 인증을 확인했습니다.
-          </p>
-        )}
         {error && (
           <p className="form-error kiosk-connection-note" role="alert">
             {error}
