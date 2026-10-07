@@ -16,6 +16,8 @@ import { createMemberRegistrationStore, type MemberActor } from '../workers/memb
 import { memberManagementResponse } from '../workers/members/router.ts'
 import { createMemberQueryStore } from '../workers/members/queries.ts'
 import { MEMBER_STATES, type MemberSearch } from '../src/domain/memberManagement.ts'
+import { createMemberHistoryStore } from '../workers/members/history.ts'
+import { createAdminManagementStore } from '../workers/auth/management.ts'
 
 const PROJECT_ROOT = fileURLToPath(new URL('../', import.meta.url))
 const CONFIG = join(PROJECT_ROOT, 'wrangler.jsonc')
@@ -65,6 +67,13 @@ async function verifyMemberSearch(database: D1Database, actor: MemberActor, memb
   const phone = await queries.list(actor, SUWON, { ...criteria, q: '010-1111' }, today, NOW)
   assert(phone.members.length >= 2)
   assert(phone.members.every((member) => member.phone.includes('0101111')))
+  for (const q of ['---', '()', '+']) {
+    assert.equal(
+      (await queries.list(actor, SUWON, { ...criteria, q }, today, NOW)).members.length,
+      0,
+      '숫자 없는 기호 검색이 전체 전화번호와 일치하면 안 됩니다.',
+    )
+  }
   assert.equal(
     (await queries.list(actor, SUWON, { ...criteria, q: "' OR 1=1 --" }, today, NOW)).members
       .length,
@@ -141,6 +150,199 @@ async function verifyMemberSearch(database: D1Database, actor: MemberActor, memb
       400,
     )
   }
+}
+
+/** 이력의 원본 snapshot·관리자·페이지·타 지점 경계와 다른 승인 관리자 조회를 대조한다. */
+async function verifyMemberHistory(database: D1Database, actor: MemberActor, registeredId: string) {
+  const store = createMemberHistoryStore(database)
+  const queries = createMemberQueryStore(database)
+  const activeId = 'fixture-suwon-active'
+  const before = await store.read(actor, SUWON, activeId, 1, NOW)
+  assert(before)
+  assert.equal(before.periods.length, 2)
+  assert(before.periods.some((period) => period.id === 'fixture-suwon-active-prior'))
+  const purchase = before.purchases[0]
+  assert.equal(purchase.productName, '가상 1개월권')
+  assert.equal(purchase.recordedById, 'fixture-admin')
+  assert(purchase.recordedBy && purchase.recordedAt && purchase.salesTermsSnapshotJson)
+  const conditions: unknown = JSON.parse(purchase.salesTermsSnapshotJson)
+  assert(isRecord(conditions))
+  assert.equal(conditions.startDayIncluded, true)
+  assert.equal(conditions.weekendHolidayAutoExtension, false)
+  await database
+    .prepare(
+      'UPDATE membership_products SET name = ?, price_krw = ?, duration_months = ? WHERE id = ?',
+    )
+    .bind('가상 수정 상품', 555000, 6, 'rouge-suwon-month-1')
+    .run()
+  await database
+    .prepare('UPDATE members SET phone = ?, phone_last4 = ? WHERE id = ?')
+    .bind('01099999999', '9999', activeId)
+    .run()
+  assert.deepEqual(await store.read(actor, SUWON, activeId, 1, NOW), before)
+  assert.equal(
+    (await queries.find(actor, SUWON, activeId, INPUT.registeredDate, NOW))?.membership
+      ?.productName,
+    purchase.productName,
+  )
+  const refundedId = 'fixture-suwon-refunded'
+  const refunded = await store.read(actor, SUWON, refundedId, 1, NOW)
+  assert(refunded)
+  assert.equal(
+    (await queries.find(actor, SUWON, refundedId, INPUT.registeredDate, NOW))?.status,
+    'refunded',
+  )
+  assert.equal(refunded.refunds.length, 1)
+  assert.equal(refunded.purchases.length, 1)
+  assert.equal(refunded.payments.length, 1)
+  assert(
+    refunded.refunds[0].reason &&
+      refunded.refunds[0].recordedById &&
+      refunded.refunds[0].recordedAt,
+  )
+  assert.equal(refunded.purchases[0].calculatedEndDate, '2026-11-01')
+  assert.equal(await store.read(actor, GWANGJU, activeId, 1, NOW), undefined)
+  const rows = await database
+    .prepare('SELECT id FROM members WHERE dojo_id = ?')
+    .bind(SUWON)
+    .all<{ id: string }>()
+  let pauses = 0
+  let changes = 0
+  for (const { id } of rows.results) {
+    const history = await store.read(actor, SUWON, id, 1, NOW)
+    assert(history)
+    for (const group of [
+      history.purchases,
+      history.payments,
+      history.refunds,
+      history.pauses,
+      history.changes,
+    ]) {
+      assert(group.every((entry) => entry.recordedById && entry.recordedBy && entry.recordedAt))
+    }
+    for (const pause of history.pauses) {
+      pauses += 1
+      if (pause.status === 'registered') continue
+      assert(pause.resolvedById && pause.resolvedAt)
+    }
+    for (const change of history.changes) {
+      changes += 1
+      assert(change.afterStatus === 'active' || change.afterStatus === 'refunded')
+      assert(change.daysDelta === null || Number.isSafeInteger(change.daysDelta))
+      if (change.kind === 'registration') assert.equal(typeof change.durationMonths, 'number')
+    }
+  }
+  assert(pauses > 0 && changes > 0)
+  const originalChangeCount = before.changes.length
+  for (let index = 0; index < 25; index += 1) {
+    await database
+      .prepare(
+        `INSERT INTO membership_period_changes
+      (id, dojo_id, member_id, period_id, kind, before_start_date, before_end_date, after_start_date, after_end_date,
+       before_status, after_status, days_delta, reason, created_by_admin_id, created_at)
+      VALUES (?, ?, ?, ?, 'adjustment', '2026-10-02', '2026-11-01', '2026-10-02', '2026-11-01', 'active', 'active', 0, '가상 페이지 검사', ?, ?)`,
+      )
+      .bind(
+        `synthetic-history-page-${String(index).padStart(2, '0')}`,
+        SUWON,
+        activeId,
+        'fixture-suwon-active-period',
+        actor.adminId,
+        NOW,
+      )
+      .run()
+  }
+  const first = await store.read(actor, SUWON, activeId, 1, NOW)
+  const second = await store.read(actor, SUWON, activeId, 2, NOW)
+  assert(first && second)
+  assert.equal(first.changes.length, 20)
+  assert.equal(first.pagination.hasMore, true)
+  assert.equal(second.changes.length, 5 + originalChangeCount)
+  assert.equal(second.pagination.hasMore, false)
+  assert.equal(
+    new Set([...first.changes, ...second.changes].map((entry) => entry.id)).size,
+    25 + originalChangeCount,
+  )
+  const environment = {
+    APP_ENV: 'test',
+    AUTH_ENABLED: 'true',
+    AUTH_ORIGIN: ORIGIN,
+    GOOGLE_CLIENT_ID: 'synthetic-local-client',
+    DB: database,
+  }
+  const dependencies = { now: () => new Date(NOW) }
+  const headers = {
+    Cookie: `bjj_admin=${actor.credential}`,
+    'X-Bjj-Request': '1',
+    'X-Bjj-Admin-Version': String(actor.version),
+  }
+  const historyRequest = (dojoId: string, query = 'page=1') =>
+    new Request(`${ORIGIN}/api/admin/dojos/${dojoId}/members/${activeId}/history?${query}`, {
+      headers,
+    })
+  const response = await memberManagementResponse(historyRequest(SUWON), environment, dependencies)
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('Cache-Control'), 'no-store')
+  assert.equal(
+    (await memberManagementResponse(historyRequest(GWANGJU), environment, dependencies)).status,
+    404,
+  )
+  for (const query of ['page=0', 'page=1001', 'page=1&page=2', 'q=invalid'])
+    assert.equal(
+      (await memberManagementResponse(historyRequest(SUWON, query), environment, dependencies))
+        .status,
+      400,
+    )
+  const failure = await memberManagementResponse(historyRequest(SUWON), environment, {
+    ...dependencies,
+    history: {
+      async read() {
+        throw new Error('synthetic read failure')
+      },
+    },
+  })
+  assert.equal(failure.status, 503)
+  const failureBody: unknown = await failure.json()
+  assert(isRecord(failureBody) && !('purchases' in failureBody))
+  const requestId = await createAdminAccountStore(database).requestApproval(
+    {
+      sub: 'synthetic-second-member-admin',
+      email: 'second-member@example.invalid',
+      name: '다른 가상 관리자',
+    },
+    NOW,
+  )
+  const approved = await createAdminManagementStore(database).approve(
+    actor,
+    { requestId, role: 'branch_admin', dojoIds: [SUWON] },
+    NOW,
+  )
+  const issued = await createAdminSessionStore(database).issue(approved.id, NOW)
+  const anotherActor = {
+    adminId: approved.id,
+    credential: issued.credential,
+    version: approved.version,
+  }
+  assert.equal(
+    (await queries.find(anotherActor, SUWON, registeredId, INPUT.registeredDate, NOW))?.id,
+    registeredId,
+  )
+  const otherResponse = await memberManagementResponse(
+    new Request(`${ORIGIN}/api/admin/dojos/${SUWON}/members/${registeredId}`, {
+      headers: {
+        'X-Bjj-Request': '1',
+        Cookie: `bjj_admin=${issued.credential}`,
+        'X-Bjj-Admin-Version': String(approved.version),
+      },
+    }),
+    environment,
+    dependencies,
+  )
+  assert.equal(otherResponse.status, 200)
+  await assert.rejects(
+    () => store.read(anotherActor, GWANGJU, activeId, 1, NOW),
+    (error: unknown) => error instanceof AuthError && error.status === 403,
+  )
 }
 
 /** 실제 D1을 사용해 원자성·권한·동시 키 경합과 HTTP 경계의 실패를 확인한다. */
@@ -301,6 +503,7 @@ async function verifyRegistration(database: D1Database) {
     404,
   )
   await verifyMemberSearch(database, actor, original.id)
+  await verifyMemberHistory(database, actor, original.id)
   await database
     .prepare('UPDATE admins SET version = version + 1 WHERE id = ?')
     .bind(actor.adminId)
@@ -320,6 +523,10 @@ async function verifyRegistration(database: D1Database) {
     .bind(actor.adminId, SUWON, NOW)
     .run()
   const branchActor = { ...actor, version: 2 }
+  await assert.rejects(
+    () => createMemberHistoryStore(database).read(actor, SUWON, original.id, 1, NOW),
+    (error: unknown) => error instanceof AuthError && error.status === 403,
+  )
   await store.register(branchActor, SUWON, INPUT, 'registration-branch-key', NOW)
   const beforeForeignBranch = await registrationCounts(database)
   await assert.rejects(
@@ -409,7 +616,7 @@ try {
     await reconnected.dispose()
   }
   console.log(
-    '격리 D1 회원 등록·전화번호 중복·멱등 경합·CSRF·권한 버전·감사 롤백·재연결 영구 저장 검증 통과.',
+    '격리 D1 회원 등록·전화번호 중복·멱등 경합·CSRF·권한 버전·감사 롤백·검색/상세/이력·snapshot/처리자 보존·다른 승인 세션·재연결 영구 저장 검증 통과.',
   )
 } finally {
   await rm(stateRoot, { recursive: true, force: true })

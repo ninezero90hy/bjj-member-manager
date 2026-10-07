@@ -307,7 +307,7 @@ function parseChange(value: unknown): MembershipChangeHistory {
 }
 
 /** 회원 소유와 페이지 범위를 확인하고 현재 기간과 각 업무 이력을 분리하여 검증한다. */
-function parseHistory(
+export function parseHistory(
   value: unknown,
   branchId: string,
   memberId: string,

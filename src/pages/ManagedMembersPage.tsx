@@ -7,6 +7,7 @@ import { MEMBER_STATES, type ManagedMember, type MemberSearch } from '../domain/
 import { useBranch } from '../hooks/useBranch'
 import { useManagedMembers } from '../hooks/useManagedMembers'
 import { useMemberRegistration } from '../hooks/useMemberRegistration'
+import { MemberHistoryPanel } from './MemberHistoryPanel'
 
 const memberStateLabels = { ...statusLabels, withdrawn: '탈퇴' }
 const DEFAULT_SEARCH: MemberSearch = { q: '', status: 'all', page: 1 }
@@ -323,10 +324,12 @@ export function ManagedMemberDetailPage() {
           </div>
         </dl>
       </section>
-      <p className="helper-text">
-        회원권 이력 조회는 다음 구현 단계에서 연결합니다. 기본 정보 수정·탈퇴와 회원권 변경 저장은
-        후속 작업입니다.
-      </p>
+      <p className="helper-text">기본 정보 수정·탈퇴와 회원권 변경 저장은 후속 작업입니다.</p>
+      <MemberHistoryPanel
+        branchId={branch.id}
+        memberId={member.id}
+        currentPeriodId={member.membership?.id}
+      />
     </>
   )
 }

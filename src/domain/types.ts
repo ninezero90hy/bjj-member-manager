@@ -58,7 +58,8 @@ export type MembershipPurchaseHistory = {
   calculatedEndDate: string
   salesTerms: string
   purchasedAt: string
-}
+  salesTermsSnapshotJson?: string
+} & Partial<HistoryRecording>
 
 export type PaymentHistory = {
   id: string
@@ -66,7 +67,7 @@ export type PaymentHistory = {
   amount: number
   method: 'cash' | 'card' | 'bank_transfer' | 'other'
   paidAt: string
-}
+} & Partial<HistoryRecording>
 
 export type MembershipRefundHistory = {
   id: string
@@ -74,7 +75,7 @@ export type MembershipRefundHistory = {
   amount: number
   refundDate: string
   reason: string
-}
+} & Partial<HistoryRecording>
 
 export type MembershipPauseHistory = {
   id: string
@@ -87,7 +88,10 @@ export type MembershipPauseHistory = {
   recoveredDays: number
   reason: string
   status: 'registered' | 'cancelled' | 'returned'
-}
+  resolvedBy?: string | null
+  resolvedById?: string | null
+  resolvedAt?: string | null
+} & Partial<HistoryRecording>
 
 export type MembershipChangeKind =
   | 'registration'
@@ -109,6 +113,16 @@ export type MembershipChangeHistory = {
   afterEndDate: string
   reason: string
   createdAt: string
+  beforeStatus?: 'active' | 'refunded' | null
+  afterStatus?: 'active' | 'refunded'
+  durationMonths?: number | null
+  daysDelta?: number | null
+} & Partial<HistoryRecording>
+
+export type HistoryRecording = {
+  recordedBy: string
+  recordedById: string
+  recordedAt: string
 }
 
 export type MemberHistory = {

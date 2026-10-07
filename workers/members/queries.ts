@@ -137,7 +137,10 @@ export function createMemberQueryStore(database: D1Database) {
         await credentialHash(actor.credential),
         now,
       ]
-      const phoneQuery = /^[0-9 ()+-]+$/.test(search.q) ? search.q.replace(/\D/g, '') : search.q
+      const phoneQuery =
+        /^[0-9 ()+-]+$/.test(search.q) && /\d/.test(search.q)
+          ? search.q.replace(/\D/g, '')
+          : search.q
       const results = await session.batch<QueryRow>([
         session.prepare(`SELECT ${CURRENT_MEMBER_ACTOR} AS allowed`).bind(...authority),
         session

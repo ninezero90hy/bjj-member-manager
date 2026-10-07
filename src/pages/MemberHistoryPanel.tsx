@@ -9,10 +9,13 @@ import type {
   MembershipPurchaseHistory,
   MembershipRefundHistory,
   PaymentHistory,
+  HistoryRecording,
 } from '../domain/types'
 import { memberRepository } from '../services/memberRepository'
 import { requiresAdminSessionRefresh } from '../services/adminAuth'
 import { useAdminAuth } from '../hooks/useAdminAuth'
+import { memberManagement } from '../services/memberManagement'
+import { readSalesTermsSnapshot } from '../services/memberHistory'
 
 type MemberHistoryPanelProps = {
   branchId: string
@@ -20,7 +23,13 @@ type MemberHistoryPanelProps = {
   currentPeriodId?: string
 }
 
-type HistoryRequest = { branchId: string; memberId: string; page: number; adminVersion?: number }
+type HistoryRequest = {
+  branchId: string
+  memberId: string
+  page: number
+  adminVersion?: number
+  authenticated: boolean
+}
 type HistoryState = HistoryRequest &
   ({ status: 'ready'; history: MemberHistory } | { status: 'error' })
 type HistoryColumn<Row> = { heading: string; value: (row: Row) => ReactNode }
@@ -67,6 +76,69 @@ function formatRecordedAt(recordedAt: string): string {
   return recordedAtFormatter.format(instant)
 }
 
+function SalesTerms({ purchase }: { purchase: MembershipPurchaseHistory }) {
+  if (!purchase.salesTermsSnapshotJson) return purchase.salesTerms.trim() || '-'
+  const terms = readSalesTermsSnapshot(purchase.salesTermsSnapshotJson)
+  return (
+    <div>
+      {terms.description || '-'}
+      <details>
+        <summary>당시 기간 계산 기준</summary>
+        <ul>
+          <li>시작일 {terms.startDayIncluded ? '포함' : '제외'}</li>
+          <li>주말·공휴일 자동 연장 {terms.weekendHolidayAutoExtension ? '있음' : '없음'}</li>
+          <li>최소 일수 보장 {terms.minimumDaysGuaranteed ? '있음' : '없음'}</li>
+        </ul>
+      </details>
+    </div>
+  )
+}
+
+/** 인증 이력에만 처리자와 기록 시각을 표시하며 가상 미리보기의 빈 값을 보충하지 않는다. */
+function withRecording<Row extends Partial<HistoryRecording>>(
+  columns: HistoryColumn<Row>[],
+  authenticated: boolean,
+): HistoryColumn<Row>[] {
+  if (!authenticated) return columns
+  return [
+    ...columns,
+    {
+      heading: '처리 관리자',
+      value: (row) => <span title={row.recordedById}>{row.recordedBy ?? '-'}</span>,
+    },
+    {
+      heading: '기록 시각',
+      value: (row) => (row.recordedAt ? formatRecordedAt(row.recordedAt) : '-'),
+    },
+  ]
+}
+
+const pauseResolutionColumns: HistoryColumn<MembershipPauseHistory>[] = [
+  { heading: '취소·복귀 관리자', value: (row) => row.resolvedBy ?? '-' },
+  {
+    heading: '취소·복귀 시각',
+    value: (row) => (row.resolvedAt ? formatRecordedAt(row.resolvedAt) : '-'),
+  },
+]
+const changeDetailColumns: HistoryColumn<MembershipChangeHistory>[] = [
+  {
+    heading: '변경 일수',
+    value: (row) =>
+      row.daysDelta === null || row.daysDelta === undefined ? '-' : `${row.daysDelta}일`,
+  },
+  {
+    heading: '구매 개월 수',
+    value: (row) =>
+      row.durationMonths === null || row.durationMonths === undefined
+        ? '-'
+        : `${row.durationMonths}개월`,
+  },
+  {
+    heading: '변경 후 이용 상태',
+    value: (row) => (row.afterStatus === 'refunded' ? '환불 · 이용 중지' : '환불 없음'),
+  },
+]
+
 const purchaseColumns: HistoryColumn<MembershipPurchaseHistory>[] = [
   { heading: '구매일', value: (purchase) => formatRecordedAt(purchase.purchasedAt) },
   {
@@ -78,7 +150,7 @@ const purchaseColumns: HistoryColumn<MembershipPurchaseHistory>[] = [
     value: (purchase) => formatPeriod(purchase.calculatedStartDate, purchase.calculatedEndDate),
   },
   { heading: '구매 금액', value: (purchase) => `${purchase.amount.toLocaleString('ko-KR')}원` },
-  { heading: '당시 판매 조건', value: (purchase) => purchase.salesTerms.trim() || '-' },
+  { heading: '당시 판매 조건', value: (purchase) => <SalesTerms purchase={purchase} /> },
 ]
 const paymentColumns: HistoryColumn<PaymentHistory>[] = [
   { heading: '결제일', value: (payment) => formatRecordedAt(payment.paidAt) },
@@ -120,16 +192,21 @@ const changeColumns: HistoryColumn<MembershipChangeHistory>[] = [
 
 /** 조회 범위가 바뀌면 이전 요청을 취소하고 지점·회원·페이지가 일치하는 이력만 반영한다. */
 function useMemberHistory(branchId: string, memberId: string, page: number) {
-  const { session, refreshSession } = useAdminAuth()
+  const { mode, session, refreshSession } = useAdminAuth()
+  const authenticated = mode === 'authenticated'
   const adminVersion = session?.admin.version
   const [state, setState] = useState<HistoryState>()
 
   useEffect(() => {
     const controller = new AbortController()
-    const scope = { branchId, memberId, page, adminVersion }
+    const scope = { branchId, memberId, page, adminVersion, authenticated }
+    if (authenticated && adminVersion === undefined) return
 
-    memberRepository
-      .history(branchId, memberId, page, controller.signal, adminVersion)
+    const operation =
+      authenticated && adminVersion !== undefined
+        ? memberManagement.history(branchId, memberId, page, adminVersion, controller.signal)
+        : memberRepository.history(branchId, memberId, page, controller.signal, adminVersion)
+    operation
       .then((history) => {
         if (controller.signal.aborted) return
         if (
@@ -154,13 +231,14 @@ function useMemberHistory(branchId: string, memberId: string, page: number) {
       })
 
     return () => controller.abort()
-  }, [branchId, memberId, page, adminVersion, refreshSession])
+  }, [branchId, memberId, page, adminVersion, authenticated, refreshSession])
 
   if (
     state?.branchId !== branchId ||
     state.memberId !== memberId ||
     state.page !== page ||
-    state.adminVersion !== adminVersion
+    state.adminVersion !== adminVersion ||
+    state.authenticated !== authenticated
   ) {
     return undefined
   }
@@ -218,9 +296,11 @@ function HistoryTable<Row extends { id: string }>({
 function HistoryRecords({
   history,
   currentPeriodId,
+  authenticated,
 }: {
   history: MemberHistory
   currentPeriodId?: string
+  authenticated: boolean
 }) {
   const groups = [
     history.periods,
@@ -233,7 +313,7 @@ function HistoryRecords({
   if (groups.every((records) => !records.length)) {
     return (
       <EmptyState title="저장된 이력이 없습니다">
-        이 회원에게 표시할 가상 이력이 없습니다.
+        이 회원에게 표시할 저장된 이력이 없습니다.
       </EmptyState>
     )
   }
@@ -253,11 +333,37 @@ function HistoryRecords({
   return (
     <>
       <HistoryTable title="이용기간 이력" rows={history.periods} columns={periodColumns} />
-      <HistoryTable title="구매 이력" rows={history.purchases} columns={purchaseColumns} />
-      <HistoryTable title="결제 이력" rows={history.payments} columns={paymentColumns} />
-      <HistoryTable title="휴회 이력" rows={history.pauses} columns={pauseColumns} />
-      <HistoryTable title="환불 이력" rows={history.refunds} columns={refundColumns} />
-      <HistoryTable title="기간 변경 이력" rows={history.changes} columns={changeColumns} />
+      <HistoryTable
+        title="구매 이력"
+        rows={history.purchases}
+        columns={withRecording(purchaseColumns, authenticated)}
+      />
+      <HistoryTable
+        title="결제 이력"
+        rows={history.payments}
+        columns={withRecording(paymentColumns, authenticated)}
+      />
+      <HistoryTable
+        title="휴회 이력"
+        rows={history.pauses}
+        columns={withRecording(
+          authenticated ? [...pauseColumns, ...pauseResolutionColumns] : pauseColumns,
+          authenticated,
+        )}
+      />
+      <HistoryTable
+        title="환불 이력"
+        rows={history.refunds}
+        columns={withRecording(refundColumns, authenticated)}
+      />
+      <HistoryTable
+        title="기간 변경 이력"
+        rows={history.changes}
+        columns={withRecording(
+          authenticated ? [...changeColumns, ...changeDetailColumns] : changeColumns,
+          authenticated,
+        )}
+      />
     </>
   )
 }
@@ -268,6 +374,8 @@ function ScopedMemberHistoryPanel({
   currentPeriodId,
 }: MemberHistoryPanelProps) {
   const [page, setPage] = useState(1)
+  const { mode } = useAdminAuth()
+  const authenticated = mode === 'authenticated'
   const state = useMemberHistory(branchId, memberId, page)
   const loading = !state
   const hasMore = state?.status === 'ready' && state.history.pagination.hasMore
@@ -287,14 +395,22 @@ function ScopedMemberHistoryPanel({
         </p>
       )
     }
-    return <HistoryRecords history={state.history} currentPeriodId={currentPeriodId} />
+    return (
+      <HistoryRecords
+        history={state.history}
+        currentPeriodId={currentPeriodId}
+        authenticated={authenticated}
+      />
+    )
   }
 
   return (
     <section className="panel" aria-label="회원권 이력" aria-busy={loading}>
       <div className="section-heading">
         <h2>회원권 이력</h2>
-        <span className="preview-tag">가상 이력 · 조회 전용</span>
+        <span className="preview-tag">
+          {authenticated ? '저장된 이력 · 조회 전용' : '가상 이력 · 조회 전용'}
+        </span>
       </div>
       {renderHistory()}
       <nav className="toolbar" aria-label="회원권 이력 페이지">

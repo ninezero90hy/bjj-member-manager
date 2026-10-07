@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest'
+import type { MemberHistory } from '../domain/types'
+import { parseManagedHistory } from './memberHistory'
+
+const recording = {
+  recordedBy: '가상 관리자',
+  recordedById: 'synthetic-admin',
+  recordedAt: '2026-10-07T00:00:00.000Z',
+}
+const terms = JSON.stringify({
+  version: 'calendar-months-v1',
+  startDayIncluded: true,
+  weekendHolidayAutoExtension: false,
+  minimumDaysGuaranteed: false,
+  description: '달력 개월 계산',
+  additionalCondition: '원문 보존 검사',
+})
+const history: MemberHistory = {
+  branchId: 'rouge-suwon',
+  memberId: 'synthetic-member',
+  periods: [{ id: 'period', startDate: '2026-10-01', endDate: '2026-10-31', status: 'refunded' }],
+  purchases: [
+    {
+      id: 'purchase',
+      periodId: 'period',
+      productName: '가상 당시 상품',
+      durationMonths: 1,
+      amount: 100000,
+      calculatedStartDate: '2026-10-01',
+      calculatedEndDate: '2026-10-31',
+      salesTerms: '달력 개월 계산',
+      salesTermsSnapshotJson: terms,
+      purchasedAt: recording.recordedAt,
+      ...recording,
+    },
+  ],
+  payments: [
+    {
+      id: 'payment',
+      purchaseId: 'purchase',
+      amount: 100000,
+      method: 'cash',
+      paidAt: recording.recordedAt,
+      ...recording,
+    },
+  ],
+  refunds: [
+    {
+      id: 'refund',
+      periodId: 'period',
+      amount: 80000,
+      refundDate: '2026-10-07',
+      reason: '가상 환불 사유',
+      ...recording,
+    },
+  ],
+  pauses: [
+    {
+      id: 'pause',
+      periodId: 'period',
+      requestedStartDate: '2026-10-02',
+      requestedEndDate: '2026-10-04',
+      actualStartDate: '2026-10-02',
+      actualEndDate: '2026-10-02',
+      grantedDays: 3,
+      recoveredDays: 2,
+      reason: '가상 조기 복귀',
+      status: 'returned',
+      resolvedBy: recording.recordedBy,
+      resolvedById: recording.recordedById,
+      resolvedAt: recording.recordedAt,
+      ...recording,
+    },
+  ],
+  changes: [
+    {
+      id: 'change',
+      periodId: 'period',
+      kind: 'refund',
+      beforeStartDate: '2026-10-01',
+      beforeEndDate: '2026-10-31',
+      afterStartDate: '2026-10-01',
+      afterEndDate: '2026-10-31',
+      beforeStatus: 'active',
+      afterStatus: 'refunded',
+      durationMonths: null,
+      daysDelta: 0,
+      reason: '가상 환불',
+      createdAt: recording.recordedAt,
+      ...recording,
+    },
+  ],
+  pagination: { page: 1, pageSize: 20, hasMore: false },
+}
+
+describe('인증된 회원 이력 검증', () => {
+  it('환불과 원구매 날짜·금액·원문 조건·처리자·휴회 복귀·변경 상태를 그대로 보존한다', () => {
+    expect(parseManagedHistory(history, history.branchId, history.memberId, 1)).toEqual(history)
+    expect(
+      parseManagedHistory(history, history.branchId, history.memberId, 1).purchases[0]
+        .salesTermsSnapshotJson,
+    ).toBe(terms)
+  })
+  it.each([
+    { ...history, branchId: 'foreign' },
+    { ...history, memberId: 'foreign' },
+    { ...history, refunds: [{ ...history.refunds[0], recordedById: undefined }] },
+    { ...history, refunds: [{ ...history.refunds[0], recordedAt: '2026-02-30T00:00:00.000Z' }] },
+    { ...history, refunds: [{ ...history.refunds[0], amount: -1 }] },
+    { ...history, purchases: [{ ...history.purchases[0], salesTermsSnapshotJson: '{}' }] },
+    {
+      ...history,
+      purchases: [{ ...history.purchases[0], salesTermsSnapshotJson: 'invalid json' }],
+    },
+    { ...history, pauses: [{ ...history.pauses[0], resolvedById: null }] },
+    { ...history, changes: [{ ...history.changes[0], daysDelta: 0.5 }] },
+    { ...history, changes: [{ ...history.changes[0], beforeStatus: null }] },
+    { ...history, changes: [{ ...history.changes[0], afterStatus: 'unknown' }] },
+    {
+      ...history,
+      periods: Array.from({ length: 21 }, (_, index) => ({
+        ...history.periods[0],
+        id: `period-${index}`,
+      })),
+    },
+    { ...history, pagination: { ...history.pagination, page: 2 } },
+  ])('잘못된 범위·기록·조건·금액·상태·페이지 응답을 표시하지 않는다', (response) => {
+    expect(() => parseManagedHistory(response, history.branchId, history.memberId, 1)).toThrow()
+  })
+})

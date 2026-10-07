@@ -105,6 +105,30 @@ describe('인증 회원 API 계약', () => {
     expect(new Headers(options[1]?.headers).get('Idempotency-Key')).toBe('synthetic-request-key')
     expect(new Headers(options[1]?.headers).get('X-CSRF-Token')).toBe('synthetic-csrf')
   })
+  it('등록 응답의 저장 입력이 최초 요청과 다르면 성공으로 표시하지 않는다', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          Response.json({ member: { ...member, phone: '01099995678' } }, { status: 201 }),
+        ),
+    )
+    await expect(
+      memberManagement.register(
+        member.branchId,
+        {
+          name: member.name,
+          phone: member.phone,
+          registeredDate: member.registeredDate,
+          note: member.note,
+        },
+        'synthetic-request-key',
+        'synthetic-csrf',
+        1,
+      ),
+    ).rejects.toThrow()
+  })
   it.each([401, 403])(
     'JSON 오류 본문이 없어도 %s 상태로 권한 화면을 초기화한다',
     async (status) => {

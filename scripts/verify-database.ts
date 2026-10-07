@@ -460,7 +460,7 @@ async function verifyPauseRequestEligibility(database: D1Database) {
     '휴회 신청 판정은 허용·거절 모두 기간·구매·결제·휴회·이력을 변경하지 않아야 합니다.',
   )
   console.log(
-    `휴회 신청 자격·전체 일수 연장안 ${scenarios.length}개와 업무 행 보존 검증 통과. 실제 등록 API는 미구현입니다.`,
+    `휴회 신청 자격·전체 일수 연장안 ${scenarios.length}개와 업무 행 보존 검증 통과. 실제 휴회 등록 API는 미구현입니다.`,
   )
 }
 

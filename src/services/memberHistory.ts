@@ -1,0 +1,159 @@
+import { addDays } from '../domain/membership'
+import type {
+  HistoryRecording,
+  MemberHistory,
+  MembershipPauseHistory,
+  MembershipPurchaseHistory,
+  MembershipChangeHistory,
+} from '../domain/types'
+import { parseHistory } from './memberRepository'
+
+const INVALID_HISTORY = '저장된 이력 응답을 확인할 수 없습니다.'
+const HISTORY_PAGE_SIZE = 20
+
+function record(value: unknown): Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value))
+    throw new Error(INVALID_HISTORY)
+  return Object.fromEntries(Object.entries(value))
+}
+
+function text(value: unknown): string {
+  if (typeof value !== 'string' || !value.trim()) throw new Error(INVALID_HISTORY)
+  return value
+}
+
+function instant(value: unknown): string {
+  const timestamp = text(value)
+  if (
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(timestamp) ||
+    !Number.isFinite(Date.parse(timestamp))
+  )
+    throw new Error(INVALID_HISTORY)
+  addDays(timestamp.slice(0, 10), 0)
+  return timestamp
+}
+
+function recording(value: unknown): HistoryRecording {
+  const entry = record(value)
+  return {
+    recordedBy: text(entry.recordedBy),
+    recordedById: text(entry.recordedById),
+    recordedAt: instant(entry.recordedAt),
+  }
+}
+
+/** 구매 당시 판매 조건의 원문을 보존하면서 화면에서 쓰는 달력 기준 필드를 검증한다. */
+export function readSalesTermsSnapshot(value: unknown) {
+  const serialized = text(value)
+  const decoded: unknown = JSON.parse(serialized)
+  const terms = record(decoded)
+  if (
+    typeof terms.startDayIncluded !== 'boolean' ||
+    typeof terms.weekendHolidayAutoExtension !== 'boolean' ||
+    typeof terms.minimumDaysGuaranteed !== 'boolean' ||
+    typeof terms.description !== 'string'
+  )
+    throw new Error(INVALID_HISTORY)
+  return {
+    version: text(terms.version),
+    description: terms.description,
+    startDayIncluded: terms.startDayIncluded,
+    weekendHolidayAutoExtension: terms.weekendHolidayAutoExtension,
+    minimumDaysGuaranteed: terms.minimumDaysGuaranteed,
+  }
+}
+
+function purchaseMetadata(
+  value: unknown,
+): Pick<MembershipPurchaseHistory, 'salesTermsSnapshotJson'> {
+  const entry = record(value)
+  const serialized = text(entry.salesTermsSnapshotJson)
+  readSalesTermsSnapshot(serialized)
+  return { salesTermsSnapshotJson: serialized }
+}
+
+function pauseMetadata(
+  value: unknown,
+): Pick<MembershipPauseHistory, 'resolvedBy' | 'resolvedById' | 'resolvedAt'> {
+  const entry = record(value)
+  if (entry.resolvedBy === null && entry.resolvedById === null && entry.resolvedAt === null)
+    return { resolvedBy: null, resolvedById: null, resolvedAt: null }
+  return {
+    resolvedBy: text(entry.resolvedBy),
+    resolvedById: text(entry.resolvedById),
+    resolvedAt: instant(entry.resolvedAt),
+  }
+}
+
+function periodState(value: unknown): 'active' | 'refunded' {
+  if (value === 'active' || value === 'refunded') return value
+  throw new Error(INVALID_HISTORY)
+}
+
+function nullableInteger(value: unknown, minimum?: number): number | null {
+  if (value === null) return null
+  if (
+    typeof value !== 'number' ||
+    !Number.isSafeInteger(value) ||
+    (minimum !== undefined && value < minimum)
+  )
+    throw new Error(INVALID_HISTORY)
+  return value
+}
+
+function changeMetadata(
+  value: unknown,
+): Pick<MembershipChangeHistory, 'beforeStatus' | 'afterStatus' | 'durationMonths' | 'daysDelta'> {
+  const entry = record(value)
+  const beforeStatus = entry.beforeStatus === null ? null : periodState(entry.beforeStatus)
+  if ((entry.beforeStartDate === null) !== (beforeStatus === null)) throw new Error(INVALID_HISTORY)
+  return {
+    beforeStatus,
+    afterStatus: periodState(entry.afterStatus),
+    durationMonths: nullableInteger(entry.durationMonths, 1),
+    daysDelta: nullableInteger(entry.daysDelta),
+  }
+}
+
+function entries(value: unknown): unknown[] {
+  if (!Array.isArray(value) || value.length > HISTORY_PAGE_SIZE) throw new Error(INVALID_HISTORY)
+  return value
+}
+
+/** 인증 이력은 기존 날짜·금액 검증에 처리자·시각·판매 조건·변경 상태 검증을 추가한다. */
+export function parseManagedHistory(
+  value: unknown,
+  branchId: string,
+  memberId: string,
+  page: number,
+): MemberHistory {
+  const response = record(value)
+  const history = parseHistory(value, branchId, memberId, page)
+  entries(response.periods)
+  return {
+    ...history,
+    purchases: entries(response.purchases).map((entry, index) => ({
+      ...history.purchases[index],
+      ...recording(entry),
+      ...purchaseMetadata(entry),
+    })),
+    payments: entries(response.payments).map((entry, index) => ({
+      ...history.payments[index],
+      ...recording(entry),
+    })),
+    refunds: entries(response.refunds).map((entry, index) => ({
+      ...history.refunds[index],
+      ...recording(entry),
+    })),
+    pauses: entries(response.pauses).map((entry, index) => ({
+      ...history.pauses[index],
+      ...recording(entry),
+      ...pauseMetadata(entry),
+    })),
+    changes: entries(response.changes).map((entry, index) => ({
+      ...history.changes[index],
+      ...recording(entry),
+      ...changeMetadata(entry),
+    })),
+  }
+}

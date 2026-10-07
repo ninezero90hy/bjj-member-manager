@@ -11,6 +11,7 @@ import {
 } from '../domain/memberManagement'
 import { AdminAuthError } from './adminAuth'
 import { parseMember } from './memberRepository'
+import { parseManagedHistory } from './memberHistory'
 
 type MemberEnvironment = 'development' | 'test' | 'production'
 export type MemberDirectory = MemberPage & { environment: MemberEnvironment }
@@ -99,6 +100,20 @@ async function request(path: string, version: number, options: RequestInit = {})
 
 /** 인증 회원 API의 범위·현재 상태·페이지를 확인하며 가상 응답으로 대체하지 않는다. */
 export const memberManagement = {
+  async history(
+    branchId: string,
+    memberId: string,
+    page: number,
+    version: number,
+    signal?: AbortSignal,
+  ) {
+    const result = await request(
+      `${collectionPath(branchId)}/${encodeURIComponent(memberId)}/history?page=${page}`,
+      version,
+      { signal },
+    )
+    return parseManagedHistory(result, branchId, memberId, page)
+  },
   async list(
     branchId: string,
     search: MemberSearch,
@@ -176,6 +191,19 @@ export const memberManagement = {
         body: JSON.stringify(registration),
       }),
     )
-    return registeredMember(result.member, branchId)
+    const member = registeredMember(result.member, branchId)
+    if (
+      member.name !== registration.name ||
+      member.phone !== registration.phone ||
+      member.registeredDate !== registration.registeredDate ||
+      member.note !== registration.note ||
+      member.version !== 1 ||
+      member.withdrawnAt !== null ||
+      member.membership !== undefined ||
+      member.belt !== 'white' ||
+      member.stripes !== 0
+    )
+      throw new Error(INVALID_RESPONSE)
+    return member
   },
 }

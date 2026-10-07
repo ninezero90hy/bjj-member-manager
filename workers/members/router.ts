@@ -5,10 +5,12 @@ import { readAdminBranchSession, type BranchAccessDependencies } from '../auth/b
 import { AuthError, authJson, readAuthBody, type AuthEnvironment } from '../auth/http.ts'
 import { createMemberRegistrationStore } from './registration.ts'
 import { createMemberQueryStore } from './queries.ts'
+import { createMemberHistoryStore } from './history.ts'
 
 type MemberDependencies = BranchAccessDependencies & {
   registration?: ReturnType<typeof createMemberRegistrationStore>
   queries?: ReturnType<typeof createMemberQueryStore>
+  history?: ReturnType<typeof createMemberHistoryStore>
 }
 
 /** 현재 지점 권한으로 인증 회원을 검색하며 등록은 CSRF·원자적 저장까지 검사한다. */
@@ -20,17 +22,21 @@ export async function memberManagementResponse(
   try {
     const url = new URL(request.url)
     const match =
-      /^\/api\/admin\/dojos\/([A-Za-z0-9_-]{1,100})\/members(?:\/([A-Za-z0-9_-]{1,100}))?$/.exec(
+      /^\/api\/admin\/dojos\/([A-Za-z0-9_-]{1,100})\/members(?:\/([A-Za-z0-9_-]{1,100})(?:\/(history))?)?$/.exec(
         url.pathname,
       )
     if (!match) return authJson({ code: 'NOT_FOUND', message: '경로를 찾을 수 없습니다.' }, 404)
     const memberId = match[2]
+    const historyRequest = match[3] === 'history'
     const methods = memberId ? ['GET'] : ['GET', 'POST']
     if (!methods.includes(request.method))
       return authJson({ code: 'METHOD_NOT_ALLOWED', message: '지원하지 않는 요청입니다.' }, 405, {
         Allow: methods.join(', '),
       })
-    if ((request.method === 'POST' || memberId) && [...url.searchParams].length)
+    if (
+      (request.method === 'POST' || (memberId && !historyRequest)) &&
+      [...url.searchParams].length
+    )
       throw new AuthError('INVALID_INPUT', '지원하지 않는 요청 조건입니다.')
     const branchId = match[1]
     const environmentName = environment.APP_ENV
@@ -48,6 +54,19 @@ export async function memberManagementResponse(
       credential: current.credential,
     }
     if (request.method === 'GET') {
+      if (historyRequest && memberId) {
+        if ([...url.searchParams.keys()].some((key) => key !== 'page'))
+          throw new AuthError('INVALID_INPUT', '이력 페이지 조건을 확인해주세요.')
+        const { page } = parseMemberSearch(url.searchParams)
+        const historyStore =
+          dependencies.history ??
+          (environment.DB ? createMemberHistoryStore(environment.DB) : undefined)
+        if (!historyStore)
+          throw new AuthError('AUTH_NOT_CONFIGURED', '회원 데이터베이스 설정을 확인해주세요.', 503)
+        const history = await historyStore.read(actor, branchId, memberId, page, now)
+        if (!history) throw new AuthError('MEMBER_NOT_FOUND', '회원을 찾을 수 없습니다.', 404)
+        return authJson(history)
+      }
       const queries =
         dependencies.queries ??
         (environment.DB ? createMemberQueryStore(environment.DB) : undefined)

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { AdminSession } from '../../src/domain/admin.ts'
 import type { ManagedMember } from '../../src/domain/memberManagement.ts'
+import type { MemberHistory } from '../../src/domain/types.ts'
 
 const member: ManagedMember = {
   id: 'synthetic-registered-member',
@@ -52,6 +53,7 @@ test('미확정 등록은 같은 키로 확인하고 성공 후 직접 상세와
   page,
 }) => {
   await mockSession(page)
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) =>
     route.fulfill({ json: { ...directory, members: [] } }),
   )
@@ -73,6 +75,23 @@ test('미확정 등록은 같은 키로 확인하고 성공 후 직접 상세와
       json: { branchId: member.branchId, member, today: directory.today, environment: 'test' },
     }),
   )
+  await page.route(
+    '**/api/admin/dojos/rouge-suwon/members/synthetic-registered-member/history?page=1',
+    (route) =>
+      route.fulfill({
+        json: {
+          branchId: member.branchId,
+          memberId: member.id,
+          periods: [],
+          purchases: [],
+          payments: [],
+          refunds: [],
+          pauses: [],
+          changes: [],
+          pagination: { page: 1, pageSize: 20, hasMore: false },
+        },
+      }),
+  )
   await page.goto('/admin/suwon/members')
   await page.getByRole('button', { name: '회원 등록', exact: true }).click()
   const form = page.getByRole('region', { name: '회원 등록', exact: true })
@@ -82,6 +101,9 @@ test('미확정 등록은 같은 키로 확인하고 성공 후 직접 상세와
   await form.getByRole('button', { name: '회원 저장', exact: true }).click()
   await expect(form.getByRole('alert')).toContainText('확정되지 않았습니다')
   await expect(form.getByLabel('이름', { exact: true })).toBeDisabled()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  )
   await page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }).fill('가상')
   await expect(page.getByRole('button', { name: '다시 불러오기', exact: true })).toBeEnabled()
   await expect(form.getByLabel('이름', { exact: true })).toBeDisabled()
@@ -130,4 +152,255 @@ test('서버 검색·상태·페이지를 요청하며 조회 실패를 빈 목�
   await expect(page.getByRole('alert')).toBeVisible()
   await expect(page.getByText(member.name, { exact: true })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: '검색 결과가 없습니다' })).toHaveCount(0)
+})
+
+test('인증 상세에서 현재·이전 기간과 원구매·환불·휴회·변경 기록을 구분하고 페이지 실패를 숨기지 않는다', async ({
+  page,
+}) => {
+  await mockSession(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const recording = {
+    recordedBy: '가상 처리 관리자',
+    recordedById: 'synthetic-recorder',
+    recordedAt: '2026-10-07T00:00:00.000Z',
+  }
+  const history: MemberHistory = {
+    branchId: member.branchId,
+    memberId: member.id,
+    periods: [
+      { id: 'current-period', startDate: '2026-10-02', endDate: '2026-11-01', status: 'refunded' },
+      { id: 'prior-period', startDate: '2026-07-01', endDate: '2026-07-31', status: 'active' },
+    ],
+    purchases: [
+      {
+        id: 'synthetic-purchase',
+        periodId: 'current-period',
+        productName: '가상 원구매 1개월권',
+        durationMonths: 1,
+        amount: 100000,
+        calculatedStartDate: '2026-10-02',
+        calculatedEndDate: '2026-11-01',
+        salesTerms: '시작일 포함·달력 개월 계산',
+        salesTermsSnapshotJson: JSON.stringify({
+          version: 'calendar-months-v1',
+          description: '시작일 포함·달력 개월 계산',
+          startDayIncluded: true,
+          weekendHolidayAutoExtension: false,
+          minimumDaysGuaranteed: false,
+        }),
+        purchasedAt: recording.recordedAt,
+        ...recording,
+      },
+    ],
+    payments: [
+      {
+        id: 'synthetic-payment',
+        purchaseId: 'synthetic-purchase',
+        amount: 100000,
+        method: 'cash',
+        paidAt: recording.recordedAt,
+        ...recording,
+      },
+    ],
+    refunds: [
+      {
+        id: 'synthetic-refund',
+        periodId: 'current-period',
+        amount: 80000,
+        refundDate: '2026-10-07',
+        reason: '가상 환불 사유',
+        ...recording,
+      },
+    ],
+    pauses: [
+      {
+        id: 'synthetic-pause',
+        periodId: 'current-period',
+        requestedStartDate: '2026-10-02',
+        requestedEndDate: '2026-10-04',
+        actualStartDate: null,
+        actualEndDate: null,
+        grantedDays: 3,
+        recoveredDays: 3,
+        status: 'cancelled',
+        reason: '가상 취소 사유',
+        resolvedBy: recording.recordedBy,
+        resolvedById: recording.recordedById,
+        resolvedAt: recording.recordedAt,
+        ...recording,
+      },
+    ],
+    changes: [
+      {
+        id: 'synthetic-change',
+        periodId: 'current-period',
+        kind: 'refund',
+        beforeStartDate: '2026-10-02',
+        beforeEndDate: '2026-11-01',
+        afterStartDate: '2026-10-02',
+        afterEndDate: '2026-11-01',
+        beforeStatus: 'active',
+        afterStatus: 'refunded',
+        daysDelta: 0,
+        durationMonths: null,
+        reason: '가상 상태 변경',
+        createdAt: recording.recordedAt,
+        ...recording,
+      },
+    ],
+    pagination: { page: 1, pageSize: 20, hasMore: true },
+  }
+  const profile: ManagedMember = {
+    ...member,
+    status: 'refunded',
+    membership: {
+      id: 'current-period',
+      startDate: '2026-10-02',
+      endDate: '2026-11-01',
+      status: 'refunded',
+      pauses: [],
+      productName: '가상 원구매 1개월권',
+    },
+  }
+  await page.route('**/api/admin/dojos/rouge-suwon/members/synthetic-registered-member', (route) =>
+    route.fulfill({
+      json: {
+        branchId: member.branchId,
+        member: profile,
+        today: directory.today,
+        environment: 'test',
+      },
+    }),
+  )
+  let failed = false
+  let listRequests = 0
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/admin/dojos/rouge-suwon/members')
+      listRequests += 1
+  })
+  await page.route(
+    '**/api/admin/dojos/rouge-suwon/members/synthetic-registered-member/history?page=*',
+    (route) => {
+      expect(route.request().headers()['x-bjj-admin-version']).toBe('2')
+      if (failed) return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+      const pageNumber = Number(new URL(route.request().url()).searchParams.get('page'))
+      if (pageNumber === 2)
+        return route.fulfill({
+          json: {
+            ...history,
+            periods: [],
+            purchases: [],
+            payments: [],
+            refunds: [],
+            pauses: [],
+            changes: [],
+            pagination: { page: 2, pageSize: 20, hasMore: false },
+          },
+        })
+      return route.fulfill({ json: history })
+    },
+  )
+  await page.goto(`/admin/suwon/members/${member.id}`)
+  const panel = page.getByRole('region', { name: '회원권 이력', exact: true })
+  const periods = panel.getByRole('table', { name: '이용기간 이력', exact: true })
+  await expect(periods.getByRole('cell', { name: '현재 관리 기간', exact: true })).toBeVisible()
+  await expect(periods.getByRole('cell', { name: '이전 관리 기간', exact: true })).toBeVisible()
+  await expect(periods.getByText('2026-07-01 ~ 2026-07-31', { exact: true })).toBeVisible()
+  const purchases = panel.getByRole('table', { name: '구매 이력', exact: true })
+  await expect(purchases.getByText('100,000원', { exact: true })).toBeVisible()
+  await purchases.getByText('당시 기간 계산 기준', { exact: true }).click()
+  await expect(purchases.getByText('최소 일수 보장 없음', { exact: true })).toBeVisible()
+  const refunds = panel.getByRole('table', { name: '환불 이력', exact: true })
+  await expect(refunds.getByText('80,000원', { exact: true })).toBeVisible()
+  await expect(refunds.getByText(recording.recordedBy, { exact: true })).toBeVisible()
+  await expect(refunds.getByText('가상 환불 사유', { exact: true })).toBeVisible()
+  await expect(
+    panel
+      .getByRole('table', { name: '기간 변경 이력', exact: true })
+      .getByText('0일', { exact: true }),
+  ).toBeVisible()
+  await expect(
+    panel
+      .getByRole('table', { name: '휴회 이력', exact: true })
+      .getByRole('columnheader', { name: '취소·복귀 시각', exact: true }),
+  ).toBeVisible()
+  expect(listRequests).toBe(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  )
+  await panel.getByRole('button', { name: '다음 페이지', exact: true }).click()
+  await expect(panel.getByRole('heading', { name: '저장된 이력이 없습니다' })).toBeVisible()
+  await expect(refunds).toHaveCount(0)
+  failed = true
+  await panel.getByRole('button', { name: '이전 페이지', exact: true }).click()
+  await expect(panel.getByRole('alert')).toBeVisible()
+  await expect(panel.getByRole('heading', { name: '저장된 이력이 없습니다' })).toHaveCount(0)
+  await expect(panel.getByText(recording.recordedBy, { exact: true })).toHaveCount(0)
+})
+
+test('상세 이력의 권한 회수는 이전 회원과 이력을 지우고 지점 안내로 이동한다', async ({ page }) => {
+  await mockSession(page)
+  let denied = false
+  const session: AdminSession = {
+    admin: {
+      id: 'synthetic-member-admin',
+      name: '가상 관리자',
+      email: 'member@example.test',
+      role: 'branch_admin',
+      version: 2,
+    },
+    dojos: [],
+    csrfToken: 'synthetic-member-csrf',
+    expiresAt: new Date(Date.now() + 3600000).toISOString(),
+  }
+  await page.route('**/api/admin/me', (route) =>
+    route.fulfill({
+      json: {
+        ...session,
+        dojos: denied ? [] : [{ id: member.branchId, slug: 'suwon', name: '수원점' }],
+      },
+    }),
+  )
+  await page.route('**/api/admin/dojos/rouge-suwon/members/synthetic-registered-member', (route) =>
+    route.fulfill({
+      json: { branchId: member.branchId, member, today: directory.today, environment: 'test' },
+    }),
+  )
+  await page.route(
+    '**/api/admin/dojos/rouge-suwon/members/synthetic-registered-member/history?page=*',
+    (route) => {
+      if (new URL(route.request().url()).searchParams.get('page') === '2') {
+        denied = true
+        return route.fulfill({ status: 403, json: { code: 'FORBIDDEN' } })
+      }
+      return route.fulfill({
+        json: {
+          branchId: member.branchId,
+          memberId: member.id,
+          periods: [
+            {
+              id: 'synthetic-private-period',
+              startDate: '2026-08-01',
+              endDate: '2026-08-31',
+              status: 'active',
+            },
+          ],
+          purchases: [],
+          payments: [],
+          refunds: [],
+          pauses: [],
+          changes: [],
+          pagination: { page: 1, pageSize: 20, hasMore: true },
+        },
+      })
+    },
+  )
+  await page.goto(`/admin/suwon/members/${member.id}`)
+  await expect(page.getByText('2026-08-01 ~ 2026-08-31', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '다음 페이지', exact: true }).click()
+  await expect(
+    page.getByRole('heading', { name: '이 지점에 접근할 수 없습니다', exact: true }),
+  ).toBeVisible()
+  await expect(page.getByText(member.name, { exact: true })).toHaveCount(0)
+  await expect(page.getByText('2026-08-01 ~ 2026-08-31', { exact: true })).toHaveCount(0)
 })
