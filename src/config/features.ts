@@ -2,6 +2,16 @@ export const developmentTrackerUrl = 'https://github.com/ninezero90hy/bjj-member
 
 export const featureGroups = [
   {
+    id: 'design',
+    title: 'MAT 디자인 시스템',
+    description: 'Wanted를 참고한 한국어 업무 화면의 공통 디자인 기준입니다.',
+    preview: [
+      '자체 제공 Pretendard·MAT 색상/타이포/간격 토큰',
+      '관리자·키오스크·공통 컴포넌트 가상 디자인 미리보기',
+    ],
+    planned: ['공통 디자인의 프로젝트 전체 적용', '실제 태블릿의 폰트·터치·화면 확인'],
+  },
+  {
     id: 'database',
     title: 'D1 가상 데이터 조회',
     description: 'Workers가 개발·테스트 D1의 지점별 가상 회원·상품을 요청마다 조회합니다.',
