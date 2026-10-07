@@ -1,3 +1,5 @@
+import { ManagedProductsPage } from './ManagedProductsPage'
+import { useAdminAuth } from '../hooks/useAdminAuth'
 import { useBranch } from '../hooks/useBranch'
 import { CalendarCheck, Check, Circle, FileText } from 'lucide-react'
 import { Link } from 'react-router'
@@ -30,6 +32,13 @@ export function AttendancePage() {
 }
 
 export function SettingsPage() {
+  const { mode } = useAdminAuth()
+  const branch = useBranch()
+  if (mode === 'authenticated') return <ManagedProductsPage key={branch.id} />
+  return <PreviewSettingsPage />
+}
+
+function PreviewSettingsPage() {
   const { products: membershipProducts, metadata, loading, error, reload } = useMembers()
   function renderProducts() {
     if (error)

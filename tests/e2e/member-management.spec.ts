@@ -495,3 +495,103 @@ test('수정 충돌 후 최신 조회하고 전화번호 저장·탈퇴 상태�
   await page.reload()
   await expect(page.getByRole('heading', { name: '탈퇴 회원', exact: true })).toBeVisible()
 })
+
+test('빈 지점 상품 등록·개월/가격 수정·판매 중지를 저장하고 새로고침한다', async ({ page }) => {
+  await mockSession(page)
+  let products: {
+    id: string
+    branchId: string
+    name: string
+    durationMonths: number
+    price: number
+    isActive: boolean
+    salesTerms: string
+    version: number
+  }[] = []
+  await page.route('**/api/admin/dojos/rouge-suwon/products?page=*', (route) =>
+    route.fulfill({
+      json: {
+        branchId: member.branchId,
+        products,
+        pagination: { page: 1, pageSize: 20, hasMore: false },
+      },
+    }),
+  )
+  await page.route('**/api/admin/dojos/rouge-suwon/products', (route) => {
+    expect(route.request().method()).toBe('POST')
+    expect(route.request().postDataJSON()).toEqual({
+      name: '가상 1개월권',
+      durationMonths: 1,
+      price: 100000,
+      isActive: true,
+      salesTerms: '도복 대여 약정',
+    })
+    products = [
+      {
+        id: 'synthetic-product',
+        branchId: member.branchId,
+        name: '가상 1개월권',
+        durationMonths: 1,
+        price: 100000,
+        isActive: true,
+        salesTerms: '도복 대여 약정',
+        version: 1,
+      },
+    ]
+    return route.fulfill({
+      status: 201,
+      json: { branchId: member.branchId, targetId: 'synthetic-product', version: 1 },
+    })
+  })
+  await page.route('**/api/admin/dojos/rouge-suwon/products/synthetic-product', (route) => {
+    expect(route.request().method()).toBe('PATCH')
+    expect(route.request().postDataJSON()).toMatchObject({
+      version: 1,
+      durationMonths: 3,
+      price: 270000,
+      isActive: false,
+    })
+    products = [
+      {
+        ...products[0],
+        name: '가상 3개월권',
+        durationMonths: 3,
+        price: 270000,
+        isActive: false,
+        version: 2,
+      },
+    ]
+    return route.fulfill({
+      json: { branchId: member.branchId, targetId: 'synthetic-product', version: 2 },
+    })
+  })
+  await page.goto('/admin/suwon/settings')
+  await expect(page.getByText('등록된 상품이 없습니다.', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: '상품 등록', exact: true }).click()
+  const registration = page.getByRole('region', { name: '상품 등록' })
+  await registration.getByLabel('상품명', { exact: true }).fill('가상 1개월권')
+  await registration.getByLabel('기본 금액(원)').fill('100000')
+  await registration.getByLabel('별도 약정 혜택·판매 조건').fill('도복 대여 약정')
+  await registration.getByRole('button', { name: '상품 저장', exact: true }).click()
+  await page.getByRole('button', { name: '가상 1개월권 수정' }).click()
+  const editor = page.getByRole('region', { name: '상품 수정' })
+  await editor.getByLabel('상품명', { exact: true }).fill('가상 3개월권')
+  await editor.getByLabel('이용 개월 수').fill('3')
+  await editor.getByLabel('기본 금액(원)').fill('270000')
+  await editor.getByRole('checkbox', { name: '판매 중' }).uncheck()
+  await editor.getByRole('button', { name: '상품 저장' }).click()
+  await expect(page.getByRole('cell', { name: '판매 중지', exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('cell', { name: '가상 3개월권', exact: true })).toBeVisible()
+  await expect(page.getByRole('cell', { name: '270,000원' })).toBeVisible()
+})
+
+test('상품 통신 오류를 빈 상품 목록으로 표시하지 않는다', async ({ page }) => {
+  await mockSession(page)
+  await page.route('**/api/admin/dojos/rouge-suwon/products?page=*', (route) =>
+    route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } }),
+  )
+  await page.goto('/admin/suwon/settings')
+  await expect(page.getByRole('alert')).toContainText('상품 목록을 불러오지 못했습니다')
+  await expect(page.getByText('등록된 상품이 없습니다.', { exact: false })).toHaveCount(0)
+})
