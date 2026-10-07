@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type Route } from '@playwright/test'
 import type { KioskLookup, KioskSelection } from '../../src/domain/kioskLookup.ts'
 const TOKEN_A = 'a'.repeat(43),
   TOKEN_B = 'b'.repeat(43)
@@ -106,4 +106,132 @@ test('한 명은 바로 선택하고 구분 불가·회원 없음은 관리자 �
   await page.getByRole('button', { name: '다시 입력' }).click()
   await enterDigits(page, '9999')
   await expect(page.getByRole('heading', { name: '회원을 찾을 수 없습니다' })).toBeVisible()
+})
+
+test('호출 제한·선택 만료·DB 오류·잘못된 개인정보 응답은 이전 입력과 회원 정보를 지운다', async ({
+  page,
+}) => {
+  await connectedKiosk(page)
+  let lookupStatus = 429
+  await page.route('**/api/kiosk/member-lookups?branchId=*', (route) => {
+    if (lookupStatus !== 200)
+      return route.fulfill({ status: lookupStatus, json: { code: 'TEST_FAILURE' } })
+    return route.fulfill({
+      json: { outcome: 'choose', candidates: [{ displayName: '가**원', selectionToken: TOKEN_A }] },
+    })
+  })
+  await page.route('**/api/kiosk/member-selections?branchId=*', (route) =>
+    route.fulfill({ status: 409, json: { code: 'SELECTION_EXPIRED' } }),
+  )
+  await page.goto('/kiosk/suwon')
+  await enterDigits(page, '1001')
+  await expect(page.getByRole('alert')).toContainText('조회가 너무 잦습니다')
+  await expect(page.locator('.digit-slots')).toHaveAttribute('aria-label', '4자리 중 0자리 입력됨')
+  lookupStatus = 200
+  await enterDigits(page, '1001')
+  await expect(page.getByRole('alert')).toContainText('선택이 만료됐거나')
+  await expect(page.getByText('가**원')).toHaveCount(0)
+  lookupStatus = 503
+  await enterDigits(page, '1001')
+  await expect(page.getByRole('alert')).toContainText('회원 정보를 확인하지 못했습니다')
+  await page.route('**/api/kiosk/member-lookups?branchId=*', (route) =>
+    route.fulfill({
+      json: {
+        outcome: 'choose',
+        candidates: [{ displayName: '가**원', selectionToken: TOKEN_A, phone: '01012345678' }],
+      },
+    }),
+  )
+  await enterDigits(page, '1001')
+  await expect(page.getByRole('alert')).toContainText('회원 응답을 확인하지 못했습니다')
+  await expect(page.getByText('01012345678')).toHaveCount(0)
+})
+
+test('기기 해제 응답은 입력·후보를 지우고 연결 화면으로 돌아간다', async ({ page }) => {
+  await connectedKiosk(page)
+  await page.route('**/api/kiosk/member-lookups?branchId=*', (route) =>
+    route.fulfill({ status: 401, json: { code: 'DEVICE_UNAUTHORIZED' } }),
+  )
+  await page.goto('/kiosk/suwon')
+  await enterDigits(page, '1001')
+  await expect(page.getByRole('alert')).toContainText('기기 연결이 해제됐거나 만료')
+  await expect(page.getByLabel('태블릿 연결 코드', { exact: true })).toBeVisible()
+  await expect(page.locator('.digit-slots')).toHaveCount(0)
+})
+
+test('입력·후보·지연 조회의 30초 초기화와 지점 전환은 개인정보와 늦은 응답을 버린다', async ({
+  page,
+}) => {
+  await connectedKiosk(page)
+  const routes: Route[] = []
+  const lookup: KioskLookup = {
+    outcome: 'choose',
+    candidates: [
+      { displayName: '가**원', selectionToken: TOKEN_A },
+      { displayName: '가**족', selectionToken: TOKEN_B },
+    ],
+  }
+  let delay = false
+  await page.route('**/api/kiosk/member-lookups?branchId=*', (route) => {
+    if (delay) {
+      routes.push(route)
+      return
+    }
+    return route.fulfill({ json: lookup })
+  })
+  await page.goto('/kiosk/suwon')
+  await page.getByRole('button', { name: '숫자 1', exact: true }).click()
+  await page.clock.fastForward(30000)
+  await expect(page.locator('.digit-slots')).toHaveAttribute('aria-label', '4자리 중 0자리 입력됨')
+  await enterDigits(page, '1001')
+  await expect(page.getByRole('heading', { name: '본인을 선택해주세요' })).toBeVisible()
+  await page.clock.fastForward(30000)
+  await expect(page.getByText('가**원')).toHaveCount(0)
+  delay = true
+  await enterDigits(page, '1001')
+  await expect.poll(() => routes.length).toBe(1)
+  await page.clock.fastForward(30000)
+  await expect(page.locator('.digit-slots')).toHaveAttribute('aria-label', '4자리 중 0자리 입력됨')
+  await routes[0]!.fulfill({ json: lookup }).catch(() => undefined)
+  await expect(page.getByRole('heading', { name: '본인을 선택해주세요' })).toHaveCount(0)
+  await enterDigits(page, '1001')
+  await expect.poll(() => routes.length).toBe(2)
+  await page.goto('/kiosk/gwangju')
+  await routes[1]!.fulfill({ json: lookup }).catch(() => undefined)
+  await expect(page.getByRole('heading', { name: '광주점 태블릿 연결' })).toBeVisible()
+  await expect(page.getByText('가**원')).toHaveCount(0)
+  expect(
+    await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } })),
+  ).toEqual({ local: {}, session: {} })
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  )
+})
+
+test('늦게 도착한 후보 응답은 마지막 사용자 입력의 30초 제한을 연장하지 않는다', async ({
+  page,
+}) => {
+  await connectedKiosk(page)
+  const routes: Route[] = []
+  await page.route('**/api/kiosk/member-lookups?branchId=*', (route) => {
+    routes.push(route)
+  })
+  await page.goto('/kiosk/suwon')
+  await enterDigits(page, '1001')
+  await expect.poll(() => routes.length).toBe(1)
+  await page.clock.fastForward(20000)
+  await routes[0]!.fulfill({
+    json: {
+      outcome: 'choose',
+      candidates: [
+        { displayName: '가**원', selectionToken: TOKEN_A },
+        { displayName: '가**족', selectionToken: TOKEN_B },
+      ],
+    },
+  })
+  await expect(page.getByRole('heading', { name: '본인을 선택해주세요' })).toBeVisible()
+  await page.clock.fastForward(10000)
+  await expect(page.locator('.digit-slots')).toHaveAttribute('aria-label', '4자리 중 0자리 입력됨')
+  await expect(page.getByText('가**원')).toHaveCount(0)
 })

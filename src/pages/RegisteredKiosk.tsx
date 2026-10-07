@@ -22,6 +22,7 @@ export function RegisteredKiosk({
   const [selection, setSelection] = useState<KioskSelection>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [interaction, setInteraction] = useState(0)
   const pending = useRef<AbortController | undefined>(undefined)
   const clear = () => {
     pending.current?.abort()
@@ -31,10 +32,11 @@ export function RegisteredKiosk({
     setSelection(undefined)
     setError('')
     setBusy(false)
+    setInteraction(0)
   }
   useEffect(() => () => pending.current?.abort(), [])
   useEffect(() => {
-    if (!digits && !lookup && !selection && !busy && !error) return
+    if (interaction === 0 && !selection) return
     const timer = setTimeout(
       () => {
         pending.current?.abort()
@@ -44,21 +46,25 @@ export function RegisteredKiosk({
         setSelection(undefined)
         setError('')
         setBusy(false)
+        setInteraction(0)
       },
       selection ? KIOSK_RESULT_MS : KIOSK_IDLE_MS,
     )
     return () => clearTimeout(timer)
-  }, [digits, lookup, selection, busy, error])
+  }, [interaction, selection])
   useEffect(() => {
     const input = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey || lookup || selection || busy) return
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)
         return
-      if (/^[0-9]$/.test(event.key))
+      if (/^[0-9]$/.test(event.key)) {
         setDigits((value) => (value.length < 4 ? value + event.key : value))
+        setInteraction((value) => value + 1)
+      }
       if (event.key === 'Backspace') {
         event.preventDefault()
         setDigits((value) => value.slice(0, -1))
+        setInteraction((value) => value + 1)
       }
     }
     window.addEventListener('keydown', input)
@@ -66,6 +72,7 @@ export function RegisteredKiosk({
   }, [lookup, selection, busy])
   const run = async (token?: string) => {
     if (busy) return
+    setInteraction((value) => value + 1)
     pending.current?.abort()
     const controller = new AbortController()
     pending.current = controller
@@ -193,7 +200,10 @@ export function RegisteredKiosk({
               key={digit}
               disabled={busy || digits.length === 4}
               aria-label={`숫자 ${digit}`}
-              onClick={() => setDigits((value) => value + digit)}
+              onClick={() => {
+                setDigits((value) => value + digit)
+                setInteraction((value) => value + 1)
+              }}
             >
               {digit}
             </button>
@@ -202,14 +212,20 @@ export function RegisteredKiosk({
           <button
             disabled={busy || digits.length === 4}
             aria-label="숫자 0"
-            onClick={() => setDigits((value) => value + '0')}
+            onClick={() => {
+              setDigits((value) => value + '0')
+              setInteraction((value) => value + 1)
+            }}
           >
             0
           </button>
           <button
             disabled={busy}
             aria-label="마지막 숫자 지우기"
-            onClick={() => setDigits((value) => value.slice(0, -1))}
+            onClick={() => {
+              setDigits((value) => value.slice(0, -1))
+              setInteraction((value) => value + 1)
+            }}
           >
             삭제
           </button>

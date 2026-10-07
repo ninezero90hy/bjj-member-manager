@@ -12,6 +12,7 @@ import {
 import { DEVICE_COOKIE } from '../devices/session-router.ts'
 import { requireDeviceIdentity } from '../devices/access.ts'
 import { lookupKioskCandidates } from './lookups.ts'
+const KIOSK_BODY_BYTES = 4096
 /** 등록 기기의 쿠키·정확한 출처·URL 지점을 검사한 후 POST 본문의 네 자리만 조회한다. */
 export async function kioskLookupResponse(
   request: Request,
@@ -32,7 +33,7 @@ export async function kioskLookupResponse(
     const branchId = url.searchParams.get('branchId')
     if (!branchId || !/^[A-Za-z0-9_-]{1,100}$/.test(branchId) || url.searchParams.size !== 1)
       throw new AuthError('INVALID_INPUT', '지점을 확인해주세요.')
-    const body = await readAuthBody(request)
+    const body = await readAuthBody(request, KIOSK_BODY_BYTES)
     const field = selecting ? 'selectionToken' : 'lastFour'
     const value = body[field]
     if (

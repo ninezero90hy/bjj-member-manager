@@ -30,7 +30,10 @@ export async function selectKioskMember(
     (SELECT json_group_array(json_object('startDate',actual_start_date,'endDate',actual_end_date)) FROM membership_pauses pause WHERE pause.dojo_id=m.dojo_id AND pause.member_id=m.id AND pause.period_id=p.id AND actual_start_date IS NOT NULL AND actual_end_date IS NOT NULL) AS pausesJson
     FROM kiosk_selection_tokens token JOIN members m ON m.id=token.member_id AND m.dojo_id=token.dojo_id
     LEFT JOIN membership_periods p ON p.id=m.current_period_id AND p.dojo_id=m.dojo_id AND p.member_id=m.id
-    WHERE token.token_hash=? AND token.device_id=? AND token.dojo_id=? AND token.device_version=? AND token.expires_at>? AND m.withdrawn_at IS NULL AND ${CURRENT_DEVICE}`,
+    WHERE token.token_hash=? AND token.device_id=? AND token.dojo_id=? AND token.device_version=? AND token.expires_at>? AND token.member_version=m.version AND m.withdrawn_at IS NULL
+      AND NOT EXISTS(SELECT 1 FROM members other WHERE other.dojo_id=m.dojo_id AND other.phone_last4=m.phone_last4 AND other.withdrawn_at IS NULL
+        AND NOT EXISTS(SELECT 1 FROM kiosk_selection_tokens peer WHERE peer.device_id=token.device_id AND peer.lookup_id=token.lookup_id AND peer.member_id=other.id AND peer.member_version=other.version))
+      AND ${CURRENT_DEVICE}`,
     )
     .bind(
       await credentialHash(token),

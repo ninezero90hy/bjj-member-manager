@@ -202,3 +202,172 @@ export async function verifyKioskSelections(database: D1Database, actor: MemberA
     '30초 선택 토큰·기기/지점/버전·조회 교체·탈퇴·해제 차단·해시 전용 저장·최소 DTO 검증 통과.',
   )
 }
+
+/** 후보 식별 변경·동명이인·과다 후보·SQL 실패에서 개인정보와 기존 확정 토큰을 보호한다. */
+export async function verifyKioskPrivacy(database: D1Database, actor: MemberActor) {
+  const { parseKioskLookup } = await import('../src/domain/kioskLookup.ts')
+  const credential = randomCredential(),
+    deviceId = crypto.randomUUID(),
+    memberId = crypto.randomUUID()
+  await database
+    .prepare(
+      'INSERT INTO kiosk_devices(id,dojo_id,name,credential_hash,created_by_admin_id,created_at,credential_expires_at) VALUES(?,?,?,?,?,?,?)',
+    )
+    .bind(
+      deviceId,
+      'rouge-suwon',
+      '개인정보 검증 기기',
+      await credentialHash(credential),
+      actor.adminId,
+      NOW,
+      '2027-01-01T00:00:00.000Z',
+    )
+    .run()
+  const environment = {
+    DB: database,
+    APP_ENV: 'test',
+    TEST_TODAY: '2026-10-07',
+    AUTH_ENABLED: 'true',
+    GOOGLE_CLIENT_ID: 'local-test',
+    AUTH_ORIGIN: ORIGIN,
+  }
+  const insertMember = (id: string, branch: string, name: string, lastFour: string) =>
+    database
+      .prepare(
+        'INSERT INTO members(id,dojo_id,name,phone,phone_last4,notes,registered_date,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)',
+      )
+      .bind(
+        id,
+        branch,
+        name,
+        `0108888${lastFour}`,
+        lastFour,
+        '태블릿에 노출되면 안 되는 개인 메모',
+        '2026-10-07',
+        NOW,
+        NOW,
+      )
+      .run()
+  await insertMember(memberId, 'rouge-suwon', '보호가상', '5555')
+  await insertMember(crypto.randomUUID(), 'rouge-gwangju', '외부가상', '5555')
+  const request = (path: string, body: unknown, origin = ORIGIN) =>
+    new Request(`${ORIGIN}/api/kiosk/${path}?branchId=rouge-suwon`, {
+      method: 'POST',
+      headers: {
+        Origin: origin,
+        'Content-Type': 'application/json',
+        Cookie: `bjj_kiosk=${credential}`,
+      },
+      body: JSON.stringify(body),
+    })
+  const lookup = async (lastFour = '5555') => {
+    const response = await kioskLookupResponse(
+      request('member-lookups', { lastFour }),
+      environment,
+      NOW,
+    )
+    assert.equal(response.status, 200)
+    return parseKioskLookup(await response.json())
+  }
+  const select = (selectionToken: string) =>
+    kioskLookupResponse(request('member-selections', { selectionToken }), environment, NOW)
+  const first = await lookup()
+  assert.equal(first.candidates.length, 1)
+  const firstToken = first.candidates[0]!.selectionToken
+  assert.equal((await select(firstToken)).status, 200)
+  await database
+    .prepare('UPDATE members SET name=?,version=version+1 WHERE id=?')
+    .bind('수정가상', memberId)
+    .run()
+  assert.equal((await select(firstToken)).status, 409)
+  const beforePhoneChange = (await lookup()).candidates[0]!.selectionToken
+  await database
+    .prepare('UPDATE members SET phone=?,phone_last4=?,version=version+1 WHERE id=?')
+    .bind('01088889998', '9998', memberId)
+    .run()
+  assert.equal((await select(beforePhoneChange)).status, 409)
+  await database
+    .prepare('UPDATE members SET phone=?,phone_last4=?,version=version+1 WHERE id=?')
+    .bind('01088885555', '5555', memberId)
+    .run()
+  const fresh = await lookup(),
+    freshToken = fresh.candidates[0]!.selectionToken
+  const before = await database
+    .prepare('SELECT * FROM kiosk_selection_tokens WHERE device_id=?')
+    .bind(deviceId)
+    .all()
+  await database.exec(
+    "CREATE TRIGGER reject_kiosk_token BEFORE INSERT ON kiosk_selection_tokens BEGIN SELECT RAISE(ABORT,'synthetic token failure'); END",
+  )
+  const failed = await kioskLookupResponse(
+    request('member-lookups', { lastFour: '5555' }),
+    environment,
+    NOW,
+  )
+  assert.equal(failed.status, 503)
+  assert(!JSON.stringify(await failed.json()).includes('synthetic'))
+  await database.exec('DROP TRIGGER reject_kiosk_token')
+  assert.deepEqual(
+    (
+      await database
+        .prepare('SELECT * FROM kiosk_selection_tokens WHERE device_id=?')
+        .bind(deviceId)
+        .all()
+    ).results,
+    before.results,
+  )
+  assert.equal((await select(freshToken)).status, 200)
+  await insertMember(crypto.randomUUID(), 'rouge-suwon', '수정가상', '5555')
+  assert.equal((await select(freshToken)).status, 409)
+  assert.equal((await lookup()).outcome, 'manager_required')
+  assert.equal((await select(freshToken)).status, 409)
+  for (let index = 0; index < 11; index++)
+    await insertMember(crypto.randomUUID(), 'rouge-suwon', `후보${index}`, '4444')
+  assert.equal((await lookup('4444')).outcome, 'manager_required')
+  assert.deepEqual(await lookup('0007'), { outcome: 'not_found', candidates: [] })
+  assert.equal(
+    (
+      await kioskLookupResponse(
+        request('member-lookups', { lastFour: '5555' }, 'https://foreign.example'),
+        environment,
+        NOW,
+      )
+    ).status,
+    403,
+  )
+  const oversized = new Request(`${ORIGIN}/api/kiosk/member-lookups?branchId=rouge-suwon`, {
+    method: 'POST',
+    headers: {
+      Origin: ORIGIN,
+      'Content-Type': 'application/json',
+      Cookie: `bjj_kiosk=${credential}`,
+    },
+    body: ' '.repeat(4096) + JSON.stringify({ lastFour: '5555' }),
+  })
+  assert.equal((await kioskLookupResponse(oversized, environment, NOW)).status, 413)
+  const duplicate = new Request(
+    `${ORIGIN}/api/kiosk/member-lookups?branchId=rouge-suwon&branchId=rouge-suwon`,
+    {
+      method: 'POST',
+      headers: {
+        Origin: ORIGIN,
+        'Content-Type': 'application/json',
+        Cookie: `bjj_kiosk=${credential}`,
+      },
+      body: JSON.stringify({ lastFour: '5555' }),
+    },
+  )
+  assert.equal((await kioskLookupResponse(duplicate, environment, NOW)).status, 400)
+  await database.exec(
+    "CREATE TRIGGER reject_kiosk_limit BEFORE UPDATE ON kiosk_request_limits BEGIN SELECT RAISE(ABORT,'synthetic limit failure'); END",
+  )
+  assert.equal(
+    (await kioskLookupResponse(request('member-lookups', { lastFour: '5555' }), environment, NOW))
+      .status,
+    503,
+  )
+  await database.exec('DROP TRIGGER reject_kiosk_limit')
+  console.log(
+    '회원 식별 버전·다른 지점 비노출·구분 불가/과다 후보·SQL 토큰 롤백·DB 장애·4KiB 실제 본문·Origin/중복 지점 검증 통과.',
+  )
+}
