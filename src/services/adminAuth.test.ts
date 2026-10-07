@@ -19,6 +19,38 @@ const session: AdminSession = {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('관리자 인증 API 클라이언트', () => {
+  it.each([
+    '관리자 데이터베이스 설정을 확인해주세요.',
+    '관리자 세션 설정을 확인해주세요.',
+    '관리자 로그인 출처 설정을 확인해주세요.',
+  ])(
+    '서비스 설정 오류의 내부 설명을 화면 안내로 바꾸며 오류 식별을 보존한다: %s',
+    async (message) => {
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn()
+          .mockResolvedValue(
+            Response.json(
+              {
+                code: 'AUTH_NOT_CONFIGURED',
+                message,
+                requestId: 'synthetic-configuration-request',
+              },
+              { status: 503 },
+            ),
+          ),
+      )
+      await expect(adminAuth.session()).rejects.toMatchObject({
+        name: 'AdminAuthError',
+        code: 'AUTH_NOT_CONFIGURED',
+        status: 503,
+        requestId: 'synthetic-configuration-request',
+        message: '서비스를 사용할 수 없습니다. 서비스 운영자에게 문의해주세요.',
+      })
+    },
+  )
+
   it('인증 설정에서 명시적인 미리보기 허용을 확인한다', async () => {
     vi.stubGlobal(
       'fetch',
@@ -105,6 +137,7 @@ describe('관리자 인증 API 클라이언트', () => {
       code: 'ADMIN_APPROVAL_REQUIRED',
       status: 403,
       requestId: 'synthetic-request',
+      message: '승인이 필요합니다.',
     })
   })
 

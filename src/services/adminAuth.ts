@@ -4,6 +4,7 @@ import type { AdminAuthConfiguration, AdminLoginChallenge, AdminSession } from '
 const AUTH_PATH = '/api/admin/auth'
 const INVALID_RESPONSE = '관리자 인증 응답을 확인할 수 없습니다.'
 const REQUEST_FAILURE = '관리자 인증 요청을 처리하지 못했습니다. 다시 시도해주세요.'
+const SERVICE_CONFIGURATION_FAILURE = '서비스를 사용할 수 없습니다. 서비스 운영자에게 문의해주세요.'
 
 export class AdminAuthError extends Error {
   readonly code: string
@@ -11,7 +12,7 @@ export class AdminAuthError extends Error {
   readonly requestId?: string
 
   constructor(code: string, message: string, status: number, requestId?: string) {
-    super(message)
+    super(code === 'AUTH_NOT_CONFIGURED' ? SERVICE_CONFIGURATION_FAILURE : message)
     this.name = 'AdminAuthError'
     this.code = code
     this.status = status
