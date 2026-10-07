@@ -28,18 +28,16 @@ describe('관리자 인증 API 클라이언트', () => {
     async (message) => {
       vi.stubGlobal(
         'fetch',
-        vi
-          .fn()
-          .mockResolvedValue(
-            Response.json(
-              {
-                code: 'AUTH_NOT_CONFIGURED',
-                message,
-                requestId: 'synthetic-configuration-request',
-              },
-              { status: 503 },
-            ),
+        vi.fn().mockResolvedValue(
+          Response.json(
+            {
+              code: 'AUTH_NOT_CONFIGURED',
+              message,
+              requestId: 'synthetic-configuration-request',
+            },
+            { status: 503 },
           ),
+        ),
       )
       await expect(adminAuth.session()).rejects.toMatchObject({
         name: 'AdminAuthError',
