@@ -16,15 +16,17 @@ export function useAdminMutation() {
   const controller = useRef<AbortController | undefined>(undefined)
   const [state, setState] = useState({ busy: false, locked: false, error: '' })
   useEffect(() => () => controller.current?.abort(), [])
-  async function submit(execute: Mutation): Promise<boolean> {
+  async function submit(execute?: Mutation): Promise<boolean> {
     if (!session || controller.current) return false
-    pending.current ??= { key: crypto.randomUUID(), execute }
+    if (!pending.current && execute) pending.current = { key: crypto.randomUUID(), execute }
+    const pendingRequest = pending.current
+    if (!pendingRequest) return false
     const operation = new AbortController()
     controller.current = operation
     setState({ busy: true, locked: true, error: '' })
     try {
-      await pending.current.execute(
-        pending.current.key,
+      await pendingRequest.execute(
+        pendingRequest.key,
         session.csrfToken,
         session.admin.version,
         operation.signal,
