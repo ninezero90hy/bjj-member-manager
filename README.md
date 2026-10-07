@@ -119,7 +119,7 @@ npm run dev:worker
 
 회원권 기간·유료 연장·휴회·보상·관리자 기간 조정·환불·출석의 확정 규칙과 검증 예시는 [기능 명세](docs/requirements.md)를 기준으로 합니다. 회원권 기간의 [민법 근거와 계약 적용 조건](docs/reference-membership-period-law.md)은 별도로 기록했습니다. 업무 저장·권한·원자적 처리·재시도의 API 계약은 [아키텍처](docs/architecture.md)를 따릅니다.
 
-회원·상품 관리와 회원권 구매·수기 결제·직접 기간 조정·보상 연장·환불 기록과 이용 중지·휴회 등록/취소/조기 복귀의 로컬 구현을 완료했습니다. 등록 기기 출석 저장·재확인을 구현했고 관리자 출석 조회·수동 출석·정정과 백업·복구는 후속 구현 범위입니다. 관리자 인증의 완료 기준과 후속 성능 검증은 [이슈 #4](https://github.com/ninezero90hy/bjj-member-manager/issues/4)·[PR #22](https://github.com/ninezero90hy/bjj-member-manager/pull/22), 전체 착수 순서는 [로드맵 #1](https://github.com/ninezero90hy/bjj-member-manager/issues/1)에서 확인합니다.
+회원·상품 관리와 회원권 구매·수기 결제·직접 기간 조정·보상 연장·환불 기록과 이용 중지·휴회 등록/취소/조기 복귀의 로컬 구현을 완료했습니다. 등록 기기 출석 저장·재확인과 관리자 출석 조회·수동 출석·정정을 구현했습니다. 백업 운영 정책과 가상 자료의 격리 로컬 SQL 전체 복원·업무/권한/실패 검증은 [백업·복구 안내](docs/database-backup-recovery.md)를 따릅니다. 자동 백업 배포·원격 Time Travel 실행·실제 운영 복구는 검증하지 않았습니다. 관리자 인증의 완료 기준과 후속 성능 검증은 [이슈 #4](https://github.com/ninezero90hy/bjj-member-manager/issues/4)·[PR #22](https://github.com/ninezero90hy/bjj-member-manager/pull/22), 전체 착수 순서는 [로드맵 #1](https://github.com/ninezero90hy/bjj-member-manager/issues/1)에서 확인합니다.
 
 현재 미리보기는 D1에 확정된 날짜와 개월 단위 상품을 읽습니다. 인증 화면·API에서는 달력 개월 계산으로 신규 구매·연장을 저장합니다. 회원 상태와 남은 이용 일수는 Worker가 반환한 한국 날짜를 기준으로 표시하며, 미래에 등록한 휴회는 그 날짜에만 휴회 상태로 표시합니다.
 
@@ -193,3 +193,5 @@ Google 설정·최초 총관리자 등록은 [관리자 인증 안내](docs/admi
 기기 관리의 인증 관리자 태블릿 등록·조회·해제와 감사/멱등 저장은 [기기 관리 안내](docs/kiosk-devices.md)를 따른다. 기기 자격 증명 발급·교체·태블릿 연결과 매 요청 인증, 등록 기기의 후보 조회·선택을 구현했다. 등록 기기 출석 저장·재확인은 [출석 저장 안내](docs/kiosk-attendance.md)를 따른다.
 
 등록 기기의 제한 후보 조회·선택과 현재 회원권 조회는 [등록 기기 조회 안내](docs/kiosk-lookups.md)를 따릅니다. 기기별 호출 제한, 30초 선택 토큰, 후보·결과 개인정보 제한과 초기화를 구현했습니다. #12의 [출석 저장·동일 키 재확인](docs/kiosk-attendance.md)을 연결했습니다. 조회는 30초 무입력 후, 저장 확인 결과는 5초 후 초기화합니다.
+
+`npm run test:backup`은 실제 Wrangler SQL export/import와 복구 후 업무 동작을 검사합니다. 운영 설정을 받지 않는 가상 자료 전용이며 `npm run check`에 포함됩니다.

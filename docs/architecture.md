@@ -316,7 +316,7 @@ CLI의 로컬 마이그레이션 `--persist-to .wrangler/state/<환경>`과 Vite
 
 D1은 `DB` binding으로 연결한다. 환경별 DB ID·마이그레이션 위치와 공개 Google 앱 설정은 배포 설정으로 관리하고 관리자 세션은 별도 서명 비밀 없이 무작위 쿠키·D1 해시로 검증한다. 후속 기기 비밀이 필요하면 Workers secrets로 관리한다. 관리용 Cloudflare API 토큰은 로컬 또는 CI의 비밀 설정에만 둔다. `VITE_`는 공개 설정만 사용한다. 로컬 가상 조회에 외부 저장소 접근 토큰과 실제 회원 자료를 요구하지 않는다.
 
-운영 복구는 D1 Free의 최근 7일 Time Travel과 별도 SQL 내보내기·복원 절차를 기준으로 한다. 스키마 변경 전 내보내기와 격리 DB 복원 테스트를 수행하고 백업 파일은 운영자가 관리하는 별도 보관 위치에 둔다. 보관 주기·담당·복구 목표는 백업 이슈에서 정한다. 실제 운영 DB나 백업 파일을 GitHub에 커밋하지 않는다. [D1 복구](https://developers.cloudflare.com/d1/reference/time-travel/), [SQL 내보내기](https://developers.cloudflare.com/d1/best-practices/import-export-data/)
+운영 복구는 D1 Free의 최근 7일 Time Travel과 별도 SQL 내보내기·복원 절차를 기준으로 한다. 스키마 변경 전 내보내기와 격리 DB 복원 테스트를 수행하고 백업 파일은 운영자가 관리하는 별도 보관 위치에 둔다. 매일 전체 SQL 30일 보관·총관리자 책임·RPO 24시간/RTO 4시간 목표와 개인정보 보호·복구 전후 절차는 [백업·복구 안내](database-backup-recovery.md)를 따른다. 자동 백업 배포·원격 복구 실측은 별도다. 실제 운영 DB나 백업 파일을 GitHub에 커밋하지 않는다. [D1 복구](https://developers.cloudflare.com/d1/reference/time-travel/), [SQL 내보내기](https://developers.cloudflare.com/d1/best-practices/import-export-data/)
 
 ## 구현 경계와 검증 기록
 
