@@ -1,3 +1,4 @@
+import { verifyAdminAttendanceQueries } from './verify-admin-attendance.ts'
 import {
   verifyAttendanceEligibility,
   verifyAttendanceStorage,
@@ -2371,6 +2372,7 @@ async function verifyRegistration(database: D1Database) {
   await verifyAttendanceEligibility(database, actor)
   await verifyAttendanceStorage(database, actor)
   await verifyAttendanceConcurrency(database, actor)
+  await verifyAdminAttendanceQueries(database, actor)
   await verifyDeviceRuntime(CONFIG, stateRoot, actor, database)
 
   await database

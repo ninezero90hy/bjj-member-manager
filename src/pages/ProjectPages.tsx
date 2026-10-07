@@ -1,3 +1,4 @@
+import { ManagedAttendancePage } from './AdminAttendancePanel'
 import { ManagedProductsPage } from './ManagedProductsPage'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { useBranch } from '../hooks/useBranch'
@@ -8,6 +9,12 @@ import { EmptyState, PageHeading } from '../components/shared'
 import { useMembers } from '../hooks/useMembers'
 
 export function AttendancePage() {
+  const { mode } = useAdminAuth()
+  if (mode === 'authenticated') return <ManagedAttendancePage />
+  return <PreviewAttendancePage />
+}
+
+function PreviewAttendancePage() {
   const branch = useBranch()
   const adminPath = `/admin/${branch.slug}`
   return (
@@ -20,8 +27,8 @@ export function AttendancePage() {
       <section className="panel">
         <CalendarCheck size={30} className="muted" aria-hidden="true" />
         <EmptyState title="출석 조회는 아직 연결하지 않았습니다">
-          개발 DB의 가상 출석 이력과 실제 출석 처리는 구분합니다. 태블릿은 회원권 조회만 제공하며
-          출석 저장·조회 API는 이후 구현합니다.
+          개발 DB의 가상 출석 이력과 실제 출석 처리는 구분합니다. 인증 없는 미리보기에서는 출석
+          저장·조회가 제공되지 않습니다. 인증된 환경에서 저장된 출석을 확인할 수 있습니다.
         </EmptyState>
         <Link className="button button-outline" to={`${adminPath}/development`}>
           출석 기능 개발 범위 보기

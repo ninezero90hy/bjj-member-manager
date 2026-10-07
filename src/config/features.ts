@@ -105,8 +105,8 @@ export const featureGroups = [
     id: 'attendance',
     title: '출석 기록',
     description: '날짜별·회원별 수련 기록을 확인합니다.',
-    preview: ['조회 미구현 안내 화면'],
-    planned: ['날짜별·회원별 출석 조회', '관리자 수동 출석·정정', '오늘 출석 집계'],
+    preview: ['인증 관리자 날짜별·회원별 저장된 출석 조회 · 한국 시각 · 페이지'],
+    planned: ['관리자 수동 출석·정정', '오늘 출석 집계'],
   },
   {
     id: 'settings',
