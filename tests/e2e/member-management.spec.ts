@@ -46,6 +46,16 @@ async function mockSession(page: Page) {
       },
     }),
   )
+  await page.route('**/members/*/changes?page=*', (route) =>
+    route.fulfill({
+      json: {
+        branchId: member.branchId,
+        memberId: member.id,
+        entries: [],
+        pagination: { page: 1, pageSize: 20, hasMore: false },
+      },
+    }),
+  )
   await page.route('**/api/admin/me', (route) => route.fulfill({ json: session }))
 }
 
@@ -115,7 +125,7 @@ test('미확정 등록은 같은 키로 확인하고 성공 후 직접 상세와
   expect(requests[0].key).toBeTruthy()
   await page.reload()
   await expect(page.getByRole('heading', { name: member.name, exact: true })).toBeVisible()
-  await expect(page.getByText(member.note, { exact: true })).toBeVisible()
+  await expect(page.getByRole('definition').filter({ hasText: member.note })).toBeVisible()
 })
 
 test('서버 검색·상태·페이지를 요청하며 조회 실패를 빈 목록으로 표시하지 않는다', async ({
@@ -353,6 +363,16 @@ test('상세 이력의 권한 회수는 이전 회원과 이력을 지우고 지
     csrfToken: 'synthetic-member-csrf',
     expiresAt: new Date(Date.now() + 3600000).toISOString(),
   }
+  await page.route('**/members/*/changes?page=*', (route) =>
+    route.fulfill({
+      json: {
+        branchId: member.branchId,
+        memberId: member.id,
+        entries: [],
+        pagination: { page: 1, pageSize: 20, hasMore: false },
+      },
+    }),
+  )
   await page.route('**/api/admin/me', (route) =>
     route.fulfill({
       json: {
@@ -403,4 +423,75 @@ test('상세 이력의 권한 회수는 이전 회원과 이력을 지우고 지
   ).toBeVisible()
   await expect(page.getByText(member.name, { exact: true })).toHaveCount(0)
   await expect(page.getByText('2026-08-01 ~ 2026-08-31', { exact: true })).toHaveCount(0)
+})
+
+test('수정 충돌 후 최신 조회하고 전화번호 저장·탈퇴 상태를 새로고침에서도 보존한다', async ({
+  page,
+}) => {
+  await mockSession(page)
+  let current: ManagedMember = { ...member }
+  let attempts = 0
+  await page.route(
+    '**/api/admin/dojos/rouge-suwon/members/synthetic-registered-member',
+    async (route) => {
+      if (route.request().method() === 'GET')
+        return route.fulfill({
+          json: {
+            branchId: member.branchId,
+            member: current,
+            today: directory.today,
+            environment: 'test',
+          },
+        })
+      attempts += 1
+      if (attempts === 1) {
+        current = { ...current, version: 2, name: '다른 관리자의 변경' }
+        return route.fulfill({ status: 409, json: { code: 'CONFLICT' } })
+      }
+      const body: unknown = route.request().postDataJSON()
+      expect(body).toMatchObject({ version: 2, phone: '01099991234' })
+      current = { ...current, phone: '01099991234', version: 3 }
+      return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 3 } })
+    },
+  )
+  await page.route('**/members/synthetic-registered-member/history?page=*', (route) =>
+    route.fulfill({
+      json: {
+        branchId: member.branchId,
+        memberId: member.id,
+        periods: [],
+        purchases: [],
+        payments: [],
+        pauses: [],
+        refunds: [],
+        changes: [],
+        pagination: { page: 1, pageSize: 20, hasMore: false },
+      },
+    }),
+  )
+  await page.route('**/members/synthetic-registered-member/withdraw', (route) => {
+    expect(route.request().postDataJSON()).toEqual({ version: 3 })
+    current = {
+      ...current,
+      version: 4,
+      status: 'withdrawn',
+      withdrawnAt: '2026-10-07T00:00:00.000Z',
+    }
+    return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 4 } })
+  })
+  await page.goto('/admin/suwon/members/synthetic-registered-member')
+  const panel = page.getByRole('region', { name: '회원 정보 수정' })
+  await panel.getByLabel('전화번호', { exact: true }).fill('01099991234')
+  await panel.getByRole('button', { name: '변경 저장' }).click()
+  await expect(panel.getByRole('alert')).toContainText('다른 변경')
+  await panel.getByRole('button', { name: '최신 정보 다시 불러오기' }).click()
+  await expect(page.getByRole('heading', { name: '다른 관리자의 변경', exact: true })).toBeVisible()
+  await panel.getByLabel('전화번호', { exact: true }).fill('01099991234')
+  await panel.getByRole('button', { name: '변경 저장' }).click()
+  await expect(panel.getByLabel('전화번호', { exact: true })).toHaveValue('01099991234')
+  await panel.getByRole('checkbox').check()
+  await panel.getByRole('button', { name: '탈퇴 처리', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '탈퇴 회원', exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: '탈퇴 회원', exact: true })).toBeVisible()
 })

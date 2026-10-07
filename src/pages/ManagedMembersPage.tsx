@@ -1,3 +1,5 @@
+import { MemberChangeHistory } from './MemberChangeHistory'
+import { MemberChangePanel } from './MemberChangePanel'
 import { useState } from 'react'
 import { ArrowLeft, ArrowRight, Search } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router'
@@ -270,7 +272,13 @@ export function ManagedMembersPage() {
 export function ManagedMemberDetailPage() {
   const branch = useBranch()
   const { memberId } = useParams()
-  const { loading, error, result } = useManagedMembers(branch.id, DEFAULT_SEARCH, 0, memberId)
+  const [revision, setRevision] = useState(0)
+  const { loading, error, result } = useManagedMembers(
+    branch.id,
+    DEFAULT_SEARCH,
+    revision,
+    memberId,
+  )
   if (error) return <p role="alert">{error}</p>
   if (loading || !result || !('member' in result))
     return <p role="status">회원 정보를 불러오는 중입니다.</p>
@@ -324,7 +332,17 @@ export function ManagedMemberDetailPage() {
           </div>
         </dl>
       </section>
-      <p className="helper-text">기본 정보 수정·탈퇴와 회원권 변경 저장은 후속 작업입니다.</p>
+      <MemberChangePanel
+        key={`edit:${branch.id}:${member.id}:${member.version}`}
+        member={member}
+        onReload={() => setRevision(revision + 1)}
+      />
+      <p className="helper-text">회원권 변경 저장은 후속 작업입니다.</p>
+      <MemberChangeHistory
+        key={`changes:${branch.id}:${member.id}:${member.version}`}
+        branchId={branch.id}
+        memberId={member.id}
+      />
       <MemberHistoryPanel
         branchId={branch.id}
         memberId={member.id}
