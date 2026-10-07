@@ -19,15 +19,27 @@ export async function memberManagementResponse(
 ): Promise<Response> {
   try {
     const url = new URL(request.url)
-    const match = /^\/api\/admin\/dojos\/([A-Za-z0-9_-]{1,100})\/members$/.exec(url.pathname)
+    const match =
+      /^\/api\/admin\/dojos\/([A-Za-z0-9_-]{1,100})\/members(?:\/([A-Za-z0-9_-]{1,100}))?$/.exec(
+        url.pathname,
+      )
     if (!match) return authJson({ code: 'NOT_FOUND', message: '경로를 찾을 수 없습니다.' }, 404)
-    if (request.method !== 'POST' && request.method !== 'GET')
+    const memberId = match[2]
+    const methods = memberId ? ['GET'] : ['GET', 'POST']
+    if (!methods.includes(request.method))
       return authJson({ code: 'METHOD_NOT_ALLOWED', message: '지원하지 않는 요청입니다.' }, 405, {
-        Allow: 'GET, POST',
+        Allow: methods.join(', '),
       })
-    if (request.method === 'POST' && [...url.searchParams].length)
+    if ((request.method === 'POST' || memberId) && [...url.searchParams].length)
       throw new AuthError('INVALID_INPUT', '지원하지 않는 요청 조건입니다.')
     const branchId = match[1]
+    const environmentName = environment.APP_ENV
+    if (
+      environmentName !== 'development' &&
+      environmentName !== 'test' &&
+      environmentName !== 'production'
+    )
+      throw new AuthError('AUTH_NOT_CONFIGURED', '회원 관리 환경을 확인해주세요.', 503)
     const current = await readAdminBranchSession(request, environment, branchId, dependencies)
     const now = (dependencies.now ?? (() => new Date()))().toISOString()
     const actor = {
@@ -45,9 +57,15 @@ export async function memberManagementResponse(
         environment.APP_ENV === 'test' && environment.TEST_TODAY
           ? addDays(environment.TEST_TODAY, 0)
           : todayInSeoul()
-      return authJson(
-        await queries.list(actor, branchId, parseMemberSearch(url.searchParams), today, now),
-      )
+      if (memberId) {
+        const member = await queries.find(actor, branchId, memberId, today, now)
+        if (!member) throw new AuthError('MEMBER_NOT_FOUND', '회원을 찾을 수 없습니다.', 404)
+        return authJson({ branchId, member, today, environment: environmentName })
+      }
+      return authJson({
+        ...(await queries.list(actor, branchId, parseMemberSearch(url.searchParams), today, now)),
+        environment: environmentName,
+      })
     }
     await assertSessionCsrf(request, current.credential)
     const registration =

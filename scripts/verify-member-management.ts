@@ -263,6 +263,43 @@ async function verifyRegistration(database: D1Database) {
     ).status,
     400,
   )
+  const queries = createMemberQueryStore(database)
+  assert.equal(
+    (await queries.find(actor, SUWON, original.id, INPUT.registeredDate, NOW))?.phone,
+    original.phone,
+  )
+  assert.equal(
+    await queries.find(actor, GWANGJU, original.id, INPUT.registeredDate, NOW),
+    undefined,
+  )
+  const detailHeaders = {
+    Cookie: `bjj_admin=${actor.credential}`,
+    'X-Bjj-Request': '1',
+    'X-Bjj-Admin-Version': '1',
+  }
+  const detail = await memberManagementResponse(
+    new Request(`${ORIGIN}/api/admin/dojos/${SUWON}/members/${original.id}`, {
+      headers: detailHeaders,
+    }),
+    configuration,
+    dependencies,
+  )
+  assert.equal(detail.status, 200)
+  const detailBody: unknown = await detail.json()
+  assert(isRecord(detailBody) && isRecord(detailBody.member))
+  assert.equal(detailBody.member.id, original.id)
+  assert.equal(
+    (
+      await memberManagementResponse(
+        new Request(`${ORIGIN}/api/admin/dojos/${GWANGJU}/members/${original.id}`, {
+          headers: detailHeaders,
+        }),
+        configuration,
+        dependencies,
+      )
+    ).status,
+    404,
+  )
   await verifyMemberSearch(database, actor, original.id)
   await database
     .prepare('UPDATE admins SET version = version + 1 WHERE id = ?')
@@ -311,7 +348,7 @@ async function verifyRegistration(database: D1Database) {
     (error: unknown) => error instanceof AuthError && error.status === 403,
   )
   assert.deepEqual(await registrationCounts(database), beforeForeignBranch)
-  return original.id
+  return { memberId: original.id, adminId }
 }
 
 const stateRoot = await mkdtemp(join(tmpdir(), 'bjj-member-management-check-'))
@@ -344,9 +381,9 @@ try {
     remoteBindings: false,
   }
   const platform = await getPlatformProxy<{ DB: D1Database }>(options)
-  let savedId: string
+  let saved: { memberId: string; adminId: string }
   try {
-    savedId = await verifyRegistration(platform.env.DB)
+    saved = await verifyRegistration(platform.env.DB)
   } finally {
     await platform.dispose()
   }
@@ -355,9 +392,19 @@ try {
     const member = await reconnected.env.DB.prepare(
       'SELECT id FROM members WHERE id = ? AND dojo_id = ?',
     )
-      .bind(savedId, SUWON)
+      .bind(saved.memberId, SUWON)
       .first<{ id: string }>()
-    assert.equal(member?.id, savedId)
+    assert.equal(member?.id, saved.memberId)
+    const renewed = await createAdminSessionStore(reconnected.env.DB).issue(saved.adminId, NOW)
+    const profile = await createMemberQueryStore(reconnected.env.DB).find(
+      { adminId: saved.adminId, credential: renewed.credential, version: 2 },
+      SUWON,
+      saved.memberId,
+      INPUT.registeredDate,
+      NOW,
+    )
+    assert.equal(profile?.id, saved.memberId)
+    assert.equal(profile?.phone, '01011115678')
   } finally {
     await reconnected.dispose()
   }

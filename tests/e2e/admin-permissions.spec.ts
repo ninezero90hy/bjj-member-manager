@@ -49,6 +49,22 @@ function snapshot(branchId: string, name: string): BranchPreviewData {
   }
 }
 
+function directory(branchId: string, name: string) {
+  return {
+    branchId,
+    members: snapshot(branchId, name).members.map((member) => ({
+      ...member,
+      registeredDate: '2026-10-05',
+      withdrawnAt: null,
+      version: 1,
+      status: 'none',
+    })),
+    today: '2026-10-05',
+    environment: 'test',
+    pagination: { page: 1, pageSize: 20, hasMore: false },
+  }
+}
+
 /** 서버 세션·조회 응답의 화면 계약을 검증한다. 실제 D1 권한 판정은 Workers 통합 검증 대상이다. */
 async function mockSession(page: Page, currentSession: () => AdminSession | undefined) {
   await page.route('**/api/admin/auth/config', (route) =>
@@ -105,7 +121,11 @@ test('배정되지 않은 지점의 직접 URL은 회원 조회 전에 차단한
   await mockSession(page, () => session([gwangju]))
   const memberRequests: string[] = []
   page.on('request', (request) => {
-    if (request.url().includes('/api/preview/branches/')) memberRequests.push(request.url())
+    if (
+      request.url().includes('/api/preview/branches/') ||
+      request.url().includes('/api/admin/dojos/')
+    )
+      memberRequests.push(request.url())
   })
   await page.goto('/admin/suwon/members')
   await expect(page.getByRole('heading', { name: '이 지점에 접근할 수 없습니다' })).toBeVisible()
@@ -118,7 +138,11 @@ test('배정 지점이 없는 관리자는 기본 경로에서 안내와 로그�
   await mockSession(page, () => session([]))
   const memberRequests: string[] = []
   page.on('request', (request) => {
-    if (request.url().includes('/api/preview/branches/')) memberRequests.push(request.url())
+    if (
+      request.url().includes('/api/preview/branches/') ||
+      request.url().includes('/api/admin/dojos/')
+    )
+      memberRequests.push(request.url())
   })
   await page.goto('/admin')
   await expect(page.getByRole('heading', { name: '배정된 지점이 없습니다' })).toBeVisible()
@@ -141,7 +165,7 @@ test('조회 403 이후 새 세션에 따라 회수된 지점과 이전 회원�
   let account = session([suwon, gwangju])
   await mockSession(page, () => account)
   let denied = false
-  await page.route('**/api/preview/branches/rouge-gwangju', (route) => {
+  await page.route('**/api/admin/dojos/rouge-gwangju/members?*', (route) => {
     if (denied) {
       account = session([suwon], 2)
       return route.fulfill({
@@ -149,10 +173,10 @@ test('조회 403 이후 새 세션에 따라 회수된 지점과 이전 회원�
         json: { code: 'BRANCH_FORBIDDEN', message: '이 지점의 관리 권한이 없습니다.' },
       })
     }
-    return route.fulfill({ json: snapshot(gwangju.id, '가상 회수 대상 회원') })
+    return route.fulfill({ json: directory(gwangju.id, '가상 회수 대상 회원') })
   })
-  await page.route('**/api/preview/branches/rouge-suwon', (route) =>
-    route.fulfill({ json: snapshot(suwon.id, '가상 허용 회원') }),
+  await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) =>
+    route.fulfill({ json: directory(suwon.id, '가상 허용 회원') }),
   )
   await page.goto('/admin/gwangju/members')
   await expect(page.getByText('가상 회수 대상 회원', { exact: true })).toBeVisible()
@@ -170,7 +194,7 @@ test('계정 중지 401은 이전 회원 정보를 지우고 로그인 화면으
   let account: AdminSession | undefined = session([suwon])
   await mockSession(page, () => account)
   let disabled = false
-  await page.route('**/api/preview/branches/rouge-suwon', (route) => {
+  await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) => {
     if (disabled) {
       account = undefined
       return route.fulfill({
@@ -178,7 +202,7 @@ test('계정 중지 401은 이전 회원 정보를 지우고 로그인 화면으
         json: { code: 'AUTH_REQUIRED', message: '로그인이 필요합니다.' },
       })
     }
-    return route.fulfill({ json: snapshot(suwon.id, '가상 비공개 회원') })
+    return route.fulfill({ json: directory(suwon.id, '가상 비공개 회원') })
   })
   await page.goto('/admin/suwon/members')
   await expect(page.getByText('가상 비공개 회원', { exact: true })).toBeVisible()
@@ -191,7 +215,7 @@ test('계정 중지 401은 이전 회원 정보를 지우고 로그인 화면으
 test('권한 버전 409 후에는 최신 버전 헤더로 다시 조회한다', async ({ page }) => {
   let account = session([suwon])
   await mockSession(page, () => account)
-  await page.route('**/api/preview/branches/rouge-suwon', (route) => {
+  await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) => {
     if (route.request().headers()['x-bjj-admin-version'] === '1') {
       account = session([suwon], 2)
       return route.fulfill({
@@ -200,7 +224,7 @@ test('권한 버전 409 후에는 최신 버전 헤더로 다시 조회한다', 
       })
     }
     expect(route.request().headers()['x-bjj-admin-version']).toBe('2')
-    return route.fulfill({ json: snapshot(suwon.id, '가상 최신 권한 회원') })
+    return route.fulfill({ json: directory(suwon.id, '가상 최신 권한 회원') })
   })
   await page.goto('/admin/suwon/members')
   await expect(page.getByText('가상 최신 권한 회원', { exact: true })).toBeVisible()
@@ -216,17 +240,17 @@ test('화면 복귀로 권한을 갱신한 뒤 도착한 이전 조회 응답은
   })
   let oldRequests = 0
   let oldResponsesFinished = 0
-  await page.route('**/api/preview/branches/rouge-suwon', async (route) => {
+  await page.route('**/api/admin/dojos/rouge-suwon/members?*', async (route) => {
     if (route.request().headers()['x-bjj-admin-version'] === '1') {
       oldRequests += 1
       await oldRequestWait
       await route
-        .fulfill({ json: snapshot(suwon.id, '가상 이전 권한 회원') })
+        .fulfill({ json: directory(suwon.id, '가상 이전 권한 회원') })
         .catch(() => undefined)
       oldResponsesFinished += 1
       return
     }
-    await route.fulfill({ json: snapshot(suwon.id, '가상 새 권한 회원') })
+    await route.fulfill({ json: directory(suwon.id, '가상 새 권한 회원') })
   })
   await page.goto('/admin/suwon/members')
   await expect.poll(() => oldRequests).toBeGreaterThan(0)

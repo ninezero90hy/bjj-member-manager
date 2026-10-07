@@ -1,0 +1,181 @@
+import { addDays } from '../domain/membership'
+import {
+  getMemberState,
+  MEMBER_PAGE_SIZE,
+  parseMemberRegistration,
+  type ManagedMember,
+  type MemberPage,
+  type MemberRegistration,
+  type MemberSearch,
+  type RegisteredMember,
+} from '../domain/memberManagement'
+import { AdminAuthError } from './adminAuth'
+import { parseMember } from './memberRepository'
+
+type MemberEnvironment = 'development' | 'test' | 'production'
+export type MemberDirectory = MemberPage & { environment: MemberEnvironment }
+export type MemberProfile = {
+  branchId: string
+  member: ManagedMember
+  today: string
+  environment: MemberEnvironment
+}
+const INVALID_RESPONSE = '회원 응답을 확인할 수 없습니다.'
+
+function record(value: unknown): Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value))
+    throw new Error(INVALID_RESPONSE)
+  return Object.fromEntries(Object.entries(value))
+}
+
+function date(value: unknown) {
+  if (typeof value !== 'string') throw new Error(INVALID_RESPONSE)
+  return addDays(value, 0)
+}
+
+function environment(value: unknown): MemberEnvironment {
+  if (value === 'development' || value === 'test' || value === 'production') return value
+  throw new Error(INVALID_RESPONSE)
+}
+
+function registeredMember(value: unknown, branchId: string): RegisteredMember {
+  const member = record(value)
+  if (
+    typeof member.version !== 'number' ||
+    !Number.isSafeInteger(member.version) ||
+    member.version < 1
+  )
+    throw new Error(INVALID_RESPONSE)
+  const withdrawnAt = member.withdrawnAt
+  if (
+    withdrawnAt !== null &&
+    (typeof withdrawnAt !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(withdrawnAt) ||
+      !Number.isFinite(Date.parse(withdrawnAt)))
+  )
+    throw new Error(INVALID_RESPONSE)
+  if (withdrawnAt !== null) date(withdrawnAt.slice(0, 10))
+  return {
+    ...parseMember(value, branchId),
+    registeredDate: date(member.registeredDate),
+    version: member.version,
+    withdrawnAt,
+  }
+}
+
+function managedMember(value: unknown, branchId: string, today: string): ManagedMember {
+  const member = registeredMember(value, branchId)
+  const status = getMemberState(member, today)
+  if (record(value).status !== status) throw new Error(INVALID_RESPONSE)
+  return { ...member, status }
+}
+
+const collectionPath = (branchId: string) =>
+  `/api/admin/dojos/${encodeURIComponent(branchId)}/members`
+
+async function request(path: string, version: number, options: RequestInit = {}): Promise<unknown> {
+  const headers = new Headers(options.headers)
+  headers.set('X-Bjj-Request', '1')
+  headers.set('X-Bjj-Admin-Version', String(version))
+  const response = await fetch(path, {
+    ...options,
+    headers,
+    cache: 'no-store',
+    credentials: 'same-origin',
+  })
+  const body: unknown = await response.json().catch(() => undefined)
+  if (!response.ok) {
+    const failure =
+      body !== null && typeof body === 'object' && !Array.isArray(body) ? record(body) : {}
+    const code = typeof failure.code === 'string' ? failure.code : 'MEMBER_REQUEST_FAILED'
+    throw new AdminAuthError(
+      code,
+      '회원 요청을 처리하지 못했습니다. 저장 요청은 같은 입력으로 다시 확인해주세요.',
+      response.status,
+    )
+  }
+  return body
+}
+
+/** 인증 회원 API의 범위·현재 상태·페이지를 확인하며 가상 응답으로 대체하지 않는다. */
+export const memberManagement = {
+  async list(
+    branchId: string,
+    search: MemberSearch,
+    version: number,
+    signal?: AbortSignal,
+  ): Promise<MemberDirectory> {
+    const query = new URLSearchParams({
+      q: search.q,
+      status: search.status,
+      page: String(search.page),
+    })
+    const result = record(
+      await request(`${collectionPath(branchId)}?${query}`, version, { signal }),
+    )
+    const today = date(result.today)
+    const pagination = record(result.pagination)
+    if (
+      result.branchId !== branchId ||
+      !Array.isArray(result.members) ||
+      result.members.length > MEMBER_PAGE_SIZE ||
+      pagination.page !== search.page ||
+      pagination.pageSize !== MEMBER_PAGE_SIZE ||
+      typeof pagination.hasMore !== 'boolean'
+    )
+      throw new Error(INVALID_RESPONSE)
+    const entries: unknown[] = result.members
+    const members = entries.map((member) => managedMember(member, branchId, today))
+    if (
+      new Set(members.map((member) => member.id)).size !== members.length ||
+      members.some((member) => search.status !== 'all' && member.status !== search.status)
+    )
+      throw new Error(INVALID_RESPONSE)
+    return {
+      branchId,
+      members,
+      today,
+      environment: environment(result.environment),
+      pagination: { page: search.page, pageSize: MEMBER_PAGE_SIZE, hasMore: pagination.hasMore },
+    }
+  },
+  async find(
+    branchId: string,
+    memberId: string,
+    version: number,
+    signal?: AbortSignal,
+  ): Promise<MemberProfile> {
+    const result = record(
+      await request(`${collectionPath(branchId)}/${encodeURIComponent(memberId)}`, version, {
+        signal,
+      }),
+    )
+    const today = date(result.today)
+    const member = managedMember(result.member, branchId, today)
+    if (result.branchId !== branchId || member.id !== memberId) throw new Error(INVALID_RESPONSE)
+    return { branchId, member, today, environment: environment(result.environment) }
+  },
+  async register(
+    branchId: string,
+    input: MemberRegistration,
+    key: string,
+    csrfToken: string,
+    version: number,
+    signal?: AbortSignal,
+  ): Promise<RegisteredMember> {
+    const registration = parseMemberRegistration(input)
+    const result = record(
+      await request(collectionPath(branchId), version, {
+        method: 'POST',
+        signal,
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': csrfToken,
+          'Idempotency-Key': key,
+        },
+        body: JSON.stringify(registration),
+      }),
+    )
+    return registeredMember(result.member, branchId)
+  },
+}

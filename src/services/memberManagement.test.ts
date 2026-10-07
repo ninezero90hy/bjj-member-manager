@@ -1,0 +1,118 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { memberManagement, type MemberDirectory } from './memberManagement'
+import { requiresAdminSessionRefresh } from './adminAuth'
+import type { ManagedMember } from '../domain/memberManagement'
+
+const member: ManagedMember = {
+  id: 'synthetic-member',
+  branchId: 'rouge-suwon',
+  name: '가상 회원',
+  phone: '01011115678',
+  registeredDate: '2026-10-07',
+  note: '',
+  belt: 'white',
+  stripes: 0,
+  version: 1,
+  withdrawnAt: null,
+  status: 'none',
+}
+const directory: MemberDirectory = {
+  branchId: member.branchId,
+  members: [member],
+  today: '2026-10-07',
+  environment: 'test',
+  pagination: { page: 1, pageSize: 20, hasMore: false },
+}
+const search = { q: '', status: 'all', page: 1 } as const
+afterEach(() => vi.unstubAllGlobals())
+
+describe('인증 회원 API 계약', () => {
+  it('권한 버전·동일 출처 쿠키·취소·캐시 금지로 서버 검색을 요청한다', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(directory))
+    vi.stubGlobal('fetch', fetchMock)
+    const controller = new AbortController()
+    expect(await memberManagement.list(member.branchId, search, 2, controller.signal)).toEqual(
+      directory,
+    )
+    const [path, options] = fetchMock.mock.calls[0]
+    expect(path).toBe('/api/admin/dojos/rouge-suwon/members?q=&status=all&page=1')
+    expect(options).toMatchObject({
+      signal: controller.signal,
+      cache: 'no-store',
+      credentials: 'same-origin',
+    })
+    expect(new Headers(options?.headers).get('X-Bjj-Admin-Version')).toBe('2')
+  })
+  it.each([
+    { ...directory, branchId: 'foreign' },
+    { ...directory, members: [{ ...member, branchId: 'foreign' }] },
+    { ...directory, members: [{ ...member, status: 'active' }] },
+    { ...directory, members: [member, member] },
+    { ...directory, members: [{ ...member, registeredDate: '2026-02-30' }] },
+    { ...directory, pagination: { ...directory.pagination, page: 2 } },
+    { ...directory, environment: 'unknown' },
+  ])('범위·날짜·상태·페이지가 잘못된 외부 목록을 표시하지 않는다', async (response) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(response)))
+    await expect(memberManagement.list(member.branchId, search, 1)).rejects.toThrow()
+  })
+  it('상세는 지정 회원 ID를 직접 조회하고 다른 ID는 거절한다', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json({
+        branchId: member.branchId,
+        member,
+        today: directory.today,
+        environment: 'test',
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    expect((await memberManagement.find(member.branchId, member.id, 1)).member).toEqual(member)
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/admin/dojos/rouge-suwon/members/synthetic-member')
+    await expect(memberManagement.find(member.branchId, 'other-member', 1)).rejects.toThrow()
+  })
+  it('저장 재시도는 같은 정규화 본문·멱등 키·CSRF를 전달한다', async () => {
+    const { status: _status, ...registered } = member
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({}, { status: 503 }))
+      .mockResolvedValue(Response.json({ member: registered }, { status: 201 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const input = {
+      name: member.name,
+      phone: '010-1111-5678',
+      registeredDate: member.registeredDate,
+      note: '',
+    }
+    await expect(
+      memberManagement.register(
+        member.branchId,
+        input,
+        'synthetic-request-key',
+        'synthetic-csrf',
+        1,
+      ),
+    ).rejects.toThrow()
+    expect(
+      await memberManagement.register(
+        member.branchId,
+        input,
+        'synthetic-request-key',
+        'synthetic-csrf',
+        1,
+      ),
+    ).toEqual(registered)
+    const options = fetchMock.mock.calls.map(([, options]) => options)
+    expect(options[0]?.body).toBe(options[1]?.body)
+    expect(new Headers(options[1]?.headers).get('Idempotency-Key')).toBe('synthetic-request-key')
+    expect(new Headers(options[1]?.headers).get('X-CSRF-Token')).toBe('synthetic-csrf')
+  })
+  it.each([401, 403])(
+    'JSON 오류 본문이 없어도 %s 상태로 권한 화면을 초기화한다',
+    async (status) => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('not json', { status })))
+      const error: unknown = await memberManagement
+        .list(member.branchId, search, 1)
+        .catch((error: unknown) => error)
+      expect(requiresAdminSessionRefresh(error)).toBe(true)
+    },
+  )
+})

@@ -88,6 +88,40 @@ function literalSearch(value: string) {
 /** 최신 primary의 허용 지점만 페이지 조회한다. SQL 검색과 현재 상태 계산은 같은 날짜를 사용한다. */
 export function createMemberQueryStore(database: D1Database) {
   return {
+    async find(
+      actor: MemberActor,
+      dojoId: string,
+      memberId: string,
+      today: string,
+      now: string,
+    ): Promise<ManagedMember | undefined> {
+      const session = database.withSession('first-primary')
+      const authority = [
+        dojoId,
+        actor.adminId,
+        actor.version,
+        await credentialHash(actor.credential),
+        now,
+      ]
+      const results = await session.batch<QueryRow>([
+        session.prepare(`SELECT ${CURRENT_MEMBER_ACTOR} AS allowed`).bind(...authority),
+        session
+          .prepare(
+            `SELECT ${CURRENT_MEMBER_COLUMNS} FROM members m ${CURRENT_MEMBER_JOIN}
+          WHERE m.dojo_id = ? AND m.id = ? AND ${CURRENT_MEMBER_ACTOR} LIMIT 1`,
+          )
+          .bind(dojoId, memberId, ...authority),
+      ])
+      if (results.some((result) => !result.success))
+        throw new Error('회원 상세 조회가 실패했습니다.')
+      const access = results[0].results[0]
+      if (!access || !('allowed' in access) || access.allowed !== 1)
+        throw new AuthError('FORBIDDEN', '현재 회원 조회 권한이 없습니다.', 403)
+      const row = results[1].results[0]
+      if (!row) return undefined
+      if ('allowed' in row) throw new Error('회원 조회 형식이 잘못됐습니다.')
+      return memberFromRow(row, today)
+    },
     async list(
       actor: MemberActor,
       dojoId: string,

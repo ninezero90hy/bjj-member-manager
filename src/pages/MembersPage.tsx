@@ -8,12 +8,26 @@ import { daysUntil, getMembershipStatus } from '../domain/membership'
 import type { MembershipProduct, MembershipStatus } from '../domain/types'
 import { useMembers } from '../hooks/useMembers'
 import { MemberHistoryPanel } from './MemberHistoryPanel'
+import { useAdminAuth } from '../hooks/useAdminAuth'
+import { ManagedMembersPage, ManagedMemberDetailPage } from './ManagedMembersPage'
 
 function isMembershipStatus(value: string): value is MembershipStatus {
   return Object.hasOwn(statusLabels, value)
 }
 
 export function MembersPage() {
+  const { mode } = useAdminAuth()
+  if (mode === 'authenticated') return <ManagedMembersPage />
+  return <PreviewMembersPage />
+}
+
+export function MemberDetailPage() {
+  const { mode } = useAdminAuth()
+  if (mode === 'authenticated') return <ManagedMemberDetailPage />
+  return <PreviewMemberDetailPage />
+}
+
+function PreviewMembersPage() {
   const branch = useBranch()
   const adminPath = `/admin/${branch.slug}`
   const { members, loading, error, today, reload } = useMembers()
@@ -151,7 +165,7 @@ export function MembersPage() {
   )
 }
 
-export function MemberDetailPage() {
+function PreviewMemberDetailPage() {
   const branch = useBranch()
   const adminPath = `/admin/${branch.slug}`
   const { memberId } = useParams()

@@ -135,7 +135,8 @@ function parseMembership(value: unknown): CurrentMembership | undefined {
   }
 }
 
-function parseMember(value: unknown, branchId: string): Member {
+/** 관리자·가상 조회 공통 회원 필드와 현재 기간의 외부 응답을 검증한다. */
+export function parseMember(value: unknown, branchId: string): Member {
   const member = record(value)
   if (member.branchId !== branchId) throw new Error(INVALID_RESPONSE)
   const phone = text(member.phone)
