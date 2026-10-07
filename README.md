@@ -39,7 +39,7 @@ npm run dev
 | `/admin/suwon/members`                      | 이름·전화번호 검색, 회원 상태 필터                     |
 | `/admin/suwon/members/fixture-suwon-active` | 현재 이용기간·이전 기간·구매·결제·변경 이력            |
 | `/admin/suwon/attendance`                   | 출석 조회 미구현 안내                                  |
-| `/admin/suwon/settings`                     | 개월 단위 상품·D1 조회 정보·다시 조회                  |
+| `/admin/suwon/settings`                     | 개월 단위 상품·조회 시각                               |
 | `/admin/suwon/development`                  | 현재 미리보기와 개발 예정 기능                         |
 | `/kiosk`                                    | 지점 선택                                              |
 | `/kiosk/:branchSlug`                        | 지점별 태블릿 번호 입력·회원 선택·회원권 조회 미리보기 |

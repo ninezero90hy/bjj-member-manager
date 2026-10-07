@@ -5,12 +5,11 @@ import { useBranch } from '../hooks/useBranch'
 import { useAdminDashboard } from '../hooks/useAdminDashboard'
 import { daysUntil } from '../domain/membership'
 
-/** 인증 홈에서 서버 날짜와 실제 D1 집계만 표시하며 수동 재조회·상세·연장 이동을 제공한다. */
+/** 인증 홈에서 서버 날짜와 실제 D1 집계를 표시하며 회원 상세·연장 이동을 제공한다. */
 export function ManagedDashboardPage() {
   const branch = useBranch()
-  const [page, setPage] = useState(1),
-    [revision, setRevision] = useState(0)
-  const { result, loading, error } = useAdminDashboard(branch.id, page, revision)
+  const [page, setPage] = useState(1)
+  const { result, loading, error } = useAdminDashboard(branch.id, page, 0)
   const adminPath = `/admin/${branch.slug}`
   return (
     <>
@@ -20,16 +19,6 @@ export function ManagedDashboardPage() {
         description="저장된 회원·회원권·출석을 한국 시간 기준으로 집계합니다."
       />
       <section aria-label="현황 조회">
-        <button
-          className="button button-outline"
-          disabled={loading}
-          onClick={() => {
-            setPage(1)
-            setRevision(revision + 1)
-          }}
-        >
-          현황 다시 조회
-        </button>
         {loading && <p role="status">도장 현황을 불러오는 중입니다.</p>}
         {error && (
           <p role="alert" className="form-error">

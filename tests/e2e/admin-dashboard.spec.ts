@@ -13,6 +13,17 @@ const empty: AdminDashboard = {
   members: [],
   pagination: { page: 1, pageSize: 20, hasMore: false },
 }
+const firstExpiryPage: AdminDashboard = {
+  ...empty,
+  activeCount: 21,
+  expiringCount: 21,
+  members: Array.from({ length: 20 }, (_, index) => ({
+    id: `synthetic-expiring-${index}`,
+    name: `가상 만료 회원 ${index}`,
+    endDate: today,
+  })),
+  pagination: { page: 1, pageSize: 20, hasMore: true },
+}
 async function session(page: Page, twoBranches = false) {
   await page.clock.install({ time: new Date('2026-10-07T00:00:00.000Z') })
   await page.route('**/api/admin/auth/config', (route) =>
@@ -73,7 +84,7 @@ test('서버 한국 날짜·집계·포함 경계와 상세/연장 경로를 표
   )
   await expect(page.getByText('샘플 회원', { exact: true })).toHaveCount(0)
 })
-test('전체 만료 수는 페이지에 따라 줄지 않고 재조회는 첫 페이지부터 시작한다', async ({ page }) => {
+test('전체 만료 수는 페이지에 따라 줄지 않고 이전 페이지로 돌아갈 수 있다', async ({ page }) => {
   await session(page)
   const requested: string[] = []
   await page.route('**/dashboard?*', (route) => {
@@ -100,11 +111,11 @@ test('전체 만료 수는 페이지에 따라 줄지 않고 재조회는 첫 �
   await page.getByRole('button', { name: '다음 만료 페이지' }).click()
   await expect(page.getByRole('link', { name: '만료회원2-0', exact: true })).toBeVisible()
   await expect(page.getByLabel('만료 예정 회원 수')).toContainText('21명')
-  await page.getByRole('button', { name: '현황 다시 조회' }).click()
+  await page.getByRole('button', { name: '이전 만료 페이지' }).click()
   await expect(page.getByRole('link', { name: '만료회원1-0', exact: true })).toBeVisible()
   expect(requested.slice(initialRequests)).toEqual(['2', '1'])
 })
-test('DB 실패와 빈 목록을 구분하고 재조회로 회복한다', async ({ page }) => {
+test('DB 실패와 빈 목록을 구분하고 새로고침으로 회복한다', async ({ page }) => {
   await session(page)
   let failed = true
   await page.route('**/dashboard?*', (route) =>
@@ -117,7 +128,7 @@ test('DB 실패와 빈 목록을 구분하고 재조회로 회복한다', async 
   await expect(page.getByText('만료 예정 회원이 없습니다.', { exact: true })).toHaveCount(0)
   await expect(page.getByLabel('오늘 출석 인원')).toHaveCount(0)
   failed = false
-  await page.getByRole('button', { name: '현황 다시 조회' }).click()
+  await page.reload()
   await expect(page.getByText('만료 예정 회원이 없습니다.', { exact: true })).toBeVisible()
   await expect(page.getByLabel('오늘 출석 인원')).toContainText('0명')
 })
@@ -186,7 +197,7 @@ test('지점 전환 후 늦게 온 이전 지점 응답은 현재 집계에 섞�
   })
   let delayed = false
   await page.route('**/api/admin/dojos/rouge-suwon/dashboard?*', async (route) => {
-    if (!delayed) return route.fulfill({ json: { ...empty, attendanceCount: 1 } })
+    if (!delayed) return route.fulfill({ json: { ...firstExpiryPage, attendanceCount: 1 } })
     await waiting
     await route.fulfill({ json: { ...empty, attendanceCount: 999 } }).catch(() => undefined)
     completed?.()
@@ -198,7 +209,7 @@ test('지점 전환 후 늦게 온 이전 지점 응답은 현재 집계에 섞�
   await expect(page.getByLabel('오늘 출석 인원')).toContainText('1명')
   delayed = true
   const oldRequest = page.waitForRequest('**/api/admin/dojos/rouge-suwon/dashboard?*')
-  await page.getByRole('button', { name: '현황 다시 조회' }).click()
+  await page.getByRole('button', { name: '다음 만료 페이지' }).click()
   await oldRequest
   await expect(page.getByLabel('오늘 출석 인원')).toHaveCount(0)
   await page.getByLabel('관리 지점').selectOption('gwangju')
@@ -219,7 +230,7 @@ test('현재 권한 버전이 달라지면 세션을 갱신하고 이전 집계�
   await page.route('**/dashboard?*', (route) =>
     denied
       ? route.fulfill({ status: 409, json: { code: 'ADMIN_ACCESS_CHANGED' } })
-      : route.fulfill({ json: { ...empty, attendanceCount: 9 } }),
+      : route.fulfill({ json: { ...firstExpiryPage, attendanceCount: 9 } }),
   )
   await page.goto('/admin/suwon')
   await expect(page.getByLabel('오늘 출석 인원')).toContainText('9명')
@@ -227,7 +238,7 @@ test('현재 권한 버전이 달라지면 세션을 갱신하고 이전 집계�
     route.fulfill({ status: 401, json: { code: 'UNAUTHORIZED' } }),
   )
   denied = true
-  await page.getByRole('button', { name: '현황 다시 조회' }).click()
+  await page.getByRole('button', { name: '다음 만료 페이지' }).click()
   await expect(page.getByRole('heading', { name: '관리자 로그인' })).toBeVisible()
   await expect(page.getByLabel('오늘 출석 인원')).toHaveCount(0)
 })

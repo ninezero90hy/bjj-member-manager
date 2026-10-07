@@ -227,13 +227,6 @@ export function ManagedMembersPage() {
       )}
       <section className="panel">
         <div className="toolbar">
-          <button
-            className="button button-outline"
-            disabled={loading}
-            onClick={() => setRevision(revision + 1)}
-          >
-            다시 불러오기
-          </button>
           <label className="search-field">
             <Search size={18} aria-hidden="true" />
             <span className="sr-only">회원 이름 또는 전화번호 검색</span>

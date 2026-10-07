@@ -31,7 +31,7 @@ export function MemberDetailPage() {
 function PreviewMembersPage() {
   const branch = useBranch()
   const adminPath = `/admin/${branch.slug}`
-  const { members, loading, error, today, reload } = useMembers()
+  const { members, loading, error, today } = useMembers()
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<MembershipStatus | 'all'>('all')
   const normalizedQuery = query.trim().replace(/-/g, '').toLowerCase()
@@ -119,9 +119,6 @@ function PreviewMembersPage() {
       />
       <section className="panel">
         <div className="toolbar">
-          <button className="button button-outline" disabled={loading} onClick={reload}>
-            다시 불러오기
-          </button>
           <label className="search-field">
             <Search size={18} aria-hidden="true" />
             <span className="sr-only">회원 이름 또는 전화번호 검색</span>

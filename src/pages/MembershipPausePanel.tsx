@@ -157,14 +157,6 @@ export function MembershipPausePanel({
           >
             {mutation.locked ? '같은 요청 다시 확인' : '휴회 등록 저장'}
           </button>
-          <button
-            className="button button-outline"
-            type="button"
-            disabled={mutation.locked}
-            onClick={onSaved}
-          >
-            최신 회원 정보 다시 확인
-          </button>
         </div>
       </form>
     </section>

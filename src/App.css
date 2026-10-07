@@ -545,14 +545,6 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.pagination-tools {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: var(--mat-space-2);
-  margin-top: var(--mat-space-3);
-}
 .date-filter-field {
   display: grid;
   gap: var(--mat-space-2);

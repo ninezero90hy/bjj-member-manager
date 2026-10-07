@@ -134,7 +134,7 @@ test('기존 관리자의 모든 지점 권한과 계정 사용 허용을 해제
   await expect(page.getByText('지점 관리자 · 0개 지점 · 사용 중지')).toBeVisible()
 })
 
-test('버전 충돌은 저장 성공으로 표시하지 않고 최신 목록 재조회를 안내한다', async ({ page }) => {
+test('버전 충돌은 저장 성공으로 표시하지 않고 새로고침 후 목록을 확인한다', async ({ page }) => {
   await mockSession(page)
   const directory = initialDirectory()
   await page.route('**/api/admin/admins?page=1', (route) => route.fulfill({ json: directory }))
@@ -149,7 +149,7 @@ test('버전 충돌은 저장 성공으로 표시하지 않고 최신 목록 재
   await page.getByRole('button', { name: '권한 변경 저장' }).click()
   await expect(page.getByRole('alert')).toContainText('목록을 다시 확인한 뒤 변경해주세요')
   await expect(page.getByText('관리자 권한을 저장했습니다.')).toHaveCount(0)
-  await page.getByRole('button', { name: '목록 다시 확인' }).click()
+  await page.reload()
   await expect(page.getByRole('button', { name: '가상 지점 관리자 권한 설정' })).toBeVisible()
 })
 
@@ -193,21 +193,29 @@ test('배정 지점 없는 일반 관리자는 관리자 목록을 요청하지 
   expect(listRequests).toEqual([])
 })
 
-test('목록 재조회에서 권한 거부를 받으면 이전 계정 정보를 제거하고 세션을 갱신한다', async ({
+test('다음 목록 조회에서 권한 거부를 받으면 이전 계정 정보를 제거하고 세션을 갱신한다', async ({
   page,
 }) => {
   let currentAdmin = superAdmin
   await mockSession(page, () => currentAdmin)
   await page.route('**/api/admin/admins?page=1', (route) =>
-    route.fulfill({ json: initialDirectory() }),
+    route.fulfill({
+      json: {
+        ...initialDirectory(),
+        hasMore: true,
+      },
+    }),
   )
   await page.goto('/admin/accounts')
   await expect(page.getByText('request@example.test', { exact: true })).toBeVisible()
   currentAdmin = { ...superAdmin, role: 'branch_admin', version: 2 }
-  await page.route('**/api/admin/admins?page=1', (route) =>
+  await page.route('**/api/admin/admins?page=2', (route) =>
     route.fulfill({ status: 403, json: { code: 'FORBIDDEN', message: '권한이 없습니다.' } }),
   )
-  await page.getByRole('button', { name: '목록 다시 확인' }).click()
+  await page
+    .getByRole('navigation', { name: '관리자 목록 페이지' })
+    .getByRole('button', { name: '다음', exact: true })
+    .click()
   await expect(page.getByRole('heading', { name: '총관리자 권한이 필요합니다' })).toBeVisible()
   await expect(page.getByText('request@example.test', { exact: true })).toHaveCount(0)
 })

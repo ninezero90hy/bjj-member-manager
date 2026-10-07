@@ -121,15 +121,6 @@ export function AdminAttendancePanel({ memberId = null }: { memberId?: string | 
           다음
         </button>
       </nav>
-      <div className="pagination-tools">
-        <button
-          className="button button-outline"
-          onClick={() => setRevision(revision + 1)}
-          disabled={state.loading}
-        >
-          출석 다시 불러오기
-        </button>
-      </div>
       {memberId && (
         <AttendanceChangesPanel branchId={branch.id} memberId={memberId} revision={revision} />
       )}

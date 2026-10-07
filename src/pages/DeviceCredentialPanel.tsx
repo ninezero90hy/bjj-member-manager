@@ -103,7 +103,7 @@ export function DeviceCredentialPanel({
           disabled={mutation.locked}
           onClick={onSaved}
         >
-          닫고 최신 목록 확인
+          닫기
         </button>
       </div>
     </form>

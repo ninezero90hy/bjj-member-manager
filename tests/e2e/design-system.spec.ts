@@ -390,12 +390,14 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
     const buttons = [
       { name: '상품 등록', primary: true },
       { name: '태블릿 등록', primary: true },
-      { name: '다시 불러오기', primary: false },
-      { name: '기기 목록 다시 불러오기', primary: false },
       { name: `${product.name} 수정`, primary: false },
       { name: `${device.name} 연결 코드 발급`, primary: false },
       { name: `${device.name} 해제`, primary: false },
     ]
+    await expect(page.getByRole('button', { name: '다시 불러오기', exact: true })).toHaveCount(0)
+    await expect(
+      page.getByRole('button', { name: '기기 목록 다시 불러오기', exact: true }),
+    ).toHaveCount(0)
     for (const button of buttons) {
       const control = page.getByRole('button', { name: button.name, exact: true })
       expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(MIN_ADMIN_CONTROL_HEIGHT)
@@ -448,7 +450,7 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
         true,
       )
     }
-    await productEditor.getByRole('button', { name: '닫고 최신 목록 확인' }).click()
+    await productEditor.getByRole('button', { name: '닫기', exact: true }).click()
     await page.setViewportSize({ width: 1280, height: 900 })
     await page.getByRole('button', { name: `${device.name} 연결 코드 발급` }).click()
     const credentialForm = page.getByRole('form', { name: '기기 자격 증명 발급' })
@@ -494,7 +496,7 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
       path: testInfo.outputPath('mat-device-revoke-mobile.png'),
       fullPage: true,
     })
-    await page.getByRole('button', { name: '닫고 최신 목록 확인', exact: true }).click()
+    await page.getByRole('button', { name: '닫기', exact: true }).click()
     await expect(revokeConfirmation).toHaveCount(0)
     await page.setViewportSize({ width: 1280, height: 900 })
     await page.getByRole('button', { name: '태블릿 등록', exact: true }).click()

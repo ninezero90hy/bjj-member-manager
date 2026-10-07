@@ -135,14 +135,6 @@ export function MembershipAdjustmentPanel({
           >
             {mutation.locked ? '같은 요청 다시 확인' : '기간 조정 저장'}
           </button>
-          <button
-            type="button"
-            className="button button-outline"
-            disabled={mutation.locked}
-            onClick={onSaved}
-          >
-            최신 회원 정보 다시 확인
-          </button>
         </div>
       </form>
     </section>

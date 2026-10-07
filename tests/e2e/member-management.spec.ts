@@ -149,7 +149,8 @@ test('미확정 등록은 같은 키로 확인하고 성공 후 직접 상세와
     true,
   )
   await page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }).fill('가상')
-  await expect(page.getByRole('button', { name: '다시 불러오기', exact: true })).toBeEnabled()
+  await expect(page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: '다시 불러오기', exact: true })).toHaveCount(0)
   await expect(form.getByLabel('이름', { exact: true })).toBeDisabled()
   await form.getByRole('button', { name: '같은 요청 다시 확인' }).click()
   await expect(page).toHaveURL(/members\/synthetic-registered-member$/)
@@ -196,7 +197,7 @@ test('서버 검색·상태·페이지를 요청하며 조회 실패를 빈 목�
   await expect.poll(() => parameters.some((query) => query.includes('q=010-1111'))).toBe(true)
   await expect(page.getByText(member.name, { exact: true })).toBeVisible()
   failed = true
-  await page.getByRole('button', { name: '다시 불러오기', exact: true }).click()
+  await page.getByLabel('회원권 상태', { exact: true }).selectOption('all')
   await expect(page.getByRole('alert')).toBeVisible()
   await expect(page.getByText(member.name, { exact: true })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: '검색 결과가 없습니다' })).toHaveCount(0)
@@ -524,7 +525,7 @@ test('수정 충돌 후 최신 조회하고 전화번호 저장·탈퇴 상태�
   await panel.getByLabel('전화번호', { exact: true }).fill('01099991234')
   await panel.getByRole('button', { name: '변경 저장' }).click()
   await expect(panel.getByRole('alert')).toContainText('다른 변경')
-  await panel.getByRole('button', { name: '최신 정보 다시 불러오기' }).click()
+  await page.reload()
   await expect(page.getByRole('heading', { name: '다른 관리자의 변경', exact: true })).toBeVisible()
   await panel.getByLabel('전화번호', { exact: true }).fill('01099991234')
   await panel.getByRole('button', { name: '변경 저장' }).click()
@@ -1176,7 +1177,7 @@ test('환불 버전 충돌은 성공으로 표시하지 않고 최신 회원을 
       '이 기간은 이미 환불로 이용 중지됐습니다. 기존 환불 기록은 이력에서 확인해주세요.',
     ),
   ).toHaveCount(0)
-  await form.getByRole('button', { name: '최신 회원 정보 다시 확인' }).click()
+  await page.reload()
   await expect(page.getByRole('button', { name: '환불 결과 기록', exact: true })).toBeVisible()
   expect(requests).toHaveLength(1)
 })
@@ -1590,7 +1591,7 @@ test('휴회 취소 충돌은 성공으로 표시하지 않고 최신 구매 제
   await form.getByRole('button', { name: '휴회 취소 저장' }).click()
   await expect(form.getByRole('alert')).toContainText('최신')
   await expect(form.getByLabel('취소·복귀 사유(선택)', { exact: true })).toBeEnabled()
-  await form.getByRole('button', { name: '최신 회원 정보 다시 확인' }).click()
+  await page.reload()
   await expect(
     page.getByText('변경할 수 없습니다. 필요한 보상·오류는 직접 기간 조정으로 처리해주세요.', {
       exact: false,

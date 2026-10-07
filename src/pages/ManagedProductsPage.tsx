@@ -123,7 +123,7 @@ function ProductForm({
             disabled={mutation.busy || mutation.locked}
             onClick={onSaved}
           >
-            닫고 최신 목록 확인
+            닫기
           </button>
         </div>
       </form>
@@ -190,9 +190,6 @@ export function ManagedProductsPage() {
       <section className="panel settings-panel">
         <div className="section-heading">
           <h2>기간형 회원권 상품</h2>
-          <button className="button button-outline" onClick={reload}>
-            다시 불러오기
-          </button>
         </div>
         {error && <p role="alert">{error}</p>}
         {!error && !result && <p role="status">상품을 불러오는 중입니다.</p>}

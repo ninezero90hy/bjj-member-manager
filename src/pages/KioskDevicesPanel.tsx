@@ -92,7 +92,7 @@ function DeviceAction({
           disabled={mutation.locked}
           onClick={onSaved}
         >
-          닫고 최신 목록 확인
+          닫기
         </button>
       </div>
     </form>
@@ -150,9 +150,6 @@ export function KioskDevicesPanel() {
             onClick={() => setEditor({ branchId: branch.id })}
           >
             태블릿 등록
-          </button>
-          <button className="button button-outline" onClick={reload}>
-            기기 목록 다시 불러오기
           </button>
         </div>
       </div>

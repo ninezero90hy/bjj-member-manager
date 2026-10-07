@@ -290,19 +290,11 @@ function AdminDirectoryPanel({ session }: { session: AdminSession }) {
 
   return (
     <>
-      <div className="account-directory-actions">
-        <button
-          className="button button-outline"
-          disabled={saving}
-          onClick={() => {
-            setNotice('')
-            setRevision((value) => value + 1)
-          }}
-        >
-          목록 다시 확인
-        </button>
-        {notice && <p role="status">{notice}</p>}
-      </div>
+      {notice && (
+        <div className="account-directory-actions">
+          <p role="status">{notice}</p>
+        </div>
+      )}
       {!current && <p role="status">관리자 목록을 불러오는 중…</p>}
       {current?.error && (
         <p role="alert" className="form-error">

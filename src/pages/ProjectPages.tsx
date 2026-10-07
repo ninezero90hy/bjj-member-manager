@@ -46,7 +46,7 @@ export function SettingsPage() {
 }
 
 function PreviewSettingsPage() {
-  const { products: membershipProducts, metadata, loading, error, reload } = useMembers()
+  const { products: membershipProducts, metadata, loading, error } = useMembers()
   function renderProducts() {
     if (error)
       return (
@@ -107,9 +107,6 @@ function PreviewSettingsPage() {
       <section className="panel">
         <div className="section-heading">
           <h2>데이터 조회 상태</h2>
-          <button className="button button-outline" onClick={reload} disabled={loading}>
-            다시 불러오기
-          </button>
         </div>
         {metadata ? (
           <dl className="detail-list">

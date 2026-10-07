@@ -27,7 +27,6 @@ function PurchaseForm({
 }) {
   const { session, refreshSession } = useAdminAuth()
   const [page, setPage] = useState(1)
-  const [revision, setRevision] = useState(0)
   const [selection, setSelection] = useState({
     id: '',
     productVersion: 0,
@@ -37,7 +36,7 @@ function PurchaseForm({
     confirmed: false,
   })
   const mutation = useAdminMutation()
-  const key = JSON.stringify([member.branchId, session?.admin.version, page, revision])
+  const key = JSON.stringify([member.branchId, session?.admin.version, page])
   const [state, setState] = useState<{ key: string; result?: ProductList; error?: string }>()
   const result = state?.key === key ? state.result : undefined
   const error = state?.key === key ? state.error : undefined
@@ -239,14 +238,6 @@ function PurchaseForm({
           >
             {mutation.locked ? '같은 요청 다시 확인' : '구매 기록 저장'}
           </button>
-          <button
-            className="button button-outline"
-            type="button"
-            disabled={mutation.locked}
-            onClick={onSaved}
-          >
-            최신 회원 정보 다시 확인
-          </button>
         </div>
       </form>
       <nav className="pagination" aria-label="구매 상품 목록 페이지">
@@ -276,18 +267,6 @@ function PurchaseForm({
           다음
         </button>
       </nav>
-      <div className="pagination-tools">
-        <button
-          className="button button-outline"
-          disabled={mutation.locked}
-          onClick={() => {
-            setSelection({ ...selection, id: '', confirmed: false })
-            setRevision(revision + 1)
-          }}
-        >
-          상품 다시 확인
-        </button>
-      </div>
       <p className="helper-text">
         결제는 수기로 기록합니다. 카드 승인·자동 결제는 연결되지 않습니다. 불명확한 저장은 같은
         입력과 키로 다시 확인합니다.

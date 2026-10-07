@@ -102,14 +102,6 @@ export function MemberChangePanel({
           <button type="submit" className="button button-primary" disabled={mutation.busy}>
             {mutation.locked ? '같은 요청 다시 확인' : '변경 저장'}
           </button>
-          <button
-            type="button"
-            className="button button-outline"
-            disabled={mutation.busy || mutation.locked}
-            onClick={onReload}
-          >
-            최신 정보 다시 불러오기
-          </button>
         </div>
       </form>
       <h3>회원 탈퇴</h3>

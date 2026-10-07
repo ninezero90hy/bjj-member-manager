@@ -58,7 +58,7 @@
 - `npm run dev`는 Cloudflare Vite 플러그인으로 `workers/index.ts`를 실제 workerd에서 실행한다. Vite SPA와 같은 출처의 Workers 조회 API를 사용한다.
 - `CLOUDFLARE_ENV` 기본값은 `development`이며 개발·테스트·운영 설정을 구분한다. 원격 binding은 끈다. 로컬 상태는 `.wrangler/state/<환경>`에 분리하고 실제 D1 파일은 그 아래 `v3/d1`에 저장한다. CLI의 `--persist-to` 경로와 seed용 platform proxy의 `v3` 경로를 맞춘다. E2E는 개발 DB를 재사용하지 않고 임시 test DB에 마이그레이션·가상 seed를 적용한 뒤 종료 시 정리한다.
 - 가상 조회는 `APP_ENV`가 `development` 또는 `test`이고 `PREVIEW_ENABLED=true`이며 D1 binding이 있을 때만 허용한다. D1의 가상 seed 감사 표식 `fixture-seed-v1`에 정해진 작업명·`synthetic=true`·유효한 기준 날짜가 있어야 한다. 운영 환경·설정 누락·DB 누락·seed 미적용은 503으로 거절한다. 이 검사는 운영 관리자·기기 인증을 대신하지 않는다.
-- 각 요청은 D1을 새로 읽으며 응답은 `Cache-Control: no-store`다. 기본 설정의 「다시 불러오기」는 새 조회 요청을 보내고 마지막 조회 시각·가상 자료 기준일·서버 한국 날짜를 표시한다. DB 실패를 성공·빈 자료·파일 fallback으로 대체하지 않는다.
+- 각 요청은 D1을 새로 읽으며 응답은 `Cache-Control: no-store`다. 목록·현황의 최신 정보는 브라우저 새로고침으로 조회한다. 기본 설정의 가상 미리보기는 마지막 조회 시각·가상 자료 기준일·서버 한국 날짜를 표시한다. DB 실패를 성공·빈 자료·파일 fallback으로 대체하지 않는다.
 - `GET /api/preview/branches/:branchId`는 선택 지점의 회원·개월 상품과 조회 메타데이터를 반환한다. 메타데이터는 `source: 'd1'`, `environment`, `dataset: 'synthetic-v1'`, `loadedAt`, `referenceDate`, `today`다. 개발의 `today`는 서버의 한국 날짜이고 test의 `TEST_TODAY`만 고정 기준 날짜를 허용한다. 가상 자료의 `referenceDate`를 개발 환경의 오늘로 사용하지 않는다.
 - 현재 회원권은 회원의 `current_period_id`가 가리키는 기간 하나에서 ID·시작일·마지막 이용일·환불 상태·실제 휴회 날짜를 읽는다. 최근 구매 상품명은 별도로 안내하며 이전 기간이나 구매 당시 산정 날짜를 현재 일정으로 선택하거나 재계산하지 않는다.
 - 회원권 상태는 응답의 서버 한국 날짜로 표시한다. 환불 상태를 먼저 적용하고, 시작일·마지막 이용일을 포함하여 시작 전·이용 중·만료를 구분한다. 실제 휴회 날짜에 해당할 때만 휴회로 표시하므로 미래 휴회를 등록한 가상 회원은 휴회 시작 전까지 일반 기간 판정을 따른다.

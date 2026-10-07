@@ -115,8 +115,9 @@ test('기본 화면 탐색과 직접 경로 접근', async ({ page }) => {
   await expect(page.getByText('docs/requirements.md')).toBeVisible()
   await page.getByRole('link', { name: '출석 기록', exact: true }).click()
   await expect(
-    page.getByRole('heading', { name: '출석 조회는 아직 연결하지 않았습니다' }),
+    page.getByRole('heading', { name: '출석 기록은 로그인 후 확인할 수 있습니다' }),
   ).toBeVisible()
+  await expect(page.getByText('D1', { exact: false })).toHaveCount(0)
   await page.goto('/admin/suwon/settings')
   await expect(page.getByRole('heading', { name: '기본 설정', exact: true })).toBeVisible()
   await page.goto('/missing-route')
@@ -177,7 +178,7 @@ test('관리자 지점 전환·새로고침·직접 상세 접근의 데이터 �
   await expect(page.locator('tbody')).toContainText('가상 성남')
 })
 
-test('주입한 관리자 조회 실패는 기존 결과를 숨기고 수동 재조회로만 회복', async ({ page }) => {
+test('주입한 관리자 조회 실패는 기존 결과를 숨기고 새로고침으로 회복한다', async ({ page }) => {
   await page.goto('/admin/suwon/members')
   await expect(page.locator('tbody tr')).toHaveCount(13)
   let failureMode: 'platform' | 'network' | 'recovered' = 'recovered'
@@ -202,7 +203,7 @@ test('주입한 관리자 조회 실패는 기존 결과를 숨기고 수동 재
   for (const injectedFailure of ['platform', 'network'] as const) {
     failureMode = injectedFailure
     const requestsBeforeFailure = lookupRequests
-    await page.getByRole('button', { name: '다시 불러오기', exact: true }).click()
+    await page.reload()
     await expect(page.getByRole('alert')).toHaveText('회원·상품 정보를 불러오지 못했습니다.')
     await expect(page.locator('tbody tr')).toHaveCount(0)
     await expect(page.getByText('가상 정상', { exact: true })).toHaveCount(0)
@@ -210,14 +211,19 @@ test('주입한 관리자 조회 실패는 기존 결과를 숨기고 수동 재
       page.getByRole('heading', { name: '검색 결과가 없습니다', exact: true }),
     ).toHaveCount(0)
     await expect(page.locator('body')).not.toContainText('fixture-secret')
+    // 새로고침은 새 React 루트를 만들므로 개발 StrictMode의 최초 mount·재mount 요청을 허용한다.
+    const requestsAfterFailure = lookupRequests
+    expect(requestsAfterFailure).toBeGreaterThan(requestsBeforeFailure)
+    expect(requestsAfterFailure - requestsBeforeFailure).toBeLessThanOrEqual(2)
     await page.clock.fastForward(1000)
-    expect(lookupRequests).toBe(requestsBeforeFailure + 1)
+    expect(lookupRequests).toBe(requestsAfterFailure)
 
     failureMode = 'recovered'
-    await page.getByRole('button', { name: '다시 불러오기', exact: true }).click()
+    await page.reload()
     await expect(page.locator('tbody tr')).toHaveCount(13)
     await expect(page.getByRole('alert')).toHaveCount(0)
-    expect(lookupRequests).toBe(requestsBeforeFailure + 2)
+    expect(lookupRequests).toBeGreaterThan(requestsAfterFailure)
+    expect(lookupRequests - requestsAfterFailure).toBeLessThanOrEqual(2)
   }
 })
 
@@ -294,7 +300,10 @@ test('키오스크 지점 선택·동일 번호 분리·없는 지점 안내', a
   }
 })
 
-test('D1 조회 API의 no-store·개월 상품·명시적 다시 불러오기', async ({ page, request }) => {
+test('조회 API의 no-store·개월 상품·새로고침과 화면의 가상 자료 구분', async ({
+  page,
+  request,
+}) => {
   const first = await request.get('/api/preview/branches/rouge-suwon')
   expect(first.ok()).toBe(true)
   expect(first.headers()['cache-control']).toBe('no-store')
@@ -321,11 +330,16 @@ test('D1 조회 API의 no-store·개월 상품·명시적 다시 불러오기', 
   await expect(page.locator('tbody tr')).toHaveCount(2)
   await expect(page.locator('tbody')).toContainText('1개월')
   await expect(page.locator('tbody')).toContainText('3개월')
-  await expect(page.getByText('D1 · 개발용 가상 자료', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '기간형 회원권 상품', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '데이터 조회 상태', exact: true })).toBeVisible()
+  await expect(page.getByRole('term').filter({ hasText: '조회 원본' })).toBeVisible()
+  await expect(page.getByRole('definition').filter({ hasText: /^가상 자료$/ })).toBeVisible()
+  await expect(page.getByText('D1', { exact: false })).toHaveCount(0)
   const refreshed = page.waitForResponse('/api/preview/branches/rouge-suwon')
-  await page.getByRole('button', { name: '다시 불러오기', exact: true }).click()
+  await page.reload()
   expect((await refreshed).headers()['cache-control']).toBe('no-store')
-  await expect(page.getByRole('button', { name: '다시 불러오기', exact: true })).toBeEnabled()
+  await expect(page.locator('tbody tr')).toHaveCount(2)
+  await expect(page.getByRole('button', { name: '다시 불러오기', exact: true })).toHaveCount(0)
 
   const response = await request.post('/api/preview/branches/rouge-gwangju/kiosk', {
     data: { lastFour: '1001' },

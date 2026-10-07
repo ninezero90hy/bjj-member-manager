@@ -194,7 +194,7 @@ test('조회 403 이후 새 세션에 따라 회수된 지점과 이전 회원�
   await page.goto('/admin/gwangju/members')
   await expect(page.getByText('가상 회수 대상 회원', { exact: true })).toBeVisible()
   denied = true
-  await page.getByRole('button', { name: '다시 불러오기', exact: true }).click()
+  await page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }).fill('가상')
   await expect(page.getByRole('heading', { name: '이 지점에 접근할 수 없습니다' })).toBeVisible()
   await expect(page.getByText('가상 회수 대상 회원', { exact: true })).toHaveCount(0)
   await page.getByRole('link', { name: '서버 수원점 열기' }).click()
@@ -220,7 +220,7 @@ test('계정 중지 401은 이전 회원 정보를 지우고 로그인 화면으
   await page.goto('/admin/suwon/members')
   await expect(page.getByText('가상 비공개 회원', { exact: true })).toBeVisible()
   disabled = true
-  await page.getByRole('button', { name: '다시 불러오기', exact: true }).click()
+  await page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }).fill('가상')
   await expect(page).toHaveURL(/\/login$/)
   await expect(page.getByText('가상 비공개 회원', { exact: true })).toHaveCount(0)
 })
