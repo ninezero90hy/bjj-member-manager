@@ -714,6 +714,33 @@
   text-align: center;
   box-shadow: 0 12px 35px #28463508;
 }
+.kiosk-card button {
+  min-width: 48px;
+  max-width: 100%;
+  touch-action: manipulation;
+}
+.kiosk-card > button,
+.kiosk-card form button,
+.kiosk-result button,
+.kiosk-selection .button {
+  min-height: 48px;
+}
+.kiosk-card form {
+  display: grid;
+  gap: 12px;
+  margin: 20px 0;
+}
+.kiosk-card form label {
+  display: grid;
+  gap: 8px;
+}
+.kiosk-card input {
+  width: 100%;
+  min-height: 48px;
+}
+.kiosk-result button + button {
+  margin: 8px 0 0 8px;
+}
 .kiosk-card h1 {
   font-size: clamp(23px, 4vw, 29px);
   margin-bottom: 12px;
@@ -861,6 +888,39 @@
   border-radius: 6px;
   background: #fff6ed;
   padding: 10px;
+}
+@media (min-width: 761px) and (max-height: 850px) and (orientation: landscape) {
+  .kiosk-page {
+    padding: 16px;
+  }
+  .kiosk-card {
+    padding: 20px;
+  }
+  .kiosk-card h1 {
+    font-size: 24px;
+    margin-bottom: 8px;
+  }
+  .kiosk-card p {
+    font-size: 12px;
+    margin-bottom: 8px;
+  }
+  .digit-slots {
+    margin: 12px 0;
+  }
+  .digit-slots span {
+    height: 50px;
+    width: 54px;
+  }
+  .keypad {
+    gap: 8px;
+  }
+  .keypad button {
+    min-height: 54px;
+  }
+  .kiosk-submit {
+    min-height: 52px;
+    margin-top: 12px;
+  }
 }
 @media (max-width: 1100px) {
   .admin-shell {

@@ -88,7 +88,7 @@ test('인증 설정 조회 실패를 개발 미리보기로 대체하지 않는�
   )
   await page.goto('/admin/suwon/members')
   await expect(page).toHaveURL(/\/login$/)
-  await expect(page.getByRole('alert')).toContainText('요청을 처리하지 못했습니다')
+  await expect(page.getByRole('alert')).toContainText('관리자 로그인 상태를 확인하지 못했습니다')
   await expect(page.getByRole('link', { name: '미리보기 열기' })).toHaveCount(0)
 })
 

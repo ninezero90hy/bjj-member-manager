@@ -450,3 +450,95 @@ test('기기 확인의 통신·D1 장애를 코드 만료와 구분하고 직접
   await expect(page.getByRole('alert')).toContainText('서비스 응답을 확인하지 못했습니다')
   expect(calls).toBe(3)
 })
+
+test.describe('태블릿 터치 에뮬레이션', () => {
+  test.use({ hasTouch: true })
+  for (const viewport of [
+    { width: 768, height: 1024 },
+    { width: 1024, height: 768 },
+    { width: 800, height: 1280 },
+    { width: 1280, height: 800 },
+  ]) {
+    test(`${viewport.width}×${viewport.height} 입력·선택·저장·초기화와 방향 전환`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize(viewport)
+      await connectedKiosk(page)
+      const requests: Route[] = []
+      await page.route('**/api/kiosk/member-lookups?branchId=*', (route) =>
+        route.fulfill({
+          json: {
+            outcome: 'choose',
+            candidates: [
+              { displayName: RESULT.displayName, selectionToken: TOKEN_A },
+              { displayName: '가**족', selectionToken: TOKEN_B },
+            ],
+          },
+        }),
+      )
+      await page.route('**/api/kiosk/member-selections?branchId=*', (route) =>
+        route.fulfill({ json: RESULT }),
+      )
+      await page.route('**/api/kiosk/check-ins?branchId=*', (route) => {
+        requests.push(route)
+      })
+      const assertLayout = async () => {
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        ).toBe(true)
+        const buttons = page.locator('.kiosk-card button')
+        expect(await buttons.count()).toBeGreaterThan(0)
+        for (const button of await buttons.all()) {
+          const bounds = await button.boundingBox()
+          expect(bounds).not.toBeNull()
+          expect(bounds!.height).toBeGreaterThanOrEqual(48)
+          expect(bounds!.width).toBeGreaterThanOrEqual(48)
+        }
+      }
+      await page.goto('/kiosk/suwon')
+      await expect(page.getByRole('button', { name: '숫자 1', exact: true })).toBeVisible()
+      await assertLayout()
+      const confirmBounds = await page
+        .getByRole('button', { name: '회원 확인', exact: true })
+        .boundingBox()
+      expect(confirmBounds).not.toBeNull()
+      expect(confirmBounds!.y + confirmBounds!.height).toBeLessThanOrEqual(viewport.height)
+      await page.screenshot({ path: testInfo.outputPath('keypad.png'), fullPage: true })
+      await page.getByRole('button', { name: '숫자 1', exact: true }).tap()
+      await page.clock.fastForward(30000)
+      await expect(page.locator('.digit-slots')).toHaveAttribute(
+        'aria-label',
+        '4자리 중 0자리 입력됨',
+      )
+      for (const digit of '1001')
+        await page.getByRole('button', { name: `숫자 ${digit}`, exact: true }).tap()
+      await page.getByRole('button', { name: '회원 확인', exact: true }).tap()
+      await expect(page.getByRole('heading', { name: '본인을 선택해주세요' })).toBeVisible()
+      await assertLayout()
+      await page.getByRole('button', { name: '가**원 선택' }).tap()
+      await expect(page.getByRole('button', { name: '출석 저장', exact: true })).toBeVisible()
+      await page.setViewportSize({ width: viewport.height, height: viewport.width })
+      await assertLayout()
+      await page.getByRole('button', { name: '출석 저장', exact: true }).tap()
+      await expect.poll(() => requests.length).toBe(1)
+      await expect(page.getByRole('button', { name: '저장 확인 중…' })).toBeDisabled()
+      await assertLayout()
+      // 비활성 버튼의 추가 터치는 저장 요청을 늘리지 않는다.
+      await page.getByRole('button', { name: '저장 확인 중…' }).dispatchEvent('click')
+      expect(requests).toHaveLength(1)
+      await requests[0]!.fulfill({ json: SAVED })
+      await expect(page.getByRole('heading', { name: '출석 완료', exact: true })).toBeVisible()
+      await assertLayout()
+      await page.screenshot({ path: testInfo.outputPath('confirmed.png'), fullPage: true })
+      await page.clock.fastForward(5000)
+      await expect(page.getByText('가**원님')).toHaveCount(0)
+      await expect(page.locator('.digit-slots')).toHaveAttribute(
+        'aria-label',
+        '4자리 중 0자리 입력됨',
+      )
+      expect(
+        await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } })),
+      ).toEqual({ local: {}, session: {} })
+    })
+  }
+})
