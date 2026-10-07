@@ -341,3 +341,7 @@ Google 관리자 인증·계정·현재 지점 권한 검사는 구현했고 로
 ## 관리자 결제 메모 조회
 
 인증 회원 이력의 결제 메모는 현재 권한을 검사한 D1 조회에서만 반환하며 키오스크에는 보내지 않는다. [보상·환불 업무 안내](member-financial-records.md)를 따른다.
+
+## 현재 기간 보상 연장
+
+현재 기간의 보상은 날짜 계산을 `src/domain/membership.ts`에서 수행하며 `POST .../members/:memberId/compensations`에서 일수·필수 사유·현재 버전을 검증한다. 기간/회원 버전·변경/감사·멱등 결과를 조건부 예약 batch로 확정하고 환불 상태·원문·보관 기간을 유지한다. [보상·환불 업무 안내](member-financial-records.md)를 따른다.

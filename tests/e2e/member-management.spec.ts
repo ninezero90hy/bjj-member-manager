@@ -869,3 +869,92 @@ test('환불된 현재 기간을 직접 조정해도 이용 중지 안내를 유
   await page.reload()
   await expect(page.getByText('환불로 이용 중지된 기간입니다.', { exact: false })).toBeVisible()
 })
+
+test('보상 일수·사유를 확인하고 불명확한 저장은 같은 입력·키로 재확인한다', async ({ page }) => {
+  await mockSession(page)
+  let current: ManagedMember = {
+    ...member,
+    currentPeriodVersion: 1,
+    status: 'active',
+    membership: {
+      id: 'synthetic-compensation-period',
+      productName: '가상 원구매',
+      startDate: '2026-10-01',
+      endDate: '2026-10-31',
+      status: 'active',
+      pauses: [],
+    },
+  }
+  const requests: { key?: string; body: string | null }[] = []
+  await page.route('**/api/admin/dojos/rouge-suwon/members/synthetic-registered-member', (route) =>
+    route.fulfill({
+      json: {
+        branchId: member.branchId,
+        member: current,
+        today: directory.today,
+        environment: 'test',
+      },
+    }),
+  )
+  await page.route('**/members/synthetic-registered-member/history?page=*', (route) =>
+    route.fulfill({
+      json: {
+        branchId: member.branchId,
+        memberId: member.id,
+        periods: [],
+        purchases: [],
+        payments: [],
+        refunds: [],
+        pauses: [],
+        changes: [],
+        pagination: { page: 1, pageSize: 20, hasMore: false },
+      },
+    }),
+  )
+  await page.route('**/members/synthetic-registered-member/compensations', (route) => {
+    requests.push({
+      key: route.request().headers()['idempotency-key'],
+      body: route.request().postData(),
+    })
+    expect(route.request().postDataJSON()).toEqual({
+      memberVersion: 1,
+      periodId: 'synthetic-compensation-period',
+      periodVersion: 1,
+      days: 3,
+      reason: '가상 시설 휴관 보상',
+    })
+    if (requests.length === 1)
+      return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+    current = {
+      ...current,
+      version: 2,
+      currentPeriodVersion: 2,
+      membership: {
+        id: 'synthetic-compensation-period',
+        productName: '가상 원구매',
+        startDate: '2026-10-01',
+        endDate: '2026-11-03',
+        status: 'active',
+        pauses: [],
+      },
+    }
+    return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 2 } })
+  })
+  await page.goto('/admin/suwon/members/synthetic-registered-member')
+  await page.getByRole('button', { name: '보상 일수 연장', exact: true }).click()
+  const form = page.getByRole('region', { name: '보상 일수 연장' })
+  await form.getByLabel('보상 일수', { exact: true }).fill('3')
+  await form.getByLabel('보상 사유', { exact: true }).fill('가상 시설 휴관 보상')
+  await expect(
+    form.getByText('보상 후 기간: 2026-10-01 ~ 2026-11-03 (+3일)', { exact: true }),
+  ).toBeVisible()
+  await form.getByRole('checkbox').check()
+  await form.getByRole('button', { name: '보상 연장 저장' }).click()
+  await expect(form.getByRole('alert')).toContainText('같은 요청으로 다시 확인')
+  await expect(form.getByLabel('보상 일수', { exact: true })).toBeDisabled()
+  await form.getByRole('button', { name: '같은 요청 다시 확인' }).click()
+  expect(requests[1]).toEqual(requests[0])
+  await expect(page.getByText('2026-11-03까지 이용 가능', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('2026-11-03까지 이용 가능', { exact: true })).toBeVisible()
+})

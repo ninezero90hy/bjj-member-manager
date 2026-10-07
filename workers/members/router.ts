@@ -1,3 +1,5 @@
+import { parseMembershipCompensation } from '../../src/domain/membershipCompensation.ts'
+import { createMembershipCompensationStore } from '../memberships/compensations.ts'
 import { parseMembershipAdjustment } from '../../src/domain/membershipAdjustment.ts'
 import { createMembershipAdjustmentStore } from '../memberships/adjustments.ts'
 import { createMembershipPurchaseStore } from '../memberships/purchases.ts'
@@ -34,7 +36,7 @@ export async function memberManagementResponse(
   try {
     const url = new URL(request.url)
     const match =
-      /^\/api\/admin\/dojos\/([A-Za-z0-9_-]{1,100})\/members(?:\/([A-Za-z0-9_-]{1,100})(?:\/(history|withdraw|changes|purchases|membership-period))?)?$/.exec(
+      /^\/api\/admin\/dojos\/([A-Za-z0-9_-]{1,100})\/members(?:\/([A-Za-z0-9_-]{1,100})(?:\/(history|withdraw|changes|purchases|membership-period|compensations))?)?$/.exec(
         url.pathname,
       )
     if (!match) return authJson({ code: 'NOT_FOUND', message: '경로를 찾을 수 없습니다.' }, 404)
@@ -44,7 +46,8 @@ export async function memberManagementResponse(
         Allow: 'PATCH',
       })
     const historyRequest = match[3] === 'history' || match[3] === 'changes'
-    const withdrawalRequest = match[3] === 'withdraw' || match[3] === 'purchases'
+    const withdrawalRequest =
+      match[3] === 'withdraw' || match[3] === 'purchases' || match[3] === 'compensations'
     const methods = allowedMemberMethods(memberId, withdrawalRequest)
     if (historyRequest && request.method !== 'GET')
       return authJson({ code: 'METHOD_NOT_ALLOWED', message: '조회 전용입니다.' }, 405)
@@ -126,6 +129,17 @@ export async function memberManagementResponse(
     if (memberId) {
       if (!environment.DB)
         throw new AuthError('AUTH_NOT_CONFIGURED', '회원 데이터베이스 설정을 확인해주세요.', 503)
+      if (match[3] === 'compensations')
+        return authJson(
+          await createMembershipCompensationStore(environment.DB).compensate(
+            actor,
+            branchId,
+            memberId,
+            parseMembershipCompensation(await readAuthBody(request)),
+            request.headers.get('Idempotency-Key') ?? '',
+            now,
+          ),
+        )
       if (match[3] === 'membership-period')
         return authJson(
           await createMembershipAdjustmentStore(environment.DB).adjust(
