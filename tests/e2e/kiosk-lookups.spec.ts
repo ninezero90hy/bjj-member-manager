@@ -438,17 +438,26 @@ test('기기 확인의 통신·D1 장애를 코드 만료와 구분하고 직접
   await page.route('**/api/kiosk/session?branchId=*', (route) => {
     calls += 1
     if (calls <= 2) return route.abort('failed')
-    return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+    if (calls === 3) return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+    return route.fallback()
   })
   await page.goto('/kiosk/suwon')
   await expect(page.getByRole('alert')).toContainText('서비스 응답을 확인하지 못했습니다')
+  const retry = page.getByRole('button', { name: '현재 기기 권한 다시 확인', exact: true })
+  await expect(retry).toBeVisible()
   // 개발 StrictMode의 취소된 최초 mount와 재mount만 요청하고 타이머로 재전송하지 않는다.
   await expect.poll(() => calls).toBe(2)
   await page.clock.fastForward(30000)
   expect(calls).toBe(2)
-  await page.getByRole('button', { name: '현재 기기 권한 다시 확인' }).click()
+  await retry.click()
   await expect(page.getByRole('alert')).toContainText('서비스 응답을 확인하지 못했습니다')
   expect(calls).toBe(3)
+  await expect(retry).toBeVisible()
+  await retry.click()
+  await expect(page.getByRole('heading', { name: '출석 · 회원권 확인', exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: '등록 기기 회원 조회' })).toBeVisible()
+  await expect(retry).toHaveCount(0)
+  expect(calls).toBe(4)
 })
 
 test.describe('태블릿 터치 에뮬레이션', () => {

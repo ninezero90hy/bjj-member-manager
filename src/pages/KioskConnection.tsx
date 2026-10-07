@@ -106,42 +106,44 @@ export function KioskConnection({ branch }: { branch: Branch }) {
             </button>
           </form>
         )}
-        <div className="kiosk-actions">
-          <button
-            className="button button-outline"
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              pending.current?.abort()
-              const controller = new AbortController()
-              pending.current = controller
-              setBusy(true)
-              setIdentity(undefined)
-              setError('')
-              void kioskSession(branch.id, undefined, controller.signal)
-                .then((saved) => {
-                  if (!controller.signal.aborted) setIdentity(saved)
-                })
-                .catch((failure: unknown) => {
-                  if (!controller.signal.aborted)
-                    setError(
-                      !(
-                        failure instanceof AdminAuthError &&
-                        [400, 401, 403].includes(failure.status)
+        {!identity && (
+          <div className="kiosk-actions">
+            <button
+              className="button button-outline"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                pending.current?.abort()
+                const controller = new AbortController()
+                pending.current = controller
+                setBusy(true)
+                setIdentity(undefined)
+                setError('')
+                void kioskSession(branch.id, undefined, controller.signal)
+                  .then((saved) => {
+                    if (!controller.signal.aborted) setIdentity(saved)
+                  })
+                  .catch((failure: unknown) => {
+                    if (!controller.signal.aborted)
+                      setError(
+                        !(
+                          failure instanceof AdminAuthError &&
+                          [400, 401, 403].includes(failure.status)
+                        )
+                          ? new ApiUnavailableError().message
+                          : '기기 권한이 없거나 연결이 해제됐습니다. 관리자에게 확인해주세요.',
                       )
-                        ? new ApiUnavailableError().message
-                        : '기기 권한이 없거나 연결이 해제됐습니다. 관리자에게 확인해주세요.',
-                    )
-                })
-                .finally(() => {
-                  if (!controller.signal.aborted) setBusy(false)
-                  if (pending.current === controller) pending.current = undefined
-                })
-            }}
-          >
-            현재 기기 권한 다시 확인
-          </button>
-        </div>
+                  })
+                  .finally(() => {
+                    if (!controller.signal.aborted) setBusy(false)
+                    if (pending.current === controller) pending.current = undefined
+                  })
+              }}
+            >
+              현재 기기 권한 다시 확인
+            </button>
+          </div>
+        )}
       </section>
     </main>
   )

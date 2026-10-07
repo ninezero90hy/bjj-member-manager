@@ -603,6 +603,9 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
       kiosk.getByRole('heading', { name: '출석 · 회원권 확인', exact: true }),
     ).toBeVisible()
     await expect(page.getByText('기기 인증을 확인했습니다', { exact: false })).toHaveCount(0)
+    await expect(
+      page.getByRole('button', { name: '현재 기기 권한 다시 확인', exact: true }),
+    ).toHaveCount(0)
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 900 })
       await expectKioskCopy(
