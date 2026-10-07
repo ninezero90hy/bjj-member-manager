@@ -4,9 +4,9 @@
 
 운영 API는 **Cloudflare Workers Free**, 영구 데이터 원본은 **Cloudflare D1 Free**로 확정한다. Vite + React + TypeScript SPA와 React Router를 유지한다. 월 서비스 비용 0원과 직접 운영하는 상시 서버가 없는 구성을 목표로 한다.
 
-**현재 회원 화면은 로컬 D1의 가상 자료를 Workers API로 조회한다.** Vite의 Cloudflare 플러그인이 실제 workerd와 개발·테스트 DB를 연결한다. 회원·개월 상품·현재 이용기간·구매/결제/휴회/환불/기간 변경 이력과 키오스크의 최소 응답을 읽으며 운영 인증·달력 개월 계산·업무 쓰기는 미구현이다. 저장 구조와 가상 자료는 [D1 개발 안내](database-development.md)를 따른다.
+**현재 회원 화면은 로컬 D1의 가상 자료를 Workers API로 조회한다.** Vite의 Cloudflare 플러그인이 실제 workerd와 개발·테스트 DB를 연결한다. 회원·개월 상품·현재 이용기간·구매/결제/휴회/환불/기간 변경 이력과 키오스크의 최소 응답을 읽는다. Google 관리자 로그인·세션·계정 관리를 구현했으며 조회 API의 지점 권한까지 연결했다. 기기 인증·달력 개월 계산·회원 업무 쓰기는 미구현이다. 업무 규칙은 [요구사항](requirements.md), 저장 구조와 가상 자료 준비는 [D1 개발 안내](database-development.md)를 따른다.
 
-별도 원격 개발 Worker는 현재 health와 가상 회원·상품·키오스크·이력 조회 API를 제공한다. 사용자 승인 뒤 업무 테이블이 빈 별도 개발 D1을 내보내고 4지점·각 100명·총 400명의 가상 자료를 일회 수동 적용했다. 원격 배포에는 화면 assets가 없으며 로컬 화면과 15명 fixture·개발 DB는 유지한다. 가상 조회의 원격 측정과 운영 인증·업무 저장·실제 출석 검증을 구분하며 무료 운영을 보장하지 않는다. 측정 범위와 결과는 [원격 가상 조회 검증](remote-validation.md), 실행과 초기 health 검증 기록은 [Workers 개발 안내](workers-development.md)를 따른다.
+기존 원격 가상 조회 Worker는 health와 가상 회원·상품·키오스크·이력 조회 API를 제공한다. 사용자 승인 뒤 업무 테이블이 빈 별도 개발 D1을 내보내고 4지점·각 100명·총 400명의 가상 자료를 일회 수동 적용했다. 이 조회 Worker에는 화면 assets가 없으며 로컬 화면과 15명 fixture·개발 DB는 유지한다. 별도 인증 개발 Worker와 신규 D1에는 SPA·API를 같은 HTTPS 출처로 배포하고 같은 규모의 가상 자료를 준비했다. 환경별 실행·검증 기록은 [Workers 개발 안내](workers-development.md), [원격 가상 조회 검증](remote-validation.md), [원격 인증 개발 안내](google-auth-remote-development.md)로 구분한다. 작업 순서와 진행 상태는 [로드맵 #1](https://github.com/ninezero90hy/bjj-member-manager/issues/1)과 연결된 이슈·PR에서 관리한다. 개발 환경의 기능 검증과 운영 인증·업무 저장·실제 출석·무료 운영 검증은 구분한다.
 
 GitHub는 소스·SQL 마이그레이션·가상 fixture·이슈를 관리한다. 업무 원본은 D1이며 브라우저 변경 큐와 정기 파일 동기화를 사용하지 않는다. 아래 그림과 저장 성공·인증·업무 쓰기 계약은 후속 운영 구현의 기준이다.
 
@@ -27,7 +27,7 @@ flowchart LR
 - Workers가 현재 활성 관리자·허용 지점 또는 등록 기기·연결 지점을 검증한 뒤 D1을 읽고 쓴다. 브라우저에 DB 접근 자격 증명과 Cloudflare 배포 토큰을 전달하지 않는다.
 - 업무에 필요한 모든 기록을 원자적으로 확정한 뒤 성공 응답을 반환한다. 등록·연장의 이용기간·구매·결제·변경 이력·감사·멱등 결과, 출석·감사·멱등 결과가 일부만 저장되지 않도록 한다.
 - 성공 응답 후 관리자 화면은 반환된 확정 값으로 갱신한다. 해당 지점 태블릿의 다음 회원 조회·출석 판정은 D1 최신 상태를 사용한다. 기기 간 로컬 저장소 공유와 야간 배치는 필요하지 않다.
-- 첫 버전은 D1 기본 binding의 primary 조회를 사용한다. 읽기 복제본·Sessions API를 도입하지 않아 별도 태블릿의 오래된 bookmark로 조회하지 않는다. 향후 복제본을 도입하면 권한·회원권·출석 판정의 최신 읽기 계약을 다시 검증한다. [D1 읽기 일관성](https://developers.cloudflare.com/d1/best-practices/read-replication/)
+- 첫 버전은 D1 primary에서 최신 상태를 조회한다. 현재 가상 회원 조회는 기본 binding을 사용하고, 인증 저장소는 Sessions API의 `withSession('first-primary')`로 primary 읽기를 명시한다. 읽기 복제본이나 브라우저의 오래된 bookmark는 사용하지 않는다. 향후 복제본을 도입하면 권한·회원권·출석 판정의 최신 읽기 계약을 다시 검증한다. [D1 읽기 일관성](https://developers.cloudflare.com/d1/best-practices/read-replication/)
 - 업무 응답은 `Cache-Control: no-store`로 제공한다. 이미 열린 키오스크 결과에 자동 푸시하거나 상시 폴링하는 기능은 첫 버전에서 제외한다. 저장 완료 이후 시작된 다음 조회의 최신성을 기준으로 한다.
 - 브라우저에는 화면 입력과 허용된 최소 응답을 유지한다. 전체 운영 회원 데이터를 정적 번들·localStorage·서비스 워커 캐시에 저장하지 않는다. 오프라인 쓰기 큐는 첫 버전에서 제외한다.
 - D1 오류·무료 한도·통신 실패 시 저장 여부를 확인하기 전 완료로 표시하지 않는다. 불명확한 쓰기 결과는 같은 멱등 키로 재조회·재시도하며 검증을 우회하거나 샘플 데이터로 대체하지 않는다.
@@ -74,7 +74,7 @@ API와 브라우저 요청은 `no-store`를 사용한다. 지점 전환·재조�
 
 ## D1 데이터 모델·마이그레이션
 
-D1의 SQLite 모델을 사용한다. 아래 16개 업무 테이블을 `migrations/0001_initial_schema.sql`의 STRICT 테이블·복합 참조·유일 제약으로 구현했다. 로컬 화면은 가상 회원·상품과 관련 업무 이력을 조회한다. 별도 원격 개발 DB는 초기 스키마 적용 당시 회원 0명이었고, 이후 사용자 승인으로 용량 측정용 가상 회원 400명을 일회 수동 적용해 조회 API에 사용한다. 원격 health 자체는 업무 테이블을 읽지 않는다. 적용·재실행·환경 분리와 DB 제약 검증은 [D1 개발 안내](database-development.md)를 따른다. [D1 마이그레이션](https://developers.cloudflare.com/d1/reference/migrations/)
+D1의 SQLite 모델을 사용한다. 아래 16개 업무 테이블을 `migrations/0001_initial_schema.sql`의 STRICT 테이블·복합 참조·유일 제약으로 구현했다. `0002_admin_auth.sql`은 관리자 표시 정보·버전과 검증된 등록 신청·로그인 challenge 테이블을 추가하므로 현재 전체 테이블은 18개다. 계정·세션·권한 저장과 API는 [관리자 인증 안내](admin-auth.md)를 따른다. 로컬 화면은 가상 회원·상품과 관련 업무 이력을 조회한다. 별도 원격 개발 DB는 초기 스키마 적용 당시 회원 0명이었고, 이후 사용자 승인으로 용량 측정용 가상 회원 400명을 일회 수동 적용해 조회 API에 사용한다. 원격 health 자체는 업무 테이블을 읽지 않는다. 적용·재실행·환경 분리와 DB 제약 검증은 [D1 개발 안내](database-development.md)를 따른다. [D1 마이그레이션](https://developers.cloudflare.com/d1/reference/migrations/)
 
 | 테이블                      | 핵심 데이터                                                                                     | 제약·규칙                                          |
 | --------------------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------- |
@@ -129,13 +129,15 @@ D1의 SQLite 모델을 사용한다. 아래 16개 업무 테이블을 `migration
 
 ## 관리자 Google 로그인·기기 인증
 
-관리자 로그인은 Google로 하고 사전 승인된 활성 계정만 허용한다. 최초 총관리자는 신뢰할 수 있는 사전 계정 검증·운영자 등록으로 Google `sub`를 확보해 Workers 초기 설정과 연결한다. 공개 첫 로그인이나 이메일 일치만으로 총관리자를 만들지 않는다. 계정 연결·초대·승인 화면의 절차는 관리자 인증 이슈에서 구체화하며 승인 전에는 업무 세션을 부여하지 않는다.
+관리자 로그인은 Google로 하고 사전 승인된 활성 계정만 허용한다. 최초 총관리자는 신뢰할 수 있는 사전 계정 검증·운영자 등록으로 Google `sub`를 확보해 Workers 초기 설정과 연결한다. 공개 첫 로그인이나 이메일 일치만으로 총관리자를 만들지 않는다. 검증된 미등록 Google 로그인은 승인 대기 신청으로 저장하고 총관리자가 신청을 선택한다. 최초 총관리자는 신뢰된 로컬 CLI로 해당 신청을 승인한다. 승인 전에는 업무 세션을 부여하지 않는다. 로컬에서는 실제 Google 발급 토큰의 검증 신청, 지정 계정의 최초 총관리자 승인과 감사 기록, 재로그인 세션·전체 지점 권한·가상 회원 조회를 확인했다. 이 로컬 등록은 별도 원격 개발 D1에 적용되지 않는다.
 
 Workers는 Google 자격 증명의 서명·발급자·대상 `aud`·만료를 검증하고 `sub`로 D1 관리자를 식별한다. 클라이언트가 보낸 이메일·역할·지점만으로 권한을 부여하지 않는다. 총관리자는 관리자 승인·비활성화·역할·복수 지점 배정을 관리하고 지점 관리자는 자신의 권한을 늘릴 수 없다. [Google ID 토큰 검증](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
 
 세션은 D1에 해시·만료·해제 상태를 저장하고 브라우저에는 `HttpOnly`, `Secure`, 적절한 `SameSite` 쿠키로 전달한다. 로그인·상태 변경 요청의 출처와 CSRF를 검증한다. 매 요청마다 현재 관리자·역할·허용 지점을 primary에서 확인해 권한 변경·해제 완료 이후 요청에 적용한다.
 
-키오스크는 Google 관리자 세션과 별개의 등록 기기 자격 증명을 사용한다. 기기 지점·활성 상태를 매 요청 확인하며 자격 증명 원문은 서버 로그·D1에 저장하지 않는다. 세션·기기의 실제 토큰 전달·회전·만료 구현은 인증·기기 이슈에서 확정한다.
+로그인의 새 세션 발급·이전 세션 회수·현재 권한 조회는 한 `first-primary` batch로 처리한다. 뒤의 권한 조회가 실패해도 전체 batch를 롤백하며 이후 요청의 권한을 캐시하지 않는다. 비밀값 비교는 고정 크기 SHA-256과 Workers native `timingSafeEqual`을 사용하고 미지원 런타임에만 HMAC을 유지한다. 공개키 캐시 상태의 개발 전용 관측과 로컬 CPU 근거는 [인증 CPU 개선](google-auth-cpu-improvement.md)을 따른다.
+
+키오스크는 Google 관리자 세션과 별개의 등록 기기 자격 증명을 사용한다. 기기 지점·활성 상태를 매 요청 확인하며 자격 증명 원문은 서버 로그·D1에 저장하지 않는다. 관리자 세션은 8시간 절대 만료·재로그인 교체·로그아웃 및 계정 비활성화 시 폐기를 구현했다. 기기 자격 증명 전달·회전·만료는 기기 이슈에서 구현한다.
 
 | 요청                               | 목적                       | 권한               |
 | ---------------------------------- | -------------------------- | ------------------ |
@@ -146,7 +148,7 @@ Workers는 Google 자격 증명의 서명·발급자·대상 `aud`·만료를 �
 | `POST /api/admin/admins`           | 등록·승인                  | 총관리자           |
 | `PATCH /api/admin/admins/:adminId` | 역할·지점·활성 상태 변경   | 총관리자           |
 
-현재 `/api/preview`는 로컬 개발·테스트와 별도 원격 개발 D1의 가상 표식이 있는 자료에 한정한 인증 없는 조회 API다. 위 경로와 아래 운영 경로는 후속 설계 계약이며 구현된 API가 아니다. 운영 `/me`와 업무 응답에는 Google 토큰·세션 원문·Cloudflare 자격 증명을 반환하지 않는다.
+위 관리자 인증·계정 관리 경로와 `GET /api/admin/auth/config`, `GET /api/admin/auth/challenge`는 구현했다. `/api/preview`의 회원·이력 조회는 AUTH_ENABLED=true이면 현재 관리자·지점 권한을 검사한다. 기본 인증 없는 개발 모드와 정확한 가상 키오스크 경로의 예외는 가상 표식·개발/테스트 환경으로 제한하고 production에서는 계속 거절한다. 세부 설정·입력·검증은 [관리자 인증 안내](admin-auth.md)를 따른다. 아래 회원 업무 운영 경로는 후속 설계 계약이다. 운영 `/me`와 업무 응답에는 Google 토큰·세션 원문·Cloudflare 자격 증명을 반환하지 않는다.
 
 ## 운영 API 데이터 계약
 
@@ -269,11 +271,13 @@ D1 prepared statement와 원자적인 `DB.batch()`를 사용해 관련 변경을
 
 ## 무료 한도와 운영 투입 검증
 
-2026-10-05 재확인한 요청·D1 일일 한도와 저장 합계는 계정 전체 기준이다. Workers API 요청 100,000회/일, HTTP·예약 실행 CPU 10ms/실행, D1 읽기 5,000,000행/일·쓰기 100,000행/일·계정 총 5GB·DB 하나 500MB다. D1 Free는 계정당 DB 10개·Worker 호출당 쿼리 50개이며 개발·테스트와 다른 앱도 합산한다. 네트워크·DB 응답 대기는 Worker CPU에 포함되지 않는다. Free 초과는 추가 과금 대신 요청·쿼리 실패가 될 수 있고 일 한도는 UTC 00:00, 한국 시간 오전 9시에 초기화된다. [Workers 한도](https://developers.cloudflare.com/workers/platform/limits/), [D1 요금](https://developers.cloudflare.com/d1/platform/pricing/), [D1 저장 한도](https://developers.cloudflare.com/d1/platform/limits/)
+2026-10-07 재확인한 요청·D1 일일 한도와 저장 합계는 계정 전체 기준이다. Workers API 요청 100,000회/일, HTTP·예약 실행 CPU 10ms/실행, D1 읽기 5,000,000행/일·쓰기 100,000행/일·계정 총 5GB·DB 하나 500MB다. D1 Free는 계정당 DB 10개·Worker 호출당 쿼리 50개이며 개발·테스트와 다른 앱도 합산한다. 네트워크·DB 응답 대기는 Worker CPU에 포함되지 않는다. Free 초과는 추가 과금 대신 요청·쿼리 실패가 될 수 있고 일 한도는 UTC 00:00, 한국 시간 오전 9시에 초기화된다. [Workers 한도](https://developers.cloudflare.com/workers/platform/limits/), [D1 요금](https://developers.cloudflare.com/d1/platform/pricing/), [D1 저장 한도](https://developers.cloudflare.com/d1/platform/limits/)
 
 D1은 2026-09-01부터 Free 일일 읽기·쓰기 한도를 넘으면 초기화까지 쿼리를 거절한다. 로컬 D1 연결·메타데이터·통합 검증은 원격 계정 한도의 실측이 아니다. 2026-10-05 초기 health 배포 당시에는 Free 개발 환경의 health 20건을 CF-Ray·GET 경로·배포 버전으로 대응한 CPU 로그와 별도 가상 SQL 소비를 확인했다. health CPU의 최대 정수 표시값은 2ms이며 0ms를 실제 CPU 0으로 해석하지 않는다. Worker 전체 22요청 GraphQL 집계와 정확한 health 20건 로그는 구분한다. 첫 배포 요청의 원인 미확정 500·측정값·Google 검증과 후속 운영 부하 절차는 [Workers 개발 안내](workers-development.md)에 기록한다. 현재 400명 가상 자료의 조회 측정은 이 초기 health 결과와 별도로 [원격 가상 조회 검증](remote-validation.md)에 기록하며 실제 인증·출석 검증이나 계정 전체 무료 운영 보장으로 해석하지 않는다. [D1 한도 적용](https://developers.cloudflare.com/changelog/post/2026-09-01-d1-free-tier-limit-enforcement/)
 
 지점 4개·회원 각 100명·하루 정상 출석 1회이면 출석 기록은 최대 400건/일이다. 조회·재시도를 포함한 출석당 API 10회, 관리자 1,000회, 동기화가 아닌 운영 요청 여유 100회를 잡으면 5,100회/일(5.1%)이다. 출석당 감사·멱등·인덱스 쓰기 20행과 기타 2,000행을 잡으면 10,000행/일(10%)이다. 이 값은 실측이나 보장 상한이 아닌 설계 예산이다. 현재 가상 조회 실측을 대입한 읽기 예산은 845,800행/일(16.916%), 호출 2배 시 1,691,600행/일(33.832%)다. 같은 계정의 부분 일자 사용량과 재현 계산은 [원격 검증 2단계](remote-validation.md)에 기록한다. 초기 조회 CPU 최대는 12ms였다. 조회 개선 뒤 로그·root span 수집을 보완한 동일 조건의 새 280회는 전체 CPU를 대조했고 최대 6ms로 모두 10ms 미만이었다. 이전 미완료 회차는 별도로 보존하며 최신 근거는 원격 검증 5단계를 따른다. 이 가상 조회 결과를 운영 인증·업무 쓰기까지 포함한 무료 운영 준비 완료로 해석하지 않는다.
+
+실제 Google 인증을 더한 일일 가정 예산·측정별 CPU·D1 소비는 [Google 인증 CPU 개선·재측정](google-auth-cpu-improvement.md)을 따른다. 미구현 업무의 계획 쓰기 10,000행/일을 포함하며 계정 전체 실측이나 보장 상한이 아니다. 일일 요청·D1 예산에 여유가 있어도 요청당 CPU 초과·TTL 갱신 미확인·로그 누락은 별도 미충족 조건이다.
 
 운영 투입 전 다음을 측정한다.
 
@@ -294,18 +298,22 @@ CLI의 로컬 마이그레이션 `--persist-to .wrangler/state/<환경>`과 Vite
 
 기본 미설정·`production` 환경에는 `DB` binding과 `PREVIEW_ENABLED`가 없다. 이 환경의 health·가상 조회는 DB를 읽기 전에 JSON 503으로 거절한다. `workers_dev`·`preview_urls`를 끄고 `npm run build`는 Vite의 클라이언트·Worker 출력과 Wrangler dry-run을 검증한다. 운영 배포·운영 인증·업무 저장이 이 빌드에 포함된 것으로 해석하지 않는다.
 
-별도 원격 개발 Worker는 `wrangler.remote.example.jsonc`에서 준비한 Git 제외 실제 설정으로 가상 조회 API만 배포한다. 현재 별도 개발 D1·`APP_ENV: development`·`PREVIEW_ENABLED`와 가상 표식을 사용하며 화면 assets·운영 DB·실제 회원 자료·운영 인증 비밀을 포함하지 않는다. 로컬 설정의 `remote: false`는 배포된 Worker의 원격 DB 접근을 막지 않으므로 실제 개발 DB ID와 binding의 일치를 별도로 확인한다. 일반 로컬 실행은 `remoteBindings: false`를 유지해 이 원격 DB에 접근하지 않는다. 사용자 대시보드에서 Free · $0 · Current plan을 확인한 뒤 초기 배포했으며 실제 설정·내보내기·가상 용량 SQL·개별 측정 원문은 `.wrangler/remote/`에 보관하고 Git에서 제외한다.
+기존 원격 가상 조회 Worker는 `wrangler.remote.example.jsonc`에서 준비한 Git 제외 실제 설정으로 가상 조회 API만 배포한다. 별도 개발 D1·`APP_ENV: development`·`PREVIEW_ENABLED`와 가상 표식을 사용하며 화면 assets·운영 DB·실제 회원 자료·운영 인증 비밀을 포함하지 않는다. 로컬 설정의 `remote: false`는 배포된 Worker의 원격 DB 접근을 막지 않으므로 실제 개발 DB ID와 binding의 일치를 별도로 확인한다. 일반 로컬 실행은 `remoteBindings: false`를 유지해 이 원격 DB에 접근하지 않는다. 사용자 대시보드에서 Free · $0 · Current plan을 확인한 뒤 초기 배포했으며 실제 설정·내보내기·가상 용량 SQL·개별 측정 원문은 `.wrangler/remote/`에 보관하고 Git에서 제외한다.
 
-D1은 `DB` binding으로 연결한다. 환경별 DB ID·마이그레이션 위치와 공개 Google 앱 설정은 배포 설정으로 관리하고 후속 세션·기기 서명용 비밀은 Workers secrets로 관리한다. 관리용 Cloudflare API 토큰은 로컬 또는 CI의 비밀 설정에만 둔다. `VITE_`는 공개 설정만 사용한다. 로컬 가상 조회에 외부 저장소 접근 토큰과 실제 회원 자료를 요구하지 않는다.
+인증 검증용 별도 원격 개발 Worker는 `wrangler.google-auth.example.jsonc`를 기반으로 준비한다. SPA의 `dist/client` assets와 `workers/admin-auth-measurement.ts`를 같은 `workers.dev` HTTPS 출처로 제공하고 `/api`·`/api/*`는 Worker에서 먼저 처리한다. `AUTH_ORIGIN`은 이 단일 출처와 일치시키고 Google 허용 JavaScript 출처에도 등록한다. 신규 개발 D1에는 마이그레이션 2개와 4지점·총 400명의 가상 자료만 넣었다. 원격의 검증된 Google 신청을 별도 관리 절차로 승인해 활성 총관리자 1명과 감사 기록을 확인했다. 로컬 관리자·세션은 복사하지 않으며 승인 후 원격 Google 로그인 성공은 사용자가 확인했다. 원격 관리자 화면·실제 Google 세션 교체·로그아웃과 가상 관리자 권한 변경·해제를 독립 검증했다. 가상 DB 표식·인증·계측 설정이 모두 있어야 API가 열리고 관리자 조회에는 현재 세션·지점 권한을 검사한다. 정적 화면은 공개되며 가상 키오스크 POST의 개발용 미인증 예외는 유지한다. [원격 인증 개발 안내](google-auth-remote-development.md)에 배포 대상과 남은 검증을 구분한다.
+
+D1은 `DB` binding으로 연결한다. 환경별 DB ID·마이그레이션 위치와 공개 Google 앱 설정은 배포 설정으로 관리하고 관리자 세션은 별도 서명 비밀 없이 무작위 쿠키·D1 해시로 검증한다. 후속 기기 비밀이 필요하면 Workers secrets로 관리한다. 관리용 Cloudflare API 토큰은 로컬 또는 CI의 비밀 설정에만 둔다. `VITE_`는 공개 설정만 사용한다. 로컬 가상 조회에 외부 저장소 접근 토큰과 실제 회원 자료를 요구하지 않는다.
 
 운영 복구는 D1 Free의 최근 7일 Time Travel과 별도 SQL 내보내기·복원 절차를 기준으로 한다. 스키마 변경 전 내보내기와 격리 DB 복원 테스트를 수행하고 백업 파일은 운영자가 관리하는 별도 보관 위치에 둔다. 보관 주기·담당·복구 목표는 백업 이슈에서 정한다. 실제 운영 DB나 백업 파일을 GitHub에 커밋하지 않는다. [D1 복구](https://developers.cloudflare.com/d1/reference/time-travel/), [SQL 내보내기](https://developers.cloudflare.com/d1/best-practices/import-export-data/)
 
-## 완료한 전환과 다음 구현 범위
+## 구현 경계와 검증 기록
 
 회원·상품·현재 이용기간·이력·가상 키오스크 조회는 로컬 D1과 Workers로 전환했다. 브라우저 repository는 실제 D1 조회 응답을 검증하고 E2E도 같은 Vite/workerd 경로를 사용한다. 지점 ID·영문 URL과 한국 날짜 도메인은 유지한다.
 
 Workers 통합 검증은 가상 표식·지점/회원 경계·최소 응답·이력 페이징·DB 수정 후 재조회를 실제 로컬 D1으로 확인한다. 별도 DB 검증은 마이그레이션 재실행·참조/유일/정수 제약·원자적 batch 롤백·seed 재실행 보존·환경 분리를 확인한다. 이러한 로컬 통과 결과를 원격 무료 한도·운영 권한 검증으로 표시하지 않는다.
 
-달력 개월 계산·Google 관리자 인증·기기 권한·실제 회원 등록/연장/휴회/환불·출석 저장은 후속 업무 이슈에서 구현한다. 기존 확정 날짜를 개월 규칙으로 다시 계산하지 않으며 실제 운영 데이터 이전은 가상 seed와 별개의 검토·권한·복구 절차를 따른다. 인증 없는 preview가 운영 DB를 읽지 못하도록 현재 환경과 표식 조건을 유지한다.
+Google 관리자 인증·계정·현재 지점 권한 검사는 구현했고 로컬 및 별도 동일 출처 원격 개발 환경에서 실제 Google 계정 연결을 확인했다. 기능 검증은 [관리자 접근 검증](admin-access-validation.md), 최신 비용·캐시·로그 대조는 [Google 인증 CPU 개선·재측정](google-auth-cpu-improvement.md)을 따른다. 날짜별 이전 측정은 별도 회차로 보존한다. 남은 완료 기준과 진행 상태는 [이슈 #4](https://github.com/ninezero90hy/bjj-member-manager/issues/4)와 [PR #22](https://github.com/ninezero90hy/bjj-member-manager/pull/22)를 따른다.
+
+달력 개월 계산·기기 권한·실제 회원 등록/연장/휴회/환불·출석 저장은 미구현이다. 기존 확정 날짜를 개월 규칙으로 다시 계산하지 않으며 실제 운영 데이터 이전은 가상 seed와 별개의 검토·권한·복구 절차를 따른다. 인증 없는 preview가 운영 DB를 읽지 못하도록 현재 환경과 표식 조건을 유지한다.
 
 운영 투입은 인증·기기·업무 쓰기·복구·계정 사용량과 실제 업무의 원격 무료 한도 검증 완료 기준을 모두 충족한 뒤 진행한다.

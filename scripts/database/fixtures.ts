@@ -9,6 +9,8 @@ export const BUSINESS_TABLES = [
   'admins',
   'admin_dojo_permissions',
   'admin_sessions',
+  'admin_login_requests',
+  'admin_login_challenges',
   'members',
   'membership_products',
   'membership_periods',

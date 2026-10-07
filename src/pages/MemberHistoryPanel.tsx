@@ -11,6 +11,8 @@ import type {
   PaymentHistory,
 } from '../domain/types'
 import { memberRepository } from '../services/memberRepository'
+import { requiresAdminSessionRefresh } from '../services/adminAuth'
+import { useAdminAuth } from '../hooks/useAdminAuth'
 
 type MemberHistoryPanelProps = {
   branchId: string
@@ -18,7 +20,7 @@ type MemberHistoryPanelProps = {
   currentPeriodId?: string
 }
 
-type HistoryRequest = { branchId: string; memberId: string; page: number }
+type HistoryRequest = { branchId: string; memberId: string; page: number; adminVersion?: number }
 type HistoryState = HistoryRequest &
   ({ status: 'ready'; history: MemberHistory } | { status: 'error' })
 type HistoryColumn<Row> = { heading: string; value: (row: Row) => ReactNode }
@@ -118,14 +120,16 @@ const changeColumns: HistoryColumn<MembershipChangeHistory>[] = [
 
 /** 조회 범위가 바뀌면 이전 요청을 취소하고 지점·회원·페이지가 일치하는 이력만 반영한다. */
 function useMemberHistory(branchId: string, memberId: string, page: number) {
+  const { session, refreshSession } = useAdminAuth()
+  const adminVersion = session?.admin.version
   const [state, setState] = useState<HistoryState>()
 
   useEffect(() => {
     const controller = new AbortController()
-    const scope = { branchId, memberId, page }
+    const scope = { branchId, memberId, page, adminVersion }
 
     memberRepository
-      .history(branchId, memberId, page, controller.signal)
+      .history(branchId, memberId, page, controller.signal, adminVersion)
       .then((history) => {
         if (controller.signal.aborted) return
         if (
@@ -138,15 +142,26 @@ function useMemberHistory(branchId: string, memberId: string, page: number) {
         }
         setState({ ...scope, status: 'ready', history })
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (controller.signal.aborted) return
+        if (requiresAdminSessionRefresh(error)) {
+          controller.abort()
+          setState(undefined)
+          void refreshSession()
+          return
+        }
         setState({ ...scope, status: 'error' })
       })
 
     return () => controller.abort()
-  }, [branchId, memberId, page])
+  }, [branchId, memberId, page, adminVersion, refreshSession])
 
-  if (state?.branchId !== branchId || state.memberId !== memberId || state.page !== page) {
+  if (
+    state?.branchId !== branchId ||
+    state.memberId !== memberId ||
+    state.page !== page ||
+    state.adminVersion !== adminVersion
+  ) {
     return undefined
   }
   return state

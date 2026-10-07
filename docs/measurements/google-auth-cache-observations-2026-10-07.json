@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "measuredAt": "2026-10-07",
+  "implementationCommit": "519f9a19fecd4d36b18afcaaf73ca1ba710f2505",
+  "version": "d426f741-7486-4e7e-9445-2390dfea99be",
+  "scope": {
+    "worker": "bjj-member-manager-development-google-auth",
+    "dojos": 4,
+    "virtualMembers": 400,
+    "realApprovedIdentityCount": 1,
+    "businessWritesTested": false
+  },
+  "runId": "1df0fc72-93f1-4470-9c6b-c646c172b3fb",
+  "startedAt": "2026-10-06T15:47:27.022Z",
+  "completedAt": "2026-10-06T16:03:01.255Z",
+  "requests": 53,
+  "successfulLogins": 10,
+  "consumption": {
+    "queries": 134,
+    "rowsRead": 269,
+    "rowsWritten": 102
+  },
+  "cacheConditions": {
+    "initial": 6,
+    "fresh": 4,
+    "expired": 0,
+    "concurrent": 0
+  },
+  "distinctCacheObjects": 6,
+  "actualTtlRefreshConfirmed": false,
+  "logout": {
+    "status": 204,
+    "subsequentSessionStatus": 401
+  },
+  "cpuReconciliation": "next-step",
+  "limitations": [
+    "Phase names do not establish cache conditions.",
+    "Waiting beyond 10 minutes did not produce an expired request on the same observed cache object.",
+    "This summary contains HTTP/D1 metadata; Cloudflare CPU and complete trace reconciliation are separate."
+  ]
+}

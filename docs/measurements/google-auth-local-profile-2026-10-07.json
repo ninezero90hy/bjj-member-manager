@@ -1,0 +1,140 @@
+{
+  "measuredOn": "2026-10-07",
+  "runtime": "local workerd; synthetic RSA/JWKS; no network fetch, D1 or actual credentials",
+  "nativeComparisonAvailable": true,
+  "sourceKind": "local-workerd-v8-profiler-one-off-diagnostic",
+  "limitations": [
+    "Profiler sampling is diagnostic only, not remote invocation CPU",
+    "No actual Google or full authentication path",
+    "Non-idle samples include unattributed program samples"
+  ],
+  "suites": [
+    {
+      "suite": "legacy",
+      "iterationsPerRound": 5000,
+      "rounds": [
+        {
+          "round": 1,
+          "sampledWindowMs": 135.32,
+          "nonIdleSampleMs": 126.505,
+          "nonIdleSampleMsPerOperation": 0.025301
+        },
+        {
+          "round": 2,
+          "sampledWindowMs": 164.812,
+          "nonIdleSampleMs": 110.326,
+          "nonIdleSampleMsPerOperation": 0.0220652
+        },
+        {
+          "round": 3,
+          "sampledWindowMs": 188.922,
+          "nonIdleSampleMs": 121.7,
+          "nonIdleSampleMsPerOperation": 0.02434
+        }
+      ],
+      "medianNonIdleMsPerOperation": 0.02434
+    },
+    {
+      "suite": "improved",
+      "iterationsPerRound": 5000,
+      "rounds": [
+        {
+          "round": 1,
+          "sampledWindowMs": 87.516,
+          "nonIdleSampleMs": 76.129,
+          "nonIdleSampleMsPerOperation": 0.015225800000000001
+        },
+        {
+          "round": 2,
+          "sampledWindowMs": 118.659,
+          "nonIdleSampleMs": 75.627,
+          "nonIdleSampleMsPerOperation": 0.015125399999999999
+        },
+        {
+          "round": 3,
+          "sampledWindowMs": 141.368,
+          "nonIdleSampleMs": 73.259,
+          "nonIdleSampleMsPerOperation": 0.0146518
+        }
+      ],
+      "medianNonIdleMsPerOperation": 0.015125399999999999
+    },
+    {
+      "suite": "jwt-local-cold",
+      "iterationsPerRound": 1000,
+      "rounds": [
+        {
+          "round": 1,
+          "sampledWindowMs": 143.669,
+          "nonIdleSampleMs": 124.177,
+          "nonIdleSampleMsPerOperation": 0.12417700000000001
+        },
+        {
+          "round": 2,
+          "sampledWindowMs": 160.699,
+          "nonIdleSampleMs": 119.975,
+          "nonIdleSampleMsPerOperation": 0.119975
+        },
+        {
+          "round": 3,
+          "sampledWindowMs": 177.325,
+          "nonIdleSampleMs": 101.017,
+          "nonIdleSampleMsPerOperation": 0.101017
+        }
+      ],
+      "medianNonIdleMsPerOperation": 0.119975
+    },
+    {
+      "suite": "jwt-remote-cold",
+      "iterationsPerRound": 1000,
+      "rounds": [
+        {
+          "round": 1,
+          "sampledWindowMs": 226.684,
+          "nonIdleSampleMs": 203.362,
+          "nonIdleSampleMsPerOperation": 0.203362
+        },
+        {
+          "round": 2,
+          "sampledWindowMs": 232.79,
+          "nonIdleSampleMs": 192.925,
+          "nonIdleSampleMsPerOperation": 0.192925
+        },
+        {
+          "round": 3,
+          "sampledWindowMs": 259.972,
+          "nonIdleSampleMs": 174.023,
+          "nonIdleSampleMsPerOperation": 0.17402299999999998
+        }
+      ],
+      "medianNonIdleMsPerOperation": 0.192925
+    },
+    {
+      "suite": "jwt-warm",
+      "iterationsPerRound": 1000,
+      "rounds": [
+        {
+          "round": 1,
+          "sampledWindowMs": 99.016,
+          "nonIdleSampleMs": 70.151,
+          "nonIdleSampleMsPerOperation": 0.07015099999999999
+        },
+        {
+          "round": 2,
+          "sampledWindowMs": 94.315,
+          "nonIdleSampleMs": 62.082,
+          "nonIdleSampleMsPerOperation": 0.062082
+        },
+        {
+          "round": 3,
+          "sampledWindowMs": 149.661,
+          "nonIdleSampleMs": 65.005,
+          "nonIdleSampleMsPerOperation": 0.065005
+        }
+      ],
+      "medianNonIdleMsPerOperation": 0.065005
+    }
+  ],
+  "comparisonReductionPercent": 37.857847165160244,
+  "remoteCpuPass": null
+}

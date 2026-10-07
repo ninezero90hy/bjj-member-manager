@@ -224,7 +224,7 @@ export function summarizeCpuEvidence(
     allWithinFreeCpu: correlated.every((entry) => entry.cpuMs < 10),
     limitations: [
       '0ms is rounded display, not zero CPU',
-      'No authentication or business writes measured',
+      'Only the HTTP report scope is measured; unmeasured login and business write paths remain unverified',
       'Root-span input must be projected from platform root attributes, not inherited child span attributes',
     ],
   }

@@ -1,0 +1,1060 @@
+{
+  "runtime": "Local workerd with local D1; actual measurement Worker source and actual jose RS256 verification; synthetic JWKS fetch only",
+  "limitations": [
+    "Not remote invocation CPU or Free-pass evidence",
+    "First Google POST follows DB setup and one actual challenge request; not complete isolate cold start",
+    "Challenge requests and synthetic JWT signing occur outside each profile",
+    "100µs sampling and single first request are noisy; non-idle includes unattributed program samples",
+    "Synthetic JWKS fetch has no actual Internet/TLS latency; loginWallTimeMs is wall time and never CPU"
+  ],
+  "results": [
+    {
+      "round": 1,
+      "phase": "first-google-post",
+      "profiledIncludesChallenge": false,
+      "iterations": 1,
+      "sampleCount": 42,
+      "sampledWindowMs": 22.967,
+      "idleSampleMs": 10.373,
+      "unattributedProgramSampleMs": 0.308,
+      "nonIdleSampleMs": 12.594,
+      "nonIdleSampleMsPerOperation": 12.594,
+      "topFunctions": [
+        {
+          "frame": "bind@cloudflare-internal:d1-api:393",
+          "sampleMs": 2.597
+        },
+        {
+          "frame": "(anonymous)@cloudflare-internal:d1-api:175",
+          "sampleMs": 1.674
+        },
+        {
+          "frame": "toJson@cloudflare-internal:d1-api:624",
+          "sampleMs": 1.435
+        },
+        {
+          "frame": "(anonymous)@cloudflare-internal:d1-api:487",
+          "sampleMs": 1.165
+        },
+        {
+          "frame": "adminAuthResponse@worker.js:1701",
+          "sampleMs": 0.596
+        },
+        {
+          "frame": "verifySignature@worker.js:1253",
+          "sampleMs": 0.579
+        },
+        {
+          "frame": "readAuthBody@worker.js:187",
+          "sampleMs": 0.329
+        },
+        {
+          "frame": "issueSession@worker.js:298",
+          "sampleMs": 0.314
+        },
+        {
+          "frame": "(program)@(native):0",
+          "sampleMs": 0.308
+        },
+        {
+          "frame": "equalCredentialHashes@worker.js:129",
+          "sampleMs": 0.189
+        },
+        {
+          "frame": "get algorithm@(native):0",
+          "sampleMs": 0.188
+        },
+        {
+          "frame": "concat@worker.js:791",
+          "sampleMs": 0.176
+        },
+        {
+          "frame": "credentialHash@worker.js:124",
+          "sampleMs": 0.17
+        },
+        {
+          "frame": "fetch@(native):0",
+          "sampleMs": 0.165
+        },
+        {
+          "frame": "(anonymous)@worker.js:1502",
+          "sampleMs": 0.161
+        },
+        {
+          "frame": "fetchJwks@worker.js:1447",
+          "sampleMs": 0.158
+        },
+        {
+          "frame": "(anonymous)@worker.js:1421",
+          "sampleMs": 0.158
+        },
+        {
+          "frame": "validateClaimsSet@worker.js:1334",
+          "sampleMs": 0.158
+        },
+        {
+          "frame": "authJson@worker.js:114",
+          "sampleMs": 0.157
+        },
+        {
+          "frame": "(anonymous)@worker.js:1489",
+          "sampleMs": 0.156
+        }
+      ],
+      "loginWallTimeMs": [13.136058000000048],
+      "firstObservation": {
+        "wallTimeMs": 13.136058000000048,
+        "jwksCacheStateBefore": "initial",
+        "d1Queries": 4,
+        "d1RowsRead": 12,
+        "d1RowsWritten": 6
+      },
+      "lastObservation": {
+        "wallTimeMs": 13.136058000000048,
+        "jwksCacheStateBefore": "initial",
+        "d1Queries": 4,
+        "d1RowsRead": 12,
+        "d1RowsWritten": 6
+      }
+    },
+    {
+      "round": 1,
+      "phase": "warm-no-session",
+      "profiledIncludesChallenge": false,
+      "iterations": 40,
+      "sampleCount": 318,
+      "sampledWindowMs": 297.148,
+      "idleSampleMs": 47.189,
+      "unattributedProgramSampleMs": 26.375,
+      "nonIdleSampleMs": 249.959,
+      "nonIdleSampleMsPerOperation": 6.248975,
+      "topFunctions": [
+        {
+          "frame": "fetch@(native):0",
+          "sampleMs": 37.85
+        },
+        {
+          "frame": "(program)@(native):0",
+          "sampleMs": 26.375
+        },
+        {
+          "frame": "(anonymous)@(native):0",
+          "sampleMs": 10.891
+        },
+        {
+          "frame": "setAttributes@(native):0",
+          "sampleMs": 10.744
+        },
+        {
+          "frame": "addD1MetaToSpan@cloudflare-internal:d1-api:640",
+          "sampleMs": 9.788
+        },
+        {
+          "frame": "toJson@cloudflare-internal:d1-api:624",
+          "sampleMs": 9.717
+        },
+        {
+          "frame": "readAuthBody@worker.js:187",
+          "sampleMs": 9.182
+        },
+        {
+          "frame": "json@(native):0",
+          "sampleMs": 8.607
+        },
+        {
+          "frame": "verify@(native):0",
+          "sampleMs": 8.479
+        },
+        {
+          "frame": "credentialHash@worker.js:124",
+          "sampleMs": 7.02
+        },
+        {
+          "frame": "_wrappedFetch@cloudflare-internal:d1-api:162",
+          "sampleMs": 6.734
+        },
+        {
+          "frame": "digest@(native):0",
+          "sampleMs": 6.343
+        },
+        {
+          "frame": "prepare@cloudflare-internal:d1-api:30",
+          "sampleMs": 6.325
+        },
+        {
+          "frame": "Headers@(native):0",
+          "sampleMs": 5.511
+        },
+        {
+          "frame": "text@(native):0",
+          "sampleMs": 4.665
+        },
+        {
+          "frame": "authJson@worker.js:114",
+          "sampleMs": 4.619
+        },
+        {
+          "frame": "enterSpan@(native):0",
+          "sampleMs": 4.607
+        },
+        {
+          "frame": "_send@cloudflare-internal:d1-api:196",
+          "sampleMs": 4.437
+        },
+        {
+          "frame": "verifySignature@worker.js:1253",
+          "sampleMs": 4.382
+        },
+        {
+          "frame": "get@(native):0",
+          "sampleMs": 3.877
+        }
+      ],
+      "loginWallTimeMs": [
+        7.352763999999752, 7.4285289999997985, 6.976854999999887, 7.382151000000249,
+        6.506624000000102, 6.9907029999999395, 6.679080999999769, 6.806908999999905,
+        6.240528000000268, 5.717869999999948, 6.635127999999895, 6.450076999999965,
+        7.141959000000043, 6.1401200000000244, 6.1426799999999275, 7.736728999999741,
+        6.076234000000113, 5.959915999999794, 6.960448999999699, 7.710535000000164,
+        7.281996000000163, 6.426617999999962, 6.112771000000066, 7.566643000000113,
+        6.015102999999726, 6.6727240000000165, 7.820126999999957, 6.162530000000061,
+        6.250070999999934, 6.36404500000026, 7.7830260000000635, 5.997765999999956,
+        6.249376000000211, 6.467302000000018, 6.3787450000004355, 6.837529999999788,
+        6.642363999999816, 6.472583000000213, 6.23222799999985, 10.362145000000055
+      ],
+      "firstObservation": {
+        "wallTimeMs": 7.352763999999752,
+        "jwksCacheStateBefore": "fresh",
+        "d1Queries": 4,
+        "d1RowsRead": 12,
+        "d1RowsWritten": 6
+      },
+      "lastObservation": {
+        "wallTimeMs": 10.362145000000055,
+        "jwksCacheStateBefore": "fresh",
+        "d1Queries": 4,
+        "d1RowsRead": 12,
+        "d1RowsWritten": 6
+      }
+    },
+    {
+      "round": 1,
+      "phase": "warm-session-replacement",
+      "profiledIncludesChallenge": false,
+      "iterations": 40,
+      "sampleCount": 333,
+      "sampledWindowMs": 272.005,
+      "idleSampleMs": 39.978,
+      "unattributedProgramSampleMs": 22.849,
+      "nonIdleSampleMs": 232.027,
+      "nonIdleSampleMsPerOperation": 5.800675,
+      "topFunctions": [
+        {
+          "frame": "fetch@(native):0",
+          "sampleMs": 36.797
+        },
+        {
+          "frame": "(program)@(native):0",
+          "sampleMs": 22.849
+        },
+        {
+          "frame": "toJson@cloudflare-internal:d1-api:624",
+          "sampleMs": 14.947
+        },
+        {
+          "frame": "_send@cloudflare-internal:d1-api:196",
+          "sampleMs": 13.894
+        },
+        {
+          "frame": "(anonymous)@(native):0",
+          "sampleMs": 11.901
+        },
+        {
+          "frame": "setAttributes@(native):0",
+          "sampleMs": 9.214
+        },
+        {
+          "frame": "text@(native):0",
+          "sampleMs": 8.937
+        },
+        {
+          "frame": "verify@(native):0",
+          "sampleMs": 8.781
+        },
+        {
+          "frame": "_sendOrThrow@cloudflare-internal:d1-api:183",
+          "sampleMs": 7.742
+        },
+        {
+          "frame": "encode@(native):0",
+          "sampleMs": 5.529
+        },
+        {
+          "frame": "json@(native):0",
+          "sampleMs": 5.5
+        },
+        {
+          "frame": "enterSpan@(native):0",
+          "sampleMs": 5.393
+        },
+        {
+          "frame": "fetch@worker.js:2317",
+          "sampleMs": 5.006
+        },
+        {
+          "frame": "addDays@worker.js:1881",
+          "sampleMs": 4.713
+        },
+        {
+          "frame": "URL@(native):0",
+          "sampleMs": 4.392
+        },
+        {
+          "frame": "(anonymous)@cloudflare-internal:d1-api:487",
+          "sampleMs": 4.249
+        },
+        {
+          "frame": "credentialHash@worker.js:124",
+          "sampleMs": 4.236
+        },
+        {
+          "frame": "(anonymous)@worker.js:126",
+          "sampleMs": 3.327
+        },
+        {
+          "frame": "queryRows@worker.js:2048",
+          "sampleMs": 3.132
+        },
+        {
+          "frame": "_wrappedFetch@cloudflare-internal:d1-api:162",
+          "sampleMs": 3.058
+        }
+      ],
+      "loginWallTimeMs": [
+        6.459509000000253, 6.353515999999672, 6.545910000000276, 6.12180699999999,
+        7.954874000000018, 5.556696000000102, 5.50816900000018, 5.596616999999696,
+        8.710924999999861, 7.956941999999799, 6.966645999999855, 5.395798000000013,
+        5.619981999999709, 6.1154780000001665, 5.674706999999671, 5.967391000000134,
+        6.120668000000023, 5.688638000000083, 5.6375700000003235, 5.3790210000001935,
+        6.213032000000112, 6.078237000000172, 5.642170999999962, 6.7754399999998896,
+        5.812359000000015, 5.878596000000016, 5.527184000000034, 5.650606000000153,
+        5.552013999999872, 5.359339999999975, 5.513554000000113, 5.97357299999976,
+        5.976998000000094, 6.088058999999703, 5.6813780000002225, 8.952150000000074,
+        5.800795000000107, 6.021586999999727, 6.275258000000122, 6.256000999999742
+      ],
+      "firstObservation": {
+        "wallTimeMs": 6.459509000000253,
+        "jwksCacheStateBefore": "fresh",
+        "d1Queries": 5,
+        "d1RowsRead": 14,
+        "d1RowsWritten": 7
+      },
+      "lastObservation": {
+        "wallTimeMs": 6.256000999999742,
+        "jwksCacheStateBefore": "fresh",
+        "d1Queries": 5,
+        "d1RowsRead": 14,
+        "d1RowsWritten": 7
+      }
+    },
+    {
+      "round": 2,
+      "phase": "first-google-post",
+      "profiledIncludesChallenge": false,
+      "iterations": 1,
+      "sampleCount": 49,
+      "sampledWindowMs": 26.764,
+      "idleSampleMs": 13.519,
+      "unattributedProgramSampleMs": 0.305,
+      "nonIdleSampleMs": 13.245,
+      "nonIdleSampleMsPerOperation": 13.245,
+      "topFunctions": [
+        {
+          "frame": "fetch@(native):0",
+          "sampleMs": 2.478
+        },
+        {
+          "frame": "adminAuthResponse@worker.js:1701",
+          "sampleMs": 1.971
+        },
+        {
+          "frame": "(anonymous)@cloudflare-internal:d1-api:175",
+          "sampleMs": 1.685
+        },
+        {
+          "frame": "toJson@cloudflare-internal:d1-api:624",
+          "sampleMs": 1.156
+        },
+        {
+          "frame": "verifySignature@worker.js:1253",
+          "sampleMs": 0.868
+        },
+        {
+          "frame": "(anonymous)@worker.js:1668",
+          "sampleMs": 0.459
+        },
+        {
+          "frame": "issueSession@worker.js:298",
+          "sampleMs": 0.36
+        },
+        {
+          "frame": "jwtVerify@worker.js:1378",
+          "sampleMs": 0.317
+        },
+        {
+          "frame": "resolveObservedSigningKey@worker.js:1577",
+          "sampleMs": 0.313
+        },
+        {
+          "frame": "(program)@(native):0",
+          "sampleMs": 0.305
+        },
+        {
+          "frame": "readAuthBody@worker.js:187",
+          "sampleMs": 0.255
+        },
+        {
+          "frame": "checkCryptoKey@worker.js:1124",
+          "sampleMs": 0.201
+        },
+        {
+          "frame": "fetch@worker.js:2317",
+          "sampleMs": 0.187
+        },
+        {
+          "frame": "getReader@(native):0",
+          "sampleMs": 0.168
+        },
+        {
+          "frame": "issueForSubject@worker.js:354",
+          "sampleMs": 0.167
+        },
+        {
+          "frame": "(anonymous)@worker.js:1489",
+          "sampleMs": 0.166
+        },
+        {
+          "frame": "adminSessionResponse@worker.js:246",
+          "sampleMs": 0.164
+        },
+        {
+          "frame": "verifyCompact@worker.js:1282",
+          "sampleMs": 0.159
+        },
+        {
+          "frame": "importWithAlgCache@worker.js:1391",
+          "sampleMs": 0.157
+        },
+        {
+          "frame": "readAuthCookie@worker.js:166",
+          "sampleMs": 0.156
+        }
+      ],
+      "loginWallTimeMs": [15.256945000000087],
+      "firstObservation": {
+        "wallTimeMs": 15.256945000000087,
+        "jwksCacheStateBefore": "initial",
+        "d1Queries": 4,
+        "d1RowsRead": 12,
+        "d1RowsWritten": 6
+      },
+      "lastObservation": {
+        "wallTimeMs": 15.256945000000087,
+        "jwksCacheStateBefore": "initial",
+        "d1Queries": 4,
+        "d1RowsRead": 12,
+        "d1RowsWritten": 6
+      }
+    },
+    {
+      "round": 2,
+      "phase": "warm-no-session",
+      "profiledIncludesChallenge": false,
+      "iterations": 40,
+      "sampleCount": 364,
+      "sampledWindowMs": 291.031,
+      "idleSampleMs": 49.835,
+      "unattributedProgramSampleMs": 30.165,
+      "nonIdleSampleMs": 241.196,
+      "nonIdleSampleMsPerOperation": 6.0299,
+      "topFunctions": [
+        {
+          "frame": "(program)@(native):0",
+          "sampleMs": 30.165
+        },
+        {
+          "frame": "fetch@(native):0",
+          "sampleMs": 29.338
+        },
+        {
+          "frame": "text@(native):0",
+          "sampleMs": 14.619
+        },
+        {
+          "frame": "credentialHash@worker.js:124",
+          "sampleMs": 12.88
+        },
+        {
+          "frame": "setAttributes@(native):0",
+          "sampleMs": 12.834
+        },
+        {
+          "frame": "toJson@cloudflare-internal:d1-api:624",
+          "sampleMs": 12.521
+        },
+        {
+          "frame": "(anonymous)@cloudflare-internal:d1-api:487",
+          "sampleMs": 10.424
+        },
+        {
+          "frame": "enterSpan@(native):0",
+          "sampleMs": 9.462
+        },
+        {
+          "frame": "readAuthBody@worker.js:187",
+          "sampleMs": 9.238
+        },
+        {
+          "frame": "digest@(native):0",
+          "sampleMs": 8.921
+        },
+        {
+          "frame": "set@(native):0",
+          "sampleMs": 6.485
+        },
+        {
+          "frame": "(anonymous)@(native):0",
+          "sampleMs": 6.039
+        },
+        {
+          "frame": "withSpan@cloudflare-internal:tracing-helpers:34",
+          "sampleMs": 5.378
+        },
+        {
+          "frame": "_send@cloudflare-internal:d1-api:196",
+          "sampleMs": 5.307
+        },
+        {
+          "frame": "get@(native):0",
+          "sampleMs": 4.679
+        },
+        {
+          "frame": "authJson@worker.js:114",
+          "sampleMs": 4.35
+        },
+        {
+          "frame": "_wrappedFetch@cloudflare-internal:d1-api:162",
+          "sampleMs": 3.01
+        },
+        {
+          "frame": "verify@(native):0",
+          "sampleMs": 2.796
+        },
+        {
+          "frame": "adminAuthResponse@worker.js:1701",
+          "sampleMs": 2.754
+        },
+        {
+          "frame": "read@(native):0",
+          "sampleMs": 2.681
+        }
+      ],
+      "loginWallTimeMs": [
+        6.922332000000097, 7.703547000000071, 7.546385999999984, 7.418325000000095,
+        7.058524000000034, 6.945122999999967, 6.238063000000238, 6.488250000000335,
+        6.898784999999862, 6.176754999999957, 7.508665999999721, 7.436546999999791,
+        7.321107000000211, 6.059925000000021, 6.318298000000141, 6.408614999999827,
+        6.81346399999984, 6.63094000000001, 6.202759000000242, 5.8131820000003245,
+        5.911884999999984, 5.969172999999955, 6.289754999999786, 7.89035100000001, 6.34437300000036,
+        6.087329999999838, 7.003077999999732, 6.654943999999887, 6.560094999999819,
+        7.029864999999518, 6.207515000000058, 7.46317099999942, 6.5693639999999505,
+        5.978431999999884, 6.221590000000106, 6.490702000000056, 6.22040300000026,
+        6.175524999999652, 6.9330339999996795, 6.990668000000369
+      ],
+      "firstObservation": {
+        "wallTimeMs": 6.922332000000097,
+        "jwksCacheStateBefore": "fresh",
+        "d1Queries": 4,
+        "d1RowsRead": 12,
+        "d1RowsWritten": 6
+      },
+      "lastObservation": {
+        "wallTimeMs": 6.990668000000369,
+        "jwksCacheStateBefore": "fresh",
+        "d1Queries": 4,
+        "d1RowsRead": 12,
+        "d1RowsWritten": 6
+      }
+    },
+    {
+      "round": 2,
+      "phase": "warm-session-replacement",
+      "profiledIncludesChallenge": false,
+      "iterations": 40,
+      "sampleCount": 347,
+      "sampledWindowMs": 272.399,
+      "idleSampleMs": 47.835,
+      "unattributedProgramSampleMs": 16.101,
+      "nonIdleSampleMs": 224.564,
+      "nonIdleSampleMsPerOperation": 5.6141,
+      "topFunctions": [
+        {
+          "frame": "fetch@(native):0",
+          "sampleMs": 31.232
+        },
+        {
+          "frame": "toJson@cloudflare-internal:d1-api:624",
+          "sampleMs": 16.96
+        },
+        {
+          "frame": "(program)@(native):0",
+          "sampleMs": 16.101
+        },
+        {
+          "frame": "set@(native):0",
+          "sampleMs": 12.216
+        },
+        {
+          "frame": "_send@cloudflare-internal:d1-api:196",
+          "sampleMs": 11.009
+        },
+        {
+          "frame": "text@(native):0",
+          "sampleMs": 8.792
+        },
+        {
+          "frame": "enterSpan@(native):0",
+          "sampleMs": 8.425
+        },
+        {
+          "frame": "setAttributes@(native):0",
+          "sampleMs": 8.05
+        },
+        {
+          "frame": "credentialHash@worker.js:124",
+          "sampleMs": 7.483
+        },
+        {
+          "frame": "json@(native):0",
+          "sampleMs": 7.331
+        },
+        {
+          "frame": "readAuthBody@worker.js:187",
+          "sampleMs": 7.195
+        },
+        {
+          "frame": "(anonymous)@(native):0",
+          "sampleMs": 6.781
+        },
+        {
+          "frame": "Headers@(native):0",
+          "sampleMs": 6.631
+        },
+        {
+          "frame": "verify@(native):0",
+          "sampleMs": 6.291
+        },
+        {
+          "frame": "_wrappedFetch@cloudflare-internal:d1-api:162",
+          "sampleMs": 5.565
+        },
+        {
+          "frame": "withSpan@cloudflare-internal:tracing-helpers:34",
+          "sampleMs": 5.548
+        },
+        {
+          "frame": "authJson@worker.js:114",
+          "sampleMs": 5.363
+        },
+        {
+          "frame": "(anonymous)@cloudflare-internal:d1-api:487",
+          "sampleMs": 3.85
+        },
+        {
+          "frame": "URL@(native):0",
+          "sampleMs": 3.115
+        },
+        {
+          "frame": "(anonymous)@cloudflare-internal:d1-api:606",
+          "sampleMs": 2.994
+        }
+      ],
+      "loginWallTimeMs": [
+        7.279531999999563, 6.36908399999993, 6.1726959999996325, 6.006390999999894,
+        8.044767999999749, 5.631228999999621, 6.285658999999214, 5.668233999999757,
+        5.7944500000003245, 5.758399000000281, 6.718918999999914, 5.320354999999836,
+        6.133686999999554, 6.18407599999955, 6.0953019999997196, 6.040726000000177,
+        5.719411000000036, 5.587187999999514, 5.03023100000064, 5.344984999999724,
+        5.708740999999463, 5.718660999999884, 5.617741000000024, 7.032326999999896,
+        6.567461999999978, 6.33970600000066, 5.723422000000028, 5.771261000000777,
+        5.247929999999542, 5.94470900000033, 6.743242999999893, 6.449341000000459,
+        6.246626000000106, 6.210422999999537, 6.346555999999509, 8.905165000000125,
+        6.534467999999833, 5.746053999999276, 6.014194999999745, 6.243720000000394
+      ],
+      "firstObservation": {
+        "wallTimeMs": 7.279531999999563,
+        "jwksCacheStateBefore": "fresh",
+        "d1Queries": 5,
+        "d1RowsRead": 14,
+        "d1RowsWritten": 7
+      },
+      "lastObservation": {
+        "wallTimeMs": 6.243720000000394,
+        "jwksCacheStateBefore": "fresh",
+        "d1Queries": 5,
+        "d1RowsRead": 14,
+        "d1RowsWritten": 7
+      }
+    },
+    {
+      "round": 3,
+      "phase": "first-google-post",
+      "profiledIncludesChallenge": false,
+      "iterations": 1,
+      "sampleCount": 38,
+      "sampledWindowMs": 22.483,
+      "idleSampleMs": 10.524,
+      "unattributedProgramSampleMs": 0.265,
+      "nonIdleSampleMs": 11.959,
+      "nonIdleSampleMsPerOperation": 11.959,
+      "topFunctions": [
+        {
+          "frame": "(anonymous)@cloudflare-internal:d1-api:606",
+          "sampleMs": 1.914
+        },
+        {
+          "frame": "_send@cloudflare-internal:d1-api:196",
+          "sampleMs": 1.816
+        },
+        {
+          "frame": "adminAuthResponse@worker.js:1701",
+          "sampleMs": 1.775
+        },
+        {
+          "frame": "equalCredentialHashes@worker.js:129",
+          "sampleMs": 1.633
+        },
+        {
+          "frame": "verifySignature@worker.js:1253",
+          "sampleMs": 0.802
+        },
+        {
+          "frame": "fetch@(native):0",
+          "sampleMs": 0.311
+        },
+        {
+          "frame": "issueForSubject@worker.js:354",
+          "sampleMs": 0.266
+        },
+        {
+          "frame": "(program)@(native):0",
+          "sampleMs": 0.265
+        },
+        {
+          "frame": "decode@worker.js:942",
+          "sampleMs": 0.195
+        },
+        {
+          "frame": "validateAlgorithms@worker.js:997",
+          "sampleMs": 0.193
+        },
+        {
+          "frame": "jwkToKey@worker.js:1151",
+          "sampleMs": 0.191
+        },
+        {
+          "frame": "(anonymous)@worker.js:1668",
+          "sampleMs": 0.189
+        },
+        {
+          "frame": "adminSessionResponse@worker.js:246",
+          "sampleMs": 0.179
+        },
+        {
+          "frame": "jwtVerify@worker.js:1378",
+          "sampleMs": 0.173
+        },
+        {
+          "frame": "validateClaimsSet@worker.js:1334",
+          "sampleMs": 0.163
+        },
+        {
+          "frame": "readAuthBody@worker.js:187",
+          "sampleMs": 0.158
+        },
+        {
+          "frame": "(anonymous)@worker.js:126",
+          "sampleMs": 0.156
+        },
+        {
+          "frame": "readSigningKey@worker.js:1658",
+          "sampleMs": 0.156
+        },
+        {
+          "frame": "(anonymous)@worker.js:1502",
+          "sampleMs": 0.155
+        },
+        {
+          "frame": "reload@worker.js:1487",
+          "sampleMs": 0.154
+        }
+      ],
+      "loginWallTimeMs": [12.38101000000006],
+      "firstObservation": {
+        "wallTimeMs": 12.38101000000006,
+        "jwksCacheStateBefore": "initial",
+        "d1Queries": 4,
+        "d1RowsRead": 12,
+        "d1RowsWritten": 6
+      },
+      "lastObservation": {
+        "wallTimeMs": 12.38101000000006,
+        "jwksCacheStateBefore": "initial",
+        "d1Queries": 4,
+        "d1RowsRead": 12,
+        "d1RowsWritten": 6
+      }
+    },
+    {
+      "round": 3,
+      "phase": "warm-no-session",
+      "profiledIncludesChallenge": false,
+      "iterations": 40,
+      "sampleCount": 345,
+      "sampledWindowMs": 299.752,
+      "idleSampleMs": 28.884,
+      "unattributedProgramSampleMs": 17.514,
+      "nonIdleSampleMs": 270.868,
+      "nonIdleSampleMsPerOperation": 6.7717,
+      "topFunctions": [
+        {
+          "frame": "fetch@(native):0",
+          "sampleMs": 33.936
+        },
+        {
+          "frame": "(program)@(native):0",
+          "sampleMs": 17.514
+        },
+        {
+          "frame": "_send@cloudflare-internal:d1-api:196",
+          "sampleMs": 14.822
+        },
+        {
+          "frame": "toJson@cloudflare-internal:d1-api:624",
+          "sampleMs": 14.286
+        },
+        {
+          "frame": "credentialHash@worker.js:124",
+          "sampleMs": 10.845
+        },
+        {
+          "frame": "(anonymous)@(native):0",
+          "sampleMs": 9.447
+        },
+        {
+          "frame": "_wrappedFetch@cloudflare-internal:d1-api:162",
+          "sampleMs": 9.035
+        },
+        {
+          "frame": "setAttributes@(native):0",
+          "sampleMs": 8.73
+        },
+        {
+          "frame": "readAuthBody@worker.js:187",
+          "sampleMs": 8.644
+        },
+        {
+          "frame": "(anonymous)@cloudflare-internal:d1-api:487",
+          "sampleMs": 7.793
+        },
+        {
+          "frame": "(anonymous)@cloudflare-internal:d1-api:606",
+          "sampleMs": 7.777
+        },
+        {
+          "frame": "_sendOrThrow@cloudflare-internal:d1-api:183",
+          "sampleMs": 7.475
+        },
+        {
+          "frame": "adminAuthResponse@worker.js:1701",
+          "sampleMs": 7.057
+        },
+        {
+          "frame": "verifySignature@worker.js:1253",
+          "sampleMs": 6.228
+        },
+        {
+          "frame": "addD1MetaToSpan@cloudflare-internal:d1-api:640",
+          "sampleMs": 5.141
+        },
+        {
+          "frame": "set@(native):0",
+          "sampleMs": 5.111
+        },
+        {
+          "frame": "parseDate@worker.js:1853",
+          "sampleMs": 4.938
+        },
+        {
+          "frame": "text@(native):0",
+          "sampleMs": 4.597
+        },
+        {
+          "frame": "read@(native):0",
+          "sampleMs": 4.277
+        },
+        {
+          "frame": "URL@(native):0",
+          "sampleMs": 4.264
+        }
+      ],
+      "loginWallTimeMs": [
+        7.11711699999978, 7.389654999999948, 7.014756999999918, 7.280467999999928,
+        6.540015999999923, 6.689613999999892, 7.472947000000204, 7.519223000000238,
+        7.678495000000112, 6.752762999999504, 7.6131920000007085, 6.808637999999519,
+        7.68815799999993, 6.576712999999472, 6.618469999999434, 6.32113500000014, 6.4496850000005,
+        6.693688999999722, 7.198556000000281, 6.955985999999939, 6.4202580000001035,
+        6.4130439999999, 6.267552000000251, 9.184360000000197, 6.289779999999155, 6.687326999999641,
+        7.729854000000159, 6.342669000000569, 6.114391999999498, 6.289030999999341,
+        6.23094299999957, 6.210100000000239, 6.589546999999584, 7.643776999999318,
+        6.7219700000005105, 6.275448999999753, 6.403905999999552, 6.477292000000489,
+        6.528360000000248, 7.226150000000416
+      ],
+      "firstObservation": {
+        "wallTimeMs": 7.11711699999978,
+        "jwksCacheStateBefore": "fresh",
+        "d1Queries": 4,
+        "d1RowsRead": 12,
+        "d1RowsWritten": 6
+      },
+      "lastObservation": {
+        "wallTimeMs": 7.226150000000416,
+        "jwksCacheStateBefore": "fresh",
+        "d1Queries": 4,
+        "d1RowsRead": 12,
+        "d1RowsWritten": 6
+      }
+    },
+    {
+      "round": 3,
+      "phase": "warm-session-replacement",
+      "profiledIncludesChallenge": false,
+      "iterations": 40,
+      "sampleCount": 357,
+      "sampledWindowMs": 291.762,
+      "idleSampleMs": 44.808,
+      "unattributedProgramSampleMs": 14.705,
+      "nonIdleSampleMs": 246.954,
+      "nonIdleSampleMsPerOperation": 6.17385,
+      "topFunctions": [
+        {
+          "frame": "fetch@(native):0",
+          "sampleMs": 42.177
+        },
+        {
+          "frame": "toJson@cloudflare-internal:d1-api:624",
+          "sampleMs": 15.654
+        },
+        {
+          "frame": "(program)@(native):0",
+          "sampleMs": 14.705
+        },
+        {
+          "frame": "setAttributes@(native):0",
+          "sampleMs": 14.696
+        },
+        {
+          "frame": "text@(native):0",
+          "sampleMs": 13.023
+        },
+        {
+          "frame": "read@(native):0",
+          "sampleMs": 12.801
+        },
+        {
+          "frame": "URL@(native):0",
+          "sampleMs": 11.546
+        },
+        {
+          "frame": "_send@cloudflare-internal:d1-api:196",
+          "sampleMs": 8.865
+        },
+        {
+          "frame": "json@(native):0",
+          "sampleMs": 8.127
+        },
+        {
+          "frame": "enterSpan@(native):0",
+          "sampleMs": 7.751
+        },
+        {
+          "frame": "verify@(native):0",
+          "sampleMs": 6.626
+        },
+        {
+          "frame": "digest@(native):0",
+          "sampleMs": 6.485
+        },
+        {
+          "frame": "credentialHash@worker.js:124",
+          "sampleMs": 6.135
+        },
+        {
+          "frame": "(anonymous)@cloudflare-internal:d1-api:175",
+          "sampleMs": 5.744
+        },
+        {
+          "frame": "authJson@worker.js:114",
+          "sampleMs": 4.758
+        },
+        {
+          "frame": "set@(native):0",
+          "sampleMs": 4.308
+        },
+        {
+          "frame": "readAuthBody@worker.js:187",
+          "sampleMs": 3.946
+        },
+        {
+          "frame": "verifySignature@worker.js:1253",
+          "sampleMs": 3.74
+        },
+        {
+          "frame": "(anonymous)@(native):0",
+          "sampleMs": 3.389
+        },
+        {
+          "frame": "(anonymous)@worker.js:126",
+          "sampleMs": 2.995
+        }
+      ],
+      "loginWallTimeMs": [
+        6.4226959999996325, 6.317555999999968, 6.181752999999844, 6.401461000000381,
+        8.478484000000208, 6.244998000000123, 5.9719850000001315, 6.4783449999995355,
+        6.392364000000271, 6.222031999999672, 8.198786000000837, 6.79048899999998,
+        6.854212999999618, 6.396028000000115, 6.276434000000336, 6.238008000000264,
+        6.880259000000478, 6.549960999999712, 6.786310000000412, 6.549869999999828,
+        6.66165699999965, 10.013402999999926, 5.862269000000197, 8.308830999999373,
+        6.787757000000056, 5.987896000000546, 6.413564000000406, 6.588345000000118,
+        6.527877999999873, 6.4578679999995074, 6.111346000000594, 6.0325480000001335,
+        5.920606000000589, 6.175766999999723, 6.075748000000203, 9.324744999999893,
+        5.872153000000253, 5.852762999999868, 5.678227000000334, 5.833397999999761
+      ],
+      "firstObservation": {
+        "wallTimeMs": 6.4226959999996325,
+        "jwksCacheStateBefore": "fresh",
+        "d1Queries": 5,
+        "d1RowsRead": 14,
+        "d1RowsWritten": 7
+      },
+      "lastObservation": {
+        "wallTimeMs": 5.833397999999761,
+        "jwksCacheStateBefore": "fresh",
+        "d1Queries": 5,
+        "d1RowsRead": 14,
+        "d1RowsWritten": 7
+      }
+    }
+  ],
+  "measuredAt": "2026-10-07"
+}

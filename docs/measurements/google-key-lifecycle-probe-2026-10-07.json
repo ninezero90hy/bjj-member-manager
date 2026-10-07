@@ -1,0 +1,291 @@
+{
+  "schemaVersion": 1,
+  "scope": "request-local public Google key resolver, same authentication factory/options; not an actual ID-token login",
+  "ttlMilliseconds": 600000,
+  "cooldownMilliseconds": 30000,
+  "timeoutMilliseconds": 5000,
+  "cacheExpiredAtElapsedMilliseconds": 600000,
+  "keyRefreshAtElapsedMilliseconds": 630038,
+  "cacheInstances": 1,
+  "fetchSpans": 2,
+  "sameCacheTtlConfirmed": true,
+  "actualLoginCacheLifecycleConfirmed": false,
+  "limitations": [
+    "initial fetch explicitly reloads to obtain the public kid; TTL refresh uses automatic key selection",
+    "one stream holds one request-local resolver; does not pin normal login requests to an isolate",
+    "630 seconds of stream heartbeats and both fetches share total CPU15ms; not a per-JWT CPU result",
+    "does not make the authentication Free criterion pass"
+  ],
+  "stream": [
+    {
+      "phase": "initial-fetch",
+      "cacheInstanceId": "2fb2e6e1-dff5-433d-b33d-15ff993a5eca",
+      "at": 1791306619274,
+      "freshBefore": false,
+      "freshAfter": true
+    },
+    {
+      "phase": "warm-resolution",
+      "cacheInstanceId": "2fb2e6e1-dff5-433d-b33d-15ff993a5eca",
+      "at": 1791306619274,
+      "freshBefore": true,
+      "freshAfter": true
+    },
+    {
+      "phase": "waiting",
+      "cacheInstanceId": "2fb2e6e1-dff5-433d-b33d-15ff993a5eca",
+      "at": 1791306649274,
+      "freshBefore": true,
+      "freshAfter": true
+    },
+    {
+      "phase": "waiting",
+      "cacheInstanceId": "2fb2e6e1-dff5-433d-b33d-15ff993a5eca",
+      "at": 1791306679274,
+      "freshBefore": true,
+      "freshAfter": true
+    },
+    {
+      "phase": "waiting",
+      "cacheInstanceId": "2fb2e6e1-dff5-433d-b33d-15ff993a5eca",
+      "at": 1791306709274,
+      "freshBefore": true,
+      "freshAfter": true
+    },
+    {
+      "phase": "waiting",
+      "cacheInstanceId": "2fb2e6e1-dff5-433d-b33d-15ff993a5eca",
+      "at": 1791306739274,
+      "freshBefore": true,
+      "freshAfter": true
+    },
+    {
+      "phase": "waiting",
+      "cacheInstanceId": "2fb2e6e1-dff5-433d-b33d-15ff993a5eca",
+      "at": 1791306769274,
+      "freshBefore": true,
+      "freshAfter": true
+    },
+    {
+      "phase": "waiting",
+      "cacheInstanceId": "2fb2e6e1-dff5-433d-b33d-15ff993a5eca",
+      "at": 1791306799274,
+      "freshBefore": true,
+      "freshAfter": true
+    },
+    {
+      "phase": "waiting",
+      "cacheInstanceId": "2fb2e6e1-dff5-433d-b33d-15ff993a5eca",
+      "at": 1791306829274,
+      "freshBefore": true,
+      "freshAfter": true
+    },
+    {
+      "phase": "waiting",
+      "cacheInstanceId": "2fb2e6e1-dff5-433d-b33d-15ff993a5eca",
+      "at": 1791306859274,
+      "freshBefore": true,
+      "freshAfter": true
+    },
+    {
+      "phase": "waiting",
+      "cacheInstanceId": "2fb2e6e1-dff5-433d-b33d-15ff993a5eca",
+      "at": 1791306889274,
+      "freshBefore": true,
+      "freshAfter": true
+    },
+    {
+      "phase": "waiting",
+      "cacheInstanceId": "2fb2e6e1-dff5-433d-b33d-15ff993a5eca",
+      "at": 1791306919274,
+      "freshBefore": true,
+      "freshAfter": true
+    },
+    {
+      "phase": "waiting",
+      "cacheInstanceId": "2fb2e6e1-dff5-433d-b33d-15ff993a5eca",
+      "at": 1791306949274,
+      "freshBefore": true,
+      "freshAfter": true
+    },
+    {
+      "phase": "waiting",
+      "cacheInstanceId": "2fb2e6e1-dff5-433d-b33d-15ff993a5eca",
+      "at": 1791306979274,
+      "freshBefore": true,
+      "freshAfter": true
+    },
+    {
+      "phase": "waiting",
+      "cacheInstanceId": "2fb2e6e1-dff5-433d-b33d-15ff993a5eca",
+      "at": 1791307009274,
+      "freshBefore": true,
+      "freshAfter": true
+    },
+    {
+      "phase": "waiting",
+      "cacheInstanceId": "2fb2e6e1-dff5-433d-b33d-15ff993a5eca",
+      "at": 1791307039274,
+      "freshBefore": true,
+      "freshAfter": true
+    },
+    {
+      "phase": "waiting",
+      "cacheInstanceId": "2fb2e6e1-dff5-433d-b33d-15ff993a5eca",
+      "at": 1791307069274,
+      "freshBefore": true,
+      "freshAfter": true
+    },
+    {
+      "phase": "waiting",
+      "cacheInstanceId": "2fb2e6e1-dff5-433d-b33d-15ff993a5eca",
+      "at": 1791307099274,
+      "freshBefore": true,
+      "freshAfter": true
+    },
+    {
+      "phase": "waiting",
+      "cacheInstanceId": "2fb2e6e1-dff5-433d-b33d-15ff993a5eca",
+      "at": 1791307129274,
+      "freshBefore": true,
+      "freshAfter": true
+    },
+    {
+      "phase": "waiting",
+      "cacheInstanceId": "2fb2e6e1-dff5-433d-b33d-15ff993a5eca",
+      "at": 1791307159274,
+      "freshBefore": true,
+      "freshAfter": true
+    },
+    {
+      "phase": "waiting",
+      "cacheInstanceId": "2fb2e6e1-dff5-433d-b33d-15ff993a5eca",
+      "at": 1791307189274,
+      "freshBefore": true,
+      "freshAfter": true
+    },
+    {
+      "phase": "waiting",
+      "cacheInstanceId": "2fb2e6e1-dff5-433d-b33d-15ff993a5eca",
+      "at": 1791307219274,
+      "freshBefore": false,
+      "freshAfter": false
+    },
+    {
+      "phase": "waiting",
+      "cacheInstanceId": "2fb2e6e1-dff5-433d-b33d-15ff993a5eca",
+      "at": 1791307249274,
+      "freshBefore": false,
+      "freshAfter": false
+    },
+    {
+      "phase": "ttl-resolution",
+      "cacheInstanceId": "2fb2e6e1-dff5-433d-b33d-15ff993a5eca",
+      "at": 1791307249312,
+      "freshBefore": false,
+      "freshAfter": true
+    }
+  ],
+  "remote": {
+    "version": "2d086e17-3c3e-4c6a-a363-5deca36f7fe0",
+    "root": {
+      "source": "root-span",
+      "eventId": "01M4933P9T0000000000000001",
+      "traceId": "646abdb54fa6e997832b359faf87e8d3",
+      "spanId": "86eff813a4797177",
+      "workerName": "bjj-member-manager-development-google-auth",
+      "handlerType": "fetch",
+      "trigger": "http",
+      "rayId": "a4664761de403d7a",
+      "method": "GET",
+      "path": "/api/runtime/public-key-lifecycle",
+      "status": 200,
+      "cpuMs": 15,
+      "wallMs": 630073,
+      "outcome": "ok",
+      "version": "2d086e17-3c3e-4c6a-a363-5deca36f7fe0",
+      "timestamp": 1791306619194
+    },
+    "spans": [
+      {
+        "eventId": "01M493PXKT0000000000000003",
+        "traceId": "646abdb54fa6e997832b359faf87e8d3",
+        "spanId": "59c5381379a2d18a",
+        "parentSpanId": "86eff813a4797177",
+        "kind": "fetch",
+        "isGoogleJwksFetch": true,
+        "timestamp": 1791307249274,
+        "durationMs": 38,
+        "version": "2d086e17-3c3e-4c6a-a363-5deca36f7fe0",
+        "d1": null
+      },
+      {
+        "eventId": "01M4933PAW0000000000000002",
+        "traceId": "646abdb54fa6e997832b359faf87e8d3",
+        "spanId": "adbfaa2bf62da08a",
+        "parentSpanId": "86eff813a4797177",
+        "kind": "fetch",
+        "isGoogleJwksFetch": true,
+        "timestamp": 1791306619228,
+        "durationMs": 46,
+        "version": "2d086e17-3c3e-4c6a-a363-5deca36f7fe0",
+        "d1": null
+      },
+      {
+        "eventId": "01M4933P9T0000000000000001",
+        "traceId": "646abdb54fa6e997832b359faf87e8d3",
+        "spanId": "86eff813a4797177",
+        "parentSpanId": null,
+        "kind": "root",
+        "isGoogleJwksFetch": false,
+        "timestamp": 1791306619194,
+        "durationMs": 630118,
+        "version": "2d086e17-3c3e-4c6a-a363-5deca36f7fe0",
+        "d1": null,
+        "root": {
+          "source": "root-span",
+          "eventId": "01M4933P9T0000000000000001",
+          "traceId": "646abdb54fa6e997832b359faf87e8d3",
+          "spanId": "86eff813a4797177",
+          "workerName": "bjj-member-manager-development-google-auth",
+          "handlerType": "fetch",
+          "trigger": "http",
+          "rayId": "a4664761de403d7a",
+          "method": "GET",
+          "path": "/api/runtime/public-key-lifecycle",
+          "status": 200,
+          "cpuMs": 15,
+          "wallMs": 630073,
+          "outcome": "ok",
+          "version": "2d086e17-3c3e-4c6a-a363-5deca36f7fe0",
+          "timestamp": 1791306619194
+        }
+      }
+    ],
+    "invocation": {
+      "source": "invocation",
+      "eventId": "01M493PXN00000000000000008",
+      "traceId": "646abdb54fa6e997832b359faf87e8d3",
+      "rayId": "a4664761de403d7a",
+      "method": "GET",
+      "path": "/api/runtime/public-key-lifecycle",
+      "status": 200,
+      "cpuMs": 15,
+      "wallMs": 630073,
+      "outcome": "ok",
+      "version": "2d086e17-3c3e-4c6a-a363-5deca36f7fe0",
+      "truncated": false,
+      "timestamp": 1791307249312
+    },
+    "cleanup": {
+      "success": true,
+      "counts": {
+        "members": 400,
+        "dojos": 4,
+        "activeAdmins": 1,
+        "activeSessions": 0
+      },
+      "foreignKeyErrors": 0
+    }
+  }
+}

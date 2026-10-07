@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 1,
+  "measuredAt": "2026-10-07",
+  "queriedAt": "2026-10-06T15:36:56.527Z",
+  "sourceMeasurement": "docs/measurements/google-auth-2026-10-06.json",
+  "workerVersion": "333b13d6-0e27-4ded-9e10-8f3b1fb84f5f",
+  "expectedHTTP": 53,
+  "invocationMatched": 51,
+  "rootMatched": 51,
+  "crossChecked": 51,
+  "missingRequests": [
+    {
+      "method": "POST",
+      "path": "/api/admin/auth/google",
+      "rayId": "a45db174a836ce43",
+      "startedAt": "2026-10-05T16:09:52.010Z",
+      "completedAt": "2026-10-05T16:09:52.455Z",
+      "cpuMs": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/me",
+      "rayId": "a45db3763f5c9c20",
+      "startedAt": "2026-10-05T16:11:14.142Z",
+      "completedAt": "2026-10-05T16:11:14.390Z",
+      "cpuMs": null
+    }
+  ],
+  "recoveredMissing": [],
+  "queries": [
+    {
+      "label": "invocation-events",
+      "complete": true,
+      "pages": [
+        {
+          "page": 1,
+          "returned": 20,
+          "reportedCount": 20,
+          "abrLevel": 1
+        },
+        {
+          "page": 2,
+          "returned": 20,
+          "reportedCount": 20,
+          "abrLevel": 1
+        },
+        {
+          "page": 3,
+          "returned": 11,
+          "reportedCount": 11,
+          "abrLevel": 1
+        },
+        {
+          "page": 4,
+          "returned": 0,
+          "reportedCount": 0,
+          "abrLevel": 1
+        }
+      ],
+      "uniqueRecords": 51,
+      "datasets": ["cloudflare-workers"]
+    },
+    {
+      "label": "invocation-view",
+      "complete": true,
+      "pages": [
+        {
+          "page": 1,
+          "returned": 20,
+          "abrLevel": 1
+        },
+        {
+          "page": 2,
+          "returned": 20,
+          "abrLevel": 1
+        },
+        {
+          "page": 3,
+          "returned": 11,
+          "abrLevel": 1
+        },
+        {
+          "page": 4,
+          "returned": 0,
+          "abrLevel": 1
+        }
+      ],
+      "uniqueRecords": 51,
+      "datasets": ["cloudflare-workers"]
+    },
+    {
+      "label": "all-spans",
+      "complete": true,
+      "pages": [
+        {
+          "page": 1,
+          "returned": 100,
+          "reportedCount": 100,
+          "abrLevel": 1
+        },
+        {
+          "page": 2,
+          "returned": 61,
+          "reportedCount": 61,
+          "abrLevel": 1
+        },
+        {
+          "page": 3,
+          "returned": 0,
+          "reportedCount": 0,
+          "abrLevel": 1
+        }
+      ],
+      "uniqueRecords": 161,
+      "datasets": ["otel"]
+    }
+  ],
+  "observability": {
+    "logs": {
+      "enabled": true,
+      "persist": true,
+      "headSamplingRate": 1,
+      "invocationLogs": true
+    },
+    "traces": {
+      "enabled": true,
+      "persist": true,
+      "headSamplingRate": 1
+    }
+  },
+  "unattributedD1TraceCount": 1,
+  "oldMaximumCpuMs": 16,
+  "readOnly": true,
+  "limitations": [
+    "The two original CPU records were not recovered; later retries cannot replace them.",
+    "A rootless D1 trace overlaps one time window but has no request identity or CPU and is not assigned to that request.",
+    "Telemetry query rows_read is not application D1 usage.",
+    "CPU coverage is 51 of 53; pagination completion does not mean complete invocation delivery."
+  ]
+}

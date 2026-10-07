@@ -1,3 +1,7 @@
+import { adminAuthResponse } from './auth/router.ts'
+import { adminManagementResponse } from './auth/management-router.ts'
+import { requireAdminBranchAccess } from './auth/branch-access.ts'
+import type { AuthEnvironment } from './auth/http.ts'
 import {
   createD1PreviewReader,
   previewResponse,
@@ -8,7 +12,7 @@ import {
 const RUNTIME_HEALTH_PATH = '/api/runtime/health'
 const DATABASE_CONNECTION_QUERY = 'SELECT 1 AS connected'
 
-type RuntimeEnvironment = PreviewEnvironment
+type RuntimeEnvironment = PreviewEnvironment & AuthEnvironment
 
 export type DatabaseConnectionDetails = {
   connected: true
@@ -78,11 +82,15 @@ export default {
   async fetch(request: Request, environment: RuntimeEnvironment) {
     const database = environment.DB
     const path = new URL(request.url).pathname
+    if (path === '/api/admin/admins' || path.startsWith('/api/admin/admins/'))
+      return adminManagementResponse(request, environment)
+    if (path.startsWith('/api/admin/')) return adminAuthResponse(request, environment)
     if (path === '/api/preview' || path.startsWith('/api/preview/')) {
       const measureQueries =
         (environment.APP_ENV === 'development' || environment.APP_ENV === 'test') &&
         environment.PREVIEW_ENABLED === 'true' &&
-        environment.PREVIEW_METRICS === 'true'
+        environment.PREVIEW_METRICS === 'true' &&
+        environment.AUTH_ENABLED !== 'true'
       const totals = { queries: 0, rowsRead: 0, rowsWritten: 0, sqlDurationMs: 0 }
       const observeQuery = (metrics: PreviewQueryMetrics) => {
         totals.queries += 1
@@ -95,6 +103,7 @@ export default {
         request,
         environment,
         database ? createD1PreviewReader(database, selectedObserver) : undefined,
+        (branchId) => requireAdminBranchAccess(request, environment, branchId),
       )
       if (!measureQueries || response.status !== 200) return response
       response.headers.set('X-Bjj-D1-Queries', String(totals.queries))

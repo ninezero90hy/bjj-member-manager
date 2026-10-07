@@ -1,4 +1,5 @@
 import { addDays, maskName, todayInSeoul } from '../src/domain/membership.ts'
+import { AuthError } from './auth/http.ts'
 import type {
   BranchPreviewData,
   CurrentMembership,
@@ -25,6 +26,7 @@ export type PreviewEnvironment = {
   APP_ENV?: string
   PREVIEW_ENABLED?: string
   PREVIEW_METRICS?: string
+  AUTH_ENABLED?: string
   TEST_TODAY?: string
   DB?: D1Database
 }
@@ -434,8 +436,12 @@ function previewToday(environment: Pick<PreviewEnvironment, 'APP_ENV' | 'TEST_TO
 /** 명시적으로 허용한 개발·테스트 가상 DB만 읽으며 운영 인증 없는 조회로 사용하지 않는다. */
 export async function previewResponse(
   request: Request,
-  environment: Pick<PreviewEnvironment, 'APP_ENV' | 'PREVIEW_ENABLED' | 'TEST_TODAY'>,
+  environment: Pick<
+    PreviewEnvironment,
+    'APP_ENV' | 'PREVIEW_ENABLED' | 'TEST_TODAY' | 'AUTH_ENABLED'
+  >,
   reader?: PreviewReader,
+  authorizeBranch?: (branchId: string) => Promise<void>,
 ): Promise<Response> {
   if (
     (environment.APP_ENV !== 'development' && environment.APP_ENV !== 'test') ||
@@ -462,6 +468,11 @@ export async function previewResponse(
           Allow: method,
         },
       )
+    if (environment.AUTH_ENABLED === 'true' && route.kind !== 'kiosk') {
+      if (!authorizeBranch)
+        throw new AuthError('AUTH_NOT_CONFIGURED', '관리자 지점 권한 설정을 확인해주세요.', 503)
+      await authorizeBranch(route.branchId)
+    }
     const lastFour = route.kind === 'kiosk' ? await lastFourInput(request) : undefined
     const { referenceDate, branchExists } = await reader.context(route.branchId)
     if (!referenceDate)
@@ -501,7 +512,7 @@ export async function previewResponse(
     }
     return jsonResponse(branch)
   } catch (error) {
-    if (error instanceof PreviewRequestError)
+    if (error instanceof PreviewRequestError || error instanceof AuthError)
       return jsonResponse({ code: error.code, message: error.message }, error.status)
     return jsonResponse(
       { code: 'DATABASE_UNAVAILABLE', message: 'D1 미리보기 데이터를 조회하지 못했습니다.' },

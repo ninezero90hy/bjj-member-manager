@@ -4,6 +4,6 @@
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.worker-test.tsbuildinfo",
     "types": ["node"]
   },
-  "include": ["workers/**/*.ts"],
+  "include": ["workers/**/*.ts", "tests/fixtures/**/*.ts"],
   "exclude": []
 }

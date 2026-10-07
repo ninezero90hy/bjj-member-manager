@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { branches, findBranch, validateBranches } from '../config/branches'
 import { memberRepository } from './memberRepository'
+import { requiresAdminSessionRefresh } from './adminAuth'
 import type { BranchPreviewData, MemberHistory } from '../domain/types'
 
 const snapshot: BranchPreviewData = {
@@ -149,6 +150,8 @@ describe('read-only preview API client', () => {
     expect(await memberRepository.list('rouge-suwon')).toEqual(snapshot.members)
     expect(fetchMock).toHaveBeenCalledWith('/api/preview/branches/rouge-suwon', {
       cache: 'no-store',
+      credentials: 'same-origin',
+      headers: new Headers({ 'X-Bjj-Request': '1' }),
       signal: undefined,
     })
   })
@@ -159,9 +162,10 @@ describe('read-only preview API client', () => {
     expect(await memberRepository.lookupForKiosk('rouge-gwangju', '0007')).toEqual([])
     expect(fetchMock).toHaveBeenCalledWith('/api/preview/branches/rouge-gwangju/kiosk', {
       cache: 'no-store',
+      credentials: 'same-origin',
       signal: undefined,
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: new Headers({ 'Content-Type': 'application/json', 'X-Bjj-Request': '1' }),
       body: '{"lastFour":"0007"}',
     })
     await expect(memberRepository.lookupForKiosk('rouge-gwangju', '7')).rejects.toThrow()
@@ -289,6 +293,8 @@ describe('read-only preview API client', () => {
     ).toBe('바뀐 메모')
     expect(fetchMock).toHaveBeenLastCalledWith('/api/preview/branches/rouge-suwon', {
       cache: 'no-store',
+      credentials: 'same-origin',
+      headers: new Headers({ 'X-Bjj-Request': '1' }),
       signal: controller.signal,
     })
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new DOMException('조회 취소', 'AbortError')))
@@ -303,11 +309,49 @@ describe('read-only preview API client', () => {
     expect(await memberRepository.history('rouge-suwon', 'fixture-member')).toEqual(history)
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/preview/branches/rouge-suwon/members/fixture-member/history?page=1',
-      { cache: 'no-store', signal: undefined },
+      {
+        cache: 'no-store',
+        credentials: 'same-origin',
+        headers: new Headers({ 'X-Bjj-Request': '1' }),
+        signal: undefined,
+      },
     )
     await expect(memberRepository.history('rouge-suwon', 'fixture-member', 0)).rejects.toThrow()
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
+
+  it('sends the current administrator version for both member and history reads', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(snapshot))
+      .mockResolvedValueOnce(Response.json(history))
+    vi.stubGlobal('fetch', fetchMock)
+    await memberRepository.snapshot('rouge-suwon', undefined, 7)
+    await memberRepository.history('rouge-suwon', 'fixture-member', 1, undefined, 7)
+    for (const [, options] of fetchMock.mock.calls) {
+      expect(options.headers.get('X-Bjj-Admin-Version')).toBe('7')
+      expect(options.headers.get('X-Bjj-Request')).toBe('1')
+      expect(options.credentials).toBe('same-origin')
+    }
+  })
+
+  it.each([
+    { status: 401, code: 'SESSION_EXPIRED', refresh: true },
+    { status: 403, code: 'FORBIDDEN', refresh: true },
+    { status: 409, code: 'ADMIN_ACCESS_CHANGED', refresh: true },
+    { status: 409, code: 'UNRELATED_CONFLICT', refresh: false },
+    { status: 503, code: 'DATABASE_UNAVAILABLE', refresh: false },
+  ])(
+    'distinguishes access changes from read failures: $code',
+    async ({ status, code, refresh }) => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ code }, { status })))
+      const rejected = await memberRepository
+        .snapshot('rouge-suwon')
+        .catch((error: unknown) => error)
+      expect(rejected).toBeInstanceOf(Error)
+      expect(requiresAdminSessionRefresh(rejected)).toBe(refresh)
+    },
+  )
 
   const malformedHistories: { description: string; body: unknown }[] = [
     { description: '다른 회원', body: { ...history, memberId: 'someone-else' } },
