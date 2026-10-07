@@ -34,6 +34,9 @@ export async function kioskSession(
     !body ||
     typeof body !== 'object' ||
     Array.isArray(body) ||
+    Object.keys(body).some(
+      (key) => !['id', 'branchId', 'name', 'version', 'expiresAt'].includes(key),
+    ) ||
     !('branchId' in body) ||
     body.branchId !== branchId ||
     !('id' in body) ||

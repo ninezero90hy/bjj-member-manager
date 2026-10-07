@@ -1,3 +1,8 @@
+import { memberManagementResponse } from '../workers/members/router.ts'
+import { productManagementResponse } from '../workers/products/router.ts'
+import { adminManagementResponse } from '../workers/auth/management-router.ts'
+import { previewResponse, createD1PreviewReader } from '../workers/preview.ts'
+import { createAdminSessionStore } from '../workers/auth/sessions.ts'
 import { rotateDeviceCredential } from '../workers/devices/credentials.ts'
 import { requireDeviceIdentity } from '../workers/devices/access.ts'
 import { kioskSessionResponse } from '../workers/devices/session-router.ts'
@@ -290,5 +295,229 @@ export async function verifyDeviceCredentials(database: D1Database, actor: Membe
   )
   console.log(
     '기기 자격 증명 발급/교체·최초 키 재확인·해시 전용 저장·절대 만료·HttpOnly 쿠키·해제 즉시 거절 검증 통과.',
+  )
+}
+
+/** 현재 기기/지점 권한과 관리자 권한을 분리하고 해제·교체 완료 뒤 오래된 요청을 승인하지 않는다. */
+export async function verifyDeviceBoundaries(database: D1Database, actor: MemberActor) {
+  const store = createDeviceStore(database)
+  const target = await store.register(
+    actor,
+    DOJO,
+    { name: '경계 가상 태블릿' },
+    'device-boundary-target-key',
+    NOW,
+  )
+  const token = randomCredential()
+  await rotateDeviceCredential(
+    database,
+    actor,
+    DOJO,
+    target.targetId,
+    { version: 1, credential: token },
+    'device-boundary-issue-key',
+    NOW,
+  )
+  const environment = {
+    DB: database,
+    APP_ENV: 'test',
+    AUTH_ENABLED: 'true',
+    AUTH_ORIGIN: ORIGIN,
+    GOOGLE_CLIENT_ID: 'synthetic-client',
+    PREVIEW_ENABLED: 'true',
+  }
+  const cookie = `bjj_kiosk=${token}`
+  const request = (path: string, extra: Record<string, string> = {}) =>
+    new Request(`${ORIGIN}${path}`, { headers: { 'X-Bjj-Request': '1', Cookie: cookie, ...extra } })
+  assert.equal(
+    (
+      await kioskSessionResponse(
+        request('/api/kiosk/session?branchId=rouge-gwangju'),
+        environment,
+        NOW,
+      )
+    ).status,
+    401,
+  )
+  const before = await database
+    .prepare('SELECT last_used_at FROM kiosk_devices WHERE id=?')
+    .bind(target.targetId)
+    .first()
+  assert.deepEqual(before, { last_used_at: null })
+  assert.equal(
+    (await kioskSessionResponse(request(`/api/kiosk/session?branchId=${DOJO}`), environment, NOW))
+      .status,
+    200,
+  )
+  for (const suffix of ['?deviceId=other', '?branchId=rouge-suwon&branchId=rouge-gwangju'])
+    assert.equal(
+      (await kioskSessionResponse(request(`/api/kiosk/session${suffix}`), environment, NOW)).status,
+      400,
+    )
+  assert.equal(
+    (
+      await kioskSessionResponse(
+        request('/api/kiosk/session', { Cookie: `${cookie}; ${cookie}` }),
+        environment,
+        NOW,
+      )
+    ).status,
+    401,
+  )
+  assert.equal(
+    (
+      await kioskSessionResponse(
+        request('/api/kiosk/session', { Cookie: `bjj_admin=${actor.credential}` }),
+        environment,
+        NOW,
+      )
+    ).status,
+    401,
+  )
+  const adminRoutes = [
+    [`/api/admin/dojos/${DOJO}/members`, memberManagementResponse],
+    [`/api/admin/dojos/${DOJO}/products`, productManagementResponse],
+    [`/api/admin/dojos/${DOJO}/kiosk-devices`, deviceManagementResponse],
+    ['/api/admin/admins', adminManagementResponse],
+  ] as const
+  for (const [path, response] of adminRoutes)
+    assert.equal((await response(request(path), environment)).status, 401)
+  assert.equal(
+    (
+      await previewResponse(
+        new Request(`${ORIGIN}/api/preview/branches/${DOJO}/kiosk`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ lastFour: '1001' }),
+        }),
+        environment,
+        createD1PreviewReader(database),
+      )
+    ).status,
+    404,
+  )
+  const secureEnvironment = { ...environment, AUTH_ORIGIN: 'https://dojo.example.test' }
+  const connect = (body: unknown, origin = ORIGIN) =>
+    new Request(`${origin}/api/kiosk/session?branchId=${DOJO}`, {
+      method: 'POST',
+      headers: { Origin: origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  const secure = await kioskSessionResponse(
+    connect({ credential: token }, secureEnvironment.AUTH_ORIGIN),
+    secureEnvironment,
+    NOW,
+  )
+  assert.equal(secure.status, 200)
+  assert((secure.headers.get('Set-Cookie') ?? '').includes('__Host-bjj_kiosk='))
+  assert((secure.headers.get('Set-Cookie') ?? '').includes('; Secure'))
+  assert.equal(
+    (
+      await kioskSessionResponse(
+        connect({ credential: token }, 'https://foreign.invalid'),
+        environment,
+        NOW,
+      )
+    ).status,
+    403,
+  )
+  for (const body of [
+    { credential: token, dojoId: DOJO },
+    { credential: token, deviceId: target.targetId },
+  ])
+    assert.equal((await kioskSessionResponse(connect(body), environment, NOW)).status, 400)
+  await database.exec(
+    "CREATE TRIGGER fail_device_use BEFORE UPDATE OF last_used_at ON kiosk_devices BEGIN SELECT RAISE(ABORT,'synthetic use failure'); END",
+  )
+  assert.equal(
+    (await kioskSessionResponse(request(`/api/kiosk/session?branchId=${DOJO}`), environment, NOW))
+      .status,
+    503,
+  )
+  await database.exec('DROP TRIGGER fail_device_use')
+  const outcomes = await Promise.allSettled([
+    rotateDeviceCredential(
+      database,
+      actor,
+      DOJO,
+      target.targetId,
+      { version: 2, credential: randomCredential() },
+      'device-boundary-rotate-race',
+      NOW,
+    ),
+    store.revoke(actor, DOJO, target.targetId, { version: 2 }, 'device-boundary-revoke-race', NOW),
+  ])
+  assert.equal(outcomes.filter((outcome) => outcome.status === 'fulfilled').length, 1)
+  assert(outcomes.some((outcome) => outcome.status === 'rejected' && conflict(outcome.reason)))
+  assert.equal(
+    (await kioskSessionResponse(request('/api/kiosk/session'), environment, NOW)).status,
+    401,
+  )
+  const current = await database
+    .prepare('SELECT version,revoked_at AS revokedAt FROM kiosk_devices WHERE id=?')
+    .bind(target.targetId)
+    .first<{ version: number; revokedAt: string | null }>()
+  assert(current)
+  if (current.revokedAt === null)
+    await store.revoke(
+      actor,
+      DOJO,
+      target.targetId,
+      { version: current.version },
+      'device-boundary-final-revoke',
+      NOW,
+    )
+  const afterRevoke = await Promise.all(
+    Array.from({ length: 5 }, () =>
+      kioskSessionResponse(request('/api/kiosk/session'), environment, NOW),
+    ),
+  )
+  assert(afterRevoke.every((response) => response.status === 401))
+  const adminId = 'synthetic-device-branch-admin'
+  await database
+    .prepare(
+      "INSERT INTO admins(id,google_sub,role,created_at,updated_at) VALUES (?,?,'branch_admin',?,?)",
+    )
+    .bind(adminId, adminId, NOW, NOW)
+    .run()
+  await database
+    .prepare('INSERT INTO admin_dojo_permissions(admin_id,dojo_id,created_at) VALUES(?,?,?)')
+    .bind(adminId, DOJO, NOW)
+    .run()
+  const session = await createAdminSessionStore(database).issue(adminId, NOW)
+  const limited = { adminId, credential: session.credential, version: 1 }
+  await assert.rejects(
+    () =>
+      store.register(
+        limited,
+        'rouge-gwangju',
+        { name: '차단' },
+        'device-boundary-foreign-admin',
+        NOW,
+      ),
+    (error: unknown) => error instanceof AuthError && error.status === 403,
+  )
+  const allowed = await store.register(
+    limited,
+    DOJO,
+    { name: '권한 가상 태블릿' },
+    'device-boundary-allowed-key',
+    NOW,
+  )
+  await database.prepare('DELETE FROM admin_dojo_permissions WHERE admin_id=?').bind(adminId).run()
+  await assert.rejects(
+    () =>
+      store.register(
+        limited,
+        DOJO,
+        { name: '권한 가상 태블릿' },
+        'device-boundary-allowed-key',
+        NOW,
+      ),
+    (error: unknown) => error instanceof AuthError && error.status === 403,
+  )
+  assert(allowed.targetId)
+  console.log(
+    '기기 지점 위조·중복 쿠키·관리자 API 분리·인증 환경 가상 키오스크 차단·HTTPS/Origin·DB 실패·교체/해제 경합·해제 후 동시 요청·관리자 지점 즉시 해제 검증 통과.',
   )
 }

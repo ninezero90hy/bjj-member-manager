@@ -273,27 +273,17 @@ describe('가상 회원 조회의 인증 경계', () => {
     expectNoMemberQuery(reader)
   })
 
-  it('정확한 키오스크 POST만 관리자 세션 없이 기존 가상 표식을 검사한다', async () => {
+  it('인증 환경에서는 기존 익명 키오스크 경로를 DB 조회 전에 닫는다', async () => {
     const reader = fixtureReader()
-    const authorize = vi.fn(async () => {
-      throw new AuthError('AUTH_REQUIRED', '로그인 필요', 401)
-    })
+    const authorize = vi.fn(async () => undefined)
     const kiosk = new Request(`${ORIGIN}/api/preview/branches/${BRANCH_ID}/kiosk`, {
       method: 'POST',
       body: JSON.stringify({ lastFour: '1234' }),
     })
-    expect((await previewResponse(kiosk, PREVIEW_ENVIRONMENT, reader, authorize)).status).toBe(200)
+    expect((await previewResponse(kiosk, PREVIEW_ENVIRONMENT, reader, authorize)).status).toBe(404)
     expect(authorize).not.toHaveBeenCalled()
-    expect(reader.context).toHaveBeenCalledExactlyOnceWith(BRANCH_ID)
-    expect(reader.kioskMembers).toHaveBeenCalledExactlyOnceWith(BRANCH_ID, '1234', '2026-10-05')
-    reader.context.mockResolvedValue({ referenceDate: undefined, branchExists: true })
-    const unseeded = new Request(kiosk.url, {
-      method: 'POST',
-      body: JSON.stringify({ lastFour: '1234' }),
-    })
-    expect((await previewResponse(unseeded, PREVIEW_ENVIRONMENT, reader, authorize)).status).toBe(
-      503,
-    )
+    expect(reader.context).not.toHaveBeenCalled()
+    expectNoMemberQuery(reader)
   })
 
   it('kiosk라는 회원 ID나 지점 ID를 키오스크 예외로 처리하지 않는다', async () => {

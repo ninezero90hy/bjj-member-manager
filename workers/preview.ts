@@ -469,7 +469,12 @@ export async function previewResponse(
           Allow: method,
         },
       )
-    if (environment.AUTH_ENABLED === 'true' && route.kind !== 'kiosk') {
+    if (environment.AUTH_ENABLED === 'true' && route.kind === 'kiosk')
+      return jsonResponse(
+        { code: 'NOT_FOUND', message: '등록 기기의 조회는 전용 API에서 제공합니다.' },
+        404,
+      )
+    if (environment.AUTH_ENABLED === 'true') {
       if (!authorizeBranch)
         throw new AuthError('AUTH_NOT_CONFIGURED', '관리자 지점 권한 설정을 확인해주세요.', 503)
       await authorizeBranch(route.branchId)

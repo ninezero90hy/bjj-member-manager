@@ -1,4 +1,9 @@
-import { verifyKioskDevices, verifyDeviceCredentials } from './verify-kiosk-devices.ts'
+import { verifyDeviceRuntime } from './verify-device-runtime.ts'
+import {
+  verifyKioskDevices,
+  verifyDeviceCredentials,
+  verifyDeviceBoundaries,
+} from './verify-kiosk-devices.ts'
 import {
   verifyMembershipPauses,
   verifyPauseResolutions,
@@ -2349,6 +2354,8 @@ async function verifyRegistration(database: D1Database) {
   await verifyPauseIntegration(database, actor)
   await verifyKioskDevices(database, actor)
   await verifyDeviceCredentials(database, actor)
+  await verifyDeviceBoundaries(database, actor)
+  await verifyDeviceRuntime(CONFIG, stateRoot, actor, database)
 
   await database
     .prepare('UPDATE admins SET version = version + 1 WHERE id = ?')
@@ -2401,7 +2408,10 @@ async function verifyRegistration(database: D1Database) {
     (error: unknown) => error instanceof AuthError && error.status === 403,
   )
   assert.deepEqual(await registrationCounts(database), beforeForeignBranch)
-  return { memberId: original.id, adminId }
+  const deviceRecords = await database
+    .prepare('SELECT * FROM kiosk_devices ORDER BY id')
+    .all<Record<string, unknown>>()
+  return { memberId: original.id, adminId, deviceRecords: deviceRecords.results }
 }
 
 const stateRoot = await mkdtemp(join(tmpdir(), 'bjj-member-management-check-'))
@@ -2434,7 +2444,7 @@ try {
     remoteBindings: false,
   }
   const platform = await getPlatformProxy<{ DB: D1Database }>(options)
-  let saved: { memberId: string; adminId: string }
+  let saved: Awaited<ReturnType<typeof verifyRegistration>>
   try {
     saved = await verifyRegistration(platform.env.DB)
   } finally {
@@ -2448,6 +2458,14 @@ try {
       .bind(saved.memberId, SUWON)
       .first<{ id: string }>()
     assert.equal(member?.id, saved.memberId)
+    assert.deepEqual(
+      (
+        await reconnected.env.DB.prepare('SELECT * FROM kiosk_devices ORDER BY id').all<
+          Record<string, unknown>
+        >()
+      ).results,
+      saved.deviceRecords,
+    )
     const renewed = await createAdminSessionStore(reconnected.env.DB).issue(saved.adminId, NOW)
     const profile = await createMemberQueryStore(reconnected.env.DB).find(
       { adminId: saved.adminId, credential: renewed.credential, version: 2 },

@@ -282,18 +282,8 @@ async function verifyBranchAccessRuntime(
     method: 'POST',
     body: JSON.stringify({ lastFour: '1001' }),
   })
-  assert.equal(kiosk.status, 200)
-  const candidates: unknown = await kiosk.json()
-  assert(Array.isArray(candidates) && candidates.length > 0)
-  assert(
-    candidates.every(
-      (candidate: unknown) =>
-        isRecord(candidate) &&
-        !('phone' in candidate) &&
-        !('name' in candidate) &&
-        !('email' in candidate),
-    ),
-  )
+  assert.equal(kiosk.status, 404)
+  assert.equal((await responseObject(kiosk, 404)).code, 'NOT_FOUND')
   return 3
 }
 

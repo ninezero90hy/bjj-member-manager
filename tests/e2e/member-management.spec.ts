@@ -1745,3 +1745,38 @@ test('연결 코드 발급의 미확정 응답은 같은 원문·키로 확인�
     page.getByText('실제 회원 조회·출석 저장은 후속 작업입니다.', { exact: false }),
   ).toBeVisible()
 })
+
+test('태블릿 지점 불일치와 해제 후 권한 재확인은 회원 조회로 이어지지 않는다', async ({ page }) => {
+  await mockSession(page)
+  let revoked = false
+  const requests: string[] = []
+  await page.route('**/api/kiosk/session?branchId=*', async (route) => {
+    requests.push(route.request().url())
+    if (revoked || route.request().url().endsWith('rouge-gwangju')) {
+      await route.fulfill({ status: 401, json: { code: 'DEVICE_UNAUTHORIZED' } })
+      return
+    }
+    await route.fulfill({
+      json: {
+        id: 'device',
+        branchId: member.branchId,
+        name: '출석 태블릿',
+        version: 2,
+        expiresAt: '2027-01-05T00:00:00.000Z',
+      },
+    })
+  })
+  await page.goto('/kiosk/suwon')
+  await expect(page.getByRole('status')).toContainText('기기 인증을 확인했습니다')
+  revoked = true
+  await page.getByRole('button', { name: '현재 기기 권한 다시 확인' }).click()
+  await expect(page.getByRole('alert')).toContainText('기기 권한이 없거나 연결이 해제')
+  await expect(page.getByText('기기 인증을 확인했습니다', { exact: false })).toHaveCount(0)
+  await page.goto('/kiosk/gwangju')
+  await expect(page.getByRole('alert')).toContainText('이 지점의 연결 코드')
+  expect(requests.some((url) => url.endsWith('rouge-gwangju'))).toBe(true)
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  )
+})
