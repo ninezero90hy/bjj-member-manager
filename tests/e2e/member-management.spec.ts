@@ -1235,3 +1235,161 @@ test('휴회 사유 없이 전체 일수를 확인하고 불명확한 저장은 
   await page.reload()
   await expect(page.getByText('2026-11-03까지 이용 가능', { exact: true })).toBeVisible()
 })
+
+for (const scenario of [
+  {
+    action: 'cancel',
+    label: '휴회 취소',
+    start: '2026-11-10',
+    end: '2026-11-12',
+    days: 3,
+    after: '2026-12-07',
+    actual: null,
+  },
+  {
+    action: 'return',
+    label: '휴회 조기 복귀',
+    start: '2026-10-06',
+    end: '2026-10-08',
+    days: 2,
+    after: '2026-12-08',
+    actual: '2026-10-06',
+  },
+] as const) {
+  test(`${scenario.label}는 회수 전후를 확인하고 불명확한 저장을 같은 요청으로 재확인한다`, async ({
+    page,
+  }) => {
+    await mockSession(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    let current: ManagedMember = {
+      ...member,
+      currentPeriodVersion: 1,
+      status: scenario.action === 'return' ? 'paused' : 'active',
+      membership: {
+        id: 'synthetic-resolution-period',
+        productName: '가상 원구매',
+        startDate: '2026-10-01',
+        endDate: '2026-12-10',
+        status: 'active',
+        pauses: [{ startDate: scenario.start, endDate: scenario.end }],
+      },
+    }
+    let history: MemberHistory = {
+      branchId: member.branchId,
+      memberId: member.id,
+      periods: [],
+      purchases: [],
+      payments: [],
+      refunds: [],
+      changes: [],
+      pauses: [
+        {
+          id: 'synthetic-resolution-pause',
+          periodId: 'synthetic-resolution-period',
+          requestedStartDate: scenario.start,
+          requestedEndDate: scenario.end,
+          actualStartDate: scenario.start,
+          actualEndDate: scenario.end,
+          grantedDays: 3,
+          recoveredDays: 0,
+          status: 'registered',
+          reason: '원신청 사유',
+          registeredPurchaseCount: 1,
+          currentPurchaseCount: 1,
+          recordedBy: '가상 관리자',
+          recordedById: 'synthetic-admin',
+          recordedAt: '2026-10-07T00:00:00.000Z',
+          resolvedBy: null,
+          resolvedById: null,
+          resolvedAt: null,
+        },
+      ],
+      pagination: { page: 1, pageSize: 20, hasMore: false },
+    }
+    const requests: { key?: string; body: string | null }[] = []
+    await page.route(
+      '**/api/admin/dojos/rouge-suwon/members/synthetic-registered-member',
+      (route) =>
+        route.fulfill({
+          json: {
+            branchId: member.branchId,
+            member: current,
+            today: directory.today,
+            environment: 'test',
+          },
+        }),
+    )
+    await page.route('**/members/synthetic-registered-member/history?page=*', (route) =>
+      route.fulfill({ json: history }),
+    )
+    await page.route(
+      `**/members/synthetic-registered-member/pauses/synthetic-resolution-pause/${scenario.action}`,
+      (route) => {
+        requests.push({
+          key: route.request().headers()['idempotency-key'],
+          body: route.request().postData(),
+        })
+        expect(route.request().postDataJSON()).toEqual({
+          memberVersion: 1,
+          periodId: 'synthetic-resolution-period',
+          periodVersion: 1,
+          expectedToday: directory.today,
+          reason: '',
+        })
+        if (requests.length === 1)
+          return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+        current = {
+          ...current,
+          version: 2,
+          currentPeriodVersion: 2,
+          status: 'active',
+          membership: {
+            id: 'synthetic-resolution-period',
+            productName: '가상 원구매',
+            startDate: '2026-10-01',
+            endDate: scenario.after,
+            status: 'active',
+            pauses: scenario.actual
+              ? [{ startDate: scenario.actual, endDate: scenario.actual }]
+              : [],
+          },
+        }
+        history = {
+          ...history,
+          pauses: history.pauses.map((pause) => ({
+            ...pause,
+            status: scenario.action === 'cancel' ? 'cancelled' : 'returned',
+            recoveredDays: scenario.days,
+            actualStartDate: scenario.actual,
+            actualEndDate: scenario.actual,
+            resolvedBy: '가상 관리자',
+            resolvedById: 'synthetic-admin',
+            resolvedAt: '2026-10-07T00:00:00.000Z',
+          })),
+        }
+        return route.fulfill({
+          json: { branchId: member.branchId, targetId: member.id, version: 2 },
+        })
+      },
+    )
+    await page.goto('/admin/suwon/members/synthetic-registered-member')
+    const form = page.getByRole('region', {
+      name: `${scenario.label} ${scenario.start}`,
+      exact: true,
+    })
+    await expect(form).toContainText(`2026-12-10 → ${scenario.after} · 회수 ${scenario.days}일`)
+    await form.getByRole('checkbox').check()
+    await form.getByRole('button', { name: `${scenario.label} 저장` }).click()
+    await expect(form.getByRole('alert')).toContainText('같은 요청으로 다시 확인')
+    await expect(form.getByLabel('취소·복귀 사유(선택)', { exact: true })).toBeDisabled()
+    await form.getByRole('button', { name: '같은 요청 다시 확인' }).click()
+    expect(requests[1]).toEqual(requests[0])
+    await expect(page.getByText(`${scenario.after}까지 이용 가능`, { exact: true })).toBeVisible()
+    await expect(form).toHaveCount(0)
+    await page.reload()
+    await expect(page.getByText(`${scenario.after}까지 이용 가능`, { exact: true })).toBeVisible()
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true)
+  })
+}

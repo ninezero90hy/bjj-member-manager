@@ -1,3 +1,5 @@
+import { MembershipPauseResolutionPanel } from './MembershipPauseResolutionPanel'
+import type { ManagedMember } from '../domain/memberManagement'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { EmptyState } from '../components/shared'
@@ -21,6 +23,9 @@ type MemberHistoryPanelProps = {
   branchId: string
   memberId: string
   currentPeriodId?: string
+  managedMember?: ManagedMember
+  today?: string
+  onSaved?: () => void
 }
 
 type HistoryRequest = {
@@ -380,6 +385,9 @@ function ScopedMemberHistoryPanel({
   branchId,
   memberId,
   currentPeriodId,
+  managedMember,
+  today,
+  onSaved,
 }: MemberHistoryPanelProps) {
   const [page, setPage] = useState(1)
   const { mode } = useAdminAuth()
@@ -404,11 +412,26 @@ function ScopedMemberHistoryPanel({
       )
     }
     return (
-      <HistoryRecords
-        history={state.history}
-        currentPeriodId={currentPeriodId}
-        authenticated={authenticated}
-      />
+      <>
+        <HistoryRecords
+          history={state.history}
+          currentPeriodId={currentPeriodId}
+          authenticated={authenticated}
+        />
+        {authenticated &&
+          managedMember &&
+          today &&
+          onSaved &&
+          state.history.pauses.map((pause) => (
+            <MembershipPauseResolutionPanel
+              key={`${pause.id}:${managedMember.version}`}
+              member={managedMember}
+              pause={pause}
+              today={today}
+              onSaved={onSaved}
+            />
+          ))}
+      </>
     )
   }
 
@@ -417,7 +440,7 @@ function ScopedMemberHistoryPanel({
       <div className="section-heading">
         <h2>회원권 이력</h2>
         <span className="preview-tag">
-          {authenticated ? '저장된 이력 · 조회 전용' : '가상 이력 · 조회 전용'}
+          {authenticated ? '저장된 이력' : '가상 이력 · 조회 전용'}
         </span>
       </div>
       {renderHistory()}
@@ -441,7 +464,9 @@ function ScopedMemberHistoryPanel({
         </button>
       </nav>
       <p className="table-caption">
-        종류별 이력을 페이지 단위로 확인합니다. 등록·연장·휴회·환불은 이 화면에서 저장하지 않습니다.
+        {authenticated && managedMember
+          ? '종류별 보존 이력을 페이지 단위로 확인합니다. 현재 휴회의 취소·복귀는 별도 확인 항목에서 처리합니다.'
+          : '종류별 보존 이력을 페이지 단위로 확인합니다. 이 화면은 조회 전용입니다.'}
       </p>
     </section>
   )
@@ -449,6 +474,14 @@ function ScopedMemberHistoryPanel({
 
 export function MemberHistoryPanel(props: MemberHistoryPanelProps) {
   return (
-    <ScopedMemberHistoryPanel key={JSON.stringify([props.branchId, props.memberId])} {...props} />
+    <ScopedMemberHistoryPanel
+      key={JSON.stringify([
+        props.branchId,
+        props.memberId,
+        props.managedMember?.version,
+        props.today,
+      ])}
+      {...props}
+    />
   )
 }

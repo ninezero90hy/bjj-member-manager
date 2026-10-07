@@ -305,3 +305,60 @@ export function planMembershipCompensation(
     daysDelta: days,
   }
 }
+
+export type PauseResolutionState = {
+  requestedStartDate: string
+  requestedEndDate: string
+  actualStartDate: string | null
+  actualEndDate: string | null
+  grantedDays: number
+  recoveredDays: number
+  status: 'registered' | 'cancelled' | 'returned'
+  registeredPurchaseCount: number | null
+  currentPurchaseCount: number
+}
+/** 취소는 시작 전에 전부, 복귀는 서버 오늘부터 남은 일수만 현재 종료일에서 회수한다. */
+export function planPauseResolution(
+  membership: Pick<CurrentMembership, 'startDate' | 'endDate' | 'status'>,
+  pause: PauseResolutionState,
+  today: string,
+  action: 'cancel' | 'return',
+) {
+  parseDate(today)
+  const start = addDays(pause.requestedStartDate, 0)
+  const end = addDays(pause.requestedEndDate, 0)
+  const periodStart = addDays(membership.startDate, 0)
+  const beforeEndDate = addDays(membership.endDate, 0)
+  if (
+    start > end ||
+    periodStart > beforeEndDate ||
+    pause.status !== 'registered' ||
+    pause.recoveredDays !== 0 ||
+    pause.actualStartDate !== start ||
+    pause.actualEndDate !== end ||
+    pause.grantedDays !== daysUntil(end, start) + 1 ||
+    pause.registeredPurchaseCount === null ||
+    !Number.isSafeInteger(pause.registeredPurchaseCount) ||
+    pause.registeredPurchaseCount < 0 ||
+    pause.currentPurchaseCount !== pause.registeredPurchaseCount
+  )
+    throw new RangeError('이미 처리됐거나 등록 뒤 구매가 있는 휴회·보존 이력은 변경할 수 없습니다.')
+  if (action === 'cancel' && today >= start)
+    throw new RangeError('휴회 시작 전에만 취소할 수 있습니다.')
+  if (action === 'return' && (today < start || today > end))
+    throw new RangeError('휴회 진행 중에만 오늘부터 복귀할 수 있습니다.')
+  const recoveredDays = action === 'cancel' ? pause.grantedDays : daysUntil(end, today) + 1
+  const afterEndDate = addDays(beforeEndDate, -recoveredDays)
+  if (afterEndDate < periodStart)
+    throw new RangeError('회수 후 이용기간을 확인하고 직접 기간 조정으로 처리해주세요.')
+  const noActualDays = action === 'cancel' || today === start
+  return {
+    beforeEndDate,
+    afterEndDate,
+    recoveredDays,
+    daysDelta: -recoveredDays,
+    actualStartDate: noActualDays ? null : start,
+    actualEndDate: noActualDays ? null : addDays(today, -1),
+    status: action === 'cancel' ? ('cancelled' as const) : ('returned' as const),
+  }
+}

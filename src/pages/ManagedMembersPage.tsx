@@ -393,6 +393,9 @@ export function ManagedMemberDetailPage() {
         branchId={branch.id}
         memberId={member.id}
         currentPeriodId={member.membership?.id}
+        managedMember={member}
+        today={result.today}
+        onSaved={() => setRevision(revision + 1)}
       />
     </>
   )

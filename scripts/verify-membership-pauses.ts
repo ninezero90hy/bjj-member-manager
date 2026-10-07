@@ -1,3 +1,5 @@
+import { createMembershipPauseResolutionStore } from '../workers/memberships/pause-resolutions.ts'
+import { addDays } from '../src/domain/membership.ts'
 import assert from 'node:assert/strict'
 import type { D1Database } from '@cloudflare/workers-types'
 import { createMemberRegistrationStore, type MemberActor } from '../workers/members/registration.ts'
@@ -354,5 +356,347 @@ export async function verifyMembershipPauses(database: D1Database, actor: Member
   assert.deepEqual(await counts(), afterHttp)
   console.log(
     '인증 휴회 등록·명세 7/3일·같은 키/동시 겹침·SQL 전체 롤백·권한/CSRF·원문/키오스크 판정 검증 통과.',
+  )
+}
+
+/** 취소·복귀가 현재 종료일에서만 회수하고 원신청·처리자·구매 제한과 재시도를 보존하는지 검사한다. */
+export async function verifyPauseResolutions(database: D1Database, actor: MemberActor) {
+  const { createTarget, counts, product } = await pauseFixtures(database, actor)
+  const registration = createMembershipPauseStore(database)
+  const resolution = createMembershipPauseResolutionStore(database)
+  const historyStore = createMemberHistoryStore(database)
+  const prepare = async (suffix: string, start = '2026-11-10', end = '2026-11-12') => {
+    const target = await createTarget(`resolve-${suffix}`)
+    await registration.register(
+      actor,
+      DOJO,
+      target.member.id,
+      await target.input(start, end),
+      `resolve-register-${suffix}-key`,
+      NOW,
+    )
+    const history = await historyStore.read(actor, DOJO, target.member.id, 1, NOW)
+    const pause = history?.pauses[0]
+    assert(pause)
+    const input = async () => {
+      const saved = await target.profile()
+      assert(saved.membership)
+      return {
+        memberVersion: saved.version,
+        periodId: saved.membership.id,
+        periodVersion: saved.currentPeriodVersion ?? 0,
+        expectedToday: TODAY,
+        reason: '',
+      }
+    }
+    return { ...target, pause, resolutionInput: input }
+  }
+  for (const [suffix, start, end, action, recovered, actual] of [
+    ['cancel', '2026-11-10', '2026-11-12', 'cancel', 3, null],
+    ['return', '2026-10-06', '2026-10-08', 'return', 2, '2026-10-06'],
+    ['first-day', '2026-10-07', '2026-10-09', 'return', 3, null],
+  ] as const) {
+    const target = await prepare(suffix, start, end)
+    const originals = await target.immutable()
+    const current = await target.profile()
+    assert(current.membership)
+    await createMembershipAdjustmentStore(database).adjust(
+      actor,
+      DOJO,
+      target.member.id,
+      {
+        memberVersion: current.version,
+        periodId: current.membership.id,
+        periodVersion: current.currentPeriodVersion ?? 0,
+        startDate: current.membership.startDate,
+        endDate: '2026-12-10',
+        reason: '휴회 이후 독립 직접 연장',
+      },
+      `resolve-adjust-${suffix}-key`,
+      NOW,
+    )
+    const input = await target.resolutionInput()
+    const receipt = await resolution.resolve(
+      actor,
+      DOJO,
+      target.member.id,
+      target.pause.id,
+      action,
+      input,
+      `resolve-first-${suffix}-key`,
+      NOW,
+    )
+    const saved = await target.profile()
+    assert.equal(saved.membership?.endDate, addDays('2026-12-10', -recovered))
+    assert.equal(saved.status, 'active')
+    assert.deepEqual(await target.immutable(), originals)
+    const history = await historyStore.read(actor, DOJO, target.member.id, 1, NOW)
+    const pause = history?.pauses[0]
+    assert(pause)
+    assert.equal(pause.requestedStartDate, start)
+    assert.equal(pause.requestedEndDate, end)
+    assert.equal(pause.grantedDays, 3)
+    assert.equal(pause.recoveredDays, recovered)
+    assert.equal(pause.actualStartDate, actual)
+    assert.equal(pause.actualEndDate, actual)
+    assert.equal(pause.status, action === 'cancel' ? 'cancelled' : 'returned')
+    assert.equal(pause.resolvedById, actor.adminId)
+    assert.equal(pause.resolvedAt, NOW)
+    assert(
+      history?.changes.some(
+        (change) =>
+          change.kind === `pause_${action}` &&
+          change.beforeEndDate === '2026-12-10' &&
+          change.afterEndDate === saved.membership?.endDate &&
+          change.daysDelta === -recovered,
+      ),
+    )
+    const after = await counts()
+    assert.deepEqual(
+      await resolution.resolve(
+        actor,
+        DOJO,
+        target.member.id,
+        target.pause.id,
+        action,
+        input,
+        `resolve-first-${suffix}-key`,
+        NOW,
+      ),
+      receipt,
+    )
+    assert.deepEqual(await counts(), after)
+    await assert.rejects(
+      () =>
+        resolution.resolve(
+          actor,
+          DOJO,
+          target.member.id,
+          target.pause.id,
+          action,
+          { ...input, reason: 'changed' },
+          `resolve-first-${suffix}-key`,
+          NOW,
+        ),
+      conflict,
+    )
+    await assert.rejects(
+      async () =>
+        resolution.resolve(
+          actor,
+          DOJO,
+          target.member.id,
+          target.pause.id,
+          action,
+          await target.resolutionInput(),
+          `resolve-second-${suffix}-key`,
+          NOW,
+        ),
+      conflict,
+    )
+    const kiosk = (await createD1PreviewReader(database).kioskMembers(DOJO, '4321', TODAY)).find(
+      (candidate) => candidate.id === target.member.id,
+    )
+    assert(kiosk?.membership)
+    assert.equal(evaluateAttendanceMembership(kiosk.membership, TODAY).allowed, true)
+    await createMembershipPurchaseStore(database).purchase(
+      actor,
+      DOJO,
+      target.member.id,
+      {
+        productId: product.targetId,
+        productVersion: 1,
+        memberVersion: saved.version,
+        periodId: saved.membership?.id ?? null,
+        periodVersion: saved.currentPeriodVersion ?? null,
+        amount: 100000,
+        method: 'cash',
+        note: '처리 이후 구매',
+        expectedToday: TODAY,
+        termsConfirmed: true,
+      },
+      `resolve-after-purchase-${suffix}`,
+      NOW,
+    )
+    const afterPurchase = await target.profile()
+    const afterPurchaseCounts = await counts()
+    assert.deepEqual(
+      await resolution.resolve(
+        actor,
+        DOJO,
+        target.member.id,
+        target.pause.id,
+        action,
+        input,
+        `resolve-first-${suffix}-key`,
+        NOW,
+      ),
+      receipt,
+    )
+    assert.deepEqual(await target.profile(), afterPurchase)
+    assert.deepEqual(await counts(), afterPurchaseCounts)
+  }
+  const blocked = await prepare('purchase')
+  const profile = await blocked.profile()
+  assert(profile.membership)
+  await createMembershipPurchaseStore(database).purchase(
+    actor,
+    DOJO,
+    blocked.member.id,
+    {
+      productId: product.targetId,
+      productVersion: 1,
+      memberVersion: profile.version,
+      periodId: profile.membership.id,
+      periodVersion: profile.currentPeriodVersion ?? null,
+      amount: 100000,
+      method: 'cash',
+      note: '동일 시각의 등록 후 구매',
+      expectedToday: TODAY,
+      termsConfirmed: true,
+    },
+    'resolve-block-purchase-key',
+    NOW,
+  )
+  const blockedInput = await blocked.resolutionInput()
+  const beforeBlocked = await counts()
+  await assert.rejects(
+    () =>
+      resolution.resolve(
+        actor,
+        DOJO,
+        blocked.member.id,
+        blocked.pause.id,
+        'cancel',
+        blockedInput,
+        'resolve-purchase-block-key',
+        NOW,
+      ),
+    conflict,
+  )
+  const blockedHistory = await historyStore.read(actor, DOJO, blocked.member.id, 1, NOW)
+  assert.equal(blockedHistory?.pauses[0]?.registeredPurchaseCount, 1)
+  assert.equal(blockedHistory?.pauses[0]?.currentPurchaseCount, 2)
+  assert.deepEqual(await counts(), beforeBlocked)
+  const ended = await prepare('ended', '2026-10-01', '2026-10-05')
+  await assert.rejects(
+    async () =>
+      resolution.resolve(
+        actor,
+        DOJO,
+        ended.member.id,
+        ended.pause.id,
+        'return',
+        await ended.resolutionInput(),
+        'resolve-ended-pause-key',
+        NOW,
+      ),
+    conflict,
+  )
+  const rollback = await prepare('rollback')
+  const input = await rollback.resolutionInput()
+  const beforeRollback = await counts()
+  const beforeProfile = await rollback.profile()
+  const beforeHistory = await historyStore.read(actor, DOJO, rollback.member.id, 1, NOW)
+  for (const [table, event] of [
+    ['membership_pauses', 'UPDATE'],
+    ['membership_period_changes', 'INSERT'],
+    ['audit_logs', 'INSERT'],
+    ['membership_periods', 'UPDATE'],
+    ['members', 'UPDATE'],
+  ] as const) {
+    await database.exec(
+      `CREATE TRIGGER reject_pause_resolution BEFORE ${event} ON ${table} BEGIN SELECT RAISE(ABORT,'synthetic resolution failure'); END`,
+    )
+    await assert.rejects(() =>
+      resolution.resolve(
+        actor,
+        DOJO,
+        rollback.member.id,
+        rollback.pause.id,
+        'cancel',
+        input,
+        `resolve-rollback-${table}`,
+        NOW,
+      ),
+    )
+    assert.deepEqual(await counts(), beforeRollback)
+    assert.deepEqual(await rollback.profile(), beforeProfile)
+    assert.deepEqual(
+      await historyStore.read(actor, DOJO, rollback.member.id, 1, NOW),
+      beforeHistory,
+    )
+    await database.exec('DROP TRIGGER reject_pause_resolution')
+  }
+  const race = await prepare('race')
+  const raceInput = await race.resolutionInput()
+  const outcomes = await Promise.allSettled([
+    resolution.resolve(
+      actor,
+      DOJO,
+      race.member.id,
+      race.pause.id,
+      'cancel',
+      raceInput,
+      'resolve-race-first-key',
+      NOW,
+    ),
+    resolution.resolve(
+      actor,
+      DOJO,
+      race.member.id,
+      race.pause.id,
+      'cancel',
+      raceInput,
+      'resolve-race-second-key',
+      NOW,
+    ),
+  ])
+  assert.equal(outcomes.filter((entry) => entry.status === 'fulfilled').length, 1)
+  for (const entry of outcomes) if (entry.status === 'rejected') assert(conflict(entry.reason))
+  const same = await prepare('same')
+  const sameInput = await same.resolutionInput()
+  const repeats = await Promise.all(
+    Array.from({ length: 5 }, () =>
+      resolution.resolve(
+        actor,
+        DOJO,
+        same.member.id,
+        same.pause.id,
+        'cancel',
+        sameInput,
+        'resolve-concurrent-same-key',
+        NOW,
+      ),
+    ),
+  )
+  assert(repeats.every((entry) => JSON.stringify(entry) === JSON.stringify(repeats[0])))
+  const headers = {
+    Origin: ORIGIN,
+    'X-Bjj-Request': '1',
+    Cookie: `bjj_admin=${actor.credential}`,
+    'X-Bjj-Admin-Version': String(actor.version),
+    'X-CSRF-Token': await sessionCsrf(actor.credential),
+    'Content-Type': 'application/json',
+    'Idempotency-Key': 'resolve-http-request-key',
+  }
+  const request = new Request(
+    `${ORIGIN}/api/admin/dojos/${DOJO}/members/${rollback.member.id}/pauses/${rollback.pause.id}/cancel`,
+    { method: 'POST', headers, body: JSON.stringify(input) },
+  )
+  const response = await memberManagementResponse(
+    request,
+    {
+      APP_ENV: 'test',
+      AUTH_ENABLED: 'true',
+      AUTH_ORIGIN: ORIGIN,
+      GOOGLE_CLIENT_ID: 'synthetic-local-client',
+      DB: database,
+    },
+    { now: () => new Date(NOW) },
+  )
+  assert.equal(response.status, 200)
+  console.log(
+    '인증 휴회 취소·서버 오늘 조기 복귀·현재 종료일 회수·같은 시각의 구매 제한·원신청/처리자 보존·재시도/경합·SQL 롤백 검증 통과.',
   )
 }

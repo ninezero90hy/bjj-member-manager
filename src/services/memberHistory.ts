@@ -123,6 +123,28 @@ function changeMetadata(
   }
 }
 
+/** 보상 회수의 구매 표식은 인증 이력에서만 검사하고 과거 응답의 부재를 허용한다. */
+function pausePurchaseMetadata(
+  value: unknown,
+): Pick<MembershipPauseHistory, 'registeredPurchaseCount' | 'currentPurchaseCount'> {
+  const entry = record(value)
+  if (entry.registeredPurchaseCount === undefined && entry.currentPurchaseCount === undefined)
+    return {}
+  if (
+    (entry.registeredPurchaseCount !== null &&
+      (typeof entry.registeredPurchaseCount !== 'number' ||
+        !Number.isSafeInteger(entry.registeredPurchaseCount) ||
+        entry.registeredPurchaseCount < 0)) ||
+    typeof entry.currentPurchaseCount !== 'number' ||
+    !Number.isSafeInteger(entry.currentPurchaseCount) ||
+    entry.currentPurchaseCount < 0
+  )
+    throw new Error(INVALID_HISTORY)
+  return {
+    registeredPurchaseCount: entry.registeredPurchaseCount,
+    currentPurchaseCount: entry.currentPurchaseCount,
+  }
+}
 function entries(value: unknown): unknown[] {
   if (!Array.isArray(value) || value.length > HISTORY_PAGE_SIZE) throw new Error(INVALID_HISTORY)
   return value
@@ -158,6 +180,7 @@ export function parseManagedHistory(
       ...history.pauses[index],
       ...recording(entry),
       ...pauseMetadata(entry),
+      ...pausePurchaseMetadata(entry),
     })),
     changes: entries(response.changes).map((entry, index) => ({
       ...history.changes[index],

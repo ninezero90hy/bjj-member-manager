@@ -79,6 +79,8 @@ export type MembershipRefundHistory = {
 } & Partial<HistoryRecording>
 
 export type MembershipPauseHistory = {
+  registeredPurchaseCount?: number | null
+  currentPurchaseCount?: number
   id: string
   periodId: string
   requestedStartDate: string

@@ -131,3 +131,19 @@ describe('인증된 회원 이력 검증', () => {
     expect(() => parseManagedHistory(response, history.branchId, history.memberId, 1)).toThrow()
   })
 })
+
+it.each([
+  { registeredPurchaseCount: -1, currentPurchaseCount: 1 },
+  { registeredPurchaseCount: 1, currentPurchaseCount: '1' },
+  { registeredPurchaseCount: 1.5, currentPurchaseCount: 2 },
+  { registeredPurchaseCount: 1 },
+])('권한 있는 휴회 이력의 구매 표식도 검증한다', (metadata) =>
+  expect(() =>
+    parseManagedHistory(
+      { ...history, pauses: [{ ...history.pauses[0], ...metadata }] },
+      history.branchId,
+      history.memberId,
+      1,
+    ),
+  ).toThrow(),
+)
