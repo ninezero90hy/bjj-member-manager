@@ -1,0 +1,217 @@
+import { expect, test, type Locator } from '@playwright/test'
+import type { AdminAuthConfiguration, AdminSession } from '../../src/domain/admin.ts'
+import { DASHBOARD_PAGE_SIZE, type AdminDashboard } from '../../src/domain/adminDashboard.ts'
+import { MEMBER_PAGE_SIZE, type MemberPage } from '../../src/domain/memberManagement.ts'
+import { ATTENDANCE_PAGE_SIZE, type AttendancePage } from '../../src/domain/adminAttendance.ts'
+
+const TODAY = '2026-10-07'
+const MIN_CONTROL_HEIGHT = 44
+
+/** 실제 기본 select와 표시 화살표가 같은 입력을 가리지 않는지 확인한다. */
+async function expectSelectAppearance(select: Locator) {
+  const appearance = await select.evaluate((element) => {
+    if (!(element instanceof HTMLSelectElement)) throw new Error('선택 입력 관측 실패')
+    const icon = element.parentElement?.querySelector('svg')
+    if (!icon) throw new Error('선택 화살표 관측 실패')
+    const style = getComputedStyle(element)
+    return {
+      fontFamily: style.fontFamily,
+      fontSize: style.fontSize,
+      height: element.getBoundingClientRect().height,
+      iconPointerEvents: getComputedStyle(icon).pointerEvents,
+      iconWidth: icon.getBoundingClientRect().width,
+    }
+  })
+  expect(appearance.fontFamily).toContain('Pretendard')
+  expect(appearance.fontSize).toBe('14px')
+  expect(appearance.height).toBeGreaterThanOrEqual(MIN_CONTROL_HEIGHT)
+  expect(appearance.iconPointerEvents).toBe('none')
+  expect(appearance.iconWidth).toBe(18)
+}
+
+test('인증 관리자 선택·날짜·페이지 컨트롤의 공통 스타일과 실제 조회·지점 이동', async ({
+  page,
+}, testInfo) => {
+  await page.clock.install({ time: new Date(`${TODAY}T03:00:00.000Z`) })
+  const authConfiguration: AdminAuthConfiguration = {
+    enabled: true,
+    configured: true,
+    previewEnabled: false,
+    clientId: 'synthetic-admin-controls-client',
+  }
+  const session: AdminSession = {
+    admin: {
+      id: 'synthetic-admin-controls',
+      name: '가상 컨트롤 관리자',
+      email: 'controls@example.test',
+      role: 'branch_admin',
+      version: 1,
+    },
+    dojos: [
+      { id: 'rouge-suwon', slug: 'suwon', name: '수원점' },
+      { id: 'rouge-gwangju', slug: 'gwangju', name: '광주점' },
+    ],
+    csrfToken: 'synthetic-admin-controls-csrf',
+    expiresAt: '2026-10-08T00:00:00.000Z',
+  }
+  const memberQueries: string[] = []
+  const attendanceQueries: string[] = []
+  const unexpectedApiRequests: string[] = []
+  await page.route('**/api/**', (route) => {
+    unexpectedApiRequests.push(new URL(route.request().url()).pathname)
+    return route.fulfill({ status: 404, json: { code: 'SYNTHETIC_ROUTE_REQUIRED' } })
+  })
+  await page.route('**/api/admin/auth/config', (route) =>
+    route.fulfill({ json: authConfiguration }),
+  )
+  await page.route('**/api/admin/me', (route) => route.fulfill({ json: session }))
+  await page.route('**/api/admin/dojos/*/members?*', (route) => {
+    const url = new URL(route.request().url())
+    memberQueries.push(url.search)
+    const directory: MemberPage & { environment: 'test' } = {
+      branchId: url.pathname.split('/')[4],
+      today: TODAY,
+      members: [],
+      environment: 'test',
+      pagination: {
+        page: Number(url.searchParams.get('page')),
+        pageSize: MEMBER_PAGE_SIZE,
+        hasMore: false,
+      },
+    }
+    return route.fulfill({ json: directory })
+  })
+  await page.route('**/api/admin/dojos/*/dashboard?*', (route) => {
+    const url = new URL(route.request().url())
+    const dashboard: AdminDashboard = {
+      branchId: url.pathname.split('/')[4],
+      today: TODAY,
+      expiryThrough: '2026-10-14',
+      attendanceCount: 0,
+      activeCount: 0,
+      expiringCount: 0,
+      members: [],
+      pagination: {
+        page: Number(url.searchParams.get('page')),
+        pageSize: DASHBOARD_PAGE_SIZE,
+        hasMore: false,
+      },
+    }
+    return route.fulfill({ json: dashboard })
+  })
+  await page.route('**/api/admin/dojos/*/attendances?*', (route) => {
+    const url = new URL(route.request().url())
+    attendanceQueries.push(url.search)
+    const date = url.searchParams.get('date') ?? TODAY
+    const pageNumber = Number(url.searchParams.get('page'))
+    const result: AttendancePage = {
+      branchId: url.pathname.split('/')[4],
+      memberId: null,
+      date,
+      today: TODAY,
+      entries: [],
+      pagination: { page: pageNumber, pageSize: ATTENDANCE_PAGE_SIZE, hasMore: false },
+    }
+    if (date === TODAY) {
+      result.entries = Array.from(
+        { length: pageNumber === 1 ? ATTENDANCE_PAGE_SIZE : 1 },
+        (_, index) => ({
+          id: `synthetic-attendance-${pageNumber}-${index}`,
+          memberId: `synthetic-member-${pageNumber}-${index}`,
+          name: `가상 출석 ${pageNumber}-${index}`,
+          attendanceDate: TODAY,
+          checkedInAt: `${TODAY}T03:00:00.000Z`,
+          source: 'kiosk',
+          reason: '',
+          version: 1,
+        }),
+      )
+      result.pagination.hasMore = pageNumber === 1
+    }
+    return route.fulfill({ json: result })
+  })
+  await page.goto('/admin/suwon/members')
+  await expect(page.getByText('이 페이지 0명', { exact: true })).toBeVisible()
+  const status = page.getByRole('combobox', { name: '회원권 상태', exact: true })
+  const branch = page.getByRole('combobox', { name: '관리 지점', exact: true })
+  await expectSelectAppearance(status)
+  await expectSelectAppearance(branch)
+  await page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }).focus()
+  await page.keyboard.press('Tab')
+  await expect(status).toBeFocused()
+  expect(await status.evaluate((element) => getComputedStyle(element).outlineWidth)).toBe('3px')
+  await status.selectOption('none')
+  await expect(status).toHaveValue('none')
+  await expect.poll(() => memberQueries.at(-1)).toContain('status=none&page=1')
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({
+    path: testInfo.outputPath('mat-admin-selects-mobile.png'),
+    fullPage: true,
+  })
+  await branch.selectOption('gwangju')
+  await expect(page).toHaveURL(/\/admin\/gwangju$/)
+  await expect(
+    page.getByRole('heading', { name: '표시할 만료 예정 회원이 없습니다' }),
+  ).toBeVisible()
+  const referenceDate = page.getByText(`기준 날짜: ${TODAY} (한국 시간)`, { exact: true })
+  expect(await referenceDate.evaluate((element) => getComputedStyle(element).fontSize)).toBe('12px')
+  await expect(page.getByLabel('오늘 출석 인원')).toContainText('0명')
+  await page.getByRole('link', { name: '출석 기록 확인', exact: true }).click()
+  await expect(page).toHaveURL(/\/admin\/gwangju\/attendance$/)
+  await expect(page.getByRole('link', { name: '가상 출석 1-0', exact: true })).toBeVisible()
+  const date = page.getByLabel('출석 조회 날짜', { exact: true })
+  const dateAppearance = await date.evaluate((element) => {
+    if (!(element instanceof HTMLInputElement)) throw new Error('날짜 입력 관측 실패')
+    const label = element.labels?.[0]
+    if (!label) throw new Error('날짜 레이블 관측 실패')
+    return {
+      type: element.type,
+      required: element.required,
+      height: element.getBoundingClientRect().height,
+      fontSize: getComputedStyle(element).fontSize,
+      fontFamily: getComputedStyle(element).fontFamily,
+      labelFontSize: getComputedStyle(label).fontSize,
+    }
+  })
+  expect(dateAppearance.type).toBe('date')
+  expect(dateAppearance.required).toBe(true)
+  expect(dateAppearance.height).toBeGreaterThanOrEqual(MIN_CONTROL_HEIGHT)
+  expect(dateAppearance.fontSize).toBe('14px')
+  expect(dateAppearance.fontFamily).toContain('Pretendard')
+  expect(dateAppearance.labelFontSize).toBe('14px')
+  await date.focus()
+  await date.press('ArrowRight')
+  expect(await date.evaluate((element) => getComputedStyle(element).outlineWidth)).toBe('3px')
+  const pager = page.getByRole('navigation', { name: '출석 페이지', exact: true })
+  const currentPage = pager.locator('[aria-current="page"]')
+  await expect(currentPage).toHaveCount(1)
+  await expect(currentPage).toHaveText('1페이지')
+  for (const control of [currentPage, ...(await pager.getByRole('button').all())]) {
+    expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(MIN_CONTROL_HEIGHT)
+    expect(await control.evaluate((element) => getComputedStyle(element).fontSize)).toBe('14px')
+  }
+  await expect(pager.getByRole('button', { name: '이전 출석 페이지' })).toBeDisabled()
+  await pager.getByRole('button', { name: '다음 출석 페이지' }).click()
+  await expect(currentPage).toHaveText('2페이지')
+  await expect.poll(() => attendanceQueries.at(-1)).toContain('page=2')
+  await date.fill('2026-10-08')
+  await expect(
+    page.getByRole('heading', { name: '저장된 출석이 없습니다', exact: true }),
+  ).toBeVisible()
+  await expect(currentPage).toHaveText('1페이지')
+  await expect
+    .poll(() => {
+      const query = new URLSearchParams(attendanceQueries.at(-1) ?? '')
+      return { date: query.get('date'), page: query.get('page') }
+    })
+    .toEqual({ date: '2026-10-08', page: '1' })
+  await expect(pager.getByRole('button', { name: '이전 출석 페이지' })).toBeDisabled()
+  await expect(pager.getByRole('button', { name: '다음 출석 페이지' })).toBeDisabled()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({
+    path: testInfo.outputPath('mat-admin-date-pager-mobile.png'),
+    fullPage: true,
+  })
+  expect(unexpectedApiRequests).toEqual([])
+})

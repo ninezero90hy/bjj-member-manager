@@ -1,4 +1,5 @@
 import { useBranch } from '../hooks/useBranch'
+import { SelectControl } from '../components/SelectControl'
 import { useState } from 'react'
 import { ArrowLeft, ArrowRight, Search } from 'lucide-react'
 import { Link, useParams } from 'react-router'
@@ -132,7 +133,7 @@ function PreviewMembersPage() {
           </label>
           <label className="filter-field">
             <span>회원권 상태</span>
-            <select
+            <SelectControl
               value={status}
               onChange={(event) => {
                 const selectedStatus = event.target.value
@@ -146,7 +147,7 @@ function PreviewMembersPage() {
                   {label}
                 </option>
               ))}
-            </select>
+            </SelectControl>
           </label>
         </div>
         {error && (

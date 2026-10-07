@@ -234,7 +234,7 @@ export function ManagedProductsPage() {
             </tbody>
           </table>
         </div>
-        <div className="toolbar">
+        <nav className="pagination" aria-label="상품 목록 페이지">
           <button
             className="button button-outline"
             disabled={!result || page === 1}
@@ -242,10 +242,13 @@ export function ManagedProductsPage() {
               setEditor(undefined)
               setPage(page - 1)
             }}
+            aria-label="이전 상품 페이지"
           >
-            이전 상품 페이지
+            이전
           </button>
-          <span>{page}페이지</span>
+          <span className="pagination-current" aria-current="page">
+            {page}페이지
+          </span>
           <button
             className="button button-outline"
             disabled={!result?.hasMore}
@@ -253,11 +256,12 @@ export function ManagedProductsPage() {
               setEditor(undefined)
               setPage(page + 1)
             }}
+            aria-label="다음 상품 페이지"
           >
-            다음 상품 페이지
+            다음
           </button>
-        </div>
-        <p>
+        </nav>
+        <p className="helper-text">
           판매 중지 상품은 신규 구매에 사용할 수 없습니다. 기존 구매·결제와 약정 혜택은 보존합니다.
         </p>
       </section>

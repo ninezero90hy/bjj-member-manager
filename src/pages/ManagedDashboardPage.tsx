@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { PageHeading } from '../components/shared'
+import { EmptyState, PageHeading } from '../components/shared'
 import { useBranch } from '../hooks/useBranch'
 import { useAdminDashboard } from '../hooks/useAdminDashboard'
 import { daysUntil } from '../domain/membership'
@@ -39,7 +39,9 @@ export function ManagedDashboardPage() {
       </section>
       {result && (
         <>
-          <p>기준 날짜: {result.today} (한국 시간)</p>
+          <p className="helper-text dashboard-reference-date">
+            기준 날짜: {result.today} (한국 시간)
+          </p>
           <div className="stats-grid">
             <article className="stat-card" aria-label="오늘 출석 인원">
               <div className="stat-label">오늘 출석</div>
@@ -48,7 +50,9 @@ export function ManagedDashboardPage() {
                 <small>명</small>
               </strong>
               <p>하루 한 건 · 환불 후에도 기록 유지</p>
-              <Link to={`${adminPath}/attendance`}>출석 기록 확인</Link>
+              <Link className="button button-outline" to={`${adminPath}/attendance`}>
+                출석 기록 확인
+              </Link>
             </article>
             <article className="stat-card" aria-label="이용 중 회원 수">
               <div className="stat-label">이용 중인 회원</div>
@@ -75,11 +79,11 @@ export function ManagedDashboardPage() {
               <Link to={`${adminPath}/members`}>회원 목록</Link>
             </div>
             {!result.members.length && (
-              <p>
+              <EmptyState title="표시할 만료 예정 회원이 없습니다">
                 {result.expiringCount === 0
                   ? '만료 예정 회원이 없습니다.'
                   : '이 페이지에는 만료 예정 회원이 없습니다.'}
-              </p>
+              </EmptyState>
             )}
             <div className="member-summary-list">
               {result.members.map((member) => (
@@ -101,23 +105,27 @@ export function ManagedDashboardPage() {
                 </div>
               ))}
             </div>
-            <div className="pagination">
+            <nav className="pagination" aria-label="만료 예정 회원 목록 페이지">
               <button
                 className="button button-outline"
                 disabled={page === 1}
                 onClick={() => setPage(page - 1)}
+                aria-label="이전 만료 페이지"
               >
-                이전 만료 페이지
+                이전
               </button>
-              <span>{page} 페이지</span>
+              <span className="pagination-current" aria-current="page">
+                {page} 페이지
+              </span>
               <button
                 className="button button-outline"
                 disabled={!result.pagination.hasMore}
                 onClick={() => setPage(page + 1)}
+                aria-label="다음 만료 페이지"
               >
-                다음 만료 페이지
+                다음
               </button>
-            </div>
+            </nav>
           </section>
         </>
       )}

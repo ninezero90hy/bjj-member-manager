@@ -215,7 +215,7 @@ export function KioskDevicesPanel() {
           </tbody>
         </table>
       </div>
-      <div className="toolbar">
+      <nav className="pagination" aria-label="기기 목록 페이지">
         <button
           className="button button-outline"
           disabled={!result || page === 1}
@@ -223,10 +223,13 @@ export function KioskDevicesPanel() {
             setEditor(undefined)
             setPage(page - 1)
           }}
+          aria-label="이전 기기 페이지"
         >
-          이전 기기 페이지
+          이전
         </button>
-        <span>{page}페이지</span>
+        <span className="pagination-current" aria-current="page">
+          {page}페이지
+        </span>
         <button
           className="button button-outline"
           disabled={!result?.hasMore}
@@ -234,11 +237,12 @@ export function KioskDevicesPanel() {
             setEditor(undefined)
             setPage(page + 1)
           }}
+          aria-label="다음 기기 페이지"
         >
-          다음 기기 페이지
+          다음
         </button>
-      </div>
-      <p>
+      </nav>
+      <p className="helper-text">
         기기를 등록한 뒤 연결 코드를 발급하고 해당 지점 태블릿 화면에서 입력해주세요. 연결된
         태블릿에서 회원 조회와 출석을 처리할 수 있습니다.
       </p>

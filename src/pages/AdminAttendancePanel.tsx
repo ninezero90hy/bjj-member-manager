@@ -78,7 +78,7 @@ export function AdminAttendancePanel({ memberId = null }: { memberId?: string | 
     >
       <h2>{memberId ? '회원 출석 이력' : '날짜별 출석 기록'}</h2>
       {!memberId && (
-        <label>
+        <label className="date-filter-field">
           출석 조회 날짜
           <input
             type="date"
@@ -100,22 +100,28 @@ export function AdminAttendancePanel({ memberId = null }: { memberId?: string | 
         />
       )}
       {renderEntries()}
-      <nav className="toolbar" aria-label="출석 페이지">
+      <nav className="pagination" aria-label="출석 페이지">
         <button
           className="button button-outline"
           disabled={state.loading || page === 1}
           onClick={() => setPage(page - 1)}
+          aria-label="이전 출석 페이지"
         >
-          이전 출석 페이지
+          이전
         </button>
-        <span>{page}페이지</span>
+        <span className="pagination-current" aria-current="page">
+          {page}페이지
+        </span>
         <button
           className="button button-outline"
           disabled={state.loading || !state.result?.pagination.hasMore}
           onClick={() => setPage(page + 1)}
+          aria-label="다음 출석 페이지"
         >
-          다음 출석 페이지
+          다음
         </button>
+      </nav>
+      <div className="pagination-tools">
         <button
           className="button button-outline"
           onClick={() => setRevision(revision + 1)}
@@ -123,7 +129,7 @@ export function AdminAttendancePanel({ memberId = null }: { memberId?: string | 
         >
           출석 다시 불러오기
         </button>
-      </nav>
+      </div>
       {memberId && (
         <AttendanceChangesPanel branchId={branch.id} memberId={memberId} revision={revision} />
       )}

@@ -10,6 +10,7 @@ import {
 import { branches, defaultBranch } from '../config/branches'
 import { BranchContext } from '../hooks/useBranch'
 import { useAdminAuth } from '../hooks/useAdminAuth'
+import { SelectControl } from './SelectControl'
 import { NotFoundPage } from '../pages/ProjectPages'
 import { Link, Navigate, NavLink, Outlet, useNavigate, useParams } from 'react-router'
 
@@ -120,8 +121,8 @@ export function AdminLayout() {
         <div className="admin-main">
           <header className="topbar">
             <label className="branch-selector">
-              <span>관리 지점</span>
-              <select
+              <span className="branch-selector-label">관리 지점</span>
+              <SelectControl
                 aria-label="관리 지점"
                 value={branch.slug}
                 onChange={(event) => navigate(`/admin/${event.target.value}`)}
@@ -131,7 +132,7 @@ export function AdminLayout() {
                     {item.name}
                   </option>
                 ))}
-              </select>
+              </SelectControl>
             </label>
             <Link className="button button-outline" to={`/kiosk/${branch.slug}`}>
               태블릿 화면

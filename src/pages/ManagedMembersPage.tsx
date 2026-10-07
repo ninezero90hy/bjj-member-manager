@@ -11,6 +11,7 @@ import { useState } from 'react'
 import { ArrowLeft, ArrowRight, Search } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { EmptyState, PageHeading, StatusBadge } from '../components/shared'
+import { SelectControl } from '../components/SelectControl'
 import { statusLabels } from '../config/statusLabels'
 import { MEMBER_STATES, type ManagedMember, type MemberSearch } from '../domain/memberManagement'
 import { useBranch } from '../hooks/useBranch'
@@ -245,7 +246,7 @@ export function ManagedMembersPage() {
           </label>
           <label className="filter-field">
             <span>회원권 상태</span>
-            <select
+            <SelectControl
               aria-label="회원권 상태"
               value={search.status}
               onChange={(event) => {
@@ -262,25 +263,29 @@ export function ManagedMembersPage() {
                   {memberStateLabels[status]}
                 </option>
               ))}
-            </select>
+            </SelectControl>
           </label>
         </div>
         {renderMembers()}
-        <nav className="toolbar" aria-label="회원 목록 페이지">
+        <nav className="pagination" aria-label="회원 목록 페이지">
           <button
             className="button button-outline"
             disabled={loading || search.page === 1}
             onClick={() => setSearch({ ...search, page: search.page - 1 })}
+            aria-label="이전 페이지"
           >
-            이전 페이지
+            이전
           </button>
-          <span>{search.page}페이지</span>
+          <span className="pagination-current" aria-current="page">
+            {search.page}페이지
+          </span>
           <button
             className="button button-outline"
             disabled={loading || !directory?.pagination.hasMore}
             onClick={() => setSearch({ ...search, page: search.page + 1 })}
+            aria-label="다음 페이지"
           >
-            다음 페이지
+            다음
           </button>
         </nav>
         {directory && <p className="table-caption">이 페이지 {directory.members.length}명</p>}

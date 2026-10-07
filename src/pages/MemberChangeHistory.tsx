@@ -66,23 +66,27 @@ export function MemberChangeHistory({
           </dl>
         </article>
       ))}
-      <div className="toolbar">
+      <nav className="pagination" aria-label="회원 정보 변경 이력 페이지">
         <button
           className="button button-outline"
           disabled={!result || page === 1}
           onClick={() => setPage(page - 1)}
+          aria-label="이전 변경 이력"
         >
-          이전 변경 이력
+          이전
         </button>
-        <span>{page}페이지</span>
+        <span className="pagination-current" aria-current="page">
+          {page}페이지
+        </span>
         <button
           className="button button-outline"
           disabled={!result?.hasMore}
           onClick={() => setPage(page + 1)}
+          aria-label="다음 변경 이력"
         >
-          다음 변경 이력
+          다음
         </button>
-      </div>
+      </nav>
     </section>
   )
 }

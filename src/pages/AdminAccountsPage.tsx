@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router'
+import { SelectControl } from '../components/SelectControl'
 import type { Branch } from '../config/branches'
 import type { AdminRole, AdminSession } from '../domain/admin'
 import type {
@@ -38,7 +39,7 @@ function AdminGrantFields({
     <div className="account-grant-fields">
       <label>
         <span>관리자 역할</span>
-        <select
+        <SelectControl
           value={role}
           onChange={(event) => {
             const selected = event.target.value
@@ -48,7 +49,7 @@ function AdminGrantFields({
         >
           <option value="branch_admin">지점 관리자</option>
           <option value="super_admin">총관리자</option>
-        </select>
+        </SelectControl>
       </label>
       {role === 'super_admin' && <p>총관리자는 모든 지점과 관리자 계정을 관리합니다.</p>}
       {role === 'branch_admin' && (
@@ -382,7 +383,7 @@ function AdminDirectoryPanel({ session }: { session: AdminSession }) {
               }
             />
           )}
-          <nav className="account-pagination" aria-label="관리자 목록 페이지">
+          <nav className="pagination" aria-label="관리자 목록 페이지">
             <button
               className="button button-outline"
               disabled={saving || page === 1}
@@ -390,7 +391,9 @@ function AdminDirectoryPanel({ session }: { session: AdminSession }) {
             >
               이전
             </button>
-            <span>{page}페이지</span>
+            <span className="pagination-current" aria-current="page">
+              {page}페이지
+            </span>
             <button
               className="button button-outline"
               disabled={saving || !directory.hasMore}

@@ -444,23 +444,27 @@ function ScopedMemberHistoryPanel({
         </span>
       </div>
       {renderHistory()}
-      <nav className="toolbar" aria-label="회원권 이력 페이지">
+      <nav className="pagination" aria-label="회원권 이력 페이지">
         <button
           type="button"
           className="button button-outline"
           disabled={loading || page === 1}
           onClick={() => setPage(page - 1)}
+          aria-label="이전 페이지"
         >
-          이전 페이지
+          이전
         </button>
-        <span aria-live="polite">{page}페이지</span>
+        <span className="pagination-current" aria-current="page" aria-live="polite">
+          {page}페이지
+        </span>
         <button
           type="button"
           className="button button-outline"
           disabled={loading || !hasMore}
           onClick={() => setPage(page + 1)}
+          aria-label="다음 페이지"
         >
-          다음 페이지
+          다음
         </button>
       </nav>
       <p className="table-caption">

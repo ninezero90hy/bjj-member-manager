@@ -1,5 +1,6 @@
 import { useSearchParams } from 'react-router'
 import { useEffect, useState } from 'react'
+import { SelectControl } from '../components/SelectControl'
 import type { ManagedMember } from '../domain/memberManagement'
 import {
   MEMBERSHIP_CONTRACT_NOTICE,
@@ -124,7 +125,7 @@ function PurchaseForm({
         <fieldset className="registration-fields" disabled={mutation.locked}>
           <label>
             구매 상품
-            <select
+            <SelectControl
               required
               value={selection.id}
               onChange={(event) => {
@@ -149,7 +150,7 @@ function PurchaseForm({
                     {product.price.toLocaleString('ko-KR')}원
                   </option>
                 ))}
-            </select>
+            </SelectControl>
           </label>
           <label>
             실제 결제 금액(원)
@@ -166,7 +167,7 @@ function PurchaseForm({
           </label>
           <label>
             결제 수단
-            <select
+            <SelectControl
               value={selection.method}
               onChange={(event) => setSelection({ ...selection, method: event.target.value })}
             >
@@ -175,7 +176,7 @@ function PurchaseForm({
                   {paymentLabels[method]}
                 </option>
               ))}
-            </select>
+            </SelectControl>
           </label>
           <label>
             결제 메모
@@ -248,7 +249,7 @@ function PurchaseForm({
           </button>
         </div>
       </form>
-      <div className="toolbar">
+      <nav className="pagination" aria-label="구매 상품 목록 페이지">
         <button
           className="button button-outline"
           disabled={mutation.locked || page === 1 || !result}
@@ -256,10 +257,13 @@ function PurchaseForm({
             setSelection({ ...selection, id: '', confirmed: false })
             setPage(page - 1)
           }}
+          aria-label="이전 구매 상품"
         >
-          이전 구매 상품
+          이전
         </button>
-        <span>{page}페이지</span>
+        <span className="pagination-current" aria-current="page">
+          {page}페이지
+        </span>
         <button
           className="button button-outline"
           disabled={mutation.locked || !result?.hasMore}
@@ -267,9 +271,12 @@ function PurchaseForm({
             setSelection({ ...selection, id: '', confirmed: false })
             setPage(page + 1)
           }}
+          aria-label="다음 구매 상품"
         >
-          다음 구매 상품
+          다음
         </button>
+      </nav>
+      <div className="pagination-tools">
         <button
           className="button button-outline"
           disabled={mutation.locked}
