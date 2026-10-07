@@ -1,3 +1,4 @@
+import { verifyOperationalWorkflow } from './verify-operational-workflow.ts'
 import {
   verifyAdminDashboardQueries,
   verifyAdminDashboardMutations,
@@ -2390,6 +2391,7 @@ async function verifyRegistration(database: D1Database) {
   await verifyAdminDashboardMutations(database, actor)
   await verifyAdminDashboardHttp(database, actor)
   await verifyDeviceRuntime(CONFIG, stateRoot, actor, database)
+  await verifyOperationalWorkflow(database, actor)
 
   await database
     .prepare('UPDATE admins SET version = version + 1 WHERE id = ?')

@@ -1,0 +1,272 @@
+import assert from 'node:assert/strict'
+import type { D1Database } from '@cloudflare/workers-types'
+import { parseKioskLookup, parseKioskSelection } from '../src/domain/kioskLookup.ts'
+import { parseKioskAttendance } from '../src/domain/kioskAttendance.ts'
+import { createMemberRegistrationStore, type MemberActor } from '../workers/members/registration.ts'
+import { createMemberQueryStore } from '../workers/members/queries.ts'
+import { createMemberHistoryStore } from '../workers/members/history.ts'
+import { createProductStore } from '../workers/products/store.ts'
+import { createMembershipPurchaseStore } from '../workers/memberships/purchases.ts'
+import { createMembershipPauseStore } from '../workers/memberships/pauses.ts'
+import { createDeviceStore } from '../workers/devices/store.ts'
+import { rotateDeviceCredential } from '../workers/devices/credentials.ts'
+import { kioskSessionResponse } from '../workers/devices/session-router.ts'
+import { randomCredential } from '../workers/auth/http.ts'
+import { kioskLookupResponse } from '../workers/kiosk/router.ts'
+import { kioskAttendanceResponse } from '../workers/attendance/router.ts'
+import { readAdminAttendance } from '../workers/attendance/admin-queries.ts'
+
+const DOJO = 'rouge-suwon'
+const NOW = '2026-10-07T00:00:00.000Z'
+const TODAY = '2026-10-07'
+const ORIGIN = 'http://localhost:5173'
+const FAMILY_PHONE = '01099008866'
+
+/** 같은 가상 회원의 등록·구매·기기 출석·연장·휴회·관리자 보존 조회를 격리 D1에서 이어 검증한다. */
+export async function verifyOperationalWorkflow(database: D1Database, actor: MemberActor) {
+  const registration = createMemberRegistrationStore(database)
+  const member = await registration.register(
+    actor,
+    DOJO,
+    {
+      name: '검증가',
+      phone: FAMILY_PHONE,
+      registeredDate: TODAY,
+      note: '합성 운영 흐름',
+    },
+    'operational-member-first',
+    NOW,
+  )
+  const family = await registration.register(
+    actor,
+    DOJO,
+    {
+      name: '검증나',
+      phone: FAMILY_PHONE,
+      registeredDate: TODAY,
+      note: '같은 전화번호의 다른 ID',
+    },
+    'operational-member-family',
+    NOW,
+  )
+  assert.notEqual(member.id, family.id)
+  const product = await createProductStore(database).create(
+    actor,
+    DOJO,
+    {
+      name: '통합 검증 1개월',
+      durationMonths: 1,
+      price: 100000,
+      isActive: true,
+      salesTerms: '시작·종료일 포함, 달력 개월',
+    },
+    'operational-product-create',
+    NOW,
+  )
+  const profile = async () => {
+    const current = await createMemberQueryStore(database).find(actor, DOJO, member.id, TODAY, NOW)
+    assert(current)
+    return current
+  }
+  const purchase = async (key: string) => {
+    const current = await profile()
+    await createMembershipPurchaseStore(database).purchase(
+      actor,
+      DOJO,
+      member.id,
+      {
+        productId: product.targetId,
+        productVersion: 1,
+        memberVersion: current.version,
+        periodId: current.membership?.id ?? null,
+        periodVersion: current.currentPeriodVersion ?? null,
+        amount: 100000,
+        method: 'cash',
+        note: '가상 수기 결제',
+        expectedToday: TODAY,
+        termsConfirmed: true,
+      },
+      key,
+      NOW,
+    )
+  }
+  await purchase('operational-purchase-first')
+  const firstPeriod = await profile()
+  assert(firstPeriod.membership)
+  assert.equal(firstPeriod.membership.startDate, TODAY)
+  assert.equal(firstPeriod.membership.endDate, '2026-11-06')
+  const history = () => createMemberHistoryStore(database).read(actor, DOJO, member.id, 1, NOW)
+  const originalHistory = await history()
+  assert(originalHistory)
+  assert.equal(originalHistory.purchases.length, 1)
+  assert.equal(originalHistory.payments.length, 1)
+  await purchase('operational-purchase-extension')
+  const extended = await profile()
+  assert(extended.membership)
+  assert.equal(extended.membership.id, firstPeriod.membership.id)
+  assert.equal(extended.membership.endDate, '2026-12-06')
+  const extendedHistory = await history()
+  assert(extendedHistory)
+  assert.equal(extendedHistory.purchases.length, 2)
+  assert.equal(extendedHistory.payments.length, 2)
+  assert.deepEqual(
+    extendedHistory.purchases.find((entry) => entry.id === originalHistory.purchases[0]?.id),
+    originalHistory.purchases[0],
+  )
+  assert.deepEqual(
+    extendedHistory.payments.find((entry) => entry.id === originalHistory.payments[0]?.id),
+    originalHistory.payments[0],
+  )
+
+  const devices = createDeviceStore(database)
+  const device = await devices.register(
+    actor,
+    DOJO,
+    { name: '가상 통합 태블릿' },
+    'operational-device-register',
+    NOW,
+  )
+  const credential = randomCredential()
+  await rotateDeviceCredential(
+    database,
+    actor,
+    DOJO,
+    device.targetId,
+    { version: 1, credential },
+    'operational-device-credential',
+    NOW,
+  )
+  const environment = {
+    DB: database,
+    APP_ENV: 'test',
+    AUTH_ENABLED: 'true',
+    GOOGLE_CLIENT_ID: 'local-test',
+    AUTH_ORIGIN: ORIGIN,
+  }
+  const kioskRequest = (path: string, body: unknown, key?: string) =>
+    new Request(`${ORIGIN}/api/kiosk/${path}?branchId=${DOJO}`, {
+      method: 'POST',
+      headers: {
+        Origin: ORIGIN,
+        'Content-Type': 'application/json',
+        Cookie: `bjj_kiosk=${credential}`,
+        ...(key ? { 'Idempotency-Key': key } : {}),
+      },
+      body: JSON.stringify(body),
+    })
+  const connection = await kioskSessionResponse(
+    kioskRequest('session', { credential }),
+    environment,
+    NOW,
+  )
+  assert.equal(connection.status, 200)
+  assert(connection.headers.get('Set-Cookie')?.includes('HttpOnly'))
+  const lookup = await kioskLookupResponse(
+    kioskRequest('member-lookups', { lastFour: '8866' }),
+    environment,
+    NOW,
+  )
+  assert.equal(lookup.status, 200)
+  const candidates = parseKioskLookup(await lookup.json())
+  assert.equal(candidates.outcome, 'choose')
+  assert.equal(candidates.candidates.length, 2)
+  const candidate = candidates.candidates.find((entry) => entry.displayName === '검*가')
+  assert(candidate)
+  const selectedBody = { selectionToken: candidate.selectionToken }
+  const select = () =>
+    kioskLookupResponse(kioskRequest('member-selections', selectedBody), environment, NOW)
+  const selected = await select()
+  assert.equal(selected.status, 200)
+  assert.equal(parseKioskSelection(await selected.json()).endDate, '2026-12-06')
+  const checkIn = (key: string, body = selectedBody) =>
+    kioskAttendanceResponse(kioskRequest('check-ins', body, key), environment, NOW)
+  const stored = await checkIn('operational-attendance-first')
+  assert.equal(stored.status, 200)
+  assert.equal(stored.headers.get('Cache-Control'), 'no-store')
+  const receipt = parseKioskAttendance(await stored.json())
+  assert.equal(receipt.outcome, 'created')
+  assert.equal(receipt.replayed, false)
+  assert.equal(receipt.attendanceDate, TODAY)
+  const repeated = await checkIn('operational-attendance-first')
+  assert.equal(repeated.status, 200)
+  assert.deepEqual(parseKioskAttendance(await repeated.json()), { ...receipt, replayed: true })
+
+  await createMembershipPauseStore(database).register(
+    actor,
+    DOJO,
+    member.id,
+    {
+      memberVersion: extended.version,
+      periodId: extended.membership.id,
+      periodVersion: extended.currentPeriodVersion ?? 0,
+      startDate: TODAY,
+      endDate: '2026-10-09',
+      reason: '통합 흐름 가상 휴회',
+      expectedToday: TODAY,
+    },
+    'operational-pause-register',
+    NOW,
+  )
+  const paused = await profile()
+  assert.equal(paused.status, 'paused')
+  assert.equal(paused.membership?.endDate, '2026-12-09')
+  assert.equal((await select()).status, 409)
+  const freshLookup = await kioskLookupResponse(
+    kioskRequest('member-lookups', { lastFour: '8866' }),
+    environment,
+    NOW,
+  )
+  assert.equal(freshLookup.status, 200)
+  const freshCandidate = parseKioskLookup(await freshLookup.json()).candidates.find(
+    (entry) => entry.displayName === '검*가',
+  )
+  assert(freshCandidate)
+  const freshBody = { selectionToken: freshCandidate.selectionToken }
+  const pausedSelection = await kioskLookupResponse(
+    kioskRequest('member-selections', freshBody),
+    environment,
+    NOW,
+  )
+  assert.equal(pausedSelection.status, 200)
+  assert.equal(parseKioskSelection(await pausedSelection.json()).status, 'paused')
+  const denied = await checkIn('operational-attendance-new-paused', freshBody)
+  assert.equal(denied.status, 409)
+  assert.deepEqual(await denied.json(), {
+    code: 'MEMBERSHIP_PAUSED',
+    message: '현재 회원권으로 출석할 수 없습니다.',
+  })
+  const oldResult = await checkIn('operational-attendance-first')
+  assert.equal(oldResult.status, 200)
+  assert.deepEqual(parseKioskAttendance(await oldResult.json()), { ...receipt, replayed: true })
+  const finalHistory = await history()
+  assert(finalHistory)
+  assert.deepEqual(finalHistory.purchases, extendedHistory.purchases)
+  assert.deepEqual(finalHistory.payments, extendedHistory.payments)
+  assert.equal(finalHistory.pauses.length, 1)
+  assert.equal(finalHistory.pauses[0]?.grantedDays, 3)
+  const attendance = await readAdminAttendance(
+    database,
+    actor,
+    DOJO,
+    member.id,
+    TODAY,
+    1,
+    TODAY,
+    NOW,
+  )
+  assert.equal(attendance.entries.length, 1)
+  assert.equal(attendance.entries[0]?.id, receipt.attendanceId)
+  assert.equal(attendance.entries[0]?.checkedInAt, receipt.checkedInAt)
+  await devices.revoke(
+    actor,
+    DOJO,
+    device.targetId,
+    { version: 2 },
+    'operational-device-revoke',
+    NOW,
+  )
+  assert.equal((await checkIn('operational-attendance-first')).status, 401)
+  console.info(
+    '격리 D1 동일 회원의 등록·공유 번호·달력 구매/연장·기기 연결·출석 재확인·휴회·원결제/최초 출석 보존·기기 해제 통합 흐름 통과. 실기기·원격 CPU 검증 아님.',
+  )
+}
