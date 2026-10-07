@@ -757,6 +757,31 @@
   color: var(--mat-text-secondary);
   font-size: var(--mat-text-label);
 }
+.member-detail-tabs.member-membership-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mat-space-2);
+  padding: var(--mat-space-2);
+  border: 0;
+  border-radius: var(--mat-radius-control);
+  background: var(--mat-surface-subtle);
+}
+.member-detail-tab.member-membership-tab {
+  min-height: 44px;
+  padding: var(--mat-space-2) var(--mat-space-3);
+  border: 1px solid transparent;
+  border-radius: var(--mat-radius-control);
+}
+.member-membership-tab[aria-selected='true'] {
+  border-color: var(--mat-border);
+  background: var(--mat-surface);
+}
+.member-membership-guide h2 {
+  margin-bottom: var(--mat-space-2);
+}
+.member-membership-guide .helper-text {
+  margin-bottom: var(--mat-space-4);
+}
 @media (max-width: 760px) {
   .member-summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

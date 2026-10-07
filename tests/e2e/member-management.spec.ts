@@ -133,12 +133,25 @@ async function mockMemberDetail(page: Page, profile: ManagedMember = member) {
   )
 }
 
+/** 상위 상세 탭과 구분하여 회원권 업무 구획을 선택한다. */
+async function selectMembershipView(
+  page: Page,
+  name: '구매·연장' | '휴회' | '기간 조정' | '환불' | '이력',
+) {
+  await page
+    .getByRole('tablist', { name: '회원권 관리 보기', exact: true })
+    .getByRole('tab', { name, exact: true })
+    .click()
+}
+
 test('회원 상세는 요약과 업무별 탭을 함께 표시하고 모바일에서도 넘치지 않는다', async ({
   page,
 }, testInfo) => {
   await mockMemberDetail(page, { ...member, currentPeriodVersion: null })
   await page.goto(`/admin/suwon/members/${member.id}`)
   await expect(page.getByRole('heading', { name: member.name, exact: true })).toBeVisible()
+  // 회원권 업무 구획을 분리했으므로 보존 이력은 이력 탭에서 확인한다.
+  await selectMembershipView(page, '이력')
   await expect(page.getByRole('region', { name: '회원권 이력', exact: true })).toBeVisible()
   await page.screenshot({
     path: testInfo.outputPath('member-detail-before-or-after-desktop.png'),
@@ -191,7 +204,9 @@ test('회원 상세는 요약과 업무별 탭을 함께 표시하고 모바일�
   await attendanceTab.press('ArrowRight')
   await expect(membershipTab).toBeFocused()
   await expect(membershipTab).toHaveAttribute('aria-selected', 'true')
-  await expect(page.getByRole('tabpanel')).toHaveCount(1)
+  const membershipPanel = page.getByRole('tabpanel', { name: '회원권 관리', exact: true })
+  await expect(membershipPanel).toHaveCount(1)
+  await expect(membershipPanel.getByRole('tabpanel', { name: '이력', exact: true })).toHaveCount(1)
   expect(
     await membershipTab.evaluate((tab) => {
       const panelId = tab.getAttribute('aria-controls')
@@ -209,6 +224,143 @@ test('회원 상세는 요약과 업무별 탭을 함께 표시하고 모바일�
     path: testInfo.outputPath('member-detail-summary-and-tabs-mobile.png'),
     fullPage: true,
   })
+})
+
+test('회원권 관리 하위 탭은 기본 구매·업무 안내·키보드 이동과 모바일 배치를 유지한다', async ({
+  page,
+}, testInfo) => {
+  await mockMemberDetail(page, { ...member, currentPeriodVersion: null })
+  await page.goto(`/admin/suwon/members/${member.id}`)
+  const mainTabs = page.getByRole('tablist', { name: '회원 상세 보기', exact: true })
+  const tabs = page.getByRole('tablist', { name: '회원권 관리 보기', exact: true })
+  await expect(mainTabs.getByRole('tab')).toHaveCount(3)
+  await expect(tabs.getByRole('tab')).toHaveCount(5)
+  const purchase = tabs.getByRole('tab', { name: '구매·연장', exact: true })
+  await expect(purchase).toHaveAttribute('aria-selected', 'true')
+  const membershipPanel = page.getByRole('tabpanel', { name: '회원권 관리', exact: true })
+  await expect(membershipPanel).toHaveCount(1)
+  await expect(
+    membershipPanel.getByRole('tabpanel', { name: '구매·연장', exact: true }),
+  ).toHaveCount(1)
+  await expect(
+    page.getByRole('button', { name: '회원권 등록·추가 구매', exact: true }),
+  ).toBeVisible()
+  await expect(page.getByRole('region', { name: '회원권 구매', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: '회원권 이력', exact: true })).toHaveCount(0)
+  await purchase.focus()
+  await purchase.press('ArrowRight')
+  const pause = tabs.getByRole('tab', { name: '휴회', exact: true })
+  await expect(pause).toBeFocused()
+  await expect(pause).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('heading', { name: '등록한 휴회 확인', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '휴회 등록', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: '휴회 이력 보기', exact: true }).click()
+  const history = tabs.getByRole('tab', { name: '이력', exact: true })
+  await expect(history).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('region', { name: '회원권 이력', exact: true })).toBeVisible()
+  await selectMembershipView(page, '기간 조정')
+  await expect(
+    page.getByRole('heading', { name: '조정할 이용기간이 없습니다', exact: true }),
+  ).toBeVisible()
+  await expect(
+    page.getByText('회원권을 등록한 뒤 이용기간을 조정할 수 있습니다.', { exact: true }),
+  ).toBeVisible()
+  await expect(page.getByRole('button', { name: '이용기간 직접 조정', exact: true })).toHaveCount(0)
+  await selectMembershipView(page, '환불')
+  await expect(
+    page.getByRole('heading', { name: '환불할 회원권이 없습니다', exact: true }),
+  ).toBeVisible()
+  await expect(
+    page.getByText('환불 기록은 현재 회원권이 있는 경우에만 남길 수 있습니다.', { exact: true }),
+  ).toBeVisible()
+  await expect(page.getByRole('button', { name: '환불 결과 기록', exact: true })).toHaveCount(0)
+  const refund = tabs.getByRole('tab', { name: '환불', exact: true })
+  await refund.focus()
+  await refund.press('End')
+  await expect(history).toBeFocused()
+  await expect(history).toHaveAttribute('aria-selected', 'true')
+  await history.press('ArrowRight')
+  await expect(purchase).toBeFocused()
+  await expect(purchase).toHaveAttribute('aria-selected', 'true')
+  await purchase.press('ArrowLeft')
+  await expect(history).toBeFocused()
+  await history.press('Home')
+  await expect(purchase).toBeFocused()
+  await expect(purchase).toHaveAttribute('aria-selected', 'true')
+  expect(
+    await purchase.evaluate((tab) => {
+      const panelId = tab.getAttribute('aria-controls')
+      const panel = panelId ? document.getElementById(panelId) : null
+      return panel?.getAttribute('aria-labelledby') === tab.id && !panel.hasAttribute('hidden')
+    }),
+  ).toBe(true)
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(mainTabs).toBeVisible()
+    await expect(tabs).toBeVisible()
+    for (const tab of await tabs.getByRole('tab').all()) {
+      const bounds = await tab.boundingBox()
+      expect(bounds).not.toBeNull()
+      expect(bounds?.height).toBeGreaterThanOrEqual(44)
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      `${width}px에서 상위·회원권 탭이 화면 밖으로 넘치지 않는다`,
+    ).toBe(true)
+    await page.screenshot({
+      path: testInfo.outputPath(`membership-subtabs-${width}.png`),
+      fullPage: true,
+    })
+  }
+})
+
+test('구매 초안은 하위·상위 탭을 옮겨도 선택·금액·확인을 유지한다', async ({ page }) => {
+  await mockMemberDetail(page, { ...member, currentPeriodVersion: null })
+  await page.route('**/api/admin/dojos/rouge-suwon/products?page=*', (route) =>
+    route.fulfill({
+      json: {
+        branchId: member.branchId,
+        products: [
+          {
+            id: 'synthetic-tab-product',
+            branchId: member.branchId,
+            name: '가상 탭 구매 상품',
+            durationMonths: 1,
+            price: 100000,
+            isActive: true,
+            salesTerms: '',
+            version: 1,
+          },
+        ],
+        pagination: { page: 1, pageSize: 20, hasMore: false },
+      },
+    }),
+  )
+  await page.goto(`/admin/suwon/members/${member.id}`)
+  await page.getByRole('button', { name: '회원권 등록·추가 구매', exact: true }).click()
+  const form = page.getByRole('region', { name: '회원권 구매', exact: true })
+  await form
+    .getByRole('combobox', { name: '구매 상품', exact: true })
+    .selectOption('synthetic-tab-product')
+  await form.getByLabel('실제 결제 금액(원)').fill('91000')
+  await form.getByRole('checkbox').check()
+  const tabs = page.getByRole('tablist', { name: '회원권 관리 보기', exact: true })
+  await selectMembershipView(page, '이력')
+  await expect(form).toHaveCount(0)
+  await selectMembershipView(page, '휴회')
+  await page.getByRole('tab', { name: '회원 정보', exact: true }).click()
+  await page.getByRole('tab', { name: '회원권 관리', exact: true }).click()
+  await expect(tabs.getByRole('tab', { name: '휴회', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  await selectMembershipView(page, '구매·연장')
+  await expect(form.getByRole('combobox', { name: '구매 상품', exact: true })).toHaveValue(
+    'synthetic-tab-product',
+  )
+  await expect(form.getByLabel('실제 결제 금액(원)')).toHaveValue('91000')
+  await expect(form.getByRole('checkbox')).toBeChecked()
+  await expect(form.getByLabel('실제 결제 금액(원)')).toBeEnabled()
 })
 
 test('회원 정보 초안은 탭을 옮겨도 유지하고 서버 저장 전 요약에는 반영하지 않는다', async ({
@@ -637,6 +789,7 @@ test('인증 상세에서 현재·이전 기간과 원구매·환불·휴회·�
   )
   await page.goto(`/admin/suwon/members/${member.id}`)
   const panel = page.getByRole('region', { name: '회원권 이력', exact: true })
+  await selectMembershipView(page, '이력')
   const periods = panel.getByRole('table', { name: '이용기간 이력', exact: true })
   await expect(periods.getByRole('cell', { name: '현재 관리 기간', exact: true })).toBeVisible()
   await expect(periods.getByRole('cell', { name: '이전 관리 기간', exact: true })).toBeVisible()
@@ -742,6 +895,7 @@ test('상세 이력의 권한 회수는 이전 회원과 이력을 지우고 지
     },
   )
   await page.goto(`/admin/suwon/members/${member.id}`)
+  await selectMembershipView(page, '이력')
   await expect(page.getByText('2026-08-01 ~ 2026-08-31', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '다음 페이지', exact: true }).click()
   await expect(
@@ -1033,11 +1187,21 @@ test('회원권 구매의 불명확한 응답을 같은 입력·키로 확인하
   await expect(form.getByRole('alert')).toContainText('저장 결과가 확정되지 않았습니다')
   await expect(form.getByLabel('실제 결제 금액(원)')).toBeDisabled()
   // 미확정 저장은 다른 업무 탭을 보더라도 최초 입력·요청 키를 유지해야 한다.
+  await selectMembershipView(page, '이력')
+  await expect(page.getByRole('region', { name: '회원권 이력', exact: true })).toBeVisible()
+  await expect(form).toHaveCount(0)
+  await selectMembershipView(page, '휴회')
   await page.getByRole('tab', { name: '회원 정보', exact: true }).click()
   await expect(form).toHaveCount(0)
   await page.getByRole('tab', { name: '출석', exact: true }).click()
   await expect(page.getByRole('region', { name: '회원 출석 이력', exact: true })).toBeVisible()
   await page.getByRole('tab', { name: '회원권 관리', exact: true }).click()
+  await expect(
+    page
+      .getByRole('tablist', { name: '회원권 관리 보기', exact: true })
+      .getByRole('tab', { name: '휴회', exact: true }),
+  ).toHaveAttribute('aria-selected', 'true')
+  await selectMembershipView(page, '구매·연장')
   await expect(form.getByLabel('실제 결제 금액(원)')).toHaveValue('90000')
   await expect(form.getByLabel('실제 결제 금액(원)')).toBeDisabled()
   await expect(form.getByRole('checkbox')).toBeChecked()
@@ -1206,6 +1370,7 @@ test('환불된 현재 기간을 직접 조정해도 이용 중지 안내를 유
   })
   await page.goto('/admin/suwon/members/synthetic-registered-member')
   await expect(page.getByText('환불로 이용 중지된 기간입니다.', { exact: false })).toBeVisible()
+  await selectMembershipView(page, '기간 조정')
   await page.getByRole('button', { name: '이용기간 직접 조정', exact: true }).click()
   const form = page.getByRole('region', { name: '이용기간 직접 조정' })
   await form.getByLabel('변경 마지막 이용일').fill('2026-11-10')
@@ -1289,6 +1454,7 @@ test('보상 일수·사유를 확인하고 불명확한 저장은 같은 입력
     return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 2 } })
   })
   await page.goto('/admin/suwon/members/synthetic-registered-member')
+  await selectMembershipView(page, '기간 조정')
   await page.getByRole('button', { name: '보상 일수 연장', exact: true }).click()
   const form = page.getByRole('region', { name: '보상 일수 연장' })
   await form.getByLabel('보상 일수', { exact: true }).fill('3')
@@ -1303,6 +1469,11 @@ test('보상 일수·사유를 확인하고 불명확한 저장은 같은 입력
   await form.getByRole('button', { name: '같은 요청 다시 확인' }).click()
   expect(requests[1]).toEqual(requests[0])
   await expect(page.getByText('2026-11-03까지 이용 가능', { exact: true })).toBeVisible()
+  await expect(
+    page
+      .getByRole('tablist', { name: '회원권 관리 보기', exact: true })
+      .getByRole('tab', { name: '기간 조정', exact: true }),
+  ).toHaveAttribute('aria-selected', 'true')
   await page.reload()
   await expect(page.getByText('2026-11-03까지 이용 가능', { exact: true })).toBeVisible()
 })
@@ -1382,6 +1553,7 @@ test('환불 지급 결과를 수기로 기록하고 불명확한 저장은 같�
     return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 2 } })
   })
   await page.goto('/admin/suwon/members/synthetic-registered-member')
+  await selectMembershipView(page, '환불')
   await page.getByRole('button', { name: '환불 결과 기록', exact: true }).click()
   const form = page.getByRole('region', { name: '환불 결과 기록' })
   await expect(form.getByLabel('실제 환불금액(원)', { exact: true })).toHaveValue('')
@@ -1402,6 +1574,15 @@ test('환불 지급 결과를 수기로 기록하고 불명확한 저장은 같�
     ),
   ).toBeVisible()
   await page.reload()
+  await expect(page.getByRole('region', { name: '회원 요약', exact: true })).toContainText(
+    '환불로 이용 중지된 기간입니다.',
+  )
+  await expect(
+    page
+      .getByRole('tablist', { name: '회원권 관리 보기', exact: true })
+      .getByRole('tab', { name: '구매·연장', exact: true }),
+  ).toHaveAttribute('aria-selected', 'true')
+  await selectMembershipView(page, '환불')
   await expect(
     page.getByText(
       '이 기간은 이미 환불로 이용 중지됐습니다. 기존 환불 기록은 이력에서 확인해주세요.',
@@ -1469,6 +1650,7 @@ test('환불 버전 충돌은 성공으로 표시하지 않고 최신 회원을 
     })
   })
   await page.goto('/admin/suwon/members/synthetic-registered-member')
+  await selectMembershipView(page, '환불')
   await page.getByRole('button', { name: '환불 결과 기록', exact: true }).click()
   const form = page.getByRole('region', { name: '환불 결과 기록' })
   await expect(form.getByLabel('실제 환불금액(원)', { exact: true })).toHaveValue('')
@@ -1487,6 +1669,7 @@ test('환불 버전 충돌은 성공으로 표시하지 않고 최신 회원을 
     ),
   ).toHaveCount(0)
   await page.reload()
+  await selectMembershipView(page, '환불')
   await expect(page.getByRole('button', { name: '환불 결과 기록', exact: true })).toBeVisible()
   expect(requests).toHaveLength(1)
 })
@@ -1566,6 +1749,7 @@ test('휴회 사유 없이 전체 일수를 확인하고 불명확한 저장은 
     return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 2 } })
   })
   await page.goto('/admin/suwon/members/synthetic-registered-member')
+  await selectMembershipView(page, '휴회')
   await page.getByRole('button', { name: '휴회 등록', exact: true }).click()
   const form = page.getByRole('region', { name: '휴회 등록' })
   await form.getByLabel('휴회 시작일', { exact: true }).fill('2026-10-28')
@@ -1580,6 +1764,11 @@ test('휴회 사유 없이 전체 일수를 확인하고 불명확한 저장은 
   await form.getByRole('button', { name: '같은 요청 다시 확인' }).click()
   expect(requests[1]).toEqual(requests[0])
   await expect(page.getByText('2026-11-03까지 이용 가능', { exact: true })).toBeVisible()
+  await expect(
+    page
+      .getByRole('tablist', { name: '회원권 관리 보기', exact: true })
+      .getByRole('tab', { name: '휴회', exact: true }),
+  ).toHaveAttribute('aria-selected', 'true')
   await page.reload()
   await expect(page.getByText('2026-11-03까지 이용 가능', { exact: true })).toBeVisible()
 })
@@ -1722,9 +1911,11 @@ for (const scenario of [
     )
     await page.goto('/admin/suwon/members/synthetic-registered-member')
     const form = page.getByRole('region', {
+      // 취소·조기 복귀는 보존 휴회 이력에 연결된 확인 항목이다.
       name: `${scenario.label} ${scenario.start}`,
       exact: true,
     })
+    await selectMembershipView(page, '이력')
     await expect(form).toContainText(`2026-12-10 → ${scenario.after} · 회수 ${scenario.days}일`)
     await form.getByRole('checkbox').check()
     await form.getByRole('button', { name: `${scenario.label} 저장` }).click()
@@ -1811,12 +2002,14 @@ for (const scenario of [
       route.fulfill({ json: history }),
     )
     await page.goto('/admin/suwon/members/synthetic-registered-member')
+    await selectMembershipView(page, '이력')
     await expect(
       page.getByText('변경할 수 없습니다. 필요한 보상·오류는 직접 기간 조정으로 처리해주세요.', {
         exact: false,
       }),
     ).toBeVisible()
     await expect(page.getByRole('button', { name: '휴회 취소 저장', exact: true })).toHaveCount(0)
+    await selectMembershipView(page, '기간 조정')
     await expect(
       page.getByRole('button', { name: '이용기간 직접 조정', exact: true }),
     ).toBeVisible()
@@ -1896,11 +2089,13 @@ test('휴회 취소 충돌은 성공으로 표시하지 않고 최신 구매 제
   )
   await page.goto('/admin/suwon/members/synthetic-registered-member')
   const form = page.getByRole('region', { name: '휴회 취소 2026-11-10', exact: true })
+  await selectMembershipView(page, '이력')
   await form.getByRole('checkbox').check()
   await form.getByRole('button', { name: '휴회 취소 저장' }).click()
   await expect(form.getByRole('alert')).toContainText('최신')
   await expect(form.getByLabel('취소·복귀 사유(선택)', { exact: true })).toBeEnabled()
   await page.reload()
+  await selectMembershipView(page, '이력')
   await expect(
     page.getByText('변경할 수 없습니다. 필요한 보상·오류는 직접 기간 조정으로 처리해주세요.', {
       exact: false,

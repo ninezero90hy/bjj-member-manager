@@ -5,12 +5,7 @@ import type { ManagedMember } from '../domain/memberManagement'
 import { AdminAttendancePanel } from './AdminAttendancePanel'
 import { MemberChangeHistory } from './MemberChangeHistory'
 import { MemberChangePanel } from './MemberChangePanel'
-import { MemberHistoryPanel } from './MemberHistoryPanel'
-import { MembershipAdjustmentPanel } from './MembershipAdjustmentPanel'
-import { MembershipCompensationPanel } from './MembershipCompensationPanel'
-import { MembershipPausePanel } from './MembershipPausePanel'
-import { MembershipPurchasePanel } from './MembershipPurchasePanel'
-import { MembershipRefundPanel } from './MembershipRefundPanel'
+import { MemberMembershipWorkspace, type MembershipDetailTab } from './MemberMembershipWorkspace'
 
 const detailTabs = [
   { id: 'membership', label: '회원권 관리', icon: CreditCard },
@@ -41,6 +36,8 @@ export function MemberDetailWorkspace({
   onSaved,
   selectedTab,
   onTabChange,
+  selectedMembershipTab,
+  onMembershipTabChange,
 }: {
   member: ManagedMember
   today: string
@@ -48,6 +45,8 @@ export function MemberDetailWorkspace({
   onSaved: () => void
   selectedTab: MemberDetailTab
   onTabChange: (tab: MemberDetailTab) => void
+  selectedMembershipTab: MembershipDetailTab
+  onMembershipTabChange: (tab: MembershipDetailTab) => void
 }) {
   const prefix = useId()
   const tabButtons = useRef(new Map<MemberDetailTab, HTMLButtonElement>())
@@ -162,53 +161,20 @@ export function MemberDetailWorkspace({
         ))}
       </div>
       <div
-        className="member-detail-tabpanel member-membership-workspace"
+        className="member-detail-tabpanel"
         id={panelId('membership')}
         role="tabpanel"
         aria-labelledby={tabId('membership')}
         tabIndex={0}
         hidden={selectedTab !== 'membership'}
       >
-        <section className="member-membership-actions" aria-label="회원권 처리">
-          <MembershipPurchasePanel
-            key={`purchase:${scope}:${member.version}`}
-            member={member}
-            today={today}
-            onSaved={onSaved}
-          />
-          <MembershipPausePanel
-            key={`pause:${scope}:${member.version}`}
-            member={member}
-            today={today}
-            onSaved={onSaved}
-          />
-          <MembershipRefundPanel
-            key={`refund:${scope}:${member.version}`}
-            member={member}
-            today={today}
-            onSaved={onSaved}
-          />
-          <MembershipCompensationPanel
-            key={`compensation:${scope}:${member.version}`}
-            member={member}
-            onSaved={onSaved}
-          />
-          <MembershipAdjustmentPanel
-            key={`adjustment:${scope}:${member.version}`}
-            member={member}
-            onSaved={onSaved}
-          />
-        </section>
-        <div className="member-records-workspace">
-          <MemberHistoryPanel
-            branchId={member.branchId}
-            memberId={member.id}
-            currentPeriodId={member.membership?.id}
-            managedMember={member}
-            today={today}
-            onSaved={onSaved}
-          />
-        </div>
+        <MemberMembershipWorkspace
+          member={member}
+          today={today}
+          onSaved={onSaved}
+          selectedTab={selectedMembershipTab}
+          onTabChange={onMembershipTabChange}
+        />
       </div>
       <div
         className="member-detail-tabpanel"

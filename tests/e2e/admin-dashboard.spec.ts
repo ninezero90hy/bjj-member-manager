@@ -185,6 +185,11 @@ test('연장 링크는 현재 회원을 다시 조회한 뒤 해당 회원 구�
     'aria-selected',
     'true',
   )
+  await expect(
+    page
+      .getByRole('tablist', { name: '회원권 관리 보기', exact: true })
+      .getByRole('tab', { name: '구매·연장', exact: true }),
+  ).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('region', { name: '회원권 구매', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: '회원권 등록·추가 구매' })).toBeVisible()
 })
