@@ -29,3 +29,5 @@ Google Identity Services의 OAuth token model을 사용한다. 앱 로그인용 
 `GET /api/admin/dojos/:branchId/member-export`는 no-store JSON의 기본정보 스냅샷만 반환한다. 현재 primary 세션·지점·버전·Origin을 검사하고 같은 D1 primary batch에서 권한을 다시 검사하며 지점 조건·행 상한을 적용한다. 신규 스키마·회원 저장 API·기존 업무 규칙은 변경하지 않는다. XLSX 읽기/쓰기는 `read-excel-file`/`write-excel-file`을 동적 import하고 `fflate`로 압축 한도를 검사한다. 이 라이브러리는 실제 XLSX·문자열 타입·파일 검사를 제공하기 위해 추가했으며 Node용 코드를 Worker에 넣지 않는다.
 
 단위·로컬 격리 D1·E2E에서 파일 오류/수식·전화번호·가족/ID, 현재 권한·잘못된 메서드·지점/조건, 부분 확정/같은 키, 파일 다운로드와 Google OAuth/요청/응답 실패 대역을 검사한다. 실제 Google 계정 동의·외부 문서 쓰기·Cloudflare 원격 배포·Free CPU/D1 실측은 별도 미확인이다. #17의 실제 태블릿 검증도 기존 보류 상태를 유지한다.
+
+실제 계정 검증 준비는 [Google 시트 로컬 확인 절차](google-sheets-local-validation.md)를 따른다. 별도 worktree·포트·가상 DB, 읽기 전용 공개 설정 확인과 비식별 결과 양식을 제공하며 실제 Google 동의·외부 문서 기록 성공은 별도로 남긴다.
