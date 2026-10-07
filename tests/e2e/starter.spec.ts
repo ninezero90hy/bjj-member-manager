@@ -85,6 +85,8 @@ test('태블릿 뒤 4자리 중복 회원 선택과 현재 휴회 상태', async
 
 test('태블릿 앞자리 0 유지·숫자 삭제·기간 없는 회원과 미등록 번호 안내', async ({ page }) => {
   await page.goto('/kiosk/suwon')
+  await expect(page.getByRole('heading', { name: '출석 · 회원권 확인', exact: true })).toBeVisible()
+  await expect(page.locator('.digit-slots')).toHaveAttribute('aria-label', '4자리 중 0자리 입력됨')
   for (const digit of '0007') await page.keyboard.press(digit)
   await expect(page.locator('.digit-slots')).toHaveText('0007')
   await page.getByRole('button', { name: '회원 확인', exact: true }).click()
