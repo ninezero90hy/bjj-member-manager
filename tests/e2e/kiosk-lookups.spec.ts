@@ -382,7 +382,7 @@ test('늦게 도착한 후보 응답은 마지막 사용자 입력의 30초 제�
   await page.goto('/kiosk/suwon')
   await enterDigits(page, '1001')
   await expect.poll(() => routes.length).toBe(1)
-  await page.clock.fastForward(20000)
+  await page.clock.fastForward(14000)
   await routes[0]!.fulfill({
     json: {
       outcome: 'choose',
@@ -393,7 +393,60 @@ test('늦게 도착한 후보 응답은 마지막 사용자 입력의 30초 제�
     },
   })
   await expect(page.getByRole('heading', { name: '본인을 선택해주세요' })).toBeVisible()
-  await page.clock.fastForward(10000)
+  await page.clock.fastForward(16000)
   await expect(page.locator('.digit-slots')).toHaveAttribute('aria-label', '4자리 중 0자리 입력됨')
   await expect(page.getByText('가**원')).toHaveCount(0)
+})
+
+for (const status of [403, 429, 500, 503]) {
+  test(`플랫폼 비 JSON ${status} 저장 응답은 같은 키를 보존하고 완료·기기 해제로 표시하지 않는다`, async ({
+    page,
+  }) => {
+    const requests: { key: string | undefined; body: string | null }[] = []
+    await page.route('**/api/kiosk/check-ins?branchId=*', (route) => {
+      requests.push({
+        key: route.request().headers()['idempotency-key'],
+        body: route.request().postData(),
+      })
+      if (requests.length === 1)
+        return route.fulfill({
+          status,
+          contentType: 'text/html',
+          body: 'private SQL synthetic-secret',
+        })
+      return route.fulfill({ json: { ...SAVED, replayed: true } })
+    })
+    await selectedKiosk(page)
+    await page.getByRole('button', { name: '출석 저장', exact: true }).click()
+    await expect(page.getByRole('heading', { name: '출석 저장 확인', exact: true })).toBeVisible()
+    await expect(page.getByRole('alert')).toContainText('출석 저장 결과를 확인하지 못했습니다')
+    await expect(page.getByRole('heading', { name: '출석 완료', exact: true })).toHaveCount(0)
+    await expect(page.getByLabel('태블릿 연결 코드', { exact: true })).toHaveCount(0)
+    await expect(page.getByText('private SQL synthetic-secret')).toHaveCount(0)
+    await page.getByRole('button', { name: '같은 요청으로 다시 확인' }).click()
+    await expect(
+      page.getByRole('heading', { name: '이전 출석 저장 확인', exact: true }),
+    ).toBeVisible()
+    expect(requests).toHaveLength(2)
+    expect(requests[1]).toEqual(requests[0])
+  })
+}
+
+test('기기 확인의 통신·D1 장애를 코드 만료와 구분하고 직접 재확인한다', async ({ page }) => {
+  await connectedKiosk(page)
+  let calls = 0
+  await page.route('**/api/kiosk/session?branchId=*', (route) => {
+    calls += 1
+    if (calls <= 2) return route.abort('failed')
+    return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+  })
+  await page.goto('/kiosk/suwon')
+  await expect(page.getByRole('alert')).toContainText('서비스 응답을 확인하지 못했습니다')
+  // 개발 StrictMode의 취소된 최초 mount와 재mount만 요청하고 타이머로 재전송하지 않는다.
+  await expect.poll(() => calls).toBe(2)
+  await page.clock.fastForward(30000)
+  expect(calls).toBe(2)
+  await page.getByRole('button', { name: '현재 기기 권한 다시 확인' }).click()
+  await expect(page.getByRole('alert')).toContainText('서비스 응답을 확인하지 못했습니다')
+  expect(calls).toBe(3)
 })

@@ -1,3 +1,4 @@
+import { requestApi } from './apiRequest'
 import type { AdminAuthConfiguration, AdminLoginChallenge, AdminSession } from '../domain/admin'
 
 const AUTH_PATH = '/api/admin/auth'
@@ -89,14 +90,14 @@ function parseSession(value: unknown): AdminSession {
 async function request(path: string, options: RequestInit = {}): Promise<unknown> {
   const headers = new Headers(options.headers)
   headers.set('X-Bjj-Request', '1')
-  const response = await fetch(path, {
+  const { response, body } = await requestApi(path, {
     ...options,
     headers,
     cache: 'no-store',
     credentials: 'same-origin',
   })
   if (response.status === 204) return undefined
-  const body: unknown = await response.json().catch(() => undefined)
+
   if (!response.ok) {
     if (!body || typeof body !== 'object' || Array.isArray(body))
       throw new AdminAuthError('REQUEST_FAILED', REQUEST_FAILURE, response.status)

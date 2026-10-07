@@ -184,6 +184,13 @@ test('수동 출석은 불명확한 저장의 입력·키를 보존하고 과거
     })
     if (requests.length === 1)
       return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+    if (requests.length === 2)
+      return route.fulfill({
+        status: 403,
+        contentType: 'text/html',
+        body: 'private platform failure',
+      })
+    if (requests.length === 3) return route.fulfill({ json: { attendanceId: 'incomplete' } })
     return route.fulfill({
       json: {
         branchId: 'rouge-suwon',
@@ -204,10 +211,17 @@ test('수동 출석은 불명확한 저장의 입력·키를 보존하고 과거
   await form.getByRole('button', { name: '출석 확정 저장' }).click()
   await expect(form.getByRole('alert')).toContainText('확정되지 않았습니다')
   await expect(form.getByLabel('수동 출석 사유')).toBeDisabled()
-  await form.getByRole('button', { name: '같은 출석 요청 다시 확인' }).click()
+  for (const attempt of [2, 3, 4]) {
+    await form.getByRole('button', { name: '같은 출석 요청 다시 확인' }).click()
+    await expect.poll(() => requests.length).toBe(attempt)
+    if (attempt < 4) {
+      await expect(form.getByRole('alert')).toContainText('확정되지 않았습니다')
+      await expect(form.getByLabel('수동 출석 사유')).toBeDisabled()
+    }
+  }
   await expect(form.getByRole('status')).toContainText('현재 이용 가능 승인이 아닙니다')
-  expect(requests).toHaveLength(2)
-  expect(requests[0]).toEqual(requests[1])
+  expect(requests).toHaveLength(4)
+  for (const request of requests) expect(request).toEqual(requests[0])
 })
 test('회원 출석 시각 정정은 같은 날짜의 한국 시각·버전·사유를 전송하고 조회를 갱신한다', async ({
   page,

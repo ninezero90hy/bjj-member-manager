@@ -22,7 +22,7 @@ it('쿠키·현재 버전·취소 신호·no-store로 조회하고 서버 날짜
     expect.objectContaining({
       credentials: 'same-origin',
       cache: 'no-store',
-      signal,
+      signal: expect.any(AbortSignal),
       headers: { 'X-Bjj-Request': '1', 'X-Bjj-Admin-Version': '3' },
     }),
   )

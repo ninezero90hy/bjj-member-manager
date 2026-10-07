@@ -40,7 +40,7 @@ describe('관리자 계정 관리 API 클라이언트', () => {
     expect(path).toBe('/api/admin/admins?page=1')
     expect(options?.credentials).toBe('same-origin')
     expect(options?.cache).toBe('no-store')
-    expect(options?.signal).toBe(controller.signal)
+    expect(options?.signal).toBeInstanceOf(AbortSignal)
     expect(new Headers(options?.headers).get('X-Bjj-Request')).toBe('1')
   })
 

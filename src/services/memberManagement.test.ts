@@ -1,3 +1,4 @@
+import { ApiUnavailableError } from './apiRequest'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { memberManagement, type MemberDirectory } from './memberManagement'
 import { requiresAdminSessionRefresh } from './adminAuth'
@@ -129,16 +130,14 @@ describe('인증 회원 API 계약', () => {
       ),
     ).rejects.toThrow()
   })
-  it.each([401, 403])(
-    'JSON 오류 본문이 없어도 %s 상태로 권한 화면을 초기화한다',
-    async (status) => {
-      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('not json', { status })))
-      const error: unknown = await memberManagement
-        .list(member.branchId, search, 1)
-        .catch((error: unknown) => error)
-      expect(requiresAdminSessionRefresh(error)).toBe(true)
-    },
-  )
+  it.each([401, 403])('비 JSON %s 응답은 확정된 권한 거절로 취급하지 않는다', async (status) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('not json', { status })))
+    const error: unknown = await memberManagement
+      .list(member.branchId, search, 1)
+      .catch((error: unknown) => error)
+    expect(error).toBeInstanceOf(ApiUnavailableError)
+    expect(requiresAdminSessionRefresh(error)).toBe(false)
+  })
 })
 
 it('회원 변경 응답의 ID와 확정 버전이 입력과 다르면 성공으로 표시하지 않는다', async () => {

@@ -34,7 +34,7 @@ it('다른 회원의 취소·복귀 영수증은 성공으로 인정하지 않�
 it('취소·복귀 충돌은 최신 상태 확인으로 넘긴다', async () => {
   vi.stubGlobal(
     'fetch',
-    vi.fn().mockResolvedValue(new Response(JSON.stringify({ code: 'CONFLICT' }), { status: 409 })),
+    vi.fn().mockResolvedValue(Response.json({ code: 'CONFLICT' }, { status: 409 })),
   )
   await expect(
     saveMembershipPauseResolution(

@@ -1,3 +1,4 @@
+import { requestApi } from './apiRequest'
 import {
   PRODUCT_PAGE_SIZE,
   parseManagedProduct,
@@ -18,13 +19,13 @@ async function request(url: string, version: number, options: RequestInit): Prom
   const headers = new Headers(options.headers)
   headers.set('X-Bjj-Request', '1')
   headers.set('X-Bjj-Admin-Version', String(version))
-  const response = await fetch(url, {
+  const { response, body } = await requestApi(url, {
     ...options,
     headers,
     credentials: 'same-origin',
     cache: 'no-store',
   })
-  const body: unknown = await response.json().catch(() => undefined)
+
   if (!response.ok) {
     const failure = body && typeof body === 'object' && !Array.isArray(body) ? record(body) : {}
     throw new AdminAuthError(

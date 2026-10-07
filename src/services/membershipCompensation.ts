@@ -1,3 +1,4 @@
+import { requestApi } from './apiRequest'
 import {
   parseMembershipCompensation,
   type MembershipCompensation,
@@ -15,7 +16,7 @@ export async function saveMembershipCompensation(
   signal?: AbortSignal,
 ) {
   const validated = parseMembershipCompensation(input)
-  const response = await fetch(
+  const { response, body } = await requestApi(
     `/api/admin/dojos/${encodeURIComponent(branchId)}/members/${encodeURIComponent(memberId)}/compensations`,
     {
       method: 'POST',
@@ -32,7 +33,7 @@ export async function saveMembershipCompensation(
       body: JSON.stringify(validated),
     },
   )
-  const body: unknown = await response.json().catch(() => undefined)
+
   if (!response.ok) {
     const code =
       body && typeof body === 'object' && 'code' in body && typeof body.code === 'string'

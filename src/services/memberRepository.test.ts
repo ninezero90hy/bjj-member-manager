@@ -1,3 +1,4 @@
+import { ApiUnavailableError } from './apiRequest'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { branches, findBranch, validateBranches } from '../config/branches'
 import { memberRepository } from './memberRepository'
@@ -125,7 +126,7 @@ describe('read-only preview API client', () => {
         const fetchMock = vi.fn().mockResolvedValue(response)
         vi.stubGlobal('fetch', fetchMock)
 
-        await expect(lookup()).rejects.toThrow('데이터 조회에 실패했습니다.')
+        await expect(lookup()).rejects.toBeInstanceOf(ApiUnavailableError)
         expect(parseJson).not.toHaveBeenCalled()
         expect(fetchMock).toHaveBeenCalledTimes(1)
       }
@@ -139,7 +140,7 @@ describe('read-only preview API client', () => {
       const fetchMock = vi.fn().mockRejectedValue(failure)
       vi.stubGlobal('fetch', fetchMock)
 
-      await expect(lookup()).rejects.toBe(failure)
+      await expect(lookup()).rejects.toBeInstanceOf(ApiUnavailableError)
       expect(fetchMock).toHaveBeenCalledTimes(1)
     },
   )
@@ -152,7 +153,7 @@ describe('read-only preview API client', () => {
       cache: 'no-store',
       credentials: 'same-origin',
       headers: new Headers({ 'X-Bjj-Request': '1' }),
-      signal: undefined,
+      signal: expect.any(AbortSignal),
     })
   })
 
@@ -163,7 +164,7 @@ describe('read-only preview API client', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/preview/branches/rouge-gwangju/kiosk', {
       cache: 'no-store',
       credentials: 'same-origin',
-      signal: undefined,
+      signal: expect.any(AbortSignal),
       method: 'POST',
       headers: new Headers({ 'Content-Type': 'application/json', 'X-Bjj-Request': '1' }),
       body: '{"lastFour":"0007"}',
@@ -295,9 +296,10 @@ describe('read-only preview API client', () => {
       cache: 'no-store',
       credentials: 'same-origin',
       headers: new Headers({ 'X-Bjj-Request': '1' }),
-      signal: controller.signal,
+      signal: expect.any(AbortSignal),
     })
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new DOMException('조회 취소', 'AbortError')))
+    controller.abort()
+    vi.stubGlobal('fetch', vi.fn())
     await expect(memberRepository.snapshot('rouge-suwon', controller.signal)).rejects.toMatchObject(
       { name: 'AbortError' },
     )
@@ -313,7 +315,7 @@ describe('read-only preview API client', () => {
         cache: 'no-store',
         credentials: 'same-origin',
         headers: new Headers({ 'X-Bjj-Request': '1' }),
-        signal: undefined,
+        signal: expect.any(AbortSignal),
       },
     )
     await expect(memberRepository.history('rouge-suwon', 'fixture-member', 0)).rejects.toThrow()

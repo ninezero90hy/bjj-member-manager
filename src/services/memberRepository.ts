@@ -1,3 +1,4 @@
+import { requestApi } from './apiRequest'
 import { addDays } from '../domain/membership.ts'
 import { AdminAuthError } from './adminAuth'
 import type {
@@ -339,7 +340,7 @@ export function parseHistory(
 async function request(path: string, options?: RequestInit): Promise<unknown> {
   const headers = new Headers(options?.headers)
   headers.set('X-Bjj-Request', '1')
-  const response = await fetch(path, {
+  const { response, body } = await requestApi(path, {
     ...options,
     headers,
     cache: 'no-store',
@@ -348,13 +349,12 @@ async function request(path: string, options?: RequestInit): Promise<unknown> {
   if (!response.ok) {
     const mediaType = response.headers.get('Content-Type')?.split(';')[0].trim()
     if (response.status === 409 && mediaType === 'application/json') {
-      const failure: unknown = await response.json().catch(() => undefined)
+      const failure = body
       if (isRecord(failure) && failure.code === 'ADMIN_ACCESS_CHANGED')
         throw new AdminAuthError('ADMIN_ACCESS_CHANGED', '관리자 권한을 다시 확인합니다.', 409)
     }
     throw new AdminAuthError('MEMBER_QUERY_FAILED', '데이터 조회에 실패했습니다.', response.status)
   }
-  const body: unknown = await response.json()
   return body
 }
 const branchPath = (branchId: string) => `/api/preview/branches/${encodeURIComponent(branchId)}`

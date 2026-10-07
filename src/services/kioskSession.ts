@@ -1,3 +1,4 @@
+import { requestApi } from './apiRequest'
 import { AdminAuthError } from './adminAuth'
 export type KioskIdentity = {
   id: string
@@ -12,18 +13,21 @@ export async function kioskSession(
   credential?: string,
   signal?: AbortSignal,
 ): Promise<KioskIdentity> {
-  const response = await fetch(`/api/kiosk/session?branchId=${encodeURIComponent(branchId)}`, {
-    method: credential === undefined ? 'GET' : 'POST',
-    credentials: 'same-origin',
-    cache: 'no-store',
-    signal,
-    headers: {
-      'X-Bjj-Request': '1',
-      ...(credential === undefined ? {} : { 'Content-Type': 'application/json' }),
+  const { response, body } = await requestApi(
+    `/api/kiosk/session?branchId=${encodeURIComponent(branchId)}`,
+    {
+      method: credential === undefined ? 'GET' : 'POST',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal,
+      headers: {
+        'X-Bjj-Request': '1',
+        ...(credential === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      body: credential === undefined ? undefined : JSON.stringify({ credential }),
     },
-    body: credential === undefined ? undefined : JSON.stringify({ credential }),
-  })
-  const body: unknown = await response.json().catch(() => undefined)
+  )
+
   if (!response.ok)
     throw new AdminAuthError(
       'DEVICE_REQUEST_FAILED',

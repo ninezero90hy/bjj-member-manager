@@ -1,3 +1,4 @@
+import { requestApi } from './apiRequest'
 import { parseMembershipRefund, type MembershipRefund } from '../domain/membershipRefund'
 import { AdminAuthError } from './adminAuth'
 
@@ -12,7 +13,7 @@ export async function saveMembershipRefund(
   signal?: AbortSignal,
 ) {
   const validated = parseMembershipRefund(input)
-  const response = await fetch(
+  const { response, body } = await requestApi(
     `/api/admin/dojos/${encodeURIComponent(branchId)}/members/${encodeURIComponent(memberId)}/refunds`,
     {
       method: 'POST',
@@ -29,7 +30,7 @@ export async function saveMembershipRefund(
       body: JSON.stringify(validated),
     },
   )
-  const body: unknown = await response.json().catch(() => undefined)
+
   if (!response.ok) {
     const code =
       body && typeof body === 'object' && 'code' in body && typeof body.code === 'string'

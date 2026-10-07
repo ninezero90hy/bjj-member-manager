@@ -1,3 +1,5 @@
+import { AdminAuthError } from '../services/adminAuth'
+import { ApiUnavailableError } from '../services/apiRequest'
 import { RegisteredKiosk } from './RegisteredKiosk'
 import { useEffect, useRef, useState } from 'react'
 import { kioskSession, type KioskIdentity } from '../services/kioskSession'
@@ -16,9 +18,13 @@ export function KioskConnection({ branch }: { branch: Branch }) {
       .then((saved) => {
         if (!controller.signal.aborted) setIdentity(saved)
       })
-      .catch(() => {
+      .catch((failure: unknown) => {
         if (!controller.signal.aborted)
-          setError('관리자가 발급한 이 지점의 연결 코드를 입력해주세요.')
+          setError(
+            !(failure instanceof AdminAuthError && [400, 401, 403].includes(failure.status))
+              ? new ApiUnavailableError().message
+              : '관리자가 발급한 이 지점의 연결 코드를 입력해주세요.',
+          )
       })
       .finally(() => {
         if (pending.current === controller) pending.current = undefined
@@ -60,11 +66,16 @@ export function KioskConnection({ branch }: { branch: Branch }) {
                     setCredential('')
                   }
                 })
-                .catch(() => {
+                .catch((failure: unknown) => {
                   if (!controller.signal.aborted) {
                     setCredential('')
                     setError(
-                      '코드·지점·만료 상태를 확인하거나 관리자에게 새 코드 발급을 요청해주세요.',
+                      !(
+                        failure instanceof AdminAuthError &&
+                        [400, 401, 403].includes(failure.status)
+                      )
+                        ? new ApiUnavailableError().message
+                        : '코드·지점·만료 상태를 확인하거나 관리자에게 새 코드 발급을 요청해주세요.',
                     )
                   }
                 })
@@ -106,9 +117,13 @@ export function KioskConnection({ branch }: { branch: Branch }) {
               .then((saved) => {
                 if (!controller.signal.aborted) setIdentity(saved)
               })
-              .catch(() => {
+              .catch((failure: unknown) => {
                 if (!controller.signal.aborted)
-                  setError('기기 권한이 없거나 연결이 해제됐습니다. 관리자에게 확인해주세요.')
+                  setError(
+                    !(failure instanceof AdminAuthError && [400, 401, 403].includes(failure.status))
+                      ? new ApiUnavailableError().message
+                      : '기기 권한이 없거나 연결이 해제됐습니다. 관리자에게 확인해주세요.',
+                  )
               })
               .finally(() => {
                 if (!controller.signal.aborted) setBusy(false)

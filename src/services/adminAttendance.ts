@@ -1,3 +1,4 @@
+import { requestApi } from './apiRequest'
 import {
   parseAttendancePage,
   parseAttendanceCorrection,
@@ -25,7 +26,7 @@ export async function loadAdminAttendance(
   const scope = memberId ? `members/${encodeURIComponent(memberId)}/` : ''
   const query = new URLSearchParams({ page: String(page) })
   if (date) query.set('date', date)
-  const response = await fetch(
+  const { response, body } = await requestApi(
     `/api/admin/dojos/${encodeURIComponent(branchId)}/${scope}attendances?${query}`,
     {
       signal,
@@ -34,7 +35,7 @@ export async function loadAdminAttendance(
       headers: { 'X-Bjj-Request': '1', 'X-Bjj-Admin-Version': String(version) },
     },
   )
-  const body: unknown = await response.json().catch(() => undefined)
+
   if (!response.ok)
     throw new AdminAuthError(
       attendanceErrorCode(body),
@@ -58,7 +59,7 @@ export async function saveAdminAttendance(
   signal?: AbortSignal,
 ) {
   const validated = attendanceId ? parseAttendanceCorrection(input) : parseManualAttendance(input)
-  const response = await fetch(
+  const { response, body } = await requestApi(
     `/api/admin/dojos/${encodeURIComponent(branchId)}/members/${encodeURIComponent(memberId)}/attendances${attendanceId ? `/${encodeURIComponent(attendanceId)}` : ''}`,
     {
       method: attendanceId ? 'PATCH' : 'POST',
@@ -75,7 +76,7 @@ export async function saveAdminAttendance(
       body: JSON.stringify(validated),
     },
   )
-  const body: unknown = await response.json().catch(() => undefined)
+
   if (!response.ok)
     throw new AdminAuthError(
       attendanceErrorCode(body),
@@ -103,7 +104,7 @@ export async function loadAttendanceChanges(
   version: number,
   signal?: AbortSignal,
 ) {
-  const response = await fetch(
+  const { response, body } = await requestApi(
     `/api/admin/dojos/${encodeURIComponent(branchId)}/members/${encodeURIComponent(memberId)}/attendances/changes?page=${page}`,
     {
       signal,
@@ -112,7 +113,7 @@ export async function loadAttendanceChanges(
       headers: { 'X-Bjj-Request': '1', 'X-Bjj-Admin-Version': String(version) },
     },
   )
-  const body: unknown = await response.json().catch(() => undefined)
+
   if (!response.ok)
     throw new AdminAuthError(
       attendanceErrorCode(body),

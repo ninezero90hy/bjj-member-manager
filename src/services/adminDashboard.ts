@@ -1,3 +1,4 @@
+import { requestApi } from './apiRequest'
 import { parseAdminDashboard } from '../domain/adminDashboard'
 import { AdminAuthError } from './adminAuth'
 
@@ -8,7 +9,7 @@ export async function loadAdminDashboard(
   version: number,
   signal?: AbortSignal,
 ) {
-  const response = await fetch(
+  const { response, body } = await requestApi(
     `/api/admin/dojos/${encodeURIComponent(branchId)}/dashboard?page=${page}`,
     {
       signal,
@@ -17,7 +18,7 @@ export async function loadAdminDashboard(
       headers: { 'X-Bjj-Request': '1', 'X-Bjj-Admin-Version': String(version) },
     },
   )
-  const body: unknown = await response.json().catch(() => undefined)
+
   if (!response.ok) {
     const code =
       body && typeof body === 'object' && 'code' in body && typeof body.code === 'string'
