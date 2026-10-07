@@ -1,3 +1,4 @@
+import { verifyMembershipPauses } from './verify-membership-pauses.ts'
 import { evaluateAttendanceMembership } from '../src/domain/membership.ts'
 import { createMembershipRefundStore } from '../workers/memberships/refunds.ts'
 import type { MembershipRefund } from '../src/domain/membershipRefund.ts'
@@ -2338,6 +2339,7 @@ async function verifyRegistration(database: D1Database) {
   await verifyMembershipPurchases(database, actor)
   await verifyMembershipCompensations(database, actor)
   await verifyMembershipRefunds(database, actor)
+  await verifyMembershipPauses(database, actor)
 
   await database
     .prepare('UPDATE admins SET version = version + 1 WHERE id = ?')
