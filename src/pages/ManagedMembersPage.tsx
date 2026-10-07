@@ -1,3 +1,4 @@
+import { MemberTransferPanel } from './MemberTransferPanel'
 import { AdminAttendancePanel } from './AdminAttendancePanel'
 import { MembershipPausePanel } from './MembershipPausePanel'
 import { MembershipRefundPanel } from './MembershipRefundPanel'
@@ -116,6 +117,7 @@ export function ManagedMembersPage() {
   const branch = useBranch()
   const [search, setSearch] = useState<MemberSearch>(DEFAULT_SEARCH)
   const [revision, setRevision] = useState(0)
+  const [transferOpen, setTransferOpen] = useState(false)
   const [registrationDate, setRegistrationDate] = useState<string>()
   const { loading, error, result } = useManagedMembers(branch.id, search, revision)
   const directory = result && 'members' in result ? result : undefined
@@ -194,6 +196,25 @@ export function ManagedMembersPage() {
           </button>
         }
       />
+      <div className="toolbar">
+        <button
+          className="button button-outline"
+          disabled={transferOpen}
+          onClick={() => setTransferOpen(true)}
+        >
+          회원 가져오기·내보내기
+        </button>
+      </div>
+      {transferOpen && (
+        <MemberTransferPanel
+          key={branch.id}
+          branch={branch}
+          onClose={() => {
+            setTransferOpen(false)
+            setRevision(revision + 1)
+          }}
+        />
+      )}
       {registrationDate && (
         <MemberRegistrationForm
           today={registrationDate}

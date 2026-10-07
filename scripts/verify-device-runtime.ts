@@ -1,3 +1,4 @@
+import { parseMemberSnapshot } from '../src/domain/memberTransfer.ts'
 import { parseAdminDashboard } from '../src/domain/adminDashboard.ts'
 import { todayInSeoul, addDays } from '../src/domain/membership.ts'
 import {
@@ -104,6 +105,30 @@ export async function verifyDeviceRuntime(
       Cookie: `bjj_admin=${runtimeActor.credential}`,
       'X-CSRF-Token': await sessionCsrf(runtimeActor.credential),
     }
+    const exported = await runtimeFetch(`/api/admin/dojos/${dojo}/member-export`, {
+      headers: adminHeaders,
+    })
+    assert.equal(exported.status, 200)
+    assert.equal(exported.headers.get('Cache-Control'), 'no-store')
+    assert(parseMemberSnapshot(await exported.json(), dojo).members.length > 0)
+    assert.equal(
+      (
+        await runtimeFetch(`/api/admin/dojos/${dojo}/member-export`, {
+          headers: { ...adminHeaders, Origin: 'https://foreign.example' },
+        })
+      ).status,
+      403,
+    )
+    assert.equal(
+      (
+        await runtimeFetch(`/api/admin/dojos/${dojo}/member-export`, {
+          headers: adminHeaders,
+          method: 'POST',
+          body: '{}',
+        })
+      ).status,
+      405,
+    )
     const register = await runtimeFetch(base, {
       method: 'POST',
       headers: { ...adminHeaders, 'Idempotency-Key': 'device-runtime-register-key' },

@@ -28,7 +28,7 @@ function identityClient(): Record<string, unknown> | undefined {
 let scriptLoading: Promise<void> | undefined
 
 /** Google 공식 SDK를 한 번 불러오며 실패·시간 초과 후 재시도를 허용한다. */
-function loadIdentityScript(): Promise<void> {
+export function loadIdentityScript(): Promise<void> {
   if (identityClient()) return Promise.resolve()
   if (scriptLoading) return scriptLoading
   scriptLoading = new Promise<void>((resolve, reject) => {
