@@ -1,11 +1,17 @@
 import { expect, test } from 'vitest'
-import { parseAttendancePage, parseAttendanceSearch } from './adminAttendance'
+import {
+  parseAttendancePage,
+  parseAttendanceSearch,
+  parseManualAttendance,
+  parseAttendanceCorrection,
+} from './adminAttendance'
 const entry = {
   id: 'saved',
   memberId: 'member',
   name: '가상 회원',
   attendanceDate: '2026-10-07',
   checkedInAt: '2026-10-06T15:00:00.000Z',
+  version: 1,
   source: 'kiosk',
   reason: '',
 }
@@ -37,3 +43,38 @@ test.each([
 ])('범위·한국 날짜·중복·경로·페이지 불일치를 거절한다 %#', (value: unknown) =>
   expect(() => parseAttendancePage(value, 'dojo', null, '2026-10-07', 1)).toThrow(),
 )
+
+test.each([
+  null,
+  {},
+  { reason: '' },
+  { reason: ' ' },
+  { reason: '기록', attendanceDate: '2026-10-07' },
+  { reason: 'x'.repeat(2001) },
+])('수동 출석은 사유 필수·서버 날짜 전용 %#', (value: unknown) =>
+  expect(() => parseManualAttendance(value)).toThrow(),
+)
+test('수동 출석 사유와 정정의 버전·시각을 엄격하게 받는다', () => {
+  expect(parseManualAttendance({ reason: ' 대체 기록 ' })).toEqual({ reason: '대체 기록' })
+  expect(
+    parseAttendanceCorrection({
+      version: 1,
+      checkedInAt: '2026-10-07T00:00:00.000Z',
+      reason: '정정',
+    }),
+  ).toEqual({ version: 1, checkedInAt: '2026-10-07T00:00:00.000Z', reason: '정정' })
+  expect(() =>
+    parseAttendanceCorrection({
+      version: 0,
+      checkedInAt: '2026-10-07T00:00:00.000Z',
+      reason: '정정',
+    }),
+  ).toThrow()
+  expect(() =>
+    parseAttendanceCorrection({
+      version: 1,
+      checkedInAt: '2026-10-07T09:00:00+09:00',
+      reason: '정정',
+    }),
+  ).toThrow()
+})

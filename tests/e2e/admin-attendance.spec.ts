@@ -53,6 +53,7 @@ test('날짜별 조회는 한국 시각·저장 회원을 표시하고 날짜 �
                   name: '가상 출석 회원',
                   attendanceDate: date,
                   checkedInAt: '2026-10-07T00:00:00.000Z',
+                  version: 1,
                   source: 'kiosk',
                   reason: '',
                 },
@@ -79,4 +80,177 @@ test('출석 조회 실패는 빈 출석으로 표시하지 않고 다시 조회
   await page.goto('/admin/suwon/attendance')
   await expect(page.getByRole('alert')).toContainText('출석 기록을 불러오지 못했습니다')
   await expect(page.getByText('저장된 출석이 없습니다', { exact: true })).toHaveCount(0)
+})
+
+const profile = {
+  id: 'member',
+  branchId: 'rouge-suwon',
+  name: '가상 출석 회원',
+  phone: '01011112222',
+  registeredDate: date,
+  note: '',
+  belt: 'white',
+  stripes: 0,
+  version: 1,
+  withdrawnAt: null,
+  status: 'active',
+  currentPeriodVersion: 1,
+  membership: {
+    id: 'period',
+    productName: null,
+    startDate: date,
+    endDate: date,
+    status: 'active',
+    pauses: [],
+  },
+}
+const storedEntry = {
+  id: 'saved',
+  memberId: 'member',
+  name: profile.name,
+  attendanceDate: date,
+  checkedInAt: '2026-10-07T00:00:00.000Z',
+  source: 'admin',
+  reason: '수동 기록',
+  version: 1,
+}
+async function memberDetail(page: Page) {
+  await session(page)
+  await page.clock.setFixedTime(new Date('2026-10-07T01:00:00.000Z'))
+  await page.route('**/api/admin/dojos/rouge-suwon/members/member', (route) =>
+    route.fulfill({
+      json: { branchId: 'rouge-suwon', member: profile, today: date, environment: 'test' },
+    }),
+  )
+  await page.route('**/members/member/history?*', (route) =>
+    route.fulfill({
+      json: {
+        branchId: 'rouge-suwon',
+        memberId: 'member',
+        periods: [],
+        purchases: [],
+        payments: [],
+        refunds: [],
+        pauses: [],
+        changes: [],
+        pagination: { page: 1, pageSize: 20, hasMore: false },
+      },
+    }),
+  )
+  await page.route('**/members/member/changes?*', (route) =>
+    route.fulfill({
+      json: {
+        branchId: 'rouge-suwon',
+        memberId: 'member',
+        entries: [],
+        pagination: { page: 1, pageSize: 20, hasMore: false },
+      },
+    }),
+  )
+  await page.route('**/members/member/attendances/changes?*', (route) =>
+    route.fulfill({
+      json: {
+        branchId: 'rouge-suwon',
+        memberId: 'member',
+        entries: [],
+        pagination: { page: 1, pageSize: 20, hasMore: false },
+      },
+    }),
+  )
+  await page.route('**/members/member/attendances?*', (route) =>
+    route.fulfill({
+      json: {
+        branchId: 'rouge-suwon',
+        memberId: 'member',
+        date: null,
+        today: date,
+        entries: [],
+        pagination: { page: 1, pageSize: 20, hasMore: false },
+      },
+    }),
+  )
+}
+test('수동 출석은 불명확한 저장의 입력·키를 보존하고 과거 확인을 이용 승인과 구분한다', async ({
+  page,
+}) => {
+  await memberDetail(page)
+  const requests: { key: string | undefined; body: string | null }[] = []
+  await page.route('**/members/member/attendances', (route) => {
+    expect(route.request().method()).toBe('POST')
+    expect(route.request().headers()['x-csrf-token']).toBe('synthetic-csrf')
+    requests.push({
+      key: route.request().headers()['idempotency-key'],
+      body: route.request().postData(),
+    })
+    if (requests.length === 1)
+      return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+    return route.fulfill({
+      json: {
+        branchId: 'rouge-suwon',
+        attendanceId: 'saved',
+        attendanceDate: date,
+        checkedInAt: storedEntry.checkedInAt,
+        version: 1,
+        outcome: 'created',
+        replayed: true,
+      },
+    })
+  })
+  await page.goto('/admin/suwon/members/member')
+  await page.getByRole('button', { name: '관리자 수동 출석', exact: true }).click()
+  const form = page.getByRole('region', { name: '관리자 수동 출석', exact: true })
+  await expect(form.getByRole('button', { name: '출석 확정 저장' })).toBeDisabled()
+  await form.getByLabel('수동 출석 사유').fill('태블릿 대신 기록')
+  await form.getByRole('button', { name: '출석 확정 저장' }).click()
+  await expect(form.getByRole('alert')).toContainText('확정되지 않았습니다')
+  await expect(form.getByLabel('수동 출석 사유')).toBeDisabled()
+  await form.getByRole('button', { name: '같은 출석 요청 다시 확인' }).click()
+  await expect(form.getByRole('status')).toContainText('현재 이용 가능 승인이 아닙니다')
+  expect(requests).toHaveLength(2)
+  expect(requests[0]).toEqual(requests[1])
+})
+test('회원 출석 시각 정정은 같은 날짜의 한국 시각·버전·사유를 전송하고 조회를 갱신한다', async ({
+  page,
+}) => {
+  await memberDetail(page)
+  let entry = { ...storedEntry }
+  await page.route('**/members/member/attendances?*', (route) =>
+    route.fulfill({
+      json: {
+        branchId: 'rouge-suwon',
+        memberId: 'member',
+        date: null,
+        today: date,
+        entries: [entry],
+        pagination: { page: 1, pageSize: 20, hasMore: false },
+      },
+    }),
+  )
+  await page.route('**/members/member/attendances/saved', (route) => {
+    expect(route.request().method()).toBe('PATCH')
+    expect(route.request().postDataJSON()).toEqual({
+      version: 1,
+      checkedInAt: '2026-10-07T00:05:00.000Z',
+      reason: '시각 오기',
+    })
+    entry = { ...entry, checkedInAt: '2026-10-07T00:05:00.000Z', version: 2, reason: '시각 오기' }
+    return route.fulfill({
+      json: {
+        branchId: 'rouge-suwon',
+        attendanceId: entry.id,
+        attendanceDate: date,
+        checkedInAt: entry.checkedInAt,
+        version: 2,
+        outcome: 'corrected',
+        replayed: false,
+      },
+    })
+  })
+  await page.goto('/admin/suwon/members/member')
+  await page.getByRole('button', { name: '출석 시각 정정', exact: true }).click()
+  const form = page.getByRole('region', { name: '출석 시각 정정', exact: true })
+  await form.getByLabel('정정할 한국 시각').fill('09:05:00')
+  await form.getByLabel('출석 정정 사유').fill('시각 오기')
+  await form.getByRole('button', { name: '출석 확정 저장' }).click()
+  await expect(page.getByRole('cell', { name: '09:05:00', exact: true })).toBeVisible()
 })

@@ -1,3 +1,5 @@
+import { AdminAttendanceMutation } from './AdminAttendanceMutation'
+import { AttendanceChangesPanel } from './AttendanceChangesPanel'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useAdminAttendance } from '../hooks/useAdminAttendance'
@@ -49,7 +51,18 @@ export function AdminAttendancePanel({ memberId = null }: { memberId?: string | 
                 <td>{entry.attendanceDate}</td>
                 <td>{attendanceTime.format(new Date(entry.checkedInAt))}</td>
                 <td>{entry.source === 'admin' ? '관리자' : '태블릿'}</td>
-                <td>{entry.reason || '—'}</td>
+                <td>
+                  {entry.reason || '—'}
+                  {memberId && (
+                    <AdminAttendanceMutation
+                      key={`${entry.id}:${entry.version}`}
+                      branchId={branch.id}
+                      memberId={memberId}
+                      entry={entry}
+                      onSaved={() => setRevision(revision + 1)}
+                    />
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -79,6 +92,13 @@ export function AdminAttendancePanel({ memberId = null }: { memberId?: string | 
           />
         </label>
       )}
+      {memberId && (
+        <AdminAttendanceMutation
+          branchId={branch.id}
+          memberId={memberId}
+          onSaved={() => setRevision(revision + 1)}
+        />
+      )}
       {renderEntries()}
       <nav className="toolbar" aria-label="출석 페이지">
         <button
@@ -104,6 +124,9 @@ export function AdminAttendancePanel({ memberId = null }: { memberId?: string | 
           출석 다시 불러오기
         </button>
       </nav>
+      {memberId && (
+        <AttendanceChangesPanel branchId={branch.id} memberId={memberId} revision={revision} />
+      )}
       <p className="helper-text">저장된 출석을 한국 날짜·시각으로 표시합니다.</p>
     </section>
   )

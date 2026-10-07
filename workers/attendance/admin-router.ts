@@ -1,8 +1,21 @@
-import { parseAttendanceSearch } from '../../src/domain/adminAttendance.ts'
+import { assertSessionCsrf } from '../auth/access.ts'
+import { createAdminAttendanceStore } from './admin-store.ts'
+import {
+  parseAttendanceSearch,
+  parseManualAttendance,
+  parseAttendanceCorrection,
+} from '../../src/domain/adminAttendance.ts'
 import { addDays, todayInSeoul } from '../../src/domain/membership.ts'
 import { readAdminBranchSession, type BranchAccessDependencies } from '../auth/branch-access.ts'
-import { AuthError, authJson, type AuthEnvironment } from '../auth/http.ts'
-import { readAdminAttendance } from './admin-queries.ts'
+import { AuthError, authJson, readAuthBody, type AuthEnvironment } from '../auth/http.ts'
+import { readAdminAttendance, readAttendanceChanges } from './admin-queries.ts'
+
+function attendanceMethods(memberId: string | undefined, target: string | undefined) {
+  if (target === 'changes') return ['GET']
+  if (target) return ['PATCH']
+  if (memberId) return ['GET', 'POST']
+  return ['GET']
+}
 
 /** 인증 환경의 날짜별·회원별 출석만 현재 허용 지점에서 조회한다. */
 export async function adminAttendanceResponse(
@@ -15,14 +28,21 @@ export async function adminAttendanceResponse(
   try {
     const url = new URL(request.url)
     const match =
-      /^\/api\/admin\/dojos\/([A-Za-z0-9_-]{1,100})\/(?:members\/([A-Za-z0-9_-]{1,100})\/)?attendances$/.exec(
+      /^\/api\/admin\/dojos\/([A-Za-z0-9_-]{1,100})\/(?:members\/([A-Za-z0-9_-]{1,100})\/)?attendances(?:\/([A-Za-z0-9_-]{1,100}))?$/.exec(
         url.pathname,
       )
     if (!match) return authJson({ code: 'NOT_FOUND', message: '경로를 찾을 수 없습니다.' }, 404)
-    if (request.method !== 'GET')
-      return authJson({ code: 'METHOD_NOT_ALLOWED', message: '조회 전용입니다.' }, 405, {
-        Allow: 'GET',
+    const memberId = match[2]
+    const target = match[3]
+    if (target && !memberId)
+      return authJson({ code: 'NOT_FOUND', message: '경로를 찾을 수 없습니다.' }, 404)
+    const methods = attendanceMethods(memberId, target)
+    if (!methods.includes(request.method))
+      return authJson({ code: 'METHOD_NOT_ALLOWED', message: '지원하지 않는 요청입니다.' }, 405, {
+        Allow: methods.join(', '),
       })
+    if (request.method !== 'GET' && [...url.searchParams].length)
+      throw new AuthError('INVALID_INPUT', '출석 요청 조건을 확인해주세요.')
     const current = await readAdminBranchSession(request, environment, match[1], dependencies)
     if (!environment.DB)
       throw new AuthError('AUTH_NOT_CONFIGURED', '출석 DB 설정을 확인해주세요.', 503)
@@ -31,7 +51,53 @@ export async function adminAttendanceResponse(
       environment.APP_ENV === 'test' && environment.TEST_TODAY
         ? addDays(environment.TEST_TODAY, 0)
         : todayInSeoul(new Date(now))
-    const search = parseAttendanceSearch(url.searchParams, match[2], today)
+    const actor = {
+      adminId: current.session.admin.id,
+      version: current.session.admin.version,
+      credential: current.credential,
+    }
+    if (request.method !== 'GET' && memberId) {
+      await assertSessionCsrf(request, current.credential)
+      const store = createAdminAttendanceStore(environment.DB)
+      const body = await readAuthBody(request),
+        key = request.headers.get('Idempotency-Key') ?? ''
+      if (target)
+        return authJson(
+          await store.correct(
+            actor,
+            match[1],
+            memberId,
+            target,
+            parseAttendanceCorrection(body),
+            key,
+            now,
+          ),
+        )
+      return authJson(
+        await store.checkIn(
+          actor,
+          match[1],
+          memberId,
+          parseManualAttendance(body),
+          key,
+          today,
+          now,
+        ),
+      )
+    }
+    const search = parseAttendanceSearch(url.searchParams, memberId, today)
+    if (target === 'changes' && memberId)
+      return authJson(
+        await readAttendanceChanges(
+          environment.DB,
+          actor,
+          match[1],
+          memberId,
+          search.page,
+          today,
+          now,
+        ),
+      )
     return authJson(
       await readAdminAttendance(
         environment.DB,

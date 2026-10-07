@@ -25,6 +25,17 @@ const directory = {
   pagination: { page: 1, pageSize: 20, hasMore: false },
 }
 async function mockSession(page: Page) {
+  await page.route('**/members/*/attendances/changes?page=*', (route) => {
+    const url = new URL(route.request().url())
+    return route.fulfill({
+      json: {
+        branchId: member.branchId,
+        memberId: url.pathname.split('/').at(-3),
+        entries: [],
+        pagination: { page: Number(url.searchParams.get('page')), pageSize: 20, hasMore: false },
+      },
+    })
+  })
   await page.route('**/members/*/attendances?page=*', (route) => {
     const url = new URL(route.request().url())
     return route.fulfill({
