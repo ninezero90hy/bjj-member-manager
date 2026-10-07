@@ -25,6 +25,7 @@ function DeviceAction({
   }
   return (
     <form
+      className="settings-editor"
       onSubmit={(event) => {
         event.preventDefault()
         if (!mutation.locked && !confirmed) return
@@ -61,7 +62,11 @@ function DeviceAction({
             />
           </label>
         )}
-        {device && <p>해제 후 기존 기기 자격 증명은 사용할 수 없습니다. 기록은 보존합니다.</p>}
+        {device && (
+          <p className="muted">
+            해제 후 기존 기기 자격 증명은 사용할 수 없습니다. 기록은 보존합니다.
+          </p>
+        )}
         <label>
           <input
             type="checkbox"
@@ -72,12 +77,21 @@ function DeviceAction({
           {device ? '기기 해제를 확인했습니다' : '등록할 지점과 기기 이름을 확인했습니다'}
         </label>
       </fieldset>
-      {mutation.error && <p role="alert">{mutation.error}</p>}
+      {mutation.error && (
+        <p className="form-error" role="alert">
+          {mutation.error}
+        </p>
+      )}
       <div className="toolbar">
-        <button type="submit" disabled={mutation.busy}>
+        <button className="button button-primary" type="submit" disabled={mutation.busy}>
           {actionLabel()}
         </button>
-        <button type="button" disabled={mutation.locked} onClick={onSaved}>
+        <button
+          className="button button-outline"
+          type="button"
+          disabled={mutation.locked}
+          onClick={onSaved}
+        >
           닫고 최신 목록 확인
         </button>
       </div>
@@ -126,13 +140,21 @@ export function KioskDevicesPanel() {
     setRevision(revision + 1)
   }
   return (
-    <section className="panel" aria-label="출석 태블릿 관리">
+    <section className="panel settings-panel" aria-label="출석 태블릿 관리">
       <div className="section-heading">
         <h2>출석 태블릿</h2>
-        <button disabled={!result} onClick={() => setEditor({ branchId: branch.id })}>
-          태블릿 등록
-        </button>
-        <button onClick={reload}>기기 목록 다시 불러오기</button>
+        <div className="settings-actions">
+          <button
+            className="button button-primary"
+            disabled={!result}
+            onClick={() => setEditor({ branchId: branch.id })}
+          >
+            태블릿 등록
+          </button>
+          <button className="button button-outline" onClick={reload}>
+            기기 목록 다시 불러오기
+          </button>
+        </div>
       </div>
       {editor?.branchId === branch.id && editor.credential && editor.device && (
         <DeviceCredentialPanel
@@ -169,20 +191,24 @@ export function KioskDevicesPanel() {
                 <td>{device.lastUsedAt ?? '사용 이력 없음'}</td>
                 <td>{device.revokedAt ? '해제됨' : '등록됨'}</td>
                 <td>
-                  <button
-                    disabled={device.revokedAt !== null}
-                    onClick={() => setEditor({ branchId: branch.id, device, credential: true })}
-                    aria-label={`${device.name} 연결 코드 발급`}
-                  >
-                    연결 코드 발급·교체
-                  </button>
-                  <button
-                    disabled={device.revokedAt !== null}
-                    onClick={() => setEditor({ branchId: branch.id, device })}
-                    aria-label={`${device.name} 해제`}
-                  >
-                    해제
-                  </button>
+                  <div className="settings-actions">
+                    <button
+                      className="button button-outline"
+                      disabled={device.revokedAt !== null}
+                      onClick={() => setEditor({ branchId: branch.id, device, credential: true })}
+                      aria-label={`${device.name} 연결 코드 발급`}
+                    >
+                      연결 코드 발급·교체
+                    </button>
+                    <button
+                      className="button button-outline"
+                      disabled={device.revokedAt !== null}
+                      onClick={() => setEditor({ branchId: branch.id, device })}
+                      aria-label={`${device.name} 해제`}
+                    >
+                      해제
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
@@ -191,6 +217,7 @@ export function KioskDevicesPanel() {
       </div>
       <div className="toolbar">
         <button
+          className="button button-outline"
           disabled={!result || page === 1}
           onClick={() => {
             setEditor(undefined)
@@ -201,6 +228,7 @@ export function KioskDevicesPanel() {
         </button>
         <span>{page}페이지</span>
         <button
+          className="button button-outline"
           disabled={!result?.hasMore}
           onClick={() => {
             setEditor(undefined)

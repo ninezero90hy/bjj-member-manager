@@ -17,24 +17,33 @@ export function DeviceCredentialPanel({
   const [saved, setSaved] = useState(false)
   if (saved)
     return (
-      <section aria-label="기기 자격 증명 전달">
+      <section className="settings-editor" aria-label="기기 자격 증명 전달">
         <h3>{device.name} 연결 코드</h3>
-        <p>
+        <p className="muted">
           태블릿의 해당 지점 화면에서 입력해주세요. 이 화면을 닫으면 다시 조회할 수 없습니다.
           잃어버리면 새 코드로 교체해주세요. 기존 코드는 즉시 만료되고 새 코드는 발급 후 90일 동안
           유효합니다.
         </p>
-        <label>
-          태블릿 연결 코드
-          <textarea readOnly value={credential} spellCheck={false} />
-        </label>
-        <button type="button" onClick={onSaved}>
+        <div className="registration-fields">
+          <label>
+            태블릿 연결 코드
+            <textarea
+              className="device-connection-code"
+              rows={3}
+              readOnly
+              value={credential}
+              spellCheck={false}
+            />
+          </label>
+        </div>
+        <button className="button button-primary" type="button" onClick={onSaved}>
           코드 전달 완료·닫기
         </button>
       </section>
     )
   return (
     <form
+      className="settings-editor"
       aria-label="기기 자격 증명 발급"
       onSubmit={(event) => {
         event.preventDefault()
@@ -65,7 +74,7 @@ export function DeviceCredentialPanel({
       }}
     >
       <h3>{device.name} 연결 코드 발급·교체</h3>
-      <p>
+      <p className="muted">
         기존 코드를 사용하는 태블릿은 즉시 연결이 해제됩니다. 새 코드를 해당 태블릿에 직접
         전달해주세요.
       </p>
@@ -79,12 +88,21 @@ export function DeviceCredentialPanel({
         />
         기기와 기존 코드 교체를 확인했습니다
       </label>
-      {mutation.error && <p role="alert">{mutation.error}</p>}
+      {mutation.error && (
+        <p className="form-error" role="alert">
+          {mutation.error}
+        </p>
+      )}
       <div className="toolbar">
-        <button type="submit" disabled={mutation.busy}>
+        <button className="button button-primary" type="submit" disabled={mutation.busy}>
           {mutation.locked ? '같은 발급 요청 다시 확인' : '연결 코드 발급 확정'}
         </button>
-        <button type="button" disabled={mutation.locked} onClick={onSaved}>
+        <button
+          className="button button-outline"
+          type="button"
+          disabled={mutation.locked}
+          onClick={onSaved}
+        >
           닫고 최신 목록 확인
         </button>
       </div>

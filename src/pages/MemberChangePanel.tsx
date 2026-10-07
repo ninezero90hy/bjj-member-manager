@@ -93,7 +93,11 @@ export function MemberChangePanel({
             />
           </label>
         </fieldset>
-        {mutation.error && <p role="alert">{mutation.error}</p>}
+        {mutation.error && (
+          <p className="form-error" role="alert">
+            {mutation.error}
+          </p>
+        )}
         <div className="toolbar">
           <button type="submit" className="button button-primary" disabled={mutation.busy}>
             {mutation.locked ? '같은 요청 다시 확인' : '변경 저장'}

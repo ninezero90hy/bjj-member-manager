@@ -122,7 +122,11 @@ export function MembershipAdjustmentPanel({
             변경 전후 날짜와 사유를 확인했습니다
           </label>
         </fieldset>
-        {mutation.error && <p role="alert">{mutation.error}</p>}
+        {mutation.error && (
+          <p className="form-error" role="alert">
+            {mutation.error}
+          </p>
+        )}
         <div className="toolbar">
           <button
             type="submit"

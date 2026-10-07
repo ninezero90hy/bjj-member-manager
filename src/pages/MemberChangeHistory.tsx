@@ -67,11 +67,19 @@ export function MemberChangeHistory({
         </article>
       ))}
       <div className="toolbar">
-        <button disabled={!result || page === 1} onClick={() => setPage(page - 1)}>
+        <button
+          className="button button-outline"
+          disabled={!result || page === 1}
+          onClick={() => setPage(page - 1)}
+        >
           이전 변경 이력
         </button>
         <span>{page}페이지</span>
-        <button disabled={!result?.hasMore} onClick={() => setPage(page + 1)}>
+        <button
+          className="button button-outline"
+          disabled={!result?.hasMore}
+          onClick={() => setPage(page + 1)}
+        >
           다음 변경 이력
         </button>
       </div>

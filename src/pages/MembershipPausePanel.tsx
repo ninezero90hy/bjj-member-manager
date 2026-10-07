@@ -144,7 +144,11 @@ export function MembershipPausePanel({
             휴회 전체 일수·변경 전후 날짜를 확인했습니다
           </label>
         </fieldset>
-        {mutation.error && <p role="alert">{mutation.error}</p>}
+        {mutation.error && (
+          <p className="form-error" role="alert">
+            {mutation.error}
+          </p>
+        )}
         <div className="toolbar">
           <button
             className="button button-primary"

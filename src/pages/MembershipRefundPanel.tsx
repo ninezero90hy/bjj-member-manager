@@ -128,7 +128,11 @@ export function MembershipRefundPanel({
             실제 지급 결과·대상 기간과 환불 이용 중지를 확인했습니다
           </label>
         </fieldset>
-        {mutation.error && <p role="alert">{mutation.error}</p>}
+        {mutation.error && (
+          <p className="form-error" role="alert">
+            {mutation.error}
+          </p>
+        )}
         <div className="toolbar">
           <button
             className="button button-primary"

@@ -10,7 +10,7 @@ body :is(button, a, input, select, textarea):focus-visible {
   outline: 3px solid var(--mat-focus);
   outline-offset: 3px;
 }
-body :is(input, select, textarea) {
+body :is(input:not([type='checkbox'], [type='radio']), select, textarea) {
   border-color: var(--mat-border);
   border-radius: var(--mat-radius-control);
   color: var(--mat-text);
@@ -26,6 +26,58 @@ body :is(input, textarea)::placeholder {
 }
 body :is(input, select, textarea)[aria-invalid='true'] {
   border-color: var(--mat-danger);
+}
+body input:is([type='checkbox'], [type='radio']) {
+  appearance: auto;
+  width: var(--mat-space-5);
+  height: var(--mat-space-5);
+  min-width: var(--mat-space-5);
+  min-height: var(--mat-space-5);
+  flex: 0 0 var(--mat-space-5);
+  padding: 0;
+  margin: 0;
+  accent-color: var(--mat-primary);
+  vertical-align: middle;
+  cursor: pointer;
+}
+body label:has(> input:is([type='checkbox'], [type='radio'])) {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--mat-space-2);
+  min-height: var(--mat-control-height);
+  font-size: var(--mat-text-label);
+  line-height: 1.5;
+  cursor: pointer;
+}
+body input:is([type='checkbox'], [type='radio']):disabled {
+  accent-color: var(--mat-disabled-text);
+  cursor: not-allowed;
+}
+body label:has(> input:is([type='checkbox'], [type='radio']):disabled) {
+  color: var(--mat-disabled-text);
+  cursor: not-allowed;
+}
+body input[type='file']::file-selector-button {
+  min-height: var(--mat-control-height);
+  margin-inline-end: var(--mat-space-3);
+  padding: var(--mat-space-2) var(--mat-space-3);
+  border: 1px solid var(--mat-border);
+  border-radius: var(--mat-radius-control);
+  background: var(--mat-surface);
+  color: var(--mat-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+body input[type='file']:not(:disabled)::file-selector-button:hover {
+  background: var(--mat-surface-subtle);
+}
+body input[type='file']:disabled::file-selector-button {
+  background: var(--mat-disabled);
+  color: var(--mat-disabled-text);
+  border-color: transparent;
+  cursor: not-allowed;
 }
 body :is(.button, .mat-button) {
   display: inline-flex;
@@ -125,7 +177,12 @@ body :is(.search-field, .mat-panel, .login-panel, .kiosk-card) {
 body :is(.form-error, .login-error, .mat-error) {
   color: var(--mat-danger);
 }
-body :is(.kiosk-card button, .kiosk-card input, .mat-touch) {
+body
+  :is(
+    .kiosk-card button,
+    .kiosk-card input:where(:not([type='checkbox'], [type='radio'])),
+    .mat-touch
+  ) {
   min-height: var(--mat-touch-height);
 }
 body .keypad button {

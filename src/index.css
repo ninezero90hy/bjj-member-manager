@@ -69,7 +69,7 @@ h3 {
 p {
   line-height: 1.65;
 }
-input,
+input:not([type='checkbox'], [type='radio']),
 select {
   min-width: 0;
   border: 1px solid var(--mat-border);

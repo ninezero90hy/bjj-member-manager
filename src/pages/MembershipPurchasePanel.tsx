@@ -223,7 +223,11 @@ function PurchaseForm({
             계약에 명시했음을 확인했습니다
           </label>
         </fieldset>
-        {mutation.error && <p role="alert">{mutation.error}</p>}
+        {mutation.error && (
+          <p className="form-error" role="alert">
+            {mutation.error}
+          </p>
+        )}
         <div className="toolbar">
           <button
             className="button button-primary"
@@ -246,6 +250,7 @@ function PurchaseForm({
       </form>
       <div className="toolbar">
         <button
+          className="button button-outline"
           disabled={mutation.locked || page === 1 || !result}
           onClick={() => {
             setSelection({ ...selection, id: '', confirmed: false })
@@ -256,6 +261,7 @@ function PurchaseForm({
         </button>
         <span>{page}페이지</span>
         <button
+          className="button button-outline"
           disabled={mutation.locked || !result?.hasMore}
           onClick={() => {
             setSelection({ ...selection, id: '', confirmed: false })
@@ -265,6 +271,7 @@ function PurchaseForm({
           다음 구매 상품
         </button>
         <button
+          className="button button-outline"
           disabled={mutation.locked}
           onClick={() => {
             setSelection({ ...selection, id: '', confirmed: false })

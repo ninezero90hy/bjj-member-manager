@@ -111,7 +111,11 @@ export function AdminAttendanceMutation({
             />
           </label>
         </fieldset>
-        {mutation.error && <p role="alert">{mutation.error}</p>}
+        {mutation.error && (
+          <p className="form-error" role="alert">
+            {mutation.error}
+          </p>
+        )}
         {resultMessage()}
         <button
           type="submit"

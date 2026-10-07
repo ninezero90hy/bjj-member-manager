@@ -158,7 +158,11 @@ export function RegisteredKiosk({
         <div className="kiosk-result">
           <h1>출석 저장 확인</h1>
           <p>저장 응답을 확인해야 완료됩니다.</p>
-          {attendance.error && <p role="alert">{attendance.error}</p>}
+          {attendance.error && (
+            <p className="form-error" role="alert">
+              {attendance.error}
+            </p>
+          )}
           <button
             className="button button-primary"
             disabled={attendance.busy}
@@ -342,7 +346,11 @@ export function RegisteredKiosk({
             삭제
           </button>
         </div>
-        {(error || attendance.error) && <p role="alert">{error || attendance.error}</p>}
+        {(error || attendance.error) && (
+          <p className="form-error" role="alert">
+            {error || attendance.error}
+          </p>
+        )}
         <button
           className="button button-primary kiosk-submit"
           disabled={busy || digits.length !== 4}

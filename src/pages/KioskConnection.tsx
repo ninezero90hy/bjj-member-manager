@@ -98,12 +98,13 @@ export function KioskConnection({ branch }: { branch: Branch }) {
                 onChange={(event) => setCredential(event.target.value)}
               />
             </label>
-            <button type="submit" disabled={busy}>
+            <button className="button button-primary" type="submit" disabled={busy}>
               기기 연결
             </button>
           </form>
         )}
         <button
+          className="button button-outline"
           type="button"
           disabled={busy}
           onClick={() => {

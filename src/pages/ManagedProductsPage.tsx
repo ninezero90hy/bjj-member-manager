@@ -108,7 +108,11 @@ function ProductForm({
           달력 개월로 계산하며 시작일을 포함합니다. 토요일·공휴일 자동 연장 제외 조건은 새 구매
           계약에 명시합니다. 기존 구매 조건과 확정 종료일은 바뀌지 않습니다.
         </p>
-        {mutation.error && <p role="alert">{mutation.error}</p>}
+        {mutation.error && (
+          <p className="form-error" role="alert">
+            {mutation.error}
+          </p>
+        )}
         <div className="toolbar">
           <button className="button button-primary" disabled={mutation.busy} type="submit">
             {mutation.locked ? '같은 요청 다시 확인' : '상품 저장'}
@@ -183,10 +187,12 @@ export function ManagedProductsPage() {
           onSaved={reload}
         />
       )}
-      <section className="panel">
+      <section className="panel settings-panel">
         <div className="section-heading">
           <h2>기간형 회원권 상품</h2>
-          <button onClick={reload}>다시 불러오기</button>
+          <button className="button button-outline" onClick={reload}>
+            다시 불러오기
+          </button>
         </div>
         {error && <p role="alert">{error}</p>}
         {!error && !result && <p role="status">상품을 불러오는 중입니다.</p>}
@@ -216,6 +222,7 @@ export function ManagedProductsPage() {
                   <td>{product.isActive ? '판매 중' : '판매 중지'}</td>
                   <td>
                     <button
+                      className="button button-outline"
                       onClick={() => setEditor({ product })}
                       aria-label={`${product.name} 수정`}
                     >
@@ -229,6 +236,7 @@ export function ManagedProductsPage() {
         </div>
         <div className="toolbar">
           <button
+            className="button button-outline"
             disabled={!result || page === 1}
             onClick={() => {
               setEditor(undefined)
@@ -239,6 +247,7 @@ export function ManagedProductsPage() {
           </button>
           <span>{page}페이지</span>
           <button
+            className="button button-outline"
             disabled={!result?.hasMore}
             onClick={() => {
               setEditor(undefined)

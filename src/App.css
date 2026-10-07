@@ -377,6 +377,33 @@
   font-size: var(--mat-text-caption);
   color: var(--green);
 }
+.settings-panel .section-heading {
+  flex-wrap: wrap;
+}
+.settings-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--mat-space-2);
+}
+.settings-editor {
+  padding: var(--mat-space-5);
+  margin-bottom: var(--mat-space-6);
+  border: 1px solid var(--mat-border);
+  border-radius: var(--mat-radius-control);
+  background: var(--mat-surface-subtle);
+}
+.settings-editor .toolbar {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: var(--mat-space-3);
+  margin: var(--mat-space-4) 0 0;
+}
+.settings-editor .device-connection-code {
+  font-family: var(--mat-font-code);
+  line-height: 1.5;
+  resize: vertical;
+}
 .dashboard-grid {
   display: grid;
   grid-template-columns: 1.2fr 1fr;
@@ -596,7 +623,7 @@
   gap: 6px;
 }
 
-.registration-fields input,
+.registration-fields input:not([type='checkbox'], [type='radio']),
 .registration-fields textarea {
   width: 100%;
   min-height: 44px;
@@ -764,7 +791,7 @@
   display: grid;
   gap: var(--mat-space-2);
 }
-.kiosk-card input {
+.kiosk-card input:not([type='checkbox'], [type='radio']) {
   width: 100%;
   min-height: 48px;
 }
@@ -860,7 +887,7 @@
   text-decoration: underline;
 }
 .kiosk-selection > p:not(.eyebrow),
-.kiosk-result > p:not(.eyebrow) {
+.kiosk-result > p:not(.eyebrow, .form-error) {
   font-size: var(--mat-text-label);
   color: var(--mat-text-secondary);
 }

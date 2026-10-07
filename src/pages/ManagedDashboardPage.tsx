@@ -21,7 +21,7 @@ export function ManagedDashboardPage() {
       />
       <section aria-label="현황 조회">
         <button
-          className="button button-secondary"
+          className="button button-outline"
           disabled={loading}
           onClick={() => {
             setPage(1)
@@ -102,11 +102,19 @@ export function ManagedDashboardPage() {
               ))}
             </div>
             <div className="pagination">
-              <button disabled={page === 1} onClick={() => setPage(page - 1)}>
+              <button
+                className="button button-outline"
+                disabled={page === 1}
+                onClick={() => setPage(page - 1)}
+              >
                 이전 만료 페이지
               </button>
               <span>{page} 페이지</span>
-              <button disabled={!result.pagination.hasMore} onClick={() => setPage(page + 1)}>
+              <button
+                className="button button-outline"
+                disabled={!result.pagination.hasMore}
+                onClick={() => setPage(page + 1)}
+              >
                 다음 만료 페이지
               </button>
             </div>
