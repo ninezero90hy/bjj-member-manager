@@ -1393,3 +1393,170 @@ for (const scenario of [
     ).toBe(true)
   })
 }
+
+for (const scenario of [
+  { name: '추가 구매', registered: 1, current: 2 },
+  { name: '과거 표식 없음', registered: null, current: 1 },
+] as const) {
+  test(`휴회 이력의 ${scenario.name} 상태에서는 변경을 막고 직접 기간 조정을 안내한다`, async ({
+    page,
+  }) => {
+    await mockSession(page)
+    const profile: ManagedMember = {
+      ...member,
+      currentPeriodVersion: 1,
+      status: 'active',
+      membership: {
+        id: 'synthetic-restriction-period',
+        productName: '가상 원구매',
+        startDate: '2026-10-01',
+        endDate: '2026-12-10',
+        status: 'active',
+        pauses: [{ startDate: '2026-11-10', endDate: '2026-11-12' }],
+      },
+    }
+    const history: MemberHistory = {
+      branchId: member.branchId,
+      memberId: member.id,
+      periods: [],
+      purchases: [],
+      payments: [],
+      refunds: [],
+      changes: [],
+      pauses: [
+        {
+          id: 'synthetic-restriction-pause',
+          periodId: 'synthetic-restriction-period',
+          requestedStartDate: '2026-11-10',
+          requestedEndDate: '2026-11-12',
+          actualStartDate: '2026-11-10',
+          actualEndDate: '2026-11-12',
+          grantedDays: 3,
+          recoveredDays: 0,
+          status: 'registered',
+          reason: '원신청',
+          registeredPurchaseCount: scenario.registered,
+          currentPurchaseCount: scenario.current,
+          recordedBy: '가상 관리자',
+          recordedById: 'synthetic-admin',
+          recordedAt: '2026-10-07T00:00:00.000Z',
+          resolvedBy: null,
+          resolvedById: null,
+          resolvedAt: null,
+        },
+      ],
+      pagination: { page: 1, pageSize: 20, hasMore: false },
+    }
+    await page.route(
+      '**/api/admin/dojos/rouge-suwon/members/synthetic-registered-member',
+      (route) =>
+        route.fulfill({
+          json: {
+            branchId: member.branchId,
+            member: profile,
+            today: directory.today,
+            environment: 'test',
+          },
+        }),
+    )
+    await page.route('**/members/synthetic-registered-member/history?page=*', (route) =>
+      route.fulfill({ json: history }),
+    )
+    await page.goto('/admin/suwon/members/synthetic-registered-member')
+    await expect(
+      page.getByText('변경할 수 없습니다. 필요한 보상·오류는 직접 기간 조정으로 처리해주세요.', {
+        exact: false,
+      }),
+    ).toBeVisible()
+    await expect(page.getByRole('button', { name: '휴회 취소 저장', exact: true })).toHaveCount(0)
+    await expect(
+      page.getByRole('button', { name: '이용기간 직접 조정', exact: true }),
+    ).toBeVisible()
+  })
+}
+
+test('휴회 취소 충돌은 성공으로 표시하지 않고 최신 구매 제한을 다시 확인한다', async ({ page }) => {
+  await mockSession(page)
+  let current: ManagedMember = {
+    ...member,
+    currentPeriodVersion: 1,
+    status: 'active',
+    membership: {
+      id: 'synthetic-conflict-period',
+      productName: '가상 원구매',
+      startDate: '2026-10-01',
+      endDate: '2026-12-03',
+      status: 'active',
+      pauses: [{ startDate: '2026-11-10', endDate: '2026-11-12' }],
+    },
+  }
+  let history: MemberHistory = {
+    branchId: member.branchId,
+    memberId: member.id,
+    periods: [],
+    purchases: [],
+    payments: [],
+    refunds: [],
+    changes: [],
+    pauses: [
+      {
+        id: 'synthetic-conflict-pause',
+        periodId: 'synthetic-conflict-period',
+        requestedStartDate: '2026-11-10',
+        requestedEndDate: '2026-11-12',
+        actualStartDate: '2026-11-10',
+        actualEndDate: '2026-11-12',
+        grantedDays: 3,
+        recoveredDays: 0,
+        status: 'registered',
+        reason: '원신청',
+        registeredPurchaseCount: 1,
+        currentPurchaseCount: 1,
+        recordedBy: '가상 관리자',
+        recordedById: 'synthetic-admin',
+        recordedAt: '2026-10-07T00:00:00.000Z',
+        resolvedBy: null,
+        resolvedById: null,
+        resolvedAt: null,
+      },
+    ],
+    pagination: { page: 1, pageSize: 20, hasMore: false },
+  }
+  await page.route('**/api/admin/dojos/rouge-suwon/members/synthetic-registered-member', (route) =>
+    route.fulfill({
+      json: {
+        branchId: member.branchId,
+        member: current,
+        today: directory.today,
+        environment: 'test',
+      },
+    }),
+  )
+  await page.route('**/members/synthetic-registered-member/history?page=*', (route) =>
+    route.fulfill({ json: history }),
+  )
+  await page.route(
+    '**/members/synthetic-registered-member/pauses/synthetic-conflict-pause/cancel',
+    (route) => {
+      current = { ...current, version: 2, currentPeriodVersion: 2 }
+      history = {
+        ...history,
+        pauses: history.pauses.map((pause) => ({ ...pause, currentPurchaseCount: 2 })),
+      }
+      return route.fulfill({ status: 409, json: { code: 'CONFLICT' } })
+    },
+  )
+  await page.goto('/admin/suwon/members/synthetic-registered-member')
+  const form = page.getByRole('region', { name: '휴회 취소 2026-11-10', exact: true })
+  await form.getByRole('checkbox').check()
+  await form.getByRole('button', { name: '휴회 취소 저장' }).click()
+  await expect(form.getByRole('alert')).toContainText('최신')
+  await expect(form.getByLabel('취소·복귀 사유(선택)', { exact: true })).toBeEnabled()
+  await form.getByRole('button', { name: '최신 회원 정보 다시 확인' }).click()
+  await expect(
+    page.getByText('변경할 수 없습니다. 필요한 보상·오류는 직접 기간 조정으로 처리해주세요.', {
+      exact: false,
+    }),
+  ).toBeVisible()
+  await expect(page.getByRole('button', { name: '휴회 취소 저장', exact: true })).toHaveCount(0)
+})

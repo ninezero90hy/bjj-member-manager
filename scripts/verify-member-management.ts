@@ -1,4 +1,8 @@
-import { verifyMembershipPauses, verifyPauseResolutions } from './verify-membership-pauses.ts'
+import {
+  verifyMembershipPauses,
+  verifyPauseResolutions,
+  verifyPauseIntegration,
+} from './verify-membership-pauses.ts'
 import { evaluateAttendanceMembership } from '../src/domain/membership.ts'
 import { createMembershipRefundStore } from '../workers/memberships/refunds.ts'
 import type { MembershipRefund } from '../src/domain/membershipRefund.ts'
@@ -2341,6 +2345,7 @@ async function verifyRegistration(database: D1Database) {
   await verifyMembershipRefunds(database, actor)
   await verifyMembershipPauses(database, actor)
   await verifyPauseResolutions(database, actor)
+  await verifyPauseIntegration(database, actor)
 
   await database
     .prepare('UPDATE admins SET version = version + 1 WHERE id = ?')
@@ -2489,6 +2494,42 @@ try {
         ),
       )
       assert(history?.payments.some((payment) => payment.note === '환불 후 보존 메모'))
+    }
+    const resolvedPauses = await reconnected.env.DB.prepare(
+      'SELECT member_id AS memberId,id,status,requested_start_date AS requestedStartDate,requested_end_date AS requestedEndDate,resolved_by_admin_id AS resolvedById FROM membership_pauses WHERE registered_purchase_count IS NOT NULL AND resolved_at IS NOT NULL ORDER BY id',
+    ).all<{
+      memberId: string
+      id: string
+      status: string
+      requestedStartDate: string
+      requestedEndDate: string
+      resolvedById: string
+    }>()
+    assert(resolvedPauses.results.length >= 6)
+    for (const pause of resolvedPauses.results) {
+      const history = await createMemberHistoryStore(reconnected.env.DB).read(
+        authorized,
+        SUWON,
+        pause.memberId,
+        1,
+        NOW,
+      )
+      assert(
+        history?.pauses.some(
+          (saved) =>
+            saved.id === pause.id &&
+            saved.status === pause.status &&
+            saved.requestedStartDate === pause.requestedStartDate &&
+            saved.requestedEndDate === pause.requestedEndDate &&
+            saved.resolvedById === pause.resolvedById &&
+            saved.registeredPurchaseCount !== null,
+        ),
+      )
+      assert(
+        history?.changes.some(
+          (change) => change.kind === 'pause_cancel' || change.kind === 'pause_return',
+        ),
+      )
     }
   } finally {
     await reconnected.dispose()
