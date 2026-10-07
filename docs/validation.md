@@ -15,17 +15,17 @@
 
 기본 검사는 `npm run check`다. 관련 검사를 먼저 실행할 수 있지만 완료 시 전체 검사를 대체하지 않는다. 화면·조회 API에 영향을 주는 변경에는 `npm run test:e2e`도 실행한다. 사용자가 별도로 지정한 검사·범위가 있으면 해당 요청을 따른다.
 
-| 기존 npm 명령                                                 | 확인 범위                                            | 제한                                                          |
-| ------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------- |
-| `npm run format:check`                                        | Prettier 서식                                        | 업무 규칙·책임 분리를 판단하지 않는다.                        |
-| `npm run lint`                                                | Oxlint와 AST 스타일 검사                             | 이름·상수 의미·주석 유용성은 diff 리뷰로 확인한다.            |
-| `npm run typecheck`                                           | Workers 타입 생성·TypeScript                         | 외부 입력 검증과 실행 결과를 대신하지 않는다.                 |
-| `npm test`                                                    | Vitest 단위 테스트                                   | 원격 Google 발급·Free CPU·계정 사용량을 검증하지 않는다.      |
-| `npm run build`                                               | SPA 타입·번들·Worker dry-run                         | 실제 배포·원격 D1 연결을 의미하지 않는다.                     |
-| `npm run test:worker` · `npm run test:database`               | 로컬 Worker 조회·D1 마이그레이션·제약·가상 seed·롤백 | 가상 개발/테스트 환경의 결과다.                               |
-| `npm run test:admin-auth` · `npm run test:admin-management`   | 격리 로컬 D1의 인증·세션·승인·권한·원자성            | 실제 Google 로그인이나 원격 성능의 근거가 아니다.             |
-| `npm run test:auth:runtime` · `npm run test:auth:measurement` | 로컬 workerd HTTP·D1의 인증 경계·계측                | RSA 테스트 검증·무효 토큰 경로와 실제 Google 검증을 구분한다. |
-| `npm run test:e2e`                                            | Playwright의 화면·라우팅·조회·인증 상태 흐름         | 실제 Google 로그인·운영 저장·원격 성능을 대신하지 않는다.     |
+| 기존 npm 명령                                                                        | 확인 범위                                                          | 제한                                                          |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------- |
+| `npm run format:check`                                                               | Prettier 서식                                                      | 업무 규칙·책임 분리를 판단하지 않는다.                        |
+| `npm run lint`                                                                       | Oxlint와 AST 스타일 검사                                           | 이름·상수 의미·주석 유용성은 diff 리뷰로 확인한다.            |
+| `npm run typecheck`                                                                  | Workers 타입 생성·TypeScript                                       | 외부 입력 검증과 실행 결과를 대신하지 않는다.                 |
+| `npm test`                                                                           | Vitest 단위 테스트                                                 | 원격 Google 발급·Free CPU·계정 사용량을 검증하지 않는다.      |
+| `npm run build`                                                                      | SPA 타입·번들·Worker dry-run                                       | 실제 배포·원격 D1 연결을 의미하지 않는다.                     |
+| `npm run test:worker` · `npm run test:database`                                      | 로컬 Worker 조회·D1 마이그레이션·제약·가상 seed·롤백               | 가상 개발/테스트 환경의 결과다.                               |
+| `npm run test:admin-auth` · `npm run test:admin-management` · `npm run test:members` | 격리 로컬 D1의 인증·세션·승인·권한·회원 등록/검색/상세/이력·원자성 | 실제 Google 로그인이나 원격 성능의 근거가 아니다.             |
+| `npm run test:auth:runtime` · `npm run test:auth:measurement`                        | 로컬 workerd HTTP·D1의 인증 경계·계측                              | RSA 테스트 검증·무효 토큰 경로와 실제 Google 검증을 구분한다. |
+| `npm run test:e2e`                                                                   | Playwright의 화면·라우팅·조회·인증 상태 흐름                       | 실제 Google 로그인·운영 저장·원격 성능을 대신하지 않는다.     |
 
 `npm run check`는 위 목록에서 E2E를 제외한 검사를 기존 `package.json`의 순서대로 실행한다. 실패하면 뒤 검사는 실행되지 않을 수 있으므로 검사별 결과를 구분한다. 로컬 D1·마이그레이션·E2E 환경은 [DB 개발 안내](database-development.md), 인증 검증 환경은 [관리자 인증 안내](admin-auth.md)를 따른다.
 
