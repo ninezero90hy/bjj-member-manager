@@ -15,6 +15,11 @@
   --mat-primary-hover: #0b654e;
   --mat-primary-soft: #eaf5f0;
   --mat-on-primary: #ffffff;
+  --mat-sidebar: #202328;
+  --mat-sidebar-text: #d5dae2;
+  --mat-sidebar-muted: #aab4c2;
+  --mat-sidebar-hover: #303741;
+  --mat-sidebar-border: #657284;
   --mat-canvas: #f6f7f9;
   --mat-surface: #ffffff;
   --mat-surface-subtle: #f2f4f7;

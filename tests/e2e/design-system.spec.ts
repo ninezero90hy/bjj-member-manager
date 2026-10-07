@@ -88,3 +88,60 @@ test('모바일 미리보기의 가로 넘침·48px 터치와 동작 감소', as
     .evaluate((button) => getComputedStyle(button).outlineWidth)
   expect(outline).toBe('3px')
 })
+
+test('앱 전체의 공통 폰트·입력·상태와 디자인 미리보기 연결', async ({ page }, testInfo) => {
+  for (const path of [
+    '/login',
+    '/admin/suwon',
+    '/admin/suwon/members',
+    '/admin/suwon/attendance',
+    '/admin/suwon/settings',
+    '/admin/suwon/development',
+    '/kiosk/suwon',
+  ]) {
+    await page.goto(path)
+    await expect(page.locator('body')).not.toBeEmpty()
+    await expect
+      .poll(() => page.locator('body').evaluate((body) => getComputedStyle(body).fontFamily))
+      .toContain('Pretendard')
+    const foreground = await page.locator('body').evaluate((body) => getComputedStyle(body).color)
+    expect(foreground).toBe('rgb(23, 23, 25)')
+  }
+  await page.goto('/admin/suwon/members')
+  await expect(page.locator('tbody tr')).toHaveCount(13)
+  const fieldHeight = await page
+    .getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })
+    .evaluate((field) => field.getBoundingClientRect().height)
+  expect(fieldHeight).toBeGreaterThanOrEqual(44)
+  const activeBadge = page.locator('.status-active').first()
+  await expect(activeBadge).toBeVisible()
+  expect(await activeBadge.evaluate((badge) => getComputedStyle(badge).color)).toBe(
+    'rgb(11, 112, 85)',
+  )
+  await page.screenshot({ path: testInfo.outputPath('mat-app-admin.png') })
+  await page.goto('/admin/suwon/development')
+  await expect(page.getByRole('link', { name: 'MAT 디자인 시스템 미리보기' })).toHaveAttribute(
+    'href',
+    '/design-system/',
+  )
+})
+
+test('적용된 관리자·키오스크의 모바일 넘침·키보드 포커스·터치 크기', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/admin/suwon/members')
+  await expect(page.locator('tbody tr')).toHaveCount(13)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  const search = page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })
+  await search.focus()
+  expect(await search.evaluate((field) => getComputedStyle(field).outlineWidth)).toBe('3px')
+  await page.goto('/kiosk/suwon')
+  const numberKeys = page.getByRole('button', { name: /^숫자 \d$/ })
+  await expect(numberKeys).toHaveCount(10)
+  for (const key of await numberKeys.all()) {
+    const bounds = await key.boundingBox()
+    expect(bounds?.width).toBeGreaterThanOrEqual(48)
+    expect(bounds?.height).toBeGreaterThanOrEqual(73)
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: testInfo.outputPath('mat-app-kiosk.png'), fullPage: true })
+})

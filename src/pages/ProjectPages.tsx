@@ -162,6 +162,14 @@ export function DevelopmentPage() {
           rel="noopener noreferrer"
         >
           GitHub 개발 이슈 보기
+        </a>{' '}
+        <a
+          className="button button-outline"
+          href="/design-system/"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          MAT 디자인 시스템 미리보기
         </a>
       </p>
       <div className="scope-grid">
