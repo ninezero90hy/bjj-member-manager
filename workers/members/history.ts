@@ -78,7 +78,7 @@ export function createMemberHistoryStore(database: D1Database) {
         ),
         statement(
           'payment',
-          `h.id, h.purchase_id AS purchaseId, h.amount_krw AS amount, h.method, h.paid_at AS paidAt, ${RECORDING_COLUMNS}`,
+          `h.id, h.purchase_id AS purchaseId, h.amount_krw AS amount, h.method, h.paid_at AS paidAt, h.notes AS note, ${RECORDING_COLUMNS}`,
           'payments',
           'h.paid_at',
         ),

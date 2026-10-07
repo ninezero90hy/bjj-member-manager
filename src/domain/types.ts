@@ -62,6 +62,7 @@ export type MembershipPurchaseHistory = {
 } & Partial<HistoryRecording>
 
 export type PaymentHistory = {
+  note?: string
   id: string
   purchaseId: string
   amount: number

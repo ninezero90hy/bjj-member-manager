@@ -209,6 +209,7 @@ test('인증 상세에서 현재·이전 기간과 원구매·환불·휴회·�
         amount: 100000,
         method: 'cash',
         paidAt: recording.recordedAt,
+        note: '가상 관리자 결제 메모',
         ...recording,
       },
     ],
@@ -338,6 +339,7 @@ test('인증 상세에서 현재·이전 기간과 원구매·환불·휴회·�
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   )
+  await expect(page.getByRole('cell', { name: '가상 관리자 결제 메모', exact: true })).toBeVisible()
   await panel.getByRole('button', { name: '다음 페이지', exact: true }).click()
   await expect(panel.getByRole('heading', { name: '저장된 이력이 없습니다' })).toBeVisible()
   await expect(refunds).toHaveCount(0)

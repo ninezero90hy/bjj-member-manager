@@ -41,6 +41,7 @@ const history: MemberHistory = {
       amount: 100000,
       method: 'cash',
       paidAt: recording.recordedAt,
+      note: '가상 수기 결제 메모',
       ...recording,
     },
   ],
@@ -102,6 +103,8 @@ describe('인증된 회원 이력 검증', () => {
     ).toBe(terms)
   })
   it.each([
+    { ...history, payments: [{ ...history.payments[0], note: null }] },
+    { ...history, payments: [{ ...history.payments[0], note: 12 }] },
     { ...history, branchId: 'foreign' },
     { ...history, memberId: 'foreign' },
     { ...history, refunds: [{ ...history.refunds[0], recordedById: undefined }] },

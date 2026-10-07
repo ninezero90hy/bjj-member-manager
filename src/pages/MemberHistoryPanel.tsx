@@ -341,7 +341,15 @@ function HistoryRecords({
       <HistoryTable
         title="결제 이력"
         rows={history.payments}
-        columns={withRecording(paymentColumns, authenticated)}
+        columns={withRecording(
+          authenticated
+            ? [
+                ...paymentColumns,
+                { heading: '결제 메모', value: (payment: PaymentHistory) => payment.note || '-' },
+              ]
+            : paymentColumns,
+          authenticated,
+        )}
       />
       <HistoryTable
         title="휴회 이력"

@@ -728,6 +728,15 @@ async function verifyMembershipPurchases(database: D1Database, actor: MemberActo
   assert.equal(original.membership.endDate, '2026-11-06')
   const firstHistory = await historyStore.read(actor, SUWON, member.id, 1, NOW)
   assert(firstHistory)
+  assert.equal(firstHistory.payments[0].note, input.note)
+  const kiosk = await createD1PreviewReader(database).kioskMembers(
+    SUWON,
+    INPUT.phone.slice(-4),
+    input.expectedToday,
+  )
+  assert(kiosk.some((entry) => entry.id === member.id))
+  assert(!JSON.stringify(kiosk).includes(input.note))
+  assert(kiosk.every((entry) => !('payments' in entry) && !('note' in entry)))
   assert.equal(firstHistory.payments[0].amount, 90000)
   assert.equal(firstHistory.payments[0].purchaseId, firstHistory.purchases[0].id)
   assert.match(firstHistory.purchases[0].salesTerms, /보존할 도복 대여 약정/)
