@@ -120,6 +120,19 @@ export function AdminAttendanceMutation({
         >
           {mutation.locked ? '같은 출석 요청 다시 확인' : '출석 확정 저장'}
         </button>
+        {receipt && (
+          <button
+            type="button"
+            className="button button-outline"
+            onClick={() => {
+              setReceipt(undefined)
+              setReason('')
+              setOpened(false)
+            }}
+          >
+            새 출석 요청 준비
+          </button>
+        )}
       </form>
     </section>
   )

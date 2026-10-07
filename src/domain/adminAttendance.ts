@@ -1,6 +1,7 @@
 import { addDays, todayInSeoul } from './membership.ts'
 
 export const ATTENDANCE_PAGE_SIZE = 20
+const MAX_ATTENDANCE_PAGE = 10000
 export type AttendanceEntry = {
   id: string
   memberId: string
@@ -30,7 +31,11 @@ export function parseAttendanceSearch(
   if ([...query.keys()].some((key) => !keys.includes(key) || query.getAll(key).length !== 1))
     throw new RangeError('출석 조회 조건을 확인해주세요.')
   const page = query.get('page') ?? '1'
-  if (!/^[1-9]\d*$/.test(page) || !Number.isSafeInteger(Number(page)) || Number(page) > 10000)
+  if (
+    !/^[1-9]\d*$/.test(page) ||
+    !Number.isSafeInteger(Number(page)) ||
+    Number(page) > MAX_ATTENDANCE_PAGE
+  )
     throw new RangeError('출석 페이지를 확인해주세요.')
   const date = memberId ? null : addDays(query.get('date') ?? today, 0)
   return { date, page: Number(page) }
@@ -72,6 +77,8 @@ export function parseAttendancePage(
     const row = record(value)
     if (typeof row.version !== 'number' || !Number.isSafeInteger(row.version) || row.version < 1)
       throw new RangeError('출석 버전을 확인해주세요.')
+    if (!text(row.id).trim() || !text(row.memberId).trim() || !text(row.name).trim())
+      throw new RangeError('출석 회원을 확인해주세요.')
     const attendanceDate = addDays(text(row.attendanceDate), 0)
     const checkedInAt = text(row.checkedInAt)
     if (

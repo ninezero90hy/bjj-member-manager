@@ -1,3 +1,4 @@
+import type { AttendanceEntry, AttendancePage } from './adminAttendance'
 import { expect, test } from 'vitest'
 import {
   parseAttendancePage,
@@ -5,7 +6,7 @@ import {
   parseManualAttendance,
   parseAttendanceCorrection,
 } from './adminAttendance'
-const entry = {
+const entry: AttendanceEntry = {
   id: 'saved',
   memberId: 'member',
   name: '가상 회원',
@@ -15,7 +16,7 @@ const entry = {
   source: 'kiosk',
   reason: '',
 }
-const page = {
+const page: AttendancePage = {
   branchId: 'dojo',
   memberId: null,
   date: '2026-10-07',

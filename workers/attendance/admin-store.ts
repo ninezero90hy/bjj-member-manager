@@ -15,7 +15,8 @@ import { createMemberQueryStore } from '../members/queries.ts'
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{16,100}$/
 const RESULT_LIFETIME_MS = 24 * 60 * 60 * 1000
 const OWN_ATTENDANCE = 'EXISTS(SELECT 1 FROM idempotency_requests WHERE id=?)'
-const ELIGIBLE_MEMBER = `EXISTS(SELECT 1 FROM members m JOIN membership_periods p ON p.id=m.current_period_id AND p.dojo_id=m.dojo_id AND p.member_id=m.id
+/** 수동 출석 예약 직전 현재 회원·기간 버전과 실제 이용 가능한 날짜를 다시 검사한다. */
+export const CURRENT_ADMIN_ATTENDANCE_MEMBER = `EXISTS(SELECT 1 FROM members m JOIN membership_periods p ON p.id=m.current_period_id AND p.dojo_id=m.dojo_id AND p.member_id=m.id
  WHERE m.dojo_id=? AND m.id=? AND m.withdrawn_at IS NULL AND m.version=? AND p.id=? AND p.version=? AND p.status='active' AND p.start_date<=? AND p.end_date>=?
  AND NOT EXISTS(SELECT 1 FROM membership_pauses pause WHERE pause.dojo_id=m.dojo_id AND pause.member_id=m.id AND pause.period_id=p.id AND pause.status<>'cancelled' AND pause.actual_start_date<=? AND pause.actual_end_date>=?))`
 
@@ -271,7 +272,7 @@ export function createAdminAttendanceStore(database: D1Database) {
         today,
         now,
         {
-          sql: ELIGIBLE_MEMBER,
+          sql: CURRENT_ADMIN_ATTENDANCE_MEMBER,
           bindings: [
             dojoId,
             memberId,

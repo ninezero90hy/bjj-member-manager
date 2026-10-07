@@ -1,3 +1,9 @@
+import { todayInSeoul, addDays } from '../src/domain/membership.ts'
+import {
+  parseAttendancePage,
+  parseAttendanceReceipt,
+  parseAttendanceChanges,
+} from '../src/domain/adminAttendance.ts'
 import { parseKioskLookup, parseKioskSelection } from '../src/domain/kioskLookup.ts'
 import assert from 'node:assert/strict'
 import { parseKioskAttendance } from '../src/domain/kioskAttendance.ts'
@@ -17,6 +23,7 @@ export async function verifyDeviceRuntime(
 ) {
   const credential = randomCredential()
   const now = new Date()
+  const today = todayInSeoul(now)
   await database
     .prepare(
       'INSERT INTO admin_sessions(id,admin_id,credential_hash,created_at,expires_at) VALUES(?,?,?,?,?)',
@@ -42,7 +49,7 @@ export async function verifyDeviceRuntime(
         'HTTP synthetic',
         '01088883333',
         '3333',
-        '2026-10-01',
+        addDays(today, -1),
         now.toISOString(),
         now.toISOString(),
       ),
@@ -54,8 +61,8 @@ export async function verifyDeviceRuntime(
         runtimePeriod,
         'rouge-suwon',
         runtimeMember,
-        '2026-10-01',
-        '2026-11-01',
+        addDays(today, -1),
+        addDays(today, 30),
         now.toISOString(),
         now.toISOString(),
       ),
@@ -164,7 +171,7 @@ export async function verifyDeviceRuntime(
     assert.equal(selected.status, 200)
     const selectedBody = parseKioskSelection(await selected.json())
     assert.equal(selectedBody.status, 'active')
-    assert.equal(selectedBody.today, '2026-10-05')
+    assert.equal(selectedBody.today, today)
     assert.equal(selected.headers.get('Cache-Control'), 'no-store')
     const checkIn = (
       key = 'runtime-attendance-first-key',
@@ -206,7 +213,7 @@ export async function verifyDeviceRuntime(
     const savedResponse = await checkIn()
     assert.equal(savedResponse.status, 200)
     const saved = parseKioskAttendance(await savedResponse.json())
-    assert.equal(saved.attendanceDate, '2026-10-05')
+    assert.equal(saved.attendanceDate, today)
     assert.equal(saved.outcome, 'created')
     assert(!JSON.stringify(saved).includes(runtimeMember))
     assert(!JSON.stringify(saved).includes(selectionToken))
@@ -226,6 +233,106 @@ export async function verifyDeviceRuntime(
       ).status,
       401,
     )
+    const attendanceBase = `/api/admin/dojos/${dojo}/members/${runtimeMember}/attendances`
+    const manual = (
+      key = 'runtime-admin-manual-key',
+      headers: Record<string, string> = {},
+      body: unknown = { reason: '태블릿 중복 확인' },
+    ) =>
+      runtimeFetch(attendanceBase, {
+        method: 'POST',
+        headers: { ...adminHeaders, 'Idempotency-Key': key, ...headers },
+        body: JSON.stringify(body),
+      })
+    assert.equal(
+      (await manual('runtime-admin-origin-key', { Origin: 'http://invalid.example' })).status,
+      403,
+    )
+    assert.equal(
+      (await manual('runtime-admin-csrf-key', { 'X-CSRF-Token': 'invalid' })).status,
+      403,
+    )
+    assert.equal(
+      (await manual('runtime-admin-cookie-key', { Cookie: kioskHeaders.Cookie })).status,
+      401,
+    )
+    assert.equal((await manual('runtime-admin-reason-key', {}, { reason: ' ' })).status, 400)
+    assert.equal(
+      (
+        await manual(
+          'runtime-admin-date-key',
+          {},
+          { reason: '지정 날짜 거절', attendanceDate: today },
+        )
+      ).status,
+      400,
+    )
+    assert.equal(
+      (
+        await manual('runtime-admin-version-key', {
+          'X-Bjj-Admin-Version': String(actor.version + 1),
+        })
+      ).status,
+      409,
+    )
+    const manualResponse = await manual()
+    assert.equal(manualResponse.status, 200)
+    const manualReceipt = parseAttendanceReceipt(await manualResponse.json(), dojo)
+    assert.equal(manualReceipt.attendanceId, saved.attendanceId)
+    assert.equal(manualReceipt.checkedInAt, saved.checkedInAt)
+    assert.equal(manualReceipt.outcome, 'already_checked_in')
+    const correction = await runtimeFetch(`${attendanceBase}/${saved.attendanceId}`, {
+      method: 'PATCH',
+      headers: { ...adminHeaders, 'Idempotency-Key': 'runtime-admin-correction-key' },
+      body: JSON.stringify({
+        version: 1,
+        checkedInAt: saved.checkedInAt,
+        reason: '동일 시각 확인 정정',
+      }),
+    })
+    assert.equal(correction.status, 200)
+    assert.equal(parseAttendanceReceipt(await correction.json(), dojo).version, 2)
+    const memberAttendance = await runtimeFetch(`${attendanceBase}?page=1`, {
+      headers: adminHeaders,
+    })
+    assert.equal(memberAttendance.status, 200)
+    assert.equal(memberAttendance.headers.get('Cache-Control'), 'no-store')
+    assert.equal(
+      parseAttendancePage(await memberAttendance.json(), dojo, runtimeMember, null, 1).entries[0]
+        .version,
+      2,
+    )
+    const dailyAttendance = await runtimeFetch(
+      `/api/admin/dojos/${dojo}/attendances?date=${today}&page=1`,
+      { headers: adminHeaders },
+    )
+    assert.equal(dailyAttendance.status, 200)
+    assert(
+      parseAttendancePage(await dailyAttendance.json(), dojo, null, today, 1).entries.some(
+        (entry) => entry.id === saved.attendanceId,
+      ),
+    )
+    const changesResponse = await runtimeFetch(`${attendanceBase}/changes?page=1`, {
+      headers: adminHeaders,
+    })
+    assert.equal(changesResponse.status, 200)
+    assert.equal(
+      parseAttendanceChanges(await changesResponse.json(), dojo, runtimeMember, 1).entries.length,
+      2,
+    )
+    assert.equal(
+      (await runtimeFetch(`${attendanceBase}?date=${today}`, { headers: adminHeaders })).status,
+      400,
+    )
+    assert.equal(
+      (
+        await runtimeFetch(
+          `/api/admin/dojos/rouge-gwangju/members/${runtimeMember}/attendances?page=1`,
+          { headers: adminHeaders },
+        )
+      ).status,
+      404,
+    )
     const pauseId = crypto.randomUUID()
     await database
       .prepare(
@@ -236,10 +343,10 @@ export async function verifyDeviceRuntime(
         dojo,
         runtimeMember,
         runtimePeriod,
-        '2026-10-05',
-        '2026-10-05',
-        '2026-10-05',
-        '2026-10-05',
+        today,
+        today,
+        today,
+        today,
         1,
         actor.adminId,
         now.toISOString(),
@@ -253,6 +360,8 @@ export async function verifyDeviceRuntime(
       message: '현재 회원권으로 출석할 수 없습니다.',
     })
     assert.equal(parseKioskAttendance(await (await checkIn()).json()).replayed, true)
+    assert.equal((await manual('runtime-admin-paused-key')).status, 409)
+    assert.equal(parseAttendanceReceipt(await (await manual()).json(), dojo).replayed, true)
     await database
       .prepare(
         "UPDATE membership_pauses SET status='cancelled',actual_start_date=NULL,actual_end_date=NULL,resolved_by_admin_id=?,resolved_at=? WHERE id=?",
@@ -274,6 +383,8 @@ export async function verifyDeviceRuntime(
       parseKioskAttendance(await (await checkIn()).json()).attendanceId,
       saved.attendanceId,
     )
+    assert.equal((await manual('runtime-admin-refunded-key')).status, 409)
+    assert.equal(parseAttendanceReceipt(await (await manual()).json(), dojo).replayed, true)
     const revoke = await runtimeFetch(`${base}/${receipt.targetId}`, {
       method: 'DELETE',
       headers: { ...adminHeaders, 'Idempotency-Key': 'device-runtime-revoke-key' },
@@ -287,7 +398,7 @@ export async function verifyDeviceRuntime(
     assert.equal((await select()).status, 401)
     assert.equal((await checkIn()).status, 401)
     console.log(
-      '실제 원래 Worker 라우팅의 로컬 HTTP 기기 등록·발급·연결·지점/관리자 경계·해제 즉시 차단 검증 통과.',
+      '실제 원래 Worker 라우팅의 로컬 HTTP 기기 등록·발급·연결·관리자 출석 조회/수동/정정/감사·Origin/CSRF/버전·휴회/환불 새 요청/같은 키·지점 경계·해제 즉시 차단 검증 통과.',
     )
   } finally {
     await worker.stop()
