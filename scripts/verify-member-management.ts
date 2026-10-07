@@ -1,3 +1,5 @@
+import { createProductStore } from '../workers/products/store.ts'
+import { productManagementResponse } from '../workers/products/router.ts'
 import { createD1PreviewReader } from '../workers/preview.ts'
 import { createMemberChangeStore } from '../workers/members/changes.ts'
 import assert from 'node:assert/strict'
@@ -329,6 +331,12 @@ async function verifyMemberHistory(database: D1Database, actor: MemberActor, reg
     (await queries.find(anotherActor, SUWON, registeredId, INPUT.registeredDate, NOW))?.id,
     registeredId,
   )
+  const otherProducts = await createProductStore(database).list(anotherActor, SUWON, 1, NOW)
+  assert(otherProducts.products.every((product) => product.branchId === SUWON))
+  await assert.rejects(
+    () => createProductStore(database).list(anotherActor, GWANGJU, 1, NOW),
+    (error: unknown) => error instanceof AuthError && error.status === 403,
+  )
   const otherResponse = await memberManagementResponse(
     new Request(`${ORIGIN}/api/admin/dojos/${SUWON}/members/${registeredId}`, {
       headers: {
@@ -473,6 +481,192 @@ async function verifyMemberChanges(database: D1Database, actor: MemberActor) {
     () => store.edit(actor, SUWON, member.id, { ...edit, version: 4 }, 'member-withdraw-edit', NOW),
     (error: unknown) => error instanceof AuthError && error.status === 409,
   )
+}
+
+/** 상품 저장·판매 중지·다른 관리자 조회·원구매 불변성과 감사 실패 롤백을 확인한다. */
+async function verifyProducts(database: D1Database, actor: MemberActor) {
+  const store = createProductStore(database)
+  const input = {
+    name: '가상 1개월 상품',
+    durationMonths: 1,
+    price: 100000,
+    isActive: true,
+    salesTerms: '약정한 혜택 없음',
+  }
+  const saved = await store.create(actor, SUWON, input, 'product-create-same-key', NOW)
+  assert.deepEqual(await store.create(actor, SUWON, input, 'product-create-same-key', NOW), saved)
+  const races = await Promise.all(
+    Array.from({ length: 4 }, () =>
+      store.create(actor, SUWON, input, 'product-create-race-key', NOW),
+    ),
+  )
+  assert.equal(new Set(races.map((result) => result.targetId)).size, 1)
+  const before = await createMemberHistoryStore(database).read(
+    actor,
+    SUWON,
+    'fixture-suwon-refunded',
+    1,
+    NOW,
+  )
+  const originalProduct = await database
+    .prepare('SELECT product_id AS id FROM membership_purchases WHERE member_id = ?')
+    .bind('fixture-suwon-refunded')
+    .first<{ id: string }>()
+  assert(originalProduct)
+  const linkedProduct = (await store.list(actor, SUWON, 1, NOW)).products.find(
+    (candidate) => candidate.id === originalProduct.id,
+  )
+  assert(linkedProduct)
+  await store.edit(
+    actor,
+    SUWON,
+    linkedProduct.id,
+    {
+      name: '변경된 기존 상품',
+      durationMonths: 6,
+      price: 500000,
+      isActive: false,
+      salesTerms: '새 조건',
+      version: linkedProduct.version,
+    },
+    'product-linked-snapshot',
+    NOW,
+  )
+
+  const changed = await store.edit(
+    actor,
+    SUWON,
+    saved.targetId,
+    {
+      ...input,
+      name: '가상 3개월 변경 상품',
+      durationMonths: 3,
+      price: 270000,
+      isActive: false,
+      version: 1,
+    },
+    'product-edit-key',
+    NOW,
+  )
+  assert.equal(changed.version, 2)
+  const listed = await store.list(actor, SUWON, 1, NOW)
+  const product = listed.products.find((candidate) => candidate.id === saved.targetId)
+  assert.equal(product?.isActive, false)
+  assert.equal(product?.durationMonths, 3)
+  await database
+    .prepare('INSERT INTO dojos (id, slug, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+    .bind('synthetic-empty-dojo', 'empty-dojo', '가상 빈 지점', NOW, NOW)
+    .run()
+  assert.equal((await store.list(actor, 'synthetic-empty-dojo', 1, NOW)).products.length, 0)
+  await assert.rejects(
+    () =>
+      store.edit(
+        actor,
+        GWANGJU,
+        saved.targetId,
+        { ...input, version: 2 },
+        'product-foreign-key',
+        NOW,
+      ),
+    (error: unknown) => error instanceof AuthError && error.status === 409,
+  )
+  await assert.rejects(
+    () =>
+      store.edit(actor, SUWON, saved.targetId, { ...input, version: 1 }, 'product-stale-key', NOW),
+    (error: unknown) => error instanceof AuthError && error.status === 409,
+  )
+  await assert.rejects(
+    () => store.list({ ...actor, version: 2 }, SUWON, 1, NOW),
+    (error: unknown) => error instanceof AuthError && error.status === 403,
+  )
+  await database.exec(
+    "CREATE TRIGGER reject_product_edit BEFORE INSERT ON audit_logs WHEN NEW.operation = 'product_edit' BEGIN SELECT RAISE(ABORT, 'synthetic product audit failure'); END",
+  )
+  await assert.rejects(() =>
+    store.edit(actor, SUWON, saved.targetId, { ...input, version: 2 }, 'product-rollback-key', NOW),
+  )
+  assert.deepEqual(
+    (await store.list(actor, SUWON, 1, NOW)).products.find(
+      (candidate) => candidate.id === saved.targetId,
+    ),
+    product,
+  )
+  assert.equal(
+    await database
+      .prepare('SELECT id FROM idempotency_requests WHERE idempotency_key = ?')
+      .bind('product-rollback-key')
+      .first(),
+    null,
+  )
+  await database.exec('DROP TRIGGER reject_product_edit')
+  assert.deepEqual(
+    await createMemberHistoryStore(database).read(actor, SUWON, 'fixture-suwon-refunded', 1, NOW),
+    before,
+  )
+  const headers = {
+    Origin: ORIGIN,
+    'X-Bjj-Request': '1',
+    Cookie: `bjj_admin=${actor.credential}`,
+    'X-Bjj-Admin-Version': String(actor.version),
+    'X-CSRF-Token': await sessionCsrf(actor.credential),
+    'Content-Type': 'application/json',
+    'Idempotency-Key': 'product-api-boundary-key',
+  }
+  const environment = {
+    APP_ENV: 'test',
+    AUTH_ENABLED: 'true',
+    AUTH_ORIGIN: ORIGIN,
+    GOOGLE_CLIENT_ID: 'synthetic-local-client',
+    DB: database,
+  }
+  const dependencies = { now: () => new Date(NOW) }
+  for (const [override, status] of [
+    [{ Origin: 'https://foreign.invalid' }, 403],
+    [{ 'X-CSRF-Token': '' }, 403],
+    [{ Cookie: '' }, 401],
+  ] as const) {
+    const response = await productManagementResponse(
+      new Request(`${ORIGIN}/api/admin/dojos/${SUWON}/products`, {
+        method: 'POST',
+        headers: { ...headers, ...override },
+        body: JSON.stringify(input),
+      }),
+      environment,
+      dependencies,
+    )
+    assert.equal(response.status, status)
+  }
+  const success = await productManagementResponse(
+    new Request(`${ORIGIN}/api/admin/dojos/${SUWON}/products`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(input),
+    }),
+    environment,
+    dependencies,
+  )
+  assert.equal(success.status, 201)
+  assert.equal(success.headers.get('Cache-Control'), 'no-store')
+  for (const invalid of [
+    { ...input, durationMonths: 0 },
+    { ...input, price: 1.5 },
+    { ...input, dojoId: GWANGJU },
+  ]) {
+    assert.equal(
+      (
+        await productManagementResponse(
+          new Request(`${ORIGIN}/api/admin/dojos/${SUWON}/products`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(invalid),
+          }),
+          environment,
+          dependencies,
+        )
+      ).status,
+      400,
+    )
+  }
 }
 
 /** 실제 D1을 사용해 원자성·권한·동시 키 경합과 HTTP 경계의 실패를 확인한다. */
@@ -633,6 +827,7 @@ async function verifyRegistration(database: D1Database) {
     404,
   )
   await verifyMemberChanges(database, actor)
+  await verifyProducts(database, actor)
   await verifyMemberSearch(database, actor, original.id)
   await verifyMemberHistory(database, actor, original.id)
   const preservedId = 'fixture-suwon-refunded'
@@ -793,6 +988,18 @@ try {
     )
     assert.equal(profile?.id, saved.memberId)
     assert.equal(profile?.phone, '01011115678')
+    const products = await createProductStore(reconnected.env.DB).list(
+      { adminId: saved.adminId, credential: renewed.credential, version: 2 },
+      SUWON,
+      1,
+      NOW,
+    )
+    assert(
+      products.products.some(
+        (product) =>
+          product.name === '가상 3개월 변경 상품' && !product.isActive && product.version === 2,
+      ),
+    )
   } finally {
     await reconnected.dispose()
   }
