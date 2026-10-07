@@ -85,14 +85,14 @@ export function GoogleSheetsExportPanel({
     }
   }
   return (
-    <section aria-label="Google 시트 수동 내보내기">
+    <section className="form-input-section" aria-label="Google 시트 수동 내보내기">
       <h3>Google 시트로 수동 내보내기</h3>
       <p className="helper-text">
         지정 문서에 현재 지점 전체 기본정보를 새 탭으로 기록합니다. 기존 탭을 덮어쓰지 않으며 시트를
         수정해도 회원 정보는 변경되지 않습니다. 앱 로그인과 별도로 Google 시트 접근 권한에 동의해야
         합니다.
       </p>
-      <label className="filter-field">
+      <label className="form-input-field">
         Google 스프레드시트 주소 또는 문서 ID
         <input
           value={target}

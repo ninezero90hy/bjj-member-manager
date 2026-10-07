@@ -25,7 +25,7 @@ function DeviceAction({
   }
   return (
     <form
-      className="settings-editor"
+      className="settings-editor registration-form"
       onSubmit={(event) => {
         event.preventDefault()
         if (!mutation.locked && !confirmed) return

@@ -61,6 +61,7 @@ export function MembershipPausePanel({
         <p role="status">유효한 현재 회원권·휴회 시작일·겹치지 않는 날짜를 확인해주세요.</p>
       )}
       <form
+        className="registration-form"
         onSubmit={(event) => {
           event.preventDefault()
           if (mutation.locked) {

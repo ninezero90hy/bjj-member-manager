@@ -16,6 +16,8 @@ import type { KioskAttendance } from '../../src/domain/kioskAttendance.ts'
 
 const MIN_TEXT_CONTRAST = 4.5
 const MIN_ADMIN_CONTROL_HEIGHT = 44
+const MAX_ADMIN_FORM_WIDTH = 800
+const MIN_ADMIN_TEXTAREA_HEIGHT = 96
 const CHOICE_CONTROL_SIZE = 20
 const SECONDARY_TEXT_COLOR = 'rgb(80, 84, 92)'
 
@@ -437,18 +439,97 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
       path: testInfo.outputPath('mat-settings-authenticated.png'),
       fullPage: true,
     })
-    await page.getByRole('button', { name: '상품 등록', exact: true }).click()
-    const productEditor = page.getByRole('region', { name: '상품 등록', exact: true })
+    await page.getByRole('button', { name: `${product.name} 수정`, exact: true }).click()
+    const productEditor = page.getByRole('region', { name: '상품 수정', exact: true })
     const saleCheckbox = productEditor.getByRole('checkbox', { name: '판매 중', exact: true })
     await expect(saleCheckbox).toBeChecked()
     await productEditor.getByText('판매 중', { exact: true }).click()
     await expect(saleCheckbox).not.toBeChecked()
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 900 })
+      const fields = [
+        productEditor.getByLabel('상품명', { exact: true }),
+        productEditor.getByLabel('이용 개월 수', { exact: true }),
+        productEditor.getByLabel('기본 금액(원)', { exact: true }),
+        productEditor.getByRole('textbox', { name: '별도 약정 혜택·판매 조건', exact: true }),
+      ]
+      const layouts = await Promise.all(
+        fields.map((field) =>
+          field.evaluate((element) => {
+            if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement))
+              throw new Error('상품 입력 필드 관측 실패')
+            const label = element.labels?.[0]
+            if (!label || !element.form) throw new Error('상품 입력 폼·레이블 관측 실패')
+            const controlBounds = element.getBoundingClientRect()
+            const labelBounds = label.getBoundingClientRect()
+            const labelStyle = getComputedStyle(label)
+            return {
+              x: controlBounds.x,
+              y: controlBounds.y,
+              width: controlBounds.width,
+              height: controlBounds.height,
+              labelY: labelBounds.y,
+              labelHeight: labelBounds.height,
+              labelFontSize: labelStyle.fontSize,
+              labelGap: labelStyle.rowGap,
+              fontFamily: getComputedStyle(element).fontFamily,
+              resize: getComputedStyle(element).resize,
+              formWidth: element.form.getBoundingClientRect().width,
+            }
+          }),
+        ),
+      )
+      const [name, months, price, terms] = layouts
+      for (const field of layouts) {
+        expect(field.labelFontSize).toBe('14px')
+        expect(field.labelGap).toBe('8px')
+        expect(field.fontFamily).toContain('Pretendard')
+        expect(field.height).toBeGreaterThanOrEqual(MIN_ADMIN_CONTROL_HEIGHT)
+        expect(field.formWidth).toBeLessThanOrEqual(MAX_ADMIN_FORM_WIDTH)
+      }
+      expect(name.width).toBeCloseTo(name.formWidth, 1)
+      expect(terms.width).toBeCloseTo(name.width, 1)
+      expect(terms.x).toBeCloseTo(name.x, 1)
+      expect(terms.height).toBeGreaterThanOrEqual(MIN_ADMIN_TEXTAREA_HEIGHT)
+      expect(terms.resize).toBe('vertical')
+      if (width === 1280) {
+        expect(name.width).toBeGreaterThan(500)
+        expect(months.y).toBeCloseTo(price.y, 1)
+        expect(price.x - (months.x + months.width)).toBeCloseTo(24, 1)
+        expect(months.width + price.width + 24).toBeCloseTo(name.width, 1)
+        expect(months.labelY - (name.labelY + name.labelHeight)).toBeCloseTo(20, 1)
+        expect(terms.labelY - (months.labelY + months.labelHeight)).toBeCloseTo(20, 1)
+      }
+      if (width === 390) {
+        for (const field of layouts) {
+          expect(field.x).toBeCloseTo(name.x, 1)
+          expect(field.width).toBeCloseTo(name.width, 1)
+        }
+        for (let index = 1; index < layouts.length; index += 1) {
+          const previous = layouts[index - 1]
+          expect(layouts[index].labelY - (previous.labelY + previous.labelHeight)).toBeCloseTo(
+            20,
+            1,
+          )
+        }
+      }
+      const saveBounds = await productEditor
+        .getByRole('button', { name: '상품 저장', exact: true })
+        .boundingBox()
+      const closeBounds = await productEditor
+        .getByRole('button', { name: '닫기', exact: true })
+        .boundingBox()
+      if (!saveBounds || !closeBounds) throw new Error('상품 폼 행동 배치 관측 실패')
+      expect(saveBounds.x).toBeCloseTo(name.x, 1)
+      expect(closeBounds.y).toBeCloseTo(saveBounds.y, 1)
+      expect(closeBounds.x - (saveBounds.x + saveBounds.width)).toBeCloseTo(12, 1)
       await expectChoiceLayout(saleCheckbox)
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       )
+      await productEditor.screenshot({
+        path: testInfo.outputPath(`mat-product-edit-${width === 1280 ? 'desktop' : 'mobile'}.png`),
+      })
     }
     await productEditor.getByRole('button', { name: '닫기', exact: true }).click()
     await page.setViewportSize({ width: 1280, height: 900 })

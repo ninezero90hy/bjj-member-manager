@@ -58,6 +58,7 @@
   --mat-text-display: 32px;
   --mat-control-height: 44px;
   --mat-touch-height: 48px;
+  --mat-form-width: 800px;
   --mat-shadow-panel: 0 4px 20px #17171908;
   --mat-motion-fast: 120ms;
   --mat-motion-normal: 180ms;

@@ -53,6 +53,7 @@ export function KioskConnection({ branch }: { branch: Branch }) {
         )}
         {!identity && (
           <form
+            className="kiosk-connection-form"
             onSubmit={(event) => {
               event.preventDefault()
               if (busy) return

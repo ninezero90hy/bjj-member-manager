@@ -82,6 +82,7 @@ function PurchaseForm({
         <p>이 페이지에는 판매 중인 상품이 없습니다. 다른 페이지나 기본 설정에서 확인해주세요.</p>
       )}
       <form
+        className="registration-form"
         onSubmit={(event) => {
           event.preventDefault()
           if (mutation.locked) {

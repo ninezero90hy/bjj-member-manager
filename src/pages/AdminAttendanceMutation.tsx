@@ -53,6 +53,7 @@ export function AdminAttendanceMutation({
           : '한국 시간 기준으로 오늘의 회원권·휴회·환불 상태를 확인합니다. 이용 제한의 예외 출석은 허용되지 않습니다.'}
       </p>
       <form
+        className="registration-form"
         onSubmit={(event) => {
           event.preventDefault()
           if (mutation.locked) {
@@ -117,26 +118,28 @@ export function AdminAttendanceMutation({
           </p>
         )}
         {resultMessage()}
-        <button
-          type="submit"
-          className="button button-primary"
-          disabled={mutation.busy || Boolean(receipt) || (!mutation.locked && !reason.trim())}
-        >
-          {mutation.locked ? '같은 출석 요청 다시 확인' : '출석 확정 저장'}
-        </button>
-        {receipt && (
+        <div className="form-actions">
           <button
-            type="button"
-            className="button button-outline"
-            onClick={() => {
-              setReceipt(undefined)
-              setReason('')
-              setOpened(false)
-            }}
+            type="submit"
+            className="button button-primary"
+            disabled={mutation.busy || Boolean(receipt) || (!mutation.locked && !reason.trim())}
           >
-            새 출석 요청 준비
+            {mutation.locked ? '같은 출석 요청 다시 확인' : '출석 확정 저장'}
           </button>
-        )}
+          {receipt && (
+            <button
+              type="button"
+              className="button button-outline"
+              onClick={() => {
+                setReceipt(undefined)
+                setReason('')
+                setOpened(false)
+              }}
+            >
+              새 출석 요청 준비
+            </button>
+          )}
+        </div>
       </form>
     </section>
   )

@@ -40,6 +40,7 @@ function MemberRegistrationForm({ today, onClose }: { today: string; onClose: ()
         개별 회원으로 등록합니다.
       </p>
       <form
+        className="registration-form"
         onSubmit={(event) => {
           event.preventDefault()
           void registration.submit(input).then((member) => {

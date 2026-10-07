@@ -86,6 +86,7 @@ export function MembershipPauseResolutionPanel({
         </p>
       )}
       <form
+        className="registration-form"
         onSubmit={(event) => {
           event.preventDefault()
           if (mutation.locked) {

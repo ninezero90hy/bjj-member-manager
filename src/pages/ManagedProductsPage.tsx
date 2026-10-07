@@ -41,6 +41,7 @@ function ProductForm({
     <section className="panel" aria-label={product ? '상품 수정' : '상품 등록'}>
       <h2>{product ? '상품 수정' : '상품 등록'}</h2>
       <form
+        className="registration-form"
         onSubmit={(event) => {
           event.preventDefault()
           const payload = product ? { ...input, version: product.version } : { ...input }
@@ -54,7 +55,7 @@ function ProductForm({
         }}
       >
         <fieldset className="registration-fields" disabled={mutation.locked}>
-          <label>
+          <label className="form-field-wide">
             상품명
             <input
               required

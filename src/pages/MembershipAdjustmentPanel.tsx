@@ -37,6 +37,7 @@ export function MembershipAdjustmentPanel({
         원문과 보관 기간은 변경하지 않습니다. 환불 이용 중지 상태는 날짜 변경으로 해제되지 않습니다.
       </p>
       <form
+        className="registration-form"
         onSubmit={(event) => {
           event.preventDefault()
           if (mutation.locked) {

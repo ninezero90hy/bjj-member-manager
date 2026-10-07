@@ -42,6 +42,7 @@ export function MembershipCompensationPanel({
         기간·원구매·결제·휴회 원문을 보존합니다. 환불 이용 중지 상태는 보상으로 해제되지 않습니다.
       </p>
       <form
+        className="registration-form"
         onSubmit={(event) => {
           event.preventDefault()
           if (mutation.locked) {

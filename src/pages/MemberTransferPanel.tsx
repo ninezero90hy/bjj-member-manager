@@ -44,7 +44,7 @@ export function MemberTransferPanel({ branch, onClose }: { branch: Branch; onClo
   }
   if (!session) return null
   return (
-    <section className="panel" aria-label="회원 파일 가져오기·내보내기">
+    <section className="panel form-input-section" aria-label="회원 파일 가져오기·내보내기">
       <h2>{branch.name} 회원 가져오기·내보내기</h2>
       <p className="helper-text">
         신규 회원의 기본정보만 등록합니다. 기존 회원 수정·회원권·결제·출석 이관은 포함하지 않습니다.
@@ -81,7 +81,7 @@ export function MemberTransferPanel({ branch, onClose }: { branch: Branch; onClo
           지점 전체 엑셀 내보내기
         </button>
       </div>
-      <label className="filter-field">
+      <label className="form-input-field">
         신규 회원 XLSX 선택
         <input
           type="file"

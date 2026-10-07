@@ -43,7 +43,7 @@ export function DeviceCredentialPanel({
     )
   return (
     <form
-      className="settings-editor"
+      className="settings-editor registration-form"
       aria-label="기기 자격 증명 발급"
       onSubmit={(event) => {
         event.preventDefault()

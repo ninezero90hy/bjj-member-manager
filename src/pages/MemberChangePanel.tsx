@@ -50,6 +50,7 @@ export function MemberChangePanel({
     <section className="panel" aria-label="회원 정보 수정">
       <h2>회원 정보 수정</h2>
       <form
+        className="registration-form"
         onSubmit={(event) => {
           event.preventDefault()
           save(false)
@@ -104,25 +105,31 @@ export function MemberChangePanel({
           </button>
         </div>
       </form>
-      <h3>회원 탈퇴</h3>
-      <p>탈퇴 후 새 출석 대상에서 제외하며 회원권·결제·출석·변경 이력은 삭제하지 않습니다.</p>
-      <label>
-        <input
-          type="checkbox"
-          checked={withdrawalConfirmed}
-          disabled={mutation.locked}
-          onChange={(event) => setWithdrawalConfirmed(event.target.checked)}
-        />
-        탈퇴할 회원과 이력 보존을 확인했습니다
-      </label>
-      <button
-        type="button"
-        className="button button-outline"
-        disabled={!withdrawalConfirmed || mutation.busy || mutation.locked}
-        onClick={() => save(true)}
-      >
-        탈퇴 처리
-      </button>
+      <section className="form-subsection" aria-label="회원 탈퇴">
+        <h3>회원 탈퇴</h3>
+        <p className="helper-text">
+          탈퇴 후 새 출석 대상에서 제외하며 회원권·결제·출석·변경 이력은 삭제하지 않습니다.
+        </p>
+        <label>
+          <input
+            type="checkbox"
+            checked={withdrawalConfirmed}
+            disabled={mutation.locked}
+            onChange={(event) => setWithdrawalConfirmed(event.target.checked)}
+          />
+          탈퇴할 회원과 이력 보존을 확인했습니다
+        </label>
+        <div className="form-actions">
+          <button
+            type="button"
+            className="button button-outline"
+            disabled={!withdrawalConfirmed || mutation.busy || mutation.locked}
+            onClick={() => save(true)}
+          >
+            탈퇴 처리
+          </button>
+        </div>
+      </section>
     </section>
   )
 }

@@ -45,6 +45,7 @@ export function MembershipRefundPanel({
         계산하거나 지급·카드 취소를 실행하지 않습니다. 한 기간의 환불은 한 번만 기록합니다.
       </p>
       <form
+        className="registration-form"
         onSubmit={(event) => {
           event.preventDefault()
           if (mutation.locked) {
