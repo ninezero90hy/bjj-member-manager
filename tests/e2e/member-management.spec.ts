@@ -1740,9 +1740,9 @@ test('연결 코드 발급의 미확정 응답은 같은 원문·키로 확인�
   await page.getByLabel('태블릿 연결 코드', { exact: true }).fill(issued)
   await page.getByRole('button', { name: '기기 연결', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('기기 인증을 확인했습니다')
-  await expect(page.getByLabel('태블릿 연결 코드', { exact: true })).toHaveValue('')
+  await expect(page.getByLabel('태블릿 연결 코드', { exact: true })).toHaveCount(0)
   await expect(
-    page.getByText('실제 회원 조회·출석 저장은 후속 작업입니다.', { exact: false }),
+    page.getByText('회원권 조회만 제공하며 출석 기록은 저장되지 않습니다.', { exact: true }),
   ).toBeVisible()
 })
 

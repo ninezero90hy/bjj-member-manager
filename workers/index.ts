@@ -87,7 +87,8 @@ export default {
   async fetch(request: Request, environment: RuntimeEnvironment) {
     const database = environment.DB
     const path = new URL(request.url).pathname
-    if (path === '/api/kiosk/member-lookups') return kioskLookupResponse(request, environment)
+    if (path === '/api/kiosk/member-lookups' || path === '/api/kiosk/member-selections')
+      return kioskLookupResponse(request, environment)
     if (path === '/api/kiosk/session') return kioskSessionResponse(request, environment)
     if (/^\/api\/admin\/dojos\/[^/]+\/kiosk-devices(?:\/|$)/.test(path))
       return deviceManagementResponse(request, environment)

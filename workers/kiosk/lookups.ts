@@ -1,6 +1,7 @@
 import type { D1Database } from '@cloudflare/workers-types'
 import { maskName } from '../../src/domain/membership.ts'
-import { AuthError } from '../auth/http.ts'
+import { KIOSK_SELECTION_LIFETIME_MS } from '../../src/domain/kioskLookup.ts'
+import { AuthError, randomCredential, credentialHash } from '../auth/http.ts'
 import type { DeviceIdentity } from '../devices/access.ts'
 export const KIOSK_REQUEST_WINDOW_MS = 60_000
 export const KIOSK_REQUEST_LIMIT = 20
@@ -76,10 +77,69 @@ export async function lookupKioskCandidates(
     )
     .all<{ id: string; name: string }>()
   const names = members.results.map((member) => maskName(member.name))
-  if (names.length > KIOSK_CANDIDATE_LIMIT || new Set(names).size !== names.length)
+  if (names.length > KIOSK_CANDIDATE_LIMIT || new Set(names).size !== names.length) {
+    await session
+      .prepare('DELETE FROM kiosk_selection_tokens WHERE device_id=?')
+      .bind(identity.id)
+      .run()
     return { outcome: 'manager_required', candidates: [] }
+  }
+  const lookupId = crypto.randomUUID()
+  const expiresAt = new Date(Date.parse(now) + KIOSK_SELECTION_LIFETIME_MS).toISOString()
+  const candidates = await Promise.all(
+    members.results.map(async (member) => ({
+      id: member.id,
+      name: member.name,
+      displayName: maskName(member.name),
+      selectionToken: randomCredential(),
+    })),
+  )
+  const hashes = await Promise.all(
+    candidates.map((candidate) => credentialHash(candidate.selectionToken)),
+  )
+  const results = await session.batch([
+    session
+      .prepare(`DELETE FROM kiosk_selection_tokens WHERE device_id=? AND ${CURRENT_DEVICE}`)
+      .bind(identity.id, identity.id, identity.branchId, identity.version, now),
+    ...candidates.map((candidate, index) =>
+      session
+        .prepare(
+          `INSERT INTO kiosk_selection_tokens(token_hash,device_id,dojo_id,device_version,lookup_id,member_id,expires_at) SELECT ?,?,?,?,?,?,? WHERE ${CURRENT_DEVICE} AND EXISTS(SELECT 1 FROM members WHERE id=? AND dojo_id=? AND withdrawn_at IS NULL AND phone_last4=? AND name=?)`,
+        )
+        .bind(
+          hashes[index]!,
+          identity.id,
+          identity.branchId,
+          identity.version,
+          lookupId,
+          candidate.id,
+          expiresAt,
+          identity.id,
+          identity.branchId,
+          identity.version,
+          now,
+          candidate.id,
+          identity.branchId,
+          lastFour,
+          candidate.name,
+        ),
+    ),
+    session
+      .prepare(`SELECT 1 AS active WHERE ${CURRENT_DEVICE}`)
+      .bind(identity.id, identity.branchId, identity.version, now),
+    session
+      .prepare('SELECT member_id FROM kiosk_selection_tokens WHERE device_id=? AND lookup_id=?')
+      .bind(identity.id, lookupId),
+  ])
+  if (!results.at(-2)?.results.length)
+    throw new AuthError('DEVICE_UNAUTHORIZED', '기기 연결 상태를 확인해주세요.', 401)
+  if (results.at(-1)?.results.length !== candidates.length)
+    throw new AuthError('LOOKUP_CHANGED', '회원 정보가 변경됐습니다. 다시 입력해주세요.', 409)
   return {
-    outcome: names.length ? 'choose' : 'not_found',
-    candidates: names.map((displayName) => ({ displayName })),
+    outcome: candidates.length ? 'choose' : 'not_found',
+    candidates: candidates.map(({ displayName, selectionToken }) => ({
+      displayName,
+      selectionToken,
+    })),
   }
 }

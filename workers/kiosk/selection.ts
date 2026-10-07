@@ -1,0 +1,92 @@
+import type { D1Database } from '@cloudflare/workers-types'
+import { addDays, daysUntil, getMembershipStatus, maskName } from '../../src/domain/membership.ts'
+import type { CurrentMembership } from '../../src/domain/types.ts'
+import type { KioskSelection } from '../../src/domain/kioskLookup.ts'
+import { AuthError, credentialHash, isRecord } from '../auth/http.ts'
+import type { DeviceIdentity } from '../devices/access.ts'
+import { CURRENT_DEVICE, reserveKioskRequest } from './lookups.ts'
+type SelectionRow = {
+  name: string
+  periodId: string | null
+  startDate: string | null
+  endDate: string | null
+  periodStatus: 'active' | 'refunded' | null
+  productName: string | null
+  pausesJson: string
+}
+/** 동일 기기·지점·기기 버전·유효 조회 토큰만 선택하며 현재 이용기간을 다시 읽는다. */
+export async function selectKioskMember(
+  database: D1Database,
+  identity: DeviceIdentity,
+  token: string,
+  today: string,
+  now: string,
+): Promise<KioskSelection> {
+  const { session } = await reserveKioskRequest(database, identity, now)
+  const row = await session
+    .prepare(
+      `SELECT m.name,p.id AS periodId,p.start_date AS startDate,p.end_date AS endDate,p.status AS periodStatus,
+    (SELECT product_name_snapshot FROM membership_purchases purchase WHERE purchase.dojo_id=m.dojo_id AND purchase.member_id=m.id AND purchase.period_id=p.id ORDER BY purchased_at DESC,id DESC LIMIT 1) AS productName,
+    (SELECT json_group_array(json_object('startDate',actual_start_date,'endDate',actual_end_date)) FROM membership_pauses pause WHERE pause.dojo_id=m.dojo_id AND pause.member_id=m.id AND pause.period_id=p.id AND actual_start_date IS NOT NULL AND actual_end_date IS NOT NULL) AS pausesJson
+    FROM kiosk_selection_tokens token JOIN members m ON m.id=token.member_id AND m.dojo_id=token.dojo_id
+    LEFT JOIN membership_periods p ON p.id=m.current_period_id AND p.dojo_id=m.dojo_id AND p.member_id=m.id
+    WHERE token.token_hash=? AND token.device_id=? AND token.dojo_id=? AND token.device_version=? AND token.expires_at>? AND m.withdrawn_at IS NULL AND ${CURRENT_DEVICE}`,
+    )
+    .bind(
+      await credentialHash(token),
+      identity.id,
+      identity.branchId,
+      identity.version,
+      now,
+      identity.id,
+      identity.branchId,
+      identity.version,
+      now,
+    )
+    .first<SelectionRow>()
+  if (!row) {
+    const active = await session
+      .prepare(`SELECT 1 AS active WHERE ${CURRENT_DEVICE}`)
+      .bind(identity.id, identity.branchId, identity.version, now)
+      .first()
+    if (!active) throw new AuthError('DEVICE_UNAUTHORIZED', '기기 연결 상태를 확인해주세요.', 401)
+    throw new AuthError(
+      'SELECTION_EXPIRED',
+      '선택이 만료됐거나 회원 정보가 변경됐습니다. 다시 입력해주세요.',
+      409,
+    )
+  }
+  const membership = (() => {
+    if (row.periodId === null) return undefined
+    if (row.startDate === null || row.endDate === null || row.periodStatus === null)
+      throw new Error('기간 조회 실패')
+    const decoded: unknown = JSON.parse(row.pausesJson)
+    if (!Array.isArray(decoded)) throw new Error('휴회 조회 실패')
+    const pauses = decoded.map((entry: unknown) => {
+      if (
+        !isRecord(entry) ||
+        typeof entry.startDate !== 'string' ||
+        typeof entry.endDate !== 'string'
+      )
+        throw new Error('휴회 조회 실패')
+      return { startDate: addDays(entry.startDate, 0), endDate: addDays(entry.endDate, 0) }
+    })
+    const current: CurrentMembership = {
+      id: row.periodId,
+      startDate: addDays(row.startDate, 0),
+      endDate: addDays(row.endDate, 0),
+      status: row.periodStatus,
+      productName: row.productName,
+      pauses,
+    }
+    return current
+  })()
+  return {
+    displayName: maskName(row.name),
+    today,
+    status: getMembershipStatus({ membership }, today),
+    productName: membership?.productName ?? null,
+    endDate: membership?.endDate ?? null,
+    remainingDays: membership ? Math.max(0, daysUntil(membership.endDate, today) + 1) : 0,
+  }
+}

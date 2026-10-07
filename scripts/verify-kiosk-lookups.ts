@@ -91,3 +91,114 @@ export async function verifyKioskLookups(database: D1Database, actor: MemberActo
     '등록 기기 후보 조회·가족 공유 번호·지점 경계·20회 동시 호출 제한·윈도 갱신·해제 차단 검증 통과.',
   )
 }
+
+/** 다른 기기·지점·만료·새 조회·교체·탈퇴로 선택 토큰을 재사용할 수 없는지 검사한다. */
+export async function verifyKioskSelections(database: D1Database, actor: MemberActor) {
+  const deviceId = crypto.randomUUID(),
+    credential = randomCredential(),
+    otherCredential = randomCredential()
+  for (const [id, secret] of [
+    [deviceId, credential],
+    [crypto.randomUUID(), otherCredential],
+  ])
+    await database
+      .prepare(
+        'INSERT INTO kiosk_devices(id,dojo_id,name,credential_hash,created_by_admin_id,created_at,credential_expires_at) VALUES(?,?,?,?,?,?,?)',
+      )
+      .bind(
+        id!,
+        'rouge-suwon',
+        '선택 검증 기기',
+        await credentialHash(secret!),
+        actor.adminId,
+        NOW,
+        '2027-01-01T00:00:00.000Z',
+      )
+      .run()
+  const environment = {
+    DB: database,
+    APP_ENV: 'test',
+    TEST_TODAY: '2026-10-07',
+    AUTH_ENABLED: 'true',
+    GOOGLE_CLIENT_ID: 'local-test',
+    AUTH_ORIGIN: ORIGIN,
+  }
+  const memberId = crypto.randomUUID()
+  await database
+    .prepare(
+      'INSERT INTO members(id,dojo_id,name,phone,phone_last4,registered_date,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)',
+    )
+    .bind(memberId, 'rouge-suwon', '선택가상', '01099996666', '6666', '2026-10-07', NOW, NOW)
+    .run()
+  const request = (path: string, body: unknown, secret = credential, branch = 'rouge-suwon') =>
+    new Request(`${ORIGIN}/api/kiosk/${path}?branchId=${branch}`, {
+      method: 'POST',
+      headers: {
+        Origin: ORIGIN,
+        'Content-Type': 'application/json',
+        Cookie: `bjj_kiosk=${secret}`,
+      },
+      body: JSON.stringify(body),
+    })
+  const lookup = async () => {
+    const response = await kioskLookupResponse(
+      request('member-lookups', { lastFour: '6666' }),
+      environment,
+      NOW,
+    )
+    assert.equal(response.status, 200)
+    const { parseKioskLookup } = await import('../src/domain/kioskLookup.ts')
+    const body = parseKioskLookup(await response.json())
+    assert.equal(body.candidates.length, 1)
+    return body.candidates[0]!.selectionToken
+  }
+  const select = (selectionToken: string, secret = credential, branch = 'rouge-suwon', now = NOW) =>
+    kioskLookupResponse(
+      request('member-selections', { selectionToken }, secret, branch),
+      environment,
+      now,
+    )
+  const token = await lookup()
+  const selected = await select(token)
+  assert.equal(selected.status, 200)
+  assert.deepEqual(await selected.json(), {
+    displayName: '선**상',
+    today: '2026-10-07',
+    status: 'none',
+    productName: null,
+    endDate: null,
+    remainingDays: 0,
+  })
+  assert.equal((await select(token, otherCredential)).status, 409)
+  assert.equal((await select(token, credential, 'rouge-gwangju')).status, 401)
+  assert.equal(
+    (await select(token, credential, 'rouge-suwon', '2026-10-07T00:00:30.000Z')).status,
+    409,
+  )
+  const replaced = await lookup()
+  assert.notEqual(replaced, token)
+  assert.equal((await select(token)).status, 409)
+  assert.equal((await select(replaced)).status, 200)
+  const stored = await database
+    .prepare('SELECT * FROM kiosk_selection_tokens WHERE device_id=?')
+    .bind(deviceId)
+    .all()
+  assert.equal(stored.results.length, 1)
+  assert(!JSON.stringify(stored.results).includes(replaced))
+  await database
+    .prepare('UPDATE kiosk_devices SET version=version+1 WHERE id=?')
+    .bind(deviceId)
+    .run()
+  assert.equal((await select(replaced)).status, 409)
+  const beforeWithdrawal = await lookup()
+  await database.prepare('UPDATE members SET withdrawn_at=? WHERE id=?').bind(NOW, memberId).run()
+  assert.equal((await select(beforeWithdrawal)).status, 409)
+  await database
+    .prepare('UPDATE kiosk_devices SET revoked_at=? WHERE id=?')
+    .bind(NOW, deviceId)
+    .run()
+  assert.equal((await select(beforeWithdrawal)).status, 401)
+  console.log(
+    '30초 선택 토큰·기기/지점/버전·조회 교체·탈퇴·해제 차단·해시 전용 저장·최소 DTO 검증 통과.',
+  )
+}

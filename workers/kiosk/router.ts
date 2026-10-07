@@ -1,3 +1,5 @@
+import { selectKioskMember } from './selection.ts'
+import { addDays, todayInSeoul } from '../../src/domain/membership.ts'
 import {
   AuthError,
   authConfiguration,
@@ -13,12 +15,13 @@ import { lookupKioskCandidates } from './lookups.ts'
 /** 등록 기기의 쿠키·정확한 출처·URL 지점을 검사한 후 POST 본문의 네 자리만 조회한다. */
 export async function kioskLookupResponse(
   request: Request,
-  environment: AuthEnvironment,
+  environment: AuthEnvironment & { TEST_TODAY?: string },
   now = new Date().toISOString(),
 ): Promise<Response> {
   try {
     const url = new URL(request.url)
-    if (url.pathname !== '/api/kiosk/member-lookups')
+    const selecting = url.pathname === '/api/kiosk/member-selections'
+    if (url.pathname !== '/api/kiosk/member-lookups' && !selecting)
       return authJson({ code: 'NOT_FOUND', message: '경로를 찾을 수 없습니다.' }, 404)
     if (request.method !== 'POST')
       return authJson({ code: 'METHOD_NOT_ALLOWED', message: 'POST 요청을 사용해주세요.' }, 405, {
@@ -30,12 +33,14 @@ export async function kioskLookupResponse(
     if (!branchId || !/^[A-Za-z0-9_-]{1,100}$/.test(branchId) || url.searchParams.size !== 1)
       throw new AuthError('INVALID_INPUT', '지점을 확인해주세요.')
     const body = await readAuthBody(request)
+    const field = selecting ? 'selectionToken' : 'lastFour'
+    const value = body[field]
     if (
-      Object.keys(body).some((key) => key !== 'lastFour') ||
-      typeof body.lastFour !== 'string' ||
-      !/^[0-9]{4}$/.test(body.lastFour)
+      Object.keys(body).some((key) => key !== field) ||
+      typeof value !== 'string' ||
+      !(selecting ? /^[A-Za-z0-9_-]{43}$/ : /^[0-9]{4}$/).test(value)
     )
-      throw new AuthError('INVALID_INPUT', '뒤 네 자리를 입력해주세요.')
+      throw new AuthError('INVALID_INPUT', '조회 입력을 확인해주세요.')
     if (!environment.DB)
       throw new AuthError('AUTH_NOT_CONFIGURED', '기기 설정을 확인해주세요.', 503)
     const identity = await requireDeviceIdentity(
@@ -44,7 +49,14 @@ export async function kioskLookupResponse(
       now,
       branchId,
     )
-    return authJson(await lookupKioskCandidates(environment.DB, identity, body.lastFour, now))
+    if (selecting) {
+      const today =
+        environment.APP_ENV === 'test' && environment.TEST_TODAY
+          ? addDays(environment.TEST_TODAY, 0)
+          : todayInSeoul()
+      return authJson(await selectKioskMember(environment.DB, identity, value, today, now))
+    }
+    return authJson(await lookupKioskCandidates(environment.DB, identity, value, now))
   } catch (error) {
     if (error instanceof AuthError)
       return authJson(
