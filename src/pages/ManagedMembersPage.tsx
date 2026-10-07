@@ -283,12 +283,7 @@ export function ManagedMembersPage() {
             다음 페이지
           </button>
         </nav>
-        {directory && (
-          <p className="table-caption">
-            이 페이지 {directory.members.length}명 ·{' '}
-            {directory.environment === 'production' ? '회원 정보' : '테스트 회원 정보 · 저장됨'}
-          </p>
-        )}
+        {directory && <p className="table-caption">이 페이지 {directory.members.length}명</p>}
       </section>
     </>
   )
