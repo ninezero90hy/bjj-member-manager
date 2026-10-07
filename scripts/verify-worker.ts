@@ -500,7 +500,7 @@ async function verifyAttendanceMembershipApi(
     assert(isRecord(error) && error.code === 'NOT_FOUND')
   }
   console.log(
-    'D1 관리자·키오스크 가상 조회의 6개 회원권 상태/거절 코드 검증 통과. 실제 출석 API는 미구현입니다.',
+    'D1 관리자·키오스크 가상 조회의 6개 회원권 상태/거절 코드와 인증 비활성 환경의 출석 경로 차단 검증 통과.',
   )
 }
 

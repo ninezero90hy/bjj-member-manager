@@ -19,6 +19,8 @@ export async function kioskAttendanceResponse(
   now = new Date().toISOString(),
 ): Promise<Response> {
   try {
+    if (environment.AUTH_ENABLED !== 'true')
+      return authJson({ code: 'NOT_FOUND', message: '경로를 찾을 수 없습니다.' }, 404)
     if (request.method !== 'POST')
       return authJson({ code: 'METHOD_NOT_ALLOWED', message: 'POST 요청을 사용해주세요.' }, 405, {
         Allow: 'POST',

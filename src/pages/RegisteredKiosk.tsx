@@ -9,7 +9,14 @@ import {
 import { lookupRegisteredKiosk, selectRegisteredKiosk } from '../services/kioskLookup'
 import { AdminAuthError } from '../services/adminAuth'
 import { StatusBadge } from '../components/shared'
-/** 기기 인증 조회 상태만 표시하며 초기화·지점 전환 시 대기 요청과 최소 개인정보를 함께 지운다. */
+import { useKioskAttendance } from '../hooks/useKioskAttendance'
+import type { KioskAttendance } from '../domain/kioskAttendance'
+function attendanceHeading(receipt: KioskAttendance) {
+  if (receipt.replayed) return '이전 출석 저장 확인'
+  if (receipt.outcome === 'created') return '출석 완료'
+  return '이미 출석했습니다'
+}
+/** 저장 응답을 확인한 뒤에만 출석 완료를 표시하며 초기화·지점 전환에서 개인정보와 대기 요청을 지운다. */
 export function RegisteredKiosk({
   branch,
   onUnauthorized,
@@ -23,8 +30,13 @@ export function RegisteredKiosk({
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [interaction, setInteraction] = useState(0)
+  const selectedToken = useRef<string | undefined>(undefined)
+  const attendance = useKioskAttendance(branch.id, onUnauthorized)
+  const { receipt, hasPending, clear: clearAttendance } = attendance
   const pending = useRef<AbortController | undefined>(undefined)
   const clear = () => {
+    clearAttendance()
+    selectedToken.current = undefined
     pending.current?.abort()
     pending.current = undefined
     setDigits('')
@@ -36,11 +48,13 @@ export function RegisteredKiosk({
   }
   useEffect(() => () => pending.current?.abort(), [])
   useEffect(() => {
-    if (interaction === 0 && !selection) return
+    if (hasPending || (interaction === 0 && !receipt)) return
     const timer = setTimeout(
       () => {
         pending.current?.abort()
         pending.current = undefined
+        selectedToken.current = undefined
+        clearAttendance()
         setDigits('')
         setLookup(undefined)
         setSelection(undefined)
@@ -48,13 +62,23 @@ export function RegisteredKiosk({
         setBusy(false)
         setInteraction(0)
       },
-      selection ? KIOSK_RESULT_MS : KIOSK_IDLE_MS,
+      receipt ? KIOSK_RESULT_MS : KIOSK_IDLE_MS,
     )
     return () => clearTimeout(timer)
-  }, [interaction, selection])
+  }, [interaction, receipt, hasPending, clearAttendance])
   useEffect(() => {
     const input = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.metaKey || event.altKey || lookup || selection || busy) return
+      if (
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        lookup ||
+        selection ||
+        busy ||
+        hasPending ||
+        receipt
+      )
+        return
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)
         return
       if (/^[0-9]$/.test(event.key)) {
@@ -69,7 +93,7 @@ export function RegisteredKiosk({
     }
     window.addEventListener('keydown', input)
     return () => window.removeEventListener('keydown', input)
-  }, [lookup, selection, busy])
+  }, [lookup, selection, busy, hasPending, receipt])
   const run = async (token?: string) => {
     if (busy) return
     setInteraction((value) => value + 1)
@@ -78,11 +102,13 @@ export function RegisteredKiosk({
     pending.current = controller
     setBusy(true)
     setError('')
+    clearAttendance()
     try {
       if (token) {
         const result = await selectRegisteredKiosk(branch.id, token, controller.signal)
         if (!controller.signal.aborted) {
           setSelection(result)
+          selectedToken.current = token
           setLookup(undefined)
           setDigits('')
         }
@@ -100,6 +126,7 @@ export function RegisteredKiosk({
       )
       if (!controller.signal.aborted) {
         setSelection(selected)
+        selectedToken.current = result.candidates[0]!.selectionToken
         setLookup(undefined)
       }
     } catch (failure) {
@@ -107,6 +134,7 @@ export function RegisteredKiosk({
       setDigits('')
       setLookup(undefined)
       setSelection(undefined)
+      selectedToken.current = undefined
       if (failure instanceof AdminAuthError && failure.status === 401) {
         onUnauthorized()
         return
@@ -124,6 +152,72 @@ export function RegisteredKiosk({
     }
   }
   function content() {
+    if (hasPending)
+      return (
+        <div className="kiosk-result">
+          <h1>출석 저장 확인</h1>
+          <p>저장 응답을 확인해야 완료됩니다.</p>
+          {attendance.error && <p role="alert">{attendance.error}</p>}
+          <button
+            className="button button-primary"
+            disabled={attendance.busy}
+            onClick={() => void attendance.submit()}
+          >
+            {attendance.busy ? '저장 확인 중…' : '같은 요청으로 다시 확인'}
+          </button>
+          <button className="button button-outline" onClick={clear}>
+            처음으로
+          </button>
+          <p>
+            처음으로 돌아가도 서버에서 이미 저장됐을 수 있습니다. 다시 입력하면 당일 최초 기록을
+            확인합니다.
+          </p>
+        </div>
+      )
+    if (receipt)
+      return (
+        <div className="kiosk-result">
+          <h1>{receipt.displayName}님</h1>
+          <h2>{attendanceHeading(receipt)}</h2>
+          {receipt.replayed && (
+            <p>과거 저장 결과 확인입니다. 현재 이용 가능 상태를 다시 승인한 결과가 아닙니다.</p>
+          )}
+          <dl className="detail-list">
+            <div>
+              <dt>출석 날짜</dt>
+              <dd>{receipt.attendanceDate}</dd>
+            </div>
+            <div>
+              <dt>최초 출석 시각</dt>
+              <dd>
+                {new Date(receipt.checkedInAt).toLocaleTimeString('ko-KR', {
+                  timeZone: 'Asia/Seoul',
+                })}
+              </dd>
+            </div>
+            <div>
+              <dt>회원권</dt>
+              <dd>{receipt.productName ?? '등록된 상품 정보 없음'}</dd>
+            </div>
+            <div>
+              <dt>시작일</dt>
+              <dd>{receipt.startDate}</dd>
+            </div>
+            <div>
+              <dt>마지막 이용일</dt>
+              <dd>{receipt.endDate}</dd>
+            </div>
+            <div>
+              <dt>저장 당시 남은 기간</dt>
+              <dd>{receipt.remainingDays}일 · 종료일 포함</dd>
+            </div>
+          </dl>
+          <button className="button button-primary" onClick={clear}>
+            처음으로
+          </button>
+          <p>5초 후 자동으로 처음 화면으로 돌아갑니다.</p>
+        </div>
+      )
     if (selection)
       return (
         <div className="kiosk-result">
@@ -144,10 +238,27 @@ export function RegisteredKiosk({
             </div>
           </dl>
           <p>회원권 조회입니다. 출석 기록은 저장되지 않습니다.</p>
+          {selection.status === 'active' && (
+            <button
+              className="button button-primary"
+              onClick={() => {
+                const token = selectedToken.current
+                if (!token) return
+                selectedToken.current = undefined
+                setSelection(undefined)
+                setLookup(undefined)
+                setDigits('')
+                setInteraction((value) => value + 1)
+                void attendance.submit(token)
+              }}
+            >
+              출석 저장
+            </button>
+          )}
           <button className="button button-primary" onClick={clear}>
             처음으로
           </button>
-          <p>5초 후 자동으로 처음 화면으로 돌아갑니다.</p>
+          <p>30초 동안 입력이 없으면 화면을 초기화합니다.</p>
         </div>
       )
     if (lookup)
@@ -230,7 +341,7 @@ export function RegisteredKiosk({
             삭제
           </button>
         </div>
-        {error && <p role="alert">{error}</p>}
+        {(error || attendance.error) && <p role="alert">{error || attendance.error}</p>}
         <button
           className="button button-primary kiosk-submit"
           disabled={busy || digits.length !== 4}
@@ -239,7 +350,7 @@ export function RegisteredKiosk({
           {busy ? '확인 중…' : '회원 확인'}
         </button>
         <p>30초 동안 입력이 없으면 화면을 초기화합니다.</p>
-        <p>회원권 조회만 제공하며 출석 기록은 저장되지 않습니다.</p>
+        <p>회원을 확인한 뒤 출석 저장을 눌러주세요. 저장 확인 후에만 완료됩니다.</p>
       </>
     )
   }

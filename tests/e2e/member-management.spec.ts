@@ -1742,7 +1742,9 @@ test('연결 코드 발급의 미확정 응답은 같은 원문·키로 확인�
   await expect(page.getByRole('status')).toContainText('기기 인증을 확인했습니다')
   await expect(page.getByLabel('태블릿 연결 코드', { exact: true })).toHaveCount(0)
   await expect(
-    page.getByText('회원권 조회만 제공하며 출석 기록은 저장되지 않습니다.', { exact: true }),
+    page.getByText('회원을 확인한 뒤 출석 저장을 눌러주세요. 저장 확인 후에만 완료됩니다.', {
+      exact: true,
+    }),
   ).toBeVisible()
 })
 

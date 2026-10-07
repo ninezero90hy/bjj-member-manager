@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 import type { KioskLookup, KioskSelection } from '../../src/domain/kioskLookup.ts'
+import type { KioskAttendance } from '../../src/domain/kioskAttendance.ts'
 const TOKEN_A = 'a'.repeat(43),
   TOKEN_B = 'b'.repeat(43)
 const RESULT: KioskSelection = {
@@ -43,7 +44,7 @@ async function enterDigits(page: Page, digits: string) {
     await page.getByRole('button', { name: `숫자 ${digit}`, exact: true }).click()
   await page.getByRole('button', { name: '회원 확인', exact: true }).click()
 }
-test('등록 기기 중복 후보의 토큰으로 현재 회원권만 확인하고 5초 뒤 개인정보를 지운다', async ({
+test('등록 기기 중복 후보의 조회는 아직 저장되지 않았음을 표시하고 30초 뒤 개인정보를 지운다', async ({
   page,
 }) => {
   await connectedKiosk(page)
@@ -73,8 +74,169 @@ test('등록 기기 중복 후보의 토큰으로 현재 회원권만 확인하�
   expect(
     await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } })),
   ).toEqual({ local: {}, session: {} })
-  await page.clock.fastForward(5000)
+  await page.clock.fastForward(30000)
   await expect(page.locator('.digit-slots')).toHaveAttribute('aria-label', '4자리 중 0자리 입력됨')
+  await expect(page.getByText('가**원님')).toHaveCount(0)
+})
+
+const SAVED: KioskAttendance = {
+  attendanceId: 'confirmed-attendance',
+  attendanceDate: '2026-10-07',
+  checkedInAt: '2026-10-07T00:00:00.000Z',
+  outcome: 'created',
+  replayed: false,
+  displayName: RESULT.displayName,
+  productName: RESULT.productName,
+  startDate: '2026-10-07',
+  endDate: '2026-11-06',
+  remainingDays: 31,
+}
+test('응답 대기가 15초를 넘으면 자동 재전송 없이 같은 키로 직접 확인할 수 있다', async ({
+  page,
+}) => {
+  const routes: Route[] = []
+  await page.route('**/api/kiosk/check-ins?branchId=*', (route) => {
+    routes.push(route)
+  })
+  await selectedKiosk(page)
+  await page.getByRole('button', { name: '출석 저장', exact: true }).click()
+  await expect.poll(() => routes.length).toBe(1)
+  await page.clock.fastForward(15000)
+  await expect(page.getByRole('alert')).toContainText('출석 저장 결과를 확인하지 못했습니다')
+  await expect(page.getByRole('button', { name: '같은 요청으로 다시 확인' })).toBeEnabled()
+  expect(routes).toHaveLength(1)
+  await page.getByRole('button', { name: '같은 요청으로 다시 확인' }).click()
+  await expect.poll(() => routes.length).toBe(2)
+  expect(routes[1]!.request().headers()['idempotency-key']).toBe(
+    routes[0]!.request().headers()['idempotency-key'],
+  )
+  expect(routes[1]!.request().postDataJSON()).toEqual(routes[0]!.request().postDataJSON())
+  await routes[1]!.fulfill({ json: { ...SAVED, replayed: true } })
+  await expect(
+    page.getByRole('heading', { name: '이전 출석 저장 확인', exact: true }),
+  ).toBeVisible()
+  await routes[0]!.fulfill({ json: SAVED }).catch(() => undefined)
+})
+async function selectedKiosk(page: Page) {
+  await connectedKiosk(page)
+  await page.route('**/api/kiosk/member-lookups?branchId=*', (route) =>
+    route.fulfill({
+      json: {
+        outcome: 'choose',
+        candidates: [{ displayName: RESULT.displayName, selectionToken: TOKEN_A }],
+      },
+    }),
+  )
+  await page.route('**/api/kiosk/member-selections?branchId=*', (route) =>
+    route.fulfill({ json: RESULT }),
+  )
+  await page.goto('/kiosk/suwon')
+  await enterDigits(page, '1001')
+  await expect(page.getByRole('heading', { name: '가**원님' })).toBeVisible()
+}
+test('응답 유실·불완전 성공은 완료가 아니며 토큰 만료·자정 이후에도 같은 본문과 키로 확인한다', async ({
+  page,
+}) => {
+  const requests: { key: string | undefined; body: unknown }[] = []
+  await page.route('**/api/kiosk/check-ins?branchId=*', (route) => {
+    requests.push({
+      key: route.request().headers()['idempotency-key'],
+      body: route.request().postDataJSON(),
+    })
+    expect(route.request().url()).not.toContain(TOKEN_A)
+    if (requests.length === 1) return route.abort('failed')
+    if (requests.length === 2) return route.fulfill({ json: { attendanceId: 'incomplete' } })
+    return route.fulfill({ json: { ...SAVED, replayed: true } })
+  })
+  await selectedKiosk(page)
+  await page.getByRole('button', { name: '출석 저장', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('출석 저장 결과를 확인하지 못했습니다')
+  await expect(page.getByRole('heading', { name: '출석 완료', exact: true })).toHaveCount(0)
+  await expect(page.getByText('가**원님')).toHaveCount(0)
+  await page.clock.fastForward(16 * 60 * 60 * 1000)
+  await page.getByRole('button', { name: '같은 요청으로 다시 확인' }).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await page.getByRole('button', { name: '같은 요청으로 다시 확인' }).click()
+  await expect(
+    page.getByRole('heading', { name: '이전 출석 저장 확인', exact: true }),
+  ).toBeVisible()
+  await expect(
+    page.getByText('과거 저장 결과 확인입니다. 현재 이용 가능 상태를 다시 승인한 결과가 아닙니다.'),
+  ).toBeVisible()
+  expect(requests).toHaveLength(3)
+  expect(requests[0]!.key).toMatch(/^[a-f0-9-]{36}$/)
+  expect(requests[1]).toEqual(requests[0])
+  expect(requests[2]).toEqual(requests[0])
+  expect(requests[0]!.body).toEqual({ selectionToken: TOKEN_A })
+  expect(
+    await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } })),
+  ).toEqual({ local: {}, session: {} })
+  await page.clock.fastForward(5000)
+  await expect(page.getByText('가**원님')).toHaveCount(0)
+  await expect(page.locator('.digit-slots')).toHaveAttribute('aria-label', '4자리 중 0자리 입력됨')
+})
+test('저장 대기 중 중복 터치를 막고 확정된 출석만 완료·최초 시각으로 표시한 뒤 5초 초기화한다', async ({
+  page,
+}) => {
+  const routes: Route[] = []
+  await page.route('**/api/kiosk/check-ins?branchId=*', (route) => {
+    routes.push(route)
+  })
+  await selectedKiosk(page)
+  await page.getByRole('button', { name: '출석 저장', exact: true }).click()
+  await expect.poll(() => routes.length).toBe(1)
+  await expect(page.getByRole('button', { name: '저장 확인 중…' })).toBeDisabled()
+  await expect(page.getByRole('heading', { name: '출석 완료', exact: true })).toHaveCount(0)
+  await routes[0]!.fulfill({ json: SAVED })
+  await expect(page.getByRole('heading', { name: '출석 완료', exact: true })).toBeVisible()
+  await expect(page.locator('.detail-list')).toContainText('2026-10-07')
+  await page.clock.fastForward(5000)
+  await expect(page.getByText('가**원님')).toHaveCount(0)
+  expect(routes).toHaveLength(1)
+  await enterDigits(page, '1001')
+  await page.getByRole('button', { name: '출석 저장', exact: true }).click()
+  await expect.poll(() => routes.length).toBe(2)
+  await routes[1]!.fulfill({ json: { ...SAVED, outcome: 'already_checked_in' } })
+  await expect(page.getByRole('heading', { name: '이미 출석했습니다', exact: true })).toBeVisible()
+})
+test('새 출석의 환불 거절은 이용 가능·완료로 표시하지 않고 새 조회를 안내한다', async ({
+  page,
+}) => {
+  await page.route('**/api/kiosk/check-ins?branchId=*', (route) =>
+    route.fulfill({
+      status: 409,
+      json: { code: 'MEMBERSHIP_REFUNDED', message: 'private server message' },
+    }),
+  )
+  await selectedKiosk(page)
+  await page.getByRole('button', { name: '출석 저장', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('환불로 이용이 중지됐습니다')
+  await expect(page.getByText('가**원님')).toHaveCount(0)
+  await expect(page.getByText('private server message')).toHaveCount(0)
+  await expect(page.locator('.digit-slots')).toHaveAttribute('aria-label', '4자리 중 0자리 입력됨')
+})
+test('저장 중 지점 전환·처음으로는 이전 응답을 버리고 다음 시도에 새 키를 사용한다', async ({
+  page,
+}) => {
+  const routes: Route[] = []
+  await page.route('**/api/kiosk/check-ins?branchId=*', (route) => {
+    routes.push(route)
+  })
+  await selectedKiosk(page)
+  await page.getByRole('button', { name: '출석 저장', exact: true }).click()
+  await expect.poll(() => routes.length).toBe(1)
+  await page.getByRole('button', { name: '처음으로', exact: true }).click()
+  await routes[0]!.fulfill({ json: SAVED }).catch(() => undefined)
+  await expect(page.getByText('가**원님')).toHaveCount(0)
+  await enterDigits(page, '1001')
+  await page.getByRole('button', { name: '출석 저장', exact: true }).click()
+  await expect.poll(() => routes.length).toBe(2)
+  expect(routes[0]!.request().headers()['idempotency-key']).not.toBe(
+    routes[1]!.request().headers()['idempotency-key'],
+  )
+  await page.goto('/kiosk/gwangju')
+  await routes[1]!.fulfill({ json: SAVED }).catch(() => undefined)
+  await expect(page.getByRole('heading', { name: '광주점 태블릿 연결' })).toBeVisible()
   await expect(page.getByText('가**원님')).toHaveCount(0)
 })
 test('한 명은 바로 선택하고 구분 불가·회원 없음은 관리자 확인과 재입력을 안내한다', async ({
