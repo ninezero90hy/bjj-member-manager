@@ -35,8 +35,16 @@ export function KioskConnection({ branch }: { branch: Branch }) {
     <main className="kiosk-page">
       <section className="kiosk-card">
         {!identity && <h1>{branch.name} 태블릿 연결</h1>}
-        {identity && <p role="status">{identity.name} 기기 인증을 확인했습니다.</p>}
-        {error && <p role="alert">{error}</p>}
+        {identity && (
+          <p className="kiosk-device-status" role="status">
+            {identity.name} 기기 인증을 확인했습니다.
+          </p>
+        )}
+        {error && (
+          <p className="form-error kiosk-connection-note" role="alert">
+            {error}
+          </p>
+        )}
         {identity && (
           <RegisteredKiosk
             key={`${identity.id}:${identity.version}`}
@@ -103,37 +111,42 @@ export function KioskConnection({ branch }: { branch: Branch }) {
             </button>
           </form>
         )}
-        <button
-          className="button button-outline"
-          type="button"
-          disabled={busy}
-          onClick={() => {
-            pending.current?.abort()
-            const controller = new AbortController()
-            pending.current = controller
-            setBusy(true)
-            setIdentity(undefined)
-            setError('')
-            void kioskSession(branch.id, undefined, controller.signal)
-              .then((saved) => {
-                if (!controller.signal.aborted) setIdentity(saved)
-              })
-              .catch((failure: unknown) => {
-                if (!controller.signal.aborted)
-                  setError(
-                    !(failure instanceof AdminAuthError && [400, 401, 403].includes(failure.status))
-                      ? new ApiUnavailableError().message
-                      : '기기 권한이 없거나 연결이 해제됐습니다. 관리자에게 확인해주세요.',
-                  )
-              })
-              .finally(() => {
-                if (!controller.signal.aborted) setBusy(false)
-                if (pending.current === controller) pending.current = undefined
-              })
-          }}
-        >
-          현재 기기 권한 다시 확인
-        </button>
+        <div className="kiosk-actions">
+          <button
+            className="button button-outline"
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              pending.current?.abort()
+              const controller = new AbortController()
+              pending.current = controller
+              setBusy(true)
+              setIdentity(undefined)
+              setError('')
+              void kioskSession(branch.id, undefined, controller.signal)
+                .then((saved) => {
+                  if (!controller.signal.aborted) setIdentity(saved)
+                })
+                .catch((failure: unknown) => {
+                  if (!controller.signal.aborted)
+                    setError(
+                      !(
+                        failure instanceof AdminAuthError &&
+                        [400, 401, 403].includes(failure.status)
+                      )
+                        ? new ApiUnavailableError().message
+                        : '기기 권한이 없거나 연결이 해제됐습니다. 관리자에게 확인해주세요.',
+                    )
+                })
+                .finally(() => {
+                  if (!controller.signal.aborted) setBusy(false)
+                  if (pending.current === controller) pending.current = undefined
+                })
+            }}
+          >
+            현재 기기 권한 다시 확인
+          </button>
+        </div>
       </section>
     </main>
   )

@@ -795,16 +795,68 @@
   width: 100%;
   min-height: 48px;
 }
-.kiosk-result button + button {
-  margin: var(--mat-space-2) 0 0 var(--mat-space-2);
+.kiosk-actions {
+  display: grid;
+  gap: var(--mat-space-3);
+  margin-top: var(--mat-space-6);
+}
+.kiosk-actions .button {
+  width: 100%;
 }
 .kiosk-card h1 {
   font-size: clamp(23px, 4vw, 29px);
   margin-bottom: var(--mat-space-3);
 }
-.kiosk-instruction {
+.kiosk-card .kiosk-instruction {
   color: var(--mat-text-secondary);
+  font-size: var(--mat-text-body);
+  line-height: 1.65;
+}
+.kiosk-card .helper-text {
+  color: var(--mat-text-secondary);
+  font-size: var(--mat-text-caption);
+  line-height: 1.65;
+  margin: var(--mat-space-4) 0 0;
+}
+.kiosk-card .kiosk-device-status {
+  display: inline-flex;
+  padding: var(--mat-space-2) var(--mat-space-3);
+  margin: 0 0 var(--mat-space-6);
+  border: 1px solid var(--mat-border);
+  border-radius: var(--mat-radius-pill);
+  background: var(--mat-primary-soft);
+  color: var(--mat-primary);
+  font-size: var(--mat-text-caption);
+  line-height: 1.5;
+}
+.kiosk-card .kiosk-connection-note,
+.kiosk-card .form-error {
   font-size: var(--mat-text-label);
+  line-height: 1.65;
+}
+.kiosk-guidance {
+  display: grid;
+  gap: var(--mat-space-2);
+  padding: var(--mat-space-4);
+  margin-top: var(--mat-space-4);
+  border: 1px solid var(--mat-border);
+  border-radius: var(--mat-radius-control);
+  background: var(--mat-surface-subtle);
+}
+.kiosk-card .kiosk-guidance p {
+  margin: 0;
+}
+.kiosk-card
+  :is(
+    .kiosk-instruction,
+    .helper-text,
+    .kiosk-status-note,
+    .preview-notice,
+    .kiosk-connection-note,
+    .kiosk-device-status
+  ) {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .digit-slots {
   display: flex;
@@ -886,8 +938,8 @@
   margin: 9px auto 0;
   text-decoration: underline;
 }
-.kiosk-selection > p:not(.eyebrow),
-.kiosk-result > p:not(.eyebrow, .form-error) {
+.kiosk-selection > p:where(:not(.eyebrow)),
+.kiosk-result > p:where(:not(.eyebrow, .form-error)) {
   font-size: var(--mat-text-label);
   color: var(--mat-text-secondary);
 }
@@ -941,10 +993,16 @@
   margin-bottom: 0;
   font-size: var(--mat-text-caption);
 }
-.kiosk-status-note {
+.kiosk-card .preview-notice {
+  color: var(--mat-primary);
+}
+.kiosk-card .kiosk-status-note {
   border-radius: var(--mat-radius-sm);
   background: var(--mat-warning-soft);
-  padding: 10px;
+  color: var(--mat-warning);
+  font-size: var(--mat-text-label);
+  padding: var(--mat-space-3);
+  line-height: 1.65;
 }
 @media (min-width: 761px) and (max-height: 850px) and (orientation: landscape) {
   .kiosk-page {

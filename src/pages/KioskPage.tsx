@@ -22,7 +22,16 @@ export function KioskPage() {
   const { branchSlug } = useParams()
   const branch = findBranch(branchSlug)
   if (!branch) return <NotFoundPage />
-  if (mode === 'loading') return <p role="status">기기 설정을 확인하는 중입니다.</p>
+  if (mode === 'loading')
+    return (
+      <main className="kiosk-page">
+        <section className="kiosk-card">
+          <p className="kiosk-instruction" role="status">
+            기기 설정을 확인하는 중입니다.
+          </p>
+        </section>
+      </main>
+    )
   if (mode !== 'preview') return <KioskConnection key={branch.id} branch={branch} />
   return <BranchKiosk key={branch.id} branch={branch} />
 }
@@ -32,7 +41,7 @@ export function KioskBranchesPage() {
     <main className="kiosk-page">
       <section className="kiosk-card">
         <h1>이용 지점을 선택해주세요</h1>
-        <p>태블릿에는 해당 지점의 URL을 저장해주세요.</p>
+        <p className="kiosk-instruction">태블릿에는 해당 지점의 URL을 저장해주세요.</p>
         <div className="kiosk-candidates">
           {branches.map((branch) => (
             <Link className="button button-outline" key={branch.id} to={`/kiosk/${branch.slug}`}>
@@ -143,7 +152,7 @@ function BranchKiosk({ branch }: { branch: Branch }) {
           </div>
           <p className="eyebrow">MEMBERSHIP</p>
           <h1>{selected.displayName}님</h1>
-          <p>회원권 정보를 확인해주세요.</p>
+          <p className="kiosk-instruction">회원권 정보를 확인해주세요.</p>
           <StatusBadge status={selectedStatus} />
           <dl className="detail-list">
             <div>
@@ -183,7 +192,7 @@ function BranchKiosk({ branch }: { branch: Branch }) {
         <div className="kiosk-selection">
           <p className="eyebrow">FIND YOUR MEMBERSHIP</p>
           <h1>{matches.length ? '본인을 선택해주세요' : '회원을 찾을 수 없습니다'}</h1>
-          <p>
+          <p className="kiosk-instruction">
             {matches.length
               ? '같은 번호로 등록된 회원이 있습니다.'
               : '입력한 번호를 확인하거나 안내 데스크에 문의해주세요.'}

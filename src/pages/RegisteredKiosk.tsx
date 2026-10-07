@@ -157,23 +157,25 @@ export function RegisteredKiosk({
       return (
         <div className="kiosk-result">
           <h1>출석 저장 확인</h1>
-          <p>저장 응답을 확인해야 완료됩니다.</p>
+          <p className="kiosk-instruction">저장 응답을 확인해야 완료됩니다.</p>
           {attendance.error && (
             <p className="form-error" role="alert">
               {attendance.error}
             </p>
           )}
-          <button
-            className="button button-primary"
-            disabled={attendance.busy}
-            onClick={() => void attendance.submit()}
-          >
-            {attendance.busy ? '저장 확인 중…' : '같은 요청으로 다시 확인'}
-          </button>
-          <button className="button button-outline" onClick={clear}>
-            처음으로
-          </button>
-          <p>
+          <div className="kiosk-actions">
+            <button
+              className="button button-primary"
+              disabled={attendance.busy}
+              onClick={() => void attendance.submit()}
+            >
+              {attendance.busy ? '저장 확인 중…' : '같은 요청으로 다시 확인'}
+            </button>
+            <button className="button button-outline" onClick={clear}>
+              처음으로
+            </button>
+          </div>
+          <p className="helper-text">
             처음으로 돌아가도 서버에서 이미 저장됐을 수 있습니다. 다시 입력하면 당일 최초 기록을
             확인합니다.
           </p>
@@ -185,7 +187,9 @@ export function RegisteredKiosk({
           <h1>{receipt.displayName}님</h1>
           <h2>{attendanceHeading(receipt)}</h2>
           {receipt.replayed && (
-            <p>과거 저장 결과 확인입니다. 현재 이용 가능 상태를 다시 승인한 결과가 아닙니다.</p>
+            <p className="kiosk-status-note">
+              과거 저장 결과 확인입니다. 현재 이용 가능 상태를 다시 승인한 결과가 아닙니다.
+            </p>
           )}
           <dl className="detail-list">
             <div>
@@ -217,10 +221,12 @@ export function RegisteredKiosk({
               <dd>{receipt.remainingDays}일 · 종료일 포함</dd>
             </div>
           </dl>
-          <button className="button button-primary" onClick={clear}>
-            처음으로
-          </button>
-          <p>5초 후 자동으로 처음 화면으로 돌아갑니다.</p>
+          <div className="kiosk-actions">
+            <button className="button button-primary" onClick={clear}>
+              처음으로
+            </button>
+          </div>
+          <p className="helper-text">5초 후 자동으로 처음 화면으로 돌아갑니다.</p>
         </div>
       )
     if (selection)
@@ -242,28 +248,30 @@ export function RegisteredKiosk({
               <dd>{selection.remainingDays}일 · 종료일 포함</dd>
             </div>
           </dl>
-          <p>회원권 조회입니다. 출석 기록은 저장되지 않습니다.</p>
-          {selection.status === 'active' && (
-            <button
-              className="button button-primary"
-              onClick={() => {
-                const token = selectedToken.current
-                if (!token) return
-                selectedToken.current = undefined
-                setSelection(undefined)
-                setLookup(undefined)
-                setDigits('')
-                setInteraction((value) => value + 1)
-                void attendance.submit(token)
-              }}
-            >
-              출석 저장
+          <p className="preview-notice">회원권 조회입니다. 출석 기록은 저장되지 않습니다.</p>
+          <div className="kiosk-actions">
+            {selection.status === 'active' && (
+              <button
+                className="button button-primary"
+                onClick={() => {
+                  const token = selectedToken.current
+                  if (!token) return
+                  selectedToken.current = undefined
+                  setSelection(undefined)
+                  setLookup(undefined)
+                  setDigits('')
+                  setInteraction((value) => value + 1)
+                  void attendance.submit(token)
+                }}
+              >
+                출석 저장
+              </button>
+            )}
+            <button className="button button-outline" onClick={clear}>
+              처음으로
             </button>
-          )}
-          <button className="button button-primary" onClick={clear}>
-            처음으로
-          </button>
-          <p>30초 동안 입력이 없으면 화면을 초기화합니다.</p>
+          </div>
+          <p className="helper-text">30초 동안 입력이 없으면 화면을 초기화합니다.</p>
         </div>
       )
     if (lookup)
@@ -277,7 +285,9 @@ export function RegisteredKiosk({
             })()}
           </h1>
           {lookup.outcome === 'manager_required' && (
-            <p>가린 이름으로 구분하기 어렵거나 후보가 많습니다. 관리자의 확인이 필요합니다.</p>
+            <p className="kiosk-status-note">
+              가린 이름으로 구분하기 어렵거나 후보가 많습니다. 관리자의 확인이 필요합니다.
+            </p>
           )}
           <div className="kiosk-candidates">
             {lookup.candidates.map((candidate) => (
@@ -292,15 +302,17 @@ export function RegisteredKiosk({
               </button>
             ))}
           </div>
-          <button className="button button-outline" onClick={clear}>
-            다시 입력
-          </button>
+          <div className="kiosk-actions">
+            <button className="button button-outline" onClick={clear}>
+              다시 입력
+            </button>
+          </div>
         </div>
       )
     return (
       <>
         <h1>출석 · 회원권 확인</h1>
-        <p>{branch.name} · 휴대폰 번호 뒤 4자리를 입력해주세요.</p>
+        <p className="kiosk-instruction">{branch.name} · 휴대폰 번호 뒤 4자리를 입력해주세요.</p>
         <div
           className="digit-slots"
           aria-label={`4자리 중 ${digits.length}자리 입력됨`}
@@ -358,8 +370,12 @@ export function RegisteredKiosk({
         >
           {busy ? '확인 중…' : '회원 확인'}
         </button>
-        <p>30초 동안 입력이 없으면 화면을 초기화합니다.</p>
-        <p>회원을 확인한 뒤 출석 저장을 눌러주세요. 저장 확인 후에만 완료됩니다.</p>
+        <div className="kiosk-guidance">
+          <p className="helper-text">30초 동안 입력이 없으면 화면을 초기화합니다.</p>
+          <p className="helper-text">
+            회원을 확인한 뒤 출석 저장을 눌러주세요. 저장 확인 후에만 완료됩니다.
+          </p>
+        </div>
       </>
     )
   }
