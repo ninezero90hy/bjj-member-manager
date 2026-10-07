@@ -100,16 +100,29 @@ async function mockSession(page: Page, currentSession: () => AdminSession | unde
 test('기본 관리자 경로와 지점 선택은 서버에서 허용한 지점만 사용한다', async ({ page }) => {
   await mockSession(page, () => session([busan, gwangju]))
   const requestedBranches: string[] = []
-  await page.route('**/api/preview/branches/*', (route) => {
-    const id = new URL(route.request().url()).pathname.split('/').at(-1) ?? ''
+  // #15 이후 인증 홈은 가상 회원 조회가 아니라 실제 집계 API를 사용한다.
+  await page.route('**/api/admin/dojos/*/dashboard?*', (route) => {
+    const id = new URL(route.request().url()).pathname.split('/').at(-2) ?? ''
     requestedBranches.push(id)
     expect(route.request().headers()['x-bjj-admin-version']).toBe('1')
-    return route.fulfill({ json: snapshot(id, '가상 허용 회원') })
+    return route.fulfill({
+      json: {
+        branchId: id,
+        today: '2026-10-07',
+        expiryThrough: '2026-10-14',
+        attendanceCount: 0,
+        activeCount: 0,
+        expiringCount: 0,
+        members: [],
+        pagination: { page: 1, pageSize: 20, hasMore: false },
+      },
+    })
   })
   await page.goto('/admin')
   await expect(page).toHaveURL(/\/admin\/busan$/)
   const selector = page.getByRole('combobox', { name: '관리 지점' })
   await expect(selector.getByRole('option')).toHaveText(['서버 부산점', '서버 광주점'])
+  await expect.poll(() => requestedBranches.includes(busan.id)).toBe(true)
   await selector.selectOption('gwangju')
   await expect(page).toHaveURL(/\/admin\/gwangju$/)
   await expect.poll(() => requestedBranches.includes(gwangju.id)).toBe(true)

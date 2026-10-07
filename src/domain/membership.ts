@@ -362,3 +362,9 @@ export function planPauseResolution(
     status: action === 'cancel' ? ('cancelled' as const) : ('returned' as const),
   }
 }
+
+const DASHBOARD_EXPIRY_WARNING_DAYS = 7
+/** 오늘과 7일 뒤를 모두 포함하는 홈의 만료 예정 범위 끝을 구한다. */
+export function dashboardExpiryThrough(today: string): string {
+  return addDays(today, DASHBOARD_EXPIRY_WARNING_DAYS)
+}

@@ -1,3 +1,4 @@
+import { parseAdminDashboard } from '../src/domain/adminDashboard.ts'
 import { todayInSeoul, addDays } from '../src/domain/membership.ts'
 import {
   parseAttendancePage,
@@ -333,6 +334,55 @@ export async function verifyDeviceRuntime(
       ).status,
       404,
     )
+    const dashboard = async () => {
+      const response = await runtimeFetch(`/api/admin/dojos/${dojo}/dashboard?page=1`, {
+        headers: adminHeaders,
+      })
+      assert.equal(response.status, 200)
+      assert.equal(response.headers.get('Cache-Control'), 'no-store')
+      const result = parseAdminDashboard(await response.json(), dojo, 1)
+      assert.equal(result.today, today)
+      return result
+    }
+    const beforePause = await dashboard()
+    const storedDaily = await database
+      .prepare('SELECT COUNT(*) AS total FROM attendances WHERE dojo_id=? AND attendance_date=?')
+      .bind(dojo, today)
+      .first<{ total: number }>()
+    assert.equal(beforePause.attendanceCount, storedDaily?.total)
+    assert.equal(
+      (
+        await runtimeFetch(`/api/admin/dojos/${dojo}/dashboard?date=${today}`, {
+          headers: adminHeaders,
+        })
+      ).status,
+      400,
+    )
+    assert.equal(
+      (
+        await runtimeFetch(`/api/admin/dojos/${dojo}/dashboard`, {
+          method: 'POST',
+          headers: adminHeaders,
+        })
+      ).status,
+      405,
+    )
+    assert.equal(
+      (
+        await runtimeFetch(`/api/admin/dojos/${dojo}/dashboard`, {
+          headers: { ...adminHeaders, Origin: 'https://foreign.example' },
+        })
+      ).status,
+      403,
+    )
+    assert.equal(
+      (
+        await runtimeFetch(`/api/admin/dojos/${dojo}/dashboard`, {
+          headers: { ...adminHeaders, 'X-Bjj-Admin-Version': '999' },
+        })
+      ).status,
+      409,
+    )
     const pauseId = crypto.randomUUID()
     await database
       .prepare(
@@ -352,6 +402,8 @@ export async function verifyDeviceRuntime(
         now.toISOString(),
       )
       .run()
+    assert.equal((await dashboard()).activeCount, beforePause.activeCount - 1)
+    assert.equal((await dashboard()).attendanceCount, beforePause.attendanceCount)
     assert.equal(parseKioskSelection(await (await select()).json()).status, 'paused')
     const paused = await checkIn('runtime-attendance-paused-key')
     assert.equal(paused.status, 409)
@@ -369,11 +421,14 @@ export async function verifyDeviceRuntime(
       .bind(actor.adminId, now.toISOString(), pauseId)
       .run()
     assert.equal(parseKioskSelection(await (await select()).json()).status, 'active')
+    assert.equal((await dashboard()).activeCount, beforePause.activeCount)
     await database
       .prepare("UPDATE membership_periods SET status='refunded',version=version+1 WHERE id=?")
       .bind(runtimePeriod)
       .run()
     assert.equal(parseKioskSelection(await (await select()).json()).status, 'refunded')
+    assert.equal((await dashboard()).activeCount, beforePause.activeCount - 1)
+    assert.equal((await dashboard()).attendanceCount, beforePause.attendanceCount)
     const refunded = await checkIn('runtime-attendance-refunded-key')
     assert.equal(refunded.status, 409)
     const refundedBody: unknown = await refunded.json()

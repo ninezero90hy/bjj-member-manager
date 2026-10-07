@@ -148,7 +148,7 @@ export function AdminLayout() {
           <main id="main-content" className="page-content">
             <div className="preview-notice">
               {mode === 'authenticated'
-                ? '회원·상품·회원권 관리와 출석 조회·수동 처리가 연결되었습니다. 도장 현황 집계는 가상 미리보기입니다.'
+                ? '회원·상품·회원권 관리와 출석 조회·수동 처리·실제 도장 현황 집계가 연결되었습니다.'
                 : '가상 회원으로 구성한 화면 미리보기입니다. 회원 정보와 출석은 저장되지 않습니다.'}
             </div>
             <div key={accessKey}>

@@ -1,0 +1,118 @@
+import { useState } from 'react'
+import { Link } from 'react-router'
+import { PageHeading } from '../components/shared'
+import { useBranch } from '../hooks/useBranch'
+import { useAdminDashboard } from '../hooks/useAdminDashboard'
+import { daysUntil } from '../domain/membership'
+
+/** 인증 홈에서 서버 날짜와 실제 D1 집계만 표시하며 수동 재조회·상세·연장 이동을 제공한다. */
+export function ManagedDashboardPage() {
+  const branch = useBranch()
+  const [page, setPage] = useState(1),
+    [revision, setRevision] = useState(0)
+  const { result, loading, error } = useAdminDashboard(branch.id, page, revision)
+  const adminPath = `/admin/${branch.slug}`
+  return (
+    <>
+      <PageHeading
+        eyebrow="GYM OVERVIEW"
+        title="도장 현황"
+        description="저장된 회원·회원권·출석을 서버 한국 날짜로 집계합니다."
+      />
+      <section aria-label="현황 조회">
+        <button
+          className="button button-secondary"
+          disabled={loading}
+          onClick={() => {
+            setPage(1)
+            setRevision(revision + 1)
+          }}
+        >
+          현황 다시 조회
+        </button>
+        {loading && <p role="status">도장 현황을 불러오는 중입니다.</p>}
+        {error && (
+          <p role="alert" className="form-error">
+            {error}
+          </p>
+        )}
+      </section>
+      {result && (
+        <>
+          <p>기준 날짜: {result.today} (한국 시간)</p>
+          <div className="stats-grid">
+            <article className="stat-card" aria-label="오늘 출석 인원">
+              <div className="stat-label">오늘 출석</div>
+              <strong>
+                {result.attendanceCount}
+                <small>명</small>
+              </strong>
+              <p>하루 한 건 · 환불 후에도 기록 유지</p>
+              <Link to={`${adminPath}/attendance`}>출석 기록 확인</Link>
+            </article>
+            <article className="stat-card" aria-label="이용 중 회원 수">
+              <div className="stat-label">이용 중인 회원</div>
+              <strong>
+                {result.activeCount}
+                <small>명</small>
+              </strong>
+              <p>현재 이용기간·실제 휴회·환불 반영</p>
+            </article>
+            <article className="stat-card" aria-label="만료 예정 회원 수">
+              <div className="stat-label">7일 이내 만료</div>
+              <strong>
+                {result.expiringCount}
+                <small>명</small>
+              </strong>
+              <p>
+                {result.today} ~ {result.expiryThrough} · 양끝 포함
+              </p>
+            </article>
+          </div>
+          <section className="panel" aria-label="만료 예정 회원">
+            <div className="section-heading">
+              <h2>만료 예정 회원</h2>
+              <Link to={`${adminPath}/members`}>회원 목록</Link>
+            </div>
+            {!result.members.length && (
+              <p>
+                {result.expiringCount === 0
+                  ? '만료 예정 회원이 없습니다.'
+                  : '이 페이지에는 만료 예정 회원이 없습니다.'}
+              </p>
+            )}
+            <div className="member-summary-list">
+              {result.members.map((member) => (
+                <div key={member.id} className="member-summary">
+                  <div>
+                    <Link to={`${adminPath}/members/${encodeURIComponent(member.id)}`}>
+                      {member.name}
+                    </Link>
+                    <span>
+                      종료일 {member.endDate} ·{' '}
+                      {daysUntil(member.endDate, result.today) === 0
+                        ? '오늘 만료'
+                        : `D-${daysUntil(member.endDate, result.today)}`}
+                    </span>
+                  </div>
+                  <Link to={`${adminPath}/members/${encodeURIComponent(member.id)}?purchase=1`}>
+                    회원권 연장 · {member.name}
+                  </Link>
+                </div>
+              ))}
+            </div>
+            <div className="pagination">
+              <button disabled={page === 1} onClick={() => setPage(page - 1)}>
+                이전 만료 페이지
+              </button>
+              <span>{page} 페이지</span>
+              <button disabled={!result.pagination.hasMore} onClick={() => setPage(page + 1)}>
+                다음 만료 페이지
+              </button>
+            </div>
+          </section>
+        </>
+      )}
+    </>
+  )
+}
