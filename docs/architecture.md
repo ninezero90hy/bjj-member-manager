@@ -137,6 +137,8 @@ D1의 SQLite 모델을 사용한다. 아래 16개 업무 테이블을 `migration
 
 Workers는 Google 자격 증명의 서명·발급자·대상 `aud`·만료를 검증하고 `sub`로 D1 관리자를 식별한다. 클라이언트가 보낸 이메일·역할·지점만으로 권한을 부여하지 않는다. 총관리자는 관리자 승인·비활성화·역할·복수 지점 배정을 관리하고 지점 관리자는 자신의 권한을 늘릴 수 없다. [Google ID 토큰 검증](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
 
+Google ID 토큰의 정수 발급 시각 `iat`는 검증 시각보다 최대 5초 빠른 경우까지 허용한다. 이미 발급된 토큰의 나이는 600초 이하로 제한하며 만료 `exp`·사용 시작 `nbf`에는 유예를 적용하지 않는다. 토큰 기간·발급 시각 검사에는 같은 서버 시각을 한 번 구해 사용한다. 배경과 검증 경계는 [관리자 인증의 시각 오차 안내](admin-auth.md#google-토큰-발급-시각-오차)를 따른다.
+
 세션은 D1에 해시·만료·해제 상태를 저장하고 브라우저에는 `HttpOnly`, `Secure`, 적절한 `SameSite` 쿠키로 전달한다. 로그인·상태 변경 요청의 출처와 CSRF를 검증한다. 매 요청마다 현재 관리자·역할·허용 지점을 primary에서 확인해 권한 변경·해제 완료 이후 요청에 적용한다.
 
 로그인의 새 세션 발급·이전 세션 회수·현재 권한 조회는 한 `first-primary` batch로 처리한다. 뒤의 권한 조회가 실패해도 전체 batch를 롤백하며 이후 요청의 권한을 캐시하지 않는다. 비밀값 비교는 고정 크기 SHA-256과 Workers native `timingSafeEqual`을 사용하고 미지원 런타임에만 HMAC을 유지한다. 공개키 캐시 상태의 개발 전용 관측과 로컬 CPU 근거는 [인증 CPU 개선](google-auth-cpu-improvement.md)을 따른다.

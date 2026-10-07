@@ -130,11 +130,16 @@ describe('Google ID token verification', () => {
     { label: 'wrong audience', claims: { aud: 'another-google-client' } },
     { label: 'mixed audience types', claims: { aud: [CLIENT_ID, 123] } },
     { label: 'multiple audiences without azp', claims: { aud: [CLIENT_ID, 'another-client'] } },
-    { label: 'expiry equal to now', claims: { exp: NOW_SECONDS } },
-    { label: 'expired token', claims: { exp: NOW_SECONDS - 1 } },
-    { label: 'future issue time', claims: { iat: NOW_SECONDS + 1 } },
+    { label: 'expiry equal to now', claims: { iat: NOW_SECONDS - 10, exp: NOW_SECONDS } },
+    { label: 'expired token', claims: { iat: NOW_SECONDS - 10, exp: NOW_SECONDS - 1 } },
+    { label: 'issue time beyond five-second tolerance', claims: { iat: NOW_SECONDS + 6 } },
     { label: 'token older than ten minutes', claims: { iat: NOW_SECONDS - 601 } },
     { label: 'fractional issue time', claims: { iat: NOW_SECONDS - 0.5 } },
+    { label: 'non-numeric issue time', claims: { iat: String(NOW_SECONDS) } },
+    {
+      label: 'expiry before tolerated issue time',
+      claims: { iat: NOW_SECONDS + 5, exp: NOW_SECONDS + 4 },
+    },
     { label: 'future not-before', claims: { nbf: NOW_SECONDS + 1 } },
     { label: 'wrong nonce', claims: { nonce: 'another-browser-nonce' } },
     { label: 'non-string nonce', claims: { nonce: 123 } },
@@ -182,6 +187,35 @@ describe('Google ID token verification', () => {
     await expect(verifierWithKeySet()(credential, CLIENT_ID, LOGIN_NONCE)).resolves.toMatchObject({
       sub: VALID_CLAIMS.sub,
     })
+  })
+
+  // Google HTTP 시각이 로컬보다 약 1.8~2.1초 앞섰고 합성 +2초 토큰으로 같은 오류를 재현했다.
+  // 사용자 실패 원인은 미확정이며, 발급 시각에만 최대 5초를 허용하는 명세로 기대값을 변경한다.
+  it.each([1, 2, 5])(
+    'accepts a signed token issued %i seconds ahead of the verifier',
+    async (seconds) => {
+      const credential = await signClaims({ ...VALID_CLAIMS, iat: NOW_SECONDS + seconds })
+
+      await expect(verifierWithKeySet()(credential, CLIENT_ID, LOGIN_NONCE)).resolves.toMatchObject(
+        {
+          sub: VALID_CLAIMS.sub,
+        },
+      )
+    },
+  )
+
+  it('uses one verification date for expiry and the exact ten-minute issue-age boundary', async () => {
+    const now = vi
+      .fn<() => Date>()
+      .mockReturnValueOnce(NOW)
+      .mockReturnValue(new Date(NOW.getTime() + 1000))
+    const credential = await signClaims({ ...VALID_CLAIMS, iat: NOW_SECONDS - 600 })
+    const verify = createGoogleVerifier({ keySet: LOCAL_KEY_SET, now })
+
+    await expect(verify(credential, CLIENT_ID, LOGIN_NONCE)).resolves.toMatchObject({
+      sub: VALID_CLAIMS.sub,
+    })
+    expect(now).toHaveBeenCalledOnce()
   })
 
   it.each(['', 'not-a-jwt', 'a.b.c=', `${'a'.repeat(16 * 1024)}.b.c`, 'é.b.c'])(

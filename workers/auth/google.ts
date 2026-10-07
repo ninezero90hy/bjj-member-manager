@@ -3,6 +3,7 @@ import { createRemoteJWKSet, errors, jwtVerify, type JWTVerifyGetKey } from 'jos
 const GOOGLE_JWKS_URL = 'https://www.googleapis.com/oauth2/v3/certs'
 const GOOGLE_ISSUERS = ['https://accounts.google.com', 'accounts.google.com']
 const GOOGLE_TOKEN_MAX_AGE_SECONDS = 10 * 60
+const GOOGLE_TOKEN_FUTURE_ISSUE_TOLERANCE_SECONDS = 5
 const GOOGLE_CREDENTIAL_MAX_BYTES = 16 * 1024
 const GOOGLE_SUB_MAX_LENGTH = 255
 const GOOGLE_EMAIL_MAX_LENGTH = 254
@@ -174,8 +175,13 @@ function invalidGoogleToken(): never {
   throw new GoogleVerificationError('INVALID_GOOGLE_TOKEN')
 }
 
-/** 서명 검증 후에도 외부 claim의 타입·계정 식별자·이번 로그인 nonce를 검사한다. */
-function readGoogleIdentity(payload: unknown, clientId: string, nonce: string): GoogleIdentity {
+/** 서명 검증 후 외부 claim의 타입·발급 시각·계정 식별자·이번 로그인 nonce를 검사한다. */
+function readGoogleIdentity(
+  payload: unknown,
+  clientId: string,
+  nonce: string,
+  currentDate: Date,
+): GoogleIdentity {
   if (!isRecord(payload)) return invalidGoogleToken()
   if (!isBoundedText(payload.sub, GOOGLE_SUB_MAX_LENGTH)) return invalidGoogleToken()
   if (!isBoundedText(payload.email, GOOGLE_EMAIL_MAX_LENGTH)) return invalidGoogleToken()
@@ -197,6 +203,13 @@ function readGoogleIdentity(payload: unknown, clientId: string, nonce: string): 
     typeof payload.exp !== 'number' ||
     !Number.isSafeInteger(payload.exp) ||
     payload.exp <= payload.iat
+  ) {
+    return invalidGoogleToken()
+  }
+  const ageSeconds = Math.floor(currentDate.getTime() / 1000) - payload.iat
+  if (
+    ageSeconds > GOOGLE_TOKEN_MAX_AGE_SECONDS ||
+    ageSeconds < -GOOGLE_TOKEN_FUTURE_ISSUE_TOLERANCE_SECONDS
   ) {
     return invalidGoogleToken()
   }
@@ -233,16 +246,16 @@ export function createGoogleVerifier(options: GoogleVerifierOptions = {}) {
     }
 
     try {
+      const currentDate = now()
       const { payload } = await jwtVerify(credential, readSigningKey, {
         algorithms: ['RS256'],
         issuer: GOOGLE_ISSUERS,
         audience: clientId,
         requiredClaims: ['sub', 'iss', 'aud', 'exp', 'iat', 'nonce', 'email', 'email_verified'],
-        maxTokenAge: GOOGLE_TOKEN_MAX_AGE_SECONDS,
         clockTolerance: 0,
-        currentDate: now(),
+        currentDate,
       })
-      return readGoogleIdentity(payload, clientId, nonce)
+      return readGoogleIdentity(payload, clientId, nonce, currentDate)
     } catch (error) {
       if (error instanceof GoogleVerificationError) throw error
       return invalidGoogleToken()
