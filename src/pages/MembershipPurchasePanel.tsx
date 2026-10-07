@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router'
 import { useEffect, useState } from 'react'
 import type { ManagedMember } from '../domain/memberManagement'
 import {
@@ -290,7 +291,8 @@ export function MembershipPurchasePanel({
   today: string
   onSaved: () => void
 }) {
-  const [opened, setOpened] = useState(false)
+  const [query] = useSearchParams()
+  const [opened, setOpened] = useState(query.get('purchase') === '1')
   if (member.withdrawnAt !== null) return <p>탈퇴 회원은 새 회원권을 구매할 수 없습니다.</p>
   if (member.currentPeriodVersion === undefined)
     return <p>구매 전 최신 회원 정보를 다시 확인해주세요.</p>

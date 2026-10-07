@@ -1,0 +1,175 @@
+import { test, expect, type Page } from '@playwright/test'
+import type { AdminSession } from '../../src/domain/admin.ts'
+import type { AdminDashboard } from '../../src/domain/adminDashboard.ts'
+import type { ManagedMember } from '../../src/domain/memberManagement.ts'
+const today = '2026-10-07'
+const empty: AdminDashboard = {
+  branchId: 'rouge-suwon',
+  today,
+  expiryThrough: '2026-10-14',
+  attendanceCount: 0,
+  activeCount: 0,
+  expiringCount: 0,
+  members: [],
+  pagination: { page: 1, pageSize: 20, hasMore: false },
+}
+async function session(page: Page, twoBranches = false) {
+  await page.clock.install({ time: new Date('2026-10-07T00:00:00.000Z') })
+  await page.route('**/api/admin/auth/config', (route) =>
+    route.fulfill({
+      json: {
+        enabled: true,
+        configured: true,
+        previewEnabled: false,
+        clientId: 'synthetic-client',
+      },
+    }),
+  )
+  const current: AdminSession = {
+    admin: {
+      id: 'admin',
+      name: '관리자',
+      email: 'dashboard@example.test',
+      role: 'branch_admin',
+      version: 1,
+    },
+    dojos: [{ id: 'rouge-suwon', slug: 'suwon', name: '수원점' }],
+    csrfToken: 'synthetic-csrf',
+    expiresAt: '2026-10-08T00:00:00.000Z',
+  }
+  if (twoBranches) current.dojos.push({ id: 'rouge-gwangju', slug: 'gwangju', name: '광주점' })
+  await page.route('**/api/admin/me', (route) => route.fulfill({ json: current }))
+}
+test('서버 한국 날짜·집계·포함 경계와 상세/연장 경로를 표시한다', async ({ page }) => {
+  await session(page)
+  await page.route('**/dashboard?*', (route) =>
+    route.fulfill({
+      json: {
+        ...empty,
+        attendanceCount: 3,
+        activeCount: 4,
+        expiringCount: 2,
+        members: [
+          { id: 'today', name: '오늘회원', endDate: today },
+          { id: 'boundary', name: '경계회원', endDate: '2026-10-14' },
+        ],
+      },
+    }),
+  )
+  await page.goto('/admin/suwon')
+  await expect(page.getByText('기준 날짜: 2026-10-07 (한국 시간)')).toBeVisible()
+  await expect(page.getByLabel('오늘 출석 인원')).toContainText('3명')
+  await expect(page.getByLabel('이용 중 회원 수')).toContainText('4명')
+  await expect(page.getByLabel('만료 예정 회원 수')).toContainText('2명')
+  await expect(page.getByText('종료일 2026-10-07 · 오늘 만료')).toBeVisible()
+  await expect(page.getByText('종료일 2026-10-14 · D-7')).toBeVisible()
+  await expect(page.getByRole('link', { name: '오늘회원', exact: true })).toHaveAttribute(
+    'href',
+    '/admin/suwon/members/today',
+  )
+  await expect(page.getByRole('link', { name: '회원권 연장 · 경계회원' })).toHaveAttribute(
+    'href',
+    '/admin/suwon/members/boundary?purchase=1',
+  )
+  await expect(page.getByText('샘플 회원', { exact: true })).toHaveCount(0)
+})
+test('전체 만료 수는 페이지에 따라 줄지 않고 재조회는 첫 페이지부터 시작한다', async ({ page }) => {
+  await session(page)
+  const requested: string[] = []
+  await page.route('**/dashboard?*', (route) => {
+    const selected = Number(new URL(route.request().url()).searchParams.get('page'))
+    requested.push(String(selected))
+    const members = Array.from({ length: selected === 1 ? 20 : 1 }, (_, index) => ({
+      id: `${selected}-${index}`,
+      name: `만료회원${selected}-${index}`,
+      endDate: today,
+    }))
+    return route.fulfill({
+      json: {
+        ...empty,
+        activeCount: 25,
+        expiringCount: 21,
+        members,
+        pagination: { page: selected, pageSize: 20, hasMore: selected === 1 },
+      },
+    })
+  })
+  await page.goto('/admin/suwon')
+  await expect(page.getByRole('link', { name: '만료회원1-0', exact: true })).toBeVisible()
+  const initialRequests = requested.length
+  await page.getByRole('button', { name: '다음 만료 페이지' }).click()
+  await expect(page.getByRole('link', { name: '만료회원2-0', exact: true })).toBeVisible()
+  await expect(page.getByLabel('만료 예정 회원 수')).toContainText('21명')
+  await page.getByRole('button', { name: '현황 다시 조회' }).click()
+  await expect(page.getByRole('link', { name: '만료회원1-0', exact: true })).toBeVisible()
+  expect(requested.slice(initialRequests)).toEqual(['2', '1'])
+})
+test('DB 실패와 빈 목록을 구분하고 재조회로 회복한다', async ({ page }) => {
+  await session(page)
+  let failed = true
+  await page.route('**/dashboard?*', (route) =>
+    failed
+      ? route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+      : route.fulfill({ json: empty }),
+  )
+  await page.goto('/admin/suwon')
+  await expect(page.getByRole('alert')).toContainText('도장 현황을 불러오지 못했습니다')
+  await expect(page.getByText('만료 예정 회원이 없습니다.', { exact: true })).toHaveCount(0)
+  await expect(page.getByLabel('오늘 출석 인원')).toHaveCount(0)
+  failed = false
+  await page.getByRole('button', { name: '현황 다시 조회' }).click()
+  await expect(page.getByText('만료 예정 회원이 없습니다.', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('오늘 출석 인원')).toContainText('0명')
+})
+test('연장 링크는 현재 회원을 다시 조회한 뒤 해당 회원 구매 폼을 연다', async ({ page }) => {
+  await session(page)
+  const member: ManagedMember = {
+    id: 'member',
+    branchId: 'rouge-suwon',
+    name: '연장회원',
+    phone: '01011112222',
+    registeredDate: today,
+    note: '',
+    belt: 'white',
+    stripes: 0,
+    version: 1,
+    withdrawnAt: null,
+    status: 'active',
+    currentPeriodVersion: 1,
+    membership: {
+      id: 'period',
+      productName: null,
+      startDate: today,
+      endDate: today,
+      status: 'active',
+      pauses: [],
+    },
+  }
+  await page.route('**/dashboard?*', (route) =>
+    route.fulfill({
+      json: {
+        ...empty,
+        activeCount: 1,
+        expiringCount: 1,
+        members: [{ id: member.id, name: member.name, endDate: today }],
+      },
+    }),
+  )
+  await page.route('**/members/member', (route) =>
+    route.fulfill({ json: { branchId: 'rouge-suwon', member, today, environment: 'test' } }),
+  )
+  await page.route('**/products?*', (route) =>
+    route.fulfill({
+      json: {
+        branchId: 'rouge-suwon',
+        products: [],
+        pagination: { page: 1, pageSize: 20, hasMore: false },
+      },
+    }),
+  )
+  await page.goto('/admin/suwon')
+  await page.getByRole('link', { name: '회원권 연장 · 연장회원' }).click()
+  await expect(page).toHaveURL(/members\/member\?purchase=1$/)
+  await expect(page.getByRole('region', { name: '회원권 구매', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '회원권 등록·추가 구매' })).toBeVisible()
+})

@@ -1,3 +1,5 @@
+import { useAdminAuth } from '../hooks/useAdminAuth'
+import { ManagedDashboardPage } from './ManagedDashboardPage'
 import { useBranch } from '../hooks/useBranch'
 import { ArrowRight, Clock3, Tablet, Users } from 'lucide-react'
 import { Link } from 'react-router'
@@ -7,6 +9,13 @@ import { useMembers } from '../hooks/useMembers'
 import { featureGroups } from '../config/features'
 
 export function DashboardPage() {
+  const { mode } = useAdminAuth()
+  const branch = useBranch()
+  if (mode === 'authenticated') return <ManagedDashboardPage key={branch.id} />
+  return <PreviewDashboardPage />
+}
+
+function PreviewDashboardPage() {
   const branch = useBranch()
   const adminPath = `/admin/${branch.slug}`
   const { members, loading, error, today } = useMembers()
