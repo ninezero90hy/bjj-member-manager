@@ -1,0 +1,160 @@
+body {
+  font-family: var(--mat-font);
+  color: var(--mat-text);
+  background: var(--mat-canvas);
+}
+body :is(button, input, select, textarea) {
+  font-family: inherit;
+}
+body :is(button, a, input, select, textarea):focus-visible {
+  outline: 3px solid var(--mat-focus);
+  outline-offset: 3px;
+}
+body :is(input, select, textarea) {
+  border-color: var(--mat-border);
+  border-radius: var(--mat-radius-control);
+  color: var(--mat-text);
+  background-color: var(--mat-surface);
+  font-size: var(--mat-text-label);
+  line-height: 1.5;
+}
+body :is(input:not([type='checkbox'], [type='radio']), select) {
+  min-height: var(--mat-control-height);
+}
+body :is(input, textarea)::placeholder {
+  color: var(--mat-text-muted);
+}
+body :is(input, select, textarea)[aria-invalid='true'] {
+  border-color: var(--mat-danger);
+}
+body :is(.button, .mat-button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mat-space-2);
+  min-height: var(--mat-control-height);
+  padding: 10px var(--mat-space-4);
+  border: 1px solid var(--mat-border);
+  border-radius: var(--mat-radius-control);
+  font-size: var(--mat-text-label);
+  font-weight: 600;
+  line-height: 1.5;
+  text-decoration: none;
+  color: var(--mat-text);
+  background: var(--mat-surface);
+  cursor: pointer;
+  transition: background-color var(--mat-motion-fast) var(--mat-motion-easing);
+}
+body :is(.button-primary, .mat-button-primary) {
+  background: var(--mat-primary);
+  color: var(--mat-on-primary);
+  border-color: transparent;
+}
+body :is(.button-primary, .mat-button-primary):hover:not(:disabled) {
+  background: var(--mat-primary-hover);
+}
+body :is(.button-outline, .mat-button-outline):hover:not(:disabled) {
+  background: var(--mat-surface-subtle);
+}
+body .mat-button-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--mat-primary);
+}
+body .mat-button-danger {
+  background: var(--mat-danger);
+  color: var(--mat-surface);
+  border-color: transparent;
+}
+body :is(.button, .mat-button):disabled {
+  background: var(--mat-disabled);
+  color: var(--mat-disabled-text);
+  border-color: transparent;
+  cursor: not-allowed;
+}
+body :is(.status-badge, .mat-badge) {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--mat-space-1) var(--mat-space-2);
+  border-radius: var(--mat-radius-pill);
+  font-size: var(--mat-text-caption);
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+body :is(.status-active, .mat-badge-success) {
+  color: var(--mat-success);
+  background: var(--mat-success-soft);
+}
+body :is(.status-paused, .mat-badge-warning) {
+  color: var(--mat-warning);
+  background: var(--mat-warning-soft);
+}
+body :is(.status-refunded, .mat-badge-danger) {
+  color: var(--mat-danger);
+  background: var(--mat-danger-soft);
+}
+body :is(.status-upcoming, .mat-badge-info) {
+  color: var(--mat-info);
+  background: var(--mat-info-soft);
+}
+body :is(.status-expired, .status-none, .mat-badge-neutral) {
+  color: var(--mat-text-secondary);
+  background: var(--mat-surface-subtle);
+}
+body :is(table, .mat-numeric) {
+  font-variant-numeric: tabular-nums;
+}
+body th {
+  color: var(--mat-text-secondary);
+  background: var(--mat-surface-subtle);
+  font-size: var(--mat-text-caption);
+}
+body td {
+  border-color: var(--mat-border);
+  font-size: var(--mat-text-label);
+}
+body tbody tr:hover {
+  background: var(--mat-primary-soft);
+}
+body :is(.search-field, .mat-panel, .login-panel, .kiosk-card) {
+  border-color: var(--mat-border);
+  background: var(--mat-surface);
+  border-radius: var(--mat-radius-panel);
+}
+body :is(.form-error, .login-error, .mat-error) {
+  color: var(--mat-danger);
+}
+body :is(.kiosk-card button, .kiosk-card input, .mat-touch) {
+  min-height: var(--mat-touch-height);
+}
+body .keypad button {
+  min-height: 73px;
+  font-variant-numeric: tabular-nums;
+  background: var(--mat-surface);
+  color: var(--mat-text);
+  border-color: var(--mat-border);
+}
+body .keypad button:hover:not(:disabled) {
+  background: var(--mat-primary-soft);
+  border-color: var(--mat-primary);
+}
+body .keypad button:active:not(:disabled) {
+  background: var(--mat-primary-soft);
+}
+body .keypad button:disabled {
+  color: var(--mat-disabled-text);
+  background: var(--mat-disabled);
+}
+body .keypad .secondary-key {
+  font-size: var(--mat-text-label);
+}
+body .kiosk-submit {
+  min-height: 60px;
+  font-size: 18px;
+}
+@media (prefers-reduced-motion: reduce) {
+  body :is(.button, .mat-button) {
+    transition: none;
+  }
+}
