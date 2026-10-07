@@ -204,6 +204,7 @@ test('수동 출석은 불명확한 저장의 입력·키를 보존하고 과거
     })
   })
   await page.goto('/admin/suwon/members/member')
+  await page.getByRole('tab', { name: '출석', exact: true }).click()
   await page.getByRole('button', { name: '관리자 수동 출석', exact: true }).click()
   const form = page.getByRole('region', { name: '관리자 수동 출석', exact: true })
   await expect(form.getByRole('button', { name: '출석 확정 저장' })).toBeDisabled()
@@ -261,6 +262,7 @@ test('회원 출석 시각 정정은 같은 날짜의 한국 시각·버전·사
     })
   })
   await page.goto('/admin/suwon/members/member')
+  await page.getByRole('tab', { name: '출석', exact: true }).click()
   await page.getByRole('button', { name: '출석 시각 정정', exact: true }).click()
   const form = page.getByRole('region', { name: '출석 시각 정정', exact: true })
   await form.getByLabel('정정할 한국 시각').fill('09:05:00')
@@ -277,6 +279,7 @@ test('이용 불가 수동 출석은 완료를 표시하지 않으며 이유로 
     route.fulfill({ status: 409, json: { code: 'MEMBERSHIP_REFUNDED' } }),
   )
   await page.goto('/admin/suwon/members/member')
+  await page.getByRole('tab', { name: '출석', exact: true }).click()
   await page.getByRole('button', { name: '관리자 수동 출석', exact: true }).click()
   const form = page.getByRole('region', { name: '관리자 수동 출석', exact: true })
   await form.getByLabel('수동 출석 사유').fill('사유가 있어도 환불 예외 없음')
@@ -318,6 +321,7 @@ test('회원 출석 감사는 관리자·사유·한국 시각의 변경 전후�
     }),
   )
   await page.goto('/admin/suwon/members/member')
+  await page.getByRole('tab', { name: '출석', exact: true }).click()
   const history = page.getByRole('region', { name: '출석 변경 이력', exact: true })
   await history.getByText(/출석 정정 · 가상 처리자/).click()
   await expect(history.getByText('사유: 입력 오류 정정')).toBeVisible()

@@ -93,6 +93,291 @@ async function mockSession(page: Page) {
   await page.route('**/api/admin/me', (route) => route.fulfill({ json: session }))
 }
 
+/** 상세 화면의 배치와 이동을 실제 개인정보 없이 검증할 합성 회원 응답을 연결한다. */
+async function mockMemberDetail(page: Page, profile: ManagedMember = member) {
+  await mockSession(page)
+  await page.route(`**/api/admin/dojos/${profile.branchId}/members/${profile.id}`, (route) =>
+    route.fulfill({
+      json: {
+        branchId: profile.branchId,
+        member: profile,
+        today: directory.today,
+        environment: 'test',
+      },
+    }),
+  )
+  await page.route(`**/members/${profile.id}/history?page=*`, (route) =>
+    route.fulfill({
+      json: {
+        branchId: profile.branchId,
+        memberId: profile.id,
+        periods: [],
+        purchases: [],
+        payments: [],
+        refunds: [],
+        pauses: [],
+        changes: [],
+        pagination: { page: 1, pageSize: 20, hasMore: false },
+      },
+    }),
+  )
+  await page.route(`**/members/${profile.id}/changes?page=*`, (route) =>
+    route.fulfill({
+      json: {
+        branchId: profile.branchId,
+        memberId: profile.id,
+        entries: [],
+        pagination: { page: 1, pageSize: 20, hasMore: false },
+      },
+    }),
+  )
+}
+
+test('회원 상세는 요약과 업무별 탭을 함께 표시하고 모바일에서도 넘치지 않는다', async ({
+  page,
+}, testInfo) => {
+  await mockMemberDetail(page, { ...member, currentPeriodVersion: null })
+  await page.goto(`/admin/suwon/members/${member.id}`)
+  await expect(page.getByRole('heading', { name: member.name, exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: '회원권 이력', exact: true })).toBeVisible()
+  await page.screenshot({
+    path: testInfo.outputPath('member-detail-before-or-after-desktop.png'),
+    fullPage: true,
+  })
+
+  const summary = page.getByRole('region', { name: '회원 요약', exact: true })
+  await expect(summary).toContainText(member.phone)
+  await expect(summary).toContainText(member.registeredDate)
+  await expect(summary).toContainText('등록된 회원권')
+  const tabs = page.getByRole('tablist', { name: '회원 상세 보기', exact: true })
+  await expect(tabs.getByRole('tab')).toHaveCount(3)
+  await expect(tabs.getByRole('tab', { name: '회원권 관리', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  const tabBounds = await tabs.boundingBox()
+  expect(tabBounds).not.toBeNull()
+  expect((tabBounds?.y ?? 0) + (tabBounds?.height ?? 0)).toBeLessThanOrEqual(900)
+  await expect(page.getByRole('region', { name: '회원 정보 수정', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: '회원 출석 이력', exact: true })).toHaveCount(0)
+  await expect(
+    page.getByRole('region', { name: '회원 출석 이력', exact: true, includeHidden: true }),
+  ).toBeHidden()
+  await page.getByRole('button', { name: '회원 정보 수정', exact: true }).click()
+  await expect(tabs.getByRole('tab', { name: '회원 정보', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  await expect(page.getByRole('region', { name: '회원 정보 수정', exact: true })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: '회원 정보 변경 이력', exact: true }),
+  ).toBeVisible()
+  await expect(summary).toBeVisible()
+
+  const informationTab = tabs.getByRole('tab', { name: '회원 정보', exact: true })
+  await informationTab.focus()
+  await informationTab.press('ArrowRight')
+  const attendanceTab = tabs.getByRole('tab', { name: '출석', exact: true })
+  await expect(attendanceTab).toBeFocused()
+  await expect(attendanceTab).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('region', { name: '회원 출석 이력', exact: true })).toBeVisible()
+  await attendanceTab.press('Home')
+  const membershipTab = tabs.getByRole('tab', { name: '회원권 관리', exact: true })
+  await expect(membershipTab).toBeFocused()
+  await expect(membershipTab).toHaveAttribute('aria-selected', 'true')
+  await membershipTab.press('End')
+  await expect(attendanceTab).toBeFocused()
+  await expect(attendanceTab).toHaveAttribute('aria-selected', 'true')
+  await attendanceTab.press('ArrowRight')
+  await expect(membershipTab).toBeFocused()
+  await expect(membershipTab).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tabpanel')).toHaveCount(1)
+  expect(
+    await membershipTab.evaluate((tab) => {
+      const panelId = tab.getAttribute('aria-controls')
+      const panel = panelId ? document.getElementById(panelId) : null
+      return panel?.getAttribute('aria-labelledby') === tab.id && !panel.hasAttribute('hidden')
+    }),
+  ).toBe(true)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(summary).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  )
+  await page.screenshot({
+    path: testInfo.outputPath('member-detail-summary-and-tabs-mobile.png'),
+    fullPage: true,
+  })
+})
+
+test('회원 정보 초안은 탭을 옮겨도 유지하고 서버 저장 전 요약에는 반영하지 않는다', async ({
+  page,
+}) => {
+  await mockMemberDetail(page, { ...member, currentPeriodVersion: null })
+  await page.goto(`/admin/suwon/members/${member.id}`)
+  await page.getByRole('tab', { name: '회원 정보', exact: true }).click()
+  const editor = page.getByRole('region', { name: '회원 정보 수정', exact: true })
+  await editor.getByLabel('전화번호', { exact: true }).fill('01099998888')
+  await editor
+    .getByRole('textbox', { name: '메모', exact: true })
+    .fill('아직 저장하지 않은 합성 초안')
+  await page.getByRole('tab', { name: '회원권 관리', exact: true }).click()
+  await expect(editor).toHaveCount(0)
+  const summary = page.getByRole('region', { name: '회원 요약', exact: true })
+  await expect(summary).toContainText(member.phone)
+  await expect(summary).not.toContainText('01099998888')
+  await page.getByRole('tab', { name: '출석', exact: true }).click()
+  const attendance = page.getByRole('region', { name: '회원 출석 이력', exact: true })
+  await expect(attendance).toBeVisible()
+  await expect(attendance.getByRole('heading', { name: '저장된 출석이 없습니다' })).toBeVisible()
+  await expect(summary).toBeVisible()
+  await page.getByRole('tab', { name: '회원 정보', exact: true }).click()
+  await expect(editor.getByLabel('전화번호', { exact: true })).toHaveValue('01099998888')
+  await expect(editor.getByRole('textbox', { name: '메모', exact: true })).toHaveValue(
+    '아직 저장하지 않은 합성 초안',
+  )
+})
+
+test('다른 회원으로 이동하면 이전 회원 요약·초안을 제거하고 회원권 관리로 시작한다', async ({
+  page,
+}) => {
+  const nextMember: ManagedMember = {
+    ...member,
+    id: 'synthetic-next-member',
+    name: '가상 다음 회원',
+    phone: '01022229999',
+    note: '다음 회원의 합성 메모',
+    currentPeriodVersion: null,
+  }
+  await mockMemberDetail(page, { ...member, currentPeriodVersion: null })
+  await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) =>
+    route.fulfill({ json: { ...directory, members: [member, nextMember] } }),
+  )
+  await page.route(`**/api/admin/dojos/rouge-suwon/members/${nextMember.id}`, (route) =>
+    route.fulfill({
+      json: {
+        branchId: member.branchId,
+        member: nextMember,
+        today: directory.today,
+        environment: 'test',
+      },
+    }),
+  )
+  await page.route(`**/members/${nextMember.id}/history?page=*`, (route) =>
+    route.fulfill({
+      json: {
+        branchId: member.branchId,
+        memberId: nextMember.id,
+        periods: [],
+        purchases: [],
+        payments: [],
+        refunds: [],
+        pauses: [],
+        changes: [],
+        pagination: { page: 1, pageSize: 20, hasMore: false },
+      },
+    }),
+  )
+  await page.route(`**/members/${nextMember.id}/changes?page=*`, (route) =>
+    route.fulfill({
+      json: {
+        branchId: member.branchId,
+        memberId: nextMember.id,
+        entries: [],
+        pagination: { page: 1, pageSize: 20, hasMore: false },
+      },
+    }),
+  )
+  await page.goto(`/admin/suwon/members/${member.id}`)
+  await page.getByRole('tab', { name: '회원 정보', exact: true }).click()
+  const previousEditor = page.getByRole('region', { name: '회원 정보 수정', exact: true })
+  await previousEditor
+    .getByRole('textbox', { name: '메모', exact: true })
+    .fill('이전 회원의 저장하지 않은 합성 초안')
+  await page.getByRole('link', { name: '회원 목록', exact: true }).click()
+  await page.getByRole('link', { name: `${nextMember.name} 상세 조회`, exact: true }).click()
+  await expect(page).toHaveURL(new RegExp(`/members/${nextMember.id}$`))
+  await expect(page.getByRole('heading', { name: nextMember.name, exact: true })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: member.name, exact: true, includeHidden: true }),
+  ).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: '회원권 관리', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  await page.getByRole('tab', { name: '회원 정보', exact: true }).click()
+  const nextEditor = page.getByRole('region', { name: '회원 정보 수정', exact: true })
+  await expect(nextEditor.getByLabel('전화번호', { exact: true })).toHaveValue(nextMember.phone)
+  await expect(nextEditor.getByRole('textbox', { name: '메모', exact: true })).toHaveValue(
+    nextMember.note,
+  )
+  expect(
+    await page.locator('textarea').evaluateAll((inputs) =>
+      inputs.some((input) => {
+        if (!(input instanceof HTMLTextAreaElement)) throw new Error('회원 메모 관측 실패')
+        return input.value === '이전 회원의 저장하지 않은 합성 초안'
+      }),
+    ),
+  ).toBe(false)
+  await expect(page.getByText('이전 회원의 저장하지 않은 합성 초안', { exact: true })).toHaveCount(
+    0,
+  )
+})
+
+test('상세 경로에서 회원을 바꾸고 뒤로 돌아가면 이전 탭·초안을 복원하지 않는다', async ({
+  page,
+}) => {
+  const firstMember: ManagedMember = { ...member, currentPeriodVersion: null }
+  const nextMember: ManagedMember = {
+    ...firstMember,
+    id: 'synthetic-route-next-member',
+    name: '가상 경로 변경 회원',
+    phone: '01033334444',
+    note: '경로 변경 회원의 합성 메모',
+  }
+  await mockMemberDetail(page, firstMember)
+  await mockMemberDetail(page, nextMember)
+  await page.goto(`/admin/suwon/members/${firstMember.id}`)
+  await page.getByRole('tab', { name: '회원 정보', exact: true }).click()
+  const editor = page.getByRole('region', { name: '회원 정보 수정', exact: true })
+  await editor.getByRole('textbox', { name: '이름', exact: true }).fill('이전 상세의 저장 전 이름')
+  await editor.getByRole('textbox', { name: '메모', exact: true }).fill('이전 상세의 저장 전 메모')
+
+  // 목록으로 이동하며 언마운트되는 경우와 별개로 같은 상세 라우트의 파라미터 변경을 재현한다.
+  await page.evaluate((path) => {
+    window.history.pushState(null, '', path)
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  }, `/admin/suwon/members/${nextMember.id}`)
+  await expect(page).toHaveURL(new RegExp(`/members/${nextMember.id}$`))
+  await expect(page.getByRole('heading', { name: nextMember.name, exact: true })).toBeVisible()
+  await expect(page.getByRole('tab', { name: '회원권 관리', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  await expect(page.getByRole('region', { name: '회원 요약', exact: true })).toContainText(
+    nextMember.phone,
+  )
+  await expect(
+    page.getByRole('heading', { name: firstMember.name, exact: true, includeHidden: true }),
+  ).toHaveCount(0)
+
+  await page.goBack()
+  await expect(page).toHaveURL(new RegExp(`/members/${firstMember.id}$`))
+  await expect(page.getByRole('heading', { name: firstMember.name, exact: true })).toBeVisible()
+  await expect(page.getByRole('tab', { name: '회원권 관리', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  await page.getByRole('tab', { name: '회원 정보', exact: true }).click()
+  await expect(editor.getByRole('textbox', { name: '이름', exact: true })).toHaveValue(
+    firstMember.name,
+  )
+  await expect(editor.getByRole('textbox', { name: '메모', exact: true })).toHaveValue(
+    firstMember.note,
+  )
+})
+
 test('미확정 등록은 같은 키로 확인하고 성공 후 직접 상세와 새로고침에서 저장 회원을 표시한다', async ({
   page,
 }) => {
@@ -521,19 +806,32 @@ test('수정 충돌 후 최신 조회하고 전화번호 저장·탈퇴 상태�
     return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 4 } })
   })
   await page.goto('/admin/suwon/members/synthetic-registered-member')
+  // 업무별 탭 재구성에 따라 수정·탈퇴는 회원 정보에서 처리한다.
+  await page.getByRole('tab', { name: '회원 정보', exact: true }).click()
   const panel = page.getByRole('region', { name: '회원 정보 수정' })
   await panel.getByLabel('전화번호', { exact: true }).fill('01099991234')
   await panel.getByRole('button', { name: '변경 저장' }).click()
   await expect(panel.getByRole('alert')).toContainText('다른 변경')
   await page.reload()
   await expect(page.getByRole('heading', { name: '다른 관리자의 변경', exact: true })).toBeVisible()
+  await page.getByRole('tab', { name: '회원 정보', exact: true }).click()
   await panel.getByLabel('전화번호', { exact: true }).fill('01099991234')
   await panel.getByRole('button', { name: '변경 저장' }).click()
+  await expect(page.getByRole('region', { name: '회원 요약', exact: true })).toContainText(
+    '01099991234',
+  )
+  await expect(page.getByRole('tab', { name: '회원 정보', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  await page.getByRole('tab', { name: '회원 정보', exact: true }).click()
   await expect(panel.getByLabel('전화번호', { exact: true })).toHaveValue('01099991234')
   await panel.getByRole('checkbox').check()
   await panel.getByRole('button', { name: '탈퇴 처리', exact: true }).click()
+  await page.getByRole('tab', { name: '회원 정보', exact: true }).click()
   await expect(page.getByRole('heading', { name: '탈퇴 회원', exact: true })).toBeVisible()
   await page.reload()
+  await page.getByRole('tab', { name: '회원 정보', exact: true }).click()
   await expect(page.getByRole('heading', { name: '탈퇴 회원', exact: true })).toBeVisible()
 })
 
@@ -734,6 +1032,17 @@ test('회원권 구매의 불명확한 응답을 같은 입력·키로 확인하
   await form.getByRole('button', { name: '구매 기록 저장' }).click()
   await expect(form.getByRole('alert')).toContainText('저장 결과가 확정되지 않았습니다')
   await expect(form.getByLabel('실제 결제 금액(원)')).toBeDisabled()
+  // 미확정 저장은 다른 업무 탭을 보더라도 최초 입력·요청 키를 유지해야 한다.
+  await page.getByRole('tab', { name: '회원 정보', exact: true }).click()
+  await expect(form).toHaveCount(0)
+  await page.getByRole('tab', { name: '출석', exact: true }).click()
+  await expect(page.getByRole('region', { name: '회원 출석 이력', exact: true })).toBeVisible()
+  await page.getByRole('tab', { name: '회원권 관리', exact: true }).click()
+  await expect(form.getByLabel('실제 결제 금액(원)')).toHaveValue('90000')
+  await expect(form.getByLabel('실제 결제 금액(원)')).toBeDisabled()
+  await expect(form.getByRole('checkbox')).toBeChecked()
+  await expect(form.getByRole('alert')).toContainText('저장 결과가 확정되지 않았습니다')
+  expect(requests).toHaveLength(1)
   await form.getByRole('button', { name: '같은 요청 다시 확인' }).click()
   expect(requests[1]).toEqual(requests[0])
   await expect(page.getByText('2026-11-06까지 이용 가능', { exact: true })).toBeVisible()

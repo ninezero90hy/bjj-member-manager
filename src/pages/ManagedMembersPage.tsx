@@ -1,12 +1,4 @@
 import { MemberTransferPanel } from './MemberTransferPanel'
-import { AdminAttendancePanel } from './AdminAttendancePanel'
-import { MembershipPausePanel } from './MembershipPausePanel'
-import { MembershipRefundPanel } from './MembershipRefundPanel'
-import { MembershipCompensationPanel } from './MembershipCompensationPanel'
-import { MembershipAdjustmentPanel } from './MembershipAdjustmentPanel'
-import { MembershipPurchasePanel } from './MembershipPurchasePanel'
-import { MemberChangeHistory } from './MemberChangeHistory'
-import { MemberChangePanel } from './MemberChangePanel'
 import { useState } from 'react'
 import { ArrowLeft, ArrowRight, Search } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router'
@@ -17,7 +9,7 @@ import { MEMBER_STATES, type ManagedMember, type MemberSearch } from '../domain/
 import { useBranch } from '../hooks/useBranch'
 import { useManagedMembers } from '../hooks/useManagedMembers'
 import { useMemberRegistration } from '../hooks/useMemberRegistration'
-import { MemberHistoryPanel } from './MemberHistoryPanel'
+import { MemberDetailWorkspace, type MemberDetailTab } from './MemberDetailWorkspace'
 
 const memberStateLabels = { ...statusLabels, withdrawn: '탈퇴' }
 const DEFAULT_SEARCH: MemberSearch = { q: '', status: 'all', page: 1 }
@@ -288,23 +280,12 @@ export function ManagedMembersPage() {
   )
 }
 
-function membershipAvailability(member: ManagedMember) {
-  if (!member.membership) return '등록된 회원권이 없습니다.'
-  if (member.status === 'withdrawn') return '탈퇴 상태이며 이전 이용기간은 보존 기록입니다.'
-  if (member.status === 'refunded')
-    return '환불로 이용 중지된 기간입니다. 표시된 날짜는 보존 기록이며 이용 가능 안내가 아닙니다.'
-  if (member.status === 'expired') return `${member.membership.endDate}에 만료된 기간입니다.`
-  if (member.status === 'paused')
-    return `${member.membership.endDate}까지의 이용기간이며 현재 휴회 날짜에는 이용할 수 없습니다.`
-  if (member.status === 'upcoming')
-    return `${member.membership.startDate}부터 ${member.membership.endDate}까지 이용 가능 (시작 전)`
-  return `${member.membership.endDate}까지 이용 가능`
-}
-
-export function ManagedMemberDetailPage() {
+function ScopedManagedMemberDetailPage() {
   const branch = useBranch()
   const { memberId } = useParams()
   const [revision, setRevision] = useState(0)
+  const detailScope = `${branch.id}:${memberId ?? ''}`
+  const [selectedView, setSelectedView] = useState<{ scope: string; tab: MemberDetailTab }>()
   const { loading, error, result } = useManagedMembers(
     branch.id,
     DEFAULT_SEARCH,
@@ -326,95 +307,22 @@ export function ManagedMemberDetailPage() {
         title={member.name}
         description="저장된 기본 정보와 현재 관리 기간을 확인합니다."
       />
-      <section className="panel">
-        <div className="section-heading">
-          <h2>회원 정보</h2>
-          <MemberStateBadge member={member} />
-        </div>
-        <dl className="detail-list">
-          <div>
-            <dt>전화번호</dt>
-            <dd>{member.phone}</dd>
-          </div>
-          <div>
-            <dt>등록일</dt>
-            <dd>{member.registeredDate}</dd>
-          </div>
-          <div>
-            <dt>벨트·스트라이프</dt>
-            <dd>
-              {member.belt} · {member.stripes}그랄
-            </dd>
-          </div>
-          <div>
-            <dt>현재 이용기간</dt>
-            <dd>
-              {member.membership
-                ? `${member.membership.startDate} ~ ${member.membership.endDate}`
-                : '등록된 회원권 없음'}
-            </dd>
-          </div>
-          <div>
-            <dt>최근 구매 상품</dt>
-            <dd>{member.membership?.productName ?? '—'}</dd>
-          </div>
-          <div>
-            <dt>메모</dt>
-            <dd>{member.note || '—'}</dd>
-          </div>
-        </dl>
-      </section>
-      <p className="helper-text">{membershipAvailability(member)}</p>
-      <MemberChangePanel
-        key={`edit:${branch.id}:${member.id}:${member.version}`}
-        member={member}
-        onReload={() => setRevision(revision + 1)}
-      />
-      <MembershipPurchasePanel
-        key={`purchase:${branch.id}:${member.id}:${member.version}`}
+      <MemberDetailWorkspace
+        key={`${branch.id}:${member.id}`}
         member={member}
         today={result.today}
+        revision={revision}
         onSaved={() => setRevision(revision + 1)}
-      />
-      <MembershipPausePanel
-        key={`pause:${branch.id}:${member.id}:${member.version}`}
-        member={member}
-        today={result.today}
-        onSaved={() => setRevision(revision + 1)}
-      />
-      <MembershipRefundPanel
-        key={`refund:${branch.id}:${member.id}:${member.version}`}
-        member={member}
-        today={result.today}
-        onSaved={() => setRevision(revision + 1)}
-      />
-      <MembershipCompensationPanel
-        key={`compensation:${branch.id}:${member.id}:${member.version}`}
-        member={member}
-        onSaved={() => setRevision(revision + 1)}
-      />
-      <MembershipAdjustmentPanel
-        key={`adjustment:${branch.id}:${member.id}:${member.version}`}
-        member={member}
-        onSaved={() => setRevision(revision + 1)}
-      />
-      <AdminAttendancePanel
-        key={`attendance:${branch.id}:${member.id}:${revision}`}
-        memberId={member.id}
-      />
-      <MemberChangeHistory
-        key={`changes:${branch.id}:${member.id}:${member.version}`}
-        branchId={branch.id}
-        memberId={member.id}
-      />
-      <MemberHistoryPanel
-        branchId={branch.id}
-        memberId={member.id}
-        currentPeriodId={member.membership?.id}
-        managedMember={member}
-        today={result.today}
-        onSaved={() => setRevision(revision + 1)}
+        selectedTab={selectedView?.scope === detailScope ? selectedView.tab : 'membership'}
+        onTabChange={(tab) => setSelectedView({ scope: detailScope, tab })}
       />
     </>
   )
+}
+
+/** 회원·지점 이동은 상세 화면 상태를 폐기하고 같은 회원의 저장 후 재조회는 선택 화면을 유지한다. */
+export function ManagedMemberDetailPage() {
+  const branch = useBranch()
+  const { memberId } = useParams()
+  return <ScopedManagedMemberDetailPage key={`${branch.id}:${memberId ?? ''}`} />
 }

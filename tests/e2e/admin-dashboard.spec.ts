@@ -181,6 +181,10 @@ test('연장 링크는 현재 회원을 다시 조회한 뒤 해당 회원 구�
   await page.goto('/admin/suwon')
   await page.getByRole('link', { name: '회원권 연장 · 연장회원' }).click()
   await expect(page).toHaveURL(/members\/member\?purchase=1$/)
+  await expect(page.getByRole('tab', { name: '회원권 관리', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
   await expect(page.getByRole('region', { name: '회원권 구매', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: '회원권 등록·추가 구매' })).toBeVisible()
 })
