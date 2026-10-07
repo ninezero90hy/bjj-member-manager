@@ -1,3 +1,4 @@
+import { rotateDeviceCredential } from './credentials.ts'
 import { parseMemberSearch } from '../../src/domain/memberManagement.ts'
 import { parseDeviceName, parseDeviceVersion } from '../../src/domain/kioskDevice.ts'
 import { assertSessionCsrf } from '../auth/access.ts'
@@ -14,11 +15,15 @@ export async function deviceManagementResponse(
   try {
     const url = new URL(request.url)
     const match =
-      /^\/api\/admin\/dojos\/([A-Za-z0-9_-]{1,100})\/kiosk-devices(?:\/([A-Za-z0-9_-]{1,100}))?$/.exec(
+      /^\/api\/admin\/dojos\/([A-Za-z0-9_-]{1,100})\/kiosk-devices(?:\/([A-Za-z0-9_-]{1,100})(\/credentials)?)?$/.exec(
         url.pathname,
       )
     if (!match) return authJson({ code: 'NOT_FOUND', message: '경로를 찾을 수 없습니다.' }, 404)
-    const methods = match[2] ? ['DELETE'] : ['GET', 'POST']
+    const methods = (() => {
+      if (match[3]) return ['PUT']
+      if (match[2]) return ['DELETE']
+      return ['GET', 'POST']
+    })()
     if (!methods.includes(request.method))
       return authJson({ code: 'METHOD_NOT_ALLOWED', message: '지원하지 않는 요청입니다.' }, 405, {
         Allow: methods.join(', '),
@@ -45,6 +50,10 @@ export async function deviceManagementResponse(
     await assertSessionCsrf(request, current.credential)
     const body = await readAuthBody(request)
     const key = request.headers.get('Idempotency-Key') ?? ''
+    if (match[3])
+      return authJson(
+        await rotateDeviceCredential(environment.DB, actor, match[1], match[2], body, key, now),
+      )
     if (match[2])
       return authJson(
         await store.revoke(actor, match[1], match[2], parseDeviceVersion(body), key, now),

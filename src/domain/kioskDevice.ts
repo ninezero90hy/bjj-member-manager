@@ -84,3 +84,25 @@ export function parseKioskDevice(value: unknown, branchId: string): KioskDevice 
 
 export type DeviceNameInput = { name: string }
 export type DeviceVersionInput = { version: number }
+
+export const DEVICE_CREDENTIAL_LIFETIME_SECONDS = 90 * 24 * 60 * 60
+export type DeviceCredentialInput = { version: number; credential: string }
+/** 발급/교체 입력은 버전과 고정 길이 무작위 자격 증명만 받는다. 서버는 해시만 저장한다. */
+export function parseDeviceCredential(value: unknown): DeviceCredentialInput {
+  const input = record(value)
+  if (
+    Object.keys(input).some((key) => !['version', 'credential'].includes(key)) ||
+    typeof input.credential !== 'string' ||
+    !/^[A-Za-z0-9_-]{43}$/.test(input.credential)
+  )
+    throw new RangeError('기기 자격 증명을 확인해주세요.')
+  return { version: parseMemberVersion(input.version), credential: input.credential }
+}
+/** 관리자가 발급을 확인할 때 256비트 자격 증명을 만들며 영구 브라우저 저장소에 보관하지 않는다. */
+export function newDeviceCredential() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32))
+  return btoa(String.fromCharCode(...bytes))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replaceAll('=', '')
+}

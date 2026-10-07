@@ -1,3 +1,4 @@
+import { parseDeviceCredential } from '../../src/domain/kioskDevice.ts'
 import { expect, test, type Page } from '@playwright/test'
 import type { AdminSession } from '../../src/domain/admin.ts'
 import type { ManagedMember } from '../../src/domain/memberManagement.ts'
@@ -1648,4 +1649,99 @@ test('기기 등록의 불명확한 응답은 같은 키로 재확인하고 해�
   await expect(panel.getByText('해제됨', { exact: true })).toBeVisible()
   await page.reload()
   await expect(panel.getByText('해제됨', { exact: true })).toBeVisible()
+})
+
+test('연결 코드 발급의 미확정 응답은 같은 원문·키로 확인하고 태블릿 연결 뒤 입력 원문을 지운다', async ({
+  page,
+}) => {
+  await mockSession(page)
+  await page.route('**/products?page=*', (route) =>
+    route.fulfill({
+      json: {
+        branchId: member.branchId,
+        products: [],
+        pagination: { page: 1, pageSize: 20, hasMore: false },
+      },
+    }),
+  )
+  const device = {
+    id: 'credential-device',
+    branchId: member.branchId,
+    name: '연결 태블릿',
+    version: 1,
+    createdAt: '2026-10-07T00:00:00.000Z',
+    lastUsedAt: null,
+    revokedAt: null,
+    credentialExpiresAt: null,
+  }
+  await page.route('**/kiosk-devices?page=*', (route) =>
+    route.fulfill({
+      json: {
+        branchId: member.branchId,
+        devices: [device],
+        pagination: { page: 1, pageSize: 20, hasMore: false },
+      },
+    }),
+  )
+  let issued = ''
+  let firstKey = ''
+  let attempts = 0
+  await page.route('**/kiosk-devices/credential-device/credentials', async (route) => {
+    const request = route.request()
+    const payload: unknown = request.postDataJSON()
+    expect(payload).toMatchObject({
+      version: 1,
+      credential: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
+    })
+    const token = parseDeviceCredential(payload).credential
+    const key = request.headers()['idempotency-key'] ?? ''
+    expect(key).not.toBe('')
+    attempts += 1
+    if (attempts === 1) {
+      issued = String(token)
+      firstKey = key
+      await route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+      return
+    }
+    expect(token).toBe(issued)
+    expect(key).toBe(firstKey)
+    await route.fulfill({ json: { branchId: member.branchId, targetId: device.id, version: 2 } })
+  })
+  await page.goto('/admin/suwon/settings')
+  await page.getByRole('button', { name: '연결 태블릿 연결 코드 발급' }).click()
+  const form = page.getByRole('form', { name: '기기 자격 증명 발급' })
+  await form.getByRole('checkbox').check()
+  await form.getByRole('button', { name: '연결 코드 발급 확정' }).click()
+  await expect(form.getByRole('checkbox')).toBeDisabled()
+  await form.getByRole('button', { name: '같은 발급 요청 다시 확인' }).click()
+  await expect(page.getByRole('textbox', { name: '태블릿 연결 코드', exact: true })).toHaveValue(
+    issued,
+  )
+  expect(
+    await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } })),
+  ).toEqual({ local: {}, session: {} })
+  await page.route('**/api/kiosk/session?branchId=*', async (route) => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({ status: 401, json: { code: 'DEVICE_UNAUTHORIZED' } })
+      return
+    }
+    expect(route.request().postDataJSON()).toEqual({ credential: issued })
+    await route.fulfill({
+      json: {
+        id: device.id,
+        branchId: member.branchId,
+        name: device.name,
+        version: 2,
+        expiresAt: '2027-01-05T00:00:00.000Z',
+      },
+    })
+  })
+  await page.goto('/kiosk/suwon')
+  await page.getByLabel('태블릿 연결 코드', { exact: true }).fill(issued)
+  await page.getByRole('button', { name: '기기 연결', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('기기 인증을 확인했습니다')
+  await expect(page.getByLabel('태블릿 연결 코드', { exact: true })).toHaveValue('')
+  await expect(
+    page.getByText('실제 회원 조회·출석 저장은 후속 작업입니다.', { exact: false }),
+  ).toBeVisible()
 })

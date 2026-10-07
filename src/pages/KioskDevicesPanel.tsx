@@ -1,3 +1,4 @@
+import { DeviceCredentialPanel } from './DeviceCredentialPanel'
 import { useEffect, useState } from 'react'
 import { useBranch } from '../hooks/useBranch'
 import { useAdminAuth } from '../hooks/useAdminAuth'
@@ -89,7 +90,11 @@ export function KioskDevicesPanel() {
   const { session, refreshSession } = useAdminAuth()
   const [page, setPage] = useState(1)
   const [revision, setRevision] = useState(0)
-  const [editor, setEditor] = useState<{ branchId: string; device?: KioskDevice }>()
+  const [editor, setEditor] = useState<{
+    branchId: string
+    device?: KioskDevice
+    credential?: boolean
+  }>()
   const key = JSON.stringify([branch.id, session?.admin.version, page, revision])
   const [state, setState] = useState<{
     key: string
@@ -129,7 +134,14 @@ export function KioskDevicesPanel() {
         </button>
         <button onClick={reload}>기기 목록 다시 불러오기</button>
       </div>
-      {editor?.branchId === branch.id && (
+      {editor?.branchId === branch.id && editor.credential && editor.device && (
+        <DeviceCredentialPanel
+          key={`${branch.id}:${editor.device.id}:${revision}`}
+          device={editor.device}
+          onSaved={reload}
+        />
+      )}
+      {editor?.branchId === branch.id && !editor.credential && (
         <DeviceAction
           key={`${branch.id}:${editor.device?.id ?? 'new'}:${revision}`}
           branchId={branch.id}
@@ -157,6 +169,13 @@ export function KioskDevicesPanel() {
                 <td>{device.lastUsedAt ?? '사용 이력 없음'}</td>
                 <td>{device.revokedAt ? '해제됨' : '등록됨'}</td>
                 <td>
+                  <button
+                    disabled={device.revokedAt !== null}
+                    onClick={() => setEditor({ branchId: branch.id, device, credential: true })}
+                    aria-label={`${device.name} 연결 코드 발급`}
+                  >
+                    연결 코드 발급·교체
+                  </button>
                   <button
                     disabled={device.revokedAt !== null}
                     onClick={() => setEditor({ branchId: branch.id, device })}
@@ -192,8 +211,8 @@ export function KioskDevicesPanel() {
         </button>
       </div>
       <p>
-        등록·해제는 저장됩니다. 기기 자격 증명 연결과 실제 회원 조회·출석 저장은 아직 연결하지
-        않았습니다.
+        기기 등록·해제와 연결 코드 발급·교체를 저장합니다. 실제 회원 조회·출석 저장은 후속
+        작업입니다.
       </p>
     </section>
   )

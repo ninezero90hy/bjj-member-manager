@@ -3,6 +3,8 @@ import {
   parseKioskDevice,
   parseDeviceName,
   parseDeviceVersion,
+  parseDeviceCredential,
+  type DeviceCredentialInput,
   type DeviceNameInput,
   type DeviceVersionInput,
 } from '../domain/kioskDevice'
@@ -55,6 +57,35 @@ export const deviceManagement = {
     if (new Set(devices.map((device) => device.id)).size !== devices.length)
       throw new Error('기기 목록을 확인할 수 없습니다.')
     return { devices, hasMore: pagination.hasMore }
+  },
+  async rotate(
+    branchId: string,
+    deviceId: string,
+    input: DeviceCredentialInput,
+    key: string,
+    csrfToken: string,
+    version: number,
+    signal?: AbortSignal,
+  ) {
+    const validated = parseDeviceCredential(input)
+    const result = record(
+      await request(`${path(branchId)}/${encodeURIComponent(deviceId)}/credentials`, version, {
+        method: 'PUT',
+        signal,
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': csrfToken,
+          'Idempotency-Key': key,
+        },
+        body: JSON.stringify(validated),
+      }),
+    )
+    if (
+      result.branchId !== branchId ||
+      result.targetId !== deviceId ||
+      result.version !== validated.version + 1
+    )
+      throw new Error('기기 발급 결과를 확인할 수 없습니다.')
   },
   async save(
     branchId: string,
