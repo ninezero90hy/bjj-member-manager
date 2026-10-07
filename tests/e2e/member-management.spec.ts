@@ -56,6 +56,15 @@ async function mockSession(page: Page) {
       },
     }),
   )
+  await page.route('**/kiosk-devices?page=*', (route) =>
+    route.fulfill({
+      json: {
+        branchId: member.branchId,
+        devices: [],
+        pagination: { page: 1, pageSize: 20, hasMore: false },
+      },
+    }),
+  )
   await page.route('**/api/admin/me', (route) => route.fulfill({ json: session }))
 }
 
@@ -1559,4 +1568,84 @@ test('휴회 취소 충돌은 성공으로 표시하지 않고 최신 구매 제
     }),
   ).toBeVisible()
   await expect(page.getByRole('button', { name: '휴회 취소 저장', exact: true })).toHaveCount(0)
+})
+
+test('기기 등록의 불명확한 응답은 같은 키로 재확인하고 해제 이력을 보존한다', async ({ page }) => {
+  await mockSession(page)
+  await page.route('**/products?page=*', (route) =>
+    route.fulfill({
+      json: {
+        branchId: member.branchId,
+        products: [],
+        pagination: { page: 1, pageSize: 20, hasMore: false },
+      },
+    }),
+  )
+  let devices: import('../../src/domain/kioskDevice.ts').KioskDevice[] = []
+  let firstKey = ''
+  let attempts = 0
+  await page.route('**/kiosk-devices?page=*', (route) =>
+    route.fulfill({
+      json: {
+        branchId: member.branchId,
+        devices,
+        pagination: { page: 1, pageSize: 20, hasMore: false },
+      },
+    }),
+  )
+  await page.route('**/dojos/rouge-suwon/kiosk-devices', async (route) => {
+    const request = route.request()
+    expect(request.postDataJSON()).toEqual({ name: '입구 태블릿' })
+    const key = request.headers()['idempotency-key'] ?? ''
+    expect(key).not.toBe('')
+    attempts += 1
+    if (attempts === 1) {
+      firstKey = key
+      await route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+      return
+    }
+    expect(key).toBe(firstKey)
+    devices = [
+      {
+        id: 'synthetic-device',
+        branchId: member.branchId,
+        name: '입구 태블릿',
+        version: 1,
+        createdAt: '2026-10-07T00:00:00.000Z',
+        lastUsedAt: null,
+        revokedAt: null,
+        credentialExpiresAt: null,
+      },
+    ]
+    await route.fulfill({
+      status: 201,
+      json: { branchId: member.branchId, targetId: 'synthetic-device', version: 1 },
+    })
+  })
+  await page.route('**/kiosk-devices/synthetic-device', (route) => {
+    expect(route.request().method()).toBe('DELETE')
+    expect(route.request().postDataJSON()).toEqual({ version: 1 })
+    devices = devices.map((device) => ({
+      ...device,
+      version: 2,
+      revokedAt: '2026-10-07T01:00:00.000Z',
+    }))
+    return route.fulfill({
+      json: { branchId: member.branchId, targetId: 'synthetic-device', version: 2 },
+    })
+  })
+  await page.goto('/admin/suwon/settings')
+  const panel = page.getByRole('region', { name: '출석 태블릿 관리' })
+  await panel.getByRole('button', { name: '태블릿 등록', exact: true }).click()
+  await panel.getByLabel('기기 이름', { exact: true }).fill('입구 태블릿')
+  await panel.getByRole('checkbox').check()
+  await panel.getByRole('button', { name: '기기 등록 저장' }).click()
+  await expect(panel.getByLabel('기기 이름', { exact: true })).toBeDisabled()
+  await panel.getByRole('button', { name: '같은 요청 다시 확인' }).click()
+  await panel.getByRole('button', { name: '입구 태블릿 해제' }).click()
+  await panel.getByRole('checkbox').check()
+  await panel.getByRole('button', { name: '해제 확정' }).click()
+  await expect(panel.getByText('해제됨', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(panel.getByText('해제됨', { exact: true })).toBeVisible()
 })

@@ -1,3 +1,4 @@
+import { deviceManagementResponse } from './devices/router.ts'
 import { productManagementResponse } from './products/router.ts'
 import { adminAuthResponse } from './auth/router.ts'
 import { memberManagementResponse } from './members/router.ts'
@@ -84,6 +85,8 @@ export default {
   async fetch(request: Request, environment: RuntimeEnvironment) {
     const database = environment.DB
     const path = new URL(request.url).pathname
+    if (/^\/api\/admin\/dojos\/[^/]+\/kiosk-devices(?:\/|$)/.test(path))
+      return deviceManagementResponse(request, environment)
     if (/^\/api\/admin\/dojos\/[^/]+\/products(?:\/|$)/.test(path))
       return productManagementResponse(request, environment)
     if (path.startsWith('/api/admin/dojos/')) return memberManagementResponse(request, environment)

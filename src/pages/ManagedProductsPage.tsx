@@ -1,3 +1,4 @@
+import { KioskDevicesPanel } from './KioskDevicesPanel'
 import { useEffect, useState } from 'react'
 import { PageHeading } from '../components/shared'
 import { useBranch } from '../hooks/useBranch'
@@ -251,10 +252,7 @@ export function ManagedProductsPage() {
           판매 중지 상품은 신규 구매에 사용할 수 없습니다. 기존 구매·결제와 약정 혜택은 보존합니다.
         </p>
       </section>
-      <section className="panel">
-        <h2>출석 태블릿</h2>
-        <p>기기 등록·해제와 출석 전용 인증은 후속 작업입니다.</p>
-      </section>
+      <KioskDevicesPanel />
     </>
   )
 }

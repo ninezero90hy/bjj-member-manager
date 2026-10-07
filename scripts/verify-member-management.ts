@@ -1,3 +1,4 @@
+import { verifyKioskDevices } from './verify-kiosk-devices.ts'
 import {
   verifyMembershipPauses,
   verifyPauseResolutions,
@@ -2346,6 +2347,7 @@ async function verifyRegistration(database: D1Database) {
   await verifyMembershipPauses(database, actor)
   await verifyPauseResolutions(database, actor)
   await verifyPauseIntegration(database, actor)
+  await verifyKioskDevices(database, actor)
 
   await database
     .prepare('UPDATE admins SET version = version + 1 WHERE id = ?')
