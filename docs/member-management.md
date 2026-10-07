@@ -19,8 +19,14 @@
 
 ## 현재 상태
 
-1단계의 인증 회원 등록 API와 원자적 저장을 구현했다. 화면 연결과 검색·상세·이력은 후속 단계에서 진행한다. 개발 단계와 완료 기준의 원본은 [이슈 #5](https://github.com/ninezero90hy/bjj-member-manager/issues/5)다.
+1·2단계의 인증 회원 등록 API·원자적 저장·서버 검색/상태 필터를 구현했다. 목록·상세 화면과 이력은 후속 단계에서 진행한다. 개발 단계와 완료 기준의 원본은 [이슈 #5](https://github.com/ninezero90hy/bjj-member-manager/issues/5)다.
 
 `POST /api/admin/dojos/:dojoId/members`는 `{ name, phone, registeredDate, note }`와 `Idempotency-Key`·CSRF·현재 관리자 버전 헤더를 받는다. 회원권 없이 기본 white·0그랄·version1로 생성한다. 회원·최소 감사·201 응답 snapshot을 한 batch에 저장한다. 같은 키/정규화 본문은 최초 결과를 반환하고 다른 본문·지점은409다. 요청자 전체 범위의 키이므로 다른 업무와 공유하지 않는다. 만료 메타데이터는24시간이며 결과를 자동 삭제하는 정리 작업은 구현하지 않았다.
 
 격리 실제 D1에서 전화번호/뒤4 중복·같은 키5개 동시 요청·교차 지점/권한 버전/세션 만료·회수 차단·감사 실패 롤백·연결 종료 후 재조회와 Origin·CSRF·무효 본문을 검증한다. 성공 응답에는 정규화된 저장 회원을 반환하며 SQL·자격 증명은 응답하지 않는다.
+
+## 서버 검색 계약
+
+`GET /api/admin/dojos/:dojoId/members?q=가상&status=active&page=1`은 현재 세션·지점 권한·관리자 버전을 확인하고 primary에서 검색한다. 검색어는 최대100자, 페이지1~1000·크기20·다음 기록 여부만 반환한다. 이름과 정규화 전화번호의 부분 검색이며 SQL LIKE의 `%`·`_`·역슬래시는 문자 그대로 검색한다. 중복·미지원 파라미터와 무효 상태를 거절한다.
+
+상태는 all·active·expired·paused·withdrawn·refunded·upcoming·none이다. 탈퇴 → 회원권 없음 → 환불 → 시작 전 → 만료 → 실제 휴회 → 이용 중 순서로 판정하며 SQL 필터와 membership.ts의 포함 날짜 경계를 실제 D1에서 대조한다. 응답은 branchId·members·today·pagination이고 각 회원은 registeredDate·withdrawnAt·version·현재 membership·status를 포함한다. 이력 전체를 재생해 현재 상태를 만들지 않는다.

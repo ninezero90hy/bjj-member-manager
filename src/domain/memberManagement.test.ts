@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseMemberRegistration } from './memberManagement.ts'
+import { parseMemberRegistration, parseMemberSearch } from './memberManagement.ts'
 
 const registration = {
   name: ' 가상 회원 ',
@@ -31,5 +31,28 @@ describe('회원 등록 입력', () => {
     { ...registration, membership: { startDate: '2026-10-07' } },
   ])('외부 무효 입력과 범위 밖 필드를 거절한다', (value) => {
     expect(() => parseMemberRegistration(value)).toThrow(RangeError)
+  })
+})
+
+describe('서버 회원 검색 조건', () => {
+  it('검색어·상태·페이지를 정리한다', () => {
+    expect(parseMemberSearch(new URLSearchParams('q=+가상+&status=withdrawn&page=2'))).toEqual({
+      q: '가상',
+      status: 'withdrawn',
+      page: 2,
+    })
+    expect(parseMemberSearch(new URLSearchParams())).toEqual({ q: '', status: 'all', page: 1 })
+  })
+  it.each([
+    'page=0',
+    'page=1001',
+    'page=1.5',
+    'page=1&page=2',
+    'q=a&q=b',
+    'status=invalid',
+    'dojoId=other',
+    `q=${'a'.repeat(101)}`,
+  ])('무제한·중복·미지원 조건을 거절한다', (query) => {
+    expect(() => parseMemberSearch(new URLSearchParams(query))).toThrow(RangeError)
   })
 })

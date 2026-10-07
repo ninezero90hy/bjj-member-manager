@@ -14,6 +14,8 @@ import { sessionCsrf } from '../workers/auth/access.ts'
 import { AuthError, isRecord } from '../workers/auth/http.ts'
 import { createMemberRegistrationStore, type MemberActor } from '../workers/members/registration.ts'
 import { memberManagementResponse } from '../workers/members/router.ts'
+import { createMemberQueryStore } from '../workers/members/queries.ts'
+import { MEMBER_STATES, type MemberSearch } from '../src/domain/memberManagement.ts'
 
 const PROJECT_ROOT = fileURLToPath(new URL('../', import.meta.url))
 const CONFIG = join(PROJECT_ROOT, 'wrangler.jsonc')
@@ -40,6 +42,105 @@ async function registrationCounts(database: D1Database) {
     database.prepare('SELECT count(*) AS total FROM idempotency_requests'),
   ])
   return results.map((result) => result.results[0]?.total)
+}
+
+/** 실제 SQL 검색이 현재 회원 상태와 일치하고 검색 문자열·페이지·지점 경계를 지키는지 검사한다. */
+async function verifyMemberSearch(database: D1Database, actor: MemberActor, memberId: string) {
+  const queries = createMemberQueryStore(database)
+  const today = '2026-10-05'
+  const criteria: MemberSearch = { q: '', status: 'all', page: 1 }
+  await database
+    .prepare('UPDATE members SET withdrawn_at = ? WHERE id = ?')
+    .bind(NOW, memberId)
+    .run()
+  const all = await queries.list(actor, SUWON, criteria, today, NOW)
+  assert.equal(all.pagination.hasMore, false)
+  for (const status of MEMBER_STATES) {
+    const filtered = await queries.list(actor, SUWON, { ...criteria, status }, today, NOW)
+    assert.deepEqual(
+      filtered.members.map((member) => member.id),
+      all.members.filter((member) => member.status === status).map((member) => member.id),
+    )
+  }
+  const phone = await queries.list(actor, SUWON, { ...criteria, q: '010-1111' }, today, NOW)
+  assert(phone.members.length >= 2)
+  assert(phone.members.every((member) => member.phone.includes('0101111')))
+  assert.equal(
+    (await queries.list(actor, SUWON, { ...criteria, q: "' OR 1=1 --" }, today, NOW)).members
+      .length,
+    0,
+  )
+  const registration = createMemberRegistrationStore(database)
+  const special = await registration.register(
+    actor,
+    SUWON,
+    { ...INPUT, name: '가상 100%_회원' },
+    'member-search-literal-key',
+    NOW,
+  )
+  assert.deepEqual(
+    (await queries.list(actor, SUWON, { ...criteria, q: '%_' }, today, NOW)).members.map(
+      (member) => member.id,
+    ),
+    [special.id],
+  )
+  for (let index = 0; index < 25; index += 1) {
+    await registration.register(
+      actor,
+      SUWON,
+      { ...INPUT, name: `페이징 가상 회원 ${String(index).padStart(2, '0')}` },
+      `member-search-page-key-${index}`,
+      NOW,
+    )
+  }
+  const first = await queries.list(actor, SUWON, { ...criteria, q: '페이징 가상' }, today, NOW)
+  const second = await queries.list(
+    actor,
+    SUWON,
+    { ...criteria, q: '페이징 가상', page: 2 },
+    today,
+    NOW,
+  )
+  assert.equal(first.members.length, 20)
+  assert.equal(first.pagination.hasMore, true)
+  assert.equal(second.members.length, 5)
+  assert.equal(second.pagination.hasMore, false)
+  assert.equal(new Set([...first.members, ...second.members].map((member) => member.id)).size, 25)
+  const empty = await queries.list(actor, GWANGJU, { ...criteria, q: '페이징 가상' }, today, NOW)
+  assert.equal(empty.members.length, 0)
+  const headers = {
+    'X-Bjj-Request': '1',
+    Cookie: `bjj_admin=${actor.credential}`,
+    'X-Bjj-Admin-Version': String(actor.version),
+  }
+  const environment = {
+    APP_ENV: 'test',
+    TEST_TODAY: today,
+    AUTH_ENABLED: 'true',
+    AUTH_ORIGIN: ORIGIN,
+    GOOGLE_CLIENT_ID: 'synthetic-local-client',
+    DB: database,
+  }
+  const dependencies = { now: () => new Date(NOW) }
+  const valid = await memberManagementResponse(
+    new Request(`${ORIGIN}/api/admin/dojos/${SUWON}/members?status=withdrawn`, { headers }),
+    environment,
+    dependencies,
+  )
+  assert.equal(valid.status, 200)
+  assert.equal(valid.headers.get('Cache-Control'), 'no-store')
+  for (const query of ['page=1001', 'status=invalid', 'q=a&q=b']) {
+    assert.equal(
+      (
+        await memberManagementResponse(
+          new Request(`${ORIGIN}/api/admin/dojos/${SUWON}/members?${query}`, { headers }),
+          environment,
+          dependencies,
+        )
+      ).status,
+      400,
+    )
+  }
 }
 
 /** 실제 D1을 사용해 원자성·권한·동시 키 경합과 HTTP 경계의 실패를 확인한다. */
@@ -162,6 +263,7 @@ async function verifyRegistration(database: D1Database) {
     ).status,
     400,
   )
+  await verifyMemberSearch(database, actor, original.id)
   await database
     .prepare('UPDATE admins SET version = version + 1 WHERE id = ?')
     .bind(actor.adminId)

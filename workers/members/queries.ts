@@ -1,0 +1,153 @@
+import type { D1Database } from '@cloudflare/workers-types'
+import { addDays } from '../../src/domain/membership.ts'
+import {
+  getMemberState,
+  MEMBER_PAGE_SIZE,
+  type ManagedMember,
+  type MemberPage,
+  type MemberSearch,
+  type RegisteredMember,
+} from '../../src/domain/memberManagement.ts'
+import type { CurrentMembership } from '../../src/domain/types.ts'
+import { AuthError, credentialHash, isRecord } from '../auth/http.ts'
+import { CURRENT_MEMBER_ACTOR, type MemberActor } from './registration.ts'
+
+type MemberRow = Omit<RegisteredMember, 'membership'> & {
+  periodId: string | null
+  productName: string | null
+  startDate: string | null
+  endDate: string | null
+  periodStatus: 'active' | 'refunded' | null
+  pausesJson: string
+}
+type QueryRow = MemberRow | { allowed: number }
+
+const CURRENT_MEMBER_COLUMNS = `m.id, m.dojo_id AS branchId, m.name, m.phone,
+  m.belt, m.stripes, m.notes AS note, m.registered_date AS registeredDate,
+  m.withdrawn_at AS withdrawnAt, m.version,
+  p.id AS periodId, p.start_date AS startDate, p.end_date AS endDate, p.status AS periodStatus,
+  (SELECT product_name_snapshot FROM membership_purchases purchase
+    WHERE purchase.dojo_id = m.dojo_id AND purchase.member_id = m.id AND purchase.period_id = p.id
+    ORDER BY purchased_at DESC, id DESC LIMIT 1) AS productName,
+  (SELECT json_group_array(json_object('startDate', actual_start_date, 'endDate', actual_end_date))
+    FROM membership_pauses pause WHERE pause.dojo_id = m.dojo_id AND pause.member_id = m.id
+      AND pause.period_id = p.id AND actual_start_date IS NOT NULL AND actual_end_date IS NOT NULL) AS pausesJson`
+const CURRENT_MEMBER_JOIN = `LEFT JOIN membership_periods p
+  ON p.id = m.current_period_id AND p.dojo_id = m.dojo_id AND p.member_id = m.id`
+// membership.ts와 같은 포함 경계이며 이력 재생 없이 현재 기간만 검색한다.
+const CURRENT_MEMBER_STATUS = `CASE
+  WHEN m.withdrawn_at IS NOT NULL THEN 'withdrawn'
+  WHEN p.id IS NULL THEN 'none'
+  WHEN p.status = 'refunded' THEN 'refunded'
+  WHEN p.start_date > ? THEN 'upcoming'
+  WHEN p.end_date < ? THEN 'expired'
+  WHEN EXISTS (SELECT 1 FROM membership_pauses pause
+    WHERE pause.dojo_id = m.dojo_id AND pause.member_id = m.id AND pause.period_id = p.id
+      AND pause.actual_start_date <= ? AND pause.actual_end_date >= ?) THEN 'paused'
+  ELSE 'active' END`
+
+function pausesFromJson(value: string): CurrentMembership['pauses'] {
+  const decoded: unknown = JSON.parse(value)
+  if (!Array.isArray(decoded)) throw new Error('회원 휴회 상태를 확인할 수 없습니다.')
+  const entries: unknown[] = decoded
+  return entries.map((pause) => {
+    if (
+      !isRecord(pause) ||
+      typeof pause.startDate !== 'string' ||
+      typeof pause.endDate !== 'string'
+    )
+      throw new Error('회원 휴회 상태를 확인할 수 없습니다.')
+    const startDate = addDays(pause.startDate, 0)
+    const endDate = addDays(pause.endDate, 0)
+    if (startDate > endDate) throw new Error('회원 휴회 날짜를 확인할 수 없습니다.')
+    return { startDate, endDate }
+  })
+}
+
+function memberFromRow(row: MemberRow, today: string): ManagedMember {
+  const { periodId, productName, startDate, endDate, periodStatus, pausesJson, ...member } = row
+  if (periodId === null) return { ...member, status: getMemberState(member, today) }
+  if (startDate === null || endDate === null || periodStatus === null)
+    throw new Error('회원 이용기간을 확인할 수 없습니다.')
+  const membership: CurrentMembership = {
+    id: periodId,
+    productName,
+    startDate,
+    endDate,
+    status: periodStatus,
+    pauses: pausesFromJson(pausesJson),
+  }
+  const registered = { ...member, membership }
+  return { ...registered, status: getMemberState(registered, today) }
+}
+
+function literalSearch(value: string) {
+  return `%${value.replace(/[\\%_]/g, '\\$&')}%`
+}
+
+/** 최신 primary의 허용 지점만 페이지 조회한다. SQL 검색과 현재 상태 계산은 같은 날짜를 사용한다. */
+export function createMemberQueryStore(database: D1Database) {
+  return {
+    async list(
+      actor: MemberActor,
+      dojoId: string,
+      search: MemberSearch,
+      today: string,
+      now: string,
+    ): Promise<MemberPage> {
+      const session = database.withSession('first-primary')
+      const authority = [
+        dojoId,
+        actor.adminId,
+        actor.version,
+        await credentialHash(actor.credential),
+        now,
+      ]
+      const phoneQuery = /^[0-9 ()+-]+$/.test(search.q) ? search.q.replace(/\D/g, '') : search.q
+      const results = await session.batch<QueryRow>([
+        session.prepare(`SELECT ${CURRENT_MEMBER_ACTOR} AS allowed`).bind(...authority),
+        session
+          .prepare(
+            `SELECT ${CURRENT_MEMBER_COLUMNS} FROM members m ${CURRENT_MEMBER_JOIN}
+          WHERE m.dojo_id = ? AND ${CURRENT_MEMBER_ACTOR}
+            AND (m.name LIKE ? ESCAPE '\\' OR m.phone LIKE ? ESCAPE '\\')
+            AND (? = 'all' OR (${CURRENT_MEMBER_STATUS}) = ?)
+          ORDER BY m.name, m.id LIMIT ? OFFSET ?`,
+          )
+          .bind(
+            dojoId,
+            ...authority,
+            literalSearch(search.q),
+            literalSearch(phoneQuery),
+            search.status,
+            today,
+            today,
+            today,
+            today,
+            search.status,
+            MEMBER_PAGE_SIZE + 1,
+            (search.page - 1) * MEMBER_PAGE_SIZE,
+          ),
+      ])
+      if (results.some((result) => !result.success)) throw new Error('회원 조회가 실패했습니다.')
+      const access = results[0].results[0]
+      if (!access || !('allowed' in access) || access.allowed !== 1)
+        throw new AuthError('FORBIDDEN', '현재 회원 조회 권한이 없습니다.', 403)
+      const rows = results[1].results
+      const members = rows.slice(0, MEMBER_PAGE_SIZE).map((row) => {
+        if ('allowed' in row) throw new Error('회원 조회 형식이 잘못됐습니다.')
+        return memberFromRow(row, today)
+      })
+      return {
+        branchId: dojoId,
+        members,
+        today,
+        pagination: {
+          page: search.page,
+          pageSize: MEMBER_PAGE_SIZE,
+          hasMore: rows.length > MEMBER_PAGE_SIZE,
+        },
+      }
+    },
+  }
+}
