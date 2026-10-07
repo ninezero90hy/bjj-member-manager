@@ -1,3 +1,4 @@
+import type { D1Database, D1Meta, D1PreparedStatement } from '@cloudflare/workers-types'
 import { addDays, maskName, todayInSeoul } from '../src/domain/membership.ts'
 import { AuthError } from './auth/http.ts'
 import type {

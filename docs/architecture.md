@@ -325,3 +325,7 @@ Google 관리자 인증·계정·현재 지점 권한 검사는 구현했고 로
 인증된 회원 상세는 `GET /api/admin/dojos/:dojoId/members/:memberId`로 직접 조회한다. 목록·상세 응답은 환경과 한국 날짜를 포함하며 다른 지점의 회원 ID를 찾으면404다. 화면은 인증 없는 가상 미리보기와 이 API를 분리한다. 자세한 계약은 [회원 관리 안내](member-management.md)를 따른다.
 
 인증 이력 경로는 `GET /api/admin/dojos/:dojoId/members/:memberId/history?page=1`이다. 현재 권한·회원 소유와 여섯 종류의 보존 이력을 같은 제한된 읽기 batch에 묶는다. 구매 조건 원문과 업무별 처리자·시각·휴회 해결·기간 변경 일수/상태 계약은 [회원 관리 안내](member-management.md)를 따른다.
+
+## 회원 변경 저장 — #8 구현
+
+회원 변경은 기존 세션·Origin·CSRF·지점 권한 경계 안에서 수행한다. batch 첫 예약의 회원 버전 조건이 일치한 요청만 후속 회원 변경·감사·멱등 저장을 수행하므로 UPDATE 0행은 부분 저장을 만들지 않는다. 감사 조회는 허용 지점·회원으로 제한하고 페이지당 20건을 반환한다. API 계약은 [회원 관리 안내](member-management.md)를 따른다.

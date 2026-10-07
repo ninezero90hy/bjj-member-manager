@@ -1,3 +1,5 @@
+import { createD1PreviewReader } from '../workers/preview.ts'
+import { createMemberChangeStore } from '../workers/members/changes.ts'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -345,6 +347,134 @@ async function verifyMemberHistory(database: D1Database, actor: MemberActor, reg
   )
 }
 
+/** 수정 충돌·재시도·감사 실패·탈퇴 후 보존을 실제 D1에서 확인한다. */
+async function verifyMemberChanges(database: D1Database, actor: MemberActor) {
+  const member = await createMemberRegistrationStore(database).register(
+    actor,
+    SUWON,
+    INPUT,
+    'member-change-original',
+    NOW,
+  )
+  const store = createMemberChangeStore(database)
+  const edit = { ...INPUT, phone: '01099991234', version: 1 }
+  const saved = await store.edit(actor, SUWON, member.id, edit, 'member-change-edit-key', NOW)
+  assert.equal(saved.version, 2)
+  assert.deepEqual(
+    await store.edit(actor, SUWON, member.id, edit, 'member-change-edit-key', NOW),
+    saved,
+  )
+  const beforeUnauthorized = await registrationCounts(database)
+  await assert.rejects(
+    () =>
+      store.edit(
+        { ...actor, version: actor.version + 1 },
+        SUWON,
+        member.id,
+        edit,
+        'member-change-revoked',
+        NOW,
+      ),
+    (error: unknown) => error instanceof AuthError && error.status === 403,
+  )
+  await assert.rejects(
+    () => store.edit(actor, GWANGJU, member.id, edit, 'member-change-foreign', NOW),
+    (error: unknown) => error instanceof AuthError && error.status === 409,
+  )
+  await assert.rejects(
+    () =>
+      store.edit(
+        actor,
+        SUWON,
+        member.id,
+        { ...edit, phone: '01000000000' },
+        'member-change-edit-key',
+        NOW,
+      ),
+    (error: unknown) => error instanceof AuthError && error.status === 409,
+  )
+  assert.deepEqual(await registrationCounts(database), beforeUnauthorized)
+  const beforeConflict = await registrationCounts(database)
+  await assert.rejects(
+    () => store.edit(actor, SUWON, member.id, edit, 'member-change-stale-key', NOW),
+    (error: unknown) => error instanceof AuthError && error.status === 409,
+  )
+  assert.deepEqual(await registrationCounts(database), beforeConflict)
+  const races = await Promise.allSettled(
+    [2, 3].map((index) =>
+      store.edit(
+        actor,
+        SUWON,
+        member.id,
+        { ...edit, version: 2, name: `동시 수정 ${index}` },
+        `member-change-race-${index}`,
+        NOW,
+      ),
+    ),
+  )
+  assert.equal(races.filter((result) => result.status === 'fulfilled').length, 1)
+  const beforeFailure = await database
+    .prepare('SELECT * FROM members WHERE id = ?')
+    .bind(member.id)
+    .first()
+  await database.exec(
+    "CREATE TRIGGER reject_member_change BEFORE INSERT ON audit_logs WHEN NEW.operation = 'member_edit' BEGIN SELECT RAISE(ABORT, 'synthetic audit failure'); END",
+  )
+  await assert.rejects(() =>
+    store.edit(actor, SUWON, member.id, { ...edit, version: 3 }, 'member-change-rollback', NOW),
+  )
+  assert.deepEqual(
+    await database.prepare('SELECT * FROM members WHERE id = ?').bind(member.id).first(),
+    beforeFailure,
+  )
+  assert.equal(
+    await database
+      .prepare('SELECT id FROM idempotency_requests WHERE idempotency_key = ?')
+      .bind('member-change-rollback')
+      .first(),
+    null,
+  )
+  await database.exec('DROP TRIGGER reject_member_change')
+  const withdrawal = await store.withdraw(
+    actor,
+    SUWON,
+    member.id,
+    { version: 3 },
+    'member-withdraw-key',
+    NOW,
+  )
+  assert.equal(withdrawal.version, 4)
+  assert.deepEqual(
+    await store.withdraw(actor, SUWON, member.id, { version: 3 }, 'member-withdraw-key', NOW),
+    withdrawal,
+  )
+  const current = await createMemberQueryStore(database).find(
+    actor,
+    SUWON,
+    member.id,
+    INPUT.registeredDate,
+    NOW,
+  )
+  assert.equal(current?.status, 'withdrawn')
+  assert.equal(current?.phone, edit.phone)
+  const audits = await database
+    .prepare(
+      "SELECT before_json, after_json, actor_admin_id FROM audit_logs WHERE member_id = ? AND operation IN ('member_edit', 'member_withdraw')",
+    )
+    .bind(member.id)
+    .all<{ before_json: string; after_json: string; actor_admin_id: string }>()
+  assert.equal(audits.results.length, 3)
+  assert(
+    audits.results.every(
+      (audit) => audit.actor_admin_id === actor.adminId && audit.before_json && audit.after_json,
+    ),
+  )
+  await assert.rejects(
+    () => store.edit(actor, SUWON, member.id, { ...edit, version: 4 }, 'member-withdraw-edit', NOW),
+    (error: unknown) => error instanceof AuthError && error.status === 409,
+  )
+}
+
 /** 실제 D1을 사용해 원자성·권한·동시 키 경합과 HTTP 경계의 실패를 확인한다. */
 async function verifyRegistration(database: D1Database) {
   await seedDatabaseFixtures(database, 'test')
@@ -502,8 +632,59 @@ async function verifyRegistration(database: D1Database) {
     ).status,
     404,
   )
+  await verifyMemberChanges(database, actor)
   await verifyMemberSearch(database, actor, original.id)
   await verifyMemberHistory(database, actor, original.id)
+  const preservedId = 'fixture-suwon-refunded'
+  const preservedHistory = await createMemberHistoryStore(database).read(
+    actor,
+    SUWON,
+    preservedId,
+    1,
+    NOW,
+  )
+  const preserved = await createMemberQueryStore(database).find(
+    actor,
+    SUWON,
+    preservedId,
+    INPUT.registeredDate,
+    NOW,
+  )
+  assert(preserved)
+  const changeStore = createMemberChangeStore(database)
+  await changeStore.edit(
+    actor,
+    SUWON,
+    preservedId,
+    {
+      name: preserved.name,
+      phone: '01088881234',
+      registeredDate: preserved.registeredDate,
+      note: preserved.note,
+      version: preserved.version,
+    },
+    'member-preserve-phone',
+    NOW,
+  )
+  await changeStore.withdraw(
+    actor,
+    SUWON,
+    preservedId,
+    { version: preserved.version + 1 },
+    'member-preserve-withdraw',
+    NOW,
+  )
+  assert.deepEqual(
+    await createMemberHistoryStore(database).read(actor, SUWON, preservedId, 1, NOW),
+    preservedHistory,
+  )
+  assert(
+    !(await createD1PreviewReader(database).kioskMembers(SUWON, '1234', INPUT.registeredDate)).some(
+      (candidate) => candidate.id === preservedId,
+    ),
+  )
+  assert.equal((await changeStore.history(actor, SUWON, preservedId, 1, NOW)).entries.length, 2)
+
   await database
     .prepare('UPDATE admins SET version = version + 1 WHERE id = ?')
     .bind(actor.adminId)
