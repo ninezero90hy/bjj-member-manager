@@ -687,9 +687,6 @@
   max-width: var(--mat-form-width);
   margin-top: var(--mat-space-6);
 }
-.panel:has(> .registration-form) {
-  max-width: calc(var(--mat-form-width) + var(--mat-space-6) + var(--mat-space-6));
-}
 .registration-form.settings-editor {
   margin-top: 0;
 }

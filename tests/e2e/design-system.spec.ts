@@ -21,6 +21,24 @@ const MIN_ADMIN_TEXTAREA_HEIGHT = 96
 const CHOICE_CONTROL_SIZE = 20
 const SECONDARY_TEXT_COLOR = 'rgb(80, 84, 92)'
 
+/** 편집 상태와 관계없이 유지해야 하는 외곽의 가로 위치와 너비를 관측한다. */
+async function horizontalBounds(target: Locator) {
+  return target.evaluate((element) => {
+    const bounds = element.getBoundingClientRect()
+    return { x: bounds.x, width: bounds.width }
+  })
+}
+
+/** 폼을 열고 닫아도 목록과 제목의 가로 배치가 바뀌지 않는지 비교한다. */
+async function expectHorizontalBounds(
+  target: Locator,
+  expected: Awaited<ReturnType<typeof horizontalBounds>>,
+) {
+  const observed = await horizontalBounds(target)
+  expect(observed.x).toBeCloseTo(expected.x, 1)
+  expect(observed.width).toBeCloseTo(expected.width, 1)
+}
+
 /** 브라우저의 RGB 색상으로 일반 글자 대비를 계산한다. */
 function contrastRatio(foreground: string, background: string): number {
   const luminance = (color: string) => {
@@ -439,6 +457,65 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
       path: testInfo.outputPath('mat-settings-authenticated.png'),
       fullPage: true,
     })
+    const productList = page.locator('.panel.settings-panel').filter({
+      has: page.getByRole('heading', { name: '기간형 회원권 상품', exact: true }),
+    })
+    const devicesPanel = page.getByRole('region', { name: '출석 태블릿 관리' })
+    const settingsOutlines = [
+      productList,
+      productList.locator('.section-heading'),
+      productList.locator('.table-scroll'),
+      devicesPanel,
+      devicesPanel.locator('.section-heading'),
+      devicesPanel.locator('.table-scroll'),
+    ]
+    const settingsBounds = new Map<number, Awaited<ReturnType<typeof horizontalBounds>>[]>()
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      settingsBounds.set(width, await Promise.all(settingsOutlines.map(horizontalBounds)))
+    }
+    async function expectSettingsOutlines(width: number) {
+      const expected = settingsBounds.get(width)
+      if (!expected) throw new Error('기본 설정의 초기 가로 배치 관측 실패')
+      for (const [index, outline] of settingsOutlines.entries())
+        await expectHorizontalBounds(outline, expected[index])
+    }
+    // 기존 목록과 새 편집 패널은 같은 외곽 너비를 쓰고 입력 폼만 제한한다.
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.getByRole('button', { name: '상품 등록', exact: true }).click()
+      const productCreation = page.getByRole('region', { name: '상품 등록', exact: true })
+      await expect(productCreation).toBeVisible()
+      await expectHorizontalBounds(productCreation, await horizontalBounds(productList))
+      expect((await horizontalBounds(productCreation.locator('form'))).width).toBeLessThanOrEqual(
+        MAX_ADMIN_FORM_WIDTH,
+      )
+      await expectSettingsOutlines(width)
+      await productCreation.getByRole('button', { name: '닫기', exact: true }).click()
+      await expect(productCreation).toHaveCount(0)
+      await expectSettingsOutlines(width)
+      for (const editor of [
+        {
+          button: '태블릿 등록',
+          control: devicesPanel.getByRole('textbox', { name: '기기 이름', exact: true }),
+        },
+        {
+          button: `${device.name} 해제`,
+          control: devicesPanel.getByRole('checkbox', { name: '기기 해제를 확인했습니다' }),
+        },
+        {
+          button: `${device.name} 연결 코드 발급`,
+          control: devicesPanel.getByRole('form', { name: '기기 자격 증명 발급' }),
+        },
+      ]) {
+        await devicesPanel.getByRole('button', { name: editor.button, exact: true }).click()
+        await expect(editor.control).toBeVisible()
+        await expectSettingsOutlines(width)
+        await devicesPanel.getByRole('button', { name: '닫기', exact: true }).click()
+        await expect(editor.control).toHaveCount(0)
+        await expectSettingsOutlines(width)
+      }
+    }
     await page.getByRole('button', { name: `${product.name} 수정`, exact: true }).click()
     const productEditor = page.getByRole('region', { name: '상품 수정', exact: true })
     const saleCheckbox = productEditor.getByRole('checkbox', { name: '판매 중', exact: true })
@@ -447,6 +524,8 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
     await expect(saleCheckbox).not.toBeChecked()
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 900 })
+      await expectHorizontalBounds(productEditor, await horizontalBounds(productList))
+      await expectSettingsOutlines(width)
       const fields = [
         productEditor.getByLabel('상품명', { exact: true }),
         productEditor.getByLabel('이용 개월 수', { exact: true }),
@@ -532,9 +611,12 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
       })
     }
     await productEditor.getByRole('button', { name: '닫기', exact: true }).click()
+    await expectSettingsOutlines(390)
     await page.setViewportSize({ width: 1280, height: 900 })
     await page.getByRole('button', { name: `${device.name} 연결 코드 발급` }).click()
     const credentialForm = page.getByRole('form', { name: '기기 자격 증명 발급' })
+    await expect(credentialForm).toBeVisible()
+    await expectSettingsOutlines(1280)
     const credentialConfirmation = credentialForm.getByRole('checkbox', {
       name: '기기와 기존 코드 교체를 확인했습니다',
     })
@@ -546,6 +628,7 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
       fullPage: true,
     })
     await page.setViewportSize({ width: 390, height: 900 })
+    await expectSettingsOutlines(390)
     await expectChoiceLayout(credentialConfirmation)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({
@@ -556,6 +639,7 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
     const credentialReceipt = page.getByRole('region', { name: '기기 자격 증명 전달' })
     const connectionCode = credentialReceipt.getByRole('textbox', { name: '태블릿 연결 코드' })
     await expect(connectionCode).toBeVisible()
+    await expectSettingsOutlines(390)
     expect(issuedCredential).toHaveLength(43)
     await expect(connectionCode).toHaveValue(issuedCredential)
     await expect(connectionCode).not.toBeEditable()
@@ -563,15 +647,21 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
     await page.setViewportSize({ width: 390, height: 900 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await expect(connectionCode).toHaveValue(issuedCredential)
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await expectSettingsOutlines(1280)
+    await page.setViewportSize({ width: 390, height: 900 })
+    await expectSettingsOutlines(390)
     await page.screenshot({
       path: testInfo.outputPath('mat-device-connection-code-mobile.png'),
       fullPage: true,
     })
     await credentialReceipt.getByRole('button', { name: '코드 전달 완료·닫기' }).click()
     await expect(connectionCode).toHaveCount(0)
+    await expectSettingsOutlines(390)
     await page.getByRole('button', { name: `${device.name} 해제` }).click()
     const revokeConfirmation = page.getByRole('checkbox', { name: '기기 해제를 확인했습니다' })
     await expectChoiceLayout(revokeConfirmation)
+    await expectSettingsOutlines(390)
     await revokeConfirmation.check()
     await page.screenshot({
       path: testInfo.outputPath('mat-device-revoke-mobile.png'),
@@ -579,14 +669,15 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
     })
     await page.getByRole('button', { name: '닫기', exact: true }).click()
     await expect(revokeConfirmation).toHaveCount(0)
+    await expectSettingsOutlines(390)
     await page.setViewportSize({ width: 1280, height: 900 })
     await page.getByRole('button', { name: '태블릿 등록', exact: true }).click()
-    const devicesPanel = page.getByRole('region', { name: '출석 태블릿 관리' })
     const confirmationText = '등록할 지점과 기기 이름을 확인했습니다'
     const confirmation = devicesPanel.getByRole('checkbox', { name: confirmationText })
     const deviceName = devicesPanel.getByRole('textbox', { name: '기기 이름', exact: true })
     const save = devicesPanel.getByRole('button', { name: '기기 등록 저장', exact: true })
     await deviceName.fill('가상 확인 태블릿')
+    await expectSettingsOutlines(1280)
     expect(
       await confirmation.evaluate((element) => {
         if (!(element instanceof HTMLInputElement)) throw new Error('필수 확인 관측 실패')
@@ -613,6 +704,7 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
     await expect(confirmation).toBeChecked()
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 900 })
+      await expectSettingsOutlines(width)
       await expectChoiceLayout(confirmation)
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
