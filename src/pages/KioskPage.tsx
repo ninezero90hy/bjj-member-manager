@@ -1,3 +1,5 @@
+import { useAdminAuth } from '../hooks/useAdminAuth'
+import { KioskConnection } from './KioskConnection'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Check, Delete, RotateCcw } from 'lucide-react'
 import { branches, findBranch } from '../config/branches'
@@ -16,9 +18,12 @@ const KIOSK_SAMPLE_HINTS: Readonly<Record<string, string>> = {
 }
 
 export function KioskPage() {
+  const { mode } = useAdminAuth()
   const { branchSlug } = useParams()
   const branch = findBranch(branchSlug)
   if (!branch) return <NotFoundPage />
+  if (mode === 'loading') return <p role="status">기기 설정을 확인하는 중입니다.</p>
+  if (mode !== 'preview') return <KioskConnection key={branch.id} branch={branch} />
   return <BranchKiosk key={branch.id} branch={branch} />
 }
 
