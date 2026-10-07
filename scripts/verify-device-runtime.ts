@@ -1,5 +1,6 @@
 import { parseKioskLookup, parseKioskSelection } from '../src/domain/kioskLookup.ts'
 import assert from 'node:assert/strict'
+import { parseKioskAttendance } from '../src/domain/kioskAttendance.ts'
 import { unstable_dev } from 'wrangler'
 import type { MemberActor } from '../workers/members/registration.ts'
 import { sessionCsrf } from '../workers/auth/access.ts'
@@ -165,6 +166,56 @@ export async function verifyDeviceRuntime(
     assert.equal(selectedBody.status, 'active')
     assert.equal(selectedBody.today, '2026-10-05')
     assert.equal(selected.headers.get('Cache-Control'), 'no-store')
+    const checkIn = (
+      key = 'runtime-attendance-first-key',
+      extraHeaders: Record<string, string> = {},
+      body: unknown = { selectionToken },
+      branch = dojo,
+    ) =>
+      runtimeFetch(`/api/kiosk/check-ins?branchId=${branch}`, {
+        method: 'POST',
+        headers: { ...kioskHeaders, 'Idempotency-Key': key, ...extraHeaders },
+        body: JSON.stringify(body),
+      })
+    assert.equal(
+      (await runtimeFetch(`/api/kiosk/check-ins?branchId=${dojo}`, { headers: kioskHeaders }))
+        .status,
+      405,
+    )
+    assert.equal(
+      (await checkIn('runtime-bad-origin-key', { Origin: 'http://invalid.example' })).status,
+      403,
+    )
+    assert.equal(
+      (await checkIn('runtime-unknown-body-key', {}, { selectionToken, today: '2026-10-06' }))
+        .status,
+      400,
+    )
+    assert.equal(
+      (await checkIn('runtime-large-body-key', {}, { selectionToken: 'a'.repeat(5000) })).status,
+      413,
+    )
+    assert.equal(
+      (await checkIn('runtime-wrong-branch-key', {}, { selectionToken }, 'rouge-gwangju')).status,
+      401,
+    )
+    assert.equal(
+      (await checkIn('runtime-admin-cookie-key', { Cookie: adminHeaders.Cookie })).status,
+      401,
+    )
+    const savedResponse = await checkIn()
+    assert.equal(savedResponse.status, 200)
+    const saved = parseKioskAttendance(await savedResponse.json())
+    assert.equal(saved.attendanceDate, '2026-10-05')
+    assert.equal(saved.outcome, 'created')
+    assert(!JSON.stringify(saved).includes(runtimeMember))
+    assert(!JSON.stringify(saved).includes(selectionToken))
+    const duplicate = parseKioskAttendance(
+      await (await checkIn('runtime-attendance-second-key')).json(),
+    )
+    assert.equal(duplicate.outcome, 'already_checked_in')
+    assert.equal(duplicate.attendanceId, saved.attendanceId)
+    assert.equal(duplicate.checkedInAt, saved.checkedInAt)
     assert.equal(
       (
         await runtimeFetch('/api/kiosk/member-selections?branchId=rouge-gwangju', {
@@ -195,6 +246,13 @@ export async function verifyDeviceRuntime(
       )
       .run()
     assert.equal(parseKioskSelection(await (await select()).json()).status, 'paused')
+    const paused = await checkIn('runtime-attendance-paused-key')
+    assert.equal(paused.status, 409)
+    assert.deepEqual(await paused.json(), {
+      code: 'MEMBERSHIP_PAUSED',
+      message: '현재 회원권으로 출석할 수 없습니다.',
+    })
+    assert.equal(parseKioskAttendance(await (await checkIn()).json()).replayed, true)
     await database
       .prepare(
         "UPDATE membership_pauses SET status='cancelled',actual_start_date=NULL,actual_end_date=NULL,resolved_by_admin_id=?,resolved_at=? WHERE id=?",
@@ -207,6 +265,15 @@ export async function verifyDeviceRuntime(
       .bind(runtimePeriod)
       .run()
     assert.equal(parseKioskSelection(await (await select()).json()).status, 'refunded')
+    const refunded = await checkIn('runtime-attendance-refunded-key')
+    assert.equal(refunded.status, 409)
+    const refundedBody: unknown = await refunded.json()
+    assert(refundedBody && typeof refundedBody === 'object' && 'code' in refundedBody)
+    assert.equal(refundedBody.code, 'MEMBERSHIP_REFUNDED')
+    assert.equal(
+      parseKioskAttendance(await (await checkIn()).json()).attendanceId,
+      saved.attendanceId,
+    )
     const revoke = await runtimeFetch(`${base}/${receipt.targetId}`, {
       method: 'DELETE',
       headers: { ...adminHeaders, 'Idempotency-Key': 'device-runtime-revoke-key' },
@@ -218,6 +285,7 @@ export async function verifyDeviceRuntime(
       401,
     )
     assert.equal((await select()).status, 401)
+    assert.equal((await checkIn()).status, 401)
     console.log(
       '실제 원래 Worker 라우팅의 로컬 HTTP 기기 등록·발급·연결·지점/관리자 경계·해제 즉시 차단 검증 통과.',
     )

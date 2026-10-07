@@ -1,0 +1,75 @@
+import { addDays, daysUntil } from './membership.ts'
+export type KioskAttendance = {
+  attendanceId: string
+  attendanceDate: string
+  checkedInAt: string
+  outcome: 'created' | 'already_checked_in'
+  replayed: boolean
+  displayName: string
+  productName: string | null
+  startDate: string
+  endDate: string
+  remainingDays: number
+}
+function record(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+/** 저장된 출석과 최소 기간 정보만 허용하며 불완전한 성공 응답은 완료로 표시하지 않는다. */
+export function parseKioskAttendance(value: unknown): KioskAttendance {
+  if (!record(value)) throw new Error('출석 응답 확인 실패')
+  const receipt = value
+  const fields = [
+    'attendanceId',
+    'attendanceDate',
+    'checkedInAt',
+    'outcome',
+    'replayed',
+    'displayName',
+    'productName',
+    'startDate',
+    'endDate',
+    'remainingDays',
+  ]
+  if (
+    Object.keys(receipt).some((key) => !fields.includes(key)) ||
+    typeof receipt.attendanceId !== 'string' ||
+    !receipt.attendanceId ||
+    receipt.attendanceId.length > 100 ||
+    typeof receipt.attendanceDate !== 'string' ||
+    typeof receipt.checkedInAt !== 'string' ||
+    !Number.isFinite(Date.parse(receipt.checkedInAt)) ||
+    new Date(receipt.checkedInAt).toISOString() !== receipt.checkedInAt ||
+    (receipt.outcome !== 'created' && receipt.outcome !== 'already_checked_in') ||
+    typeof receipt.replayed !== 'boolean' ||
+    typeof receipt.displayName !== 'string' ||
+    !receipt.displayName ||
+    !(receipt.productName === null || typeof receipt.productName === 'string') ||
+    typeof receipt.startDate !== 'string' ||
+    typeof receipt.endDate !== 'string' ||
+    typeof receipt.remainingDays !== 'number' ||
+    !Number.isSafeInteger(receipt.remainingDays) ||
+    receipt.remainingDays < 1
+  )
+    throw new Error('출석 응답 확인 실패')
+  addDays(receipt.attendanceDate, 0)
+  addDays(receipt.startDate, 0)
+  addDays(receipt.endDate, 0)
+  if (
+    receipt.startDate > receipt.attendanceDate ||
+    receipt.endDate < receipt.attendanceDate ||
+    receipt.remainingDays !== daysUntil(receipt.endDate, receipt.attendanceDate) + 1
+  )
+    throw new Error('출석 응답 확인 실패')
+  return {
+    attendanceId: receipt.attendanceId,
+    attendanceDate: receipt.attendanceDate,
+    checkedInAt: receipt.checkedInAt,
+    outcome: receipt.outcome,
+    replayed: receipt.replayed,
+    displayName: receipt.displayName,
+    productName: receipt.productName,
+    startDate: receipt.startDate,
+    endDate: receipt.endDate,
+    remainingDays: receipt.remainingDays,
+  }
+}

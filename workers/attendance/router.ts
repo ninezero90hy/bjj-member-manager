@@ -1,0 +1,78 @@
+import { addDays, todayInSeoul } from '../../src/domain/membership.ts'
+import {
+  AuthError,
+  authConfiguration,
+  assertRequestOrigin,
+  readAuthBody,
+  readAuthCookie,
+  authJson,
+  type AuthEnvironment,
+} from '../auth/http.ts'
+import { requireDeviceIdentity } from '../devices/access.ts'
+import { DEVICE_COOKIE } from '../devices/session-router.ts'
+import { checkInKiosk } from './store.ts'
+const ATTENDANCE_BODY_BYTES = 4096
+/** 기기 전용 쿠키·정확한 Origin·지점·선택 토큰·멱등 키를 검증하고 저장 확인 후에만 성공한다. */
+export async function kioskAttendanceResponse(
+  request: Request,
+  environment: AuthEnvironment & { TEST_TODAY?: string },
+  now = new Date().toISOString(),
+): Promise<Response> {
+  try {
+    if (environment.AUTH_ENABLED !== 'true')
+      return authJson({ code: 'NOT_FOUND', message: '경로를 찾을 수 없습니다.' }, 404)
+    if (request.method !== 'POST')
+      return authJson({ code: 'METHOD_NOT_ALLOWED', message: 'POST 요청을 사용해주세요.' }, 405, {
+        Allow: 'POST',
+      })
+    const configuration = authConfiguration(environment)
+    assertRequestOrigin(request, configuration)
+    const url = new URL(request.url),
+      branchId = url.searchParams.get('branchId')
+    if (!branchId || !/^[A-Za-z0-9_-]{1,100}$/.test(branchId) || url.searchParams.size !== 1)
+      throw new AuthError('INVALID_INPUT', '지점을 확인해주세요.')
+    const body = await readAuthBody(request, ATTENDANCE_BODY_BYTES)
+    if (
+      Object.keys(body).some((key) => key !== 'selectionToken') ||
+      typeof body.selectionToken !== 'string' ||
+      !/^[A-Za-z0-9_-]{43}$/.test(body.selectionToken)
+    )
+      throw new AuthError('INVALID_INPUT', '선택을 확인해주세요.')
+    if (!environment.DB)
+      throw new AuthError('AUTH_NOT_CONFIGURED', '기기 설정을 확인해주세요.', 503)
+    const identity = await requireDeviceIdentity(
+      environment.DB,
+      readAuthCookie(request, DEVICE_COOKIE, configuration) ?? '',
+      now,
+      branchId,
+    )
+    const today =
+      environment.APP_ENV === 'test' && environment.TEST_TODAY
+        ? addDays(environment.TEST_TODAY, 0)
+        : todayInSeoul(new Date(now))
+    return authJson(
+      await checkInKiosk(
+        environment.DB,
+        identity,
+        body.selectionToken,
+        request.headers.get('Idempotency-Key') ?? '',
+        today,
+        now,
+      ),
+    )
+  } catch (error) {
+    if (error instanceof AuthError)
+      return authJson(
+        { code: error.code, message: error.message },
+        error.status,
+        error.status === 429 ? { 'Retry-After': '60' } : {},
+      )
+    return authJson(
+      {
+        code: 'DATABASE_UNAVAILABLE',
+        message: '출석 저장 결과를 확인하지 못했습니다. 같은 요청으로 다시 확인해주세요.',
+      },
+      503,
+    )
+  }
+}

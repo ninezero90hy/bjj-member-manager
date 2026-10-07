@@ -528,7 +528,7 @@ async function verifyAttendanceMemberships(database: D1Database) {
     '출석 회원권 판정은 기간·결제·휴회·출석·이력을 변경하지 않아야 합니다.',
   )
   console.log(
-    `회원권 상태·출석 거절 코드 ${scenarios.length}개와 업무 행 보존 검증 통과. 실제 출석 API·권한 검사는 미구현입니다.`,
+    `회원권 상태·출석 거절 코드 ${scenarios.length}개와 업무 행 보존 검증 통과. 등록 기기 출석 API·권한 검사는 test:members에서 별도로 검증합니다.`,
   )
 }
 
