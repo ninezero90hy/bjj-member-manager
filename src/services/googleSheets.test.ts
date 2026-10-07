@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { requestActivity } from './requestActivity'
 import {
   spreadsheetIdFromInput,
   memberSheetRequest,
@@ -42,7 +43,7 @@ it('sends an atomic new tab plus literal string cells and verifies the created t
     }),
   )
   vi.stubGlobal('fetch', request)
-  await writeMemberSheet(
+  const completion = writeMemberSheet(
     'synthetic-google-token',
     spreadsheetId,
     123,
@@ -50,6 +51,9 @@ it('sends an atomic new tab plus literal string cells and verifies the created t
     snapshot,
     new AbortController().signal,
   )
+  expect(requestActivity.getSnapshot()).toBe(true)
+  await completion
+  expect(requestActivity.getSnapshot()).toBe(false)
   expect(request).toHaveBeenCalledTimes(1)
   expect(request.mock.calls[0][0]).toBe(
     `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}:batchUpdate`,
@@ -79,6 +83,7 @@ it.each([403, 429, 503, 200])(
     await expect(
       writeMemberSheet('token', spreadsheetId, 123, 'MAT', snapshot, new AbortController().signal),
     ).rejects.toThrow('확인하지 못했습니다')
+    expect(requestActivity.getSnapshot()).toBe(false)
     expect(request).toHaveBeenCalledTimes(1)
   },
 )

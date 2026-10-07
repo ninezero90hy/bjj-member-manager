@@ -8,6 +8,7 @@ import { AdminAuthProvider } from './components/AdminAuthProvider'
 import { AdminAuthGate, LoginPage } from './pages/LoginPage'
 import { AdminAccountsPage } from './pages/AdminAccountsPage'
 import { PwaManifest } from './components/PwaManifest'
+import { PageLoadingBar } from './components/PageLoadingBar'
 import './App.css'
 
 export default function App() {
@@ -15,6 +16,7 @@ export default function App() {
     <BrowserRouter>
       <PwaManifest />
       <AdminAuthProvider>
+        <PageLoadingBar />
         <Routes>
           <Route path="/" element={<Navigate to="/admin" replace />} />
           <Route path="/login" element={<LoginPage />} />

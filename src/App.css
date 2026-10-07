@@ -19,6 +19,36 @@
 .login-panel .login-error {
   color: var(--mat-danger);
 }
+.page-loading-bar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 1000;
+  height: 4px;
+  overflow: hidden;
+  background: #d7e9e3;
+  pointer-events: none;
+}
+.page-loading-bar span {
+  display: block;
+  width: 40%;
+  height: 100%;
+  background: var(--green);
+  animation: page-loading-travel 1s ease-in-out infinite alternate;
+}
+@keyframes page-loading-travel {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(150%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-loading-bar span {
+    animation: none;
+    transform: translateX(75%);
+  }
+}
 .google-login-control {
   margin-top: var(--mat-space-6);
   min-height: 44px;
