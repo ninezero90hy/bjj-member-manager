@@ -15,6 +15,7 @@ it('순환 참조 dump의 모든 스키마를 행보다 먼저 두고 트리거�
   )
   expect(prepared).toContain('PRAGMA defer_foreign_keys=ON;')
   expect(prepared).toContain("INSERT INTO a VALUES('x');")
+  expect(() => prepareBackupSql('')).toThrow('테이블 스키마')
   expect(() => prepareBackupSql('DROP TABLE a;')).toThrow('지원하지 않는 dump')
   expect(() => prepareBackupSql('PRAGMA foreign_keys=OFF;')).toThrow('지원하지 않는 dump')
 })

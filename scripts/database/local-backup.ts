@@ -128,6 +128,7 @@ export async function readDatabaseSnapshot(database: D1Database): Promise<Databa
 
 /** 순환 참조가 있는 전체 dump를 스키마 → 행 → 트리거 순서로 가져오며 FK는 유지한다. */
 export function prepareBackupSql(exportedSql: string): string {
+  if (!exportedSql.trim()) throw new Error('테이블 스키마가 없는 dump입니다.')
   const definitions: string[] = []
   const inserts: string[] = []
   const triggers: string[] = []
@@ -148,6 +149,8 @@ export function prepareBackupSql(exportedSql: string): string {
     }
     throw new Error('지원하지 않는 dump 구문입니다. SQL은 출력하지 않습니다.')
   }
+  if (!definitions.some((sql) => /^CREATE TABLE\b/iu.test(sql)))
+    throw new Error('테이블 스키마가 없는 dump입니다.')
   return ['PRAGMA defer_foreign_keys=ON', ...definitions, ...inserts, ...triggers]
     .map((sql) => `${sql.replace(/;$/u, '')};`)
     .join('\n')
