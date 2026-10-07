@@ -1,3 +1,4 @@
+import { adminDashboardResponse } from './dashboard/router.ts'
 import { adminAttendanceResponse } from './attendance/admin-router.ts'
 import { kioskLookupResponse } from './kiosk/router.ts'
 import { kioskAttendanceResponse } from './attendance/router.ts'
@@ -99,6 +100,8 @@ export default {
       return productManagementResponse(request, environment)
     if (/^\/api\/admin\/dojos\/[^/]+\/(?:members\/[^/]+\/)?attendances(?:\/|$)/.test(path))
       return adminAttendanceResponse(request, environment)
+    if (/^\/api\/admin\/dojos\/[^/]+\/dashboard(?:\/|$)/.test(path))
+      return adminDashboardResponse(request, environment)
     if (path.startsWith('/api/admin/dojos/')) return memberManagementResponse(request, environment)
     if (path === '/api/admin/admins' || path.startsWith('/api/admin/admins/'))
       return adminManagementResponse(request, environment)

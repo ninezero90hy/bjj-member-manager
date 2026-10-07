@@ -1,0 +1,94 @@
+import type { D1Database } from '@cloudflare/workers-types'
+import {
+  DASHBOARD_PAGE_SIZE,
+  parseAdminDashboard,
+  type ExpiringMember,
+} from '../../src/domain/adminDashboard.ts'
+import { dashboardExpiryThrough } from '../../src/domain/membership.ts'
+import { AuthError, credentialHash } from '../auth/http.ts'
+import { CURRENT_MEMBER_ACTOR, type MemberActor } from '../members/registration.ts'
+
+// 현재 기간·실제 휴회만 판정하며 membership.ts의 포함 경계를 따른다.
+const ACTIVE_MEMBERS = `SELECT m.id, m.name, p.end_date AS endDate
+  FROM members m JOIN membership_periods p
+    ON p.id=m.current_period_id AND p.member_id=m.id AND p.dojo_id=m.dojo_id
+  WHERE m.dojo_id=? AND m.withdrawn_at IS NULL AND p.status='active'
+    AND p.start_date<=? AND p.end_date>=?
+    AND NOT EXISTS (SELECT 1 FROM membership_pauses pause
+      WHERE pause.dojo_id=m.dojo_id AND pause.member_id=m.id AND pause.period_id=p.id
+        AND pause.actual_start_date<=? AND pause.actual_end_date>=?)`
+type DashboardRow =
+  | ExpiringMember
+  | { allowed: number }
+  | { attendanceCount: number; activeCount: number; expiringCount: number }
+
+/** 권한·전체 수·만료 페이지를 하나의 primary 배치에서 같은 한국 날짜로 읽는다. */
+export async function readAdminDashboard(
+  database: D1Database,
+  actor: MemberActor,
+  dojoId: string,
+  page: number,
+  today: string,
+  now: string,
+) {
+  const session = database.withSession('first-primary')
+  const authority = [
+    dojoId,
+    actor.adminId,
+    actor.version,
+    await credentialHash(actor.credential),
+    now,
+  ]
+  const activeBindings = [dojoId, today, today, today, today]
+  const expiryThrough = dashboardExpiryThrough(today)
+  const results = await session.batch<DashboardRow>([
+    session.prepare(`SELECT ${CURRENT_MEMBER_ACTOR} AS allowed`).bind(...authority),
+    session
+      .prepare(
+        `WITH active AS (${ACTIVE_MEMBERS}) SELECT
+      (SELECT COUNT(*) FROM attendances WHERE dojo_id=? AND attendance_date=?) AS attendanceCount,
+      (SELECT COUNT(*) FROM active) AS activeCount,
+      (SELECT COUNT(*) FROM active WHERE endDate<=?) AS expiringCount
+      WHERE ${CURRENT_MEMBER_ACTOR}`,
+      )
+      .bind(...activeBindings, dojoId, today, expiryThrough, ...authority),
+    session
+      .prepare(
+        `WITH active AS (${ACTIVE_MEMBERS}) SELECT id,name,endDate FROM active
+      WHERE endDate<=? AND ${CURRENT_MEMBER_ACTOR} ORDER BY endDate,name,id LIMIT ? OFFSET ?`,
+      )
+      .bind(
+        ...activeBindings,
+        expiryThrough,
+        ...authority,
+        DASHBOARD_PAGE_SIZE,
+        (page - 1) * DASHBOARD_PAGE_SIZE,
+      ),
+  ])
+  if (results.some((result) => !result.success)) throw new Error('홈 조회가 실패했습니다.')
+  const access = results[0].results[0]
+  if (!access || !('allowed' in access) || access.allowed !== 1)
+    throw new AuthError('FORBIDDEN', '현재 홈 조회 권한이 없습니다.', 403)
+  const totals = results[1].results[0]
+  if (!totals || !('attendanceCount' in totals)) throw new Error('홈 집계를 확인할 수 없습니다.')
+  try {
+    return parseAdminDashboard(
+      {
+        branchId: dojoId,
+        today,
+        expiryThrough,
+        ...totals,
+        members: results[2].results,
+        pagination: {
+          page,
+          pageSize: DASHBOARD_PAGE_SIZE,
+          hasMore: totals.expiringCount > page * DASHBOARD_PAGE_SIZE,
+        },
+      },
+      dojoId,
+      page,
+    )
+  } catch {
+    throw new Error('홈 집계 결과가 일치하지 않습니다.')
+  }
+}

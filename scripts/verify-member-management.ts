@@ -1,3 +1,4 @@
+import { verifyAdminDashboardQueries } from './verify-admin-dashboard.ts'
 import {
   verifyAdminAttendanceQueries,
   verifyAdminAttendanceWrites,
@@ -2381,6 +2382,7 @@ async function verifyRegistration(database: D1Database) {
   await verifyAdminAttendanceWrites(database, actor)
   await verifyAdminAttendanceBoundaries(database, actor)
   await verifyAdminAttendanceHttp(database, actor)
+  await verifyAdminDashboardQueries(database, actor)
   await verifyDeviceRuntime(CONFIG, stateRoot, actor, database)
 
   await database

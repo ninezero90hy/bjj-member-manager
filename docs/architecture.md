@@ -229,7 +229,7 @@ interface ApiError {
 
 | 요청                                                               | 목적                                 | 권한        |
 | ------------------------------------------------------------------ | ------------------------------------ | ----------- |
-| `GET /api/admin/dojos/:dojoId/dashboard?date=2026-10-04`           | 관리자 지표                          | 관리자      |
+| `GET /api/admin/dojos/:dojoId/dashboard?page=1`                    | 관리자 지표                          | 관리자      |
 | `GET /api/admin/dojos/:dojoId/members?q=김&status=active`          | 회원 검색                            | 관리자      |
 | `POST /api/admin/dojos/:dojoId/members`                            | 회원 등록                            | 관리자      |
 | `GET /api/admin/dojos/:dojoId/members/:id`                         | 회원 상세·현재 이용기간              | 관리자      |
