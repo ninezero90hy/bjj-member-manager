@@ -1,3 +1,5 @@
+import { requestActivity } from './requestActivity'
+
 export const API_RESPONSE_TIMEOUT_MS = 15_000
 const UNAVAILABLE_MESSAGE =
   '서비스 응답을 확인하지 못했습니다. 연결 상태를 확인한 뒤 다시 시도해주세요.'
@@ -45,6 +47,7 @@ export async function requestApi(path: string, options: RequestInit = {}) {
     if (!response.ok && !hasApiErrorCode(body)) throw new ApiUnavailableError(response.status)
     return { response, body }
   }
+  const finishActivity = requestActivity.start()
   try {
     return await Promise.race([readResponse(), interrupted])
   } catch (failure) {
@@ -54,5 +57,6 @@ export async function requestApi(path: string, options: RequestInit = {}) {
   } finally {
     clearTimeout(timeout)
     signal?.removeEventListener('abort', cancel)
+    finishActivity()
   }
 }

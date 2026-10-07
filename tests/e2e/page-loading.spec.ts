@@ -1,0 +1,287 @@
+import { expect, test, type Page } from '@playwright/test'
+import type { AdminSession } from '../../src/domain/admin.ts'
+import type { Branch } from '../../src/config/branches.ts'
+import type { MemberPage } from '../../src/domain/memberManagement.ts'
+import type { KioskLookup, KioskSelection } from '../../src/domain/kioskLookup.ts'
+import type { KioskAttendance } from '../../src/domain/kioskAttendance.ts'
+
+const SUWON: Branch = { id: 'rouge-suwon', slug: 'suwon', name: '수원점' }
+const GWANGJU: Branch = { id: 'rouge-gwangju', slug: 'gwangju', name: '광주점' }
+const TODAY = '2026-10-07'
+const TOKEN_A = 'a'.repeat(43)
+const TOKEN_B = 'b'.repeat(43)
+
+function syntheticSession(): AdminSession {
+  return {
+    admin: {
+      id: 'synthetic-loading-admin',
+      name: '가상 로딩 관리자',
+      email: 'loading@example.test',
+      role: 'branch_admin',
+      version: 1,
+    },
+    dojos: [SUWON, GWANGJU],
+    csrfToken: 'synthetic-loading-csrf',
+    expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+  }
+}
+
+/** 실제 계정 없이 인증 화면의 요청 경로만 열고 업무 응답은 테스트가 지정한다. */
+async function mockAuthentication(page: Page, session?: AdminSession) {
+  await page.route('**/api/admin/auth/config', (route) =>
+    route.fulfill({
+      json: {
+        enabled: true,
+        configured: true,
+        previewEnabled: false,
+        clientId: 'synthetic-loading-client',
+      },
+    }),
+  )
+  await page.route('**/api/admin/me', (route) => {
+    if (session) return route.fulfill({ json: session })
+    return route.fulfill({ status: 401, json: { code: 'AUTH_REQUIRED' } })
+  })
+}
+
+/** 응답 완료와 취소를 분리해 전역 로딩의 동시 요청 수명을 검증한다. */
+async function delayedResponse(page: Page, pattern: string, json: unknown, status = 200) {
+  let release: () => void = () => undefined
+  let requests = 0
+  let finished = 0
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(pattern, async (route) => {
+    requests += 1
+    await waiting
+    await route.fulfill({ json, status }).catch(() => undefined)
+    finished += 1
+  })
+  return { release, requests: () => requests, finished: () => finished }
+}
+
+async function expectLoading(page: Page) {
+  const progress = page.getByRole('progressbar', { name: '페이지 로딩' })
+  await expect(progress).toHaveCount(1)
+  await expect(progress).toBeVisible()
+  await expect(progress).toHaveAttribute('aria-valuetext', '처리 중')
+  expect(await progress.getAttribute('aria-valuenow')).toBeNull()
+  return progress
+}
+
+function directory(branchId: string, name: string): MemberPage & { environment: 'test' } {
+  return {
+    branchId,
+    members: [
+      {
+        id: `synthetic-loading-member-${branchId}`,
+        branchId,
+        name,
+        phone: '01000001234',
+        belt: 'white',
+        stripes: 0,
+        registeredDate: TODAY,
+        note: '전역 로딩 검증용 가상 자료',
+        withdrawnAt: null,
+        version: 1,
+        status: 'none',
+      },
+    ],
+    today: TODAY,
+    environment: 'test',
+    pagination: { page: 1, pageSize: 20, hasMore: false },
+  }
+}
+
+test('기본 설정의 동시 상품·기기 조회는 마지막 응답까지 전역 로딩바 하나를 유지한다', async ({
+  page,
+}, testInfo) => {
+  await mockAuthentication(page, syntheticSession())
+  const products = await delayedResponse(page, '**/api/admin/dojos/rouge-suwon/products?page=*', {
+    branchId: SUWON.id,
+    products: [],
+    pagination: { page: 1, pageSize: 20, hasMore: false },
+  })
+  const devices = await delayedResponse(
+    page,
+    '**/api/admin/dojos/rouge-suwon/kiosk-devices?page=*',
+    {
+      branchId: SUWON.id,
+      devices: [],
+      pagination: { page: 1, pageSize: 20, hasMore: false },
+    },
+  )
+  try {
+    await page.goto('/admin/suwon/settings')
+    await expect.poll(products.requests).toBeGreaterThan(0)
+    await expect.poll(devices.requests).toBeGreaterThan(0)
+    const progress = await expectLoading(page)
+    await expect(page.getByRole('button', { name: '태블릿 등록', exact: true })).toBeDisabled()
+    await page.screenshot({ path: testInfo.outputPath('settings-page-loading.png') })
+    products.release()
+    await expect(page.getByText('등록된 상품이 없습니다.', { exact: false })).toBeVisible()
+    await expect(progress).toBeVisible()
+    await expect(page.getByRole('button', { name: '태블릿 등록', exact: true })).toBeDisabled()
+    devices.release()
+    await expect(page.getByText('등록된 태블릿이 없습니다.', { exact: true })).toBeVisible()
+    await expect(progress).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '태블릿 등록', exact: true })).toBeEnabled()
+  } finally {
+    products.release()
+    devices.release()
+  }
+})
+
+test('회원 목록 조회 실패는 전역 로딩을 종료하고 기존 오류 안내를 유지한다', async ({ page }) => {
+  await mockAuthentication(page, syntheticSession())
+  const members = await delayedResponse(
+    page,
+    '**/api/admin/dojos/rouge-suwon/members?*',
+    { code: 'DATABASE_UNAVAILABLE' },
+    503,
+  )
+  try {
+    await page.goto('/admin/suwon/members')
+    await expect.poll(members.requests).toBeGreaterThan(0)
+    const progress = await expectLoading(page)
+    members.release()
+    await expect(page.getByRole('alert')).toContainText('회원 요청을 처리하지 못했습니다')
+    await expect(progress).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: '검색 결과가 없습니다' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '회원 등록', exact: true })).toBeDisabled()
+  } finally {
+    members.release()
+  }
+})
+
+test('등록 키오스크의 기기 확인·회원 조회·선택·출석 저장에 같은 전역 로딩바를 표시한다', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-10-07T03:00:00.000Z') })
+  await mockAuthentication(page)
+  const identity = await delayedResponse(page, '**/api/kiosk/session?branchId=*', {
+    id: 'synthetic-loading-device',
+    branchId: SUWON.id,
+    name: '가상 로딩 태블릿',
+    version: 1,
+    expiresAt: '2027-01-01T00:00:00.000Z',
+  })
+  const lookup: KioskLookup = {
+    outcome: 'choose',
+    candidates: [
+      { displayName: '가**원', selectionToken: TOKEN_A },
+      { displayName: '가**족', selectionToken: TOKEN_B },
+    ],
+  }
+  const selection: KioskSelection = {
+    displayName: '가**원',
+    today: TODAY,
+    status: 'active',
+    productName: '1개월권',
+    endDate: '2026-11-06',
+    remainingDays: 31,
+  }
+  const receipt: KioskAttendance = {
+    attendanceId: 'synthetic-loading-attendance',
+    attendanceDate: TODAY,
+    checkedInAt: '2026-10-07T03:00:00.000Z',
+    outcome: 'created',
+    replayed: false,
+    displayName: selection.displayName,
+    productName: selection.productName,
+    startDate: TODAY,
+    endDate: '2026-11-06',
+    remainingDays: 31,
+  }
+  const candidates = await delayedResponse(page, '**/api/kiosk/member-lookups?branchId=*', lookup)
+  const selected = await delayedResponse(
+    page,
+    '**/api/kiosk/member-selections?branchId=*',
+    selection,
+  )
+  const attendance = await delayedResponse(page, '**/api/kiosk/check-ins?branchId=*', receipt)
+  try {
+    await page.goto('/kiosk/suwon')
+    await expect.poll(identity.requests).toBeGreaterThan(0)
+    const progress = await expectLoading(page)
+    identity.release()
+    await expect(page.getByRole('heading', { name: '출석 · 회원권 확인' })).toBeVisible()
+    await expect(progress).toHaveCount(0)
+    for (const digit of '1001') {
+      await page.getByRole('button', { name: `숫자 ${digit}`, exact: true }).click()
+    }
+    await page.getByRole('button', { name: '회원 확인', exact: true }).click()
+    await expect.poll(candidates.requests).toBeGreaterThan(0)
+    await expectLoading(page)
+    candidates.release()
+    await expect(page.getByRole('heading', { name: '본인을 선택해주세요' })).toBeVisible()
+    await expect(progress).toHaveCount(0)
+    await page.getByRole('button', { name: '가**원 선택' }).click()
+    await expect.poll(selected.requests).toBeGreaterThan(0)
+    await expectLoading(page)
+    selected.release()
+    await expect(page.getByRole('button', { name: '출석 저장', exact: true })).toBeVisible()
+    await expect(progress).toHaveCount(0)
+    await page.getByRole('button', { name: '출석 저장', exact: true }).click()
+    await expect.poll(attendance.requests).toBeGreaterThan(0)
+    await expectLoading(page)
+    await expect(page.getByRole('heading', { name: '출석 완료', exact: true })).toHaveCount(0)
+    attendance.release()
+    await expect(page.getByRole('heading', { name: '출석 완료', exact: true })).toBeVisible()
+    await expect(progress).toHaveCount(0)
+  } finally {
+    identity.release()
+    candidates.release()
+    selected.release()
+    attendance.release()
+  }
+})
+
+test('지점 이동으로 이전 조회를 취소하면 새 지점 완료 후 로딩이 남거나 이전 응답이 표시되지 않는다', async ({
+  page,
+}) => {
+  await mockAuthentication(page, syntheticSession())
+  const previous = await delayedResponse(
+    page,
+    '**/api/admin/dojos/rouge-suwon/members?*',
+    directory(SUWON.id, '가상 이전 지점 회원'),
+  )
+  await page.route('**/api/admin/dojos/rouge-gwangju/dashboard?*', (route) =>
+    route.fulfill({
+      json: {
+        branchId: GWANGJU.id,
+        today: TODAY,
+        expiryThrough: '2026-10-14',
+        attendanceCount: 7,
+        activeCount: 11,
+        expiringCount: 0,
+        members: [],
+        pagination: { page: 1, pageSize: 20, hasMore: false },
+      },
+    }),
+  )
+  let cancelledRequests = 0
+  page.on('requestfailed', (request) => {
+    if (new URL(request.url()).pathname === '/api/admin/dojos/rouge-suwon/members')
+      cancelledRequests += 1
+  })
+  try {
+    await page.goto('/admin/suwon/members')
+    await expect.poll(previous.requests).toBeGreaterThan(0)
+    const progress = await expectLoading(page)
+    const cancelledBeforeSwitch = cancelledRequests
+    await page.getByRole('combobox', { name: '관리 지점' }).selectOption(GWANGJU.slug)
+    await expect(page).toHaveURL(/\/admin\/gwangju$/)
+    await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toContainText('7명')
+    await expect.poll(() => cancelledRequests).toBeGreaterThan(cancelledBeforeSwitch)
+    await expect(progress).toHaveCount(0)
+    previous.release()
+    await expect.poll(previous.finished).toBe(previous.requests())
+    await expect(page.getByText('가상 이전 지점 회원', { exact: true })).toHaveCount(0)
+    await expect(progress).toHaveCount(0)
+    await expect(page.getByRole('combobox', { name: '관리 지점' })).toHaveValue(GWANGJU.slug)
+  } finally {
+    previous.release()
+  }
+})

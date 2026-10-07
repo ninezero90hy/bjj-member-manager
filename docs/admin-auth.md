@@ -103,6 +103,8 @@ Workers 환경에 `AUTH_ENABLED=true`, `GOOGLE_CLIENT_ID=<웹 클라이언트 ID
 
 브라우저에는 Google 토큰·세션 응답을 영구 저장하지 않는다. 로그인 화면은 승인 대기 신청 번호와 설정·SDK 오류를 안내한다. 설정 조회 실패나 인증 미설정 상태에서는 관리자 화면을 열지 않는다. 인증이 꺼져 있고 서버가 명시적으로 개발 미리보기를 허용하는 경우에만 가상 화면을 연다.
 
+초기 로그인 상태 확인과 창 복귀 후 권한 재확인 중에는 모든 페이지가 사용하는 [공통 로딩바](architecture.md#브라우저-공통-로딩-표시)와 상태 안내를 표시한다. 확인 중에는 이전 관리자 화면을 숨기고 기존 요청을 취소한다. 세션·권한 검사와 요청 시점은 유지한다.
+
 단위 검증은 RSA 서명·claims, HTTP·쿠키·CSRF·세션 경계와 프런트 응답 검증을 포함한다. 실제 격리 D1에서는 승인·세션 교체·즉시 권한 조회·경합·롤백을 검증한다. `npm run test:auth:runtime`은 임시 RSA 키로 서명한 JWT와 격리 local workerd·D1을 사용하여 승인 대기부터 세션 교체·로그아웃까지 실제 HTTP 경로를 검증한다. 개인 키·토큰·쿠키는 메모리에서만 사용한다. 로그인 화면 E2E의 Google 응답은 테스트 대역이며 실제 Google 계정 로그인 실측과 구분한다. 회원·이력 조회의 세션·지점 제한도 실제 로컬 HTTP와 D1에서 검증한다.
 
 공식 자료: [Google ID 토큰 검증](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token), [GIS JavaScript API](https://developers.google.com/identity/gsi/web/reference/js-reference), [jose](https://github.com/panva/jose).
