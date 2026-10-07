@@ -18,6 +18,18 @@ npm run db:seed:test
 
 Wrangler가 `d1_migrations`에 적용 파일명을 기록한다. 같은 명령을 다시 실행하면 이미 적용한 파일을 건너뛴다. 적용한 SQL 파일은 수정하지 않고 변경이 필요하면 다음 번호의 마이그레이션을 추가한다. `migrations_dir`는 Wrangler 설정 파일을 기준으로 해석한다. [공식 마이그레이션 안내](https://developers.cloudflare.com/d1/reference/migrations/)
 
+### 기존 개발 DB 업데이트
+
+코드 업데이트에 새 마이그레이션이 포함되면 기존 개발 DB에도 다음 명령을 실행한다. `npm run dev`는 DB 스키마를 자동 갱신하지 않는다.
+
+```bash
+npm run db:migrate:development
+```
+
+이 명령은 개발 서버와 같은 `development` 환경·`.wrangler/state/development/v3` DB의 미적용 마이그레이션만 순서대로 적용한다. 기존 자료를 보존하며 시드를 다시 실행할 필요는 없다.
+
+기본 설정의 상품·기기 목록이 `503 DATABASE_UNAVAILABLE`로 실패하고 DB 조회에서 `no such column: version`이 확인되면 적용 이력을 확인한다. 상품의 `0003_product_management.sql`, 기기의 `0005_kiosk_device_credentials.sql`부터 사용하는 컬럼이 이전 DB에는 없을 수 있다. 마이그레이션 적용 후 설정 화면의 **다시 불러오기**와 **기기 목록 다시 불러오기**를 누른다. 기기 목록 조회가 성공하면 **태블릿 등록** 버튼이 활성화된다.
+
 ## 로컬 DB 동작과 연결 설정
 
 로컬 D1은 내 컴퓨터에서 실행되는 **SQLite 데이터베이스**다. `npm run dev`가 Vite와 로컬 Workers 런타임을 함께 실행하고, Worker가 D1 binding인 `env.DB`로 접근한다. MariaDB·Oracle처럼 별도 DB 서버를 설치하거나 host·port·사용자·비밀번호를 설정할 필요가 없다. 브라우저는 조회 API를 호출하고 Worker가 SQL을 실행한다. [D1 로컬 개발](https://developers.cloudflare.com/d1/best-practices/local-development/)
@@ -32,7 +44,7 @@ Wrangler가 `d1_migrations`에 적용 파일명을 기록한다. 같은 명령�
 
 `DB`는 코드에서 사용할 연결 이름이며 DB 계정명이 아니다. 로컬 설정의 `database_id`는 개발 DB를 구분하는 예시 식별 값이다. 원격 DB 접속 주소나 비밀번호가 아니다.
 
-처음에는 위 마이그레이션·개발 시드를 실행하고 이후에는 `npm run dev`만 실행한다. 서버를 재시작해도 같은 파일의 데이터가 남아 있다. `npm run dev`는 마이그레이션·시드를 자동 적용하지 않는다. `fixtures/database/development.sql`은 초기 자료를 넣는 SQL이며 DB 파일 자체가 아니다. fixture를 수정하거나 시드를 재실행해도 이미 저장한 자료는 자동 변경되지 않는다.
+처음에는 위 마이그레이션·개발 시드를 실행한다. 이후 새 마이그레이션이 없으면 `npm run dev`만 실행한다. 서버를 재시작해도 같은 파일의 데이터가 남아 있다. `npm run dev`는 마이그레이션·시드를 자동 적용하지 않는다. `fixtures/database/development.sql`은 초기 자료를 넣는 SQL이며 DB 파일 자체가 아니다. fixture를 수정하거나 시드를 재실행해도 이미 저장한 자료는 자동 변경되지 않는다.
 
 로컬 DB와 Cloudflare의 원격 D1은 별개다. 로컬 자료를 수정해도 원격 DB에 자동 동기화되지 않으며, 로컬 실행에는 Cloudflare 로그인이 필요하지 않다.
 
