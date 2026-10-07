@@ -1,3 +1,20 @@
+import { createMemberQueryStore } from '../workers/members/queries.ts'
+import { getMemberState, type ManagedMember } from '../src/domain/memberManagement.ts'
+import { daysUntil } from '../src/domain/membership.ts'
+import { createMembershipAdjustmentStore } from '../workers/memberships/adjustments.ts'
+import { createMembershipPauseStore } from '../workers/memberships/pauses.ts'
+import { createMembershipPauseResolutionStore } from '../workers/memberships/pause-resolutions.ts'
+import { createMembershipRefundStore } from '../workers/memberships/refunds.ts'
+import { createMembershipPurchaseStore } from '../workers/memberships/purchases.ts'
+import { createProductStore } from '../workers/products/store.ts'
+import { createMemberChangeStore } from '../workers/members/changes.ts'
+import { checkInKiosk } from '../workers/attendance/store.ts'
+import { readAdminAttendance } from '../workers/attendance/admin-queries.ts'
+import { createAdminAccountStore } from '../workers/auth/accounts.ts'
+import { createAdminManagementStore } from '../workers/auth/management.ts'
+import { createAdminSessionStore } from '../workers/auth/sessions.ts'
+import { adminDashboardResponse } from '../workers/dashboard/router.ts'
+import { parseAdminDashboard } from '../src/domain/adminDashboard.ts'
 import assert from 'node:assert/strict'
 import type { D1Database } from '@cloudflare/workers-types'
 import type { MemberActor } from '../workers/members/registration.ts'
@@ -74,4 +91,600 @@ export async function verifyAdminDashboardQueries(database: D1Database, actor: M
       .run()
   assert.equal((await read()).activeCount, before.activeCount)
   assert.equal((await read()).attendanceCount, before.attendanceCount + 1)
+}
+
+/** 기존 저장 서비스를 거친 변경을 상세의 도메인 상태·실제 출석과 매번 독립 대조한다. */
+export async function verifyAdminDashboardMutations(database: D1Database, actor: MemberActor) {
+  const queries = createMemberQueryStore(database)
+  const read = () => readAdminDashboard(database, actor, DOJO, 1, TODAY, ATTENDANCE_NOW)
+  const compare = async () => {
+    const dashboard = await read()
+    const members: ManagedMember[] = []
+    for (let page = 1; ; page += 1) {
+      const result = await queries.list(
+        actor,
+        DOJO,
+        { q: '', status: 'all', page },
+        TODAY,
+        ATTENDANCE_NOW,
+      )
+      members.push(...result.members)
+      if (!result.pagination.hasMore) break
+    }
+    const active = members.filter((member) => getMemberState(member, dashboard.today) === 'active')
+    const expiring = active.filter(
+      (member) => member.membership && daysUntil(member.membership.endDate, dashboard.today) <= 7,
+    )
+    const daily = await database
+      .prepare(
+        'SELECT COUNT(DISTINCT member_id) AS total FROM attendances WHERE dojo_id=? AND attendance_date=?',
+      )
+      .bind(DOJO, dashboard.today)
+      .first<{ total: number }>()
+    assert.equal(dashboard.activeCount, active.length)
+    assert.equal(dashboard.expiringCount, expiring.length)
+    assert.equal(dashboard.attendanceCount, daily?.total)
+    assert.deepEqual(
+      dashboard.members.map((member) => member.id),
+      expiring
+        .sort((first, second) => {
+          const endDate = (first.membership?.endDate ?? '').localeCompare(
+            second.membership?.endDate ?? '',
+          )
+          if (endDate) return endDate
+          // SQLite BINARY 이름 정렬과 동일한 코드 포인트 순서를 사용한다.
+          if (first.name !== second.name) return first.name < second.name ? -1 : 1
+          return first.id < second.id ? -1 : 1
+        })
+        .slice(0, 20)
+        .map((member) => member.id),
+    )
+    return dashboard
+  }
+  const before = await compare()
+  const fixture = await attendanceFixture(database, actor)
+  const profile = async () => {
+    const member = await queries.find(actor, DOJO, fixture.memberId, TODAY, ATTENDANCE_NOW)
+    assert(member?.membership)
+    return {
+      memberVersion: member.version,
+      periodId: member.membership.id,
+      periodVersion: member.currentPeriodVersion ?? 0,
+    }
+  }
+  const attendance = createAdminAttendanceStore(database)
+  const receipt = await attendance.checkIn(
+    actor,
+    DOJO,
+    fixture.memberId,
+    { reason: '현황 출석' },
+    'dashboard-mutation-manual',
+    TODAY,
+    ATTENDANCE_NOW,
+  )
+  const duplicates = await Promise.all([
+    attendance.checkIn(
+      actor,
+      DOJO,
+      fixture.memberId,
+      { reason: '현황 출석' },
+      'dashboard-mutation-manual',
+      TODAY,
+      ATTENDANCE_NOW,
+    ),
+    attendance.checkIn(
+      actor,
+      DOJO,
+      fixture.memberId,
+      { reason: '현황 출석' },
+      'dashboard-mutation-new-key',
+      TODAY,
+      ATTENDANCE_NOW,
+    ),
+    checkInKiosk(
+      database,
+      fixture.identity,
+      fixture.token,
+      'dashboard-mutation-kiosk',
+      TODAY,
+      ATTENDANCE_NOW,
+    ),
+  ])
+  for (const saved of duplicates) {
+    assert.equal(saved.attendanceId, receipt.attendanceId)
+    assert.equal(saved.checkedInAt, receipt.checkedInAt)
+  }
+  assert.equal((await compare()).attendanceCount, before.attendanceCount + 1)
+  await attendance.correct(
+    actor,
+    DOJO,
+    fixture.memberId,
+    receipt.attendanceId,
+    {
+      version: receipt.version,
+      checkedInAt: '2026-10-06T23:59:00.000Z',
+      reason: '현황 시각 정정',
+    },
+    'dashboard-mutation-correction',
+    ATTENDANCE_NOW,
+  )
+  assert.equal((await compare()).attendanceCount, before.attendanceCount + 1)
+  const corrected = await readAdminAttendance(
+    database,
+    actor,
+    DOJO,
+    fixture.memberId,
+    null,
+    1,
+    TODAY,
+    ATTENDANCE_NOW,
+  )
+  assert.equal(corrected.entries[0].checkedInAt, '2026-10-06T23:59:00.000Z')
+  const adjust = async (startDate: string, endDate: string, key: string) => {
+    await createMembershipAdjustmentStore(database).adjust(
+      actor,
+      DOJO,
+      fixture.memberId,
+      { ...(await profile()), startDate, endDate, reason: '홈 명세 기간' },
+      key,
+      ATTENDANCE_NOW,
+    )
+    return compare()
+  }
+  assert.equal(
+    (await adjust(TODAY, '2026-10-14', 'dashboard-adjust-boundary')).expiringCount,
+    before.expiringCount + 1,
+  )
+  assert.equal(
+    (await adjust('2026-10-08', '2026-10-14', 'dashboard-adjust-upcoming')).activeCount,
+    before.activeCount,
+  )
+  assert.equal(
+    (await adjust('2026-10-01', '2026-10-06', 'dashboard-adjust-expired')).activeCount,
+    before.activeCount,
+  )
+  assert.equal(
+    (await adjust(TODAY, '2026-10-14', 'dashboard-adjust-active')).activeCount,
+    before.activeCount + 1,
+  )
+  const pause = createMembershipPauseStore(database)
+  const resolution = createMembershipPauseResolutionStore(database)
+  const resolveLatest = async (action: 'cancel' | 'return', key: string) => {
+    const latest = await database
+      .prepare('SELECT id FROM membership_pauses WHERE member_id=? ORDER BY rowid DESC LIMIT 1')
+      .bind(fixture.memberId)
+      .first<{ id: string }>()
+    assert(latest)
+    await resolution.resolve(
+      actor,
+      DOJO,
+      fixture.memberId,
+      latest.id,
+      action,
+      { ...(await profile()), expectedToday: TODAY, reason: '홈 휴회 해결' },
+      key,
+      ATTENDANCE_NOW,
+    )
+    return compare()
+  }
+  await pause.register(
+    actor,
+    DOJO,
+    fixture.memberId,
+    {
+      ...(await profile()),
+      startDate: TODAY,
+      endDate: TODAY,
+      expectedToday: TODAY,
+      reason: '오늘 휴회',
+    },
+    'dashboard-pause-today',
+    ATTENDANCE_NOW,
+  )
+  assert.equal((await compare()).activeCount, before.activeCount)
+  assert.equal(
+    (await resolveLatest('return', 'dashboard-return-today')).expiringCount,
+    before.expiringCount + 1,
+  )
+  await pause.register(
+    actor,
+    DOJO,
+    fixture.memberId,
+    {
+      ...(await profile()),
+      startDate: '2026-10-08',
+      endDate: '2026-10-09',
+      expectedToday: TODAY,
+      reason: '예정 휴회',
+    },
+    'dashboard-pause-future',
+    ATTENDANCE_NOW,
+  )
+  assert.equal((await compare()).activeCount, before.activeCount + 1)
+  assert.equal((await compare()).expiringCount, before.expiringCount)
+  assert.equal(
+    (await resolveLatest('cancel', 'dashboard-cancel-future')).expiringCount,
+    before.expiringCount + 1,
+  )
+  await createMembershipRefundStore(database).refund(
+    actor,
+    DOJO,
+    fixture.memberId,
+    { ...(await profile()), amount: 0, refundDate: TODAY, reason: '홈 환불 중지' },
+    'dashboard-refund',
+    ATTENDANCE_NOW,
+  )
+  const refunded = await compare()
+  assert.equal(refunded.activeCount, before.activeCount)
+  assert.equal(refunded.expiringCount, before.expiringCount)
+  assert.equal(refunded.attendanceCount, before.attendanceCount + 1)
+  assert.deepEqual(
+    (
+      await readAdminAttendance(
+        database,
+        actor,
+        DOJO,
+        fixture.memberId,
+        null,
+        1,
+        TODAY,
+        ATTENDANCE_NOW,
+      )
+    ).entries,
+    corrected.entries,
+  )
+  assert.deepEqual(
+    await attendance.checkIn(
+      actor,
+      DOJO,
+      fixture.memberId,
+      { reason: '현황 출석' },
+      'dashboard-mutation-manual',
+      TODAY,
+      ATTENDANCE_NOW,
+    ),
+    { ...receipt, replayed: true },
+  )
+
+  await assert.rejects(
+    () =>
+      attendance.checkIn(
+        actor,
+        DOJO,
+        fixture.memberId,
+        { reason: '환불 뒤 새 출석' },
+        'dashboard-refund-new-checkin',
+        TODAY,
+        ATTENDANCE_NOW,
+      ),
+    (error: unknown) => error instanceof AuthError && error.code === 'MEMBERSHIP_REFUNDED',
+  )
+  assert.equal(
+    (await adjust(TODAY, '2026-10-14', 'dashboard-refunded-adjust')).activeCount,
+    before.activeCount,
+  )
+  const product = await createProductStore(database).create(
+    actor,
+    DOJO,
+    {
+      name: '홈 추가 구매 검증',
+      durationMonths: 1,
+      price: 100000,
+      isActive: true,
+      salesTerms: '합성 명세',
+    },
+    'dashboard-product',
+    ATTENDANCE_NOW,
+  )
+  await createMembershipPurchaseStore(database).purchase(
+    actor,
+    DOJO,
+    fixture.memberId,
+    {
+      ...(await profile()),
+      productId: product.targetId,
+      productVersion: 1,
+      amount: 100000,
+      method: 'cash',
+      note: '',
+      expectedToday: TODAY,
+      termsConfirmed: true,
+    },
+    'dashboard-purchase-after-refund',
+    ATTENDANCE_NOW,
+  )
+  assert.equal((await compare()).activeCount, before.activeCount + 1)
+  assert.equal((await compare()).expiringCount, before.expiringCount)
+  const current = await queries.find(actor, DOJO, fixture.memberId, TODAY, ATTENDANCE_NOW)
+  assert(current)
+  await createMemberChangeStore(database).withdraw(
+    actor,
+    DOJO,
+    fixture.memberId,
+    { version: current.version },
+    'dashboard-withdraw',
+    ATTENDANCE_NOW,
+  )
+  assert.equal((await compare()).activeCount, before.activeCount)
+  assert.equal((await compare()).attendanceCount, before.attendanceCount + 1)
+
+  const race = await attendanceFixture(database, actor)
+  const beforeRace = await compare()
+  const racing = await Promise.all([
+    attendance.checkIn(
+      actor,
+      DOJO,
+      race.memberId,
+      { reason: '동시 홈 출석' },
+      'dashboard-race-manual',
+      TODAY,
+      ATTENDANCE_NOW,
+    ),
+    attendance.checkIn(
+      actor,
+      DOJO,
+      race.memberId,
+      { reason: '동시 홈 출석' },
+      'dashboard-race-manual',
+      TODAY,
+      ATTENDANCE_NOW,
+    ),
+    checkInKiosk(
+      database,
+      race.identity,
+      race.token,
+      'dashboard-race-kiosk',
+      TODAY,
+      ATTENDANCE_NOW,
+    ),
+  ])
+  for (const saved of racing) {
+    assert.equal(saved.attendanceId, racing[0].attendanceId)
+    assert.equal(saved.checkedInAt, racing[0].checkedInAt)
+  }
+  assert.equal((await compare()).attendanceCount, beforeRace.attendanceCount + 1)
+  await database
+    .prepare('UPDATE members SET withdrawn_at=? WHERE id=?')
+    .bind(ATTENDANCE_NOW, race.memberId)
+    .run()
+
+  const returned = await attendanceFixture(database, actor)
+  await database
+    .prepare('UPDATE membership_periods SET start_date=? WHERE id=?')
+    .bind('2026-10-01', returned.periodId)
+    .run()
+  const pauseId = crypto.randomUUID()
+  await database
+    .prepare(
+      `INSERT INTO membership_pauses(id,dojo_id,member_id,period_id,requested_start_date,requested_end_date,actual_start_date,actual_end_date,granted_days,recovered_days,status,created_by_admin_id,created_at,resolved_by_admin_id,resolved_at)
+    VALUES(?,?,?,?,'2026-10-06','2026-10-07','2026-10-06','2026-10-06',2,1,'returned',?,?,?,?)`,
+    )
+    .bind(
+      pauseId,
+      DOJO,
+      returned.memberId,
+      returned.periodId,
+      actor.adminId,
+      ATTENDANCE_NOW,
+      actor.adminId,
+      ATTENDANCE_NOW,
+    )
+    .run()
+  assert.equal((await compare()).activeCount, before.activeCount + 1)
+  await database
+    .prepare('UPDATE membership_pauses SET actual_end_date=?,recovered_days=0 WHERE id=?')
+    .bind(TODAY, pauseId)
+    .run()
+  assert.equal((await compare()).activeCount, before.activeCount)
+  await database
+    .prepare('UPDATE members SET withdrawn_at=? WHERE id=?')
+    .bind(ATTENDANCE_NOW, returned.memberId)
+    .run()
+
+  const noPeriod = await attendanceFixture(database, actor)
+  await database
+    .prepare('UPDATE members SET current_period_id=NULL WHERE id=?')
+    .bind(noPeriod.memberId)
+    .run()
+  assert.equal((await compare()).activeCount, before.activeCount)
+  await database
+    .prepare('UPDATE members SET withdrawn_at=? WHERE id=?')
+    .bind(ATTENDANCE_NOW, noPeriod.memberId)
+    .run()
+  const foreign = await readAdminDashboard(
+    database,
+    actor,
+    'rouge-gwangju',
+    1,
+    TODAY,
+    ATTENDANCE_NOW,
+  )
+  assert(!foreign.members.some((member) => member.id === fixture.memberId))
+  console.log(
+    '홈 집계와 회원 상세 상태·실제 하루 출석 대조, 중복/정정·기간 경계·휴회/복귀/취소·환불/재구매/탈퇴 반영 검증 통과.',
+  )
+}
+
+/** 현재 권한·서버 한국 자정·미리보기 차단·DB 실패와 HTTP 입력 계약을 확인한다. */
+export async function verifyAdminDashboardHttp(database: D1Database, rootActor: MemberActor) {
+  const origin = 'http://localhost:5173'
+  const approvalId = await createAdminAccountStore(database).requestApproval(
+    {
+      sub: 'synthetic-dashboard-admin',
+      email: 'dashboard-admin@example.test',
+      name: '현황 검증 관리자',
+    },
+    ATTENDANCE_NOW,
+  )
+  const approved = await createAdminManagementStore(database).approve(
+    rootActor,
+    { requestId: approvalId, role: 'branch_admin', dojoIds: [DOJO] },
+    ATTENDANCE_NOW,
+  )
+  const issued = await createAdminSessionStore(database).issue(approved.id, ATTENDANCE_NOW)
+  const actor = { adminId: approved.id, version: approved.version, credential: issued.credential }
+  const environment = {
+    APP_ENV: 'test',
+    AUTH_ENABLED: 'true',
+    AUTH_ORIGIN: origin,
+    GOOGLE_CLIENT_ID: 'synthetic-local-client',
+    DB: database,
+  }
+  const headers = {
+    Origin: origin,
+    Cookie: `bjj_admin=${actor.credential}`,
+    'X-Bjj-Request': '1',
+    'X-Bjj-Admin-Version': String(actor.version),
+  }
+  const path = `/api/admin/dojos/${DOJO}/dashboard`
+  const invoke = (suffix = '', method = 'GET', extraHeaders: Record<string, string> = {}) =>
+    adminDashboardResponse(
+      new Request(`${origin}${path}${suffix}`, {
+        method,
+        headers: { ...headers, ...extraHeaders },
+      }),
+      environment,
+      { now: () => new Date(ATTENDANCE_NOW) },
+    )
+  const response = await invoke('?page=1')
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('Cache-Control'), 'no-store')
+  assert.deepEqual(
+    parseAdminDashboard(await response.json(), DOJO, 1),
+    await readAdminDashboard(database, actor, DOJO, 1, TODAY, ATTENDANCE_NOW),
+  )
+  for (const query of ['?date=2026-10-06', '?page=1&page=2', '?page=0', '?unknown=1'])
+    assert.equal((await invoke(query)).status, 400)
+  assert.equal((await invoke('', 'POST')).status, 405)
+  assert.equal((await invoke('/unknown')).status, 404)
+  assert.equal((await invoke('', 'GET', { Origin: 'https://foreign.example' })).status, 403)
+  assert.equal((await invoke('', 'GET', { 'X-Bjj-Admin-Version': '999' })).status, 409)
+  assert.equal(
+    (
+      await adminDashboardResponse(new Request(`${origin}${path}`, { headers }), {
+        ...environment,
+        AUTH_ENABLED: 'false',
+      })
+    ).status,
+    404,
+  )
+  assert.equal(
+    (
+      await adminDashboardResponse(
+        new Request(`${origin}/api/admin/dojos/rouge-gwangju/dashboard`, { headers }),
+        environment,
+        { now: () => new Date(ATTENDANCE_NOW) },
+      )
+    ).status,
+    403,
+  )
+  const failure = new Proxy(database, {
+    get(target, property, receiver) {
+      if (property === 'withSession')
+        return () => {
+          throw new Error('합성 DB 실패')
+        }
+      return Reflect.get(target, property, receiver)
+    },
+  })
+  assert.equal(
+    (
+      await adminDashboardResponse(
+        new Request(`${origin}${path}`, { headers }),
+        { ...environment, DB: failure },
+        { now: () => new Date(ATTENDANCE_NOW) },
+      )
+    ).status,
+    503,
+  )
+  await database
+    .prepare('DELETE FROM admin_dojo_permissions WHERE admin_id=? AND dojo_id=?')
+    .bind(actor.adminId, DOJO)
+    .run()
+  assert.equal((await invoke()).status, 403)
+  await assert.rejects(
+    () => readAdminDashboard(database, actor, DOJO, 1, TODAY, ATTENDANCE_NOW),
+    (error: unknown) => error instanceof AuthError && error.status === 403,
+  )
+  await database
+    .prepare('INSERT INTO admin_dojo_permissions(admin_id,dojo_id,created_at) VALUES(?,?,?)')
+    .bind(actor.adminId, DOJO, ATTENDANCE_NOW)
+    .run()
+  await database
+    .prepare('UPDATE admins SET disabled_at=? WHERE id=?')
+    .bind(ATTENDANCE_NOW, actor.adminId)
+    .run()
+  assert.equal((await invoke()).status, 401)
+  await database.prepare('UPDATE admins SET disabled_at=NULL WHERE id=?').bind(actor.adminId).run()
+  assert.equal(
+    (
+      await adminDashboardResponse(new Request(`${origin}${path}`, { headers }), environment, {
+        now: () => new Date('2026-10-08T00:00:00.000Z'),
+      })
+    ).status,
+    401,
+  )
+
+  const midnight = await createAdminSessionStore(database).issue(
+    rootActor.adminId,
+    '2026-10-07T14:00:00.000Z',
+  )
+  const midnightActor = { ...rootActor, credential: midnight.credential }
+  const fixture = await attendanceFixture(database, rootActor)
+  const midnightHeaders = {
+    ...headers,
+    Cookie: `bjj_admin=${midnightActor.credential}`,
+    'X-Bjj-Admin-Version': String(midnightActor.version),
+  }
+  const readAt = async (now: string) => {
+    const response = await adminDashboardResponse(
+      new Request(`${origin}${path}`, { headers: midnightHeaders }),
+      { ...environment, APP_ENV: 'development', TEST_TODAY: '2000-01-01' },
+      { now: () => new Date(now) },
+    )
+    assert.equal(response.status, 200)
+    return parseAdminDashboard(await response.json(), DOJO, 1)
+  }
+  const lastDay = await readAt('2026-10-07T14:59:59.999Z'),
+    nextDay = await readAt('2026-10-07T15:00:00.000Z')
+  assert.equal(lastDay.today, TODAY)
+  assert.equal(nextDay.today, '2026-10-08')
+  assert.equal(lastDay.expiryThrough, '2026-10-14')
+  assert.equal(nextDay.expiryThrough, '2026-10-15')
+  const expectedLast = await createMemberQueryStore(database).find(
+    midnightActor,
+    DOJO,
+    fixture.memberId,
+    lastDay.today,
+    '2026-10-07T14:59:59.999Z',
+  )
+  const expectedNext = await createMemberQueryStore(database).find(
+    midnightActor,
+    DOJO,
+    fixture.memberId,
+    nextDay.today,
+    '2026-10-07T15:00:00.000Z',
+  )
+  assert.equal(expectedLast?.status, 'active')
+  assert.equal(expectedNext?.status, 'expired')
+  assert.equal(
+    (
+      await readAdminDashboard(
+        database,
+        midnightActor,
+        DOJO,
+        1,
+        nextDay.today,
+        '2026-10-07T15:00:00.000Z',
+      )
+    ).activeCount,
+    nextDay.activeCount,
+  )
+  await database
+    .prepare('UPDATE members SET withdrawn_at=? WHERE id=?')
+    .bind(ATTENDANCE_NOW, fixture.memberId)
+    .run()
+  console.log(
+    '홈 HTTP 현재 지점/권한/버전·비활성/만료·Origin·입력·no-store·DB 실패·한국 자정·운영 TEST_TODAY 무시 검증 통과.',
+  )
 }

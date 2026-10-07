@@ -173,3 +173,61 @@ test('연장 링크는 현재 회원을 다시 조회한 뒤 해당 회원 구�
   await expect(page.getByRole('region', { name: '회원권 구매', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: '회원권 등록·추가 구매' })).toBeVisible()
 })
+
+test('지점 전환 후 늦게 온 이전 지점 응답은 현재 집계에 섞이지 않는다', async ({ page }) => {
+  await session(page, true)
+  let release: (() => void) | undefined
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let completed: (() => void) | undefined
+  const completion = new Promise<void>((resolve) => {
+    completed = resolve
+  })
+  let delayed = false
+  await page.route('**/api/admin/dojos/rouge-suwon/dashboard?*', async (route) => {
+    if (!delayed) return route.fulfill({ json: { ...empty, attendanceCount: 1 } })
+    await waiting
+    await route.fulfill({ json: { ...empty, attendanceCount: 999 } }).catch(() => undefined)
+    completed?.()
+  })
+  await page.route('**/api/admin/dojos/rouge-gwangju/dashboard?*', (route) =>
+    route.fulfill({ json: { ...empty, branchId: 'rouge-gwangju', attendanceCount: 7 } }),
+  )
+  await page.goto('/admin/suwon')
+  await expect(page.getByLabel('오늘 출석 인원')).toContainText('1명')
+  delayed = true
+  const oldRequest = page.waitForRequest('**/api/admin/dojos/rouge-suwon/dashboard?*')
+  await page.getByRole('button', { name: '현황 다시 조회' }).click()
+  await oldRequest
+  await expect(page.getByLabel('오늘 출석 인원')).toHaveCount(0)
+  await page.getByLabel('관리 지점').selectOption('gwangju')
+  await expect(page.getByLabel('오늘 출석 인원')).toContainText('7명')
+  release?.()
+  await completion
+  await expect(page.getByLabel('오늘 출석 인원')).toContainText('7명')
+  await expect(page.getByText('999명')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '출석 기록 확인' })).toHaveAttribute(
+    'href',
+    '/admin/gwangju/attendance',
+  )
+})
+
+test('현재 권한 버전이 달라지면 세션을 갱신하고 이전 집계를 폐기한다', async ({ page }) => {
+  await session(page)
+  let denied = false
+  await page.route('**/dashboard?*', (route) =>
+    denied
+      ? route.fulfill({ status: 409, json: { code: 'ADMIN_ACCESS_CHANGED' } })
+      : route.fulfill({ json: { ...empty, attendanceCount: 9 } }),
+  )
+  await page.goto('/admin/suwon')
+  await expect(page.getByLabel('오늘 출석 인원')).toContainText('9명')
+  await page.route('**/api/admin/me', (route) =>
+    route.fulfill({ status: 401, json: { code: 'UNAUTHORIZED' } }),
+  )
+  denied = true
+  await page.getByRole('button', { name: '현황 다시 조회' }).click()
+  await expect(page.getByRole('heading', { name: '관리자 로그인' })).toBeVisible()
+  await expect(page.getByLabel('오늘 출석 인원')).toHaveCount(0)
+})

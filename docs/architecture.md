@@ -229,7 +229,7 @@ interface ApiError {
 
 | 요청                                                               | 목적                                 | 권한        |
 | ------------------------------------------------------------------ | ------------------------------------ | ----------- |
-| `GET /api/admin/dojos/:dojoId/dashboard?page=1`                    | 관리자 지표                          | 관리자      |
+| `GET /api/admin/dojos/:dojoId/dashboard?page=1`                    | 실제 홈 지표·만료 페이지             | 관리자      |
 | `GET /api/admin/dojos/:dojoId/members?q=김&status=active`          | 회원 검색                            | 관리자      |
 | `POST /api/admin/dojos/:dojoId/members`                            | 회원 등록                            | 관리자      |
 | `GET /api/admin/dojos/:dojoId/members/:id`                         | 회원 상세·현재 이용기간              | 관리자      |
@@ -254,6 +254,8 @@ interface ApiError {
 | `POST /api/kiosk/member-lookups`                                   | 뒤 4자리 후보 조회                   | 등록된 기기 |
 | `POST /api/kiosk/member-selections`                                | 현재 회원권 최소 조회                | 등록된 기기 |
 | `POST /api/kiosk/check-ins`                                        | 본인 선택·출석 저장                  | 등록된 기기 |
+
+홈 API는 클라이언트 날짜를 받지 않으며 서버 한국 날짜의 오늘 출석·이용 중 회원·오늘부터 7일 뒤까지 양끝 포함 만료 목록을 한 primary 배치로 반환한다. 실제 휴회·환불·탈퇴와 저장된 하루 한 건 출석을 구분한다. [홈 집계 계약](admin-dashboard.md)을 따른다.
 
 태블릿 조회의 요청 본문은 `{ "lastFour": "1234" }`, 출석 본문은 `{ "selectionToken": "..." }`처럼 최소화한다. 출석에는 `Idempotency-Key` 헤더를 보낸다. 기기 자격 증명에서 도장과 기기를 결정하며 본문에서 임의의 `dojoId`나 `deviceId`를 받지 않는다.
 
