@@ -215,3 +215,74 @@ export function maskName(name: string): string {
 
   return `${characters[0]}${'*'.repeat(characters.length - 2)}${characters.at(-1)}`
 }
+
+/** 구매 기준일에 전체 개월 수를 한 번 더하며 같은 일자가 없으면 그 달의 마지막 날까지 계산한다. */
+export function calculateMembershipEndDate(startDate: string, durationMonths: number): string {
+  const start = parseDate(startDate)
+  if (!Number.isSafeInteger(durationMonths) || durationMonths < 1)
+    throw new RangeError('이용 개월 수는 양의 정수여야 합니다.')
+  const targetMonthIndex = start.getUTCFullYear() * 12 + start.getUTCMonth() + durationMonths
+  if (!Number.isSafeInteger(targetMonthIndex))
+    throw new RangeError('계산 기간이 지원 범위를 넘습니다.')
+  const targetYear = Math.floor(targetMonthIndex / 12)
+  const targetMonth = targetMonthIndex % 12
+  if (targetYear > 9999) throw new RangeError('계산 기간이 지원 연도를 넘습니다.')
+  const monthEnd = new Date(0)
+  monthEnd.setUTCFullYear(targetYear, targetMonth + 1, 0)
+  monthEnd.setUTCHours(0, 0, 0, 0)
+  if (start.getUTCDate() > monthEnd.getUTCDate()) return formatDate(monthEnd)
+  const anniversary = new Date(0)
+  anniversary.setUTCFullYear(targetYear, targetMonth, start.getUTCDate())
+  anniversary.setUTCHours(0, 0, 0, 0)
+  anniversary.setUTCDate(anniversary.getUTCDate() - 1)
+  return formatDate(anniversary)
+}
+
+export type MembershipPurchasePlan = {
+  extending: boolean
+  calculatedStartDate: string
+  calculatedEndDate: string
+  periodStartDate: string
+  periodEndDate: string
+  daysDelta: number
+}
+
+/** 현재·시작 전 기간은 마지막 이용일 다음 날부터 추가 구매하고 만료·환불 기간은 보존한 채 새 기간을 계산한다. */
+export function planMembershipPurchase(
+  membership: Pick<CurrentMembership, 'startDate' | 'endDate' | 'status'> | undefined,
+  durationMonths: number,
+  today: string,
+): MembershipPurchasePlan {
+  parseDate(today)
+  if (membership) {
+    parseDate(membership.startDate)
+    parseDate(membership.endDate)
+    if (membership.startDate > membership.endDate)
+      throw new RangeError('이용기간 순서를 확인해주세요.')
+  }
+  const extending = Boolean(
+    membership && membership.status !== 'refunded' && membership.endDate >= today,
+  )
+  const calculatedStartDate = extending && membership ? addDays(membership.endDate, 1) : today
+  const calculatedEndDate = calculateMembershipEndDate(calculatedStartDate, durationMonths)
+  return {
+    extending,
+    calculatedStartDate,
+    calculatedEndDate,
+    periodStartDate: extending && membership ? membership.startDate : today,
+    periodEndDate: calculatedEndDate,
+    daysDelta:
+      extending && membership
+        ? daysUntil(calculatedEndDate, membership.endDate)
+        : daysUntil(calculatedEndDate, today) + 1,
+  }
+}
+
+/** 주입한 서버 시각을 한국 날짜로 변환하여 저장의 자정 경계를 일관되게 판정한다. */
+export function seoulDateAt(instant: Date): string {
+  if (!Number.isFinite(instant.getTime())) throw new RangeError('서버 시각을 확인해주세요.')
+  const parts = SEOUL_DATE_FORMATTER.formatToParts(instant)
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((item) => item.type === type)?.value
+  return addDays(`${part('year')}-${part('month')}-${part('day')}`, 0)
+}

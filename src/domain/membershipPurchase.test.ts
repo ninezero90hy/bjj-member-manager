@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest'
+import { calculateMembershipEndDate, planMembershipPurchase, seoulDateAt } from './membership'
+const examples: [string, number, string][] = [
+  ['2026-10-02', 1, '2026-11-01'],
+  ['2026-10-02', 3, '2027-01-01'],
+  ['2026-10-02', 6, '2027-04-01'],
+  ['2027-01-31', 1, '2027-02-28'],
+  ['2028-01-31', 1, '2028-02-29'],
+  ['2027-01-31', 3, '2027-04-30'],
+  ['2027-01-31', 6, '2027-07-30'],
+  ['2027-02-01', 1, '2027-02-28'],
+  ['2027-02-28', 1, '2027-03-27'],
+]
+describe('달력 개월 구매 계획', () => {
+  it.each(examples)('%s의 %s개월은 %s까지다', (start, months, end) => {
+    expect(calculateMembershipEndDate(start, months)).toBe(end)
+  })
+  it.each([
+    ['2027-01-29', '2027-02-28'],
+    ['2027-01-30', '2027-02-28'],
+    ['2028-01-29', '2028-02-28'],
+    ['2028-01-30', '2028-02-29'],
+  ])('월말 %s을 한 번 계산한다', (start, end) =>
+    expect(calculateMembershipEndDate(start, 1)).toBe(end),
+  )
+  it('원래 시작일을 유지하고 다음 날부터 구매별로 계산한다', () => {
+    const period = { startDate: '2026-10-01', endDate: '2026-10-31', status: 'active' as const }
+    const plan = planMembershipPurchase(period, 1, '2026-10-04')
+    expect(plan).toMatchObject({
+      extending: true,
+      periodStartDate: '2026-10-01',
+      periodEndDate: '2026-11-30',
+      calculatedStartDate: '2026-11-01',
+      daysDelta: 30,
+    })
+    expect(
+      planMembershipPurchase({ ...period, endDate: plan.periodEndDate }, 1, '2026-10-04')
+        .calculatedStartDate,
+    ).toBe('2026-12-01')
+    expect(planMembershipPurchase(period, 1, period.endDate).extending).toBe(true)
+    expect(
+      planMembershipPurchase({ ...period, startDate: '2026-10-20' }, 1, '2026-10-04').extending,
+    ).toBe(true)
+  })
+  it('만료·환불 기간은 오늘부터 새 기간으로 계산한다', () => {
+    const expired = { startDate: '2026-09-01', endDate: '2026-10-03', status: 'active' as const }
+    expect(planMembershipPurchase(expired, 1, '2026-10-04')).toMatchObject({
+      extending: false,
+      periodStartDate: '2026-10-04',
+      periodEndDate: '2026-11-03',
+    })
+    expect(
+      planMembershipPurchase(
+        { ...expired, endDate: '2027-01-01', status: 'refunded' },
+        1,
+        '2026-10-04',
+      ).extending,
+    ).toBe(false)
+  })
+  it('한국 자정에 오늘이 바뀐다', () => {
+    expect(seoulDateAt(new Date('2026-10-03T14:59:59.999Z'))).toBe('2026-10-03')
+    expect(seoulDateAt(new Date('2026-10-03T15:00:00.000Z'))).toBe('2026-10-04')
+  })
+  it.each([0, -1, 1.5, Number.MAX_SAFE_INTEGER])(
+    '무효 또는 범위 초과 개월 %s을 거절한다',
+    (months) => expect(() => calculateMembershipEndDate('2026-10-01', months)).toThrow(),
+  )
+  it('무효 날짜와 지원 연도 초과를 거절한다', () => {
+    expect(() => calculateMembershipEndDate('2027-02-29', 1)).toThrow()
+    expect(() => calculateMembershipEndDate('9999-12-01', 1)).toThrow()
+    expect(calculateMembershipEndDate('0001-01-01', 1)).toBe('0001-01-31')
+  })
+})
