@@ -1,3 +1,4 @@
+import { MembershipPausePanel } from './MembershipPausePanel'
 import { MembershipRefundPanel } from './MembershipRefundPanel'
 import { MembershipCompensationPanel } from './MembershipCompensationPanel'
 import { MembershipAdjustmentPanel } from './MembershipAdjustmentPanel'
@@ -361,6 +362,12 @@ export function ManagedMemberDetailPage() {
         today={result.today}
         onSaved={() => setRevision(revision + 1)}
       />
+      <MembershipPausePanel
+        key={`pause:${branch.id}:${member.id}:${member.version}`}
+        member={member}
+        today={result.today}
+        onSaved={() => setRevision(revision + 1)}
+      />
       <MembershipRefundPanel
         key={`refund:${branch.id}:${member.id}:${member.version}`}
         member={member}
@@ -386,6 +393,9 @@ export function ManagedMemberDetailPage() {
         branchId={branch.id}
         memberId={member.id}
         currentPeriodId={member.membership?.id}
+        managedMember={member}
+        today={result.today}
+        onSaved={() => setRevision(revision + 1)}
       />
     </>
   )

@@ -1,0 +1,184 @@
+import type { D1Database } from '@cloudflare/workers-types'
+import {
+  planPauseResolution,
+  seoulDateAt,
+  type PauseResolutionState,
+} from '../../src/domain/membership.ts'
+import {
+  parseMembershipPauseResolution,
+  type MembershipPauseResolutionInput,
+} from '../../src/domain/membershipPauseResolution.ts'
+import { AuthError } from '../auth/http.ts'
+import { commitBusinessMutation, OWN_MUTATION } from '../business/mutation.ts'
+import type { MemberActor } from '../members/registration.ts'
+import { readMembershipForMutation } from './current.ts'
+/** 원신청·구매 표식을 보존하고 휴회 해결·일수 회수·전후/감사를 같은 현재 버전으로 확정한다. */
+export function createMembershipPauseResolutionStore(database: D1Database) {
+  return {
+    async resolve(
+      actor: MemberActor,
+      dojoId: string,
+      memberId: string,
+      pauseId: string,
+      action: 'cancel' | 'return',
+      input: MembershipPauseResolutionInput,
+      key: string,
+      now: string,
+    ) {
+      if (!/^[A-Za-z0-9_-]{1,100}$/.test(pauseId)) throw new RangeError('휴회 ID를 확인해주세요.')
+      const validated = parseMembershipPauseResolution(input)
+      const receipt = { branchId: dojoId, targetId: memberId, version: validated.memberVersion + 1 }
+      const operation = `membership_pause_${action}`
+      const payload = { memberId, pauseId, ...validated }
+      const snapshot = await readMembershipForMutation(database, actor, dojoId, memberId, key, now)
+      if (snapshot.replay)
+        return commitBusinessMutation(
+          database,
+          actor,
+          dojoId,
+          key,
+          now,
+          operation,
+          payload,
+          receipt,
+          { sql: '0', bindings: [] },
+          () => [],
+        )
+      const period = snapshot.period
+      if (
+        snapshot.memberVersion !== validated.memberVersion ||
+        period.id !== validated.periodId ||
+        period.version !== validated.periodVersion
+      )
+        throw new AuthError('CONFLICT', '현재 이용기간이 변경됐습니다.', 409)
+      const today = seoulDateAt(new Date(now))
+      if (today !== validated.expectedToday)
+        throw new AuthError('CONFLICT', '한국 날짜가 바뀌었습니다. 최신 정보를 확인해주세요.', 409)
+      const pause = await database
+        .withSession('first-primary')
+        .prepare(
+          `SELECT requested_start_date AS requestedStartDate,requested_end_date AS requestedEndDate,actual_start_date AS actualStartDate,actual_end_date AS actualEndDate,granted_days AS grantedDays,recovered_days AS recoveredDays,status,registered_purchase_count AS registeredPurchaseCount,
+    (SELECT count(*) FROM membership_purchases purchase WHERE purchase.dojo_id=h.dojo_id AND purchase.member_id=h.member_id AND purchase.period_id=h.period_id) AS currentPurchaseCount
+    FROM membership_pauses h WHERE dojo_id=? AND member_id=? AND period_id=? AND id=?`,
+        )
+        .bind(dojoId, memberId, period.id, pauseId)
+        .first<PauseResolutionState>()
+      if (!pause) throw new AuthError('NOT_FOUND', '현재 회원·기간의 휴회를 찾을 수 없습니다.', 404)
+      const plan = (() => {
+        try {
+          return planPauseResolution(period, pause, today, action)
+        } catch (error) {
+          if (error instanceof RangeError) throw new AuthError('CONFLICT', error.message, 409)
+          throw error
+        }
+      })()
+      const before = JSON.stringify({
+        startDate: period.startDate,
+        endDate: period.endDate,
+        status: period.status,
+        version: period.version,
+        pauseStatus: pause.status,
+        actualStartDate: pause.actualStartDate,
+        actualEndDate: pause.actualEndDate,
+        recoveredDays: pause.recoveredDays,
+      })
+      return commitBusinessMutation(
+        database,
+        actor,
+        dojoId,
+        key,
+        now,
+        operation,
+        payload,
+        receipt,
+        {
+          sql: `EXISTS(SELECT 1 FROM members m JOIN membership_periods p ON p.dojo_id=m.dojo_id AND p.member_id=m.id AND p.id=m.current_period_id JOIN membership_pauses h ON h.dojo_id=p.dojo_id AND h.member_id=p.member_id AND h.period_id=p.id
+     WHERE m.dojo_id=? AND m.id=? AND m.version=? AND p.id=? AND p.version=? AND p.status=? AND h.id=? AND h.status='registered' AND h.recovered_days=0 AND h.actual_start_date=h.requested_start_date AND h.actual_end_date=h.requested_end_date
+     AND h.registered_purchase_count IS NOT NULL AND h.registered_purchase_count=(SELECT count(*) FROM membership_purchases purchase WHERE purchase.dojo_id=p.dojo_id AND purchase.member_id=p.member_id AND purchase.period_id=p.id))`,
+          bindings: [
+            dojoId,
+            memberId,
+            validated.memberVersion,
+            period.id,
+            period.version,
+            period.status,
+            pauseId,
+          ],
+        },
+        (operationId) => [
+          database
+            .prepare(
+              `UPDATE membership_pauses SET status=?,recovered_days=?,actual_start_date=?,actual_end_date=?,resolved_by_admin_id=?,resolved_at=? WHERE dojo_id=? AND member_id=? AND period_id=? AND id=? AND status='registered' AND ${OWN_MUTATION}`,
+            )
+            .bind(
+              plan.status,
+              plan.recoveredDays,
+              plan.actualStartDate,
+              plan.actualEndDate,
+              actor.adminId,
+              now,
+              dojoId,
+              memberId,
+              period.id,
+              pauseId,
+              operationId,
+            ),
+          database
+            .prepare(
+              `INSERT INTO membership_period_changes(id,dojo_id,member_id,period_id,pause_id,kind,before_start_date,before_end_date,after_start_date,after_end_date,before_status,after_status,days_delta,reason,created_by_admin_id,created_at)
+    SELECT ?,dojo_id,member_id,id,?,?,start_date,end_date,start_date,?,status,status,?,?,?,? FROM membership_periods WHERE dojo_id=? AND member_id=? AND id=? AND version=? AND ${OWN_MUTATION}`,
+            )
+            .bind(
+              operationId,
+              pauseId,
+              `pause_${action}`,
+              plan.afterEndDate,
+              plan.daysDelta,
+              validated.reason,
+              actor.adminId,
+              now,
+              dojoId,
+              memberId,
+              period.id,
+              period.version,
+              operationId,
+            ),
+          database
+            .prepare(
+              `INSERT INTO audit_logs(id,dojo_id,member_id,actor_admin_id,operation,target_type,target_id,before_json,after_json,reason,created_at)
+    SELECT ?,dojo_id,member_id,?,?,'membership_pause',?,?,json_object('startDate',start_date,'endDate',?,'status',status,'version',version+1,'pauseStatus',?,'actualStartDate',?,'actualEndDate',?,'recoveredDays',?),?,? FROM membership_periods WHERE dojo_id=? AND member_id=? AND id=? AND version=? AND ${OWN_MUTATION}`,
+            )
+            .bind(
+              crypto.randomUUID(),
+              actor.adminId,
+              operation,
+              pauseId,
+              before,
+              plan.afterEndDate,
+              plan.status,
+              plan.actualStartDate,
+              plan.actualEndDate,
+              plan.recoveredDays,
+              validated.reason,
+              now,
+              dojoId,
+              memberId,
+              period.id,
+              period.version,
+              operationId,
+            ),
+          database
+            .prepare(
+              `UPDATE membership_periods SET end_date=?,version=version+1,updated_at=? WHERE dojo_id=? AND member_id=? AND id=? AND version=? AND ${OWN_MUTATION}`,
+            )
+            .bind(plan.afterEndDate, now, dojoId, memberId, period.id, period.version, operationId),
+          database
+            .prepare(
+              `UPDATE members SET version=version+1,updated_at=? WHERE dojo_id=? AND id=? AND version=? AND ${OWN_MUTATION}`,
+            )
+            .bind(now, dojoId, memberId, validated.memberVersion, operationId),
+        ],
+      )
+    },
+  }
+}
