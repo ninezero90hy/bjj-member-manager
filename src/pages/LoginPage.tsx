@@ -5,12 +5,18 @@ import { useAdminAuth } from '../hooks/useAdminAuth'
 import { adminAuth } from '../services/adminAuth'
 import { renderGoogleSignIn } from '../services/googleIdentity'
 
-function LoginPanel({ children }: { children: ReactNode }) {
+function LoginPanel({
+  children,
+  title = '관리자 로그인',
+}: {
+  children: ReactNode
+  title?: string
+}) {
   return (
     <main className="login-page">
       <section className="login-panel" aria-labelledby="login-heading">
         <p className="eyebrow">JIUJITSU MEMBER MANAGER</p>
-        <h1 id="login-heading">관리자 로그인</h1>
+        <h1 id="login-heading">{title}</h1>
         {children}
         <Link className="login-kiosk-link" to="/kiosk">
           키오스크 지점 선택
@@ -97,7 +103,7 @@ export function LoginPage() {
   if (mode === 'authenticated') return <Navigate to="/admin" replace />
   if (mode === 'loading')
     return (
-      <LoginPanel>
+      <LoginPanel title="로그인 상태 확인">
         <p role="status">로그인 상태를 확인하는 중…</p>
       </LoginPanel>
     )
@@ -155,7 +161,7 @@ export function AdminAuthGate() {
   if (mode === 'preview' || mode === 'authenticated') return <Outlet />
   if (mode === 'loading')
     return (
-      <LoginPanel>
+      <LoginPanel title="로그인 상태 확인">
         <p role="status">로그인 상태를 확인하는 중…</p>
       </LoginPanel>
     )

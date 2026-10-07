@@ -186,3 +186,78 @@ test('브라우저 시계가 앞서도 세션 재확인이 즉시 반복되지 �
   await page.clock.fastForward(59_000)
   expect(sessionChecks).toBe(2)
 })
+
+for (const entryPath of ['/login', '/admin/suwon']) {
+  test(`${entryPath}의 초기 인증 확인은 진행률을 추정하지 않는 로딩바를 표시한다`, async ({
+    page,
+  }) => {
+    await mockGoogleLogin(page)
+    let releaseConfiguration: () => void = () => undefined
+    const configurationWait = new Promise<void>((resolve) => {
+      releaseConfiguration = resolve
+    })
+    await page.route('**/api/admin/auth/config', async (route) => {
+      await configurationWait
+      await route
+        .fulfill({
+          json: {
+            enabled: true,
+            configured: true,
+            previewEnabled: false,
+            clientId: MOCK_GOOGLE_CLIENT,
+          },
+        })
+        .catch(() => undefined)
+    })
+    try {
+      await page.goto(entryPath)
+      const progress = page.getByRole('progressbar', { name: '페이지 로딩' })
+      await expect(progress).toBeVisible()
+      expect(await progress.getAttribute('aria-valuenow')).toBeNull()
+      releaseConfiguration()
+      await expect(progress).toHaveCount(0)
+      await expect(page.getByRole('button', { name: '가상 Google 로그인' })).toBeVisible()
+      await expect(page).toHaveURL(/\/login$/)
+    } finally {
+      releaseConfiguration()
+    }
+  })
+}
+
+test('포커스 복귀의 세션 확인은 이전 관리자 정보를 숨기고 로딩바 완료 후 화면을 복원한다', async ({
+  page,
+}, testInfo) => {
+  await mockGoogleLogin(page)
+  const serverSession = syntheticSession()
+  let sessionChecks = 0
+  let releaseSession: () => void = () => undefined
+  const sessionWait = new Promise<void>((resolve) => {
+    releaseSession = resolve
+  })
+  await page.route('**/api/admin/me', async (route) => {
+    sessionChecks += 1
+    if (sessionChecks > 1) await sessionWait
+    await route.fulfill({ json: serverSession }).catch(() => undefined)
+  })
+  try {
+    await page.goto('/admin/suwon')
+    const administrator = page.getByText(serverSession.admin.name, { exact: true })
+    await expect(administrator).toBeVisible()
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    const progress = page.getByRole('progressbar', { name: '페이지 로딩' })
+    await expect(progress).toBeVisible()
+    expect(await progress.getAttribute('aria-valuenow')).toBeNull()
+    await expect(administrator).toHaveCount(0)
+    await expect(page.getByRole('combobox', { name: '관리 지점' })).toHaveCount(0)
+    await page.screenshot({
+      path: testInfo.outputPath('auth-focus-loading.png'),
+    })
+    releaseSession()
+    await expect(progress).toHaveCount(0)
+    await expect(administrator).toBeVisible()
+    await expect(page.getByRole('combobox', { name: '관리 지점' })).toBeVisible()
+    expect(sessionChecks).toBe(2)
+  } finally {
+    releaseSession()
+  }
+})

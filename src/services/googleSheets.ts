@@ -1,4 +1,5 @@
 import { loadIdentityScript } from './googleIdentity'
+import { requestActivity } from './requestActivity'
 import type { MemberSnapshot } from '../domain/memberTransfer'
 import { memberTransferTable } from '../domain/memberTransfer'
 
@@ -137,6 +138,7 @@ export async function writeMemberSheet(
   signal.addEventListener('abort', cancel, { once: true })
   const timeout = setTimeout(cancel, GOOGLE_WRITE_TIMEOUT_MS)
   if (signal.aborted) controller.abort()
+  const finishActivity = requestActivity.start()
   try {
     const response = await fetch(
       `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}:batchUpdate`,
@@ -163,5 +165,6 @@ export async function writeMemberSheet(
   } finally {
     clearTimeout(timeout)
     signal.removeEventListener('abort', cancel)
+    finishActivity()
   }
 }
