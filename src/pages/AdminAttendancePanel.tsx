@@ -6,14 +6,7 @@ import { useAdminAttendance } from '../hooks/useAdminAttendance'
 import { useBranch } from '../hooks/useBranch'
 import { todayInSeoul } from '../domain/membership'
 import { EmptyState, PageHeading } from '../components/shared'
-
-const attendanceTime = new Intl.DateTimeFormat('ko-KR', {
-  timeZone: 'Asia/Seoul',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  hourCycle: 'h23',
-})
+import { formatKoreanTime } from '../domain/dateTime'
 
 export function AdminAttendancePanel({ memberId = null }: { memberId?: string | null }) {
   const branch = useBranch()
@@ -49,7 +42,7 @@ export function AdminAttendancePanel({ memberId = null }: { memberId?: string | 
                   <Link to={`/admin/${branch.slug}/members/${entry.memberId}`}>{entry.name}</Link>
                 </td>
                 <td>{entry.attendanceDate}</td>
-                <td>{attendanceTime.format(new Date(entry.checkedInAt))}</td>
+                <td>{formatKoreanTime(entry.checkedInAt)}</td>
                 <td>{entry.source === 'admin' ? '관리자' : '태블릿'}</td>
                 <td>
                   {entry.reason || '—'}

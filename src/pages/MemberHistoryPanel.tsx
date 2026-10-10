@@ -18,6 +18,7 @@ import { requiresAdminSessionRefresh } from '../services/adminAuth'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { memberManagement } from '../services/memberManagement'
 import { readSalesTermsSnapshot } from '../services/memberHistory'
+import { formatKoreanDateTime } from '../domain/dateTime'
 
 type MemberHistoryPanelProps = {
   branchId: string
@@ -61,25 +62,10 @@ const changeKindLabels: Record<MembershipChangeHistory['kind'], string> = {
   adjustment: '기간 조정',
   refund: '환불',
 }
-const recordedAtFormatter = new Intl.DateTimeFormat('ko-KR', {
-  timeZone: 'Asia/Seoul',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-})
 
 function formatPeriod(startDate: string | null, endDate: string | null): string {
   if (!startDate || !endDate) return '-'
   return `${startDate} ~ ${endDate}`
-}
-
-function formatRecordedAt(recordedAt: string): string {
-  const instant = new Date(recordedAt)
-  if (!Number.isFinite(instant.getTime())) return '-'
-  return recordedAtFormatter.format(instant)
 }
 
 function SalesTerms({ purchase }: { purchase: MembershipPurchaseHistory }) {
@@ -114,7 +100,7 @@ function withRecording<Row extends Partial<HistoryRecording>>(
     },
     {
       heading: '기록 시각',
-      value: (row) => (row.recordedAt ? formatRecordedAt(row.recordedAt) : '-'),
+      value: (row) => (row.recordedAt ? formatKoreanDateTime(row.recordedAt) : '-'),
     },
   ]
 }
@@ -123,7 +109,7 @@ const pauseResolutionColumns: HistoryColumn<MembershipPauseHistory>[] = [
   { heading: '취소·복귀 관리자', value: (row) => row.resolvedBy ?? '-' },
   {
     heading: '취소·복귀 시각',
-    value: (row) => (row.resolvedAt ? formatRecordedAt(row.resolvedAt) : '-'),
+    value: (row) => (row.resolvedAt ? formatKoreanDateTime(row.resolvedAt) : '-'),
   },
 ]
 const changeDetailColumns: HistoryColumn<MembershipChangeHistory>[] = [
@@ -146,7 +132,7 @@ const changeDetailColumns: HistoryColumn<MembershipChangeHistory>[] = [
 ]
 
 const purchaseColumns: HistoryColumn<MembershipPurchaseHistory>[] = [
-  { heading: '구매일', value: (purchase) => formatRecordedAt(purchase.purchasedAt) },
+  { heading: '구매일', value: (purchase) => formatKoreanDateTime(purchase.purchasedAt) },
   {
     heading: '당시 상품',
     value: (purchase) => `${purchase.productName} · ${purchase.durationMonths}개월`,
@@ -159,7 +145,7 @@ const purchaseColumns: HistoryColumn<MembershipPurchaseHistory>[] = [
   { heading: '당시 판매 조건', value: (purchase) => <SalesTerms purchase={purchase} /> },
 ]
 const paymentColumns: HistoryColumn<PaymentHistory>[] = [
-  { heading: '결제일', value: (payment) => formatRecordedAt(payment.paidAt) },
+  { heading: '결제일', value: (payment) => formatKoreanDateTime(payment.paidAt) },
   { heading: '결제 수단', value: (payment) => paymentMethodLabels[payment.method] },
   { heading: '결제 금액', value: (payment) => `${payment.amount.toLocaleString('ko-KR')}원` },
 ]
@@ -183,7 +169,7 @@ const refundColumns: HistoryColumn<MembershipRefundHistory>[] = [
   { heading: '사유', value: (refund) => refund.reason.trim() || '-' },
 ]
 const changeColumns: HistoryColumn<MembershipChangeHistory>[] = [
-  { heading: '기록일', value: (change) => formatRecordedAt(change.createdAt) },
+  { heading: '기록일', value: (change) => formatKoreanDateTime(change.createdAt) },
   { heading: '변경 종류', value: (change) => changeKindLabels[change.kind] },
   {
     heading: '변경 전 이용기간',

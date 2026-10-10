@@ -580,6 +580,72 @@ test('회원 정보 초안은 탭을 옮겨도 유지하고 서버 저장 전 �
   )
 })
 
+test.describe('브라우저 시간대와 회원 변경 시각', () => {
+  test.use({ timezoneId: 'America/Los_Angeles' })
+
+  test('UTC 자정 전 기록은 한국의 다음 날짜로 표시하고 원문·등록일·메모는 보존한다', async ({
+    page,
+  }) => {
+    const recordedAt = '2026-10-10T17:12:42.914Z'
+    const displayedAt = '2026년 10월 11일 02:12:42'
+    const profile: ManagedMember = {
+      ...member,
+      currentPeriodVersion: null,
+      withdrawnAt: recordedAt,
+      status: 'withdrawn',
+    }
+    await mockMemberDetail(page, profile)
+    const entries: MemberChangeResponseEntry[] = [
+      {
+        id: 'synthetic-korean-timestamp',
+        operation: 'member_withdraw',
+        beforeJson: JSON.stringify({ withdrawnAt: null, registeredDate: member.registeredDate }),
+        afterJson: JSON.stringify({
+          withdrawnAt: recordedAt,
+          registeredDate: member.registeredDate,
+          note: recordedAt,
+        }),
+        recordedBy: '가상 탈퇴 처리자',
+        recordedAt,
+      },
+    ]
+    await page.route(`**/members/${member.id}/changes?page=*`, (route) =>
+      route.fulfill({
+        json: {
+          branchId: member.branchId,
+          memberId: member.id,
+          entries,
+          pagination: { page: 1, pageSize: 20, hasMore: false },
+        },
+      }),
+    )
+
+    await page.goto(`/admin/suwon/members/${member.id}`)
+    await page.getByRole('tab', { name: '회원 정보', exact: true }).click()
+    const table = page.getByRole('table', { name: '회원 정보 변경 내역', exact: true })
+    const recordedTime = table.locator('time').first()
+    await expect(recordedTime).toHaveText(displayedAt)
+    await expect(recordedTime).toHaveAttribute('datetime', recordedAt)
+    const withdrawal = table.getByRole('row').filter({
+      has: page.getByRole('rowheader', { name: '탈퇴 시각', exact: true }),
+    })
+    await expect(withdrawal.getByRole('cell')).toHaveText(['—', displayedAt])
+    const registration = table.getByRole('row').filter({
+      has: page.getByRole('rowheader', { name: '등록일', exact: true }),
+    })
+    await expect(registration.getByRole('cell').last()).toHaveText(member.registeredDate)
+    const note = table.getByRole('row').filter({
+      has: page.getByRole('rowheader', { name: '메모', exact: true }),
+    })
+    await expect(note.getByRole('cell')).toHaveText(['—', recordedAt])
+    await expect(
+      page.getByText(`탈퇴 시각: ${displayedAt}. 회원 ID와 기존 이력은 보존됩니다.`, {
+        exact: true,
+      }),
+    ).toBeVisible()
+  })
+})
+
 test('회원 정보 변경 이력 표는 처리별 전후 값·탈퇴·빈 값과 페이지 오류를 구분한다', async ({
   page,
 }, testInfo) => {
@@ -678,17 +744,18 @@ test('회원 정보 변경 이력 표는 처리별 전후 값·탈퇴·빈 값�
   await expect(groups).toHaveCount(3)
   const withdrawal = groups.nth(0).getByRole('row')
   await expect(withdrawal.getByRole('rowheader')).toHaveText('탈퇴 시각')
+  // 시각 표시 요청에 따라 화면 기대값만 한국 시각으로 바꾸고 API의 ISO 원문은 유지한다.
   await expect(withdrawal.getByRole('cell')).toHaveText([
-    '2026-10-08T00:40:00.000Z',
+    '2026년 10월 08일 09:40:00',
     '가상 탈퇴 처리자',
     '탈퇴 처리',
     '—',
-    '2026-10-08T00:40:00.000Z',
+    '2026년 10월 08일 09:40:00',
   ])
   const secondEdit = groups.nth(1)
   await expect(secondEdit.getByRole('rowheader')).toHaveText(['전화번호', '메모'])
   await expect(secondEdit.getByRole('row').nth(0).getByRole('cell')).toHaveText([
-    '2026-10-08T00:30:00.000Z',
+    '2026년 10월 08일 09:30:00',
     '가상 두 번째 처리자',
     '기본 정보 수정',
     '01088889999',
@@ -708,7 +775,7 @@ test('회원 정보 변경 이력 표는 처리별 전후 값·탈퇴·빈 값�
     '탈퇴 시각',
   ])
   await expect(firstEdit.getByRole('row').nth(0).getByRole('cell')).toHaveText([
-    '2026-10-08T00:20:00.000Z',
+    '2026년 10월 08일 09:20:00',
     '가상 첫 번째 처리자',
     '기본 정보 수정',
     member.name,
@@ -764,7 +831,7 @@ test('회원 정보 변경 이력 표는 처리별 전후 값·탈퇴·빈 값�
   await history.getByRole('button', { name: '다음 변경 이력', exact: true }).click()
   await expect(table.getByRole('rowheader')).toHaveText('—')
   await expect(table.getByRole('cell')).toHaveText([
-    '2026-10-07T00:10:00.000Z',
+    '2026년 10월 07일 09:10:00',
     '가상 보존 기록 처리자',
     '기본 정보 수정',
     '—',

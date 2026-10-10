@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { formatKoreanTime } from '../domain/dateTime'
 import { Delete, RotateCcw } from 'lucide-react'
 import type { Branch } from '../config/branches'
 import {
@@ -199,11 +200,7 @@ export function RegisteredKiosk({
             </div>
             <div>
               <dt>최초 출석 시각</dt>
-              <dd>
-                {new Date(receipt.checkedInAt).toLocaleTimeString('ko-KR', {
-                  timeZone: 'Asia/Seoul',
-                })}
-              </dd>
+              <dd>{formatKoreanTime(receipt.checkedInAt)}</dd>
             </div>
             <div>
               <dt>회원권</dt>

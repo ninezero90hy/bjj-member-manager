@@ -7,6 +7,7 @@ import { Link, Navigate } from 'react-router'
 import { developmentTrackerUrl, featureGroups, laterFeatures } from '../config/features'
 import { EmptyState, PageHeading } from '../components/shared'
 import { useMembers } from '../hooks/useMembers'
+import { formatKoreanDateTime } from '../domain/dateTime'
 
 export function AttendancePage() {
   const { mode } = useAdminAuth()
@@ -112,9 +113,7 @@ function PreviewSettingsPage() {
           <dl className="detail-list">
             <div>
               <dt>마지막 불러오기</dt>
-              <dd>
-                {new Date(metadata.loadedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}
-              </dd>
+              <dd>{formatKoreanDateTime(metadata.loadedAt)}</dd>
             </div>
             <div>
               <dt>조회 원본</dt>

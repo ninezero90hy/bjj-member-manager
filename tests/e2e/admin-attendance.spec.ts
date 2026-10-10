@@ -325,8 +325,16 @@ test('회원 출석 감사는 관리자·사유·한국 시각의 변경 전후�
   const history = page.getByRole('region', { name: '출석 변경 이력', exact: true })
   await history.getByText(/출석 정정 · 가상 처리자/).click()
   await expect(history.getByText('사유: 입력 오류 정정')).toBeVisible()
-  await expect(history.getByText(/변경 전 시각:/)).toContainText('9:00')
-  await expect(history.getByText(/변경 후 시각:/)).toContainText('9:05')
+  // 공통 한국 시각 표시는 오전·오후 대신 초까지 포함한 24시간 표기를 사용한다.
+  await expect(history.getByText(/변경 전 시각:/)).toHaveText(
+    '변경 전 시각: 2026년 10월 07일 09:00:00',
+  )
+  await expect(history.getByText(/변경 후 시각:/)).toHaveText(
+    '변경 후 시각: 2026년 10월 07일 09:05:00',
+  )
+  await expect(history.locator('summary')).toHaveText(
+    '출석 정정 · 가상 처리자 · 2026년 10월 07일 09:10:00',
+  )
 })
 test('지점 이동 후 늦은 출석 조회 응답은 새 지점의 기록을 덮어쓰지 않는다', async ({ page }) => {
   await session(page)

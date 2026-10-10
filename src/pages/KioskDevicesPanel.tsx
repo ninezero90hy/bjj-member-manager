@@ -1,6 +1,7 @@
 import { DeviceCredentialPanel } from './DeviceCredentialPanel'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import { useEffect, useState } from 'react'
+import { formatKoreanDateTime } from '../domain/dateTime'
 import { useBranch } from '../hooks/useBranch'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { useAdminMutation } from '../hooks/useAdminMutation'
@@ -236,7 +237,9 @@ export function KioskDevicesPanel() {
                 <td>
                   <strong>{device.name}</strong>
                 </td>
-                <td>{device.lastUsedAt ?? '사용 이력 없음'}</td>
+                <td>
+                  {device.lastUsedAt ? formatKoreanDateTime(device.lastUsedAt) : '사용 이력 없음'}
+                </td>
                 <td>
                   <span
                     className={

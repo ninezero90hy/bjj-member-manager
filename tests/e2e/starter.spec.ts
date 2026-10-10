@@ -381,13 +381,14 @@ test('취소된 휴회의 원문·회수 이력과 관리자·키오스크 이�
   await expect(page.locator('.status-badge').first()).toHaveText('이용 중')
   await expect(page.locator('.detail-list').first()).toContainText('2026-10-01 ~ 2026-10-31')
 
+  // 공통 한국 시각 표시 요청에 따라 날짜 접두어를 바꾸며 계약 날짜·저장 원문은 보존한다.
   const purchase = page.getByRole('table', { name: '구매 이력', exact: true }).locator('tbody tr')
-  await expect(purchase.getByRole('cell').nth(0)).toContainText('2026. 10. 01.')
+  await expect(purchase.getByRole('cell').nth(0)).toContainText('2026년 10월 01일')
   await expect(purchase.getByRole('cell').nth(1)).toHaveText('가상 1개월권 · 1개월')
   await expect(purchase.getByRole('cell').nth(2)).toHaveText('2026-10-01 ~ 2026-10-31')
   await expect(purchase.getByRole('cell').nth(3)).toHaveText('100,000원')
   const payment = page.getByRole('table', { name: '결제 이력', exact: true }).locator('tbody tr')
-  await expect(payment.getByRole('cell').nth(0)).toContainText('2026. 10. 01.')
+  await expect(payment.getByRole('cell').nth(0)).toContainText('2026년 10월 01일')
   await expect(payment.getByRole('cell').nth(2)).toHaveText('100,000원')
 
   const pause = page.getByRole('table', { name: '휴회 이력', exact: true }).locator('tbody tr')
@@ -410,7 +411,7 @@ test('취소된 휴회의 원문·회수 이력과 관리자·키오스크 이�
   const cancellation = changes
     .getByRole('row')
     .filter({ has: page.getByRole('cell', { name: '휴회 취소', exact: true }) })
-  await expect(cancellation.getByRole('cell').nth(0)).toContainText('2026. 10. 03.')
+  await expect(cancellation.getByRole('cell').nth(0)).toContainText('2026년 10월 03일')
   await expect(cancellation.getByRole('cell').nth(2)).toHaveText('2026-10-01 ~ 2026-11-03')
   await expect(cancellation.getByRole('cell').nth(3)).toHaveText('2026-10-01 ~ 2026-10-31')
 
@@ -429,12 +430,12 @@ test('조기 복귀의 실제 휴회·미사용 일수 회수 이력과 복귀�
   await expect(page.locator('.detail-list').first()).toContainText('2026-10-01 ~ 2026-11-01')
 
   const purchase = page.getByRole('table', { name: '구매 이력', exact: true }).locator('tbody tr')
-  await expect(purchase.getByRole('cell').nth(0)).toContainText('2026. 10. 01.')
+  await expect(purchase.getByRole('cell').nth(0)).toContainText('2026년 10월 01일')
   await expect(purchase.getByRole('cell').nth(1)).toHaveText('가상 1개월권 · 1개월')
   await expect(purchase.getByRole('cell').nth(2)).toHaveText('2026-10-01 ~ 2026-10-31')
   await expect(purchase.getByRole('cell').nth(3)).toHaveText('100,000원')
   const payment = page.getByRole('table', { name: '결제 이력', exact: true }).locator('tbody tr')
-  await expect(payment.getByRole('cell').nth(0)).toContainText('2026. 10. 01.')
+  await expect(payment.getByRole('cell').nth(0)).toContainText('2026년 10월 01일')
   await expect(payment.getByRole('cell').nth(2)).toHaveText('100,000원')
 
   const pause = page.getByRole('table', { name: '휴회 이력', exact: true }).locator('tbody tr')
@@ -457,7 +458,7 @@ test('조기 복귀의 실제 휴회·미사용 일수 회수 이력과 복귀�
   const returnChange = changes
     .getByRole('row')
     .filter({ has: page.getByRole('cell', { name: '휴회 조기 복귀', exact: true }) })
-  await expect(returnChange.getByRole('cell').nth(0)).toContainText('2026. 10. 05.')
+  await expect(returnChange.getByRole('cell').nth(0)).toContainText('2026년 10월 05일')
   await expect(returnChange.getByRole('cell').nth(2)).toHaveText('2026-10-01 ~ 2026-11-03')
   await expect(returnChange.getByRole('cell').nth(3)).toHaveText('2026-10-01 ~ 2026-11-01')
 
@@ -501,32 +502,32 @@ test('직접 기간 조정의 전후 날짜·사유와 원구매·이전 기간 
   const currentPurchase = purchases
     .getByRole('row')
     .filter({ has: page.getByRole('cell', { name: '2026-10-01 ~ 2026-10-31', exact: true }) })
-  await expect(currentPurchase.getByRole('cell').nth(0)).toContainText('2026. 10. 01.')
+  await expect(currentPurchase.getByRole('cell').nth(0)).toContainText('2026년 10월 01일')
   await expect(currentPurchase.getByRole('cell').nth(3)).toHaveText('100,000원')
   await expect(currentPurchase.getByRole('cell').nth(4)).toContainText('시작일 포함·달력 개월')
   const priorPurchase = purchases
     .getByRole('row')
     .filter({ has: page.getByRole('cell', { name: '2026-07-01 ~ 2026-07-31', exact: true }) })
-  await expect(priorPurchase.getByRole('cell').nth(0)).toContainText('2026. 07. 01.')
+  await expect(priorPurchase.getByRole('cell').nth(0)).toContainText('2026년 07월 01일')
   await expect(priorPurchase.getByRole('cell').nth(3)).toHaveText('95,000원')
   await expect(priorPurchase.getByRole('cell').nth(4)).toContainText('기존 확정 종료일 보존')
   const payments = page.getByRole('table', { name: '결제 이력', exact: true })
   await expect(payments.locator('tbody tr')).toHaveCount(2)
   await expect(
     payments.getByRole('row').filter({ hasText: '100,000원' }).getByRole('cell').nth(0),
-  ).toContainText('2026. 10. 01.')
+  ).toContainText('2026년 10월 01일')
   await expect(
     payments.getByRole('row').filter({ hasText: '95,000원' }).getByRole('cell').nth(0),
-  ).toContainText('2026. 07. 01.')
+  ).toContainText('2026년 07월 01일')
 
   const changes = page.getByRole('table', { name: '기간 변경 이력', exact: true })
   const compensation = changes.getByRole('row').filter({ hasText: '가상 시설 휴관 보상' })
-  await expect(compensation.getByRole('cell').nth(0)).toContainText('2026. 10. 02.')
+  await expect(compensation.getByRole('cell').nth(0)).toContainText('2026년 10월 02일')
   await expect(compensation.getByRole('cell').nth(1)).toHaveText('기간 조정')
   await expect(compensation.getByRole('cell').nth(2)).toHaveText('2026-10-01 ~ 2026-10-31')
   await expect(compensation.getByRole('cell').nth(3)).toHaveText('2026-10-01 ~ 2026-11-05')
   const correction = changes.getByRole('row').filter({ hasText: '가상 이용기간 입력 오류 정정' })
-  await expect(correction.getByRole('cell').nth(0)).toContainText('2026. 10. 03.')
+  await expect(correction.getByRole('cell').nth(0)).toContainText('2026년 10월 03일')
   await expect(correction.getByRole('cell').nth(1)).toHaveText('기간 조정')
   await expect(correction.getByRole('cell').nth(2)).toHaveText('2026-10-01 ~ 2026-11-05')
   await expect(correction.getByRole('cell').nth(3)).toHaveText('2026-10-02 ~ 2026-11-03')

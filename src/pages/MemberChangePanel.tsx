@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { ManagedMember } from '../domain/memberManagement'
 import { useAdminMutation } from '../hooks/useAdminMutation'
 import { memberManagement } from '../services/memberManagement'
+import { formatKoreanDateTime } from '../domain/dateTime'
 
 export function MemberChangePanel({
   member,
@@ -23,7 +24,9 @@ export function MemberChangePanel({
     return (
       <section className="panel">
         <h2>탈퇴 회원</h2>
-        <p>탈퇴 시각: {member.withdrawnAt}. 회원 ID와 기존 이력은 보존됩니다.</p>
+        <p>
+          탈퇴 시각: {formatKoreanDateTime(member.withdrawnAt)}. 회원 ID와 기존 이력은 보존됩니다.
+        </p>
       </section>
     )
   function save(withdrawal: boolean) {

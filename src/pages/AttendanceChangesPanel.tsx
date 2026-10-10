@@ -1,11 +1,12 @@
 import { attendanceAuditTime } from '../domain/adminAttendance'
 import { useState } from 'react'
 import { useAttendanceChanges } from '../hooks/useAttendanceChanges'
+import { formatKoreanDateTime } from '../domain/dateTime'
 
 function formatAuditTime(snapshot: string | null) {
   const instant = attendanceAuditTime(snapshot)
   if (!instant) return '최초 생성'
-  return new Date(instant).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })
+  return formatKoreanDateTime(instant)
 }
 
 export function AttendanceChangesPanel({
@@ -28,8 +29,7 @@ export function AttendanceChangesPanel({
       <details key={entry.id}>
         <summary>
           {entry.operation === 'attendance.corrected' ? '출석 정정' : '출석 생성'} ·{' '}
-          {entry.recordedBy} ·{' '}
-          {new Date(entry.recordedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}
+          {entry.recordedBy} · {formatKoreanDateTime(entry.recordedAt)}
         </summary>
         <p>사유: {entry.reason || '태블릿 출석'}</p>
         <p>변경 전 시각: {formatAuditTime(entry.beforeJson)}</p>

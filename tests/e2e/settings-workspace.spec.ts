@@ -118,6 +118,41 @@ async function expectNoHorizontalOverflow(page: Page, dialog?: Locator) {
   expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
 }
 
+test.describe('브라우저 시간대와 태블릿 사용 시각', () => {
+  test.use({ timezoneId: 'America/Los_Angeles' })
+
+  test('태블릿 최근 사용은 한국의 다음 날짜로 표시하고 사용 이력 없음과 구분한다', async ({
+    page,
+  }) => {
+    await mockSettingsSession(page)
+    await mockSettingsLists(page)
+    const devices: KioskDevice[] = [
+      { ...DEVICE, lastUsedAt: '2026-10-10T17:12:42.914Z' },
+      { ...DEVICE, id: 'synthetic-unused-device', name: '미사용 출석 태블릿' },
+    ]
+    await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices?page=*', (route) =>
+      route.fulfill({
+        json: {
+          branchId: SUWON.id,
+          devices,
+          pagination: { page: 1, pageSize: 20, hasMore: false },
+        },
+      }),
+    )
+    await page.goto('/admin/suwon/settings')
+    await page.getByRole('tab', { name: '출석 태블릿', exact: true }).click()
+    const table = page.getByRole('table', { name: '출석 태블릿 목록', exact: true })
+    const usedDevice = table.getByRole('row').filter({
+      has: page.getByRole('cell', { name: DEVICE.name, exact: true }),
+    })
+    await expect(usedDevice.getByRole('cell').nth(1)).toHaveText('2026년 10월 11일 02:12:42')
+    const unusedDevice = table.getByRole('row').filter({
+      has: page.getByRole('cell', { name: '미사용 출석 태블릿', exact: true }),
+    })
+    await expect(unusedDevice.getByRole('cell').nth(1)).toHaveText('사용 이력 없음')
+  })
+})
+
 test('기본설정 시안 1은 두 업무 탭과 목록을 유지하고 모달 초안·포커스·좁은 화면을 보존한다', async ({
   page,
 }) => {

@@ -3,6 +3,7 @@ import { EmptyState } from '../components/shared'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { memberManagement } from '../services/memberManagement'
 import { requiresAdminSessionRefresh } from '../services/adminAuth'
+import { formatKoreanDateTime } from '../domain/dateTime'
 
 type Changes = Awaited<ReturnType<typeof memberManagement.changes>>
 type MemberChange = Changes['entries'][number]
@@ -14,10 +15,11 @@ const fields = [
   { key: 'withdrawnAt', label: '탈퇴 시각' },
 ]
 
-/** 값이 없는 상태와 비운 문자열을 구분하며 저장된 원문을 표시한다. */
-function displayChangeValue(value: unknown) {
+/** 빈 값과 원문을 보존하고 탈퇴 시각 필드만 한국 시간으로 표시한다. */
+function displayChangeValue(field: string, value: unknown) {
   if (value === null || value === undefined) return '—'
   if (value === '') return '(빈 값)'
+  if (field === 'withdrawnAt' && typeof value === 'string') return formatKoreanDateTime(value)
   return String(value)
 }
 
@@ -27,8 +29,8 @@ function memberChangeFields(entry: MemberChange) {
     .filter((field) => field.key in entry.after)
     .map((field) => ({
       ...field,
-      before: displayChangeValue(entry.before[field.key]),
-      after: displayChangeValue(entry.after[field.key]),
+      before: displayChangeValue(field.key, entry.before[field.key]),
+      after: displayChangeValue(field.key, entry.after[field.key]),
     }))
   if (comparisons.length) return comparisons
   return [{ key: 'record', label: '—', before: '—', after: '—' }]
@@ -71,7 +73,9 @@ function MemberChangeTable({ entries }: { entries: MemberChange[] }) {
                   {index === 0 && (
                     <>
                       <td rowSpan={comparisons.length}>
-                        <time dateTime={entry.recordedAt}>{entry.recordedAt}</time>
+                        <time dateTime={entry.recordedAt}>
+                          {formatKoreanDateTime(entry.recordedAt)}
+                        </time>
                       </td>
                       <td rowSpan={comparisons.length}>{entry.recordedBy}</td>
                       <td rowSpan={comparisons.length}>
