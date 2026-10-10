@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 're
 import { X } from 'lucide-react'
 
 /** 업무 입력을 유지한 채 표시만 닫으며 미확정 저장 중에는 닫기를 차단한다. */
-export function MemberActionDialog({
+export function AdminActionDialog({
   open,
   title,
   description,
@@ -70,7 +70,7 @@ export function MemberActionDialog({
   return (
     <dialog
       ref={dialog}
-      className="member-action-dialog"
+      className="admin-action-dialog"
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
       onKeyDown={keepFocusInDialog}
@@ -79,14 +79,14 @@ export function MemberActionDialog({
         if (!closeDisabled) onClose()
       }}
     >
-      <header className="member-action-dialog-heading">
+      <header className="admin-action-dialog-heading">
         <div>
           <h2 id={titleId}>{title}</h2>
           <p id={descriptionId}>{description}</p>
         </div>
         <button
           type="button"
-          className="button button-ghost member-action-dialog-close"
+          className="button button-ghost admin-action-dialog-close"
           aria-label="닫기"
           disabled={closeDisabled}
           onClick={onClose}
@@ -94,7 +94,7 @@ export function MemberActionDialog({
           <X size={20} aria-hidden="true" />
         </button>
       </header>
-      <div className="member-action-dialog-body">{children}</div>
+      <div className="admin-action-dialog-body">{children}</div>
     </dialog>
   )
 }

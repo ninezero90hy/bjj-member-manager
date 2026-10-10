@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { MemberActionDialog } from '../components/MemberActionDialog'
+import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
 import { planMembershipCompensation } from '../domain/membership'
 import { useAdminMutation } from '../hooks/useAdminMutation'
@@ -38,7 +38,7 @@ export function MembershipCompensationPanel({
       <button className="button button-outline" onClick={() => setOpened(true)}>
         보상 일수 연장
       </button>
-      <MemberActionDialog
+      <AdminActionDialog
         open={opened}
         title="보상 일수 연장"
         description={`${member.name} · ${member.phone}`}
@@ -138,7 +138,7 @@ export function MembershipCompensationPanel({
                 {mutation.error}
               </p>
             )}
-            <div className="toolbar member-action-footer">
+            <div className="toolbar admin-action-footer">
               <button
                 type="button"
                 className="button button-outline"
@@ -157,7 +157,7 @@ export function MembershipCompensationPanel({
             </div>
           </form>
         </section>
-      </MemberActionDialog>
+      </AdminActionDialog>
     </>
   )
 }

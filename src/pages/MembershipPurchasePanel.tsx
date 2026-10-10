@@ -1,7 +1,7 @@
 import { useSearchParams } from 'react-router'
 import { useEffect, useState } from 'react'
 import { SelectControl } from '../components/SelectControl'
-import { MemberActionDialog } from '../components/MemberActionDialog'
+import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
 import {
   MEMBERSHIP_CONTRACT_NOTICE,
@@ -86,7 +86,7 @@ function PurchaseForm({
     return () => controller.abort()
   }, [member.branchId, session, refreshSession, page, key])
   return (
-    <MemberActionDialog
+    <AdminActionDialog
       open={open}
       title={purchaseTitle(member)}
       description={`${member.name} · ${member.phone}`}
@@ -266,7 +266,7 @@ function PurchaseForm({
               {mutation.error}
             </p>
           )}
-          <div className="toolbar member-action-footer">
+          <div className="toolbar admin-action-footer">
             <button
               className="button button-outline"
               type="button"
@@ -316,7 +316,7 @@ function PurchaseForm({
           </nav>
         )}
       </section>
-    </MemberActionDialog>
+    </AdminActionDialog>
   )
 }
 

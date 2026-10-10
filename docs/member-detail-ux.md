@@ -68,7 +68,7 @@ Excel·Google 시트 가져오기·내보내기는 지점 전체 기본정보 �
 | 파일                                                                                                                                                                 | 목적                                                  |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | `src/pages/ManagedMembersPage.tsx`, `MemberDetailWorkspace.tsx`, `MemberMembershipWorkspace.tsx`                                                                     | 요약·한 단계 탭·주요 작업과 읽기 영역 분리            |
-| `src/components/MemberActionDialog.tsx`                                                                                                                              | 모달 제목·포커스·Escape·닫기 제한과 입력 유지         |
+| `src/components/AdminActionDialog.tsx`                                                                                                                               | 모달 제목·포커스·Escape·닫기 제한과 입력 유지         |
 | `src/pages/MembershipPurchasePanel.tsx`, `MembershipPausePanel.tsx`, `MembershipCompensationPanel.tsx`, `MembershipAdjustmentPanel.tsx`, `MembershipRefundPanel.tsx` | 기존 저장 폼을 모달로 이동, 구매 전후 기간 표시       |
 | `src/pages/MemberHistoryPanel.tsx`                                                                                                                                   | 구매·결제 기본 펼침과 종류별 이력 접기                |
 | `src/App.css`, `src/config/features.ts`                                                                                                                              | MAT 스타일·모바일 배치·화면 기능 설명                 |

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { MemberActionDialog } from '../components/MemberActionDialog'
+import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
 import { evaluatePauseRequest } from '../domain/membership'
 import { useAdminMutation } from '../hooks/useAdminMutation'
@@ -50,7 +50,7 @@ export function MembershipPausePanel({
       <button className="button button-outline" onClick={() => setOpened(true)}>
         휴회 등록
       </button>
-      <MemberActionDialog
+      <AdminActionDialog
         open={opened}
         title="휴회 등록"
         description={`${member.name} · ${member.phone}`}
@@ -168,7 +168,7 @@ export function MembershipPausePanel({
                 {mutation.error}
               </p>
             )}
-            <div className="toolbar member-action-footer">
+            <div className="toolbar admin-action-footer">
               <button
                 type="button"
                 className="button button-outline"
@@ -189,7 +189,7 @@ export function MembershipPausePanel({
             </div>
           </form>
         </section>
-      </MemberActionDialog>
+      </AdminActionDialog>
     </>
   )
 }

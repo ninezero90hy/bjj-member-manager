@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { MemberActionDialog } from '../components/MemberActionDialog'
+import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
 import { useAdminMutation } from '../hooks/useAdminMutation'
 import { saveMembershipRefund } from '../services/membershipRefund'
@@ -37,7 +37,7 @@ export function MembershipRefundPanel({
       <button className="button button-outline" onClick={() => setOpened(true)}>
         환불 결과 기록
       </button>
-      <MemberActionDialog
+      <AdminActionDialog
         open={opened}
         title="환불 결과 기록·회원권 이용 중지"
         description={`${member.name} · ${member.phone}`}
@@ -151,7 +151,7 @@ export function MembershipRefundPanel({
                 {mutation.error}
               </p>
             )}
-            <div className="toolbar member-action-footer">
+            <div className="toolbar admin-action-footer">
               <button
                 type="button"
                 className="button button-outline"
@@ -170,7 +170,7 @@ export function MembershipRefundPanel({
             </div>
           </form>
         </section>
-      </MemberActionDialog>
+      </AdminActionDialog>
     </>
   )
 }
