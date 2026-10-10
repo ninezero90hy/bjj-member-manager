@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { MemberActionDialog } from '../components/MemberActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
 import { useAdminMutation } from '../hooks/useAdminMutation'
 import { saveMembershipAdjustment } from '../services/membershipPurchase'
@@ -17,127 +18,146 @@ export function MembershipAdjustmentPanel({
     confirmed: false,
   })
   const mutation = useAdminMutation()
+  function finishSave() {
+    setOpened(false)
+    onSaved()
+  }
   if (
     !member.membership ||
     member.currentPeriodVersion === null ||
     member.currentPeriodVersion === undefined
   )
     return null
-  if (!opened)
-    return (
+  return (
+    <>
       <button className="button button-outline" onClick={() => setOpened(true)}>
         이용기간 직접 조정
       </button>
-    )
-  return (
-    <section className="panel" aria-label="이용기간 직접 조정">
-      <h2>이용기간 직접 조정</h2>
-      <p>
-        현재 기간: {member.membership.startDate} ~ {member.membership.endDate}. 구매·결제·휴회·환불
-        원문과 보관 기간은 변경하지 않습니다. 환불 이용 중지 상태는 날짜 변경으로 해제되지 않습니다.
-      </p>
-      <form
-        className="registration-form"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (mutation.locked) {
-            void mutation.submit().then((saved) => {
-              if (saved) onSaved()
-            })
-            return
-          }
-          if (
-            !input.confirmed ||
-            !member.membership ||
-            member.currentPeriodVersion === null ||
-            member.currentPeriodVersion === undefined
-          )
-            return
-          const adjustment = {
-            startDate: input.startDate,
-            endDate: input.endDate,
-            reason: input.reason,
-            memberVersion: member.version,
-            periodId: member.membership.id,
-            periodVersion: member.currentPeriodVersion,
-          }
-          void mutation
-            .submit((key, csrf, version, signal) =>
-              saveMembershipAdjustment(
-                member.branchId,
-                member.id,
-                adjustment,
-                key,
-                csrf,
-                version,
-                signal,
-              ),
-            )
-            .then((saved) => {
-              if (saved) onSaved()
-            })
-        }}
+      <MemberActionDialog
+        open={opened}
+        title="이용기간 직접 조정"
+        description={`${member.name} · ${member.phone}`}
+        closeDisabled={mutation.locked}
+        onClose={() => setOpened(false)}
       >
-        <fieldset className="registration-fields" disabled={mutation.locked}>
-          <label>
-            변경 시작일
-            <input
-              type="date"
-              required
-              value={input.startDate}
-              onChange={(event) =>
-                setInput({ ...input, startDate: event.target.value, confirmed: false })
-              }
-            />
-          </label>
-          <label>
-            변경 마지막 이용일
-            <input
-              type="date"
-              required
-              value={input.endDate}
-              onChange={(event) =>
-                setInput({ ...input, endDate: event.target.value, confirmed: false })
-              }
-            />
-          </label>
-          <label>
-            기간 조정 사유
-            <textarea
-              required
-              maxLength={2000}
-              value={input.reason}
-              onChange={(event) => setInput({ ...input, reason: event.target.value })}
-            />
-          </label>
+        <section aria-label="이용기간 직접 조정">
           <p>
-            변경 후 기간: {input.startDate} ~ {input.endDate}
+            현재 기간: {member.membership.startDate} ~ {member.membership.endDate}.
+            구매·결제·휴회·환불 원문과 보관 기간은 변경하지 않습니다. 환불 이용 중지 상태는 날짜
+            변경으로 해제되지 않습니다.
           </p>
-          <label>
-            <input
-              type="checkbox"
-              required
-              checked={input.confirmed}
-              onChange={(event) => setInput({ ...input, confirmed: event.target.checked })}
-            />
-            변경 전후 날짜와 사유를 확인했습니다
-          </label>
-        </fieldset>
-        {mutation.error && (
-          <p className="form-error" role="alert">
-            {mutation.error}
-          </p>
-        )}
-        <div className="toolbar">
-          <button
-            type="submit"
-            className="button button-primary"
-            disabled={mutation.busy || (!mutation.locked && !input.confirmed)}
+          <form
+            className="registration-form"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (mutation.locked) {
+                void mutation.submit().then((saved) => {
+                  if (saved) finishSave()
+                })
+                return
+              }
+              if (
+                !input.confirmed ||
+                !member.membership ||
+                member.currentPeriodVersion === null ||
+                member.currentPeriodVersion === undefined
+              )
+                return
+              const adjustment = {
+                startDate: input.startDate,
+                endDate: input.endDate,
+                reason: input.reason,
+                memberVersion: member.version,
+                periodId: member.membership.id,
+                periodVersion: member.currentPeriodVersion,
+              }
+              void mutation
+                .submit((key, csrf, version, signal) =>
+                  saveMembershipAdjustment(
+                    member.branchId,
+                    member.id,
+                    adjustment,
+                    key,
+                    csrf,
+                    version,
+                    signal,
+                  ),
+                )
+                .then((saved) => {
+                  if (saved) finishSave()
+                })
+            }}
           >
-            {mutation.locked ? '같은 요청 다시 확인' : '기간 조정 저장'}
-          </button>
-        </div>
-      </form>
-    </section>
+            <fieldset className="registration-fields" disabled={mutation.locked}>
+              <label>
+                변경 시작일
+                <input
+                  type="date"
+                  required
+                  value={input.startDate}
+                  onChange={(event) =>
+                    setInput({ ...input, startDate: event.target.value, confirmed: false })
+                  }
+                />
+              </label>
+              <label>
+                변경 마지막 이용일
+                <input
+                  type="date"
+                  required
+                  value={input.endDate}
+                  onChange={(event) =>
+                    setInput({ ...input, endDate: event.target.value, confirmed: false })
+                  }
+                />
+              </label>
+              <label>
+                기간 조정 사유
+                <textarea
+                  required
+                  maxLength={2000}
+                  value={input.reason}
+                  onChange={(event) => setInput({ ...input, reason: event.target.value })}
+                />
+              </label>
+              <p>
+                변경 후 기간: {input.startDate} ~ {input.endDate}
+              </p>
+              <label>
+                <input
+                  type="checkbox"
+                  required
+                  checked={input.confirmed}
+                  onChange={(event) => setInput({ ...input, confirmed: event.target.checked })}
+                />
+                변경 전후 날짜와 사유를 확인했습니다
+              </label>
+            </fieldset>
+            {mutation.error && (
+              <p className="form-error" role="alert">
+                {mutation.error}
+              </p>
+            )}
+            <div className="toolbar member-action-footer">
+              <button
+                type="button"
+                className="button button-outline"
+                disabled={mutation.locked}
+                onClick={() => setOpened(false)}
+              >
+                취소
+              </button>
+              <button
+                type="submit"
+                className="button button-primary"
+                disabled={mutation.busy || (!mutation.locked && !input.confirmed)}
+              >
+                {mutation.locked ? '저장 결과 확인' : '기간 조정 저장'}
+              </button>
+            </div>
+          </form>
+        </section>
+      </MemberActionDialog>
+    </>
   )
 }

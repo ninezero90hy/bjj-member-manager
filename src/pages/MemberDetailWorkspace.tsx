@@ -5,10 +5,10 @@ import type { ManagedMember } from '../domain/memberManagement'
 import { AdminAttendancePanel } from './AdminAttendancePanel'
 import { MemberChangeHistory } from './MemberChangeHistory'
 import { MemberChangePanel } from './MemberChangePanel'
-import { MemberMembershipWorkspace, type MembershipDetailTab } from './MemberMembershipWorkspace'
+import { MemberMembershipActions, MemberMembershipWorkspace } from './MemberMembershipWorkspace'
 
 const detailTabs = [
-  { id: 'membership', label: '회원권 관리', icon: CreditCard },
+  { id: 'membership', label: '회원권', icon: CreditCard },
   { id: 'information', label: '회원 정보', icon: UserRound },
   { id: 'attendance', label: '출석', icon: CalendarCheck },
 ] as const
@@ -36,8 +36,6 @@ export function MemberDetailWorkspace({
   onSaved,
   selectedTab,
   onTabChange,
-  selectedMembershipTab,
-  onMembershipTabChange,
 }: {
   member: ManagedMember
   today: string
@@ -45,8 +43,6 @@ export function MemberDetailWorkspace({
   onSaved: () => void
   selectedTab: MemberDetailTab
   onTabChange: (tab: MemberDetailTab) => void
-  selectedMembershipTab: MembershipDetailTab
-  onMembershipTabChange: (tab: MembershipDetailTab) => void
 }) {
   const prefix = useId()
   const tabButtons = useRef(new Map<MemberDetailTab, HTMLButtonElement>())
@@ -83,56 +79,38 @@ export function MemberDetailWorkspace({
   return (
     <div className="member-detail-workspace">
       <section className="panel member-profile-summary" aria-label="회원 요약">
-        <div className="section-heading member-summary-heading">
-          <div className="member-summary-title">
-            <h2>회원 요약</h2>
-            {member.status === 'withdrawn' ? (
-              <span className="status-badge">탈퇴</span>
-            ) : (
-              <StatusBadge status={member.status} />
-            )}
+        <div className="member-summary-heading">
+          <div className="member-summary-identity">
+            <span className="member-summary-avatar">
+              <UserRound size={28} aria-hidden="true" />
+            </span>
+            <div>
+              <div className="member-summary-title">
+                <h1>{member.name}</h1>
+                {member.status === 'withdrawn' ? (
+                  <span className="status-badge">탈퇴</span>
+                ) : (
+                  <StatusBadge status={member.status} />
+                )}
+              </div>
+              <p className="member-summary-phone">{member.phone}</p>
+              <p className="helper-text member-summary-availability">
+                {membershipAvailability(member)}
+              </p>
+            </div>
           </div>
-          <button
-            type="button"
-            className="button button-outline"
-            onClick={() => selectTab('information', true)}
-          >
-            회원 정보 수정
-          </button>
+          <div className="member-summary-actions">
+            <MemberMembershipActions member={member} today={today} onSaved={onSaved}>
+              <button
+                type="button"
+                className="button button-outline"
+                onClick={() => selectTab('information', true)}
+              >
+                회원 정보 수정
+              </button>
+            </MemberMembershipActions>
+          </div>
         </div>
-        <dl className="detail-list member-summary-grid">
-          <div>
-            <dt>전화번호</dt>
-            <dd>{member.phone}</dd>
-          </div>
-          <div>
-            <dt>등록일</dt>
-            <dd>{member.registeredDate}</dd>
-          </div>
-          <div>
-            <dt>벨트·스트라이프</dt>
-            <dd>
-              {member.belt} · {member.stripes}그랄
-            </dd>
-          </div>
-          <div>
-            <dt>현재 이용기간</dt>
-            <dd>
-              {member.membership
-                ? `${member.membership.startDate} ~ ${member.membership.endDate}`
-                : '등록된 회원권 없음'}
-            </dd>
-          </div>
-          <div>
-            <dt>최근 구매 상품</dt>
-            <dd>{member.membership?.productName ?? '—'}</dd>
-          </div>
-          <div className="member-summary-note">
-            <dt>메모</dt>
-            <dd>{member.note || '—'}</dd>
-          </div>
-        </dl>
-        <p className="helper-text member-summary-availability">{membershipAvailability(member)}</p>
       </section>
       <div className="member-detail-tabs" role="tablist" aria-label="회원 상세 보기">
         {detailTabs.map((tab, index) => (
@@ -168,13 +146,7 @@ export function MemberDetailWorkspace({
         tabIndex={0}
         hidden={selectedTab !== 'membership'}
       >
-        <MemberMembershipWorkspace
-          member={member}
-          today={today}
-          onSaved={onSaved}
-          selectedTab={selectedMembershipTab}
-          onTabChange={onMembershipTabChange}
-        />
+        <MemberMembershipWorkspace member={member} today={today} onSaved={onSaved} />
       </div>
       <div
         className="member-detail-tabpanel"
@@ -184,6 +156,25 @@ export function MemberDetailWorkspace({
         tabIndex={0}
         hidden={selectedTab !== 'information'}
       >
+        <section className="panel" aria-label="회원 기본 정보">
+          <h2>회원 기본 정보</h2>
+          <dl className="detail-list member-summary-grid">
+            <div>
+              <dt>등록일</dt>
+              <dd>{member.registeredDate}</dd>
+            </div>
+            <div>
+              <dt>벨트·스트라이프</dt>
+              <dd>
+                {member.belt} · {member.stripes}그랄
+              </dd>
+            </div>
+            <div className="member-summary-note">
+              <dt>메모</dt>
+              <dd>{member.note || '—'}</dd>
+            </div>
+          </dl>
+        </section>
         <MemberChangePanel
           key={`edit:${scope}:${member.version}`}
           member={member}

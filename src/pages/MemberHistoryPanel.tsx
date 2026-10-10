@@ -26,6 +26,7 @@ type MemberHistoryPanelProps = {
   managedMember?: ManagedMember
   today?: string
   onSaved?: () => void
+  compact?: boolean
 }
 
 type HistoryRequest = {
@@ -261,7 +262,7 @@ function HistoryTable<Row extends { id: string }>({
 }) {
   if (!rows.length) {
     return (
-      <section>
+      <section className="member-history-table">
         <h3>{title}</h3>
         <p className="muted">이 페이지에 표시할 {title}이 없습니다.</p>
       </section>
@@ -269,7 +270,7 @@ function HistoryTable<Row extends { id: string }>({
   }
 
   return (
-    <section>
+    <section className="member-history-table">
       <h3>{title}</h3>
       <div className="table-scroll">
         <table>
@@ -298,14 +299,36 @@ function HistoryTable<Row extends { id: string }>({
   )
 }
 
+function HistoryGroup({
+  title,
+  compact,
+  children,
+}: {
+  title: string
+  compact: boolean
+  children: ReactNode
+}) {
+  if (!compact) return children
+  return (
+    <details className="member-history-group">
+      <summary>{title}</summary>
+      <div className="member-history-group-body">{children}</div>
+    </details>
+  )
+}
+
 function HistoryRecords({
   history,
   currentPeriodId,
   authenticated,
+  compact,
+  pauseActions,
 }: {
   history: MemberHistory
   currentPeriodId?: string
   authenticated: boolean
+  compact: boolean
+  pauseActions: ReactNode
 }) {
   const groups = [
     history.periods,
@@ -337,7 +360,9 @@ function HistoryRecords({
 
   return (
     <>
-      <HistoryTable title="이용기간 이력" rows={history.periods} columns={periodColumns} />
+      <HistoryGroup title="이용기간 이력" compact={compact}>
+        <HistoryTable title="이용기간 이력" rows={history.periods} columns={periodColumns} />
+      </HistoryGroup>
       <HistoryTable
         title="구매 이력"
         rows={history.purchases}
@@ -356,27 +381,34 @@ function HistoryRecords({
           authenticated,
         )}
       />
-      <HistoryTable
-        title="휴회 이력"
-        rows={history.pauses}
-        columns={withRecording(
-          authenticated ? [...pauseColumns, ...pauseResolutionColumns] : pauseColumns,
-          authenticated,
-        )}
-      />
-      <HistoryTable
-        title="환불 이력"
-        rows={history.refunds}
-        columns={withRecording(refundColumns, authenticated)}
-      />
-      <HistoryTable
-        title="기간 변경 이력"
-        rows={history.changes}
-        columns={withRecording(
-          authenticated ? [...changeColumns, ...changeDetailColumns] : changeColumns,
-          authenticated,
-        )}
-      />
+      <HistoryGroup title="휴회 이력" compact={compact}>
+        <HistoryTable
+          title="휴회 이력"
+          rows={history.pauses}
+          columns={withRecording(
+            authenticated ? [...pauseColumns, ...pauseResolutionColumns] : pauseColumns,
+            authenticated,
+          )}
+        />
+        {pauseActions}
+      </HistoryGroup>
+      <HistoryGroup title="환불 이력" compact={compact}>
+        <HistoryTable
+          title="환불 이력"
+          rows={history.refunds}
+          columns={withRecording(refundColumns, authenticated)}
+        />
+      </HistoryGroup>
+      <HistoryGroup title="기간 변경 이력" compact={compact}>
+        <HistoryTable
+          title="기간 변경 이력"
+          rows={history.changes}
+          columns={withRecording(
+            authenticated ? [...changeColumns, ...changeDetailColumns] : changeColumns,
+            authenticated,
+          )}
+        />
+      </HistoryGroup>
     </>
   )
 }
@@ -388,6 +420,7 @@ function ScopedMemberHistoryPanel({
   managedMember,
   today,
   onSaved,
+  compact = false,
 }: MemberHistoryPanelProps) {
   const [page, setPage] = useState(1)
   const { mode } = useAdminAuth()
@@ -417,20 +450,23 @@ function ScopedMemberHistoryPanel({
           history={state.history}
           currentPeriodId={currentPeriodId}
           authenticated={authenticated}
+          compact={compact}
+          pauseActions={
+            authenticated &&
+            managedMember &&
+            today &&
+            onSaved &&
+            state.history.pauses.map((pause) => (
+              <MembershipPauseResolutionPanel
+                key={`${pause.id}:${managedMember.version}`}
+                member={managedMember}
+                pause={pause}
+                today={today}
+                onSaved={onSaved}
+              />
+            ))
+          }
         />
-        {authenticated &&
-          managedMember &&
-          today &&
-          onSaved &&
-          state.history.pauses.map((pause) => (
-            <MembershipPauseResolutionPanel
-              key={`${pause.id}:${managedMember.version}`}
-              member={managedMember}
-              pause={pause}
-              today={today}
-              onSaved={onSaved}
-            />
-          ))}
       </>
     )
   }
@@ -439,9 +475,7 @@ function ScopedMemberHistoryPanel({
     <section className="panel" aria-label="회원권 이력" aria-busy={loading}>
       <div className="section-heading">
         <h2>회원권 이력</h2>
-        <span className="preview-tag">
-          {authenticated ? '저장된 이력' : '가상 이력 · 조회 전용'}
-        </span>
+        {!authenticated && <span className="preview-tag">가상 이력 · 조회 전용</span>}
       </div>
       {renderHistory()}
       <nav className="pagination" aria-label="회원권 이력 페이지">

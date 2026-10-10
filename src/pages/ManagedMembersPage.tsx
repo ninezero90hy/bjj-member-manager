@@ -10,7 +10,6 @@ import { useBranch } from '../hooks/useBranch'
 import { useManagedMembers } from '../hooks/useManagedMembers'
 import { useMemberRegistration } from '../hooks/useMemberRegistration'
 import { MemberDetailWorkspace, type MemberDetailTab } from './MemberDetailWorkspace'
-import type { MembershipDetailTab } from './MemberMembershipWorkspace'
 
 const memberStateLabels = { ...statusLabels, withdrawn: '탈퇴' }
 const DEFAULT_SEARCH: MemberSearch = { q: '', status: 'all', page: 1 }
@@ -287,8 +286,6 @@ function ScopedManagedMemberDetailPage() {
   const [revision, setRevision] = useState(0)
   const detailScope = `${branch.id}:${memberId ?? ''}`
   const [selectedView, setSelectedView] = useState<{ scope: string; tab: MemberDetailTab }>()
-  const [selectedMembershipTab, setSelectedMembershipTab] =
-    useState<MembershipDetailTab>('purchase')
   const { loading, error, result } = useManagedMembers(
     branch.id,
     DEFAULT_SEARCH,
@@ -305,11 +302,6 @@ function ScopedManagedMemberDetailPage() {
         <ArrowLeft size={16} aria-hidden="true" />
         회원 목록
       </Link>
-      <PageHeading
-        eyebrow="MEMBER PROFILE"
-        title={member.name}
-        description="저장된 기본 정보와 현재 관리 기간을 확인합니다."
-      />
       <MemberDetailWorkspace
         key={`${branch.id}:${member.id}`}
         member={member}
@@ -318,8 +310,6 @@ function ScopedManagedMemberDetailPage() {
         onSaved={() => setRevision(revision + 1)}
         selectedTab={selectedView?.scope === detailScope ? selectedView.tab : 'membership'}
         onTabChange={(tab) => setSelectedView({ scope: detailScope, tab })}
-        selectedMembershipTab={selectedMembershipTab}
-        onMembershipTabChange={setSelectedMembershipTab}
       />
     </>
   )

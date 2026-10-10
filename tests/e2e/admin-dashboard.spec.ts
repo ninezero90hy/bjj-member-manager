@@ -181,17 +181,14 @@ test('연장 링크는 현재 회원을 다시 조회한 뒤 해당 회원 구�
   await page.goto('/admin/suwon')
   await page.getByRole('link', { name: '회원권 연장 · 연장회원' }).click()
   await expect(page).toHaveURL(/members\/member\?purchase=1$/)
-  await expect(page.getByRole('tab', { name: '회원권 관리', exact: true })).toHaveAttribute(
+  await expect(page.getByRole('tab', { name: '회원권', exact: true })).toHaveAttribute(
     'aria-selected',
     'true',
   )
-  await expect(
-    page
-      .getByRole('tablist', { name: '회원권 관리 보기', exact: true })
-      .getByRole('tab', { name: '구매·연장', exact: true }),
-  ).toHaveAttribute('aria-selected', 'true')
+  // 승인된 시안 3에서는 연장 링크가 현재 회원에 대한 구매 모달을 직접 연다.
+  await expect(page.getByRole('dialog', { name: '회원권 추가 구매', exact: true })).toBeVisible()
   await expect(page.getByRole('region', { name: '회원권 구매', exact: true })).toBeVisible()
-  await expect(page.getByRole('heading', { name: '회원권 등록·추가 구매' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '회원권 추가 구매', exact: true })).toBeVisible()
 })
 
 test('지점 전환 후 늦게 온 이전 지점 응답은 현재 집계에 섞이지 않는다', async ({ page }) => {
