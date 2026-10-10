@@ -6,13 +6,14 @@ import { fileURLToPath } from 'node:url'
 import { getPlatformProxy } from 'wrangler'
 import type { D1Database } from '@cloudflare/workers-types'
 import { seedDatabaseFixtures } from './database/fixtures.ts'
+import { readE2EPort } from './e2e-environment.ts'
 
 const PROJECT_ROOT = fileURLToPath(new URL('../', import.meta.url))
 const WRANGLER_ENTRY = join(PROJECT_ROOT, 'node_modules/wrangler/bin/wrangler.js')
 const VITE_ENTRY = join(PROJECT_ROOT, 'node_modules/vite/bin/vite.js')
 const WRANGLER_CONFIG = join(PROJECT_ROOT, 'wrangler.jsonc')
 const ENV_FILE = join(PROJECT_ROOT, '.env.worker.example')
-const E2E_PORT = '5174'
+const E2E_PORT = readE2EPort(process.env.BJJ_E2E_PORT)
 const TEST_ENVIRONMENT = 'test'
 
 /** 셸 없이 로컬 도구를 실행하고 중단 요청 시 자식 종료까지 기다린다. */

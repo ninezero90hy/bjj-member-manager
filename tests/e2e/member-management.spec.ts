@@ -585,7 +585,7 @@ test.describe('브라우저 시간대와 회원 변경 시각', () => {
 
   test('UTC 자정 전 기록은 한국의 다음 날짜로 표시하고 원문·등록일·메모는 보존한다', async ({
     page,
-  }) => {
+  }, testInfo) => {
     const recordedAt = '2026-10-10T17:12:42.914Z'
     const displayedAt = '2026년 10월 11일 02:12:42'
     const profile: ManagedMember = {
@@ -643,6 +643,10 @@ test.describe('브라우저 시간대와 회원 변경 시각', () => {
         exact: true,
       }),
     ).toBeVisible()
+    await page.screenshot({
+      path: testInfo.outputPath('member-change-korean-time.png'),
+      fullPage: true,
+    })
   })
 })
 

@@ -1,4 +1,8 @@
 import { defineConfig } from '@playwright/test'
+import { readE2EPort } from './scripts/e2e-environment.ts'
+
+const port = readE2EPort(process.env.BJJ_E2E_PORT)
+const baseURL = `http://127.0.0.1:${port}`
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -8,7 +12,7 @@ export default defineConfig({
   workers: 2,
   reporter: 'list',
   use: {
-    baseURL: 'http://127.0.0.1:5174',
+    baseURL,
     browserName: 'chromium',
     viewport: { width: 1280, height: 900 },
     trace: 'retain-on-failure',
@@ -18,9 +22,9 @@ export default defineConfig({
     },
   },
   webServer: {
-    env: { NODE_ENV: 'test' },
+    env: { NODE_ENV: 'test', BJJ_E2E_PORT: port },
     command: 'node scripts/start-e2e.ts',
-    url: 'http://127.0.0.1:5174',
+    url: baseURL,
     reuseExistingServer: false,
     gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 },
     timeout: 60000,

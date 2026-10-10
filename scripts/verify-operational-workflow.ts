@@ -12,6 +12,7 @@ import { createDeviceStore } from '../workers/devices/store.ts'
 import { rotateDeviceCredential } from '../workers/devices/credentials.ts'
 import { kioskSessionResponse } from '../workers/devices/session-router.ts'
 import { randomCredential } from '../workers/auth/http.ts'
+import type { AuthEnvironment } from '../workers/auth/http.ts'
 import { kioskLookupResponse } from '../workers/kiosk/router.ts'
 import { kioskAttendanceResponse } from '../workers/attendance/router.ts'
 import { readAdminAttendance } from '../workers/attendance/admin-queries.ts'
@@ -21,6 +22,11 @@ const NOW = '2026-10-07T00:00:00.000Z'
 const TODAY = '2026-10-07'
 const ORIGIN = 'http://localhost:5173'
 const FAMILY_PHONE = '01099008866'
+
+type WorkflowTestEnvironment = AuthEnvironment & {
+  APP_ENV: 'test'
+  TEST_TODAY: string
+}
 
 /** 같은 가상 회원의 등록·구매·기기 출석·연장·휴회·관리자 보존 조회를 격리 D1에서 이어 검증한다. */
 export async function verifyOperationalWorkflow(database: D1Database, actor: MemberActor) {
@@ -142,7 +148,8 @@ export async function verifyOperationalWorkflow(database: D1Database, actor: Mem
     AUTH_ENABLED: 'true',
     GOOGLE_CLIENT_ID: 'local-test',
     AUTH_ORIGIN: ORIGIN,
-  }
+    TEST_TODAY: TODAY,
+  } satisfies WorkflowTestEnvironment
   const kioskRequest = (path: string, body: unknown, key?: string) =>
     new Request(`${ORIGIN}/api/kiosk/${path}?branchId=${DOJO}`, {
       method: 'POST',
@@ -177,7 +184,9 @@ export async function verifyOperationalWorkflow(database: D1Database, actor: Mem
     kioskLookupResponse(kioskRequest('member-selections', selectedBody), environment, NOW)
   const selected = await select()
   assert.equal(selected.status, 200)
-  assert.equal(parseKioskSelection(await selected.json()).endDate, '2026-12-06')
+  const selectedMember = parseKioskSelection(await selected.json())
+  assert.equal(selectedMember.today, TODAY)
+  assert.equal(selectedMember.endDate, '2026-12-06')
   const checkIn = (key: string, body = selectedBody) =>
     kioskAttendanceResponse(kioskRequest('check-ins', body, key), environment, NOW)
   const stored = await checkIn('operational-attendance-first')

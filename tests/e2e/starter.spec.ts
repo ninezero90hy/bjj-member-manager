@@ -375,7 +375,23 @@ test('추가 구매·기간 연장·휴회 보상을 분리한 읽기 전용 이
   await expect(page.getByText('fixture-admin', { exact: false })).toHaveCount(0)
 })
 
-test('취소된 휴회의 원문·회수 이력과 관리자·키오스크 이용 상태', async ({ page }) => {
+test('취소된 휴회의 원문·회수 이력과 관리자·키오스크 이용 상태', async ({ page }, testInfo) => {
+  const response = await page.request.get(
+    '/api/preview/branches/rouge-suwon/members/fixture-suwon-cancelled-pause/history?page=1',
+  )
+  expect(response.status()).toBe(200)
+  expect(response.headers()['cache-control']).toBe('no-store')
+  const responseBody: unknown = await response.json()
+  expect(responseBody).toMatchObject({
+    branchId: 'rouge-suwon',
+    memberId: 'fixture-suwon-cancelled-pause',
+    purchases: [{ purchasedAt: '2026-10-01T00:00:00.000Z' }],
+    pagination: { page: 1 },
+  })
+  await testInfo.attach('preview-history-response.json', {
+    body: JSON.stringify({ status: response.status(), body: responseBody }, null, 2),
+    contentType: 'application/json',
+  })
   await page.goto('/admin/suwon/members/fixture-suwon-cancelled-pause')
   await expect(page.getByRole('heading', { name: '가상 휴회취소', exact: true })).toBeVisible()
   await expect(page.locator('.status-badge').first()).toHaveText('이용 중')
@@ -383,7 +399,7 @@ test('취소된 휴회의 원문·회수 이력과 관리자·키오스크 이�
 
   // 공통 한국 시각 표시 요청에 따라 날짜 접두어를 바꾸며 계약 날짜·저장 원문은 보존한다.
   const purchase = page.getByRole('table', { name: '구매 이력', exact: true }).locator('tbody tr')
-  await expect(purchase.getByRole('cell').nth(0)).toContainText('2026년 10월 01일')
+  await expect(purchase.getByRole('cell').nth(0)).toHaveText('2026년 10월 01일 09:00:00')
   await expect(purchase.getByRole('cell').nth(1)).toHaveText('가상 1개월권 · 1개월')
   await expect(purchase.getByRole('cell').nth(2)).toHaveText('2026-10-01 ~ 2026-10-31')
   await expect(purchase.getByRole('cell').nth(3)).toHaveText('100,000원')
@@ -414,6 +430,10 @@ test('취소된 휴회의 원문·회수 이력과 관리자·키오스크 이�
   await expect(cancellation.getByRole('cell').nth(0)).toContainText('2026년 10월 03일')
   await expect(cancellation.getByRole('cell').nth(2)).toHaveText('2026-10-01 ~ 2026-11-03')
   await expect(cancellation.getByRole('cell').nth(3)).toHaveText('2026-10-01 ~ 2026-10-31')
+  await page.screenshot({
+    path: testInfo.outputPath('preview-history-korean-time.png'),
+    fullPage: true,
+  })
 
   await page.goto('/kiosk/suwon')
   await lookupKioskMember(page, '1011')
@@ -421,6 +441,7 @@ test('취소된 휴회의 원문·회수 이력과 관리자·키오스크 이�
   await expect(page.locator('.kiosk-result')).toContainText('2026-10-31')
   await expect(page.locator('.kiosk-status-note')).toHaveCount(0)
   await expect(page.locator('.kiosk-result')).toContainText('출석 기록은 저장되지 않습니다')
+  await page.screenshot({ path: testInfo.outputPath('preview-kiosk-status.png'), fullPage: true })
 })
 
 test('조기 복귀의 실제 휴회·미사용 일수 회수 이력과 복귀일 이용 상태', async ({ page }) => {
