@@ -774,6 +774,49 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
   }
 })
 
+test('태블릿 연결 입력창과 두 버튼은 모바일·세로·가로 화면에서 같은 폭으로 정렬된다', async ({
+  page,
+}, testInfo) => {
+  const configuration: AdminAuthConfiguration = {
+    enabled: true,
+    configured: true,
+    previewEnabled: false,
+    clientId: 'synthetic-connection-design-client',
+  }
+  await page.route('**/api/admin/auth/config', (route) => route.fulfill({ json: configuration }))
+  await page.route('**/api/admin/me', (route) =>
+    route.fulfill({ status: 401, json: { code: 'AUTH_REQUIRED' } }),
+  )
+  await page.route('**/api/kiosk/session?branchId=rouge-suwon', (route) =>
+    route.fulfill({ status: 401, json: { code: 'DEVICE_UNAUTHORIZED' } }),
+  )
+  await page.goto('/kiosk/suwon')
+  await expect(page.getByRole('heading', { name: '수원점 태블릿 연결' })).toBeVisible()
+  await expect(page.getByRole('alert')).toContainText('연결 코드를 입력해주세요')
+  const code = page.getByLabel('태블릿 연결 코드', { exact: true })
+  const connect = page.getByRole('button', { name: '기기 연결', exact: true })
+  const retry = page.getByRole('button', { name: '현재 기기 권한 다시 확인', exact: true })
+  for (const viewport of [
+    { width: 1280, height: 900 },
+    { width: 768, height: 1024 },
+    { width: 1024, height: 768 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport)
+    await page.screenshot({
+      path: testInfo.outputPath(`mat-kiosk-connection-${viewport.width}.png`),
+      fullPage: true,
+    })
+    const expected = await horizontalBounds(retry)
+    for (const control of [code, connect, retry]) {
+      await expect(control).toBeVisible()
+      await expectHorizontalBounds(control, expected)
+      expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(48)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  }
+})
+
 test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확정 저장·5초 완료 초기화', async ({
   page,
 }, testInfo) => {

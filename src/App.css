@@ -1271,10 +1271,7 @@
   margin: var(--mat-space-6) 0;
 }
 .kiosk-connection-form {
-  display: grid;
-  gap: var(--mat-space-4);
-  max-width: 360px;
-  margin: var(--mat-space-6) auto 0;
+  width: 100%;
 }
 .kiosk-connection-form label {
   display: grid;
