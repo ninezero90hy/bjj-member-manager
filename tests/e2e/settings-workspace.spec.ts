@@ -1,0 +1,420 @@
+import { mkdir, writeFile } from 'node:fs/promises'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import type { AdminSession } from '../../src/domain/admin.ts'
+import type { Branch } from '../../src/config/branches.ts'
+import { parseDeviceCredential, type KioskDevice } from '../../src/domain/kioskDevice.ts'
+import type { ManagedProduct } from '../../src/domain/productManagement.ts'
+
+const SUWON: Branch = { id: 'rouge-suwon', slug: 'suwon', name: '수원점' }
+const GWANGJU: Branch = { id: 'rouge-gwangju', slug: 'gwangju', name: '광주점' }
+const SETTINGS_ARTIFACTS = '.wrangler/diagnostics/settings-salesforce-2026-10-11'
+const PRODUCT: ManagedProduct = {
+  id: 'synthetic-settings-product',
+  branchId: SUWON.id,
+  name: '일반 1개월권',
+  durationMonths: 1,
+  price: 100_000,
+  isActive: true,
+  salesTerms: '개인 도복 지참',
+  version: 1,
+}
+const DEVICE: KioskDevice = {
+  id: 'synthetic-settings-device',
+  branchId: SUWON.id,
+  name: '입구 출석 태블릿',
+  version: 1,
+  createdAt: '2026-10-11T00:00:00.000Z',
+  lastUsedAt: null,
+  revokedAt: null,
+  credentialExpiresAt: null,
+}
+
+/** 시안 1의 실제 화면 흐름을 운영 계정·회원·기기 없이 합성 응답으로 연다. */
+async function mockSettingsSession(page: Page) {
+  const session: AdminSession = {
+    admin: {
+      id: 'synthetic-settings-admin',
+      name: '가상 지점 관리자',
+      email: 'settings@example.test',
+      role: 'branch_admin',
+      version: 1,
+    },
+    dojos: [SUWON, GWANGJU],
+    csrfToken: 'synthetic-settings-csrf',
+    expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+  }
+  await page.route('**/api/admin/auth/config', (route) =>
+    route.fulfill({
+      json: {
+        enabled: true,
+        configured: true,
+        previewEnabled: false,
+        clientId: 'synthetic-settings-client',
+      },
+    }),
+  )
+  await page.route('**/api/admin/me', (route) => route.fulfill({ json: session }))
+}
+
+/** 같은 탭·다른 지점의 조회 페이지를 구분해 초안과 조회 상태의 보존 범위를 확인한다. */
+async function mockSettingsLists(page: Page) {
+  await page.route('**/api/admin/dojos/*/products?page=*', (route) => {
+    const url = new URL(route.request().url())
+    const branchId = url.pathname.split('/')[4]
+    const pageNumber = Number(url.searchParams.get('page'))
+    const products = [
+      { ...PRODUCT, branchId },
+      {
+        ...PRODUCT,
+        id: 'synthetic-settings-three-month',
+        branchId,
+        name: '일반 3개월권',
+        durationMonths: 3,
+        price: 270_000,
+      },
+      {
+        ...PRODUCT,
+        id: 'synthetic-settings-six-month',
+        branchId,
+        name: '일반 6개월권',
+        durationMonths: 6,
+        price: 500_000,
+        isActive: false,
+      },
+    ]
+    return route.fulfill({
+      json: {
+        branchId,
+        products,
+        pagination: { page: pageNumber, pageSize: 20, hasMore: pageNumber === 1 },
+      },
+    })
+  })
+  await page.route('**/api/admin/dojos/*/kiosk-devices?page=*', (route) => {
+    const url = new URL(route.request().url())
+    const branchId = url.pathname.split('/')[4]
+    return route.fulfill({
+      json: {
+        branchId,
+        devices: [
+          { ...DEVICE, branchId },
+          { ...DEVICE, branchId, id: 'synthetic-settings-second-device', name: '보조 출석 태블릿' },
+        ],
+        pagination: { page: Number(url.searchParams.get('page')), pageSize: 20, hasMore: false },
+      },
+    })
+  })
+}
+
+/** 좁은 화면에서 표의 내부 스크롤은 허용하되 화면·작업 창 자체의 가로 넘침은 막는다. */
+async function expectNoHorizontalOverflow(page: Page, dialog?: Locator) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  if (!dialog) return
+  const bounds = await dialog.boundingBox()
+  const viewport = page.viewportSize()
+  if (!bounds || !viewport) throw new Error('설정 작업 창 크기 관측 실패')
+  expect(bounds.x).toBeGreaterThanOrEqual(12)
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(viewport.width - 12)
+  expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+}
+
+test('기본설정 시안 1은 두 업무 탭과 목록을 유지하고 모달 초안·포커스·좁은 화면을 보존한다', async ({
+  page,
+}) => {
+  const pageErrors: string[] = []
+  const consoleErrors: string[] = []
+  page.on('pageerror', (error) => pageErrors.push(error.message))
+  page.on('console', (message) => {
+    if (message.type() === 'error') consoleErrors.push(message.text())
+  })
+  await mockSettingsSession(page)
+  await mockSettingsLists(page)
+  await mkdir(SETTINGS_ARTIFACTS, { recursive: true })
+  await page.setViewportSize({ width: 1440, height: 1024 })
+  await page.goto('/admin/suwon/settings')
+  const tabs = page.getByRole('tablist', { name: '기본 설정 보기', exact: true })
+  const productsTab = tabs.getByRole('tab', { name: '회원권 상품', exact: true })
+  const devicesTab = tabs.getByRole('tab', { name: '출석 태블릿', exact: true })
+  await expect(tabs.getByRole('tab')).toHaveCount(2)
+  await expect(productsTab).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('cell', { name: PRODUCT.name, exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '태블릿 등록', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expectNoHorizontalOverflow(page)
+  await page.screenshot({ path: `${SETTINGS_ARTIFACTS}/implementation-desktop.png` })
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expectNoHorizontalOverflow(page)
+    await expect(productsTab).toBeVisible()
+    await expect(devicesTab).toBeVisible()
+    await page.screenshot({ path: `${SETTINGS_ARTIFACTS}/implementation-mobile-${width}.png` })
+    if (width === 390)
+      await page.screenshot({ path: `${SETTINGS_ARTIFACTS}/implementation-mobile.png` })
+  }
+  await page.setViewportSize({ width: 1440, height: 1024 })
+  await productsTab.focus()
+  await productsTab.press('ArrowRight')
+  await expect(devicesTab).toBeFocused()
+  await expect(devicesTab).toHaveAttribute('aria-selected', 'true')
+  await devicesTab.press('ArrowRight')
+  await expect(productsTab).toBeFocused()
+  await productsTab.press('End')
+  await expect(devicesTab).toBeFocused()
+  await devicesTab.press('Home')
+  await expect(productsTab).toBeFocused()
+  expect(
+    await productsTab.evaluate((tab) => {
+      const panel = document.getElementById(tab.getAttribute('aria-controls') ?? '')
+      return panel?.getAttribute('aria-labelledby') === tab.id && !panel.hidden
+    }),
+  ).toBe(true)
+
+  await page.getByRole('button', { name: '다음 상품 페이지', exact: true }).click()
+  const productPanel = page.getByRole('tabpanel', { name: '회원권 상품', exact: true })
+  await expect(productPanel.getByText('2페이지', { exact: true })).toBeVisible()
+  const edit = page.getByRole('button', { name: `${PRODUCT.name} 수정`, exact: true })
+  await edit.click()
+  const dialog = page.getByRole('dialog', { name: '상품 수정', exact: true })
+  const productName = dialog.getByLabel('상품명', { exact: true })
+  await expect(productName).toBeFocused()
+  await productName.fill('수정 중인 가상 상품')
+  await dialog.getByLabel('기본 금액(원)', { exact: true }).fill('120000')
+  await dialog
+    .getByRole('textbox', { name: '별도 약정 혜택·판매 조건', exact: true })
+    .fill('초안 조건')
+  const close = dialog.getByRole('button', { name: '닫기', exact: true })
+  const lastButton = dialog.getByRole('button').last()
+  await lastButton.focus()
+  await page.keyboard.press('Tab')
+  await expect(close).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(lastButton).toBeFocused()
+  await page.screenshot({ path: `${SETTINGS_ARTIFACTS}/implementation-product-dialog.png` })
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expectNoHorizontalOverflow(page, dialog)
+    await dialog.screenshot({
+      path: `${SETTINGS_ARTIFACTS}/implementation-product-dialog-${width}.png`,
+    })
+  }
+  await dialog.press('Escape')
+  await expect(dialog).not.toBeVisible()
+  await expect(edit).toBeFocused()
+  await devicesTab.click()
+  await expect(page.getByRole('cell', { name: DEVICE.name, exact: true })).toBeVisible()
+  await productsTab.click()
+  await expect(productPanel.getByText('2페이지', { exact: true })).toBeVisible()
+  await edit.click()
+  await expect(productName).toHaveValue('수정 중인 가상 상품')
+  await expect(dialog.getByLabel('기본 금액(원)', { exact: true })).toHaveValue('120000')
+  await expect(
+    dialog.getByRole('textbox', { name: '별도 약정 혜택·판매 조건', exact: true }),
+  ).toHaveValue('초안 조건')
+  await close.click()
+  await page.getByRole('button', { name: '일반 3개월권 수정', exact: true }).click()
+  await expect(productName).toHaveValue('일반 3개월권')
+  await close.click()
+
+  await devicesTab.click()
+  await page.getByRole('button', { name: '태블릿 등록', exact: true }).click()
+  const registration = page.getByRole('dialog', { name: '태블릿 등록', exact: true })
+  await registration.getByLabel('기기 이름', { exact: true }).fill('등록 중인 가상 태블릿')
+  await registration.getByRole('checkbox').check()
+  await registration.getByRole('button', { name: '취소', exact: true }).click()
+  await productsTab.click()
+  await devicesTab.click()
+  await page.getByRole('button', { name: '태블릿 등록', exact: true }).click()
+  await expect(registration.getByLabel('기기 이름', { exact: true })).toHaveValue(
+    '등록 중인 가상 태블릿',
+  )
+  await expect(registration.getByRole('checkbox')).toBeChecked()
+  await registration.getByRole('button', { name: '닫기', exact: true }).click()
+  await page.goto('/admin/gwangju/settings')
+  await page.getByRole('tab', { name: '출석 태블릿', exact: true }).click()
+  await page.getByRole('button', { name: '태블릿 등록', exact: true }).click()
+  await expect(registration.getByLabel('기기 이름', { exact: true })).toHaveValue('')
+  await expect(registration.getByRole('checkbox')).not.toBeChecked()
+  await registration.getByRole('button', { name: '닫기', exact: true }).click()
+  expect(pageErrors).toEqual([])
+  expect(consoleErrors).toEqual([])
+  await writeFile(
+    `${SETTINGS_ARTIFACTS}/browser-verification.json`,
+    JSON.stringify(
+      {
+        desktopViewport: { width: 1440, height: 1024 },
+        mobileWidths: [390, 320],
+        pageErrors,
+        consoleErrors,
+      },
+      null,
+      2,
+    ),
+  )
+})
+
+test('상품 수정 모달은 저장 중·미확정에 닫기를 막고 같은 입력·키 확인 뒤 목록을 갱신한다', async ({
+  page,
+}) => {
+  await mockSettingsSession(page)
+  await mockSettingsLists(page)
+  let product = { ...PRODUCT }
+  let listRequests = 0
+  const saves: { body: string; key: string }[] = []
+  let releaseFirstSave: () => void = () => undefined
+  const pendingFirstSave = new Promise<void>((resolve) => {
+    releaseFirstSave = resolve
+  })
+  await page.route('**/api/admin/dojos/rouge-suwon/products?page=*', (route) => {
+    listRequests += 1
+    return route.fulfill({
+      json: {
+        branchId: SUWON.id,
+        products: [product],
+        pagination: { page: 1, pageSize: 20, hasMore: false },
+      },
+    })
+  })
+  await page.route(`**/api/admin/dojos/rouge-suwon/products/${PRODUCT.id}`, async (route) => {
+    expect(route.request().method()).toBe('PATCH')
+    saves.push({
+      body: route.request().postData() ?? '',
+      key: route.request().headers()['idempotency-key'] ?? '',
+    })
+    expect(JSON.parse(saves[saves.length - 1].body)).toEqual({
+      name: '수정 확정 상품',
+      durationMonths: 1,
+      price: 120_000,
+      isActive: true,
+      salesTerms: PRODUCT.salesTerms,
+      version: 1,
+    })
+    expect(saves[saves.length - 1].key).not.toBe('')
+    if (saves.length === 1) {
+      await pendingFirstSave
+      await route
+        .fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+        .catch(() => undefined)
+      return
+    }
+    expect(saves[1]).toEqual(saves[0])
+    product = { ...PRODUCT, name: '수정 확정 상품', price: 120_000, version: 2 }
+    await route.fulfill({ json: { branchId: SUWON.id, targetId: PRODUCT.id, version: 2 } })
+  })
+  try {
+    await page.goto('/admin/suwon/settings')
+    await page.getByRole('button', { name: `${PRODUCT.name} 수정`, exact: true }).click()
+    const listsBeforeSave = listRequests
+    const dialog = page.getByRole('dialog', { name: '상품 수정', exact: true })
+    await dialog.getByLabel('상품명', { exact: true }).fill('수정 확정 상품')
+    await dialog.getByLabel('기본 금액(원)', { exact: true }).fill('120000')
+    await dialog.getByRole('button', { name: '상품 저장', exact: true }).click()
+    await expect.poll(() => saves.length).toBe(1)
+    const close = dialog.getByRole('button', { name: '닫기', exact: true })
+    const cancel = dialog.getByRole('button', { name: '취소', exact: true })
+    await expect(close).toBeDisabled()
+    await expect(cancel).toBeDisabled()
+    await dialog.press('Escape')
+    await expect(dialog).toBeVisible()
+    releaseFirstSave()
+    await expect(dialog.getByRole('alert')).toContainText('저장 결과가 확정되지 않았습니다')
+    expect(listRequests).toBe(listsBeforeSave)
+    await expect(dialog.getByLabel('상품명', { exact: true })).toBeDisabled()
+    await expect(close).toBeDisabled()
+    await expect(cancel).toBeDisabled()
+    await dialog.press('Escape')
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('button', { name: '저장 결과 확인', exact: true }).click()
+    await expect(dialog).not.toBeVisible()
+    await expect(page.getByRole('cell', { name: '수정 확정 상품', exact: true })).toBeVisible()
+    await expect.poll(() => listRequests).toBe(listsBeforeSave + 1)
+    expect(saves).toHaveLength(2)
+  } finally {
+    releaseFirstSave()
+  }
+})
+
+test('연결 코드 모달은 발급 미확정을 같은 원문·키로 확인하고 전달 완료까지 원문을 유지한다', async ({
+  page,
+}) => {
+  await mockSettingsSession(page)
+  await mockSettingsLists(page)
+  let device = { ...DEVICE }
+  let listRequests = 0
+  const saves: { body: string; key: string }[] = []
+  await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices?page=*', (route) => {
+    listRequests += 1
+    return route.fulfill({
+      json: {
+        branchId: SUWON.id,
+        devices: [device],
+        pagination: { page: 1, pageSize: 20, hasMore: false },
+      },
+    })
+  })
+  await page.route(`**/kiosk-devices/${DEVICE.id}/credentials`, async (route) => {
+    expect(route.request().method()).toBe('PUT')
+    const input = parseDeviceCredential(route.request().postDataJSON())
+    expect(input.version).toBe(1)
+    saves.push({
+      body: route.request().postData() ?? '',
+      key: route.request().headers()['idempotency-key'] ?? '',
+    })
+    expect(saves[saves.length - 1].key).not.toBe('')
+    if (saves.length === 1) {
+      await route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+      return
+    }
+    expect(saves[1]).toEqual(saves[0])
+    device = { ...DEVICE, version: 2, credentialExpiresAt: '2027-01-09T00:00:00.000Z' }
+    await route.fulfill({ json: { branchId: SUWON.id, targetId: DEVICE.id, version: 2 } })
+  })
+  await page.goto('/admin/suwon/settings')
+  await page.getByRole('tab', { name: '출석 태블릿', exact: true }).click()
+  await page.getByRole('button', { name: `${DEVICE.name} 연결 코드 발급`, exact: true }).click()
+  // 개발 StrictMode는 첫 조회를 취소하고 재실행한다. 발급 직전 완료된 조회 수에서 추가 조회를 엄밀히 대조한다.
+  const listsBeforeIssue = listRequests
+  const confirmation = page.getByRole('dialog', {
+    name: `${DEVICE.name} 연결 코드 발급·교체`,
+    exact: true,
+  })
+  await confirmation.getByRole('checkbox').check()
+  await confirmation.getByRole('button', { name: '연결 코드 발급 확정', exact: true }).click()
+  await expect(confirmation.getByRole('alert')).toContainText('저장 결과가 확정되지 않았습니다')
+  expect(listRequests).toBe(listsBeforeIssue)
+  await expect(confirmation.getByRole('checkbox')).toBeDisabled()
+  await expect(confirmation.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
+  await expect(confirmation.getByRole('button', { name: '취소', exact: true })).toBeDisabled()
+  await confirmation.press('Escape')
+  await expect(confirmation).toBeVisible()
+  await confirmation.getByRole('button', { name: '저장 결과 확인', exact: true }).click()
+  const receipt = page.getByRole('dialog', { name: '연결 코드 전달', exact: true })
+  const connectionCode = receipt.getByRole('textbox', { name: '태블릿 연결 코드', exact: true })
+  const credential = parseDeviceCredential(JSON.parse(saves[0].body)).credential
+  await expect(receipt).toBeVisible()
+  await expect(connectionCode).toHaveValue(credential)
+  await expect(connectionCode).not.toBeEditable()
+  expect(listRequests).toBe(listsBeforeIssue)
+  expect(
+    await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } })),
+  ).toEqual({ local: {}, session: {} })
+  await mkdir(SETTINGS_ARTIFACTS, { recursive: true })
+  await page.setViewportSize({ width: 1440, height: 1024 })
+  await page.screenshot({ path: `${SETTINGS_ARTIFACTS}/implementation-code-dialog.png` })
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expectNoHorizontalOverflow(page, receipt)
+    await expect(connectionCode).toHaveValue(credential)
+    await receipt.screenshot({
+      path: `${SETTINGS_ARTIFACTS}/implementation-code-dialog-${width}.png`,
+    })
+  }
+  await receipt.getByRole('button', { name: '코드 전달 완료·닫기', exact: true }).click()
+  await expect(receipt).toHaveCount(0)
+  await expect(connectionCode).toHaveCount(0)
+  await expect.poll(() => listRequests).toBe(listsBeforeIssue + 1)
+  await page.getByRole('button', { name: `${DEVICE.name} 연결 코드 발급`, exact: true }).click()
+  await expect(confirmation.getByRole('checkbox')).not.toBeChecked()
+  await expect(page.getByRole('textbox', { name: '태블릿 연결 코드', exact: true })).toHaveCount(0)
+  await confirmation.getByRole('button', { name: '취소', exact: true }).click()
+  expect(saves).toHaveLength(2)
+})

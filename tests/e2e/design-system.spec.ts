@@ -395,7 +395,7 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
   })
   try {
     await page.goto('/admin/suwon/settings')
-    await expect(page.getByRole('button', { name: '태블릿 등록', exact: true })).toBeEnabled()
+    await expect(page.getByRole('button', { name: '상품 등록', exact: true })).toBeEnabled()
     await expect(page.getByRole('button', { name: `${product.name} 수정` })).toBeVisible()
     await expect(page.getByRole('link', { name: '기본 설정', exact: true })).toBeVisible()
     await expect(page.getByRole('link', { name: '개발 기능', exact: true })).toHaveCount(0)
@@ -407,18 +407,24 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
         { exact: true },
       ),
     ).toHaveCount(0)
+    const appearances = {
+      primary: { background: 'rgb(17, 121, 94)', foreground: 'rgb(255, 255, 255)' },
+      outline: { background: 'rgb(255, 255, 255)', foreground: 'rgb(23, 23, 25)' },
+      danger: { background: 'rgb(180, 35, 50)', foreground: 'rgb(255, 255, 255)' },
+    }
     const buttons = [
-      { name: '상품 등록', primary: true },
-      { name: '태블릿 등록', primary: true },
-      { name: `${product.name} 수정`, primary: false },
-      { name: `${device.name} 연결 코드 발급`, primary: false },
-      { name: `${device.name} 해제`, primary: false },
-    ]
+      { name: '상품 등록', appearance: 'primary', tab: '회원권 상품' },
+      { name: '태블릿 등록', appearance: 'primary', tab: '출석 태블릿' },
+      { name: `${product.name} 수정`, appearance: 'outline', tab: '회원권 상품' },
+      { name: `${device.name} 연결 코드 발급`, appearance: 'outline', tab: '출석 태블릿' },
+      { name: `${device.name} 해제`, appearance: 'danger', tab: '출석 태블릿' },
+    ] as const
     await expect(page.getByRole('button', { name: '다시 불러오기', exact: true })).toHaveCount(0)
     await expect(
       page.getByRole('button', { name: '기기 목록 다시 불러오기', exact: true }),
     ).toHaveCount(0)
     for (const button of buttons) {
+      await page.getByRole('tab', { name: button.tab, exact: true }).click()
       const control = page.getByRole('button', { name: button.name, exact: true })
       expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(MIN_ADMIN_CONTROL_HEIGHT)
       // 조회 완료로 활성화될 때의 색상 전환이 끝난 실제 MAT 상태를 확인한다.
@@ -431,8 +437,7 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
           })),
         )
         .toEqual({
-          background: button.primary ? 'rgb(17, 121, 94)' : 'rgb(255, 255, 255)',
-          foreground: button.primary ? 'rgb(255, 255, 255)' : 'rgb(23, 23, 25)',
+          ...appearances[button.appearance],
           radius: '8px',
         })
     }
@@ -442,6 +447,12 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
       '이전 기기 페이지',
       '다음 기기 페이지',
     ]) {
+      await page
+        .getByRole('tab', {
+          name: name.includes('상품') ? '회원권 상품' : '출석 태블릿',
+          exact: true,
+        })
+        .click()
       const button = page.getByRole('button', { name, exact: true })
       await expect(button).toBeDisabled()
       const appearance = await button.evaluate((element) => ({
@@ -453,47 +464,73 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
       expect(appearance.background).toBe('rgb(232, 235, 239)')
       expect(appearance.foreground).toBe('rgb(105, 113, 126)')
     }
+    await page.getByRole('tab', { name: '회원권 상품', exact: true }).click()
     await page.screenshot({
       path: testInfo.outputPath('mat-settings-authenticated.png'),
       fullPage: true,
     })
-    const productList = page.locator('.panel.settings-panel').filter({
-      has: page.getByRole('heading', { name: '기간형 회원권 상품', exact: true }),
-    })
+    const productList = page.locator('.settings-list.settings-products-list')
     const devicesPanel = page.getByRole('region', { name: '출석 태블릿 관리' })
-    const settingsOutlines = [
-      productList,
-      productList.locator('.section-heading'),
-      productList.locator('.table-scroll'),
-      devicesPanel,
-      devicesPanel.locator('.section-heading'),
-      devicesPanel.locator('.table-scroll'),
-    ]
-    const settingsBounds = new Map<number, Awaited<ReturnType<typeof horizontalBounds>>[]>()
+    const outlinesByTab = {
+      '회원권 상품': [
+        productList,
+        productList.locator('.settings-list-heading'),
+        productList.locator('.table-scroll'),
+      ],
+      '출석 태블릿': [
+        devicesPanel,
+        devicesPanel.locator('.settings-list-heading'),
+        devicesPanel.locator('.table-scroll'),
+      ],
+    }
+    type SettingsTab = keyof typeof outlinesByTab
+    let activeSettingsTab: SettingsTab = '회원권 상품'
+    const settingsBounds = new Map<string, Awaited<ReturnType<typeof horizontalBounds>>[]>()
+    async function selectSettingsTab(tab: SettingsTab) {
+      await page.getByRole('tab', { name: tab, exact: true }).click()
+      activeSettingsTab = tab
+    }
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 900 })
-      settingsBounds.set(width, await Promise.all(settingsOutlines.map(horizontalBounds)))
+      for (const tab of ['회원권 상품', '출석 태블릿'] satisfies SettingsTab[]) {
+        await selectSettingsTab(tab)
+        settingsBounds.set(
+          `${tab}:${width}`,
+          await Promise.all(outlinesByTab[tab].map(horizontalBounds)),
+        )
+      }
     }
     async function expectSettingsOutlines(width: number) {
-      const expected = settingsBounds.get(width)
+      const expected = settingsBounds.get(`${activeSettingsTab}:${width}`)
       if (!expected) throw new Error('기본 설정의 초기 가로 배치 관측 실패')
-      for (const [index, outline] of settingsOutlines.entries())
+      for (const [index, outline] of outlinesByTab[activeSettingsTab].entries())
         await expectHorizontalBounds(outline, expected[index])
     }
-    // 기존 목록과 새 편집 패널은 같은 외곽 너비를 쓰고 입력 폼만 제한한다.
+    async function expectSettingsDialog(dialog: Locator) {
+      const bounds = await dialog.boundingBox()
+      if (!bounds) throw new Error('기본 설정 작업 창 관측 실패')
+      const viewport = page.viewportSize()
+      if (!viewport) throw new Error('기본 설정 화면 크기 관측 실패')
+      expect(bounds.width).toBeLessThanOrEqual(MAX_ADMIN_FORM_WIDTH)
+      expect(bounds.x).toBeGreaterThanOrEqual(12)
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(viewport.width - 12)
+    }
+    // 승인한 시안 1: 작업 창은 독립 폭을 쓰고 뒤의 목록·제목 배치는 유지한다.
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 900 })
+      await selectSettingsTab('회원권 상품')
       await page.getByRole('button', { name: '상품 등록', exact: true }).click()
-      const productCreation = page.getByRole('region', { name: '상품 등록', exact: true })
+      const productCreation = page.getByRole('dialog', { name: '상품 등록', exact: true })
       await expect(productCreation).toBeVisible()
-      await expectHorizontalBounds(productCreation, await horizontalBounds(productList))
+      await expectSettingsDialog(productCreation)
       expect((await horizontalBounds(productCreation.locator('form'))).width).toBeLessThanOrEqual(
         MAX_ADMIN_FORM_WIDTH,
       )
       await expectSettingsOutlines(width)
       await productCreation.getByRole('button', { name: '닫기', exact: true }).click()
-      await expect(productCreation).toHaveCount(0)
+      await expect(productCreation).not.toBeVisible()
       await expectSettingsOutlines(width)
+      await selectSettingsTab('출석 태블릿')
       for (const editor of [
         {
           button: '태블릿 등록',
@@ -512,19 +549,20 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
         await expect(editor.control).toBeVisible()
         await expectSettingsOutlines(width)
         await devicesPanel.getByRole('button', { name: '닫기', exact: true }).click()
-        await expect(editor.control).toHaveCount(0)
+        await expect(editor.control).not.toBeVisible()
         await expectSettingsOutlines(width)
       }
     }
+    await selectSettingsTab('회원권 상품')
     await page.getByRole('button', { name: `${product.name} 수정`, exact: true }).click()
-    const productEditor = page.getByRole('region', { name: '상품 수정', exact: true })
+    const productEditor = page.getByRole('dialog', { name: '상품 수정', exact: true })
     const saleCheckbox = productEditor.getByRole('checkbox', { name: '판매 중', exact: true })
     await expect(saleCheckbox).toBeChecked()
     await productEditor.getByText('판매 중', { exact: true }).click()
     await expect(saleCheckbox).not.toBeChecked()
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 900 })
-      await expectHorizontalBounds(productEditor, await horizontalBounds(productList))
+      await expectSettingsDialog(productEditor)
       await expectSettingsOutlines(width)
       const fields = [
         productEditor.getByLabel('상품명', { exact: true }),
@@ -596,12 +634,12 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
         .getByRole('button', { name: '상품 저장', exact: true })
         .boundingBox()
       const closeBounds = await productEditor
-        .getByRole('button', { name: '닫기', exact: true })
+        .getByRole('button', { name: '취소', exact: true })
         .boundingBox()
       if (!saveBounds || !closeBounds) throw new Error('상품 폼 행동 배치 관측 실패')
-      expect(saveBounds.x).toBeCloseTo(name.x, 1)
+      expect(saveBounds.x + saveBounds.width).toBeCloseTo(name.x + name.width, 1)
       expect(closeBounds.y).toBeCloseTo(saveBounds.y, 1)
-      expect(closeBounds.x - (saveBounds.x + saveBounds.width)).toBeCloseTo(12, 1)
+      expect(saveBounds.x - (closeBounds.x + closeBounds.width)).toBeCloseTo(12, 1)
       await expectChoiceLayout(saleCheckbox)
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
@@ -613,6 +651,7 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
     await productEditor.getByRole('button', { name: '닫기', exact: true }).click()
     await expectSettingsOutlines(390)
     await page.setViewportSize({ width: 1280, height: 900 })
+    await selectSettingsTab('출석 태블릿')
     await page.getByRole('button', { name: `${device.name} 연결 코드 발급` }).click()
     const credentialForm = page.getByRole('form', { name: '기기 자격 증명 발급' })
     await expect(credentialForm).toBeVisible()
@@ -668,7 +707,7 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
       fullPage: true,
     })
     await page.getByRole('button', { name: '닫기', exact: true }).click()
-    await expect(revokeConfirmation).toHaveCount(0)
+    await expect(revokeConfirmation).not.toBeVisible()
     await expectSettingsOutlines(390)
     await page.setViewportSize({ width: 1280, height: 900 })
     await page.getByRole('button', { name: '태블릿 등록', exact: true }).click()
@@ -720,7 +759,7 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
     await expect(confirmation).toBeDisabled()
     await expect(deviceName).toBeDisabled()
     await expect(
-      devicesPanel.getByRole('button', { name: '같은 요청 다시 확인', exact: true }),
+      devicesPanel.getByRole('button', { name: '저장 결과 확인', exact: true }),
     ).toBeDisabled()
     releaseSave()
     await expect(confirmation).toBeEnabled()

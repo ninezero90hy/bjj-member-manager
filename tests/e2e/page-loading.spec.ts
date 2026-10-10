@@ -117,11 +117,15 @@ test('기본 설정의 동시 상품·기기 조회는 마지막 응답까지 �
     await expect.poll(products.requests).toBeGreaterThan(0)
     await expect.poll(devices.requests).toBeGreaterThan(0)
     const progress = await expectLoading(page)
-    await expect(page.getByRole('button', { name: '태블릿 등록', exact: true })).toBeDisabled()
+    await expect(
+      page.getByRole('button', { name: '태블릿 등록', exact: true, includeHidden: true }),
+    ).toBeDisabled()
     await page.screenshot({ path: testInfo.outputPath('settings-page-loading.png') })
     products.release()
     await expect(page.getByText('등록된 상품이 없습니다.', { exact: false })).toBeVisible()
     await expect(progress).toBeVisible()
+    // 시안 1은 목록을 두 업무 탭으로 나누지만 숨은 탭의 동시 조회도 완료해야 한다.
+    await page.getByRole('tab', { name: '출석 태블릿', exact: true }).click()
     await expect(page.getByRole('button', { name: '태블릿 등록', exact: true })).toBeDisabled()
     devices.release()
     await expect(page.getByText('등록된 태블릿이 없습니다.', { exact: true })).toBeVisible()

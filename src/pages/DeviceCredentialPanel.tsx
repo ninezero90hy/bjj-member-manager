@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { CircleAlert } from 'lucide-react'
+import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { KioskDevice } from '../domain/kioskDevice'
 import { newDeviceCredential } from '../domain/kioskDevice'
 import { useAdminMutation } from '../hooks/useAdminMutation'
@@ -6,106 +8,161 @@ import { deviceManagement } from '../services/deviceManagement'
 /** 발급 확인 때 만든 원문을 요청 재확인과 현재 화면에서만 유지하고 닫기·지점 이동 시 폐기한다. */
 export function DeviceCredentialPanel({
   device,
+  open,
+  onClose,
   onSaved,
 }: {
   device: KioskDevice
+  open: boolean
+  onClose: () => void
   onSaved: () => void
 }) {
   const mutation = useAdminMutation()
   const [confirmed, setConfirmed] = useState(false)
   const [credential, setCredential] = useState('')
   const [saved, setSaved] = useState(false)
-  if (saved)
+  const connectionCode = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    if (!open || !saved) return
+    connectionCode.current?.focus({ preventScroll: true })
+  }, [open, saved])
+  function closeDialog() {
+    if (mutation.locked) return
+    setCredential('')
+    if (saved) {
+      onSaved()
+      return
+    }
+    onClose()
+  }
+  function renderContent() {
+    if (saved)
+      return (
+        <section className="device-credential-receipt" aria-label="기기 자격 증명 전달">
+          <p className="device-credential-warning">
+            <CircleAlert size={20} aria-hidden="true" />
+            <span>이 화면을 닫으면 연결 코드를 다시 조회할 수 없습니다.</span>
+          </p>
+          <div className="registration-fields">
+            <label>
+              태블릿 연결 코드
+              <textarea
+                ref={connectionCode}
+                className="device-connection-code"
+                rows={3}
+                readOnly
+                value={credential}
+                spellCheck={false}
+              />
+            </label>
+          </div>
+          <section
+            className="device-credential-guide"
+            aria-labelledby="device-credential-guide-title"
+          >
+            <h3 id="device-credential-guide-title">이렇게 진행해주세요</h3>
+            <ol>
+              <li>태블릿에서 해당 지점의 출석 화면을 엽니다.</li>
+              <li>연결 코드를 입력해 등록된 태블릿을 연결합니다.</li>
+            </ol>
+          </section>
+          <section
+            className="device-credential-guide"
+            aria-labelledby="device-credential-notes-title"
+          >
+            <h3 id="device-credential-notes-title">꼭 확인해주세요</h3>
+            <ul>
+              <li>새 코드는 발급 후 90일 동안 유효합니다.</li>
+              <li>기존 코드는 즉시 만료됩니다. 잃어버리면 새 코드로 교체해주세요.</li>
+            </ul>
+          </section>
+          <div className="admin-action-footer">
+            <button className="button button-primary" type="button" onClick={closeDialog}>
+              코드 전달 완료·닫기
+            </button>
+          </div>
+        </section>
+      )
     return (
-      <section className="settings-editor" aria-label="기기 자격 증명 전달">
-        <h3>{device.name} 연결 코드</h3>
-        <p className="muted">
-          태블릿의 해당 지점 화면에서 입력해주세요. 이 화면을 닫으면 다시 조회할 수 없습니다.
-          잃어버리면 새 코드로 교체해주세요. 기존 코드는 즉시 만료되고 새 코드는 발급 후 90일 동안
-          유효합니다.
+      <form
+        className="registration-form"
+        aria-label="기기 자격 증명 발급"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (mutation.locked) {
+            void mutation.submit().then((saved) => {
+              if (saved) setSaved(true)
+            })
+            return
+          }
+          if (!confirmed) return
+          const token = newDeviceCredential()
+          setCredential(token)
+          void mutation
+            .submit((key, csrf, version, signal) =>
+              deviceManagement.rotate(
+                device.branchId,
+                device.id,
+                { version: device.version, credential: token },
+                key,
+                csrf,
+                version,
+                signal,
+              ),
+            )
+            .then((saved) => {
+              if (saved) setSaved(true)
+            })
+        }}
+      >
+        <p className="helper-text">
+          기존 코드를 사용하는 태블릿은 즉시 연결이 해제됩니다. 새 코드를 해당 태블릿에 직접
+          전달해주세요.
         </p>
-        <div className="registration-fields">
-          <label>
-            태블릿 연결 코드
-            <textarea
-              className="device-connection-code"
-              rows={3}
-              readOnly
-              value={credential}
-              spellCheck={false}
-            />
-          </label>
+        <label>
+          <input
+            type="checkbox"
+            required
+            disabled={mutation.locked}
+            checked={confirmed}
+            onChange={(event) => setConfirmed(event.target.checked)}
+          />
+          기기와 기존 코드 교체를 확인했습니다
+        </label>
+        {mutation.error && (
+          <p className="form-error" role="alert">
+            {mutation.error}
+          </p>
+        )}
+        <div className="admin-action-footer">
+          <button
+            className="button button-outline"
+            type="button"
+            disabled={mutation.locked}
+            onClick={closeDialog}
+          >
+            취소
+          </button>
+          <button className="button button-primary" type="submit" disabled={mutation.busy}>
+            {mutation.locked ? '저장 결과 확인' : '연결 코드 발급 확정'}
+          </button>
         </div>
-        <button className="button button-primary" type="button" onClick={onSaved}>
-          코드 전달 완료·닫기
-        </button>
-      </section>
+      </form>
     )
+  }
   return (
-    <form
-      className="settings-editor registration-form"
-      aria-label="기기 자격 증명 발급"
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (mutation.locked) {
-          void mutation.submit().then((saved) => {
-            if (saved) setSaved(true)
-          })
-          return
-        }
-        if (!confirmed) return
-        const token = newDeviceCredential()
-        setCredential(token)
-        void mutation
-          .submit((key, csrf, version, signal) =>
-            deviceManagement.rotate(
-              device.branchId,
-              device.id,
-              { version: device.version, credential: token },
-              key,
-              csrf,
-              version,
-              signal,
-            ),
-          )
-          .then((saved) => {
-            if (saved) setSaved(true)
-          })
-      }}
+    <AdminActionDialog
+      open={open}
+      title={saved ? '연결 코드 전달' : `${device.name} 연결 코드 발급·교체`}
+      description={
+        saved
+          ? `${device.name}에 연결 코드를 입력해주세요.`
+          : '선택한 태블릿에 사용할 새 연결 코드를 발급합니다.'
+      }
+      closeDisabled={mutation.locked}
+      onClose={closeDialog}
     >
-      <h3>{device.name} 연결 코드 발급·교체</h3>
-      <p className="muted">
-        기존 코드를 사용하는 태블릿은 즉시 연결이 해제됩니다. 새 코드를 해당 태블릿에 직접
-        전달해주세요.
-      </p>
-      <label>
-        <input
-          type="checkbox"
-          required
-          disabled={mutation.locked}
-          checked={confirmed}
-          onChange={(event) => setConfirmed(event.target.checked)}
-        />
-        기기와 기존 코드 교체를 확인했습니다
-      </label>
-      {mutation.error && (
-        <p className="form-error" role="alert">
-          {mutation.error}
-        </p>
-      )}
-      <div className="toolbar">
-        <button className="button button-primary" type="submit" disabled={mutation.busy}>
-          {mutation.locked ? '같은 발급 요청 다시 확인' : '연결 코드 발급 확정'}
-        </button>
-        <button
-          className="button button-outline"
-          type="button"
-          disabled={mutation.locked}
-          onClick={onSaved}
-        >
-          닫기
-        </button>
-      </div>
-    </form>
+      {renderContent()}
+    </AdminActionDialog>
   )
 }
