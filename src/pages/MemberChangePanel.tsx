@@ -3,12 +3,18 @@ import type { ManagedMember } from '../domain/memberManagement'
 import { useAdminMutation } from '../hooks/useAdminMutation'
 import { memberManagement } from '../services/memberManagement'
 import { formatKoreanDateTime } from '../domain/dateTime'
+import { formatPhoneNumber } from '../domain/phone'
+import { AdminActionDialog } from '../components/AdminActionDialog'
 
 export function MemberChangePanel({
   member,
+  open,
+  onClose,
   onReload,
 }: {
   member: ManagedMember
+  open: boolean
+  onClose: () => void
   onReload: () => void
 }) {
   const [input, setInput] = useState({
@@ -46,93 +52,116 @@ export function MemberChangePanel({
         ),
       )
       .then((success) => {
-        if (success) onReload()
+        if (!success) return
+        onClose()
+        onReload()
       })
   }
   return (
-    <section className="panel" aria-label="회원 정보 수정">
-      <h2>회원 정보 수정</h2>
-      <form
-        className="registration-form"
-        onSubmit={(event) => {
-          event.preventDefault()
-          save(false)
-        }}
-      >
-        <fieldset disabled={mutation.locked} className="registration-fields">
-          <label>
-            이름
-            <input
-              required
-              maxLength={100}
-              value={input.name}
-              onChange={(event) => setInput({ ...input, name: event.target.value })}
-            />
-          </label>
-          <label>
-            전화번호
-            <input
-              required
-              type="tel"
-              maxLength={32}
-              value={input.phone}
-              onChange={(event) => setInput({ ...input, phone: event.target.value })}
-            />
-          </label>
-          <label>
-            등록일
-            <input
-              required
-              type="date"
-              value={input.registeredDate}
-              onChange={(event) => setInput({ ...input, registeredDate: event.target.value })}
-            />
-          </label>
-          <label>
-            메모
-            <textarea
-              maxLength={2000}
-              value={input.note}
-              onChange={(event) => setInput({ ...input, note: event.target.value })}
-            />
-          </label>
-        </fieldset>
-        {mutation.error && (
-          <p className="form-error" role="alert">
-            {mutation.error}
+    <AdminActionDialog
+      open={open}
+      title="회원 정보 수정"
+      description={`${member.name} · ${formatPhoneNumber(member.phone)}`}
+      closeDisabled={mutation.locked}
+      onClose={onClose}
+    >
+      <section aria-label="회원 정보 수정">
+        <form
+          className="registration-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            save(false)
+          }}
+        >
+          <fieldset disabled={mutation.locked} className="registration-fields">
+            <label>
+              이름
+              <input
+                required
+                maxLength={100}
+                value={input.name}
+                onChange={(event) => setInput({ ...input, name: event.target.value })}
+              />
+            </label>
+            <label>
+              전화번호
+              <input
+                required
+                type="tel"
+                maxLength={32}
+                value={input.phone}
+                onChange={(event) => setInput({ ...input, phone: event.target.value })}
+              />
+            </label>
+            <label>
+              등록일
+              <input
+                required
+                type="date"
+                value={input.registeredDate}
+                onChange={(event) => setInput({ ...input, registeredDate: event.target.value })}
+              />
+            </label>
+            <label>
+              메모
+              <textarea
+                maxLength={2000}
+                value={input.note}
+                onChange={(event) => setInput({ ...input, note: event.target.value })}
+              />
+            </label>
+          </fieldset>
+          {mutation.error && (
+            <p className="form-error" role="alert">
+              {mutation.error}
+            </p>
+          )}
+          <div className="toolbar admin-action-footer">
+            <button
+              type="button"
+              className="button button-outline"
+              disabled={mutation.locked}
+              onClick={onClose}
+            >
+              취소
+            </button>
+            <button type="submit" className="button button-primary" disabled={mutation.busy}>
+              {mutation.locked ? '같은 요청 다시 확인' : '변경 저장'}
+            </button>
+          </div>
+          {mutation.locked && (
+            <p className="helper-text">
+              저장 여부를 확인할 때까지 입력을 변경하거나 창을 닫을 수 없습니다. 같은 요청으로 다시
+              확인해주세요.
+            </p>
+          )}
+        </form>
+        <section className="form-subsection" aria-label="회원 탈퇴">
+          <h3>회원 탈퇴</h3>
+          <p className="helper-text">
+            탈퇴 후 새 출석 대상에서 제외하며 회원권·결제·출석·변경 이력은 삭제하지 않습니다.
           </p>
-        )}
-        <div className="toolbar">
-          <button type="submit" className="button button-primary" disabled={mutation.busy}>
-            {mutation.locked ? '같은 요청 다시 확인' : '변경 저장'}
-          </button>
-        </div>
-      </form>
-      <section className="form-subsection" aria-label="회원 탈퇴">
-        <h3>회원 탈퇴</h3>
-        <p className="helper-text">
-          탈퇴 후 새 출석 대상에서 제외하며 회원권·결제·출석·변경 이력은 삭제하지 않습니다.
-        </p>
-        <label>
-          <input
-            type="checkbox"
-            checked={withdrawalConfirmed}
-            disabled={mutation.locked}
-            onChange={(event) => setWithdrawalConfirmed(event.target.checked)}
-          />
-          탈퇴할 회원과 이력 보존을 확인했습니다
-        </label>
-        <div className="form-actions">
-          <button
-            type="button"
-            className="button button-outline"
-            disabled={!withdrawalConfirmed || mutation.busy || mutation.locked}
-            onClick={() => save(true)}
-          >
-            탈퇴 처리
-          </button>
-        </div>
+          <label>
+            <input
+              type="checkbox"
+              checked={withdrawalConfirmed}
+              disabled={mutation.locked}
+              onChange={(event) => setWithdrawalConfirmed(event.target.checked)}
+            />
+            탈퇴할 회원과 이력 보존을 확인했습니다
+          </label>
+          <div className="form-actions">
+            <button
+              type="button"
+              className="button button-outline"
+              disabled={!withdrawalConfirmed || mutation.busy || mutation.locked}
+              onClick={() => save(true)}
+            >
+              탈퇴 처리
+            </button>
+          </div>
+        </section>
       </section>
-    </section>
+    </AdminActionDialog>
   )
 }

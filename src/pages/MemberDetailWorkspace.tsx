@@ -1,4 +1,4 @@
-import { useId, useRef, type KeyboardEvent } from 'react'
+import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { CalendarCheck, CreditCard, UserRound } from 'lucide-react'
 import { StatusBadge } from '../components/shared'
 import type { ManagedMember } from '../domain/memberManagement'
@@ -46,6 +46,7 @@ export function MemberDetailWorkspace({
   onTabChange: (tab: MemberDetailTab) => void
 }) {
   const prefix = useId()
+  const [informationOpen, setInformationOpen] = useState(false)
   const tabButtons = useRef(new Map<MemberDetailTab, HTMLButtonElement>())
   const scope = `${member.branchId}:${member.id}`
 
@@ -105,7 +106,11 @@ export function MemberDetailWorkspace({
               <button
                 type="button"
                 className="button button-outline"
-                onClick={() => selectTab('information', true)}
+                disabled={member.withdrawnAt !== null}
+                onClick={() => {
+                  selectTab('information', false)
+                  setInformationOpen(true)
+                }}
               >
                 회원 정보 수정
               </button>
@@ -179,6 +184,8 @@ export function MemberDetailWorkspace({
         <MemberChangePanel
           key={`edit:${scope}:${member.version}`}
           member={member}
+          open={informationOpen}
+          onClose={() => setInformationOpen(false)}
           onReload={onSaved}
         />
         <MemberChangeHistory
