@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
+import { formatPhoneNumber } from '../domain/phone'
 import { useAdminMutation } from '../hooks/useAdminMutation'
 import { saveMembershipAdjustment } from '../services/membershipPurchase'
 export function MembershipAdjustmentPanel({
@@ -36,7 +37,7 @@ export function MembershipAdjustmentPanel({
       <AdminActionDialog
         open={opened}
         title="이용기간 직접 조정"
-        description={`${member.name} · ${member.phone}`}
+        description={`${member.name} · ${formatPhoneNumber(member.phone)}`}
         closeDisabled={mutation.locked}
         onClose={() => setOpened(false)}
       >

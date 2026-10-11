@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
+import { formatPhoneNumber } from '../domain/phone'
 import { planMembershipCompensation } from '../domain/membership'
 import { useAdminMutation } from '../hooks/useAdminMutation'
 import { saveMembershipCompensation } from '../services/membershipCompensation'
@@ -41,7 +42,7 @@ export function MembershipCompensationPanel({
       <AdminActionDialog
         open={opened}
         title="보상 일수 연장"
-        description={`${member.name} · ${member.phone}`}
+        description={`${member.name} · ${formatPhoneNumber(member.phone)}`}
         closeDisabled={mutation.locked}
         onClose={() => setOpened(false)}
       >

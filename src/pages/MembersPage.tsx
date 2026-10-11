@@ -11,6 +11,7 @@ import { useMembers } from '../hooks/useMembers'
 import { MemberHistoryPanel } from './MemberHistoryPanel'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { ManagedMembersPage, ManagedMemberDetailPage } from './ManagedMembersPage'
+import { formatPhoneNumber } from '../domain/phone'
 
 function isMembershipStatus(value: string): value is MembershipStatus {
   return Object.hasOwn(statusLabels, value)
@@ -77,7 +78,7 @@ function PreviewMembersPage() {
                 <td>
                   <strong>{member.name}</strong>
                 </td>
-                <td>{member.phone}</td>
+                <td>{formatPhoneNumber(member.phone)}</td>
                 <td>
                   {member.belt} · {member.stripes}그랄
                 </td>
@@ -198,7 +199,7 @@ function PreviewMemberDetailPage() {
           <dl className="detail-list">
             <div>
               <dt>전화번호</dt>
-              <dd>{member.phone}</dd>
+              <dd>{formatPhoneNumber(member.phone)}</dd>
             </div>
             <div>
               <dt>벨트·스트라이프</dt>

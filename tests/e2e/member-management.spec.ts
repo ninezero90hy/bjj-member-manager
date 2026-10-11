@@ -164,6 +164,79 @@ async function openMembershipActions(page: Page) {
 
 const purchaseButtonName = /^(회원권 등록|회원권 추가 구매|새 회원권 등록)$/
 
+test('회원 전화번호는 목록·요약·작업 창·변경 이력에서 하이픈을 표시하고 입력과 메모는 보존한다', async ({
+  page,
+}, testInfo) => {
+  const profile: ManagedMember = {
+    ...member,
+    currentPeriodVersion: null,
+    phone: '01011112222',
+    note: '01011112222',
+  }
+  await mockMemberDetail(page, profile)
+  const searches: string[] = []
+  await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) => {
+    searches.push(new URL(route.request().url()).searchParams.get('q') ?? '')
+    return route.fulfill({ json: { ...directory, members: [profile] } })
+  })
+  await page.route('**/products?page=*', (route) =>
+    route.fulfill({
+      json: {
+        branchId: profile.branchId,
+        products: [],
+        pagination: { page: 1, pageSize: 20, hasMore: false },
+      },
+    }),
+  )
+  const change: MemberChangeResponseEntry = {
+    id: 'synthetic-phone-format-change',
+    operation: 'member_edit',
+    beforeJson: JSON.stringify({ phone: '01011112222', note: '01011112222' }),
+    afterJson: JSON.stringify({ phone: '01022223333', note: '01022223333' }),
+    recordedBy: '가상 전화번호 확인 관리자',
+    recordedAt: '2026-10-07T03:00:00.000Z',
+  }
+  await page.route(`**/members/${profile.id}/changes?page=*`, (route) =>
+    route.fulfill({
+      json: {
+        branchId: profile.branchId,
+        memberId: profile.id,
+        entries: [change],
+        pagination: { page: 1, pageSize: 20, hasMore: false },
+      },
+    }),
+  )
+  await page.goto('/admin/suwon/members')
+  await expect(page.getByRole('cell', { name: profile.name, exact: true })).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('member-phone-list.png'), fullPage: true })
+  await expect(page.getByRole('cell', { name: '010-1111-2222', exact: true })).toBeVisible()
+  const search = page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })
+  for (const query of ['010-1111', '0101111']) {
+    await search.fill(query)
+    await expect.poll(() => searches.includes(query)).toBe(true)
+    await expect(page.getByRole('cell', { name: '010-1111-2222', exact: true })).toBeVisible()
+  }
+  await page.getByRole('link', { name: `${profile.name} 상세 조회`, exact: true }).click()
+  await expect(page.locator('.member-summary-phone')).toHaveText('010-1111-2222')
+  await page.getByRole('button', { name: '회원권 등록', exact: true }).click()
+  const purchase = page.getByRole('dialog', { name: '회원권 등록', exact: true })
+  await expect(purchase).toContainText(`${profile.name} · 010-1111-2222`)
+  await purchase.getByRole('button', { name: '닫기', exact: true }).click()
+  await page.getByRole('tab', { name: '회원 정보', exact: true }).click()
+  const editor = page.getByRole('region', { name: '회원 정보 수정', exact: true })
+  await expect(editor.getByLabel('전화번호', { exact: true })).toHaveValue('01011112222')
+  const table = page.getByRole('table', { name: '회원 정보 변경 내역', exact: true })
+  const phone = table.getByRole('row').filter({
+    has: page.getByRole('rowheader', { name: '전화번호', exact: true }),
+  })
+  await expect(phone.locator('.member-change-value')).toHaveText(['010-1111-2222', '010-2222-3333'])
+  const note = table.getByRole('row').filter({
+    has: page.getByRole('rowheader', { name: '메모', exact: true }),
+  })
+  await expect(note.locator('.member-change-value')).toHaveText(['01011112222', '01022223333'])
+  await page.screenshot({ path: testInfo.outputPath('member-phone-detail.png'), fullPage: true })
+})
+
 test('회원 상세는 요약과 업무별 탭을 함께 표시하고 모바일에서도 넘치지 않는다', async ({
   page,
 }, testInfo) => {
@@ -179,7 +252,7 @@ test('회원 상세는 요약과 업무별 탭을 함께 표시하고 모바일�
   })
 
   const summary = page.getByRole('region', { name: '회원 요약', exact: true })
-  await expect(summary).toContainText(member.phone)
+  await expect(summary).toContainText('010-1111-5678')
   await expect(summary).toContainText('회원권 없음')
   const tabs = page.getByRole('tablist', { name: '회원 상세 보기', exact: true })
   await expect(tabs.getByRole('tab')).toHaveCount(3)
@@ -566,8 +639,8 @@ test('회원 정보 초안은 탭을 옮겨도 유지하고 서버 저장 전 �
   await page.getByRole('tab', { name: '회원권', exact: true }).click()
   await expect(editor).toHaveCount(0)
   const summary = page.getByRole('region', { name: '회원 요약', exact: true })
-  await expect(summary).toContainText(member.phone)
-  await expect(summary).not.toContainText('01099998888')
+  await expect(summary).toContainText('010-1111-5678')
+  await expect(summary).not.toContainText('010-9999-8888')
   await page.getByRole('tab', { name: '출석', exact: true }).click()
   const attendance = page.getByRole('region', { name: '회원 출석 이력', exact: true })
   await expect(attendance).toBeVisible()
@@ -762,8 +835,8 @@ test('회원 정보 변경 이력 표는 처리별 전후 값·탈퇴·빈 값�
     '2026년 10월 08일 09:30:00',
     '가상 두 번째 처리자',
     '기본 정보 수정',
-    '01088889999',
-    '01077778888',
+    '010-8888-9999',
+    '010-7777-8888',
   ])
   await expect(secondEdit.getByRole('row').nth(1).getByRole('cell')).toHaveText([
     multilineNote,
@@ -791,8 +864,8 @@ test('회원 정보 변경 이력 표는 처리별 전후 값·탈퇴·빈 값�
     ).toHaveAttribute('rowspan', '5')
   }
   await expect(firstEdit.getByRole('row').nth(1).getByRole('cell')).toHaveText([
-    member.phone,
-    '01088889999',
+    '010-1111-5678',
+    '010-8888-9999',
   ])
   await expect(firstEdit.getByRole('row').nth(2).getByRole('cell')).toHaveText([
     member.registeredDate,
@@ -980,7 +1053,7 @@ test('상세 경로에서 회원을 바꾸고 뒤로 돌아가면 이전 탭·�
     'true',
   )
   await expect(page.getByRole('region', { name: '회원 요약', exact: true })).toContainText(
-    nextMember.phone,
+    '010-3333-4444',
   )
   await expect(
     page.getByRole('heading', { name: firstMember.name, exact: true, includeHidden: true }),
@@ -1446,7 +1519,7 @@ test('수정 충돌 후 최신 조회하고 전화번호 저장·탈퇴 상태�
   await panel.getByLabel('전화번호', { exact: true }).fill('01099991234')
   await panel.getByRole('button', { name: '변경 저장' }).click()
   await expect(page.getByRole('region', { name: '회원 요약', exact: true })).toContainText(
-    '01099991234',
+    '010-9999-1234',
   )
   await expect(page.getByRole('tab', { name: '회원 정보', exact: true })).toHaveAttribute(
     'aria-selected',

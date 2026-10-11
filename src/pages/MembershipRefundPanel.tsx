@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
+import { formatPhoneNumber } from '../domain/phone'
 import { useAdminMutation } from '../hooks/useAdminMutation'
 import { saveMembershipRefund } from '../services/membershipRefund'
 export function MembershipRefundPanel({
@@ -40,7 +41,7 @@ export function MembershipRefundPanel({
       <AdminActionDialog
         open={opened}
         title="환불 결과 기록·회원권 이용 중지"
-        description={`${member.name} · ${member.phone}`}
+        description={`${member.name} · ${formatPhoneNumber(member.phone)}`}
         closeDisabled={mutation.locked}
         onClose={() => setOpened(false)}
       >

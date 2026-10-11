@@ -3,6 +3,35 @@ import type { Page } from '@playwright/test'
 
 const FIXTURE_REFERENCE_DATE = '2026-10-05'
 
+test('미리보기 전화번호의 하이픈 표시와 검색은 실제 조회 원문을 보존한다', async ({
+  page,
+}, testInfo) => {
+  const response = await page.request.get('/api/preview/branches/rouge-suwon')
+  expect(response.status()).toBe(200)
+  const body: unknown = await response.json()
+  expect(body).toMatchObject({
+    members: expect.arrayContaining([
+      expect.objectContaining({ id: 'fixture-suwon-active', phone: '01000001001' }),
+    ]),
+  })
+  await testInfo.attach('preview-phone-response.json', {
+    body: JSON.stringify(body, null, 2),
+    contentType: 'application/json',
+  })
+  await page.goto('/admin/suwon/members')
+  await expect(page.locator('tbody tr')).toHaveCount(13)
+  const search = page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })
+  for (const query of ['010-0000-1001', '01000001001']) {
+    await search.fill(query)
+    await expect(
+      page.getByRole('cell', { name: '010-0000-1001', exact: true }).first(),
+    ).toBeVisible()
+  }
+  await page.getByRole('link', { name: '가상 정상 상세 조회', exact: true }).click()
+  await expect(page.getByRole('definition').filter({ hasText: '010-0000-1001' })).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('preview-phone-detail.png'), fullPage: true })
+})
+
 /** 키오스크의 실제 입력·조회 흐름으로 뒤 네 자리 번호를 확인한다. */
 async function lookupKioskMember(page: Page, lastFour: string) {
   for (const digit of lastFour) {

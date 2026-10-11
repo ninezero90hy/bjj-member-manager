@@ -4,6 +4,7 @@ import { useAdminAuth } from '../hooks/useAdminAuth'
 import { memberManagement } from '../services/memberManagement'
 import { requiresAdminSessionRefresh } from '../services/adminAuth'
 import { formatKoreanDateTime } from '../domain/dateTime'
+import { formatPhoneNumber } from '../domain/phone'
 
 type Changes = Awaited<ReturnType<typeof memberManagement.changes>>
 type MemberChange = Changes['entries'][number]
@@ -15,10 +16,11 @@ const fields = [
   { key: 'withdrawnAt', label: '탈퇴 시각' },
 ]
 
-/** 빈 값과 원문을 보존하고 탈퇴 시각 필드만 한국 시간으로 표시한다. */
+/** 빈 값·메모 원문을 보존하며 전화번호와 탈퇴 시각은 화면 표시 형식으로 변환한다. */
 function displayChangeValue(field: string, value: unknown) {
   if (value === null || value === undefined) return '—'
   if (value === '') return '(빈 값)'
+  if (field === 'phone' && typeof value === 'string') return formatPhoneNumber(value)
   if (field === 'withdrawnAt' && typeof value === 'string') return formatKoreanDateTime(value)
   return String(value)
 }

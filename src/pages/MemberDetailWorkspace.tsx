@@ -6,6 +6,7 @@ import { AdminAttendancePanel } from './AdminAttendancePanel'
 import { MemberChangeHistory } from './MemberChangeHistory'
 import { MemberChangePanel } from './MemberChangePanel'
 import { MemberMembershipActions, MemberMembershipWorkspace } from './MemberMembershipWorkspace'
+import { formatPhoneNumber } from '../domain/phone'
 
 const detailTabs = [
   { id: 'membership', label: '회원권', icon: CreditCard },
@@ -93,7 +94,7 @@ export function MemberDetailWorkspace({
                   <StatusBadge status={member.status} />
                 )}
               </div>
-              <p className="member-summary-phone">{member.phone}</p>
+              <p className="member-summary-phone">{formatPhoneNumber(member.phone)}</p>
               <p className="helper-text member-summary-availability">
                 {membershipAvailability(member)}
               </p>

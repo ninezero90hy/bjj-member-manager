@@ -1,5 +1,6 @@
 import { MemberTransferPanel } from './MemberTransferPanel'
 import { useState } from 'react'
+import { formatPhoneNumber } from '../domain/phone'
 import { ArrowLeft, ArrowRight, Search } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { EmptyState, PageHeading, StatusBadge } from '../components/shared'
@@ -150,7 +151,7 @@ export function ManagedMembersPage() {
                 <td>
                   <strong>{member.name}</strong>
                 </td>
-                <td>{member.phone}</td>
+                <td>{formatPhoneNumber(member.phone)}</td>
                 <td>{member.registeredDate}</td>
                 <td>{member.membership?.productName ?? '—'}</td>
                 <td>{member.membership?.endDate ?? '—'}</td>
