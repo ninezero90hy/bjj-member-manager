@@ -4,6 +4,7 @@ import { formatPhoneNumber } from '../domain/phone'
 import { ArrowLeft, ArrowRight, Search } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { EmptyState, PageHeading, StatusBadge } from '../components/shared'
+import { AdminActionDialog } from '../components/AdminActionDialog'
 import { SelectControl } from '../components/SelectControl'
 import { statusLabels } from '../config/statusLabels'
 import { MEMBER_STATES, type ManagedMember, type MemberSearch } from '../domain/memberManagement'
@@ -20,91 +21,106 @@ function MemberStateBadge({ member }: { member: ManagedMember }) {
   return <StatusBadge status={member.status} />
 }
 
-function MemberRegistrationForm({ today, onClose }: { today: string; onClose: () => void }) {
+function MemberRegistrationForm({
+  today,
+  open,
+  onClose,
+}: {
+  today: string
+  open: boolean
+  onClose: () => void
+}) {
   const branch = useBranch()
   const navigate = useNavigate()
   const registration = useMemberRegistration(branch.id)
   const [input, setInput] = useState({ name: '', phone: '', registeredDate: today, note: '' })
   return (
-    <section className="panel" aria-label="회원 등록">
-      <h2>회원 등록</h2>
-      <p className="helper-text">
-        회원 기본 정보를 등록합니다. 회원권 구매·결제는 별도 기능입니다. 같은 전화번호를 가진 가족도
-        개별 회원으로 등록합니다.
-      </p>
-      <form
-        className="registration-form"
-        onSubmit={(event) => {
-          event.preventDefault()
-          void registration.submit(input).then((member) => {
-            if (member) navigate(`/admin/${branch.slug}/members/${member.id}`)
-          })
-        }}
-      >
-        <fieldset disabled={registration.locked} className="registration-fields">
-          <label>
-            이름
-            <input
-              required
-              maxLength={100}
-              value={input.name}
-              onChange={(event) => setInput({ ...input, name: event.target.value })}
-            />
-          </label>
-          <label>
-            전화번호
-            <input
-              required
-              type="tel"
-              maxLength={32}
-              value={input.phone}
-              onChange={(event) => setInput({ ...input, phone: event.target.value })}
-            />
-          </label>
-          <label>
-            등록일
-            <input
-              required
-              type="date"
-              value={input.registeredDate}
-              onChange={(event) => setInput({ ...input, registeredDate: event.target.value })}
-            />
-          </label>
-          <label>
-            메모
-            <textarea
-              maxLength={2000}
-              value={input.note}
-              onChange={(event) => setInput({ ...input, note: event.target.value })}
-            />
-          </label>
-        </fieldset>
-        {registration.error && (
-          <p className="form-error" role="alert">
-            {registration.error}
-          </p>
-        )}
-        <div className="toolbar">
-          <button className="button button-primary" disabled={registration.busy} type="submit">
-            {registration.locked ? '같은 요청 다시 확인' : '회원 저장'}
-          </button>
-          <button
-            className="button button-outline"
-            type="button"
-            disabled={registration.busy}
-            onClick={onClose}
-          >
-            닫기
-          </button>
-        </div>
-        {registration.locked && (
-          <p className="helper-text">
-            확정 전에는 입력을 변경할 수 없습니다. 닫은 뒤에는 회원 목록에서 저장 여부를 먼저
-            확인해주세요.
-          </p>
-        )}
-      </form>
-    </section>
+    <AdminActionDialog
+      open={open}
+      title="회원 등록"
+      description={`${branch.name} · 새 회원의 기본 정보를 등록합니다.`}
+      closeDisabled={registration.locked}
+      onClose={onClose}
+    >
+      <section aria-label="회원 등록">
+        <p className="helper-text">
+          회원 기본 정보를 등록합니다. 회원권 구매·결제는 별도 기능입니다. 같은 전화번호를 가진
+          가족도 개별 회원으로 등록합니다.
+        </p>
+        <form
+          className="registration-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void registration.submit(input).then((member) => {
+              if (member) navigate(`/admin/${branch.slug}/members/${member.id}`)
+            })
+          }}
+        >
+          <fieldset disabled={registration.locked} className="registration-fields">
+            <label>
+              이름
+              <input
+                required
+                maxLength={100}
+                value={input.name}
+                onChange={(event) => setInput({ ...input, name: event.target.value })}
+              />
+            </label>
+            <label>
+              전화번호
+              <input
+                required
+                type="tel"
+                maxLength={32}
+                value={input.phone}
+                onChange={(event) => setInput({ ...input, phone: event.target.value })}
+              />
+            </label>
+            <label>
+              등록일
+              <input
+                required
+                type="date"
+                value={input.registeredDate}
+                onChange={(event) => setInput({ ...input, registeredDate: event.target.value })}
+              />
+            </label>
+            <label>
+              메모
+              <textarea
+                maxLength={2000}
+                value={input.note}
+                onChange={(event) => setInput({ ...input, note: event.target.value })}
+              />
+            </label>
+          </fieldset>
+          {registration.error && (
+            <p className="form-error" role="alert">
+              {registration.error}
+            </p>
+          )}
+          <div className="toolbar admin-action-footer">
+            <button
+              className="button button-outline"
+              type="button"
+              disabled={registration.locked}
+              onClick={onClose}
+            >
+              취소
+            </button>
+            <button className="button button-primary" disabled={registration.busy} type="submit">
+              {registration.locked ? '같은 요청 다시 확인' : '회원 저장'}
+            </button>
+          </div>
+          {registration.locked && (
+            <p className="helper-text">
+              저장 여부를 확인할 때까지 입력을 변경하거나 창을 닫을 수 없습니다. 같은 요청으로 다시
+              확인해주세요.
+            </p>
+          )}
+        </form>
+      </section>
+    </AdminActionDialog>
   )
 }
 
@@ -113,7 +129,7 @@ export function ManagedMembersPage() {
   const [search, setSearch] = useState<MemberSearch>(DEFAULT_SEARCH)
   const [revision, setRevision] = useState(0)
   const [transferOpen, setTransferOpen] = useState(false)
-  const [registrationDate, setRegistrationDate] = useState<string>()
+  const [registration, setRegistration] = useState<{ today: string; opened: boolean }>()
   const { loading, error, result } = useManagedMembers(branch.id, search, revision)
   const directory = result && 'members' in result ? result : undefined
 
@@ -185,7 +201,13 @@ export function ManagedMembersPage() {
           <button
             className="button button-primary"
             disabled={!directory || loading}
-            onClick={() => setRegistrationDate(directory?.today)}
+            onClick={() => {
+              if (!directory) return
+              setRegistration((previous) => ({
+                today: previous?.today ?? directory.today,
+                opened: true,
+              }))
+            }}
           >
             회원 등록
           </button>
@@ -210,12 +232,12 @@ export function ManagedMembersPage() {
           }}
         />
       )}
-      {registrationDate && (
+      {registration && (
         <MemberRegistrationForm
-          today={registrationDate}
+          today={registration.today}
+          open={registration.opened}
           onClose={() => {
-            setRegistrationDate(undefined)
-            setRevision(revision + 1)
+            setRegistration((previous) => previous && { ...previous, opened: false })
           }}
         />
       )}

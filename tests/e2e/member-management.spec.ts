@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { parseDeviceCredential } from '../../src/domain/kioskDevice.ts'
 import { expect, test, type Page } from '@playwright/test'
 import type { AdminSession } from '../../src/domain/admin.ts'
-import type { ManagedMember } from '../../src/domain/memberManagement.ts'
+import type { ManagedMember, MemberRegistration } from '../../src/domain/memberManagement.ts'
 import type { MemberHistory } from '../../src/domain/types.ts'
 
 type MemberChangeResponseEntry = {
@@ -1075,6 +1075,118 @@ test('상세 경로에서 회원을 바꾸고 뒤로 돌아가면 이전 탭·�
   )
 })
 
+test('회원 등록 모달은 저장 전 초안과 포커스를 보존하고 좁은 화면에서도 넘치지 않는다', async ({
+  page,
+}, testInfo) => {
+  await mockSession(page)
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) =>
+    route.fulfill({ json: directory }),
+  )
+  const registrationRequests: string[] = []
+  await page.route('**/api/admin/dojos/rouge-suwon/members', (route) => {
+    registrationRequests.push(route.request().method())
+    return route.fulfill({ status: 400, json: { code: 'INVALID_INPUT' } })
+  })
+  const draft: MemberRegistration = {
+    name: '저장 전 가상 회원',
+    phone: '010-1111-5678',
+    registeredDate: '2026-10-06',
+    note: '아직 저장하지 않은 합성 메모\n두 번째 줄',
+  }
+  await page.goto('/admin/suwon/members')
+  const trigger = page.getByRole('button', { name: '회원 등록', exact: true })
+  await trigger.click()
+  const dialog = page.getByRole('dialog', { name: '회원 등록', exact: true })
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toHaveJSProperty('open', true)
+  const name = dialog.getByLabel('이름', { exact: true })
+  const phone = dialog.getByLabel('전화번호', { exact: true })
+  const registeredDate = dialog.getByLabel('등록일', { exact: true })
+  const note = dialog.getByRole('textbox', { name: '메모', exact: true })
+  await expect(name).toBeFocused()
+  await expect(registeredDate).toHaveValue(directory.today)
+  await name.fill(draft.name)
+  await phone.fill(draft.phone)
+  await registeredDate.fill(draft.registeredDate)
+  await note.fill(draft.note)
+  const close = dialog.getByRole('button', { name: '닫기', exact: true })
+  const lastButton = dialog.getByRole('button').last()
+  await lastButton.focus()
+  await page.keyboard.press('Tab')
+  await expect(close).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(lastButton).toBeFocused()
+  await dialog.press('Escape')
+  await expect(dialog).not.toBeVisible()
+  await expect(trigger).toBeFocused()
+  await trigger.click()
+  await expect(name).toBeFocused()
+  await expect(name).toHaveValue(draft.name)
+  await expect(phone).toHaveValue(draft.phone)
+  await expect(registeredDate).toHaveValue(draft.registeredDate)
+  await expect(note).toHaveValue(draft.note)
+  await dialog.getByRole('button', { name: '취소', exact: true }).click()
+  await expect(dialog).not.toBeVisible()
+  await expect(trigger).toBeFocused()
+  await trigger.click()
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: width === 1280 ? 900 : 844 })
+    await expect(name).toHaveValue(draft.name)
+    await expect(phone).toHaveValue(draft.phone)
+    await expect(registeredDate).toHaveValue(draft.registeredDate)
+    await expect(note).toHaveValue(draft.note)
+    const bounds = await dialog.boundingBox()
+    expect(bounds).not.toBeNull()
+    expect(bounds?.x).toBeGreaterThanOrEqual(0)
+    expect((bounds?.x ?? 0) + (bounds?.width ?? 0)).toBeLessThanOrEqual(width)
+    expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+      true,
+    )
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await expect(dialog.getByRole('button', { name: '회원 저장', exact: true })).toBeEnabled()
+    await dialog.screenshot({
+      path: testInfo.outputPath(`member-registration-dialog-${width}.png`),
+    })
+  }
+  expect(registrationRequests).toEqual([])
+})
+
+test('회원 등록의 확정 입력 거절은 수정과 모달 닫기를 다시 허용한다', async ({ page }) => {
+  await mockSession(page)
+  await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) =>
+    route.fulfill({ json: directory }),
+  )
+  const registrationRequests: unknown[] = []
+  await page.route('**/api/admin/dojos/rouge-suwon/members', (route) => {
+    const registrationInput: unknown = route.request().postDataJSON()
+    registrationRequests.push(registrationInput)
+    return route.fulfill({ status: 400, json: { code: 'INVALID_INPUT' } })
+  })
+  await page.goto('/admin/suwon/members')
+  const trigger = page.getByRole('button', { name: '회원 등록', exact: true })
+  await trigger.click()
+  const dialog = page.getByRole('dialog', { name: '회원 등록', exact: true })
+  const name = dialog.getByLabel('이름', { exact: true })
+  await name.fill(member.name)
+  await dialog.getByLabel('전화번호', { exact: true }).fill('010-1111-5678')
+  await dialog.getByRole('button', { name: '회원 저장', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toContainText('저장 입력을 확인해주세요.')
+  await expect(name).toBeEnabled()
+  await expect(dialog.getByRole('button', { name: '닫기', exact: true })).toBeEnabled()
+  await expect(dialog.getByRole('button', { name: '취소', exact: true })).toBeEnabled()
+  await name.fill('확정 거절 후 수정 이름')
+  await dialog.press('Escape')
+  await expect(dialog).not.toBeVisible()
+  await expect(trigger).toBeFocused()
+  await trigger.click()
+  await expect(name).toHaveValue('확정 거절 후 수정 이름')
+  await expect(dialog.getByLabel('전화번호', { exact: true })).toHaveValue('010-1111-5678')
+  expect(registrationRequests).toEqual([
+    { name: member.name, phone: member.phone, registeredDate: directory.today, note: '' },
+  ])
+})
+
 test('미확정 등록은 같은 키로 확인하고 성공 후 직접 상세와 새로고침에서 저장 회원을 표시한다', async ({
   page,
 }) => {
@@ -1120,7 +1232,8 @@ test('미확정 등록은 같은 키로 확인하고 성공 후 직접 상세와
   )
   await page.goto('/admin/suwon/members')
   await page.getByRole('button', { name: '회원 등록', exact: true }).click()
-  const form = page.getByRole('region', { name: '회원 등록', exact: true })
+  const dialog = page.getByRole('dialog', { name: '회원 등록', exact: true })
+  const form = dialog.getByRole('region', { name: '회원 등록', exact: true })
   await form.getByLabel('이름', { exact: true }).fill(member.name)
   await form.getByLabel('전화번호', { exact: true }).fill('010-1111-5678')
   await form.getByLabel('메모', { exact: true }).fill(member.note)
@@ -1130,8 +1243,11 @@ test('미확정 등록은 같은 키로 확인하고 성공 후 직접 상세와
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   )
-  await page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }).fill('가상')
-  await expect(page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })).toBeEnabled()
+  // native 모달은 배경 검색을 막고, 미확정 등록의 최초 입력·키를 유지하도록 닫기를 차단한다.
+  await expect(dialog.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
+  await expect(dialog.getByRole('button', { name: '취소', exact: true })).toBeDisabled()
+  await dialog.press('Escape')
+  await expect(dialog).toBeVisible()
   await expect(page.getByRole('button', { name: '다시 불러오기', exact: true })).toHaveCount(0)
   await expect(form.getByLabel('이름', { exact: true })).toBeDisabled()
   await form.getByRole('button', { name: '같은 요청 다시 확인' }).click()
