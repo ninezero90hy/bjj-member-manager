@@ -100,7 +100,6 @@ npm run dev:worker
 | [실제 Google 인증 실측](docs/google-auth-measurement.md)           | 로그인 CPU 초과·D1 소비·증거 누락·재측정   |
 | [Google 인증 CPU 개선·재측정](docs/google-auth-cpu-improvement.md) | 개선 근거·캐시 상태·세 출처 대조·무료 예산 |
 | [개발 로드맵](docs/roadmap.md)                                     | 구현 범위와 GitHub 이슈 관리               |
-| [코너맨 참고 조사](docs/reference-cornerman.md)                    | 공개 기능·출처                             |
 | [회원권 기간의 법적 근거](docs/reference-membership-period-law.md) | 민법 조문·계약 적용 조건                   |
 
 개발 상태는 [GitHub 로드맵 #1](https://github.com/ninezero90hy/bjj-member-manager/issues/1)과 하위 이슈에서, 화면 기능 설명은 `src/config/features.ts`에서 관리합니다.
