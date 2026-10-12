@@ -34,6 +34,7 @@
   --mat-warning: #855400;
   --mat-warning-soft: #fff4dc;
   --mat-danger: #b42332;
+  --mat-danger-hover: #941d29;
   --mat-danger-soft: #fff0f1;
   --mat-info: #245db0;
   --mat-info-soft: #edf3ff;
@@ -88,6 +89,7 @@
   --mat-warning: #f4cd7a;
   --mat-warning-soft: #3c301a;
   --mat-danger: #ffb3bd;
+  --mat-danger-hover: #ffc9d0;
   --mat-danger-soft: #401e27;
   --mat-info: #a6c5ff;
   --mat-info-soft: #1d304d;

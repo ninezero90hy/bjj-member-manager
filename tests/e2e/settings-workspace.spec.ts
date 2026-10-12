@@ -153,6 +153,126 @@ test.describe('브라우저 시간대와 태블릿 사용 시각', () => {
   })
 })
 
+test('태블릿 해제는 hover·키보드 포커스에서도 위험 색상을 유지하고 비활성·일반 버튼을 구분한다', async ({
+  page,
+}, testInfo) => {
+  await mockSettingsSession(page)
+  await mockSettingsLists(page)
+  const revokedDevice: KioskDevice = {
+    ...DEVICE,
+    id: 'synthetic-settings-revoked-device',
+    name: '이미 해제된 출석 태블릿',
+    version: 2,
+    revokedAt: '2026-10-11T01:00:00.000Z',
+  }
+  const writeRequests: string[] = []
+  await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices**', (route) => {
+    if (route.request().method() === 'GET') return route.fallback()
+    writeRequests.push(route.request().method())
+    return route.fulfill({ status: 400, json: { code: 'INVALID_INPUT' } })
+  })
+  await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices?page=*', (route) =>
+    route.fulfill({
+      json: {
+        branchId: SUWON.id,
+        devices: [DEVICE, revokedDevice],
+        pagination: { page: 1, pageSize: 20, hasMore: false },
+      },
+    }),
+  )
+  const danger = { background: 'rgb(180, 35, 50)', foreground: 'rgb(255, 255, 255)' }
+  const dangerHover = { background: 'rgb(148, 29, 41)', foreground: 'rgb(255, 255, 255)' }
+  const disabled = { background: 'rgb(244, 244, 245)', foreground: 'rgb(105, 113, 126)' }
+  function appearance(control: Locator) {
+    return control.evaluate((element) => ({
+      background: getComputedStyle(element).backgroundColor,
+      foreground: getComputedStyle(element).color,
+    }))
+  }
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto('/admin/suwon/settings')
+  await page.getByRole('tab', { name: '출석 태블릿', exact: true }).click()
+  const table = page.getByRole('table', { name: '출석 태블릿 목록', exact: true })
+  const revoke = table.getByRole('button', { name: `${DEVICE.name} 해제`, exact: true })
+  const credential = table.getByRole('button', {
+    name: `${DEVICE.name} 연결 코드 발급`,
+    exact: true,
+  })
+  const disabledRevoke = table.getByRole('button', {
+    name: `${revokedDevice.name} 해제`,
+    exact: true,
+  })
+  await expect(revoke).toBeEnabled()
+  await expect(disabledRevoke).toBeDisabled()
+  await page.mouse.move(0, 0)
+  await expect.poll(() => appearance(revoke)).toEqual(danger)
+  await expect.poll(() => appearance(disabledRevoke)).toEqual(disabled)
+  await page.screenshot({ path: testInfo.outputPath('tablet-revoke-normal.png'), fullPage: true })
+  await revoke.hover()
+  try {
+    await expect.poll(() => appearance(revoke)).toEqual(dangerHover)
+  } finally {
+    await page.screenshot({ path: testInfo.outputPath('tablet-revoke-hover.png'), fullPage: true })
+  }
+  await credential.hover()
+  await expect
+    .poll(() => appearance(credential))
+    .toEqual({
+      background: 'rgb(247, 247, 248)',
+      foreground: 'rgb(23, 23, 25)',
+    })
+  await revoke.hover()
+  await credential.focus()
+  await page.keyboard.press('Tab')
+  await expect(revoke).toBeFocused()
+  await expect.poll(() => appearance(revoke)).toEqual(dangerHover)
+  expect(
+    await revoke.evaluate((element) => ({
+      keyboardFocus: element.matches(':focus-visible'),
+      outlineWidth: getComputedStyle(element).outlineWidth,
+      outlineStyle: getComputedStyle(element).outlineStyle,
+      outlineColor: getComputedStyle(element).outlineColor,
+      outlineOffset: getComputedStyle(element).outlineOffset,
+    })),
+  ).toEqual({
+    keyboardFocus: true,
+    outlineWidth: '3px',
+    outlineStyle: 'solid',
+    outlineColor: 'rgb(0, 102, 255)',
+    outlineOffset: '3px',
+  })
+  await page.screenshot({ path: testInfo.outputPath('tablet-revoke-focus.png'), fullPage: true })
+  await disabledRevoke.hover()
+  await expect.poll(() => appearance(disabledRevoke)).toEqual(disabled)
+  await page.screenshot({
+    path: testInfo.outputPath('tablet-revoke-disabled-hover.png'),
+    fullPage: true,
+  })
+  await revoke.click()
+  const dialog = page.getByRole('dialog', { name: `${DEVICE.name} 해제`, exact: true })
+  await expect(dialog).toBeVisible()
+  const confirmation = dialog.getByRole('checkbox', { name: '기기 해제를 확인했습니다' })
+  const confirm = dialog.getByRole('button', { name: '해제 확정', exact: true })
+  await expect(confirmation).not.toBeChecked()
+  await expect(confirm).toBeEnabled()
+  expect(
+    await confirmation.evaluate((element) => {
+      if (!(element instanceof HTMLInputElement)) throw new Error('기기 해제 필수 확인 관측 실패')
+      return { required: element.required, valueMissing: element.validity.valueMissing }
+    }),
+  ).toEqual({ required: true, valueMissing: true })
+  await page.mouse.move(0, 0)
+  await expect.poll(() => appearance(confirm)).toEqual(danger)
+  await confirmation.check()
+  await expect(confirmation).toBeChecked()
+  await confirm.hover()
+  await expect.poll(() => appearance(confirm)).toEqual(dangerHover)
+  await dialog.screenshot({ path: testInfo.outputPath('tablet-revoke-confirm-hover.png') })
+  await dialog.getByRole('button', { name: '취소', exact: true }).click()
+  await expect(dialog).not.toBeVisible()
+  expect(writeRequests).toEqual([])
+})
+
 test('기본설정 시안 1은 두 업무 탭과 목록을 유지하고 모달 초안·포커스·좁은 화면을 보존한다', async ({
   page,
 }) => {
