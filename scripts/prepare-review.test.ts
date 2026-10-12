@@ -110,7 +110,7 @@ it('없는 기준·빈 요구사항·빈 diff를 성공 자료로 출력하지 �
   })
 })
 
-it('실제 CLI가 공백·대시 파일명과 바이너리 요약을 담되 리뷰/검사 성공을 주장하지 않는다', async () => {
+it('실제 CLI가 공백·대시 파일명과 바이너리 patch를 담되 리뷰/검사 성공을 주장하지 않는다', async () => {
   await withReviewRepository(async (projectRoot, baseSha) => {
     await writeFile(join(projectRoot, '--new file.ts'), 'const reviewFixture = 1\n')
     await writeFile(join(projectRoot, 'fixture.png'), Buffer.from([0, 1, 2, 0]))
@@ -124,7 +124,7 @@ it('실제 CLI가 공백·대시 파일명과 바이너리 요약을 담되 리�
     )
     expect(result.status).toBe(0)
     expect(result.stdout).toContain('+const reviewFixture = 1')
-    expect(result.stdout).toContain('Binary files')
+    expect(result.stdout).toContain('GIT binary patch')
     expect(result.stdout).toContain('검사나 리뷰를 실행하지 않는다')
   })
 })
@@ -157,5 +157,30 @@ it('stage한 뒤 작업 파일만 원복해도 실제 커밋 대상을 빠뜨리
     expect(report).toContain('+pending staged content')
     expect(runGit(projectRoot, ['status', '--porcelain=v1'])).toBe(before)
     expect(runGit(projectRoot, ['diff', '--cached'])).toContain('+pending staged content')
+  })
+})
+
+it('같은 자료의 해시는 재현되고 요구사항·바이너리·stage·HEAD 변경은 구분한다', async () => {
+  await withReviewRepository(async (projectRoot, baseSha) => {
+    await writeFile(join(projectRoot, 'fixture.png'), Buffer.from([0, 1, 2, 0]))
+    const snapshot = async () => {
+      const report = await prepareReview(projectRoot, baseSha, 'spec.md')
+      const match = report.match(/리뷰 스냅샷 SHA-256: ([a-f0-9]{64})/)
+      if (!match) throw new Error('스냅샷 해시 누락')
+      return match[1]
+    }
+    const initial = await snapshot()
+    expect(await snapshot()).toBe(initial)
+    await writeFile(join(projectRoot, 'fixture.png'), Buffer.from([0, 1, 3, 0]))
+    const binaryChanged = await snapshot()
+    expect(binaryChanged).not.toBe(initial)
+    await writeFile(join(projectRoot, 'spec.md'), '수정된 요청: 바이너리도 검토한다.\n')
+    const specChanged = await snapshot()
+    expect(specChanged).not.toBe(binaryChanged)
+    runGit(projectRoot, ['add', 'fixture.png'])
+    const staged = await snapshot()
+    expect(staged).not.toBe(specChanged)
+    runGit(projectRoot, ['commit', '--quiet', '-m', 'binary change'])
+    expect(await snapshot()).not.toBe(staged)
   })
 })
