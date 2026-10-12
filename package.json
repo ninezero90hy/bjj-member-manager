@@ -48,6 +48,7 @@
     "prebuild": "npm run pwa:generate",
     "predev": "npm run pwa:generate",
     "review:prepare": "node scripts/prepare-review.ts",
+    "review:verify": "node scripts/verify-review-evidence.ts",
     "lint:docs": "node scripts/check-markdown-links.ts"
   },
   "dependencies": {
