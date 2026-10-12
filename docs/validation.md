@@ -154,7 +154,9 @@ Google CPU의 최신 실제 회차는 [CPU 개선·전체 대조](google-auth-cp
 
 ## GitHub CI와 실패 증거
 
-[check.yml](../.github/workflows/check.yml)의 워크플로 이름은 `Code checks`, job ID와 실제 검사 이름은 `check`다. `pull_request`와 `main` push에서 `npm ci` → `npm run check`(변경 문서 링크 검사 포함) → Chromium 설치 → `npm run test:e2e`를 실행한다. 원격 Cloudflare 검증은 이 CI에 포함되지 않는다.
+[check.yml](../.github/workflows/check.yml)의 워크플로 이름은 `Code checks`, job ID와 실제 검사 이름은 `check`다. `pull_request`와 `main` push에서 `npm ci` → `npm run check`(변경 문서 링크 검사 포함) → Chromium 설치 → `npm run test:e2e -- --fail-on-flaky-tests`를 실행한다. 원격 Cloudflare 검증은 이 CI에 포함되지 않는다.
+
+CI의 재시도 1회는 실패 진단을 위해 유지한다. 최초 실패 후 재시도에서 통과한 flaky 테스트도 `--fail-on-flaky-tests`로 E2E 단계를 실패시켜 기존 실패 artifact 업로드 대상으로 남긴다. 로컬 기본 재시도는 0회다. CI와 같은 판정은 `CI=true npm run test:e2e -- --fail-on-flaky-tests`로 확인하며 재시도 통과를 정상 통과로 보고하지 않는다. 이는 검사 job의 실패 판정이며 브랜치 보호에 의한 병합 차단을 뜻하지 않는다.
 
 실패 시 `actions/upload-artifact@v7.0.1`로 `test-results/`를 `test-results` artifact에 업로드한다. 조건은 `if: failure()`, 보관은 7일, 파일이 없으면 `if-no-files-found: warn`이다. 현재 Playwright 설정의 실패 trace·스크린샷을 활용하며 별도 콘솔 로그 파일·리포터는 추가하지 않는다. 검사나 브라우저 설치가 E2E보다 먼저 실패하면 결과 파일이 없을 수 있다. 원인은 기존 Actions 단계 콘솔에서 확인하고, artifact 없음의 경고를 원래 실패의 통과로 해석하지 않는다. 성공 실행에서는 이 단계가 건너뛰어지므로 실패 업로드 자체의 실행 증거와 구분한다. [공식 artifact 동작](https://github.com/actions/upload-artifact)
 
