@@ -439,6 +439,39 @@ describe('갱신·삭제·늦은 실행', () => {
       assessPull(broken, REPOSITORY, await readPull(fixture().request, REPOSITORY, 50)),
     ).rejects.toThrow()
   })
+  it('다른 대상 브랜치의 원문 PR 수정 이벤트도 main PR의 성공을 다시 판정한다', async () => {
+    const api = fixture()
+    const rawPull = 'https://github.com/fixture-owner/fixture-repo/pull/51'
+    const evidence = structuredClone(EVIDENCE)
+    evidence.reviews.standards.url = rawPull
+    evidence.reviews.spec.url = rawPull
+    api.pull.body = block('review-evidence', evidence)
+    api.sources.set(`${ROOT}/pulls/51`, { body: reportBody(), html_url: rawPull })
+    expect((await runEvidenceCheck(api.request, REPOSITORY, 50, true)).success).toBe(true)
+    api.sources.set(`${ROOT}/pulls/51`, { body: '', html_url: rawPull })
+    expect(
+      await inspectEvent(
+        api.request,
+        REPOSITORY,
+        'pull_request_target',
+        { action: 'edited', pull_request: { number: 51, base: { ref: 'other-branch' } } },
+        true,
+      ),
+    ).toMatchObject([{ number: 50, success: false }])
+    expect(api.checkRuns).toHaveLength(1)
+    expect(api.checkRuns[0].conclusion).toBe('failure')
+  })
+})
+
+it('워크플로는 원문 PR 수정·대상 변경을 branches 필터로 제외하지 않는다', async () => {
+  const workflow = await readFile(
+    new URL('../../.github/workflows/review-evidence.yml', import.meta.url),
+    'utf8',
+  )
+  const pullTrigger = workflow.split('  pull_request_target:')[1]?.split('  issue_comment:')[0]
+  expect(pullTrigger).toBeDefined()
+  expect(pullTrigger).toContain('edited')
+  expect(pullTrigger).not.toMatch(/^\s*branches(?:-ignore)?:/m)
 })
 
 it('인증 요청은 외부 주소·redirect·무한 대기를 허용하지 않는다', async () => {

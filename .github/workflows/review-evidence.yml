@@ -2,7 +2,7 @@ name: Review evidence
 
 on:
   pull_request_target:
-    branches: [main]
+    # 다른 대상 브랜치의 PR 본문도 원문이 될 수 있다. 판정 대상은 API에서 main PR로 제한한다.
     types: [opened, reopened, synchronize, edited, ready_for_review]
   issue_comment:
     types: [created, edited, deleted]
