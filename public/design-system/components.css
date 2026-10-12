@@ -118,6 +118,9 @@ body .mat-button-danger {
   color: var(--mat-surface);
   border-color: transparent;
 }
+body .mat-button-danger:hover:not(:disabled) {
+  background: var(--mat-danger-hover);
+}
 body :is(.button, .mat-button):disabled {
   background: var(--mat-disabled);
   color: var(--mat-disabled-text);
