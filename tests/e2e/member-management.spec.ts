@@ -2427,7 +2427,10 @@ test('환불 지급 결과를 수기로 기록하고 불명확한 저장은 같�
   await expect(form.getByLabel('실제 환불금액(원)', { exact: true })).toBeDisabled()
   await form.getByRole('button', { name: '저장 결과 확인' }).click()
   expect(requests[1]).toEqual(requests[0])
-  // 저장 후 새로 읽은 회원의 다른 처리 메뉴를 펼쳐 환불 중지 안내를 확인한다.
+  // 이전 DOM의 열린 메뉴를 확인하기 전에 재조회한 환불 요약이 반영됐는지 기다린다.
+  await expect(page.getByRole('region', { name: '회원 요약', exact: true })).toContainText(
+    '환불로 이용 중지된 기간입니다.',
+  )
   await openMembershipActions(page)
   await expect(
     page.getByText(

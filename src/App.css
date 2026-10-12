@@ -1236,7 +1236,7 @@
 .registration-form .helper-text {
   margin: 0;
 }
-.registration-form .registration-fields textarea {
+.registration-form .registration-fields textarea:not([data-montage-input], [aria-hidden]) {
   min-height: 96px;
   resize: vertical;
 }
@@ -1295,8 +1295,8 @@
   line-height: 1.5;
 }
 
-.registration-fields input:not([type='checkbox'], [type='radio']),
-.registration-fields textarea {
+.registration-fields input:not([type='checkbox'], [type='radio'], [data-montage-input]),
+.registration-fields textarea:not([data-montage-input]) {
   width: 100%;
   min-height: 44px;
   padding: 10px var(--mat-space-3);
@@ -1911,4 +1911,42 @@ body .select-control select[aria-invalid='true'] {
   .branch-selector-label {
     display: none;
   }
+}
+
+/* 공식 컴포넌트의 입력 외형은 Montage에 맡기고 기존 업무 배치만 유지한다. */
+.montage-member-pilot {
+  --mat-primary: var(--semantic-foreground-brand-primary);
+  --mat-primary-soft: var(--semantic-surface-brand-subtle);
+  --mat-focus: var(--semantic-foreground-brand-primary);
+}
+.montage-member-pilot .registration-fields input[data-montage-input] {
+  min-height: 0;
+}
+.montage-member-pilot .registration-fields textarea[data-montage-input] {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  resize: vertical;
+}
+
+/* 공식 Button이 요구하는 reset과 공식 필드의 포커스 표시를 시범 영역에만 적용한다. */
+.montage-member-pilot .montage-button {
+  border: 0;
+}
+.montage-member-pilot [data-montage-input]:focus-visible {
+  outline: none;
+}
+.montage-member-pilot [data-component='text-area'] {
+  width: 100%;
+  min-width: 0;
+}
+.montage-member-pilot [data-component='text-area'] textarea[aria-hidden='true'] {
+  min-height: 0;
+}
+/* 기존 전역 필드 외형이 공식 필드 내부까지 적용되지 않도록 native 입력을 정리한다. */
+.montage-member-pilot [data-montage-input] {
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  font: inherit;
 }

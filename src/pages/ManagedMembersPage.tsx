@@ -1,3 +1,14 @@
+import {
+  Button,
+  TextField,
+  TextArea,
+  Table,
+  TableHead,
+  TableBody,
+  TableRow,
+  TableHeadCell,
+  TableCell,
+} from '@montage-ui/core'
 import { MemberTransferPanel } from './MemberTransferPanel'
 import { useState } from 'react'
 import { formatPhoneNumber } from '../domain/phone'
@@ -42,7 +53,7 @@ function MemberRegistrationForm({
       closeDisabled={registration.locked}
       onClose={onClose}
     >
-      <section aria-label="회원 등록">
+      <section className="montage-member-pilot" aria-label="회원 등록">
         <p className="helper-text">
           회원 기본 정보를 등록합니다. 회원권 구매·결제는 별도 기능입니다. 같은 전화번호를 가진
           가족도 개별 회원으로 등록합니다.
@@ -59,7 +70,10 @@ function MemberRegistrationForm({
           <fieldset disabled={registration.locked} className="registration-fields">
             <label>
               이름
-              <input
+              <TextField
+                data-montage-input
+                disabled={registration.locked}
+                size="large"
                 required
                 maxLength={100}
                 value={input.name}
@@ -68,7 +82,10 @@ function MemberRegistrationForm({
             </label>
             <label>
               전화번호
-              <input
+              <TextField
+                data-montage-input
+                disabled={registration.locked}
+                size="large"
                 required
                 type="tel"
                 maxLength={32}
@@ -78,7 +95,10 @@ function MemberRegistrationForm({
             </label>
             <label>
               등록일
-              <input
+              <TextField
+                data-montage-input
+                disabled={registration.locked}
+                size="large"
                 required
                 type="date"
                 value={input.registeredDate}
@@ -87,7 +107,11 @@ function MemberRegistrationForm({
             </label>
             <label>
               메모
-              <textarea
+              <TextArea
+                data-montage-input
+                disabled={registration.locked}
+                size="large"
+                minRows={3}
                 maxLength={2000}
                 value={input.note}
                 onChange={(event) => setInput({ ...input, note: event.target.value })}
@@ -100,17 +124,25 @@ function MemberRegistrationForm({
             </p>
           )}
           <div className="toolbar admin-action-footer">
-            <button
-              className="button button-outline"
+            <Button
+              className="montage-button"
+              size="large"
+              variant="outlined"
+              color="assistive"
               type="button"
               disabled={registration.locked}
               onClick={onClose}
             >
               취소
-            </button>
-            <button className="button button-primary" disabled={registration.busy} type="submit">
+            </Button>
+            <Button
+              className="montage-button"
+              size="large"
+              disabled={registration.busy}
+              type="submit"
+            >
               {registration.locked ? '같은 요청 다시 확인' : '회원 저장'}
-            </button>
+            </Button>
           </div>
           {registration.locked && (
             <p className="helper-text">
@@ -149,32 +181,32 @@ export function ManagedMembersPage() {
       )
     return (
       <div className="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>회원</th>
-              <th>전화번호</th>
-              <th>등록일</th>
-              <th>회원권</th>
-              <th>종료일</th>
-              <th>상태</th>
-              <th>상세 조회</th>
-            </tr>
-          </thead>
-          <tbody>
+        <Table>
+          <TableHead>
+            <TableRow>
+              <TableHeadCell>회원</TableHeadCell>
+              <TableHeadCell>전화번호</TableHeadCell>
+              <TableHeadCell>등록일</TableHeadCell>
+              <TableHeadCell>회원권</TableHeadCell>
+              <TableHeadCell>종료일</TableHeadCell>
+              <TableHeadCell>상태</TableHeadCell>
+              <TableHeadCell>상세 조회</TableHeadCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
             {directory.members.map((member) => (
-              <tr key={member.id}>
-                <td>
+              <TableRow key={member.id}>
+                <TableCell>
                   <strong>{member.name}</strong>
-                </td>
-                <td>{formatPhoneNumber(member.phone)}</td>
-                <td>{member.registeredDate}</td>
-                <td>{member.membership?.productName ?? '—'}</td>
-                <td>{member.membership?.endDate ?? '—'}</td>
-                <td>
+                </TableCell>
+                <TableCell>{formatPhoneNumber(member.phone)}</TableCell>
+                <TableCell>{member.registeredDate}</TableCell>
+                <TableCell>{member.membership?.productName ?? '—'}</TableCell>
+                <TableCell>{member.membership?.endDate ?? '—'}</TableCell>
+                <TableCell>
                   <MemberStateBadge member={member} />
-                </td>
-                <td>
+                </TableCell>
+                <TableCell>
                   <Link
                     className="table-link"
                     aria-label={`${member.name} 상세 조회`}
@@ -183,23 +215,25 @@ export function ManagedMembersPage() {
                     상세
                     <ArrowRight size={14} aria-hidden="true" />
                   </Link>
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
     )
   }
   return (
-    <>
+    <div className="montage-member-pilot">
       <PageHeading
         eyebrow="MEMBERS"
         title="회원 관리"
         description="허용된 지점의 저장된 회원을 조회하고 등록합니다."
         action={
-          <button
-            className="button button-primary"
+          <Button
+            className="montage-button"
+            size="large"
+
             disabled={!directory || loading}
             onClick={() => {
               if (!directory) return
@@ -210,17 +244,20 @@ export function ManagedMembersPage() {
             }}
           >
             회원 등록
-          </button>
+          </Button>
         }
       />
       <div className="toolbar">
-        <button
-          className="button button-outline"
+        <Button
+          className="montage-button"
+          size="large"
+          variant="outlined"
+          color="assistive"
           disabled={transferOpen}
           onClick={() => setTransferOpen(true)}
         >
           회원 가져오기·내보내기
-        </button>
+        </Button>
       </div>
       {transferOpen && (
         <MemberTransferPanel
@@ -277,29 +314,37 @@ export function ManagedMembersPage() {
         </div>
         {renderMembers()}
         <nav className="pagination" aria-label="회원 목록 페이지">
-          <button
-            className="button button-outline"
+          <Button
+            className="montage-button"
+            size="large"
+            variant="outlined"
+            color="assistive"
             disabled={loading || search.page === 1}
             onClick={() => setSearch({ ...search, page: search.page - 1 })}
             aria-label="이전 페이지"
+            aria-labelledby={undefined}
           >
             이전
-          </button>
+          </Button>
           <span className="pagination-current" aria-current="page">
             {search.page}페이지
           </span>
-          <button
-            className="button button-outline"
+          <Button
+            className="montage-button"
+            size="large"
+            variant="outlined"
+            color="assistive"
             disabled={loading || !directory?.pagination.hasMore}
             onClick={() => setSearch({ ...search, page: search.page + 1 })}
             aria-label="다음 페이지"
+            aria-labelledby={undefined}
           >
             다음
-          </button>
+          </Button>
         </nav>
         {directory && <p className="table-caption">이 페이지 {directory.members.length}명</p>}
       </section>
-    </>
+    </div>
   )
 }
 

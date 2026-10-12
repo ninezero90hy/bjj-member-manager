@@ -4,7 +4,7 @@
 
 MAT은 다지점 주짓수 도장의 관리자 회원·회원권 업무와 태블릿 출석을 위한 Vite·React·TypeScript 웹 앱이다. 관리자는 표·검색·입력 폼을 반복 사용하고, 회원은 키오스크에서 짧은 안내와 큰 숫자 키패드를 사용한다. 명확한 업무 상태와 읽기 쉬운 한국어를 우선한다.
 
-Wanted의 한국어 UI·일관된 색상 역할·타이포·간격 원칙을 참고한 MAT 독립 시스템이다. 첨부 `Wanted Design System (Community)`의 개별 토큰을 추출하거나 Figma와 픽셀 단위 일치를 보장하지 않는다. 공식 React 라이브러리를 설치하거나 그 코드를 복사하지 않는다. 참조: [Wanted Montage](https://github.com/wanteddev/montage-web), [공식 React 사용 안내](https://github.com/wanteddev/montage-web/blob/main/packages/wds/README.md).
+Wanted의 한국어 UI·일관된 색상 역할·타이포·간격 원칙을 참고한 MAT 독립 시스템이다. 첨부 `Wanted Design System (Community)`의 개별 토큰을 추출하거나 Figma와 픽셀 단위 일치를 보장하지 않는다. 초기 구현은 공식 React 라이브러리 없이 자체 CSS로 만들었다. 이슈 #43의 회원 화면 시범 적용에서는 공식 `@montage-ui/core` 4.0.2를 사용하며, 나머지 화면은 기존 MAT 스타일을 유지한다. 참조: [Wanted Montage](https://github.com/wanteddev/montage-web), [공식 React 사용 안내](https://github.com/wanteddev/montage-web/blob/main/packages/wds/README.md).
 
 기존 MAT 초록색과 네비게이션 구조를 유지한다. 기본은 밝은 업무 화면·흰색 표면·얇은 구분선이며, 과도한 그림자·장식·움직임을 사용하지 않는다. 관리자 화면은 정렬된 그리드, 키오스크는 한 단계에 한 행동을 보여준다. 다크 팔레트는 미리보기에서만 비교하며 운영 앱의 다크 모드를 새로 제공하지 않는다.
 
@@ -133,3 +133,11 @@ HTML 기본 의미·키보드 focus-visible 3px 표시를 유지한다. 작은 �
 키패드의 보조 키는 숫자 키와 구분한다. 전체 삭제는 초기화 아이콘과 MAT 주의 색상·약한 배경, 한 자리 삭제는 지우기 아이콘과 중립 색상·약한 표면을 사용한다. 아이콘 아래에 14px 문구를 표시하고 숫자 키와 같은 73px 이상 터치 높이를 유지한다. 미리보기와 등록 키오스크에 동일하게 적용하며 기존 삭제 동작·비활성 조건은 유지한다.
 
 운영 화면에는 기기 인증 성공·저장 기술명·개발 진행 상태를 표시하지 않는다. 연결이 필요한 상황, 권한 거절, 저장 결과 미확정 등 사용자의 조치가 필요한 안내는 유지한다. 개발 기능 메뉴와 상세 기술 설명은 가상 미리보기에서만 제공하며, 인증된 관리자의 직접 개발 화면 접근은 해당 지점의 도장 현황으로 이동한다.
+
+## Wanted 공식 Montage 회원 화면 시범 — 이슈 #43
+
+`@montage-ui/core` 4.0.2는 공개 npm에서 설치하고 lockfile로 고정한다. 공식 ThemeProvider는 밝은 기본 테마를 사용하며 전역 배경 변경을 끈다. `theme.css`와 기존 자체 제공 Pretendard를 사용하고 전역 reset으로 다른 화면을 변경하지 않는다. 회원 목록의 Table·버튼과 등록/수정의 TextField·TextArea·버튼을 공식 구현으로 사용한다.
+
+기존 AdminActionDialog의 native dialog, 최초/복귀 포커스, Escape 처리, 입력 초안 유지, 미확정 저장 중 닫기 차단과 회원 상세/회원권 탭을 유지한다. 상태 배지·기본 select·모달 외곽·다른 업무 화면과 키오스크는 이번 시범에서 기존 구현을 유지한다. 새 컴포넌트의 외형을 기존 `.button` CSS로 다시 덮어쓰지 않으며 `.montage-member-pilot` 안에서 필요한 기본 button reset·필드 배치·기존 focus 충돌만 정리한다. 공식 필드의 포커스 표시는 내부 input의 이중 outline 대신 공식 wrapper의 focus ring을 따른다.
+
+변경 전후 가상 화면과 미검증 범위는 [시범 비교 기록](docs/design/wanted-montage/README.md)과 [이슈 #43](https://github.com/ninezero90hy/bjj-member-manager/issues/43)에 기록한다. 전체 교체 채택과 실제 태블릿 확인은 별도다.

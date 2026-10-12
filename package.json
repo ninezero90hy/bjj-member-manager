@@ -49,6 +49,7 @@
     "predev": "npm run pwa:generate"
   },
   "dependencies": {
+    "@montage-ui/core": "4.0.2",
     "fflate": "^0.8.3",
     "jose": "^6.2.12",
     "lucide-react": "^1.51.0",

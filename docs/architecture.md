@@ -403,3 +403,7 @@ Google 관리자 인증·계정·현재 지점 권한 검사는 구현했고 로
 화면의 저장 시각은 `src/domain/dateTime.ts`에서 `Asia/Seoul` 기준 `YYYY년 MM월 DD일 HH:mm:ss`로 표시한다. 날짜를 별도로 보여주는 출석 화면의 시각은 `HH:mm:ss`를 사용한다. 브라우저 시간대와 관계없이 24시간제로 표시하고 밀리초는 생략한다. API·저장 원문과 `<time>`의 `dateTime`은 ISO 값을 유지하며, 회원권 이용기간·등록일 같은 날짜 전용 값과 자유 입력 메모는 변환하지 않는다.
 
 [DESIGN.md](../DESIGN.md)는 화면 디자인 기준이며 `public/design-system/tokens.css`를 값의 원본으로 사용한다. 독립 가상 미리보기 `/design-system/`는 API·인증·저장을 실행하지 않는다. 공통 CSS를 앱의 전역 스타일에서 불러오고 로그인·관리자·키오스크 전체의 색상/타이포/폼/표/상태에 적용했다. 화면 구조·업무 컴포넌트·라우트를 유지하고 `src/App.css`의 역할별 값은 같은 토큰을 사용한다. 개발 기능 화면에서 디자인 미리보기를 열 수 있다. 실제 태블릿 검증과 다크 모드의 앱 제공은 별도다.
+
+### Wanted Montage 회원 화면 시범 — 이슈 #43
+
+`src/main.tsx`의 공식 ThemeProvider와 theme.css는 컴포넌트의 기본 밝은 테마를 제공한다. 기본 전역 배경 변경과 앱 다크 모드는 사용하지 않는다. 회원 목록/등록/수정만 공식 Table·Button·TextField·TextArea를 사용하고 기존 native AdminActionDialog·탭·서비스/훅·저장 보호는 유지한다. 기존 CSS와의 충돌은 `.montage-member-pilot`와 명시한 공식 입력 속성 범위에서만 조정한다. 공개 npm 의존성이므로 GitHub Packages 토큰은 필요하지 않다.

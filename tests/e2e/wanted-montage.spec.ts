@@ -1,0 +1,278 @@
+import { expect, test, type Page, type TestInfo } from '@playwright/test'
+import type { AdminSession } from '../../src/domain/admin.ts'
+import type { ManagedMember } from '../../src/domain/memberManagement.ts'
+
+const PROFILE: ManagedMember = {
+  id: 'synthetic-wanted-member',
+  branchId: 'rouge-suwon',
+  name: '가상 김수련',
+  phone: '01000001234',
+  registeredDate: '2026-10-07',
+  note: '가상 디자인 비교 메모\n두 번째 줄',
+  belt: 'white',
+  stripes: 0,
+  version: 1,
+  withdrawnAt: null,
+  status: 'none',
+  currentPeriodVersion: null,
+}
+const PAGINATION = { page: 1, pageSize: 20, hasMore: false }
+const DIRECTORY = {
+  branchId: PROFILE.branchId,
+  members: [PROFILE],
+  today: '2026-10-07',
+  environment: 'test',
+  pagination: PAGINATION,
+}
+
+/** 개인정보와 외부 인증 없이 기존 회원 화면의 실제 동작을 열어 시범 스타일을 비교한다. */
+async function prepareMemberScreens(page: Page) {
+  const session: AdminSession = {
+    admin: {
+      id: 'synthetic-wanted-admin',
+      name: '가상 관리자',
+      email: 'wanted@example.test',
+      role: 'branch_admin',
+      version: 1,
+    },
+    dojos: [{ id: PROFILE.branchId, slug: 'suwon', name: '수원점' }],
+    csrfToken: 'synthetic-wanted-csrf',
+    expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+  }
+  await page.route('**/api/admin/auth/config', (route) =>
+    route.fulfill({
+      json: {
+        enabled: true,
+        configured: true,
+        previewEnabled: false,
+        clientId: 'synthetic-wanted-client',
+      },
+    }),
+  )
+  await page.route('**/api/admin/me', (route) => route.fulfill({ json: session }))
+  await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) =>
+    route.fulfill({ json: DIRECTORY }),
+  )
+  await page.route('**/members/synthetic-wanted-member/history?page=*', (route) =>
+    route.fulfill({
+      json: {
+        branchId: PROFILE.branchId,
+        memberId: PROFILE.id,
+        periods: [],
+        purchases: [],
+        payments: [],
+        refunds: [],
+        pauses: [],
+        changes: [],
+        pagination: PAGINATION,
+      },
+    }),
+  )
+  await page.route('**/members/synthetic-wanted-member/changes?page=*', (route) =>
+    route.fulfill({
+      json: {
+        branchId: PROFILE.branchId,
+        memberId: PROFILE.id,
+        entries: [],
+        pagination: PAGINATION,
+      },
+    }),
+  )
+  await page.route('**/api/admin/dojos/rouge-suwon/members/synthetic-wanted-member', (route) =>
+    route.fulfill({
+      json: {
+        branchId: PROFILE.branchId,
+        member: PROFILE,
+        today: DIRECTORY.today,
+        environment: 'test',
+      },
+    }),
+  )
+}
+
+/** 같은 자료·크기·상태의 변경 전후 캡처를 파일명으로 대응시킨다. */
+async function capture(page: Page, info: TestInfo, scene: string, width: number) {
+  await page.evaluate(() => document.fonts.ready)
+  await page.screenshot({
+    path: info.outputPath(`${scene}-${width}.png`),
+    fullPage: true,
+    animations: 'disabled',
+  })
+}
+
+for (const width of [1280, 390]) {
+  test(`회원 목록 정상·검색·빈 상태·실패·로딩 비교 ${width}`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: width === 1280 ? 900 : 844 })
+    await prepareMemberScreens(page)
+    await page.goto('/admin/suwon/members')
+    await expect(page.getByRole('cell', { name: PROFILE.name, exact: true })).toBeVisible()
+    await capture(page, info, 'list-normal', width)
+    await page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }).fill('김수련')
+    await expect(page.getByRole('cell', { name: PROFILE.name, exact: true })).toBeVisible()
+    await capture(page, info, 'list-search', width)
+    await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) =>
+      route.fulfill({ json: { ...DIRECTORY, members: [] } }),
+    )
+    await page.reload()
+    await expect(page.getByRole('heading', { name: '검색 결과가 없습니다' })).toBeVisible()
+    await capture(page, info, 'list-empty', width)
+    await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) =>
+      route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } }),
+    )
+    await page.reload()
+    await expect(page.getByRole('alert')).toBeVisible()
+    await capture(page, info, 'list-error', width)
+    let release: () => void = () => undefined
+    const waiting = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await page.route('**/api/admin/dojos/rouge-suwon/members?*', async (route) => {
+      await waiting
+      await route.fulfill({ json: DIRECTORY }).catch(() => undefined)
+    })
+    try {
+      await page.reload()
+      await expect(page.getByText('회원 정보를 불러오는 중입니다.', { exact: true })).toBeVisible()
+      await capture(page, info, 'list-loading', width)
+    } finally {
+      release()
+    }
+  })
+
+  for (const operation of ['register', 'edit']) {
+    test(`회원 ${operation} 모달 상태·닫기 보호 비교 ${width}`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: width === 1280 ? 900 : 844 })
+      await prepareMemberScreens(page)
+      const editing = operation === 'edit'
+      const title = editing ? '회원 정보 수정' : '회원 등록'
+      const path = editing ? '/admin/suwon/members/synthetic-wanted-member' : '/admin/suwon/members'
+      await page.goto(path)
+      await page.getByRole('button', { name: title, exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: title, exact: true })
+      await expect(dialog).toBeVisible()
+      await expect(dialog).toHaveJSProperty('open', true)
+      await expect(dialog.getByLabel('이름', { exact: true })).toBeFocused()
+      await capture(page, info, `${operation}-normal`, width)
+      const name = dialog.getByLabel('이름', { exact: true })
+      await name.fill('가상 김수련')
+      await dialog.getByLabel('전화번호', { exact: true }).fill('01000001234')
+      await dialog.getByRole('textbox', { name: '메모', exact: true }).fill(PROFILE.note)
+      const endpoint = editing
+        ? '**/api/admin/dojos/rouge-suwon/members/synthetic-wanted-member'
+        : '**/api/admin/dojos/rouge-suwon/members'
+      await page.route(endpoint, (route) =>
+        route.fulfill({ status: 400, json: { code: 'INVALID_INPUT' } }),
+      )
+      const save = dialog.getByRole('button', {
+        name: editing ? '변경 저장' : '회원 저장',
+        exact: true,
+      })
+      await save.click()
+      await expect(dialog.getByRole('alert')).toBeVisible()
+      await expect(name).toBeEnabled()
+      await capture(page, info, `${operation}-invalid`, width)
+      let release: () => void = () => undefined
+      const waiting = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      await page.route(endpoint, async (route) => {
+        await waiting
+        await route
+          .fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+          .catch(() => undefined)
+      })
+      try {
+        await save.click()
+        await expect(name).toBeDisabled()
+        await expect(dialog.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
+        await capture(page, info, `${operation}-saving`, width)
+        release()
+        await expect(dialog.getByRole('alert')).toBeVisible()
+        await expect(
+          dialog.getByRole('button', { name: '같은 요청 다시 확인', exact: true }),
+        ).toBeEnabled()
+        await dialog.press('Escape')
+        await expect(dialog).toBeVisible()
+        await expect(name).toHaveValue('가상 김수련')
+        await expect(name).toBeDisabled()
+        await capture(page, info, `${operation}-unconfirmed`, width)
+      } finally {
+        release()
+      }
+    })
+  }
+}
+
+test('Wanted 공식 입력·버튼의 기본 스타일과 native 모달의 포커스 유지', async ({ page }) => {
+  await prepareMemberScreens(page)
+  await page.goto('/admin/suwon/members')
+  const trigger = page.getByRole('button', { name: '회원 등록', exact: true })
+  await expect(trigger).toBeEnabled()
+  await expect(trigger).toHaveCSS('border-top-width', '0px')
+  await expect(page.getByRole('button', { name: '이전 페이지', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '다음 페이지', exact: true })).toBeDisabled()
+  await expect(trigger).toHaveCSS('background-color', 'rgb(0, 102, 255)')
+  await trigger.click()
+  const dialog = page.getByRole('dialog', { name: '회원 등록', exact: true })
+  await expect(dialog).toHaveJSProperty('tagName', 'DIALOG')
+  const field = dialog.getByLabel('이름', { exact: true })
+  await expect(field).toBeFocused()
+  await expect(dialog.locator('[data-component="text-field"]')).toHaveCount(3)
+  await expect(dialog.locator('[data-component="text-area"]')).toHaveCount(1)
+  const wrappers = dialog.locator('[data-component="text-field"]')
+  for (const wrapper of await wrappers.all()) {
+    expect((await wrapper.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+  }
+  const focusedWrapper = wrappers.first()
+  expect(await focusedWrapper.evaluate((element) => getComputedStyle(element).boxShadow)).not.toBe(
+    'none',
+  )
+  await dialog.press('Escape')
+  await expect(dialog).not.toBeVisible()
+  await expect(trigger).toBeFocused()
+})
+
+for (const width of [1280, 390]) {
+  test(`수정 모달의 긴 메모 스크롤·저장 버튼 접근 비교 ${width}`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: width === 1280 ? 900 : 844 })
+    await prepareMemberScreens(page)
+    const longNote = Array.from(
+      { length: 12 },
+      (_, index) =>
+        `가상 메모 ${index + 1}: 업무 화면의 긴 메모와 줄바꿈·입력·스크롤을 확인하는 테스트 자료입니다.`,
+    ).join('\n')
+    await page.route('**/api/admin/dojos/rouge-suwon/members/synthetic-wanted-member', (route) =>
+      route.fulfill({
+        json: {
+          branchId: PROFILE.branchId,
+          member: { ...PROFILE, note: longNote },
+          today: DIRECTORY.today,
+          environment: 'test',
+        },
+      }),
+    )
+    const writes: string[] = []
+    page.on('request', (request) => {
+      if (request.method() !== 'GET') writes.push(request.method())
+    })
+    await page.goto('/admin/suwon/members/synthetic-wanted-member')
+    await page.getByRole('button', { name: '회원 정보 수정', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: '회원 정보 수정', exact: true })
+    const memo = dialog.getByRole('textbox', { name: '메모', exact: true })
+    await expect(memo).toHaveValue(longNote)
+    await memo.fill(`${longNote}\n가상 입력 추가`)
+    await expect(memo).toHaveValue(`${longNote}\n가상 입력 추가`)
+    const save = dialog.getByRole('button', { name: '변경 저장', exact: true })
+    await save.scrollIntoViewIfNeeded()
+    await expect(save).toBeInViewport()
+    await expect(save).toBeEnabled()
+    expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+      true,
+    )
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await capture(page, info, 'edit-long-note', width)
+    await dialog.press('Escape')
+    await expect(dialog).not.toBeVisible()
+    expect(writes).toEqual([])
+  })
+}
