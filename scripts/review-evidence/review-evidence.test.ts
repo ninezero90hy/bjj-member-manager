@@ -87,7 +87,14 @@ const SMALL: SmallEvidence = {
 
 /** GitHub 응답과 Check Run 상태만 메모리에 두며 실제 GitHub에 쓰지 않는 경계 fixture다. */
 function fixture() {
-  const pull = {
+  const pull: {
+    number: number
+    head: { sha: string }
+    base: { sha: string }
+    body: string | null
+    changed_files: number
+    state: string
+  } = {
     number: 50,
     head: { sha: HEAD },
     base: { sha: OLD_HEAD },
@@ -339,6 +346,25 @@ describe('갱신·삭제·늦은 실행', () => {
     const api = fixture()
     expect((await runEvidenceCheck(api.request, REPOSITORY, 50, true)).success).toBe(true)
     api.sources.delete(`${ROOT}/issues/comments/101`)
+    expect((await runEvidenceCheck(api.request, REPOSITORY, 50, true)).success).toBe(false)
+    expect(api.checkRuns).toHaveLength(1)
+    expect(api.checkRuns[0].conclusion).toBe('failure')
+    expect(
+      api.calls.some(
+        (call) => call.method === 'PATCH' && objectValue(call.body).status === 'in_progress',
+      ),
+    ).toBe(true)
+  })
+  it('본문이 처음부터 null이면 현재 HEAD에 증거 누락 실패를 게시한다', async () => {
+    const api = fixture()
+    api.pull.body = null
+    expect((await runEvidenceCheck(api.request, REPOSITORY, 50, true)).success).toBe(false)
+    expect(api.checkRuns[0]).toMatchObject({ head_sha: HEAD, conclusion: 'failure' })
+  })
+  it('성공 후 본문을 완전히 지우면 같은 HEAD의 성공을 실패로 갱신한다', async () => {
+    const api = fixture()
+    expect((await runEvidenceCheck(api.request, REPOSITORY, 50, true)).success).toBe(true)
+    api.pull.body = null
     expect((await runEvidenceCheck(api.request, REPOSITORY, 50, true)).success).toBe(false)
     expect(api.checkRuns).toHaveLength(1)
     expect(api.checkRuns[0].conclusion).toBe('failure')

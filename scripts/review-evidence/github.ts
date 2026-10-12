@@ -70,12 +70,13 @@ export async function readPull(
   const baseSha = meaningfulText(base.sha)
   if (!SHA.test(baseSha)) throw new Error('PR 비교 기준 확인 불가')
   const headSha = meaningfulText(head.sha)
-  if (!SHA.test(headSha) || typeof pull.body !== 'string') throw new Error('PR HEAD·본문 확인 불가')
+  if (!SHA.test(headSha) || (pull.body !== null && typeof pull.body !== 'string'))
+    throw new Error('PR HEAD·본문 확인 불가')
   return {
     number,
     headSha,
     baseSha,
-    body: pull.body,
+    body: typeof pull.body === 'string' ? pull.body : '',
     changedFiles: integer(pull.changed_files),
     state: meaningfulText(pull.state),
   }
