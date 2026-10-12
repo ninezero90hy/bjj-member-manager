@@ -414,31 +414,44 @@ for (const width of [768, 390]) {
   })
 }
 
-test('모바일 회원 수정의 긴 이름·전화번호와 닫기·복귀 포커스를 유지한다', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  await prepareMemberScreens(page)
-  const longName = '가상 김수련 긴 이름 표시 확인'
-  await page.route('**/api/admin/dojos/rouge-suwon/members/synthetic-wanted-member', (route) =>
-    route.fulfill({
-      json: {
-        branchId: PROFILE.branchId,
-        member: { ...PROFILE, name: longName },
-        today: DIRECTORY.today,
-        environment: 'test',
-      },
-    }),
-  )
-  await page.goto('/admin/suwon/members/synthetic-wanted-member')
-  const trigger = page.getByRole('button', { name: '회원 정보 수정', exact: true })
-  await trigger.click()
-  const dialog = page.getByRole('dialog', { name: '회원 정보 수정', exact: true })
-  await expect(dialog.getByLabel('이름', { exact: true })).toBeFocused()
-  await expect(dialog.getByLabel('이름', { exact: true })).toHaveValue(longName)
-  const phone = dialog.locator('.member-dialog-phone')
-  await expect(phone).toHaveText('010-0000-1234')
-  expect(await phone.evaluate((element) => element.getClientRects().length)).toBe(1)
-  expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
-  await dialog.press('Escape')
-  await expect(dialog).not.toBeVisible()
-  await expect(trigger).toBeFocused()
-})
+for (const longName of ['가상 김수련 긴 이름 표시 확인', 'SyntheticLongName'.repeat(5)]) {
+  test(`모바일 회원 수정의 긴 이름·전화번호와 닫기·복귀 포커스를 유지한다 ${longName.length}`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await prepareMemberScreens(page)
+    await page.route('**/api/admin/dojos/rouge-suwon/members/synthetic-wanted-member', (route) =>
+      route.fulfill({
+        json: {
+          branchId: PROFILE.branchId,
+          member: { ...PROFILE, name: longName },
+          today: DIRECTORY.today,
+          environment: 'test',
+        },
+      }),
+    )
+    await page.goto('/admin/suwon/members/synthetic-wanted-member')
+    const trigger = page.getByRole('button', { name: '회원 정보 수정', exact: true })
+    await trigger.click()
+    const dialog = page.getByRole('dialog', { name: '회원 정보 수정', exact: true })
+    await expect(dialog.getByLabel('이름', { exact: true })).toBeFocused()
+    await expect(dialog.getByLabel('이름', { exact: true })).toHaveValue(longName)
+    const phone = dialog.locator('.member-dialog-phone')
+    await expect(phone).toHaveText('010-0000-1234')
+    expect(await phone.evaluate((element) => element.getClientRects().length)).toBe(1)
+    expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+      true,
+    )
+    const close = dialog.getByRole('button', { name: '닫기', exact: true })
+    await expect(close).toBeInViewport()
+    expect((await close.locator('svg').boundingBox())?.width).toBeGreaterThanOrEqual(20)
+    await page.screenshot({
+      path: info.outputPath(`edit-name-${longName.length}-390.png`),
+      fullPage: false,
+      animations: 'disabled',
+    })
+    await dialog.press('Escape')
+    await expect(dialog).not.toBeVisible()
+    await expect(trigger).toBeFocused()
+  })
+}

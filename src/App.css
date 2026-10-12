@@ -910,6 +910,10 @@
   padding: var(--mat-space-6) var(--mat-space-8) var(--mat-space-4);
   background: var(--mat-surface);
 }
+.admin-action-dialog-heading > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .admin-action-dialog-heading h2 {
   margin: 0;
   font-size: 24px;
@@ -919,7 +923,7 @@
   font-size: var(--mat-text-body);
   color: var(--mat-text-secondary);
 }
-.admin-action-dialog-close {
+.button.admin-action-dialog-close {
   min-width: var(--mat-control-height);
   padding-inline: var(--mat-space-2);
 }
