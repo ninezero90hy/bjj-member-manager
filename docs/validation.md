@@ -154,7 +154,9 @@ Google CPU의 최신 실제 회차는 [CPU 개선·전체 대조](google-auth-cp
 
 ## GitHub CI와 실패 증거
 
-[check.yml](../.github/workflows/check.yml)의 워크플로 이름은 `Code checks`, job ID와 실제 검사 이름은 `check`다. `pull_request`와 `main` push에서 `npm ci` → `npm run check`(변경 문서 링크 검사 포함) → Chromium 설치 → `npm run test:e2e`를 실행한다. 원격 Cloudflare 검증은 이 CI에 포함되지 않는다.
+[check.yml](../.github/workflows/check.yml)의 워크플로 이름은 `Code checks`, job ID와 실제 검사 이름은 `check`다. `pull_request`와 `main` push에서 `npm ci` → `npm run check`(변경 문서 링크 검사 포함) → Chromium 설치 → `npm run test:e2e -- --fail-on-flaky-tests`를 실행한다. 원격 Cloudflare 검증은 이 CI에 포함되지 않는다.
+
+CI의 재시도 1회는 실패 진단을 위해 유지한다. 최초 실패 후 재시도에서 통과한 flaky 테스트도 `--fail-on-flaky-tests`로 E2E 단계를 실패시켜 기존 실패 artifact 업로드 대상으로 남긴다. 로컬 기본 재시도는 0회다. CI와 같은 판정은 `CI=true npm run test:e2e -- --fail-on-flaky-tests`로 확인하며 재시도 통과를 정상 통과로 보고하지 않는다. 이는 검사 job의 실패 판정이며 브랜치 보호에 의한 병합 차단을 뜻하지 않는다.
 
 실패 시 `actions/upload-artifact@v7.0.1`로 `test-results/`를 `test-results` artifact에 업로드한다. 조건은 `if: failure()`, 보관은 7일, 파일이 없으면 `if-no-files-found: warn`이다. 현재 Playwright 설정의 실패 trace·스크린샷을 활용하며 별도 콘솔 로그 파일·리포터는 추가하지 않는다. 검사나 브라우저 설치가 E2E보다 먼저 실패하면 결과 파일이 없을 수 있다. 원인은 기존 Actions 단계 콘솔에서 확인하고, artifact 없음의 경고를 원래 실패의 통과로 해석하지 않는다. 성공 실행에서는 이 단계가 건너뛰어지므로 실패 업로드 자체의 실행 증거와 구분한다. [공식 artifact 동작](https://github.com/actions/upload-artifact)
 
@@ -207,3 +209,15 @@ job 취소·시간 제한으로 실행 자체가 끝나면 artifact 단계도 �
 ## 장애·태블릿 운영 검증
 
 [장애·태블릿 검증 안내](operational-validation.md)는 API 전체 응답 제한·권한/플랫폼 오류 구분·같은 키 재확인, 네 가지 터치 화면 크기와 동일 회원 로컬 D1 업무 흐름을 설명한다. `test:members`에 통합 업무 검사를 포함하며 실제 태블릿·이번 업무의 원격 HTTPS·Free 전체 부하/CPU/D1·계정 예산 증거는 별도다. 해당 증거가 미확인이면 #17은 열린 상태로 유지한다.
+
+### 검사 실행과 병합 차단의 구분
+
+현재 확인 결과는 위 2026-10-12 기록을 따른다. CI 실패는 해당 job을 실패로 끝내지만 `main`의 `protected: false`와 상세 설정 조회 403 상태에서 검사 실패·리뷰 누락의 병합 차단을 보장할 수 없다. 보호 기능을 사용할 수 있게 되기 전까지 PR의 최종 SHA에 대한 CI 성공, 독립 리뷰 결과·원문 및 미확인 사항을 수동 확인한다. 이 절차는 GitHub가 강제하는 보호 규칙으로 보고하지 않는다. 실패를 우회하기 위한 재시도 증가·검사 제외는 하지 않는다.
+
+브랜치 보호·필수 리뷰·우회 제한의 적용은 별도 관리자 작업이며 이번 변경에서 설정하지 않는다. 해당 작업은 보호 기능 사용 가능 여부 확인 → `main`의 PR 필수·`check` 필수 검사 지정 → 직접 push/우회 정책 확인 → 실패 PR의 병합 거절 검증 순서로 진행한다. [독립 리뷰 원문과 최종 상태](agents/code-review.md#독립-리뷰-원문과-최종-상태의-연결)를 PR의 Evidence에 연결한다.
+
+### 기기 세션 재확인 테스트의 재발 방지
+
+PR #46의 기기 세션 E2E는 개발 StrictMode의 최초 요청이 정확히 두 번 네트워크에 도달한다고 기대했다. 첫 mount의 fetch가 cleanup에서 네트워크 전달 전에 취소되면 한 번만 관측된다. 이 경로를 고정했을 때 기존 테스트의 `Expected: 2 / Received: 1` 실패를 재현했다. 이는 자동 재전송의 증거가 아니므로 제품 코드를 바꾸지 않는다.
+
+`tests/e2e/kiosk-lookups.spec.ts`는 일반 브라우저 요청과 첫 fetch의 네트워크 전 취소를 각각 검증한다. 통신 장애·D1 장애 뒤 30초 동안 추가 요청 없음, 수동 재확인당 한 요청, 장애 안내·재확인 버튼 유지와 최종 정상 화면을 검사한다. 응답 단계는 최초 전송 횟수와 분리한다. 취소 경로에서는 fetch 시작 두 번·첫 요청 취소·네트워크 한 번도 확인한다. 회귀 검사는 기존 `npm run test:e2e`와 CI에서 실행하며 retries·timeout·skip을 늘리지 않는다.
