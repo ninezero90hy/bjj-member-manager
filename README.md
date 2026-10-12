@@ -144,7 +144,7 @@ tests/e2e/          브라우저 흐름 검증
 
 ## 코드 스타일과 자동 검사
 
-작업·코드 스타일·리뷰 원칙은 [루트 AGENTS.md](AGENTS.md), [프런트엔드 기준](src/AGENTS.md), [Workers 기준](workers/AGENTS.md)을 따릅니다. 서식은 `.prettierrc.json`·`.editorconfig`, 코드 규칙은 `.oxlintrc.json`·TypeScript AST 검사, 타입은 영역별 strict 설정으로 검사합니다. 검사별 역할과 완료 기준은 [검증 기준](docs/validation.md)을 참고하세요.
+작업·코드 스타일·리뷰 원칙은 [루트 AGENTS.md](AGENTS.md), [프런트엔드 기준](src/AGENTS.md), [Workers 기준](workers/AGENTS.md)을 따릅니다. 서식은 `.prettierrc.json`·`.editorconfig`, 코드 규칙은 `.oxlintrc.json`·TypeScript AST 검사, 타입은 영역별 strict 설정으로 검사합니다. 검사별 역할과 완료 기준은 [검증 기준](docs/validation.md), 문서 링크 검사는 `npm run lint:docs`, 규모별 독립 리뷰·자료 생성은 [상세 리뷰 기준](docs/agents/code-review.md)을 참고하세요.
 
 ```bash
 npm run format
