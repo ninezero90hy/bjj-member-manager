@@ -43,52 +43,85 @@ describe('no-else AST policy', () => {
   })
 })
 
-it('fails the CLI on source violations while ignoring JSON, CSS and build output', async () => {
-  const projectRoot = await mkdtemp(join(tmpdir(), 'bjj-style-'))
-  const forbiddenSource = 'if (enabled) run(); else stop();'
-  try {
-    await Promise.all(
-      ['src', 'workers', 'scripts', 'tests', 'dist', 'node_modules'].map((directory) =>
-        mkdir(join(projectRoot, directory)),
-      ),
-    )
-    await Promise.all([
-      writeFile(join(projectRoot, 'src', 'sample.ts'), forbiddenSource),
-      writeFile(
-        join(projectRoot, 'src', 'fixture.json'),
-        JSON.stringify({ text: forbiddenSource }),
-      ),
-      writeFile(join(projectRoot, 'src', 'style.css'), ':root { --label: else; }'),
-      writeFile(join(projectRoot, 'dist', 'bundle.js'), forbiddenSource),
-      writeFile(join(projectRoot, 'node_modules', 'package.js'), forbiddenSource),
+describe('no-chained-type-assertions', () => {
+  it.each([
+    'const member = payload as unknown as Member',
+    'const member = ((payload as unknown)) as Member',
+    'const member = <Member>(<unknown>payload)',
+    'const member = (payload as const) as Member',
+  ])('reports one violation per actual assertion chain: %s', (source) => {
+    expect(findStyleViolations(source, 'sample.ts')).toMatchObject([
+      { rule: 'no-chained-type-assertions', filePath: 'sample.ts', line: 1, column: 16 },
     ])
-    const result = spawnSync(
-      process.execPath,
-      [fileURLToPath(new URL('./check-code-style.ts', import.meta.url))],
-      {
-        cwd: projectRoot,
-        encoding: 'utf8',
-        timeout: 5000,
-      },
-    )
-    expect(result.status).toBe(1)
-    expect(result.stderr).toContain('src/sample.ts:1:21 [no-else]')
-    expect(result.stderr.trim().split('\n')).toHaveLength(1)
-    await writeFile(
-      join(projectRoot, 'src', 'sample.ts'),
-      'function run(enabled: boolean) { if (!enabled) return; work(); }',
-    )
-    const valid = spawnSync(
-      process.execPath,
-      [fileURLToPath(new URL('./check-code-style.ts', import.meta.url))],
-      {
-        cwd: projectRoot,
-        encoding: 'utf8',
-        timeout: 5000,
-      },
-    )
-    expect(valid.status).toBe(0)
-  } finally {
-    await rm(projectRoot, { recursive: true, force: true })
-  }
+  })
+  it.each([
+    'const member = payload as Member',
+    'const member = <Member>payload',
+    'const flags = ({ valid: true } as const) as const',
+    'const member = payload satisfies Member',
+    'const label = "payload as unknown as Member"; // payload as unknown as Member',
+    'function parse(input: unknown) { if (typeof input !== "string") throw Error(); return input }',
+    'const member = ((payload as Member).id) as string',
+  ])('preserves boundary validation, normal assertions and text: %s', (source) => {
+    expect(findStyleViolations(source, 'sample.ts')).toEqual([])
+  })
 })
+
+it.each([
+  { source: 'if (enabled) run(); else stop();', diagnostic: 'src/sample.ts:1:21 [no-else]' },
+  {
+    source: 'const member = payload as unknown as Member',
+    diagnostic: '[no-chained-type-assertions]',
+  },
+])(
+  'fails the CLI on $diagnostic while ignoring JSON, CSS and build output',
+  async ({ source, diagnostic }) => {
+    const projectRoot = await mkdtemp(join(tmpdir(), 'bjj-style-'))
+    const forbiddenSource = source
+    try {
+      await Promise.all(
+        ['src', 'workers', 'scripts', 'tests', 'dist', 'node_modules'].map((directory) =>
+          mkdir(join(projectRoot, directory)),
+        ),
+      )
+      await Promise.all([
+        writeFile(join(projectRoot, 'src', 'sample.ts'), forbiddenSource),
+        writeFile(
+          join(projectRoot, 'src', 'fixture.json'),
+          JSON.stringify({ text: forbiddenSource }),
+        ),
+        writeFile(join(projectRoot, 'src', 'style.css'), ':root { --label: else; }'),
+        writeFile(join(projectRoot, 'dist', 'bundle.js'), forbiddenSource),
+        writeFile(join(projectRoot, 'node_modules', 'package.js'), forbiddenSource),
+      ])
+      const result = spawnSync(
+        process.execPath,
+        [fileURLToPath(new URL('./check-code-style.ts', import.meta.url))],
+        {
+          cwd: projectRoot,
+          encoding: 'utf8',
+          timeout: 5000,
+        },
+      )
+      expect(result.status).toBe(1)
+      expect(result.stderr).toContain(diagnostic)
+      expect(result.stderr.trim().split('\n')).toHaveLength(1)
+      await writeFile(
+        join(projectRoot, 'src', 'sample.ts'),
+        'function run(enabled: boolean) { if (!enabled) return; work(); }',
+      )
+      const valid = spawnSync(
+        process.execPath,
+        [fileURLToPath(new URL('./check-code-style.ts', import.meta.url))],
+        {
+          cwd: projectRoot,
+          encoding: 'utf8',
+          timeout: 5000,
+        },
+      )
+      expect(valid.status).toBe(0)
+    } finally {
+      await rm(projectRoot, { recursive: true, force: true })
+    }
+  },
+)
