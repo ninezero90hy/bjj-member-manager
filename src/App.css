@@ -172,16 +172,18 @@
 .admin-shell {
   display: grid;
   grid-template-columns: 232px minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
   min-height: 100vh;
 }
 .sidebar {
   --mat-focus: var(--semantic-foreground-brand-inverse);
   background: var(--mat-sidebar);
   color: var(--mat-sidebar-text);
-  padding: var(--mat-space-8) 18px var(--mat-space-5);
+  padding: var(--mat-space-5) 12px;
+  border-right: 1px solid var(--mat-sidebar-border);
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  min-height: 0;
 }
 .brand {
   display: flex;
@@ -192,8 +194,23 @@
   letter-spacing: 1px;
   color: var(--mat-surface);
 }
-.sidebar .brand {
-  color: var(--semantic-foreground-neutral-primary);
+.topbar .brand {
+  color: var(--mat-console-header-text);
+  font-size: 18px;
+  letter-spacing: 0;
+  margin-right: auto;
+}
+.topbar .brand-symbol {
+  width: 32px;
+  height: 32px;
+  border-color: var(--mat-console-header-border);
+  border-radius: 4px;
+  font-size: 18px;
+}
+.topbar .brand-caption {
+  color: var(--mat-console-header-muted);
+  margin-top: 0;
+  letter-spacing: 0;
 }
 .brand-symbol {
   width: 38px;
@@ -213,7 +230,7 @@
   color: var(--mat-sidebar-muted);
 }
 .nav-caption {
-  margin: var(--mat-space-12) var(--mat-space-3) 15px;
+  margin: 0 var(--mat-space-2) var(--mat-space-3);
   color: var(--mat-sidebar-muted);
   font-size: var(--mat-text-caption);
 }
@@ -221,8 +238,9 @@
   display: flex;
   align-items: center;
   gap: var(--mat-space-3);
-  border-radius: var(--mat-radius-control);
-  padding: 13px 15px;
+  padding: 10px;
+  min-height: 44px;
+  border-radius: 4px;
   font-size: var(--mat-text-label);
   margin-bottom: 7px;
   transition: background-color 0.15s;
@@ -231,8 +249,8 @@
   background: var(--mat-sidebar-hover);
 }
 .nav-link.active {
-  background: var(--semantic-surface-brand-primary);
-  color: var(--semantic-static-white);
+  background: var(--mat-primary-soft);
+  color: var(--mat-primary);
   font-weight: 700;
 }
 .sidebar-bottom {
@@ -255,22 +273,37 @@
   flex-direction: column;
 }
 .topbar {
-  min-height: 79px;
-  border-bottom: 1px solid var(--border);
-  padding: 18px 40px;
+  grid-column: 1 / -1;
+  min-height: 60px;
+  border-bottom: 1px solid var(--mat-console-header-border);
+  padding: 8px 24px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: var(--mat-surface);
+  background: var(--mat-console-header);
   font-size: var(--mat-text-label);
-  color: var(--muted);
+  color: var(--mat-console-header-text);
   gap: var(--mat-space-4);
   flex-wrap: wrap;
+}
+.topbar .branch-selector-label {
+  color: var(--mat-console-header-muted);
+}
+.topbar .button-outline {
+  background: transparent;
+  border-color: var(--mat-console-header-border);
+  color: var(--mat-console-header-text);
+}
+.topbar .button-outline:hover {
+  background: #ffffff14;
+}
+.topbar :focus-visible {
+  outline-color: var(--mat-console-header-text);
 }
 .page-content {
   width: 100%;
   max-width: 1460px;
-  padding: 30px 40px 50px;
+  padding: 24px 28px 40px;
   margin: 0 auto;
   flex: 1;
 }
@@ -289,14 +322,14 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--mat-space-5);
-  margin: 34px 0 28px;
+  margin: 20px 0 24px;
 }
 .eyebrow {
   font-size: var(--mat-text-caption);
-  letter-spacing: 2px;
+  letter-spacing: 0.5px;
   font-weight: 700;
   color: var(--green);
-  margin-bottom: 13px;
+  margin-bottom: 8px;
 }
 .page-description {
   color: var(--muted);
@@ -1734,9 +1767,6 @@
     min-height: auto;
     padding: 18px var(--mat-space-5) var(--mat-space-3);
   }
-  .sidebar .brand {
-    font-size: 22px;
-  }
   .brand-caption {
     font-size: var(--mat-text-caption);
   }
@@ -1744,7 +1774,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 5px;
-    margin-top: 19px;
+    margin-top: 0;
   }
   .nav-link {
     padding: 9px 10px;
@@ -1936,6 +1966,7 @@ body .select-control select[aria-invalid='true'] {
 /* 공식 Button이 요구하는 reset과 공식 필드의 포커스 표시를 시범 영역에만 적용한다. */
 .montage-member-pilot .montage-button {
   border: 0;
+  border-radius: var(--mat-radius-panel);
 }
 .montage-member-pilot [data-montage-input]:focus-visible {
   outline: none;
@@ -1953,4 +1984,13 @@ body .select-control select[aria-invalid='true'] {
   border-radius: 0;
   background-color: transparent;
   font: inherit;
+}
+
+/* 콘솔의 작은 제목과 선명한 경계는 관리자 화면에만 적용한다. */
+.admin-shell .page-heading h1 {
+  font-size: 24px;
+}
+.admin-shell .panel,
+.admin-shell .stat-card {
+  box-shadow: none;
 }

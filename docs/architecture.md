@@ -406,10 +406,10 @@ Google 관리자 인증·계정·현재 지점 권한 검사는 구현했고 로
 
 ### Wanted Montage 회원 화면 시범 — 이슈 #43
 
-사이드바는 기존 NavLink와 레이아웃을 유지하고 `.nav-link.active`에서 공식 brand surface와 static white 토큰만 사용한다. 포커스 토큰 변경은 `.sidebar` 범위로 제한한다.
+사이드바는 기존 NavLink를 유지하며 현재 활성 메뉴는 공식 brand subtle 배경과 brand strong 글자·아이콘을 사용한다. 로고와 기존 지점·계정 조작은 전체 폭 남색 헤더에 배치한다. 메뉴 경로·권한·업무 동작은 유지한다.
 
 `src/main.tsx`의 공식 ThemeProvider와 theme.css는 컴포넌트의 기본 밝은 테마를 제공한다. 기본 전역 배경 변경과 앱 다크 모드는 사용하지 않는다. 회원 목록/등록/수정만 공식 Table·Button·TextField·TextArea를 사용하고 기존 native AdminActionDialog·탭·서비스/훅·저장 보호는 유지한다. 기존 CSS와의 충돌은 `.montage-member-pilot`와 명시한 공식 입력 속성 범위에서만 조정한다. 공개 npm 의존성이므로 GitHub Packages 토큰은 필요하지 않다.
 
 ### 앱 전체 공식 Wanted 배경·표면
 
-`src/index.css`에서 `src/styles/wanted-theme.css`를 연결해 실제 앱의 페이지·카드·입력·안내/상태·비활성 배경을 공식 Montage 밝은 테마로 일원화한다. 사이드바는 흰 배경·중립 글자색, 활성 메뉴는 기존 공식 파란색/흰색이며 모달 backdrop은 공식 dimmer다. 기존 배치·라우팅·탭·native 모달·업무 API·터치 크기는 유지한다. 독립 MAT 미리보기의 기존 light/dark 팔레트와 실제 앱의 공식 배경 적용을 구분한다.
+`src/index.css`에서 `src/styles/wanted-theme.css`를 연결해 실제 앱의 페이지·카드·입력·안내/상태·비활성 배경을 공식 Montage 밝은 테마로 일원화한다. 현재 사용자 콘솔 참고 화면을 따라 페이지·사이드바는 흰 배경, 전체 폭 헤더는 #232F3E, 활성 메뉴는 옅은 파란 배경·진한 파란 글자다. 얇은 경계·6px 패널 모서리·그림자 없는 표면을 사용하며 모달 backdrop은 공식 dimmer다. 기존 라우팅·탭·native 모달·업무 API·터치 크기는 유지하고 헤더의 기존 조작 배치와 관리자 제목/여백만 정돈한다. 독립 MAT 미리보기의 기존 light/dark 팔레트와 실제 앱의 공식 배경 적용을 구분한다.

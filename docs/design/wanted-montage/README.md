@@ -148,3 +148,31 @@
 최종 가독성 확인에서 공식 neutral tertiary 보조 글자를 흰 사이드바에 합성하면 약 3.66:1로 기준 4.5:1보다 낮음을 확인했다. 기존 대비 계산에 RGBA 합성을 반영하고 사이드바 보조 문구를 검사해 수정 전 실패를 재현했다. 공식 neutral secondary로 한 단계 진하게 보완하며 기준·시간 제한을 유지한다.
 
 대비 보완 후 관련 검사 1건과 최종 전체 check·E2E 161건이 다시 통과했다. 추가 Standards/Spec 리뷰 지적은 0건이며 적용 후 캡처 12장을 보완본으로 갱신했다. 앞선 배경 적용 커밋 45d074e의 CI도 단위 1,098건·E2E 161건에 재시도 없이 성공했으며 보완본 CI는 별도로 확인한다.
+
+## 후속: 사용자 콘솔 참고 화면
+
+최신 방향은 사용자 제공 AWS console 느낌의 참고 화면이다. 이전 밝은 Wanted 배경 비교는 당시 결과로 남긴다. 기준 커밋은 `00ee154`이며 기존 적용 후 표면 캡처를 변경 전 자료로 사용한다. 같은 가상 회원·뷰포트·브라우저 조건으로 새 결과를 비교한다. 남색 전체 헤더, 흰 본문·사이드바, 옅은 파란 활성 메뉴, 얇은 경계와 작은 패널 모서리를 적용한다. 기존 지점 선택·메뉴·탭·모달·키패드 기능을 유지하며 운영 API나 실제 회원 자료를 사용하지 않는다.
+
+### 콘솔 비교 1280px
+
+| 화면      | 변경 전                                               | 콘솔 적용 후                                              |
+| --------- | ----------------------------------------------------- | --------------------------------------------------------- |
+| 로그인    | ![변경 전](compare/before-console-login-1280.png)     | ![콘솔 적용 후](compare/after-console-login-1280.png)     |
+| 현황      | ![변경 전](compare/before-console-dashboard-1280.png) | ![콘솔 적용 후](compare/after-console-dashboard-1280.png) |
+| 회원 목록 | ![변경 전](compare/before-console-members-1280.png)   | ![콘솔 적용 후](compare/after-console-members-1280.png)   |
+| 등록 모달 | ![변경 전](compare/before-console-register-1280.png)  | ![콘솔 적용 후](compare/after-console-register-1280.png)  |
+| 설정      | ![변경 전](compare/before-console-settings-1280.png)  | ![콘솔 적용 후](compare/after-console-settings-1280.png)  |
+| 키오스크  | ![변경 전](compare/before-console-kiosk-1280.png)     | ![콘솔 적용 후](compare/after-console-kiosk-1280.png)     |
+
+### 콘솔 비교 390px
+
+| 화면      | 변경 전                                              | 콘솔 적용 후                                             |
+| --------- | ---------------------------------------------------- | -------------------------------------------------------- |
+| 로그인    | ![변경 전](compare/before-console-login-390.png)     | ![콘솔 적용 후](compare/after-console-login-390.png)     |
+| 현황      | ![변경 전](compare/before-console-dashboard-390.png) | ![콘솔 적용 후](compare/after-console-dashboard-390.png) |
+| 회원 목록 | ![변경 전](compare/before-console-members-390.png)   | ![콘솔 적용 후](compare/after-console-members-390.png)   |
+| 등록 모달 | ![변경 전](compare/before-console-register-390.png)  | ![콘솔 적용 후](compare/after-console-register-390.png)  |
+| 설정      | ![변경 전](compare/before-console-settings-390.png)  | ![콘솔 적용 후](compare/after-console-settings-390.png)  |
+| 키오스크  | ![변경 전](compare/before-console-kiosk-390.png)     | ![콘솔 적용 후](compare/after-console-kiosk-390.png)     |
+
+콘솔 적용의 최종 로컬 `npm run check`는 단위 1,098건·format/Oxlint/AST/type/build·격리 D1/workerd/HTTP·22개 테이블 복원까지 통과했다. 전체 E2E는 161건 통과했으며 PC/모바일 전체 폭 헤더·사이드바 위치·지점 선택 높이와 기존 초안·포커스·탭·모달·저장 보호·키패드를 확인했다. 별도 Standards/Spec 리뷰 지적은 각각 0건이다. 기존 테마·레이아웃 경계로 충분해 추가 구조 정리는 불필요했다. PNG 24장을 추가했고 GitHub CI는 해당 커밋 결과를 이슈/PR에서 별도로 기록한다. 실제 태블릿·운영 배포는 수행하지 않았다. WebStorm 원본 checkout은 변경하지 않았다.

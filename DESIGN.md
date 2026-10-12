@@ -141,16 +141,24 @@ HTML 기본 의미·키보드 focus-visible 3px 표시를 유지한다. 작은 �
 
 기존 AdminActionDialog의 native dialog, 최초/복귀 포커스, Escape 처리, 입력 초안 유지, 미확정 저장 중 닫기 차단과 회원 상세/회원권 탭을 유지한다. 상태 배지·기본 select·모달 외곽·다른 업무 화면과 키오스크는 이번 시범에서 기존 구현을 유지한다. 새 컴포넌트의 외형을 기존 `.button` CSS로 다시 덮어쓰지 않으며 `.montage-member-pilot` 안에서 필요한 기본 button reset·필드 배치·기존 focus 충돌만 정리한다. 공식 필드의 포커스 표시는 내부 input의 이중 outline 대신 공식 wrapper의 focus ring을 따른다.
 
-관리자 사이드바의 활성 메뉴는 공식 `--semantic-surface-brand-primary` 파란 배경과 `--semantic-static-white` 글자·아이콘을 사용한다. 사이드바는 공식 흰 배경과 중립 글자색을 사용하고 비활성 메뉴·NavLink·탭/모달 구조는 유지하며 키보드 포커스 색도 공식 brand inverse 토큰을 따른다. 반투명 brand subtle 배경을 어두운 표면에 합성해 대비를 낮추지 않는다.
+초기 시범에서 관리자 사이드바의 활성 메뉴는 공식 `--semantic-surface-brand-primary` 파란 배경과 `--semantic-static-white` 글자·아이콘을 사용한다. 사이드바는 공식 흰 배경과 중립 글자색을 사용하고 비활성 메뉴·NavLink·탭/모달 구조는 유지하며 키보드 포커스 색도 공식 brand inverse 토큰을 따른다. 반투명 brand subtle 배경을 어두운 표면에 합성해 대비를 낮추지 않는다.
 
 변경 전후 가상 화면과 미검증 범위는 [시범 비교 기록](docs/design/wanted-montage/README.md)과 [이슈 #43](https://github.com/ninezero90hy/bjj-member-manager/issues/43)에 기록한다. 전체 교체 채택과 실제 태블릿 확인은 별도다.
 
 ## 앱 전체 Wanted 배경·표면 — 이슈 #43 후속
 
-`src/styles/wanted-theme.css`는 페이지 background neutral secondary, 카드/입력 surface neutral primary, 약한 중립 영역 elevated secondary, 상태 영역 positive/cautionary/negative surface, 비활성 disable surface를 기존 MAT 역할 변수에 연결한다. 모달 backdrop은 공식 effect dimmer를 사용한다. 사이드바·상단·모달은 흰 표면이고 페이지/키오스크 바탕은 #F7F7F8이다. 기존 메뉴·탭·모달·업무 구조와 터치 크기는 유지한다.
+`src/styles/wanted-theme.css`는 페이지 background neutral secondary, 카드/입력 surface neutral primary, 약한 중립 영역 elevated secondary, 상태 영역 positive/cautionary/negative surface, 비활성 disable surface를 기존 MAT 역할 변수에 연결한다. 모달 backdrop은 공식 effect dimmer를 사용한다. 이 단계의 사이드바·상단·모달은 흰 표면이고 페이지/키오스크 바탕은 #F7F7F8이었다. 최신 화면은 아래 콘솔 기준을 따른다. 기존 메뉴·탭·모달·업무 구조와 터치 크기는 유지한다.
 
 기존 자체 버튼/링크의 공용 주색은 공식 brand strong을 사용해 약한 파란 표면 위 글자 대비를 유지한다. 공식 Button과 사이드바 활성 메뉴는 기본 brand primary를 사용한다. 상태 글자의 기존 어두운 의미색은 유지하고 배경만 공식 상태 표면을 따른다. 반투명 상태 표면은 밝은 부모 표면에 합성된다.
 
 독립 `/design-system/`은 초기 MAT의 자체 CSS와 명시적 light/dark 비교 자료로 유지하며 앱의 최신 공식 배경 구현으로 설명하지 않는다. 실제 앱 화면 비교는 이슈 #43과 시범 비교 기록을 따른다. 전체 공식 컴포넌트 교체와 실제 기기 검증은 별도다.
 
 밝은 사이드바의 작은 보조 문구는 공식 foreground neutral secondary를 사용한다. 반투명 글자색은 흰 배경과 합성한 실제 대비로 계산하며 4.5:1 이상을 확인한다.
+
+## 콘솔 참고 화면 적용 — 현재 앱 기준
+
+사용자가 제공한 AWS console 느낌의 화면을 기준으로 공식 Montage 컴포넌트에 MAT 콘솔 테마를 적용한다. AWS 제품의 기능이나 로고를 추가하지 않는다. 전체 폭의 상단바는 #232F3E, 본문·사이드바·모달은 흰색이며, 활성 메뉴는 공식 brand subtle 배경과 brand strong 글자·아이콘으로 표시한다. 상단 문구는 흰색·#D5DBE5로 구분한다. 테두리는 #DFE3E8, 패널 모서리는 6px이며 패널 그림자를 제거한다. 자체 입력/버튼은 8px 모서리, 공식 버튼은 패널과 같은 6px 모서리를 사용한다. 공식 입력 필드와 표의 기본 규격은 유지한다.
+
+로고와 기존 지점 선택·태블릿 이동·로그아웃을 공통 상단바에 배치하고 사이드바에는 기존 메뉴를 유지한다. 관리자 페이지 제목은 24px, 본문 여백은 PC 24px/28px로 정돈한다. 모바일은 상단 조작과 메뉴를 줄바꿈하며 키오스크의 48px 이상 터치 규칙과 숫자 키패드 크기는 유지한다. 로그인·독립 계정 관리·키오스크도 공통 흰 바탕과 얇은 패널 경계를 따르지만 관리자 전용 헤더를 추가하지 않는다.
+
+토큰은 `src/styles/wanted-theme.css`, 배치와 관리자 밀도는 `src/App.css`, 헤더 구조는 `src/components/AdminLayout.tsx`에 둔다. 기존 탭·native dialog·포커스·저장 보호·업무 로직은 유지한다. 초기 독립 `/design-system/` 대신 실제 앱 캡처로 최신 스타일을 비교한다.

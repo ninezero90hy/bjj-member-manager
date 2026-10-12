@@ -273,11 +273,11 @@ test('앱 전체의 공통 폰트·입력·상태와 디자인 미리보기 연�
   )
   const sidebarColors = await page
     .locator(
-      '.sidebar .brand-caption, .sidebar .nav-caption, .sidebar-bottom, .sidebar-bottom span',
+      '.topbar .brand-caption, .topbar .branch-selector-label, .sidebar .nav-caption, .sidebar-bottom, .sidebar-bottom span',
     )
     .evaluateAll((elements) =>
       elements.map((element) => {
-        const sidebar = element.closest('.sidebar')
+        const sidebar = element.closest('.sidebar, .topbar')
         if (!sidebar) throw new Error('사이드바 표면 관측 실패')
         return {
           foreground: getComputedStyle(element).color,
