@@ -1,0 +1,556 @@
+import { readFile } from 'node:fs/promises'
+import { describe, expect, it } from 'vitest'
+import { parseEvidence, verifySmallChange, objectValue } from './contracts.ts'
+import type { FullEvidence, SmallEvidence, EvidenceFile } from './contracts.ts'
+import {
+  assessPull,
+  readPull,
+  runEvidenceCheck,
+  sourcePath,
+  githubPages,
+  readRequirements,
+} from './github.ts'
+import type { GithubRequest } from './github.ts'
+import { eventPullNumbers, inspectEvent, githubRequest } from './events.ts'
+
+const REPOSITORY = { owner: 'fixture-owner', name: 'fixture-repo' }
+const ROOT = '/repos/fixture-owner/fixture-repo'
+const HEAD = '1234567890abcdef'.repeat(2) + '12345678'
+const OLD_HEAD = 'abcdef1234567890'.repeat(2) + 'abcdef12'
+const SNAPSHOT = '1234567890abcdef'.repeat(4)
+const REQUIREMENTS = 'https://github.com/fixture-owner/fixture-repo/issues/49'
+const RAW = 'https://github.com/fixture-owner/fixture-repo/pull/50#issuecomment-101'
+const EVIDENCE: FullEvidence = {
+  version: 1,
+  mode: 'full',
+  headSha: HEAD,
+  requirements: REQUIREMENTS,
+  snapshotSha256: SNAPSHOT,
+  reviews: {
+    standards: {
+      url: RAW,
+      status: 'completed',
+      unresolvedRequired: 0,
+      disposition: '남은 필수 지적 없음',
+    },
+    spec: {
+      url: RAW,
+      status: 'completed',
+      unresolvedRequired: 0,
+      disposition: '남은 필수 지적 없음',
+    },
+  },
+  validation: {
+    executed: ['npm run check 통과; 합성 fixture의 실패·최신 증거·우회 사례 확인'],
+    unverified: '운영 배포·실제 병합 차단은 미실행',
+  },
+}
+function block(name: 'review-evidence' | 'review-report', value: unknown) {
+  return `<!-- ${name}:v1 -->\n\u0060\u0060\u0060json\n${JSON.stringify(value)}\n\u0060\u0060\u0060\n<!-- /${name} -->`
+}
+function reportBody(headSha = HEAD, unresolvedRequired = 0) {
+  return (['standards', 'spec'] as const)
+    .map((axis) =>
+      block('review-report', {
+        version: 1,
+        axis,
+        headSha,
+        snapshotSha256: SNAPSHOT,
+        status: 'completed',
+        unresolvedRequired,
+        disposition: '남은 필수 지적 없음',
+        report: `${axis} 독립 리뷰 원문: 요구사항과 변경 범위를 확인했고 필수 수정 지적은 없습니다.`,
+      }),
+    )
+    .join('\n')
+}
+const README_FILE: EvidenceFile = {
+  filename: 'README.md',
+  status: 'modified',
+  additions: 1,
+  deletions: 1,
+  patch: '@@ -1 +1 @@\n-소개 문장입니디.\n+소개 문장입니다.',
+  baseContent: '# 프로젝트 안내\n소개 문장입니디. 나머지 안내를 확인하세요.',
+  headContent: '# 프로젝트 안내\n소개 문장입니다. 나머지 안내를 확인하세요.',
+}
+const SMALL: SmallEvidence = {
+  version: 1,
+  mode: 'small',
+  headSha: HEAD,
+  requirements: REQUIREMENTS,
+  exemption: { reason: '소개 문장 오타 수정', scope: ['README.md'] },
+  validation: {
+    executed: ['변경 산문과 링크를 직접 대조함'],
+    unverified: '업무 동작 변경 없음; 운영 검증 미실행',
+  },
+}
+
+/** GitHub 응답과 Check Run 상태만 메모리에 두며 실제 GitHub에 쓰지 않는 경계 fixture다. */
+function fixture() {
+  const pull: {
+    number: number
+    head: { sha: string }
+    base: { sha: string }
+    body: string | null
+    changed_files: number
+    state: string
+  } = {
+    number: 50,
+    head: { sha: HEAD },
+    base: { sha: OLD_HEAD },
+    body: block('review-evidence', EVIDENCE),
+    changed_files: 1,
+    state: 'open',
+  }
+  const sources = new Map<string, { body: string; html_url: string }>([
+    [
+      `${ROOT}/issues/49`,
+      {
+        body: '요청: 최신 PR의 검증·독립 리뷰 증거를 확인하며 다른 개발은 재개하지 않는다.',
+        html_url: REQUIREMENTS,
+      },
+    ],
+    [`${ROOT}/issues/comments/101`, { body: reportBody(), html_url: RAW }],
+  ])
+  const calls: { path: string; method: string; body: unknown }[] = []
+  const checkRuns: Record<string, unknown>[] = []
+  let files: EvidenceFile[] = [README_FILE]
+  let beforeRequest: ((path: string, method: string) => void) | undefined
+  const request: GithubRequest = async (path, method = 'GET', body) => {
+    calls.push({ path, method, body })
+    beforeRequest?.(path, method)
+    if (method === 'POST' && path === `${ROOT}/check-runs`) {
+      const check = {
+        ...objectValue(body),
+        id: 99 + checkRuns.length,
+        app: { slug: 'github-actions' },
+      }
+      checkRuns.push(check)
+      return structuredClone(check)
+    }
+    if (method === 'PATCH' && path.startsWith(`${ROOT}/check-runs/`)) {
+      const id = Number(path.split('/').at(-1))
+      const check = checkRuns.find((entry) => entry.id === id)
+      if (!check) throw new Error('존재하지 않는 Check Run')
+      Object.assign(check, objectValue(body))
+      return structuredClone(check)
+    }
+    if (method !== 'GET') throw new Error('fixture에 없는 쓰기 요청')
+    if (path === `${ROOT}/pulls/50`) return structuredClone(pull)
+    if (path.startsWith(`${ROOT}/commits/`) && path.includes('/check-runs?'))
+      return { check_runs: structuredClone(checkRuns) }
+    if (path === `${ROOT}/pulls/50/files?per_page=100&page=1`) return structuredClone(files)
+    if (path === `${ROOT}/pulls?state=open&base=main&per_page=100&page=1`) return [{ number: 50 }]
+    if (path === `${ROOT}/compare/${OLD_HEAD}...${HEAD}`)
+      return { merge_base_commit: { sha: OLD_HEAD } }
+    if (path === `${ROOT}/contents/README.md?ref=${HEAD}`)
+      return {
+        encoding: 'base64',
+        content: Buffer.from(files[0]?.headContent ?? '').toString('base64'),
+      }
+    if (path === `${ROOT}/contents/README.md?ref=${OLD_HEAD}`)
+      return {
+        encoding: 'base64',
+        content: Buffer.from(files[0]?.baseContent ?? '').toString('base64'),
+      }
+    const source = sources.get(path)
+    if (!source) throw new Error('GitHub API 404: 원문 접근 불가')
+    return structuredClone(source)
+  }
+  return {
+    pull,
+    sources,
+    calls,
+    checkRuns,
+    request,
+    setFiles: (entries: EvidenceFile[]) => {
+      files = entries
+    },
+    hook: (callback: (path: string, method: string) => void) => {
+      beforeRequest = callback
+    },
+  }
+}
+
+describe('필수 증거와 원문 경계', () => {
+  it.each([
+    ['증거 없음', ''],
+    ['자리표시자 본문', 'TODO'],
+    [
+      '잘못된 JSON',
+      '<!-- review-evidence:v1 -->\n```json\n{broken}\n```\n<!-- /review-evidence -->',
+    ],
+    ['증거 중복', block('review-evidence', EVIDENCE) + block('review-evidence', EVIDENCE)],
+    ['이전 HEAD', block('review-evidence', { ...EVIDENCE, headSha: OLD_HEAD })],
+    ['요구사항 누락', block('review-evidence', { ...EVIDENCE, requirements: '' })],
+    ['요구사항 자리표시자', block('review-evidence', { ...EVIDENCE, requirements: 'TODO' })],
+    ['해시 자리표시자', block('review-evidence', { ...EVIDENCE, snapshotSha256: 'a'.repeat(64) })],
+    [
+      'Spec 누락',
+      block('review-evidence', { ...EVIDENCE, reviews: { standards: EVIDENCE.reviews.standards } }),
+    ],
+    [
+      'Standards 미실행',
+      block('review-evidence', {
+        ...EVIDENCE,
+        reviews: {
+          ...EVIDENCE.reviews,
+          standards: { ...EVIDENCE.reviews.standards, status: 'not_run' },
+        },
+      }),
+    ],
+    [
+      '필수 지적 남음',
+      block('review-evidence', {
+        ...EVIDENCE,
+        reviews: { ...EVIDENCE.reviews, spec: { ...EVIDENCE.reviews.spec, unresolvedRequired: 1 } },
+      }),
+    ],
+    [
+      '검증 미작성',
+      block('review-evidence', { ...EVIDENCE, validation: { executed: [], unverified: '없음' } }),
+    ],
+    [
+      '미확인 범위 미작성',
+      block('review-evidence', {
+        ...EVIDENCE,
+        validation: { executed: ['검사 통과'], unverified: '' },
+      }),
+    ],
+  ])('%s는 실패한다', async (_, body) => {
+    const api = fixture()
+    api.pull.body = body
+    const result = await runEvidenceCheck(api.request, REPOSITORY, 50, true)
+    expect(result.success).toBe(false)
+    expect(api.checkRuns[0]).toMatchObject({
+      name: 'review-evidence',
+      head_sha: HEAD,
+      status: 'completed',
+      conclusion: 'failure',
+    })
+  })
+  it('최신 증거와 두 원문이 일치하면 현재 HEAD에 성공을 게시한다', async () => {
+    const api = fixture()
+    expect(await runEvidenceCheck(api.request, REPOSITORY, 50, true)).toMatchObject({
+      success: true,
+    })
+    expect(api.checkRuns).toHaveLength(1)
+    expect(api.checkRuns[0]).toMatchObject({
+      name: 'review-evidence',
+      head_sha: HEAD,
+      conclusion: 'success',
+    })
+    expect(api.calls.filter((call) => call.method === 'POST')).toHaveLength(1)
+  })
+  it.each(['missing', 'old', 'unresolved', 'empty', 'wrong-url', 'wrong-hash', 'duplicate'])(
+    '접근불가·오래된·잘못된 원문 %s는 실패한다',
+    async (kind) => {
+      const api = fixture()
+      const path = `${ROOT}/issues/comments/101`
+      if (kind === 'missing') api.sources.delete(path)
+      if (kind === 'old') api.sources.set(path, { body: reportBody(OLD_HEAD), html_url: RAW })
+      if (kind === 'unresolved') api.sources.set(path, { body: reportBody(HEAD, 1), html_url: RAW })
+      if (kind === 'empty') api.sources.set(path, { body: '요약: 지적 없음', html_url: RAW })
+      if (kind === 'wrong-url')
+        api.sources.set(path, { body: reportBody(), html_url: RAW.replace('/50#', '/51#') })
+      if (kind === 'wrong-hash')
+        api.sources.set(path, {
+          body: reportBody().replaceAll(SNAPSHOT, 'abcdef1234567890'.repeat(4)),
+          html_url: RAW,
+        })
+      if (kind === 'duplicate')
+        api.sources.set(path, { body: reportBody() + reportBody(), html_url: RAW })
+      expect((await runEvidenceCheck(api.request, REPOSITORY, 50)).success).toBe(false)
+    },
+  )
+  it('명시적 사용자 요청과 고정 SHA의 명세 파일도 출처로 확인한다', async () => {
+    expect(
+      await readRequirements(
+        fixture().request,
+        REPOSITORY,
+        'user-request: 최신 PR의 독립 리뷰 증거를 확인하라는 명시적 사용자 요청',
+      ),
+    ).toContain('독립 리뷰')
+    const text = '명세: 필수 리뷰 원문과 최신 검토 상태를 비교해 결과를 기록한다.'
+    const request: GithubRequest = async (path) => {
+      expect(path).toBe(`${ROOT}/contents/docs/spec.md?ref=${HEAD}`)
+      return { encoding: 'base64', content: Buffer.from(text).toString('base64') }
+    }
+    expect(
+      await readRequirements(
+        request,
+        REPOSITORY,
+        `https://github.com/fixture-owner/fixture-repo/blob/${HEAD}/docs/spec.md`,
+      ),
+    ).toBe(text)
+    await expect(
+      readRequirements(
+        request,
+        REPOSITORY,
+        'https://github.com/fixture-owner/fixture-repo/blob/main/docs/spec.md',
+      ),
+    ).rejects.toThrow()
+  })
+  it.each([
+    'https://evil.test/fixture-owner/fixture-repo/issues/49',
+    'https://github.com/foreign/repo/issues/49',
+    'https://github.com/fixture-owner/fixture-repo/pull/50/files',
+    'https://github.com/fixture-owner/fixture-repo/issues/49?secret=x',
+    'https://github.com/fixture-owner/fixture-repo/pull/50#discussion_r10',
+  ])('임의 링크로 토큰을 보내지 않는다: %s', (url) => {
+    expect(() => sourcePath(REPOSITORY, url)).toThrow()
+  })
+})
+
+describe('간소화 범위와 우회', () => {
+  it('확인 범위를 기록한 국소 안내 오타는 허용한다', async () => {
+    const api = fixture()
+    api.pull.body = block('review-evidence', SMALL)
+    expect((await runEvidenceCheck(api.request, REPOSITORY, 50)).success).toBe(true)
+  })
+  it.each([
+    { ...README_FILE, filename: 'src/App.tsx' },
+    { ...README_FILE, filename: '.github/workflows/check.yml' },
+    { ...README_FILE, filename: 'docs/validation.md' },
+    { ...README_FILE, filename: 'AGENTS.md' },
+    { ...README_FILE, patch: '@@ -1 +1 @@\n-npm run check\n+npm run build' },
+    { ...README_FILE, patch: '@@ -1 +1 @@\n-GET /api/example\n+POST /api/example' },
+    { ...README_FILE, patch: '@@ -1 +1 @@\n-권한 필수\n+권한 선택' },
+    { ...README_FILE, patch: undefined },
+    { ...README_FILE, status: 'renamed' },
+    { ...README_FILE, additions: 50 },
+    { ...README_FILE, patch: '@@ -1 +1 @@\n-```sh\n+```js' },
+  ])('코드·명령·계약·불명확한 diff를 작은 문구로 면제하지 않는다: $filename', (file) => {
+    const evidence = { ...SMALL, exemption: { ...SMALL.exemption, scope: [file.filename] } }
+    expect(() => verifySmallChange(evidence, [file])).toThrow()
+  })
+  it('기록한 범위 누락과 실제 파일 목록 누락을 실패 처리한다', async () => {
+    expect(() =>
+      verifySmallChange({ ...SMALL, exemption: { ...SMALL.exemption, scope: [] } }, [README_FILE]),
+    ).toThrow()
+    const api = fixture()
+    api.pull.body = block('review-evidence', SMALL)
+    api.pull.changed_files = 2
+    expect((await runEvidenceCheck(api.request, REPOSITORY, 50)).success).toBe(false)
+  })
+  it('국소 범위를 초과한 문구 diff는 full로 돌린다', () => {
+    const patch = Array.from({ length: 21 }, () => '+소개 문장입니다.').join('\n')
+    expect(() =>
+      verifySmallChange(SMALL, [{ ...README_FILE, patch, additions: 21, deletions: 0 }]),
+    ).toThrow()
+  })
+})
+
+describe('갱신·삭제·늦은 실행', () => {
+  it('같은 HEAD의 원문 삭제는 기존 성공을 다시 실패로 바꾼다', async () => {
+    const api = fixture()
+    expect((await runEvidenceCheck(api.request, REPOSITORY, 50, true)).success).toBe(true)
+    api.sources.delete(`${ROOT}/issues/comments/101`)
+    expect((await runEvidenceCheck(api.request, REPOSITORY, 50, true)).success).toBe(false)
+    expect(api.checkRuns).toHaveLength(1)
+    expect(api.checkRuns[0].conclusion).toBe('failure')
+    expect(
+      api.calls.some(
+        (call) => call.method === 'PATCH' && objectValue(call.body).status === 'in_progress',
+      ),
+    ).toBe(true)
+  })
+  it('본문이 처음부터 null이면 현재 HEAD에 증거 누락 실패를 게시한다', async () => {
+    const api = fixture()
+    api.pull.body = null
+    expect((await runEvidenceCheck(api.request, REPOSITORY, 50, true)).success).toBe(false)
+    expect(api.checkRuns[0]).toMatchObject({ head_sha: HEAD, conclusion: 'failure' })
+  })
+  it('성공 후 본문을 완전히 지우면 같은 HEAD의 성공을 실패로 갱신한다', async () => {
+    const api = fixture()
+    expect((await runEvidenceCheck(api.request, REPOSITORY, 50, true)).success).toBe(true)
+    api.pull.body = null
+    expect((await runEvidenceCheck(api.request, REPOSITORY, 50, true)).success).toBe(false)
+    expect(api.checkRuns).toHaveLength(1)
+    expect(api.checkRuns[0].conclusion).toBe('failure')
+    expect(
+      api.calls.some(
+        (call) => call.method === 'PATCH' && objectValue(call.body).status === 'in_progress',
+      ),
+    ).toBe(true)
+  })
+  it('새 HEAD는 이전 성공을 복사하지 않고 새 SHA에서 실패한다', async () => {
+    const api = fixture()
+    await runEvidenceCheck(api.request, REPOSITORY, 50, true)
+    api.pull.head.sha = OLD_HEAD
+    expect((await runEvidenceCheck(api.request, REPOSITORY, 50, true)).success).toBe(false)
+    expect(api.checkRuns[1]).toMatchObject({ head_sha: OLD_HEAD, conclusion: 'failure' })
+  })
+  it.each(['head', 'body', 'source'])(
+    '검사 도중 %s 변경이면 성공 게시를 거절한다',
+    async (change) => {
+      const api = fixture()
+      let reads = 0
+      api.hook((path, method) => {
+        if (method !== 'GET' || path !== `${ROOT}/pulls/50`) return
+        reads += 1
+        if (reads !== 2) return
+        if (change === 'head') api.pull.head.sha = OLD_HEAD
+        if (change === 'body') api.pull.body += '\n수정된 요구사항'
+        if (change === 'source')
+          api.sources.set(`${ROOT}/issues/comments/101`, {
+            body: reportBody() + '\n변경된 원문',
+            html_url: RAW,
+          })
+      })
+      expect((await runEvidenceCheck(api.request, REPOSITORY, 50, true)).success).toBe(false)
+      expect(api.checkRuns[0].conclusion).toBe('failure')
+    },
+  )
+  it('읽기 전용 검사는 POST/PATCH를 호출하지 않는다', async () => {
+    const api = fixture()
+    expect((await runEvidenceCheck(api.request, REPOSITORY, 50)).success).toBe(true)
+    expect(api.calls.every((call) => call.method === 'GET')).toBe(true)
+  })
+  it('PR 댓글 생성·수정·삭제와 연결 이슈 수정은 열린 PR에 결과를 갱신한다', async () => {
+    const api = fixture()
+    for (const action of ['created', 'edited', 'deleted']) {
+      expect(await eventPullNumbers(api.request, REPOSITORY, 'issue_comment', { action })).toEqual([
+        50,
+      ])
+    }
+    expect(await eventPullNumbers(api.request, REPOSITORY, 'issues', { action: 'edited' })).toEqual(
+      [50],
+    )
+    expect(
+      await eventPullNumbers(api.request, REPOSITORY, 'pull_request_target', {
+        pull_request: { number: 50 },
+      }),
+    ).toEqual([50])
+    expect(
+      await inspectEvent(api.request, REPOSITORY, 'issue_comment', { action: 'deleted' }, true),
+    ).toMatchObject([{ number: 50, success: true }])
+    expect(api.checkRuns[0]).toMatchObject({ head_sha: HEAD })
+  })
+  it('페이지/조회 오류는 성공이나 빈 목록으로 바꾸지 않는다', async () => {
+    const broken: GithubRequest = async () => {
+      throw new Error('GitHub API 403')
+    }
+    await expect(githubPages(broken, `${ROOT}/pulls?state=open`)).rejects.toThrow('403')
+    const endless: GithubRequest = async () => Array.from({ length: 100 }, () => ({ number: 50 }))
+    await expect(githubPages(endless, `${ROOT}/pulls?state=open`)).rejects.toThrow('상한')
+    await expect(githubPages(async () => ({}), `${ROOT}/pulls?state=open`)).rejects.toThrow()
+    await expect(
+      assessPull(broken, REPOSITORY, await readPull(fixture().request, REPOSITORY, 50)),
+    ).rejects.toThrow()
+  })
+  it('다른 대상 브랜치의 원문 PR 수정 이벤트도 main PR의 성공을 다시 판정한다', async () => {
+    const api = fixture()
+    const rawPull = 'https://github.com/fixture-owner/fixture-repo/pull/51'
+    const evidence = structuredClone(EVIDENCE)
+    evidence.reviews.standards.url = rawPull
+    evidence.reviews.spec.url = rawPull
+    api.pull.body = block('review-evidence', evidence)
+    api.sources.set(`${ROOT}/pulls/51`, { body: reportBody(), html_url: rawPull })
+    expect((await runEvidenceCheck(api.request, REPOSITORY, 50, true)).success).toBe(true)
+    api.sources.set(`${ROOT}/pulls/51`, { body: '', html_url: rawPull })
+    expect(
+      await inspectEvent(
+        api.request,
+        REPOSITORY,
+        'pull_request_target',
+        { action: 'edited', pull_request: { number: 51, base: { ref: 'other-branch' } } },
+        true,
+      ),
+    ).toMatchObject([{ number: 50, success: false }])
+    expect(api.checkRuns).toHaveLength(1)
+    expect(api.checkRuns[0].conclusion).toBe('failure')
+  })
+})
+
+it('워크플로는 원문 PR 수정·대상 변경을 branches 필터로 제외하지 않는다', async () => {
+  const workflow = await readFile(
+    new URL('../../.github/workflows/review-evidence.yml', import.meta.url),
+    'utf8',
+  )
+  const pullTrigger = workflow.split('  pull_request_target:')[1]?.split('  issue_comment:')[0]
+  expect(pullTrigger).toBeDefined()
+  expect(pullTrigger).toContain('edited')
+  expect(pullTrigger).not.toMatch(/^\s*branches(?:-ignore)?:/m)
+})
+
+it('인증 요청은 외부 주소·redirect·무한 대기를 허용하지 않는다', async () => {
+  const request = githubRequest('synthetic-token')
+  await expect(request('https://evil.test/')).rejects.toThrow('경로')
+})
+it('신뢰 워크플로는 main 코드만 실행하고 증거는 PR HEAD에 별도 게시한다', async () => {
+  const workflow = await readFile(
+    new URL('../../.github/workflows/review-evidence.yml', import.meta.url),
+    'utf8',
+  )
+  expect(workflow).toContain('ref: refs/heads/main')
+  expect(workflow).toContain('persist-credentials: false')
+  expect(workflow).toContain('checks: write')
+  expect(workflow).toContain('cancel-in-progress: false')
+  expect(workflow).toContain('types: [created, edited, deleted]')
+  expect(workflow).not.toContain('npm ci')
+  expect(workflow).not.toContain('head.sha')
+  expect(parseEvidence(block('review-evidence', EVIDENCE), HEAD).mode).toBe('full')
+})
+
+it('대기 원문 이벤트가 다른 PR 이벤트로 대체돼도 모든 main PR을 다시 검사 대상으로 잡는다', async () => {
+  const api = fixture()
+  const request: GithubRequest = async (path, method, body) => {
+    if (path === `${ROOT}/pulls?state=open&base=main&per_page=100&page=1`)
+      return [{ number: 50 }, { number: 51 }]
+    return api.request(path, method, body)
+  }
+  expect(
+    await eventPullNumbers(request, REPOSITORY, 'pull_request_target', {
+      pull_request: { number: 51 },
+    }),
+  ).toEqual([50, 51])
+})
+
+it.each(['curl https://old.test', 'git checkout main', 'unknown-tool --old'])(
+  '기존 fenced code 내부 변경은 patch에 fence가 없어도 거절한다: %s',
+  (command) => {
+    const changed = command.replace('old', 'new').replace('main', 'feature')
+    const file = {
+      ...README_FILE,
+      baseContent: '소개 문장입니다.\n```sh\n' + command + '\n```',
+      headContent: '소개 문장입니다.\n```sh\n' + changed + '\n```',
+      patch: `@@ -3 +3 @@\n-${command}\n+${changed}`,
+    }
+    expect(() => verifySmallChange(SMALL, [file])).toThrow('코드 문맥 변경')
+  },
+)
+it('본문 밖에서 시작된 code fence의 원문을 읽어 실행 명령 변경 small을 실제 실패 처리한다', async () => {
+  const api = fixture()
+  api.pull.body = block('review-evidence', SMALL)
+  api.setFiles([
+    {
+      ...README_FILE,
+      baseContent: '소개 문장입니다.\n```sh\ncurl https://old.test\n```',
+      headContent: '소개 문장입니다.\n```sh\ncurl https://new.test\n```',
+      patch: '@@ -3 +3 @@\n-curl https://old.test\n+curl https://new.test',
+    },
+  ])
+  expect((await runEvidenceCheck(api.request, REPOSITORY, 50, true)).success).toBe(false)
+  expect(api.checkRuns[0].conclusion).toBe('failure')
+})
+it('코드가 섞인 문서라도 코드가 그대로인 바깥 산문 오타는 허용한다', () => {
+  const code = '\n```sh\ncurl https://example.test\n```'
+  expect(() =>
+    verifySmallChange(SMALL, [
+      {
+        ...README_FILE,
+        baseContent: README_FILE.baseContent + code,
+        headContent: README_FILE.headContent + code,
+      },
+    ]),
+  ).not.toThrow()
+})
+it.each(['> ```sh\n> command\n> ```', '- ```sh\ncommand\n```', '```sh\ncommand'])(
+  '불명확한 fence 문맥은 간소화하지 않는다',
+  (content) => {
+    expect(() =>
+      verifySmallChange(SMALL, [{ ...README_FILE, baseContent: content, headContent: content }]),
+    ).toThrow()
+  },
+)

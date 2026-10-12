@@ -1,0 +1,42 @@
+name: Review evidence
+
+on:
+  pull_request_target:
+    # 다른 대상 브랜치의 PR 본문도 원문이 될 수 있다. 판정 대상은 API에서 main PR로 제한한다.
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+  issue_comment:
+    types: [created, edited, deleted]
+  issues:
+    types: [edited, deleted]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+  checks: write
+
+# 원문 이벤트가 여러 PR에 연결될 수 있어 저장소 단위로 직렬화한다.
+# 새 이벤트는 최신 API 상태를 재조회하며 이전 실행이 새 결과를 뒤늦게 덮어쓰지 않는다.
+concurrency:
+  group: review-evidence
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    name: Review evidence publisher
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # PR HEAD를 checkout하지 않는다. PR diff와 댓글은 API 데이터로만 읽는다.
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version-file: .nvmrc
+      - run: node scripts/verify-review-evidence.ts --event
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}

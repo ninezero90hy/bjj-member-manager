@@ -36,6 +36,69 @@ npm run --silent review:prepare -- --base <고정-커밋-SHA> --spec <요구사�
 
 Standards·Spec 원문, 구현자의 요약, GitHub 공식 리뷰 제출은 각각 구분한다. AI 원문을 남겼다는 이유로 GitHub `APPROVED` 리뷰가 제출됐다거나 브랜치 보호가 병합을 차단한다고 표시하지 않는다. 작은 문구 변경에 새 리뷰 저장 도구나 다중 리뷰를 요구하지 않는다.
 
+## review-evidence 검사 계약
+
+`npm run review:verify -- --pr <번호>`는 현재 PR의 증거를 GitHub에서 **읽기 전용**으로 확인한다. `GITHUB_REPOSITORY=owner/repo`, GitHub 읽기 권한의 `GITHUB_TOKEN`이 필요하다. 토큰을 명령 인자·예제·로그에 기록하지 않는다. 기존 `review:prepare`로 생성한 최종 커밋 자료의 해시와 실제 리뷰 원문을 PR 본문·댓글에 연결한다. HEAD는 커밋할 파일에 넣지 않는다.
+
+PR 본문에는 `<!-- review-evidence:v1 -->`과 `<!-- /review-evidence -->` 사이에 아래 JSON 블록을 **정확히 하나** 둔다. 자리표시자는 실제 값으로 교체한다. 원문 URL은 동일 저장소의 정규 GitHub PR/이슈 본문 또는 `#issuecomment-<번호>` 댓글이다. 요구사항은 같은 형식의 링크, 고정 40자리 커밋 SHA의 Markdown 명세 blob 링크, 또는 `user-request: 실제 사용자 요청 본문`으로 기록한다. 링크의 원문 접근 실패는 검사 실패다.
+
+```json
+{
+  "version": 1,
+  "mode": "full",
+  "headSha": "<현재 PR HEAD의 40자리 SHA>",
+  "requirements": "<관련 이슈·명세 링크 또는 명시적인 사용자 요청>",
+  "snapshotSha256": "<최종 review:prepare 자료의 64자리 해시>",
+  "reviews": {
+    "standards": {
+      "url": "<Standards 원문 링크>",
+      "status": "completed",
+      "unresolvedRequired": 0,
+      "disposition": "<확인된 지적 없음 또는 수정·재검증 및 남은 비차단 항목 처리>"
+    },
+    "spec": {
+      "url": "<Spec 원문 링크>",
+      "status": "completed",
+      "unresolvedRequired": 0,
+      "disposition": "<확인된 지적 없음 또는 수정·재검증 및 남은 비차단 항목 처리>"
+    }
+  },
+  "validation": {
+    "executed": ["<실제 명령·대상·결과·증거 링크>"],
+    "unverified": "<미실행·미확인 범위, 없으면 그 사실을 명시>"
+  }
+}
+```
+
+각 원문에는 `<!-- review-report:v1 -->`과 `<!-- /review-report -->` 사이에 아래 JSON 블록을 둔다. 같은 댓글에 두 축을 넣어도 되지만 축별 원문 블록은 하나여야 한다. `report`는 리뷰어의 **실제 결과 원문**을 그대로 넣는다. 작성자가 요약으로 대체하지 않는다. JSON 문자열 안의 줄바꿈·따옴표는 JSON 직렬화로 보존한다.
+
+```json
+{
+  "version": 1,
+  "axis": "standards",
+  "headSha": "<검토한 현재 HEAD>",
+  "snapshotSha256": "<검토한 자료의 해시>",
+  "status": "completed",
+  "unresolvedRequired": 0,
+  "disposition": "<PR 선언과 같은 지적 처리 상태>",
+  "report": "<리뷰어의 결과 원문>"
+}
+```
+
+Spec 블록의 `axis`는 `spec`이다. 필수 리뷰 미실행·미확인, 필수 지적이 남음, 원문 누락·중복·HEAD/해시 불일치, 검증·미확인 범위 누락은 실패한다. 이전 SHA의 원문은 PR 선언만 바꿔 재사용할 수 없다. 비차단 후속 지적은 사유·후속 이슈와 함께 `disposition`에 설명한다. 단순히 수치를 0으로 바꾸거나 `completed`로 선언하는 것은 리뷰 수행·지적 해결의 증거가 아니다.
+
+### 작은 변경의 보수적 간소화
+
+첫 버전의 자동 `small` 허용 범위는 `README.md`·`docs/roadmap.md`의 **수정된 파일**, 추가/삭제 합계 20줄 이하의 명백한 안내 산문이다. 모든 Markdown을 자동 면제하지 않는다. 실행 명령·API·권한/업무 계약 가능성이 있는 문구, 코드 표시/코드 문맥 변경, 설정/기준 문서, 새 파일·이름 변경·누락/잘린 diff와 판정이 불명확한 경우는 full로 진행한다. 이 제한은 문서 의미를 완전히 판정하는 기능이 아니며 보수적으로 더 많은 변경에 full을 요구할 수 있다. 기존 작은 변경의 판단 절차를 없애지 않지만 자동 면제 범위를 임의로 확대하지 않는다.
+
+small 블록은 `version`, `mode: "small"`, 현재 `headSha`, `requirements`, `validation`과 `exemption: { "reason": "구체적 간소화 사유", "scope": ["실제로 확인한 모든 변경 경로"] }`를 기록한다. 두 리뷰·스냅샷 필드는 요구하지 않는다. 검사는 실제 파일/patch·merge-base와 HEAD의 전체 문서 문맥을 읽어 코드 영역 보존과 선언 범위를 대조해 **정상 실행 후 통과**하며 job skip으로 면제하지 않는다. 코드 변경을 작은 문구 변경이라고 선언해도 통과하지 않는다.
+
+### 확인하는 것과 확인하지 못하는 것
+
+검사는 필수 필드·상태·현재 HEAD와 원문 메타데이터·해시의 상호 일치를 확인한다. 기존 스냅샷은 요구사항 본문·기준·HEAD·diff·staged 상태를 포함하므로 Git tree 해시와 다르다. 서버에서 전체 준비 자료의 해시를 복산하거나 리뷰의 실제 독립 실행·정확성·원문의 품질·승인을 인증하지 않는다. 요구사항의 의미 변경과 남은 지적 분류의 정당성은 독립 diff 리뷰에서 확인한다. 관리자나 작성자가 허위 선언을 할 수 없다는 보장을 하지 않는다.
+
+원문 편집·삭제와 체크 갱신은 비동기다. 재검사 전 또는 마지막 조회와 결과 게시 사이에는 짧은 변경 창이 있다. GitHub API 접근 장애·job 취소/시간 제한에는 새 결과 게시가 완료되지 않을 수 있다. 기존 성공과 현재 증거를 즉시·원자적으로 병합에 묶는 체계로 설명하지 않는다. GitHub 병합 차단과 도입·보호 설정은 [검증 문서](../validation.md#review-evidence-실행과-병합-보호의-연결)를 따른다.
+
 ## 기준 문서 이동·분리 검토
 
 기준 문서의 위치를 바꾸는 변경은 이전 항목 → 새 위치를 대조해 전달한다. 의무 수준(필수/권고), 적용 대상, 조건·예외·승인 범위가 유지되는지 확인하고 의미가 바뀐 항목은 위치 이동과 구분해 요청 근거를 기록한다. 새 문서만 읽거나 문장 개수·문자열 일치로 의미 보존을 판단하지 않는다.
