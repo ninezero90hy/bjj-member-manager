@@ -133,11 +133,16 @@ async function expectKioskDeletion(scope: Locator, screenshot: () => Promise<voi
   const clear = scope.getByRole('button', { name: '전체 삭제', exact: true })
   const backspace = scope.getByRole('button', { name: '마지막 숫자 지우기', exact: true })
   for (const action of [
-    { button: clear, color: 'rgb(133, 84, 0)', background: 'rgb(255, 244, 220)', iconSize: 18 },
+    {
+      button: clear,
+      color: 'rgb(133, 84, 0)',
+      background: 'rgba(255, 146, 0, 0.08)',
+      iconSize: 18,
+    },
     {
       button: backspace,
       color: SECONDARY_TEXT_COLOR,
-      background: 'rgb(242, 244, 247)',
+      background: 'rgb(247, 247, 248)',
       iconSize: 22,
     },
   ]) {
@@ -408,7 +413,7 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
       ),
     ).toHaveCount(0)
     const appearances = {
-      primary: { background: 'rgb(17, 121, 94)', foreground: 'rgb(255, 255, 255)' },
+      primary: { background: 'rgb(0, 94, 235)', foreground: 'rgb(255, 255, 255)' },
       outline: { background: 'rgb(255, 255, 255)', foreground: 'rgb(23, 23, 25)' },
       danger: { background: 'rgb(180, 35, 50)', foreground: 'rgb(255, 255, 255)' },
     }
@@ -461,7 +466,7 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
         foreground: getComputedStyle(element).color,
       }))
       expect(appearance.height).toBeGreaterThanOrEqual(MIN_ADMIN_CONTROL_HEIGHT)
-      expect(appearance.background).toBe('rgb(232, 235, 239)')
+      expect(appearance.background).toBe('rgb(244, 244, 245)')
       expect(appearance.foreground).toBe('rgb(105, 113, 126)')
     }
     await page.getByRole('tab', { name: '회원권 상품', exact: true }).click()
@@ -939,7 +944,7 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
         }
       })
       expect(guidanceAppearance).toEqual({
-        background: 'rgb(242, 244, 247)',
+        background: 'rgb(247, 247, 248)',
         padding: '16px',
         radius: '8px',
         paragraphMargin: '0px',
@@ -973,7 +978,7 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
     await expectKioskCopy(managerGuide, 14, 'rgb(133, 84, 0)')
     expect(
       await managerGuide.evaluate((element) => getComputedStyle(element).backgroundColor),
-    ).toBe('rgb(255, 244, 220)')
+    ).toBe('rgba(255, 146, 0, 0.08)')
     await expectNoOverflow()
     await kiosk.getByRole('button', { name: '다시 입력', exact: true }).click()
     lookup = {
@@ -999,10 +1004,10 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
     const readOnlyNotice = kiosk.getByText('회원권 조회입니다. 출석 기록은 저장되지 않습니다.', {
       exact: true,
     })
-    await expectKioskCopy(readOnlyNotice, 12, 'rgb(17, 121, 94)', 1.7)
+    await expectKioskCopy(readOnlyNotice, 12, 'rgb(0, 94, 235)', 1.7)
     expect(
       await readOnlyNotice.evaluate((element) => getComputedStyle(element).backgroundColor),
-    ).toBe('rgb(234, 245, 240)')
+    ).toBe('rgba(0, 102, 255, 0.05)')
     const saveButton = kiosk.getByRole('button', { name: '출석 저장', exact: true })
     const restart = kiosk.getByRole('button', { name: '처음으로', exact: true })
     await expectVerticalGap(saveButton, restart, 12)

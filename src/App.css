@@ -25,7 +25,7 @@
   z-index: 1000;
   height: 4px;
   overflow: hidden;
-  background: #d7e9e3;
+  background: var(--mat-primary-soft);
   pointer-events: none;
 }
 .page-loading-bar span {
@@ -191,6 +191,9 @@
   font-weight: 800;
   letter-spacing: 1px;
   color: var(--mat-surface);
+}
+.sidebar .brand {
+  color: var(--semantic-foreground-neutral-primary);
 }
 .brand-symbol {
   width: 38px;
@@ -836,7 +839,7 @@
   scroll-padding-block: 128px 88px;
 }
 .admin-action-dialog::backdrop {
-  background: #20232866;
+  background: var(--semantic-effect-dimmer-primary);
 }
 .admin-action-dialog-heading {
   position: sticky;

@@ -305,3 +305,62 @@ for (const width of [1280, 390]) {
     await capture(page, info, 'sidebar-brand', width)
   })
 }
+
+for (const width of [1280, 390]) {
+  test(`표면 비교 회원 목록·등록 ${width}`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+    await prepareMemberScreens(page)
+    await page.goto('/admin/suwon/members')
+    await expect(page.getByRole('cell', { name: PROFILE.name, exact: true })).toBeVisible()
+    await capture(page, info, 'surfaces-members', width)
+    await page.getByRole('button', { name: '회원 등록', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: '회원 등록', exact: true })
+    await expect(dialog.getByLabel('이름', { exact: true })).toBeFocused()
+    await capture(page, info, 'surfaces-register', width)
+    await dialog.press('Escape')
+    await expect(dialog).not.toBeVisible()
+  })
+  test(`공식 표면·사이드바 가독성·모달 유지 ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+    await prepareMemberScreens(page)
+    await page.goto('/admin/suwon/members')
+    await expect(page.getByRole('heading', { name: '회원 관리', exact: true })).toBeVisible()
+    await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(247, 247, 248)')
+    await expect(page.locator('.sidebar')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+    await expect(page.locator('.sidebar .brand')).toHaveCSS('color', 'rgb(23, 23, 25)')
+    await expect(page.locator('.topbar')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+    const trigger = page.getByRole('button', { name: '회원 등록', exact: true })
+    await trigger.click()
+    const dialog = page.getByRole('dialog', { name: '회원 등록', exact: true })
+    await expect(dialog).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+    await expect(dialog).toHaveJSProperty('tagName', 'DIALOG')
+    await expect(dialog.getByLabel('이름', { exact: true })).toBeFocused()
+    await dialog.press('Escape')
+    await expect(trigger).toBeFocused()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
+  })
+  for (const screen of [
+    { name: 'login', route: '/login' },
+    { name: 'dashboard', route: '/admin/suwon' },
+    { name: 'settings', route: '/admin/suwon/settings' },
+    { name: 'kiosk', route: '/kiosk/suwon' },
+  ]) {
+    test(`표면 비교 ${screen.name} ${width}`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+      await page.goto(screen.route)
+      await expect(page.locator('h1')).toBeVisible()
+      if (screen.name === 'kiosk') {
+        const keys = page.getByRole('button', { name: /^숫자 \d$/ })
+        await expect(keys).toHaveCount(10)
+        for (const key of await keys.all()) {
+          expect((await key.boundingBox())?.height).toBeGreaterThanOrEqual(73)
+        }
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(
+        false,
+      )
+      await expect(page.getByRole('progressbar', { name: '페이지 로딩' })).not.toBeVisible()
+      await capture(page, info, `surfaces-${screen.name}`, width)
+    })
+  }
+}

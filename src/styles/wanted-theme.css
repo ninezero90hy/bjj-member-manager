@@ -1,0 +1,21 @@
+/* 앱의 배경 역할은 공식 Montage 밝은 테마에 연결한다. 독립 MAT 미리보기와 구분한다. */
+:root {
+  --mat-canvas: var(--semantic-background-neutral-secondary);
+  --mat-surface: var(--semantic-surface-neutral-primary);
+  --mat-surface-subtle: var(--semantic-surface-elevated-secondary);
+  --mat-primary: var(--semantic-surface-brand-strong);
+  --mat-primary-hover: var(--semantic-surface-brand-heavy);
+  --mat-primary-soft: var(--semantic-surface-brand-subtle);
+  --mat-on-primary: var(--semantic-static-white);
+  --mat-focus: var(--semantic-foreground-brand-primary);
+  --mat-sidebar: var(--semantic-background-neutral-primary);
+  --mat-sidebar-text: var(--semantic-foreground-neutral-primary);
+  --mat-sidebar-muted: var(--semantic-foreground-neutral-tertiary);
+  --mat-sidebar-hover: var(--semantic-surface-neutral-tertiary);
+  --mat-sidebar-border: var(--semantic-line-neutral-primaryOpaque);
+  --mat-success-soft: var(--semantic-surface-positive-primary);
+  --mat-warning-soft: var(--semantic-surface-cautionary-primary);
+  --mat-danger-soft: var(--semantic-surface-negative-primary);
+  --mat-info-soft: var(--semantic-surface-brand-subtle);
+  --mat-disabled: var(--semantic-surface-disable-primary);
+}

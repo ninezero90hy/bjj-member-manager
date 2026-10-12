@@ -112,3 +112,35 @@
 활성 메뉴의 aria-current·공식 색상·아이콘 색상·키보드 Enter 탐색·가로 넘침을 PC/모바일에서 검증한다. 이후 전체 적용 방향은 사용자 비교 의견을 따른다.
 
 사이드바 변경 후 최종 로컬 전체 `npm run check`(단위 1,098건·build/lint/type·격리 D1/복원)와 E2E 149건이 통과했다. 별도 Standards/Spec 리뷰 지적은 0건이며, CSS 토큰 연결만으로 해결해 추가 추상화는 하지 않았다. 수정본 GitHub CI는 이슈/PR에서 별도로 확인한다.
+
+## 후속: 앱 전체 Wanted 밝은 배경
+
+사용자 요청으로 페이지/키오스크 바탕은 공식 background neutral secondary, 카드·입력·상단·모달·사이드바는 흰 표면, 약한 영역/상태/비활성 배경은 공식 역할 토큰을 사용한다. 사이드바의 로고·비활성 메뉴는 중립 글자색으로 조정한다. native 메뉴·탭·모달·업무 API·키패드 크기는 유지한다. 자체 버튼/링크에는 brand strong을 사용해 약한 파란 표면 위 글자 대비를 유지하며 공식 컴포넌트와 활성 메뉴는 brand primary를 사용한다.
+
+기준점 `2c3870a`의 실제 앱을 별도 임시 체크아웃에서 같은 테스트 자료/크기/입력으로 캡처했다. 로그인·현황·설정·키오스크는 로컬 가상 미리보기, 회원 목록·등록 모달은 가상 인증/API 응답으로 구분한다. 외부 계정이나 실제 회원·저장은 없다. 공개 MAT 디자인 미리보기는 초기 자체 CSS 비교 자료로 유지한다.
+
+### 전체 배경 비교 1280px
+
+| 화면      | 변경 전                                                | 공식 배경 적용 후                                     |
+| --------- | ------------------------------------------------------ | ----------------------------------------------------- |
+| 로그인    | ![변경 전](compare/before-surfaces-login-1280.png)     | ![적용 후](compare/after-surfaces-login-1280.png)     |
+| 현황      | ![변경 전](compare/before-surfaces-dashboard-1280.png) | ![적용 후](compare/after-surfaces-dashboard-1280.png) |
+| 회원 목록 | ![변경 전](compare/before-surfaces-members-1280.png)   | ![적용 후](compare/after-surfaces-members-1280.png)   |
+| 등록 모달 | ![변경 전](compare/before-surfaces-register-1280.png)  | ![적용 후](compare/after-surfaces-register-1280.png)  |
+| 설정      | ![변경 전](compare/before-surfaces-settings-1280.png)  | ![적용 후](compare/after-surfaces-settings-1280.png)  |
+| 키오스크  | ![변경 전](compare/before-surfaces-kiosk-1280.png)     | ![적용 후](compare/after-surfaces-kiosk-1280.png)     |
+
+### 전체 배경 비교 390px
+
+| 화면      | 변경 전                                               | 공식 배경 적용 후                                    |
+| --------- | ----------------------------------------------------- | ---------------------------------------------------- |
+| 로그인    | ![변경 전](compare/before-surfaces-login-390.png)     | ![적용 후](compare/after-surfaces-login-390.png)     |
+| 현황      | ![변경 전](compare/before-surfaces-dashboard-390.png) | ![적용 후](compare/after-surfaces-dashboard-390.png) |
+| 회원 목록 | ![변경 전](compare/before-surfaces-members-390.png)   | ![적용 후](compare/after-surfaces-members-390.png)   |
+| 등록 모달 | ![변경 전](compare/before-surfaces-register-390.png)  | ![적용 후](compare/after-surfaces-register-390.png)  |
+| 설정      | ![변경 전](compare/before-surfaces-settings-390.png)  | ![적용 후](compare/after-surfaces-settings-390.png)  |
+| 키오스크  | ![변경 전](compare/before-surfaces-kiosk-390.png)     | ![적용 후](compare/after-surfaces-kiosk-390.png)     |
+
+배경 변경에 따른 기존 디자인 검사의 색상 기대값만 의도한 공식 토큰 값으로 갱신한다. 동작·글자 크기·간격·키보드·터치·저장 보호 단언과 시간 제한·재시도는 유지한다. 관련 검사·전체 check/E2E·별도 리뷰·수정본 CI 결과는 이슈/PR에 기록한다.
+
+전체 배경 변경 후 최종 로컬 check(단위 1,098건·format/lint/type/build·격리 D1/복원)와 E2E 161건 통과, 별도 Standards/Spec 리뷰 지적 0건이다. 기존 변수 경계를 재사용해 추가 구조 정리는 불필요했다. 전체 배경 비교 24장을 더해 비교 PNG는 총 84장이다. 수정본 CI는 이전 커밋 결과와 구분해 이슈/PR에 기록한다.
