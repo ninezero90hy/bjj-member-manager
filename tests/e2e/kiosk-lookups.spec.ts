@@ -432,33 +432,77 @@ for (const status of [403, 429, 500, 503]) {
   })
 }
 
-test('기기 확인의 통신·D1 장애를 코드 만료와 구분하고 직접 재확인한다', async ({ page }) => {
-  await connectedKiosk(page)
-  let calls = 0
-  await page.route('**/api/kiosk/session?branchId=*', (route) => {
-    calls += 1
-    if (calls <= 2) return route.abort('failed')
-    if (calls === 3) return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
-    return route.fallback()
+for (const cancelBeforeNetwork of [false, true]) {
+  test(`기기 확인의 통신·D1 장애를 코드 만료와 구분하고 직접 재확인한다 (${cancelBeforeNetwork ? '첫 요청 네트워크 전 취소' : '일반 요청'})`, async ({
+    page,
+  }) => {
+    await connectedKiosk(page)
+    if (cancelBeforeNetwork) {
+      // StrictMode cleanup이 첫 fetch를 네트워크 전달 전에 취소하는 경로를 고정한다.
+      await page.addInitScript(() => {
+        const actualFetch = window.fetch.bind(window)
+        let sessionStarts = 0
+        window.fetch = (input, options) => {
+          if (typeof input !== 'string' || !input.startsWith('/api/kiosk/session?'))
+            return actualFetch(input, options)
+          sessionStarts += 1
+          document.documentElement.dataset.sessionStarts = String(sessionStarts)
+          const signal = options?.signal
+          if (sessionStarts !== 1 || !signal) return actualFetch(input, options)
+          return new Promise<Response>((_, reject) => {
+            const abort = () => {
+              document.documentElement.dataset.cancelledSession = '1'
+              reject(new DOMException('cancelled before network', 'AbortError'))
+            }
+            if (signal.aborted) {
+              abort()
+              return
+            }
+            signal.addEventListener('abort', abort, { once: true })
+          })
+        }
+      })
+    }
+    let phase: 'initial' | 'database-error' | 'connected' = 'initial'
+    let calls = 0
+    await page.route('**/api/kiosk/session?branchId=*', (route) => {
+      calls += 1
+      if (phase === 'initial') return route.abort('failed')
+      if (phase === 'database-error')
+        return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+      return route.fallback()
+    })
+    await page.goto('/kiosk/suwon')
+    await expect(page.getByRole('alert')).toContainText('서비스 응답을 확인하지 못했습니다')
+    const retry = page.getByRole('button', { name: '현재 기기 권한 다시 확인', exact: true })
+    await expect(retry).toBeEnabled()
+    const initialCalls = calls
+    expect(initialCalls).toBeGreaterThanOrEqual(1)
+    expect(initialCalls).toBeLessThanOrEqual(2)
+    if (cancelBeforeNetwork) {
+      await expect(page.locator('html')).toHaveAttribute('data-cancelled-session', '1')
+      await expect(page.locator('html')).toHaveAttribute('data-session-starts', '2')
+      expect(initialCalls).toBe(1)
+    }
+    await page.clock.fastForward(30000)
+    expect(calls).toBe(initialCalls)
+    phase = 'database-error'
+    await retry.click()
+    await expect(page.getByRole('alert')).toContainText('서비스 응답을 확인하지 못했습니다')
+    await expect(retry).toBeEnabled()
+    expect(calls).toBe(initialCalls + 1)
+    await page.clock.fastForward(30000)
+    expect(calls).toBe(initialCalls + 1)
+    phase = 'connected'
+    await retry.click()
+    await expect(
+      page.getByRole('heading', { name: '출석 · 회원권 확인', exact: true }),
+    ).toBeVisible()
+    await expect(page.getByRole('region', { name: '등록 기기 회원 조회' })).toBeVisible()
+    await expect(retry).toHaveCount(0)
+    expect(calls).toBe(initialCalls + 2)
   })
-  await page.goto('/kiosk/suwon')
-  await expect(page.getByRole('alert')).toContainText('서비스 응답을 확인하지 못했습니다')
-  const retry = page.getByRole('button', { name: '현재 기기 권한 다시 확인', exact: true })
-  await expect(retry).toBeVisible()
-  // 개발 StrictMode의 취소된 최초 mount와 재mount만 요청하고 타이머로 재전송하지 않는다.
-  await expect.poll(() => calls).toBe(2)
-  await page.clock.fastForward(30000)
-  expect(calls).toBe(2)
-  await retry.click()
-  await expect(page.getByRole('alert')).toContainText('서비스 응답을 확인하지 못했습니다')
-  expect(calls).toBe(3)
-  await expect(retry).toBeVisible()
-  await retry.click()
-  await expect(page.getByRole('heading', { name: '출석 · 회원권 확인', exact: true })).toBeVisible()
-  await expect(page.getByRole('region', { name: '등록 기기 회원 조회' })).toBeVisible()
-  await expect(retry).toHaveCount(0)
-  expect(calls).toBe(4)
-})
+}
 
 test.describe('태블릿 터치 에뮬레이션', () => {
   test.use({ hasTouch: true })
