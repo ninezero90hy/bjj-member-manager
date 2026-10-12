@@ -10,7 +10,7 @@
   --mat-focus: var(--semantic-foreground-brand-primary);
   --mat-sidebar: var(--semantic-background-neutral-primary);
   --mat-sidebar-text: var(--semantic-foreground-neutral-primary);
-  --mat-sidebar-muted: var(--semantic-foreground-neutral-tertiary);
+  --mat-sidebar-muted: var(--semantic-foreground-neutral-secondary);
   --mat-sidebar-hover: var(--semantic-surface-neutral-tertiary);
   --mat-sidebar-border: var(--semantic-line-neutral-primaryOpaque);
   --mat-success-soft: var(--semantic-surface-positive-primary);
