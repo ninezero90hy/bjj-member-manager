@@ -13,25 +13,34 @@
 
 ## 로컬 검사
 
-기본 검사는 `npm run check`다. 관련 검사를 먼저 실행할 수 있지만 완료 시 전체 검사를 대체하지 않는다. 화면·조회 API에 영향을 주는 변경에는 `npm run test:e2e`도 실행한다. 사용자가 별도로 지정한 검사·범위가 있으면 해당 요청을 따른다.
+코드·공유 도구·검사 설정 변경의 완료 검사는 `npm run check`다. 관련 검사를 먼저 실행할 수 있지만 해당 변경의 완료 시 전체 검사를 대체하지 않는다. 순수 문서·문구·국소 서식으로 실행 동작이 바뀌지 않으면 `npm run format:check`·`npm run lint:docs`와 최종 diff·실제 표시를 확인하고 단위·타입·빌드·E2E를 기계적으로 추가 실행하지 않는다. 실행 명령·API 계약·CI/설정이 바뀌는 문서는 순수 안내로 분류하지 않는다. 화면·조회 API에 영향을 주는 변경에는 `npm run test:e2e`도 실행한다. 사용자가 별도로 지정한 검사·범위가 있으면 해당 요청을 따른다. GitHub CI는 문서 변경에도 기존 전체 check/E2E를 실행하며, 간소화한 로컬 검사와 원격 결과를 구분해 보고한다.
 
-| 기존 npm 명령                                                                        | 확인 범위                                                          | 제한                                                          |
-| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------- |
-| `npm run format:check`                                                               | Prettier 서식                                                      | 업무 규칙·책임 분리를 판단하지 않는다.                        |
-| `npm run lint`                                                                       | Oxlint와 AST 스타일 검사                                           | 이름·상수 의미·주석 유용성은 diff 리뷰로 확인한다.            |
-| `npm run typecheck`                                                                  | Workers 타입 생성·TypeScript                                       | 외부 입력 검증과 실행 결과를 대신하지 않는다.                 |
-| `npm test`                                                                           | Vitest 단위 테스트                                                 | 원격 Google 발급·Free CPU·계정 사용량을 검증하지 않는다.      |
-| `npm run build`                                                                      | SPA 타입·번들·Worker dry-run                                       | 실제 배포·원격 D1 연결을 의미하지 않는다.                     |
-| `npm run test:worker` · `npm run test:database`                                      | 로컬 Worker 조회·D1 마이그레이션·제약·가상 seed·롤백               | 가상 개발/테스트 환경의 결과다.                               |
-| `npm run test:admin-auth` · `npm run test:admin-management` · `npm run test:members` | 격리 로컬 D1의 인증·세션·승인·권한·회원 등록/검색/상세/이력·원자성 | 실제 Google 로그인이나 원격 성능의 근거가 아니다.             |
-| `npm run test:auth:runtime` · `npm run test:auth:measurement`                        | 로컬 workerd HTTP·D1의 인증 경계·계측                              | RSA 테스트 검증·무효 토큰 경로와 실제 Google 검증을 구분한다. |
-| `npm run test:e2e`                                                                   | Playwright의 화면·라우팅·조회·인증 상태 흐름                       | 실제 Google 로그인·운영 저장·원격 성능을 대신하지 않는다.     |
+| 기존 npm 명령                                                                        | 확인 범위                                                            | 제한                                                          |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `npm run format:check`                                                               | Prettier 서식                                                        | 업무 규칙·책임 분리를 판단하지 않는다.                        |
+| `npm run lint:docs`                                                                  | 변경 문서·변경된 대상을 가리키는 기존 Markdown의 로컬 파일/제목 링크 | 외부 URL·HTML 링크/비 Markdown 앵커는 검사하지 않는다.        |
+| `npm run lint`                                                                       | Oxlint와 AST 스타일 검사                                             | 이름·상수 의미·주석 유용성은 diff 리뷰로 확인한다.            |
+| `npm run typecheck`                                                                  | Workers 타입 생성·TypeScript                                         | 외부 입력 검증과 실행 결과를 대신하지 않는다.                 |
+| `npm test`                                                                           | Vitest 단위 테스트                                                   | 원격 Google 발급·Free CPU·계정 사용량을 검증하지 않는다.      |
+| `npm run build`                                                                      | SPA 타입·번들·Worker dry-run                                         | 실제 배포·원격 D1 연결을 의미하지 않는다.                     |
+| `npm run test:worker` · `npm run test:database`                                      | 로컬 Worker 조회·D1 마이그레이션·제약·가상 seed·롤백                 | 가상 개발/테스트 환경의 결과다.                               |
+| `npm run test:admin-auth` · `npm run test:admin-management` · `npm run test:members` | 격리 로컬 D1의 인증·세션·승인·권한·회원 등록/검색/상세/이력·원자성   | 실제 Google 로그인이나 원격 성능의 근거가 아니다.             |
+| `npm run test:auth:runtime` · `npm run test:auth:measurement`                        | 로컬 workerd HTTP·D1의 인증 경계·계측                                | RSA 테스트 검증·무효 토큰 경로와 실제 Google 검증을 구분한다. |
+| `npm run test:e2e`                                                                   | Playwright의 화면·라우팅·조회·인증 상태 흐름                         | 실제 Google 로그인·운영 저장·원격 성능을 대신하지 않는다.     |
 
 `npm run check`는 위 목록에서 E2E를 제외한 검사를 기존 `package.json`의 순서대로 실행한다. 실패하면 뒤 검사는 실행되지 않을 수 있으므로 검사별 결과를 구분한다. 로컬 D1·마이그레이션·E2E 환경은 [DB 개발 안내](database-development.md), 인증 검증 환경은 [관리자 인증 안내](admin-auth.md)를 따른다.
 
+### 문서 링크 검사
+
+`npm run lint:docs`는 기존 Prettier Markdown AST를 사용해 인라인·참조·이미지 링크의 저장소 내부 대상과 Markdown 제목 앵커를 확인한다. 코드 예제의 링크는 제외하고 한글·인라인 서식·중복 제목·인코딩된 경로/앵커를 처리한다. 대상 파일 삭제·이름 변경·제목 변경으로 영향을 받는 기존 문서의 링크도 검사하며, 변경과 무관한 기존 오류는 이번 변경의 오류로 집계하지 않는다.
+
+로컬 비교는 `origin/main`과 HEAD의 공통 조상이며 원격 ref가 없는 저장소는 HEAD를 사용한다. committed·staged·unstaged·새 파일의 변경 경로를 모아 **현재 작업 파일**을 검사한다. index 내용이 작업 파일과 다르면 실제 다음 커밋 대상은 `review:prepare`의 staged 구역으로 별도 확인한다. 명시적 비교는 `npm run lint:docs -- --base <SHA 또는 ref>`를 사용한다. 오류는 파일·줄·링크와 함께 종료1로 보고하며 파일·Git·외부 서비스를 변경하지 않는다.
+
+CI는 checkout의 `fetch-depth: 0`으로 기준 이력을 확보하고 `BJJ_DOCS_BASE`에 PR base SHA 또는 main push 이전 SHA를 전달한다. 첫 push의 0 SHA는 전체 tracked 문서를 선택한다. `npm run check`의 문서 검사 단계가 실패하면 job은 실패하며 원격 보호 설정의 병합 강제와는 구분한다. 외부 URL·raw HTML 링크·비 Markdown 대상의 앵커는 직접 확인 대상이다. 검사 대상이 없는 통과를 전체 문서/외부 링크 검증으로 확대하지 않는다.
+
 ## 기능 완료 후 점검과 재검증
 
-기능 구현과 정리의 판단·범위는 [AGENTS.md의 기능 구현과 정리 원칙](../AGENTS.md#기능-구현과-정리-원칙)을 따른다. 자동 검사와 실제 동작의 증거를 별도 컨텍스트 `mattpocock-skills:code-review`에 최종 diff·요청과 함께 제공한다. 확인된 문제와 필요한 작은 정리의 수정·재검증·최종 리뷰를 마친 뒤 다음 기능으로 진행한다.
+기능 구현과 정리의 판단·범위는 [AGENTS.md의 기능 구현과 정리 원칙](../AGENTS.md#기능-구현과-정리-원칙)을 따른다. [규모별 리뷰 기준](agents/code-review.md)에 따라 자동 검사와 실제 동작의 증거를 별도 컨텍스트 `mattpocock-skills:code-review`에 최종 diff·요청과 함께 제공한다. `npm run review:prepare`로 고정 SHA·요구사항·미커밋/새 파일 자료를 생성할 수 있으며 이 명령의 성공은 리뷰 통과를 의미하지 않는다. 확인된 문제와 필요한 작은 정리의 수정·재검증·최종 리뷰를 마친 뒤 다음 기능으로 진행한다.
 
 정리가 있으면 중요한 동작과 회귀 위험에 맞는 기존 검사를 다시 실행한다. 동작을 유지하는 구조 정리에서는 기존 기대값을 유지하며, 테스트 변경이 필요하면 아래 [테스트 변경 기준](#테스트-변경-기준)에 따라 근거를 남긴다. 새 테스트는 중요한 동작이나 회귀 위험을 검증할 필요가 있을 때 추가한다.
 
@@ -116,19 +125,19 @@ Playwright 종료·SIGINT는 자신이 시작한 서버에 SIGTERM을 전달한�
 | 최근 ISO 원문·서로 다른 시각 표기                                                                                                                                                             | 기존 `src/domain/dateTime.ts`와 단위/E2E 한국 시간 경계 검사를 재사용한다. 앱 구조와 날짜 전용 계약은 변경하지 않는다.                                                                                                      | UTC 포맷터의 오류 결과가 기존 한국 시간 기대값과 다른지 확인하고, 정상 함수·실제 화면으로 통과를 재확인한다.    |
 | E2E 기본 포트와 기존 개발 서버 충돌                                                                                                                                                           | 같은 검증 함수로 서버/브라우저의 `BJJ_E2E_PORT`를 일치시킨다. 점유 포트 거절과 새 임시 D1 격리는 유지한다.                                                                                                                  | 잘못된 포트의 함수·CLI 시작 실패와 정상 별도 포트의 실제 대표/전체 E2E, 종료 후 기존 서버 보존을 확인한다.      |
 
-정리 전 검사 성공을 정리 후 결과로 보고하지 않는다. 최종 변경 상태에서 `npm run check`와 변경 유형에 필요한 `npm run test:e2e` 등 완료 검사를 수행하며, 정리 중 실행한 관련 검사로 전체 완료 검사를 대체하지 않는다. 정리할 근거가 없으면 추가 변경 없이 그 판단을 완료 보고에 남긴다.
+정리 전 검사 성공을 정리 후 결과로 보고하지 않는다. 최종 변경 상태에서 위 변경 유형에 필요한 완료 검사를 수행하며, 정리 중 실행한 관련 검사로 전체 완료 검사를 대체하지 않는다. 정리할 근거가 없으면 추가 변경 없이 그 판단을 완료 보고에 남긴다.
 
 ## 변경 유형별 검사와 별도 원격 검증
 
-| 변경 유형                         | 필요한 로컬 검사                                                           | 별도 원격 검증이 필요한 경우와 기존 도구                                                                                                                                                                                                                                          |
-| --------------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 안내 문서·서식                    | `npm run check`; 화면·API 영향이나 명시적 요청이 있으면 `npm run test:e2e` | 문서 변경만으로 원격 배포·DB 쓰기를 실행하지 않는다. 기존 측정은 해당 회차로 인용한다.                                                                                                                                                                                            |
-| CI·검사 설정·실행 환경            | `npm run check`와 `npm run test:e2e`                                       | 푸시 후 수정 내용을 포함한 GitHub CI의 SHA·실행 링크·단계 결과를 확인한다. 실제 Worker 배포는 별도 범위다.                                                                                                                                                                        |
-| 회원권 날짜·휴회·출석 순수 계산   | `npm run check`, 화면/조회 결과에 영향을 주면 `npm run test:e2e`           | 운영 API에 연결하는 작업에서는 해당 API의 원격 검증이 추가로 필요하다. 현재 미구현 업무 저장을 가상 조회 도구로 검증했다고 표시하지 않는다.                                                                                                                                       |
-| 화면·라우팅·조회 서비스           | `npm run check`와 `npm run test:e2e`                                       | 원격 조회 변경을 배포한 경우 `test:worker:remote`·`test:preview:remote`로 대상 개발 Worker의 응답을 확인하고 CPU·D1 증거를 별도로 대조한다.                                                                                                                                       |
-| Worker 조회·D1 스키마·repository  | `npm run check`와 `npm run test:e2e`                                       | 별도 개발 DB의 마이그레이션·제약·기존 자료 보존을 확인한다. `build:worker:remote`는 dry-run이며, `test:worker:remote`·`test:preview:remote`는 실제 원격 응답 검증이다. [가상 조회 절차](remote-validation.md)를 따른다.                                                           |
-| Google 인증·세션·관리자·지점 권한 | `npm run check`와 `npm run test:e2e`                                       | 승인된 실제 Google 브라우저 흐름과 임시 가상 계정의 `test:admin-access:remote`·`test:admin-session:remote`를 구분한다. 세션 교체·로그아웃·권한 해제와 실제 로그인 CPU·D1을 확인한다. [접근 검증](admin-access-validation.md), [Google 실측](google-auth-measurement.md)을 따른다. |
-| 성능·계측·무료 예산               | `npm run check`; 화면/조회 API 영향 시 `npm run test:e2e`                  | 같은 데이터·기간·배포 조건의 HTTP·invocation/root CPU·D1을 대조한다. `report:google-auth:remote`는 수집 파일의 대조, `budget:free`·`budget:google-auth:free`는 가정 예산 계산이다. 이 명령들은 새 원격 실측을 수행하지 않는다.                                                    |
+| 변경 유형                         | 필요한 로컬 검사                                                                                                       | 별도 원격 검증이 필요한 경우와 기존 도구                                                                                                                                                                                                                                          |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 안내 문서·서식                    | `npm run format:check`·`npm run lint:docs`·최종 diff/표시 확인; 실행 계약·설정이나 화면·API 영향은 해당 코드 검사 적용 | 문서 변경만으로 원격 배포·DB 쓰기를 실행하지 않는다. 기존 측정은 해당 회차로 인용한다.                                                                                                                                                                                            |
+| CI·검사 설정·실행 환경            | `npm run check`와 `npm run test:e2e`                                                                                   | 푸시 후 수정 내용을 포함한 GitHub CI의 SHA·실행 링크·단계 결과를 확인한다. 실제 Worker 배포는 별도 범위다.                                                                                                                                                                        |
+| 회원권 날짜·휴회·출석 순수 계산   | `npm run check`, 화면/조회 결과에 영향을 주면 `npm run test:e2e`                                                       | 운영 API에 연결하는 작업에서는 해당 API의 원격 검증이 추가로 필요하다. 현재 미구현 업무 저장을 가상 조회 도구로 검증했다고 표시하지 않는다.                                                                                                                                       |
+| 화면·라우팅·조회 서비스           | `npm run check`와 `npm run test:e2e`                                                                                   | 원격 조회 변경을 배포한 경우 `test:worker:remote`·`test:preview:remote`로 대상 개발 Worker의 응답을 확인하고 CPU·D1 증거를 별도로 대조한다.                                                                                                                                       |
+| Worker 조회·D1 스키마·repository  | `npm run check`와 `npm run test:e2e`                                                                                   | 별도 개발 DB의 마이그레이션·제약·기존 자료 보존을 확인한다. `build:worker:remote`는 dry-run이며, `test:worker:remote`·`test:preview:remote`는 실제 원격 응답 검증이다. [가상 조회 절차](remote-validation.md)를 따른다.                                                           |
+| Google 인증·세션·관리자·지점 권한 | `npm run check`와 `npm run test:e2e`                                                                                   | 승인된 실제 Google 브라우저 흐름과 임시 가상 계정의 `test:admin-access:remote`·`test:admin-session:remote`를 구분한다. 세션 교체·로그아웃·권한 해제와 실제 로그인 CPU·D1을 확인한다. [접근 검증](admin-access-validation.md), [Google 실측](google-auth-measurement.md)을 따른다. |
+| 성능·계측·무료 예산               | `npm run check`; 화면/조회 API 영향 시 `npm run test:e2e`                                                              | 같은 데이터·기간·배포 조건의 HTTP·invocation/root CPU·D1을 대조한다. `report:google-auth:remote`는 수집 파일의 대조, `budget:free`·`budget:google-auth:free`는 가정 예산 계산이다. 이 명령들은 새 원격 실측을 수행하지 않는다.                                                    |
 
 원격 명령은 모두 `npm run <명령>` 형식이다. `test:auth:remote`는 별도 개발 probe의 합성 서명·공개키 사전 진단으로, 실제 Google 로그인 전체 경로를 대신하지 않는다. 가상 계정·해시 세션의 준비도 실제 Google 발급 증거가 아니다.
 
@@ -145,7 +154,7 @@ Google CPU의 최신 실제 회차는 [CPU 개선·전체 대조](google-auth-cp
 
 ## GitHub CI와 실패 증거
 
-[check.yml](../.github/workflows/check.yml)의 워크플로 이름은 `Code checks`, job ID와 실제 검사 이름은 `check`다. `pull_request`와 `main` push에서 `npm ci` → `npm run check` → Chromium 설치 → `npm run test:e2e`를 실행한다. 원격 Cloudflare 검증은 이 CI에 포함되지 않는다.
+[check.yml](../.github/workflows/check.yml)의 워크플로 이름은 `Code checks`, job ID와 실제 검사 이름은 `check`다. `pull_request`와 `main` push에서 `npm ci` → `npm run check`(변경 문서 링크 검사 포함) → Chromium 설치 → `npm run test:e2e`를 실행한다. 원격 Cloudflare 검증은 이 CI에 포함되지 않는다.
 
 실패 시 `actions/upload-artifact@v7.0.1`로 `test-results/`를 `test-results` artifact에 업로드한다. 조건은 `if: failure()`, 보관은 7일, 파일이 없으면 `if-no-files-found: warn`이다. 현재 Playwright 설정의 실패 trace·스크린샷을 활용하며 별도 콘솔 로그 파일·리포터는 추가하지 않는다. 검사나 브라우저 설치가 E2E보다 먼저 실패하면 결과 파일이 없을 수 있다. 원인은 기존 Actions 단계 콘솔에서 확인하고, artifact 없음의 경고를 원래 실패의 통과로 해석하지 않는다. 성공 실행에서는 이 단계가 건너뛰어지므로 실패 업로드 자체의 실행 증거와 구분한다. [공식 artifact 동작](https://github.com/actions/upload-artifact)
 
@@ -174,6 +183,12 @@ job 취소·시간 제한으로 실행 자체가 끝나면 artifact 단계도 �
 | 실제 검사 이름        | `commits/f2deee6da75457c2c53e9ce515205b45382991b0/check-runs` | `check`, 앱 `github-actions` |
 
 관리자는 저장소 **Settings → Branches → Branch protection rules**에서 `main` 규칙을 확인하거나 추가하고, **Require status checks to pass before merging**에서 GitHub Actions의 `check`를 선택해 저장한다. **Require branches to be up to date before merging**을 적용할지는 팀 운영 정책으로 결정한다. 이미 ruleset을 사용하면 **Settings → Rules → Rulesets**의 `main` 대상 규칙에서 동일 검사를 선택하고 기존 규칙과 겹치는 조건도 확인한다. 검색 결과가 없으면 최근 `check` 실행을 먼저 확인한다. 이번 작업에서는 저장·보호 설정·리뷰 요구·플랜을 변경하지 않는다. [공식 보호 설정 절차](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/managing-a-branch-protection-rule), [검사 이름과 조건](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)
+
+### 2026-10-12 재조회: 현재 보호 상태와 조회 제한
+
+기존 2026-10-07 기록은 당시 결과로 보존한다. 현재 `branches/main`은 200·`protected: false`, 저장소 권한 조회는 ADMIN이다. classic protection·상위 rulesets·effective rules 조회는 모두 403이며 응답은 비공개 저장소의 해당 기능 사용에 GitHub Pro 또는 공개 전환이 필요하다고 안내한다. 상세 보호 설정과 우회 정책은 확인 불가이며, 현재 조회로 필수 검사에 의한 병합 차단이 강제된다고 확인할 수 없다. 권한·공개 여부·플랜·보호 설정은 변경하지 않았다.
+
+남은 관리자 작업은 현재 플랜에서 비공개 보호 규칙을 사용할 수 있는지 확인한 후 위 설정 절차로 `main` 대상 **Require a pull request before merging** 및 **Require status checks → GitHub Actions / check**를 지정하고 실제 실패 PR에서 병합 거절을 확인하는 것이다. 직접 push·관리자 우회도 팀 정책에 따라 제한해야 강제가 유지된다. PR 템플릿·독립 리뷰 문서·CI job의 존재만으로 이 외부 설정을 대체하지 않는다. 자동 병합·배포는 이번 보완 범위에 포함하지 않는다.
 
 ## 완료 보고
 

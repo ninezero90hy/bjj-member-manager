@@ -7,6 +7,7 @@
 | 업무 용어·운영 규칙   | [운영 명세](../requirements.md)                                                                          |
 | 구조·API·설계 결정    | [아키텍처](../architecture.md)와 해당 영역에서 연결한 문서                                               |
 | 코드·작업 규칙        | [루트 AGENTS.md](../../AGENTS.md), [프런트엔드](../../src/AGENTS.md), [Workers](../../workers/AGENTS.md) |
+| 상세 코딩·독립 리뷰   | [코드 리뷰 기준](code-review.md)                                                                         |
 | 검사·테스트·결과 보고 | [검증 기준](../validation.md)                                                                            |
 | 진행 상태             | [기존 이슈 관리](issue-tracker.md)                                                                       |
 
