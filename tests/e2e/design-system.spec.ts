@@ -39,22 +39,24 @@ async function expectHorizontalBounds(
   expect(observed.width).toBeCloseTo(expected.width, 1)
 }
 
-/** 브라우저의 RGB 색상으로 일반 글자 대비를 계산한다. */
+/** 불투명 배경 위 RGB/RGBA 글자를 합성한 실제 대비를 계산한다. */
 function contrastRatio(foreground: string, background: string): number {
-  const luminance = (color: string) => {
-    const channels = color
-      .match(/[\d.]+/g)
-      ?.slice(0, 3)
-      .map(Number)
-    if (!channels || channels.length !== 3) throw new Error('색상 관측 실패')
-    const linear = channels.map((channel) => {
-      const value = channel / 255
+  const luminance = (color: string, backingColor?: string) => {
+    const channels = color.match(/[\d.]+/g)?.map(Number)
+    if (!channels || channels.length < 3) throw new Error('색상 관측 실패')
+    const backingChannels = backingColor?.match(/[\d.]+/g)?.map(Number)
+    if (backingColor && (!backingChannels || backingChannels.length < 3))
+      throw new Error('배경 색상 관측 실패')
+    const opacity = channels[3] ?? 1
+    const linear = channels.slice(0, 3).map((channel, index) => {
+      const backingChannel = backingChannels?.[index] ?? channel
+      const value = (channel * opacity + backingChannel * (1 - opacity)) / 255
       if (value <= 0.04045) return value / 12.92
       return ((value + 0.055) / 1.055) ** 2.4
     })
     return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722
   }
-  const first = luminance(foreground)
+  const first = luminance(foreground, background)
   const second = luminance(background)
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05)
 }
@@ -133,11 +135,16 @@ async function expectKioskDeletion(scope: Locator, screenshot: () => Promise<voi
   const clear = scope.getByRole('button', { name: '전체 삭제', exact: true })
   const backspace = scope.getByRole('button', { name: '마지막 숫자 지우기', exact: true })
   for (const action of [
-    { button: clear, color: 'rgb(133, 84, 0)', background: 'rgb(255, 244, 220)', iconSize: 18 },
+    {
+      button: clear,
+      color: 'rgb(133, 84, 0)',
+      background: 'rgba(255, 146, 0, 0.08)',
+      iconSize: 18,
+    },
     {
       button: backspace,
       color: SECONDARY_TEXT_COLOR,
-      background: 'rgb(242, 244, 247)',
+      background: 'rgb(247, 247, 248)',
       iconSize: 22,
     },
   ]) {
@@ -264,6 +271,24 @@ test('앱 전체의 공통 폰트·입력·상태와 디자인 미리보기 연�
   expect(await activeBadge.evaluate((badge) => getComputedStyle(badge).color)).toBe(
     'rgb(11, 112, 85)',
   )
+  const sidebarColors = await page
+    .locator(
+      '.topbar .brand-caption, .topbar .branch-selector-label, .sidebar .nav-caption, .sidebar-bottom, .sidebar-bottom span',
+    )
+    .evaluateAll((elements) =>
+      elements.map((element) => {
+        const sidebar = element.closest('.sidebar, .topbar')
+        if (!sidebar) throw new Error('사이드바 표면 관측 실패')
+        return {
+          foreground: getComputedStyle(element).color,
+          background: getComputedStyle(sidebar).backgroundColor,
+        }
+      }),
+    )
+  for (const color of sidebarColors)
+    expect(contrastRatio(color.foreground, color.background)).toBeGreaterThanOrEqual(
+      MIN_TEXT_CONTRAST,
+    )
   await page.screenshot({ path: testInfo.outputPath('mat-app-admin.png') })
   await page.goto('/admin/suwon/development')
   await expect(page.getByRole('link', { name: 'MAT 디자인 시스템 미리보기' })).toHaveAttribute(
@@ -408,7 +433,7 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
       ),
     ).toHaveCount(0)
     const appearances = {
-      primary: { background: 'rgb(17, 121, 94)', foreground: 'rgb(255, 255, 255)' },
+      primary: { background: 'rgb(0, 94, 235)', foreground: 'rgb(255, 255, 255)' },
       outline: { background: 'rgb(255, 255, 255)', foreground: 'rgb(23, 23, 25)' },
       danger: { background: 'rgb(180, 35, 50)', foreground: 'rgb(255, 255, 255)' },
     }
@@ -461,7 +486,7 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
         foreground: getComputedStyle(element).color,
       }))
       expect(appearance.height).toBeGreaterThanOrEqual(MIN_ADMIN_CONTROL_HEIGHT)
-      expect(appearance.background).toBe('rgb(232, 235, 239)')
+      expect(appearance.background).toBe('rgb(244, 244, 245)')
       expect(appearance.foreground).toBe('rgb(105, 113, 126)')
     }
     await page.getByRole('tab', { name: '회원권 상품', exact: true }).click()
@@ -939,7 +964,7 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
         }
       })
       expect(guidanceAppearance).toEqual({
-        background: 'rgb(242, 244, 247)',
+        background: 'rgb(247, 247, 248)',
         padding: '16px',
         radius: '8px',
         paragraphMargin: '0px',
@@ -973,7 +998,7 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
     await expectKioskCopy(managerGuide, 14, 'rgb(133, 84, 0)')
     expect(
       await managerGuide.evaluate((element) => getComputedStyle(element).backgroundColor),
-    ).toBe('rgb(255, 244, 220)')
+    ).toBe('rgba(255, 146, 0, 0.08)')
     await expectNoOverflow()
     await kiosk.getByRole('button', { name: '다시 입력', exact: true }).click()
     lookup = {
@@ -999,10 +1024,10 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
     const readOnlyNotice = kiosk.getByText('회원권 조회입니다. 출석 기록은 저장되지 않습니다.', {
       exact: true,
     })
-    await expectKioskCopy(readOnlyNotice, 12, 'rgb(17, 121, 94)', 1.7)
+    await expectKioskCopy(readOnlyNotice, 12, 'rgb(0, 94, 235)', 1.7)
     expect(
       await readOnlyNotice.evaluate((element) => getComputedStyle(element).backgroundColor),
-    ).toBe('rgb(234, 245, 240)')
+    ).toBe('rgba(0, 102, 255, 0.05)')
     const saveButton = kiosk.getByRole('button', { name: '출석 저장', exact: true })
     const restart = kiosk.getByRole('button', { name: '처음으로', exact: true })
     await expectVerticalGap(saveButton, restart, 12)

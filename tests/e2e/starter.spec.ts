@@ -154,12 +154,14 @@ test('기본 화면 탐색과 직접 경로 접근', async ({ page }) => {
   expect(errors).toEqual([])
 })
 
-test('모바일 관리자·이력과 세로·가로 태블릿에서 화면 넘침 없음', async ({ page }) => {
-  for (const viewport of [
-    { width: 375, height: 812 },
-    { width: 768, height: 1024 },
-    { width: 1024, height: 768 },
-  ]) {
+for (const viewport of [
+  { width: 375, height: 812 },
+  { width: 768, height: 1024 },
+  { width: 1024, height: 768 },
+]) {
+  test(`모바일 관리자·이력과 세로·가로 태블릿에서 화면 넘침 없음 ${viewport.width}px`, async ({
+    page,
+  }) => {
     await page.setViewportSize(viewport)
     for (const route of [
       '/admin/suwon',
@@ -181,8 +183,8 @@ test('모바일 관리자·이력과 세로·가로 태블릿에서 화면 넘�
     await page.goto('/kiosk/suwon')
     const target = await page.getByRole('button', { name: '숫자 1', exact: true }).boundingBox()
     expect(target?.height).toBeGreaterThanOrEqual(60)
-  }
-})
+  })
+}
 
 test('관리자 지점 전환·새로고침·직접 상세 접근의 데이터 분리', async ({ page }) => {
   await page.goto('/admin/suwon/members/fixture-suwon-active')

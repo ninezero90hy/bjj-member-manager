@@ -81,13 +81,41 @@ export function AdminLayout() {
   return (
     <BranchContext.Provider value={branch}>
       <div className="admin-shell">
-        <aside className="sidebar">
+        <header className="topbar">
           <Link to={adminPath} className="brand">
             <span className="brand-symbol">M</span>
             <span>
               MAT<span className="brand-caption">주짓수 도장 관리</span>
             </span>
           </Link>
+          <label className="branch-selector">
+            <span className="branch-selector-label">관리 지점</span>
+            <SelectControl
+              aria-label="관리 지점"
+              value={branch.slug}
+              onChange={(event) => navigate(`/admin/${event.target.value}`)}
+            >
+              {availableBranches.map((item) => (
+                <option key={item.id} value={item.slug}>
+                  {item.name}
+                </option>
+              ))}
+            </SelectControl>
+          </label>
+          <Link className="button button-outline" to={`/kiosk/${branch.slug}`}>
+            태블릿 화면
+            <ArrowUpRight size={16} aria-hidden="true" />
+          </Link>
+          {session && (
+            <div className="admin-session-control">
+              <span>{session.admin.name}</span>
+              <button className="button button-outline" onClick={() => void logout()}>
+                로그아웃
+              </button>
+            </div>
+          )}
+        </header>
+        <aside className="sidebar">
           <p className="nav-caption">도장 운영</p>
           <nav aria-label="관리자 메뉴">
             {session?.admin.role === 'super_admin' && (
@@ -119,34 +147,6 @@ export function AdminLayout() {
           </div>
         </aside>
         <div className="admin-main">
-          <header className="topbar">
-            <label className="branch-selector">
-              <span className="branch-selector-label">관리 지점</span>
-              <SelectControl
-                aria-label="관리 지점"
-                value={branch.slug}
-                onChange={(event) => navigate(`/admin/${event.target.value}`)}
-              >
-                {availableBranches.map((item) => (
-                  <option key={item.id} value={item.slug}>
-                    {item.name}
-                  </option>
-                ))}
-              </SelectControl>
-            </label>
-            <Link className="button button-outline" to={`/kiosk/${branch.slug}`}>
-              태블릿 화면
-              <ArrowUpRight size={16} aria-hidden="true" />
-            </Link>
-            {session && (
-              <div className="admin-session-control">
-                <span>{session.admin.name}</span>
-                <button className="button button-outline" onClick={() => void logout()}>
-                  로그아웃
-                </button>
-              </div>
-            )}
-          </header>
           <main id="main-content" className="page-content">
             {mode === 'preview' && (
               <div className="preview-notice">
