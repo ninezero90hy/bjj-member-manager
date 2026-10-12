@@ -1,0 +1,99 @@
+# Wanted 공식 Montage 회원 화면 시범 비교 — #43
+
+기준 화면은 `d7df6a58864411e7af8f37365f7571f397837572`, 적용본은 `feat/43-wanted-montage-pilot` 브랜치다. 공식 `@montage-ui/core` 4.0.2와 transitive engine/theme/icon 4.0.2를 공개 npm에서 사용한다. 패키지명·공개 설치 경로는 [공식 v4.0.2 README](https://github.com/wanteddev/montage-web/blob/v4.0.2/packages/core/README.md)를 확인했다. 기존 3.x GitHub Packages 인증 거절 기록과 구분한다.
+
+모든 자료는 테스트 대역의 가상 회원·관리자이며 실제 계정·회원·외부 문서 저장은 없다. PC는 1280×900, 모바일은 390×844이며 같은 자료·입력·상태·뷰포트·100% 브라우저 배율로 캡처한다. 이미지는 실제 앱을 Playwright로 실행한 결과이며 생성형 목업이 아니다.
+
+## 유지한 구조와 변경
+
+- 기존 회원 상세/회원권 탭·native AdminActionDialog·라우팅·서비스/훅을 유지했다.
+- 모달의 열기/닫기·최초/복귀 포커스·초안·미확정 저장 시 닫기 차단·같은 요청 재확인과 기존 업무 API 계약을 유지했다.
+- 회원 목록의 Table과 버튼, 등록/수정의 TextField·TextArea·버튼만 공식 컴포넌트로 교체했다. Wanted 기본 파란색·입력 focus ring·컴포넌트 크기·모서리를 비교한다.
+- 기본 select·상태 배지·모달 외곽·목록 검색·다른 업무 화면·키오스크는 기존 구현이다. 전체 공식 컴포넌트 전환 완료로 표시하지 않는다.
+- 기존 전역 input focus와 공식 wrapper focus ring의 충돌, 브라우저 button border와 TextArea 배치만 시범 영역에서 정리했다. 별도 범용 래퍼나 새로운 상태 모델을 만들지 않았다.
+
+## 기본 화면
+
+### PC
+
+| 화면      | 변경 전                                             | 공식 적용 후                                            |
+| --------- | --------------------------------------------------- | ------------------------------------------------------- |
+| 회원 목록 | ![변경 전](compare/before-list-normal-1280.png)     | ![공식 적용 후](compare/after-list-normal-1280.png)     |
+| 회원 등록 | ![변경 전](compare/before-register-normal-1280.png) | ![공식 적용 후](compare/after-register-normal-1280.png) |
+| 회원 수정 | ![변경 전](compare/before-edit-normal-1280.png)     | ![공식 적용 후](compare/after-edit-normal-1280.png)     |
+
+### 모바일
+
+| 화면      | 변경 전                                            | 공식 적용 후                                           |
+| --------- | -------------------------------------------------- | ------------------------------------------------------ |
+| 회원 목록 | ![변경 전](compare/before-list-normal-390.png)     | ![공식 적용 후](compare/after-list-normal-390.png)     |
+| 회원 등록 | ![변경 전](compare/before-register-normal-390.png) | ![공식 적용 후](compare/after-register-normal-390.png) |
+| 회원 수정 | ![변경 전](compare/before-edit-normal-390.png)     | ![공식 적용 후](compare/after-edit-normal-390.png)     |
+
+회원 목록은 표와 주/보조 버튼의 공식 기본 스타일을 비교한다. 등록/수정은 입력 크기·focus ring·메모 영역·동작 버튼을 비교하며, 기존 모달 외곽과 탭 배치는 유지한다.
+
+## 상태별 결과
+
+<details>
+<summary>PC 주요 상태 비교</summary>
+
+| 상태           | 변경 전                                                  | 공식 적용 후                                                 |
+| -------------- | -------------------------------------------------------- | ------------------------------------------------------------ |
+| 검색 적용      | ![변경 전](compare/before-list-search-1280.png)          | ![공식 적용 후](compare/after-list-search-1280.png)          |
+| 빈 목록        | ![변경 전](compare/before-list-empty-1280.png)           | ![공식 적용 후](compare/after-list-empty-1280.png)           |
+| 조회 오류      | ![변경 전](compare/before-list-error-1280.png)           | ![공식 적용 후](compare/after-list-error-1280.png)           |
+| 로딩           | ![변경 전](compare/before-list-loading-1280.png)         | ![공식 적용 후](compare/after-list-loading-1280.png)         |
+| 등록 입력 거절 | ![변경 전](compare/before-register-invalid-1280.png)     | ![공식 적용 후](compare/after-register-invalid-1280.png)     |
+| 등록 저장 중   | ![변경 전](compare/before-register-saving-1280.png)      | ![공식 적용 후](compare/after-register-saving-1280.png)      |
+| 등록 미확정    | ![변경 전](compare/before-register-unconfirmed-1280.png) | ![공식 적용 후](compare/after-register-unconfirmed-1280.png) |
+| 수정 입력 거절 | ![변경 전](compare/before-edit-invalid-1280.png)         | ![공식 적용 후](compare/after-edit-invalid-1280.png)         |
+| 수정 저장 중   | ![변경 전](compare/before-edit-saving-1280.png)          | ![공식 적용 후](compare/after-edit-saving-1280.png)          |
+| 수정 미확정    | ![변경 전](compare/before-edit-unconfirmed-1280.png)     | ![공식 적용 후](compare/after-edit-unconfirmed-1280.png)     |
+
+</details>
+
+<details>
+<summary>모바일 주요 상태 비교</summary>
+
+| 상태           | 변경 전                                                 | 공식 적용 후                                                |
+| -------------- | ------------------------------------------------------- | ----------------------------------------------------------- |
+| 검색 적용      | ![변경 전](compare/before-list-search-390.png)          | ![공식 적용 후](compare/after-list-search-390.png)          |
+| 빈 목록        | ![변경 전](compare/before-list-empty-390.png)           | ![공식 적용 후](compare/after-list-empty-390.png)           |
+| 조회 오류      | ![변경 전](compare/before-list-error-390.png)           | ![공식 적용 후](compare/after-list-error-390.png)           |
+| 로딩           | ![변경 전](compare/before-list-loading-390.png)         | ![공식 적용 후](compare/after-list-loading-390.png)         |
+| 등록 입력 거절 | ![변경 전](compare/before-register-invalid-390.png)     | ![공식 적용 후](compare/after-register-invalid-390.png)     |
+| 등록 저장 중   | ![변경 전](compare/before-register-saving-390.png)      | ![공식 적용 후](compare/after-register-saving-390.png)      |
+| 등록 미확정    | ![변경 전](compare/before-register-unconfirmed-390.png) | ![공식 적용 후](compare/after-register-unconfirmed-390.png) |
+| 수정 입력 거절 | ![변경 전](compare/before-edit-invalid-390.png)         | ![공식 적용 후](compare/after-edit-invalid-390.png)         |
+| 수정 저장 중   | ![변경 전](compare/before-edit-saving-390.png)          | ![공식 적용 후](compare/after-edit-saving-390.png)          |
+| 수정 미확정    | ![변경 전](compare/before-edit-unconfirmed-390.png)     | ![공식 적용 후](compare/after-edit-unconfirmed-390.png)     |
+
+</details>
+
+## 긴 메모와 다운로드 크기
+
+별도 리뷰에서 요구된 긴 메모 증거를 보완한다. 12줄의 긴 가상 메모를 PC/모바일에서 동일하게 입력하고, 모달 내부에서 스크롤한 뒤 저장 버튼이 화면 안에 있으며 조작 가능하고 페이지 가로 넘침이 없는지 확인한다.
+
+| 화면           | 변경 전                                            | 공식 적용 후                                           |
+| -------------- | -------------------------------------------------- | ------------------------------------------------------ |
+| 긴 메모 PC     | ![변경 전](compare/before-edit-long-note-1280.png) | ![공식 적용 후](compare/after-edit-long-note-1280.png) |
+| 긴 메모 모바일 | ![변경 전](compare/before-edit-long-note-390.png)  | ![공식 적용 후](compare/after-edit-long-note-390.png)  |
+
+프로덕션 빌드의 `dist/client/assets`의 JS·CSS 합계이며 gzip은 동일한 level 9로 계산했다. 실제 네트워크 전송·기기 로딩 시간·Worker CPU 실측으로 해석하지 않는다. 기존 Pretendard 파일과 외부 폰트 요청 정책은 유지한다.
+
+| 측정          |   변경 전 | 시범 적용 후 |              증가 |
+| ------------- | --------: | -----------: | ----------------: |
+| JS 원문       | 624,883 B |    809,639 B |         184,756 B |
+| JS gzip 합계  | 174,946 B |    228,674 B | 53,728 B (+30.7%) |
+| CSS 원문      |  45,294 B |     89,707 B |          44,413 B |
+| CSS gzip 합계 |   8,238 B |     14,126 B |           5,888 B |
+
+공식 라이브러리 도입에는 위 다운로드 비용이 있다. 전체 확대 전에 시각적 이점과 실제 태블릿 성능을 함께 판단하며 이번 시범만으로 성능 완료를 표시하지 않는다. npm audit는 기존 Cloudflare 개발 도구 계열 high 4건을 동일하게 보고했고 새 취약 패키지는 없었다. 무관한 도구 업그레이드는 이번 시범에서 하지 않았다.
+
+## 검증과 남은 범위
+
+이전/이후의 상태 캡처 테스트는 같은 가상 자료와 응답을 사용한다. 입력 거절은 수정·닫기가 가능하고, 저장 중·미확정에서는 입력/닫기를 차단하며 Escape로도 모달이 닫히지 않아야 한다. 기존 회귀 테스트는 모달 초안·탭 이동·키보드 포커스·등록/수정 저장·멱등을 확인한다.
+
+공식 컴포넌트 검사는 주 버튼의 기본 파란색, browser border 제거, 실제 공식 field wrapper·44px 이상 조작 표면·focus ring과 native dialog·복귀 포커스를 확인한다. 실제 메모의 접근성 이름을 기준으로 캡처하고 공식 API에 없는 DOM 속성을 가정하지 않는다. 초기 캡처 준비의 상대 import/포트 오류와 메모 선택자·없는 버튼 속성 검사 실패는 수정했다. 첫 전체 E2E의 143건 통과/2건 실패에서 공식 Button의 내부 aria-labelledby가 기존 페이지 이동 이름을 덮어쓰는 문제를 찾아 기존 aria-label을 우선하도록 고쳤다. 환불 테스트는 이전 DOM의 열린 메뉴를 조회한 직후 재조회 DOM으로 교체되어 메뉴가 닫히는 trace가 확인돼, 새 환불 요약을 먼저 기다리는 검증을 추가했다. 환불/탭/모달 제품 코드는 변경하지 않았고 기존 기대값·시간 제한을 완화하지 않았다.
+
+최종 전체 check·E2E·별도 Standards/Spec 리뷰·수정본 CI 결과는 이슈/PR에 기록한다. 실제 Google 계정·외부 시트 쓰기·운영 Worker/D1·실제 태블릿을 검증하지 않았다. 시각적 채택·전체 확장 방향은 사용자의 비교 의견 후 결정하며 #43은 열어 둔다.
