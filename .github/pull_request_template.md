@@ -22,3 +22,34 @@
 - 병합 조건: GitHub CI 결과와 필수 검사·리뷰 강제 여부를 구분. 보호 설정 미확인/미적용이면 수동 확인 결과와 남은 외부 설정:
 
 <!-- 상세 기준: docs/agents/code-review.md. 승인·보호 설정은 별도이며 템플릿 작성 자체는 병합 차단을 보장하지 않는다. -->
+
+<!-- review-evidence:v1 -->
+
+```json
+{
+  "version": 1,
+  "mode": "full",
+  "headSha": "<현재 PR HEAD>",
+  "requirements": "<이슈·명세 링크 또는 user-request: 실제 요청>",
+  "snapshotSha256": "<최종 리뷰 자료 SHA-256>",
+  "reviews": {
+    "standards": {
+      "url": "<원문 링크>",
+      "status": "<실행 상태>",
+      "unresolvedRequired": "<남은 필수 지적 수>",
+      "disposition": "<처리 결과>"
+    },
+    "spec": {
+      "url": "<원문 링크>",
+      "status": "<실행 상태>",
+      "unresolvedRequired": "<남은 필수 지적 수>",
+      "disposition": "<처리 결과>"
+    }
+  },
+  "validation": { "executed": ["<실제 검사·결과·증거>"], "unverified": "<미확인 범위 또는 없음>" }
+}
+```
+
+<!-- /review-evidence -->
+
+<!-- 필드·원문 블록·보수적 small 예외: docs/agents/code-review.md#review-evidence-검사-계약. 자리표시자는 검사 실패다. 최종 SHA는 PR 본문·댓글에 기록하고 커밋 파일에 넣지 않는다. -->

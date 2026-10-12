@@ -221,3 +221,34 @@ job 취소·시간 제한으로 실행 자체가 끝나면 artifact 단계도 �
 PR #46의 기기 세션 E2E는 개발 StrictMode의 최초 요청이 정확히 두 번 네트워크에 도달한다고 기대했다. 첫 mount의 fetch가 cleanup에서 네트워크 전달 전에 취소되면 한 번만 관측된다. 이 경로를 고정했을 때 기존 테스트의 `Expected: 2 / Received: 1` 실패를 재현했다. 이는 자동 재전송의 증거가 아니므로 제품 코드를 바꾸지 않는다.
 
 `tests/e2e/kiosk-lookups.spec.ts`는 일반 브라우저 요청과 첫 fetch의 네트워크 전 취소를 각각 검증한다. 통신 장애·D1 장애 뒤 30초 동안 추가 요청 없음, 수동 재확인당 한 요청, 장애 안내·재확인 버튼 유지와 최종 정상 화면을 검사한다. 응답 단계는 최초 전송 횟수와 분리한다. 취소 경로에서는 fetch 시작 두 번·첫 요청 취소·네트워크 한 번도 확인한다. 회귀 검사는 기존 `npm run test:e2e`와 CI에서 실행하며 retries·timeout·skip을 늘리지 않는다.
+
+## review-evidence 실행과 병합 보호의 연결
+
+[증거 계약](agents/code-review.md#review-evidence-검사-계약)에 따라 기존 `review:prepare`·PR 템플릿·독립 리뷰 원문을 재사용한다. `scripts/review-evidence/review-evidence.test.ts`는 실제 GitHub에 쓰지 않는 API fixture로 누락·만료·접근 불가·지적 미해결·최신 정상·small 허용/위장·잘린 diff·기존 코드 fence 안의 명령 변경·원문 삭제·같은 HEAD 재검사·새 HEAD·실행 중 변경·페이지/조회 실패를 검사한다. 기존 `npm run check`의 Vitest에 포함된다. 기존 check와 전체 E2E·`--fail-on-flaky-tests`·진단용 CI retry1은 유지한다.
+
+[review-evidence.yml](../.github/workflows/review-evidence.yml)은 main 코드만 checkout하고 의존성을 PR에서 설치하거나 PR 코드를 실행하지 않는다. 권한은 contents/PR/issues 읽기와 검사 결과 게시에 필요한 checks 쓰기뿐이다. Node 기본 API만 사용하며 새 AI 리뷰 플랫폼·리뷰 실행기·비밀키를 만들지 않는다. workflow job 표시 이름 `Review evidence publisher`는 기본 브랜치 실행의 상태이며, 필수 검사로 선택할 이름은 **PR HEAD에 Checks API로 게시한 `review-evidence`**다. 서로 다른 SHA의 표시를 혼동하지 않는다. publisher 전체 결과는 열린 PR들의 통합 결과이므로 다른 PR의 증거 누락으로 실패할 수 있으며 각 PR의 실제 gate 상태는 해당 HEAD의 review-evidence를 확인한다.
+
+새 커밋·PR 본문 수정은 `pull_request_target`, 댓글 생성/수정/삭제는 `issue_comment`, 연결 이슈 본문 수정/삭제는 `issues`, 수동 재확인은 `workflow_dispatch`로 처리한다. 원문 하나가 여러 PR에 연결될 수 있고 concurrency는 대기 이벤트를 합칠 수 있으므로 모든 관련 이벤트에서 main 대상 열린 PR 전체를 재조회한다. 새 PR 이벤트가 원문 삭제 이벤트를 대체해도 다른 PR의 오래된 성공을 남기지 않도록 한다. main PR의 code 실행·개발 재개는 하지 않는다. 저장소 단위 concurrency로 직렬화하고 진행 중 실행을 취소하지 않는다. 각 실행은 이벤트의 오래된 SHA 대신 현재 API 값을 읽고 같은 HEAD의 자체 Check Run을 재검사 상태로 돌린 후 증거·원문·최종 HEAD를 다시 대조한다. 지연된 실행이 더 늦게 완료해 새 결과를 덮어쓰는 경합을 줄인다.
+
+GitHub 이벤트는 비동기이며 `GITHUB_TOKEN`으로 만든 일부 변경은 후속 이벤트가 자동 발생하지 않는다. 이 경우 수동 dispatch로 재확인한다. 기존 체크 조회·원문 접근·결과 게시 실패는 성공으로 대체하지 않고 Actions 실패로 보고한다. API 전체 장애에서는 이전 체크를 즉시 무효화할 수 없고 job 취소는 in_progress 상태를 남길 수 있다. 원문을 포함한 임의 데이터는 명령 인자로 삽입하거나 실행하지 않는다. 링크는 동일 저장소 GitHub API로 제한하고 redirect를 거절한다. 숨은 권한 확대·필수 job의 조건부 skip은 추가하지 않는다.
+
+### 최초 도입과 준비된 보호 설정
+
+신뢰 워크플로 파일과 검사 코드는 먼저 main에 도입돼야 한다. 도입 PR은 fixture 전체와 최종 SHA의 읽기 전용 `review:verify -- --pr <번호>`로 확인하고, 기존 check의 최종 CI·E2E와 Standards/Spec 원문을 연결한다. 이 PR에서 새 main 워크플로가 이미 강제된 것처럼 보고하지 않는다. 사용자가 도입 PR을 검토·병합한 뒤 새/열린 PR에서 workflow를 실행해 PR HEAD의 `review-evidence`를 확인한다. 자동 병합·운영 배포는 하지 않는다.
+
+보호 기능을 사용할 수 있는 환경에서는 검사 정상 실행 후 아래 정확한 Ruleset을 최종 승인 대상으로 제시한다.
+
+| 설정                     | 적용안                                                            |
+| ------------------------ | ----------------------------------------------------------------- |
+| 대상 / Enforcement       | main / Active                                                     |
+| PR 필수 / 필수 승인      | 활성 / 0명 (AI 원문은 GitHub APPROVED 리뷰가 아님)                |
+| 필수 검사                | check, review-evidence; 가능한 경우 예상 출처 github-actions 지정 |
+| 최신 base 필요           | 활성                                                              |
+| force push / 브랜치 삭제 | 차단 / 제한                                                       |
+| bypass                   | 빈 목록                                                           |
+
+영향: main 직접 push·검사/증거 누락 PR 병합·오래된 base·force push·삭제를 제한한다. 복구: 승인받은 관리자가 해당 Ruleset만 Disabled로 변경하거나 변경 전 내보낸 설정으로 복원한다. 다른 보호 규칙을 일괄 해제하지 않는다. 적용 전에 현재 규칙과 충돌을 확인하고 최종 승인을 받는다. 지원되지 않으면 구매·공개 전환·우회 설정을 하지 않는다.
+
+2026-10-12 확인한 현재 환경은 비공개·ADMIN·main protected:false, 보호/Rulesets/effective rules 모두403 플랜 제한이다. 이번 구현에서 외부 보호 설정은 변경하지 않는다. 따라서 상태는 **검사 코드·워크플로는 PR로 준비됨, 신뢰된 서버 검사 활성화는 main 도입 후, GitHub 실제 병합 차단은 미적용**이다. 로컬 읽기 전용 검사·훅·스크립트를 서버 보호로 설명하지 않는다.
+
+보호 적용 후에만 승인된 테스트용 PR로 실패 check·증거 누락/이전 HEAD가 실제 병합을 막는지 확인한다. main에 실패 커밋·실제 업무 자료를 넣지 않는다. 이번 도입에서는 보호 적용·서버 병합 차단 검증을 **미실행**으로 기록한다. 서버 검사 결과와 리뷰 원문의 품질 판단 및 보호에 의한 차단은 각각 보고한다.
