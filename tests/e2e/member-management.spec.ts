@@ -1418,6 +1418,17 @@ test('미확정 등록은 같은 키로 확인하고 성공 후 직접 상세와
       }),
   )
   await page.goto('/admin/suwon/members')
+  await expect(page.getByRole('button', { name: '회원 등록', exact: true })).toBeEnabled()
+  await expect(
+    page.getByRole('button', { name: /가져오기|내보내기/, includeHidden: true }),
+  ).toHaveCount(0)
+  await expect(
+    page.getByRole('region', {
+      name: '회원 파일 가져오기·내보내기',
+      exact: true,
+      includeHidden: true,
+    }),
+  ).toHaveCount(0)
   await page.getByRole('button', { name: '회원 등록', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '회원 등록', exact: true })
   const form = dialog.getByRole('region', { name: '회원 등록', exact: true })
@@ -1470,6 +1481,16 @@ test('서버 검색·상태·페이지를 요청하며 조회 실패를 빈 목�
   })
   await page.goto('/admin/suwon/members')
   await expect(page.getByText(member.name, { exact: true })).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: /가져오기|내보내기/, includeHidden: true }),
+  ).toHaveCount(0)
+  await expect(
+    page.getByRole('region', {
+      name: '회원 파일 가져오기·내보내기',
+      exact: true,
+      includeHidden: true,
+    }),
+  ).toHaveCount(0)
   await expect(page.getByText('이 페이지 1명', { exact: true })).toBeVisible()
   await expect(page.getByText('테스트 자료', { exact: false })).toHaveCount(0)
   await expect(page.getByText('D1 저장', { exact: false })).toHaveCount(0)

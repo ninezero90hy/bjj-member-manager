@@ -623,12 +623,6 @@
 .search-field input:focus-visible {
   outline: none;
 }
-.member-directory-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--mat-space-3);
-}
 .member-directory-scroll:focus-visible,
 .member-directory-viewport:focus-visible {
   outline: 3px solid var(--mat-focus);
