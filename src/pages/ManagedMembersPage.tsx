@@ -9,7 +9,6 @@ import {
   TableHeadCell,
   TableCell,
 } from '@montage-ui/core'
-import { MemberTransferPanel } from './MemberTransferPanel'
 import { useState } from 'react'
 import { formatPhoneNumber } from '../domain/phone'
 import { ArrowLeft, ArrowRight, Search } from 'lucide-react'
@@ -168,10 +167,8 @@ function MemberRegistrationForm({
 export function ManagedMembersPage() {
   const branch = useBranch()
   const [search, setSearch] = useState<MemberSearch>(DEFAULT_SEARCH)
-  const [revision, setRevision] = useState(0)
-  const [transferOpen, setTransferOpen] = useState(false)
   const [registration, setRegistration] = useState<{ today: string; opened: boolean }>()
-  const { loading, error, result } = useManagedMembers(branch.id, search, revision)
+  const { loading, error, result } = useManagedMembers(branch.id, search, 0)
   const directory = result && 'members' in result ? result : undefined
 
   function renderMembers() {
@@ -239,44 +236,22 @@ export function ManagedMembersPage() {
         title="회원 관리"
         description="허용된 지점의 저장된 회원을 조회하고 등록합니다."
         action={
-          <div className="member-directory-actions">
-            <Button
-              className="montage-button"
-              size="large"
-              variant="outlined"
-              color="assistive"
-              disabled={transferOpen}
-              onClick={() => setTransferOpen(true)}
-            >
-              회원 가져오기·내보내기
-            </Button>
-            <Button
-              className="montage-button"
-              size="large"
-              disabled={!directory || loading}
-              onClick={() => {
-                if (!directory) return
-                setRegistration((previous) => ({
-                  today: previous?.today ?? directory.today,
-                  opened: true,
-                }))
-              }}
-            >
-              회원 등록
-            </Button>
-          </div>
+          <Button
+            className="montage-button"
+            size="large"
+            disabled={!directory || loading}
+            onClick={() => {
+              if (!directory) return
+              setRegistration((previous) => ({
+                today: previous?.today ?? directory.today,
+                opened: true,
+              }))
+            }}
+          >
+            회원 등록
+          </Button>
         }
       />
-      {transferOpen && (
-        <MemberTransferPanel
-          key={branch.id}
-          branch={branch}
-          onClose={() => {
-            setTransferOpen(false)
-            setRevision(revision + 1)
-          }}
-        />
-      )}
       {registration && (
         <MemberRegistrationForm
           today={registration.today}

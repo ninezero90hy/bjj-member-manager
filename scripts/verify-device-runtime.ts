@@ -1,4 +1,3 @@
-import { parseMemberSnapshot } from '../src/domain/memberTransfer.ts'
 import { parseAdminDashboard } from '../src/domain/adminDashboard.ts'
 import { todayInSeoul, addDays } from '../src/domain/membership.ts'
 import {
@@ -105,29 +104,29 @@ export async function verifyDeviceRuntime(
       Cookie: `bjj_admin=${runtimeActor.credential}`,
       'X-CSRF-Token': await sessionCsrf(runtimeActor.credential),
     }
-    const exported = await runtimeFetch(`/api/admin/dojos/${dojo}/member-export`, {
+    const membersPath = `/api/admin/dojos/${dojo}/members`
+    const memberDirectory = await runtimeFetch(membersPath, {
       headers: adminHeaders,
     })
-    assert.equal(exported.status, 200)
-    assert.equal(exported.headers.get('Cache-Control'), 'no-store')
-    assert(parseMemberSnapshot(await exported.json(), dojo).members.length > 0)
+    assert.equal(memberDirectory.status, 200)
+    assert.equal(memberDirectory.headers.get('Cache-Control'), 'no-store')
+    const removedExport = await runtimeFetch(`/api/admin/dojos/${dojo}/member-export`, {
+      headers: adminHeaders,
+    })
+    assert.equal(removedExport.status, 404)
+    assert.equal(removedExport.headers.get('Cache-Control'), 'no-store')
+    assert.match(removedExport.headers.get('Content-Type') ?? '', /^application\/json\b/u)
+    assert.deepEqual(await removedExport.json(), {
+      code: 'NOT_FOUND',
+      message: '경로를 찾을 수 없습니다.',
+    })
     assert.equal(
       (
-        await runtimeFetch(`/api/admin/dojos/${dojo}/member-export`, {
+        await runtimeFetch(membersPath, {
           headers: { ...adminHeaders, Origin: 'https://foreign.example' },
         })
       ).status,
       403,
-    )
-    assert.equal(
-      (
-        await runtimeFetch(`/api/admin/dojos/${dojo}/member-export`, {
-          headers: adminHeaders,
-          method: 'POST',
-          body: '{}',
-        })
-      ).status,
-      405,
     )
     const register = await runtimeFetch(base, {
       method: 'POST',
@@ -478,7 +477,7 @@ export async function verifyDeviceRuntime(
     assert.equal((await select()).status, 401)
     assert.equal((await checkIn()).status, 401)
     console.log(
-      '실제 원래 Worker 라우팅의 로컬 HTTP 기기 등록·발급·연결·관리자 출석 조회/수동/정정/감사·Origin/CSRF/버전·휴회/환불 새 요청/같은 키·지점 경계·해제 즉시 차단 검증 통과.',
+      '실제 원래 Worker 라우팅의 로컬 HTTP 인증 회원 조회·제거된 내보내기 경로 JSON 404·기기 등록/발급/연결·관리자 출석 조회/수동/정정/감사·Origin/CSRF/버전·휴회/환불 새 요청/같은 키·지점 경계·해제 즉시 차단 검증 통과.',
     )
   } finally {
     await worker.stop()

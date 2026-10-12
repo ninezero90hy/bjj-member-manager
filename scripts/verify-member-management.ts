@@ -1,4 +1,3 @@
-import { memberExportResponse, exportMemberSnapshot } from '../workers/members/export.ts'
 import { verifyOperationalWorkflow } from './verify-operational-workflow.ts'
 import {
   verifyAdminDashboardQueries,
@@ -184,68 +183,33 @@ async function verifyMemberSearch(database: D1Database, actor: MemberActor, memb
   )
   assert.equal(valid.status, 200)
   assert.equal(valid.headers.get('Cache-Control'), 'no-store')
-  const snapshot = await exportMemberSnapshot(database, actor, SUWON, NOW)
-  assert(snapshot.members.some((entry) => entry.id === memberId))
-  assert(snapshot.members.every((entry) => !('membership' in entry) && !('credential' in entry)))
-  const exportRequest = (
-    suffix = '',
-    selectedHeaders: Record<string, string> = headers,
-    method = 'GET',
-  ) =>
-    memberExportResponse(
-      new Request(`${ORIGIN}/api/admin/dojos/${SUWON}/member-export${suffix}`, {
-        headers: selectedHeaders,
-        method,
+  const deniedRequests: [Record<string, string>, number][] = [
+    [{ 'X-Bjj-Admin-Version': String(actor.version + 1) }, 409],
+    [{ Cookie: '' }, 401],
+    [{ Origin: 'https://other.example.test' }, 403],
+  ]
+  for (const [changedHeaders, status] of deniedRequests) {
+    const denied = await memberManagementResponse(
+      new Request(`${ORIGIN}/api/admin/dojos/${SUWON}/members`, {
+        headers: { ...headers, ...changedHeaders },
       }),
       environment,
       dependencies,
     )
-  const exported = await exportRequest()
-  assert.equal(exported.status, 200)
-  assert.equal(exported.headers.get('Cache-Control'), 'no-store')
-  assert.equal((await exportRequest('?q=ignored')).status, 400)
-  assert.equal((await exportRequest('', headers, 'POST')).status, 405)
-  assert.equal(
-    (await exportRequest('', { ...headers, 'X-Bjj-Admin-Version': String(actor.version + 1) }))
-      .status,
-    409,
-  )
-  assert.equal((await exportRequest('', { ...headers, Cookie: '' })).status, 401)
-  assert.equal(
-    (await exportRequest('', { ...headers, Origin: 'https://other.example.test' })).status,
-    403,
-  )
-  await assert.rejects(
-    exportMemberSnapshot(database, { ...actor, version: actor.version + 1 }, SUWON, NOW),
-    AuthError,
-  )
-  await assert.rejects(
-    exportMemberSnapshot(database, actor, 'unknown-export-branch', NOW),
-    AuthError,
-  )
-  await assert.rejects(
-    exportMemberSnapshot(database, actor, SUWON, '2050-01-01T00:00:00.000Z'),
-    AuthError,
-  )
-  await database
-    .prepare(
-      `WITH RECURSIVE sequence(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM sequence WHERE i<501)
-    INSERT INTO members(id,dojo_id,name,phone,phone_last4,registered_date,created_at,updated_at)
-    SELECT 'synthetic-export-limit-' || i, ?, '내보내기 상한 가상', '1000','1000','2026-10-07',?,? FROM sequence`,
-    )
-    .bind(SUWON, NOW, NOW)
-    .run()
-  try {
-    await assert.rejects(
-      exportMemberSnapshot(database, actor, SUWON, NOW),
-      (failure: unknown) => failure instanceof AuthError && failure.code === 'EXPORT_LIMIT',
-    )
-  } finally {
-    await database
-      .prepare("DELETE FROM members WHERE dojo_id = ? AND id LIKE 'synthetic-export-limit-%'")
-      .bind(SUWON)
-      .run()
+    assert.equal(denied.status, status)
   }
+  await assert.rejects(
+    queries.list({ ...actor, version: actor.version + 1 }, SUWON, criteria, today, NOW),
+    AuthError,
+  )
+  await assert.rejects(
+    queries.list(actor, 'unknown-member-branch', criteria, today, NOW),
+    AuthError,
+  )
+  await assert.rejects(
+    queries.list(actor, SUWON, criteria, today, '2050-01-01T00:00:00.000Z'),
+    AuthError,
+  )
   for (const query of ['page=1001', 'status=invalid', 'q=a&q=b']) {
     assert.equal(
       (

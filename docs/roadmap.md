@@ -46,6 +46,10 @@
 
 운영에서 반복되는 요구가 확인된 뒤 검토할 기능은 [개발 후보 이슈 #18](https://github.com/ninezero90hy/bjj-member-manager/issues/18)에서 관리한다. 후보를 구현 대상으로 확정하면 별도 작업 이슈로 나누고 운영 규칙·권한·기존 계약 영향을 정의한다.
 
+2026-10-12 사용자 결정으로 회원 XLSX 가져오기·내보내기와 Google Sheets 내보내기는 현재 제공 범위와 개발 후보에서 제외한다. [제거 작업 #57](https://github.com/ninezero90hy/bjj-member-manager/issues/57)에서 전용 화면·API·의존성과 안내를 정리하며, 기존 구현 기록은 당시 이력으로 보존한다. 향후 필요하면 새로운 요구사항과 별도 이슈로 정의한다. Google 관리자 로그인·D1 원본·SQL 백업과 복구는 유지한다.
+
+[출석 기록 기간 조회 개선 #56](https://github.com/ninezero90hy/bjj-member-manager/issues/56)은 화면 안과 날짜 정책의 선택 대기이며 구현은 보류한다.
+
 ## 이슈 관리 방법
 
 - 대표 로드맵에 하위 작업 이슈를 연결한다. 각 작업에는 목표·범위·완료 기준·선행 이슈·구현 PR을 기록한다.
