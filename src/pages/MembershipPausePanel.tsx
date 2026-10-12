@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
-import { formatPhoneNumber } from '../domain/phone'
+import { MemberDialogDescription } from '../components/shared'
 import { evaluatePauseRequest } from '../domain/membership'
 import { useAdminMutation } from '../hooks/useAdminMutation'
 import { saveMembershipPause } from '../services/membershipPause'
@@ -54,7 +54,7 @@ export function MembershipPausePanel({
       <AdminActionDialog
         open={opened}
         title="휴회 등록"
-        description={`${member.name} · ${formatPhoneNumber(member.phone)}`}
+        description={<MemberDialogDescription name={member.name} phone={member.phone} />}
         closeDisabled={mutation.locked}
         onClose={() => setOpened(false)}
       >

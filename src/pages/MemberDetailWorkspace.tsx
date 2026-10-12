@@ -83,9 +83,6 @@ export function MemberDetailWorkspace({
       <section className="panel member-profile-summary" aria-label="회원 요약">
         <div className="member-summary-heading">
           <div className="member-summary-identity">
-            <span className="member-summary-avatar">
-              <UserRound size={28} aria-hidden="true" />
-            </span>
             <div>
               <div className="member-summary-title">
                 <h1>{member.name}</h1>

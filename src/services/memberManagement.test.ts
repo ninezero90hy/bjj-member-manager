@@ -28,6 +28,39 @@ const search = { q: '', status: 'all', page: 1 } as const
 afterEach(() => vi.unstubAllGlobals())
 
 describe('인증 회원 API 계약', () => {
+  it('조회 실패는 저장 미확정과 구분하고 오류 코드·상태를 보존한다', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn<typeof fetch>()
+        .mockImplementation(async () =>
+          Response.json({ code: 'MEMBER_REQUEST_FAILED' }, { status: 503 }),
+        ),
+    )
+    await expect(memberManagement.list(member.branchId, search, 1)).rejects.toMatchObject({
+      code: 'MEMBER_REQUEST_FAILED',
+      status: 503,
+      message: '회원 정보를 불러오지 못했습니다. 잠시 후 조회를 다시 시도해주세요.',
+    })
+    await expect(
+      memberManagement.register(
+        member.branchId,
+        {
+          name: member.name,
+          phone: member.phone,
+          registeredDate: member.registeredDate,
+          note: '',
+        },
+        'synthetic-request-key',
+        'synthetic-csrf',
+        1,
+      ),
+    ).rejects.toMatchObject({
+      code: 'MEMBER_REQUEST_FAILED',
+      status: 503,
+      message: '회원 요청을 처리하지 못했습니다. 저장 요청은 같은 입력으로 다시 확인해주세요.',
+    })
+  })
   it('권한 버전·동일 출처 쿠키·취소·캐시 금지로 서버 검색을 요청한다', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(directory))
     vi.stubGlobal('fetch', fetchMock)

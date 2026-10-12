@@ -1,7 +1,7 @@
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { KioskConnection } from './KioskConnection'
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Check, Delete, RotateCcw } from 'lucide-react'
+import { ArrowLeft, Delete, RotateCcw } from 'lucide-react'
 import { branches, findBranch } from '../config/branches'
 import type { Branch } from '../config/branches'
 import { NotFoundPage } from './ProjectPages'
@@ -147,10 +147,6 @@ function BranchKiosk({ branch }: { branch: Branch }) {
     if (selected && selectedStatus)
       return (
         <div className="kiosk-result" aria-live="polite">
-          <div className="result-icon">
-            <Check size={30} aria-hidden="true" />
-          </div>
-          <p className="eyebrow">MEMBERSHIP</p>
           <h1>{selected.displayName}님</h1>
           <p className="kiosk-instruction">회원권 정보를 확인해주세요.</p>
           <StatusBadge status={selectedStatus} />
@@ -190,7 +186,6 @@ function BranchKiosk({ branch }: { branch: Branch }) {
     if (matches)
       return (
         <div className="kiosk-selection">
-          <p className="eyebrow">FIND YOUR MEMBERSHIP</p>
           <h1>{matches.length ? '본인을 선택해주세요' : '회원을 찾을 수 없습니다'}</h1>
           <p className="kiosk-instruction">
             {matches.length
@@ -217,7 +212,6 @@ function BranchKiosk({ branch }: { branch: Branch }) {
       )
     return (
       <>
-        <p className="eyebrow">WELCOME TO THE MAT</p>
         <h1>출석 · 회원권 확인</h1>
         <p className="kiosk-instruction">휴대폰 번호 뒤 4자리를 입력해주세요.</p>
         <div

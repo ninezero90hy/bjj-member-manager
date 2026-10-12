@@ -106,9 +106,12 @@ async function request(path: string, version: number, options: RequestInit = {})
     const failure =
       body !== null && typeof body === 'object' && !Array.isArray(body) ? record(body) : {}
     const code = typeof failure.code === 'string' ? failure.code : 'MEMBER_REQUEST_FAILED'
+    const isReadRequest = (options.method ?? 'GET').toUpperCase() === 'GET'
     throw new AdminAuthError(
       code,
-      '회원 요청을 처리하지 못했습니다. 저장 요청은 같은 입력으로 다시 확인해주세요.',
+      isReadRequest
+        ? '회원 정보를 불러오지 못했습니다. 잠시 후 조회를 다시 시도해주세요.'
+        : '회원 요청을 처리하지 못했습니다. 저장 요청은 같은 입력으로 다시 확인해주세요.',
       response.status,
     )
   }

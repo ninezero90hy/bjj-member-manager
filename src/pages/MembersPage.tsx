@@ -57,7 +57,12 @@ function PreviewMembersPage() {
         </EmptyState>
       )
     return (
-      <div className="table-scroll">
+      <div
+        className="table-scroll member-directory-scroll"
+        role="region"
+        aria-label="회원 목록 표"
+        tabIndex={0}
+      >
         <table>
           <thead>
             <tr>
@@ -278,8 +283,8 @@ function MembershipProductsPreview({
         ))}
       </dl>
       <p className="helper-text">
-        현재 이용기간과 구매 당시 확정된 날짜는 별도로 보존합니다. 달력 개월 계산과 회원권
-        등록·연장·결제 저장은 이후 구현합니다.
+        현재 이용기간과 구매 당시 확정된 날짜는 별도로 보존합니다. 이 미리보기는 조회 전용이며
+        회원권 등록·연장·결제 기록은 인증된 관리자 화면에서 처리합니다.
       </p>
     </section>
   )

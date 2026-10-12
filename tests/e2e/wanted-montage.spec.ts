@@ -379,3 +379,66 @@ for (const width of [1280, 390]) {
     })
   }
 }
+
+for (const width of [768, 390]) {
+  test(`좁은 회원 목록은 메뉴·긴 이름·상세 이동과 키보드 스크롤을 유지한다 ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: width === 768 ? 1024 : 844 })
+    await prepareMemberScreens(page)
+    const longName = '가상 김수련 긴 이름 표시 확인'
+    await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) =>
+      route.fulfill({ json: { ...DIRECTORY, members: [{ ...PROFILE, name: longName }] } }),
+    )
+    await page.goto('/admin/suwon/members')
+    const directory = page.getByRole('region', { name: '회원 목록 표', exact: true })
+    const memberName = directory.getByRole('cell', { name: longName, exact: true })
+    const detail = directory.getByRole('link', { name: `${longName} 상세 조회`, exact: true })
+    await expect(memberName).toBeInViewport()
+    await expect(detail).toBeInViewport()
+    expect((await memberName.boundingBox())?.width).toBeGreaterThanOrEqual(160)
+    const menu = await page.getByRole('navigation', { name: '관리자 메뉴' }).boundingBox()
+    const heading = await page
+      .getByRole('heading', { name: '회원 관리', exact: true })
+      .boundingBox()
+    if (!menu || !heading) throw new Error('메뉴와 본문 배치를 관측하지 못했습니다.')
+    expect(heading.y).toBeGreaterThanOrEqual(menu.y + menu.height)
+    await directory.focus()
+    await expect(directory).toBeFocused()
+    await directory.press('ArrowRight')
+    await expect.poll(() => directory.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0)
+    await expect(detail).toBeInViewport()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await detail.click()
+    await expect(page).toHaveURL(/\/members\/synthetic-wanted-member$/)
+  })
+}
+
+test('모바일 회원 수정의 긴 이름·전화번호와 닫기·복귀 포커스를 유지한다', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await prepareMemberScreens(page)
+  const longName = '가상 김수련 긴 이름 표시 확인'
+  await page.route('**/api/admin/dojos/rouge-suwon/members/synthetic-wanted-member', (route) =>
+    route.fulfill({
+      json: {
+        branchId: PROFILE.branchId,
+        member: { ...PROFILE, name: longName },
+        today: DIRECTORY.today,
+        environment: 'test',
+      },
+    }),
+  )
+  await page.goto('/admin/suwon/members/synthetic-wanted-member')
+  const trigger = page.getByRole('button', { name: '회원 정보 수정', exact: true })
+  await trigger.click()
+  const dialog = page.getByRole('dialog', { name: '회원 정보 수정', exact: true })
+  await expect(dialog.getByLabel('이름', { exact: true })).toBeFocused()
+  await expect(dialog.getByLabel('이름', { exact: true })).toHaveValue(longName)
+  const phone = dialog.locator('.member-dialog-phone')
+  await expect(phone).toHaveText('010-0000-1234')
+  expect(await phone.evaluate((element) => element.getClientRects().length)).toBe(1)
+  expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+  await dialog.press('Escape')
+  await expect(dialog).not.toBeVisible()
+  await expect(trigger).toBeFocused()
+})

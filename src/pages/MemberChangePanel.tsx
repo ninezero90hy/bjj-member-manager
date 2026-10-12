@@ -4,7 +4,7 @@ import type { ManagedMember } from '../domain/memberManagement'
 import { useAdminMutation } from '../hooks/useAdminMutation'
 import { memberManagement } from '../services/memberManagement'
 import { formatKoreanDateTime } from '../domain/dateTime'
-import { formatPhoneNumber } from '../domain/phone'
+import { MemberDialogDescription } from '../components/shared'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 
 export function MemberChangePanel({
@@ -62,7 +62,7 @@ export function MemberChangePanel({
     <AdminActionDialog
       open={open}
       title="회원 정보 수정"
-      description={`${member.name} · ${formatPhoneNumber(member.phone)}`}
+      description={<MemberDialogDescription name={member.name} phone={member.phone} />}
       closeDisabled={mutation.locked}
       onClose={onClose}
     >

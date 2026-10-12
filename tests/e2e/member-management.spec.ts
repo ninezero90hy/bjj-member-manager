@@ -397,6 +397,10 @@ test('구매 모달을 닫고 재열거나 상세 탭을 이동해도 상품·�
   await form
     .getByRole('combobox', { name: '상품', exact: true })
     .selectOption('synthetic-tab-product')
+  const paymentMethod = form.getByRole('combobox', { name: '결제 수단', exact: true })
+  const memo = form.getByRole('textbox', { name: '메모 (선택)', exact: true })
+  expect((await paymentMethod.boundingBox())?.height).toBeLessThanOrEqual(50)
+  expect((await memo.boundingBox())?.height).toBeGreaterThanOrEqual(96)
   await form.getByLabel('받은 금액(원)').fill('91000')
   await form.getByRole('checkbox').check()
   await dialog.getByRole('button', { name: '취소', exact: true }).click()

@@ -616,6 +616,40 @@
   font-size: var(--mat-text-label);
   padding-left: 0;
 }
+.search-field:focus-within {
+  outline: 3px solid var(--mat-focus);
+  outline-offset: 2px;
+}
+.search-field input:focus-visible {
+  outline: none;
+}
+.member-directory-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--mat-space-3);
+}
+.member-directory-scroll:focus-visible,
+.member-directory-viewport:focus-visible {
+  outline: 3px solid var(--mat-focus);
+  outline-offset: 2px;
+}
+.member-directory-scroll td:first-child strong {
+  display: block;
+  width: 10rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.member-directory-scroll table {
+  min-width: 900px;
+}
+.member-directory-scroll :is(th, td):first-child {
+  min-width: 12rem;
+}
+.member-dialog-phone {
+  display: inline-block;
+  white-space: nowrap;
+}
 .filter-field {
   display: flex;
   align-items: center;
@@ -721,23 +755,14 @@
 }
 .member-summary-heading h1 {
   margin: 0;
-  font-size: var(--mat-text-display);
+  font-size: 24px;
+  overflow-wrap: anywhere;
 }
 .member-summary-identity {
   display: flex;
   align-items: center;
   gap: var(--mat-space-4);
   min-width: 0;
-}
-.member-summary-avatar {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 64px;
-  height: 64px;
-  border-radius: var(--mat-radius-pill);
-  background: var(--mat-primary-soft);
-  color: var(--mat-primary);
 }
 .member-summary-phone {
   margin: var(--mat-space-2) 0;
@@ -1249,6 +1274,7 @@
 }
 .registration-form > .registration-fields {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: var(--mat-space-5) var(--mat-space-6);
   min-inline-size: 0;
   margin: 0;
@@ -1672,16 +1698,6 @@
   min-height: 50px;
   font-size: var(--mat-text-label);
 }
-.result-icon {
-  width: 60px;
-  height: 60px;
-  border-radius: 50%;
-  background: var(--mat-success-soft);
-  color: var(--green);
-  display: grid;
-  place-items: center;
-  margin: 0 auto var(--mat-space-6);
-}
 .kiosk-result .detail-list {
   text-align: left;
   margin: var(--mat-space-5) 0;
@@ -1759,22 +1775,54 @@
     padding: 18px;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 1024px) {
   .admin-shell {
     display: block;
   }
   .sidebar {
     min-height: auto;
-    padding: 18px var(--mat-space-5) var(--mat-space-3);
-  }
-  .brand-caption {
-    font-size: var(--mat-text-caption);
+    padding: var(--mat-space-3) var(--mat-space-5);
+    border-right: 0;
+    border-bottom: 1px solid var(--mat-border);
   }
   .sidebar nav {
     display: flex;
     flex-wrap: wrap;
     gap: 5px;
     margin-top: 0;
+  }
+  .nav-caption,
+  .sidebar-bottom {
+    display: none;
+  }
+  .member-directory-scroll :is(th, td):first-child,
+  .member-directory-scroll :is(th, td):last-child {
+    position: sticky;
+    z-index: 1;
+    background: var(--mat-surface);
+  }
+  .member-directory-scroll :is(th, td):first-child {
+    left: 0;
+  }
+  .member-directory-scroll :is(th, td):last-child {
+    right: 0;
+    border-left: 1px solid var(--mat-border);
+  }
+  .member-directory-scroll th:first-child,
+  .member-directory-scroll th:last-child {
+    background: var(--mat-surface-subtle);
+  }
+}
+@media (max-width: 760px) {
+  .member-directory-scroll :is(th, td):first-child {
+    position: static;
+    min-width: 10rem;
+  }
+  .member-directory-scroll td:first-child strong {
+    width: 8rem;
+  }
+  .brand-caption {
+    font-size: var(--mat-text-caption);
   }
   .nav-link {
     padding: 9px 10px;
@@ -1786,10 +1834,6 @@
     width: 15px;
     height: 15px;
   }
-  .nav-caption,
-  .sidebar-bottom {
-    display: none;
-  }
   .topbar {
     min-height: 65px;
     padding: var(--mat-space-3) var(--mat-space-5);
@@ -1800,13 +1844,12 @@
     padding: var(--mat-space-2) 11px;
   }
   .page-content {
-    padding: var(--mat-space-5) 18px 30px;
+    padding: var(--mat-space-4) 18px 30px;
   }
   .page-heading {
     align-items: flex-start;
     flex-direction: column;
-    gap: 15px;
-    margin-top: 25px;
+    gap: var(--mat-space-3);
   }
   .stats-grid {
     grid-template-columns: 1fr;
@@ -1989,6 +2032,16 @@ body .select-control select[aria-invalid='true'] {
 /* 콘솔의 작은 제목과 선명한 경계는 관리자 화면에만 적용한다. */
 .admin-shell .page-heading h1 {
   font-size: 24px;
+  margin: var(--mat-space-2) 0;
+}
+.admin-shell .page-heading {
+  margin: 0 0 var(--mat-space-4);
+}
+.admin-shell .preview-notice {
+  margin-bottom: var(--mat-space-4);
+}
+.admin-shell .page-description {
+  margin-top: var(--mat-space-2);
 }
 .admin-shell .panel,
 .admin-shell .stat-card {

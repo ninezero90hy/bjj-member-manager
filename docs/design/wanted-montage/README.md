@@ -176,3 +176,65 @@
 | 키오스크  | ![변경 전](compare/before-console-kiosk-390.png)     | ![콘솔 적용 후](compare/after-console-kiosk-390.png)     |
 
 콘솔 적용의 최종 로컬 `npm run check`는 단위 1,098건·format/Oxlint/AST/type/build·격리 D1/workerd/HTTP·22개 테이블 복원까지 통과했다. 전체 E2E는 161건 통과했으며 PC/모바일 전체 폭 헤더·사이드바 위치·지점 선택 높이와 기존 초안·포커스·탭·모달·저장 보호·키패드를 확인했다. 별도 Standards/Spec 리뷰 지적은 각각 0건이다. 기존 테마·레이아웃 경계로 충분해 추가 구조 정리는 불필요했다. PNG 24장을 추가했고 GitHub CI는 해당 커밋 결과를 이슈/PR에서 별도로 기록한다. 실제 태블릿·운영 배포는 수행하지 않았다. WebStorm 원본 checkout은 변경하지 않았다.
+
+## AI 슬롭 감소와 실제 화면 점검 — #52
+
+기준은 main `3cee0a45f88b5c370c611bb0e55c0b6c6f8117b7`, 변경은 `feat/ai-slop-ui-quality`다. PC 1280×900, 모바일 390×844, 태블릿 768×1024의 Chrome 실제 렌더링을 먼저 캡처하고 같은 경로·자료·입력·선택 상태로 비교했다. 생성 이미지·설치 성공을 디자인 검증으로 대신하지 않았다. 자료는 가상이다. 키오스크 결과는 기존 5초 초기화 전에 캡처했다. 잘못 캡처한 초기화 화면과 잘못 준비한 현황 응답은 정상 비교에서 제외했다.
+
+`4194`의 미리보기 조회는 격리된 로컬 Worker/D1의 시드 자료, `4195`의 인증 관리자·등록 기기 화면은 합성 API 응답이다. 합성 관리자 저장은 성공으로 만들지 않았고, 등록 기기의 첫 출석 응답 실패와 수동 재확인의 동일 요청 재생 응답만 재현했다. 운영 인증·운영 저장의 증거가 아니다. 조회 시각 같은 동적 값은 다시 조회한 시각이며 디자인 차이로 평가하지 않았다.
+
+| 점검 흐름                      | 발견 위치·사용자 영향                                                                                    | 변경 또는 유지                                                                                                   |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| 목록 → 검색 → 상세             | 768px 고정 메뉴가 본문을 줄임; 별도 내보내기 도구가 첫 회원을 아래로 밀어냄; 긴 이름 열이 압축될 수 있음 | 1024px 이하 메뉴를 위로 배치, 제목 행동을 묶음, 이름 폭·줄바꿈 확보, 실제 스크롤에 키보드 포커스, 상세 이동 고정 |
+| 검색의 빈 상태·오류            | 조회 오류가 저장 재확인 안내를 표시하고 입력 안쪽에만 포커스가 표시됨                                    | 조회 실패 문구와 저장 미확정 문구 구분, 검색 아이콘을 포함한 전체 필드 포커스; 로딩·빈 상태·오류 분리 유지       |
+| 회원 등록·수정                 | 등록 제목·본문의 설명 중복, 긴 이름 뒤 전화번호가 분절됨                                                 | 반복 설명 축약, 전체 전화번호를 한 줄로 유지; native dialog·최초/복귀 포커스·Escape·초안 보호 유지               |
+| 회원 상세                      | 64px 장식용 아바타와 큰 이름이 상태·기간보다 두드러짐                                                    | 아바타 제거, 이름 24px·긴 이름 줄바꿈; 기존 회원권/회원 정보/출석 탭 유지                                        |
+| 구매·연장                      | 메모 옆 결제 select가 약 70px로 늘어남                                                                   | 필드 상단 정렬로 select 44px 유지, 메모 96px 이상·기간 계산·판매 조건·확인 필수 유지                             |
+| 휴회·환불                      | 긴 대상 회원 정보가 읽기 어려움                                                                          | 공통 전체 전화번호 표시 적용; 날짜·사유·실제 지급 안내·저장 확인 조건 유지                                       |
+| 키오스크 조회·선택·저장·재확인 | 조회 전용 결과의 장식용 체크가 완료를 암시함                                                             | 미리보기 장식 제거; 등록 기기의 저장 전·미확정·수동 재확인 구분과 48px 이상 터치 영역 유지                       |
+| 현황·설정                      | 태블릿 본문 폭과 제목 여백, 현황 빈 상태 설명의 반복                                                     | 같은 메뉴·제목 간격 적용, 빈 상태에 회원 목록에서 확인할 수 있는 다음 행동 안내; 설정 탭·API 유지                |
+
+### 같은 조건의 주요 비교
+
+| 화면               | 변경 전                                                            | 변경 후                                                           |
+| ------------------ | ------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| 태블릿 회원 목록   | ![변경 전](compare/ai-slop-before-16-auth-members-768.jpg)         | ![변경 후](compare/ai-slop-after-16-auth-members-768.jpg)         |
+| 모바일 회원 목록   | ![변경 전](compare/ai-slop-before-17-auth-members-390.jpg)         | ![변경 후](compare/ai-slop-after-17-auth-members-390.jpg)         |
+| 긴 이름·메모 수정  | ![변경 전](compare/ai-slop-before-23-edit-390.jpg)                 | ![변경 후](compare/ai-slop-after-23-edit-390.jpg)                 |
+| PC 구매 폼         | ![변경 전](compare/ai-slop-before-25-purchase-1280.jpg)            | ![변경 후](compare/ai-slop-after-25-purchase-1280.jpg)            |
+| 조회 전용 키오스크 | ![변경 전](compare/ai-slop-before-14-kiosk-preview-result-768.jpg) | ![변경 후](compare/ai-slop-after-14-kiosk-preview-result-768.jpg) |
+| 조회 실패          | ![변경 전](compare/ai-slop-before-40-search-error-768.jpg)         | ![변경 후](compare/ai-slop-after-40-search-error-768.jpg)         |
+| 태블릿 현황        | ![변경 전](compare/ai-slop-before-38-auth-dashboard-768.jpg)       | ![변경 후](compare/ai-slop-after-38-auth-dashboard-768.jpg)       |
+
+<details>
+<summary>나머지 흐름과 유지한 저장 보호 비교</summary>
+
+| 화면                          | 변경 전                                                              | 변경 후                                                             |
+| ----------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| 03-members-768                | ![변경 전](compare/ai-slop-before-03-members-768.jpg)                | ![변경 후](compare/ai-slop-after-03-members-768.jpg)                |
+| 04-search-1280                | ![변경 전](compare/ai-slop-before-04-search-1280.jpg)                | ![변경 후](compare/ai-slop-after-04-search-1280.jpg)                |
+| 15-auth-members-1280          | ![변경 전](compare/ai-slop-before-15-auth-members-1280.jpg)          | ![변경 후](compare/ai-slop-after-15-auth-members-1280.jpg)          |
+| 21-auth-detail-768            | ![변경 전](compare/ai-slop-before-21-auth-detail-768.jpg)            | ![변경 후](compare/ai-slop-after-21-auth-detail-768.jpg)            |
+| 24-purchase-390               | ![변경 전](compare/ai-slop-before-24-purchase-390.jpg)               | ![변경 후](compare/ai-slop-after-24-purchase-390.jpg)               |
+| 26-pause-1280                 | ![변경 전](compare/ai-slop-before-26-pause-1280.jpg)                 | ![변경 후](compare/ai-slop-after-26-pause-1280.jpg)                 |
+| 27-pause-390                  | ![변경 전](compare/ai-slop-before-27-pause-390.jpg)                  | ![변경 후](compare/ai-slop-after-27-pause-390.jpg)                  |
+| 28-extension-390              | ![변경 전](compare/ai-slop-before-28-extension-390.jpg)              | ![변경 후](compare/ai-slop-after-28-extension-390.jpg)              |
+| 29-refund-390                 | ![변경 전](compare/ai-slop-before-29-refund-390.jpg)                 | ![변경 후](compare/ai-slop-after-29-refund-390.jpg)                 |
+| 30-refund-1280                | ![변경 전](compare/ai-slop-before-30-refund-1280.jpg)                | ![변경 후](compare/ai-slop-after-30-refund-1280.jpg)                |
+| 31-registered-kiosk-768       | ![변경 전](compare/ai-slop-before-31-registered-kiosk-768.jpg)       | ![변경 후](compare/ai-slop-after-31-registered-kiosk-768.jpg)       |
+| 32-registered-candidates-768  | ![변경 전](compare/ai-slop-before-32-registered-candidates-768.jpg)  | ![변경 후](compare/ai-slop-after-32-registered-candidates-768.jpg)  |
+| 33-before-attendance-save-768 | ![변경 전](compare/ai-slop-before-33-before-attendance-save-768.jpg) | ![변경 후](compare/ai-slop-after-33-before-attendance-save-768.jpg) |
+| 34-attendance-unconfirmed-768 | ![변경 전](compare/ai-slop-before-34-attendance-unconfirmed-768.jpg) | ![변경 후](compare/ai-slop-after-34-attendance-unconfirmed-768.jpg) |
+| 35-attendance-reconfirmed-768 | ![변경 전](compare/ai-slop-before-35-attendance-reconfirmed-768.jpg) | ![변경 후](compare/ai-slop-after-35-attendance-reconfirmed-768.jpg) |
+| 36-auth-settings-768          | ![변경 전](compare/ai-slop-before-36-auth-settings-768.jpg)          | ![변경 후](compare/ai-slop-after-36-auth-settings-768.jpg)          |
+| 39-search-empty-768           | ![변경 전](compare/ai-slop-before-39-search-empty-768.jpg)           | ![변경 후](compare/ai-slop-after-39-search-empty-768.jpg)           |
+
+</details>
+
+### 검증 범위와 한계
+
+새 회귀 검사는 768/390px에서 긴 이름·상세 이동·메뉴 배치·가로 넘침·키보드 좌우 스크롤을 확인하고, 모바일 수정 모달의 전체 전화번호·최초/복귀 포커스와 PC 구매 폼의 select·메모 높이를 확인한다. 기존 전체 E2E의 로딩·조회 오류·저장 미확정·탭·초안·키오스크 계약 검사는 유지한다. 최초 추가 검사에서 End 키를 가로 스크롤로 잘못 기대한 부분은 실제 브라우저의 ArrowRight 동작으로 교정했다. 전체 E2E 첫 실행에서 안내 문구 변경과 맞지 않는 세 검사가 실패했다. 빈 상태의 제목·다음 행동과 조회 실패의 새 문구를 정확히 확인하도록 갱신하고, 오류를 빈 결과로 바꾸지 않는 기존 단언을 유지했다. 테스트 대상·timeout·진단 재시도 설정은 완화하지 않았다.
+
+실기기 태블릿 설치·터치·화면 키보드·가상 키보드 높이·스크린리더 전체·실제 Google·운영 저장·원격 CPU/성능은 미검증이다. 새 브랜드·폰트·색상·디자인 의존성을 추가하지 않았다. 스킬·검사 선정과 제외 근거는 [기존 리뷰 기준](../../agents/code-review.md#ai-슬롭-감소와-검사-선정), 재현 절차는 [기존 검증 기준](../../validation.md#프로젝트-스킬슬롭-검사와-화면-비교)에 둔다. 최종 검사·독립 리뷰 결과는 이슈 #52와 PR의 현재 변경 상태에 연결한다.
+
+로컬 최종 결과: `npm run check` 종료 0(단위 테스트 68개 파일·1,197개), 추가 AST/API 회귀 검사 35개 통과, `BJJ_E2E_PORT=5192 CI=1 npm run test:e2e -- --fail-on-flaky-tests` 종료 0(165개 전부 통과, 재시도 통과 없음). 최초 E2E의 세 문구 불일치를 수정한 뒤 포맷·문서 링크·린트·타입 검사와 전체 E2E를 다시 실행했다. `skills/list`는 설치한 두 스킬을 `scope: repo`, `enabled: true`, 발견 오류 없음으로 반환했다. 이 결과는 로컬 검증이며 최종 GitHub CI와 독립 리뷰 원문은 PR의 해당 HEAD 증거로 별도 확인한다.

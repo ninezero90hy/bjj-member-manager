@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { SelectControl } from '../components/SelectControl'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
-import { formatPhoneNumber } from '../domain/phone'
+import { MemberDialogDescription } from '../components/shared'
 import {
   MEMBERSHIP_CONTRACT_NOTICE,
   PAYMENT_METHODS,
@@ -90,7 +90,7 @@ function PurchaseForm({
     <AdminActionDialog
       open={open}
       title={purchaseTitle(member)}
-      description={`${member.name} · ${formatPhoneNumber(member.phone)}`}
+      description={<MemberDialogDescription name={member.name} phone={member.phone} />}
       closeDisabled={mutation.locked}
       onClose={onClose}
     >

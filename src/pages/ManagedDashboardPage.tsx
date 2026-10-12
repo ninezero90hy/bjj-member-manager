@@ -68,10 +68,14 @@ export function ManagedDashboardPage() {
               <Link to={`${adminPath}/members`}>회원 목록</Link>
             </div>
             {!result.members.length && (
-              <EmptyState title="표시할 만료 예정 회원이 없습니다">
-                {result.expiringCount === 0
-                  ? '만료 예정 회원이 없습니다.'
-                  : '이 페이지에는 만료 예정 회원이 없습니다.'}
+              <EmptyState
+                title={
+                  result.expiringCount === 0
+                    ? '7일 이내 만료 예정 회원이 없습니다'
+                    : '이 페이지에는 만료 예정 회원이 없습니다'
+                }
+              >
+                전체 회원권 상태는 회원 목록에서 확인할 수 있습니다.
               </EmptyState>
             )}
             <div className="member-summary-list">

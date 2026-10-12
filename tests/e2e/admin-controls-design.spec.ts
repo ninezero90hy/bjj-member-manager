@@ -152,7 +152,7 @@ test('인증 관리자 선택·날짜·페이지 컨트롤의 공통 스타일�
   await branch.selectOption('gwangju')
   await expect(page).toHaveURL(/\/admin\/gwangju$/)
   await expect(
-    page.getByRole('heading', { name: '표시할 만료 예정 회원이 없습니다' }),
+    page.getByRole('heading', { name: '7일 이내 만료 예정 회원이 없습니다', exact: true }),
   ).toBeVisible()
   const referenceDate = page.getByText(`기준 날짜: ${TODAY} (한국 시간)`, { exact: true })
   expect(await referenceDate.evaluate((element) => getComputedStyle(element).fontSize)).toBe('12px')
