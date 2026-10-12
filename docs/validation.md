@@ -252,3 +252,13 @@ GitHub 이벤트는 비동기이며 `GITHUB_TOKEN`으로 만든 일부 변경은
 2026-10-12 확인한 현재 환경은 비공개·ADMIN·main protected:false, 보호/Rulesets/effective rules 모두403 플랜 제한이다. 이번 구현에서 외부 보호 설정은 변경하지 않는다. 따라서 상태는 **검사 코드·워크플로는 PR로 준비됨, 신뢰된 서버 검사 활성화는 main 도입 후, GitHub 실제 병합 차단은 미적용**이다. 로컬 읽기 전용 검사·훅·스크립트를 서버 보호로 설명하지 않는다.
 
 보호 적용 후에만 승인된 테스트용 PR로 실패 check·증거 누락/이전 HEAD가 실제 병합을 막는지 확인한다. main에 실패 커밋·실제 업무 자료를 넣지 않는다. 이번 도입에서는 보호 적용·서버 병합 차단 검증을 **미실행**으로 기록한다. 서버 검사 결과와 리뷰 원문의 품질 판단 및 보호에 의한 차단은 각각 보고한다.
+
+## 프로젝트 스킬·슬롭 검사와 화면 비교
+
+프로젝트 스킬은 [attention-kind](../.agents/skills/attention-kind/SKILL.md)·[install-anti-slop](../.agents/skills/install-anti-slop/SKILL.md)다. 작업 checkout의 `.agents/skills`를 사용하며 전역 Codex 설정을 변경하지 않는다. 실제 발견 여부는 해당 cwd의 `skills/list` 읽기 전용 결과에서 repo scope·enabled·경로·오류를 확인한다. `$attention-kind`, `$install-anti-slop`로 명시적으로 요청할 수 있다. 현재 세션에 변경이 보이지 않으면 그 checkout에서 새 세션으로 확인하며 설치 파일 존재만으로 실제 호출을 증명하지 않는다.
+
+[선정 기록](agents/code-review.md#ai-슬롭-감소와-검사-선정)의 no-chained-type-assertions는 기존 `npm run lint:style`→`lint`→`check`→GitHub check에 연결된다. check-code-style.test.ts는 as/angle-bracket/괄호 우회·const-only 예외·정상 단언·unknown/typeof 경계·문자열/주석과 실제 CLI 종료1/0을 확인한다. 검사 성공을 리뷰 실행이나 디자인 품질 증거로 확대하지 않는다.
+
+완료 보고는 실행 명령·출력·종료 코드와 검증한 상태를 확인한다. 마지막 런타임/설정 변경 이후 관련 검사를 실행하고 최종 diff·스냅샷을 대조한다. 같은 상태의 전체 검사를 보고할 때마다 반복하지 않으며 과거 결과를 사용하면 SHA·범위·현재 적용 가능성을 명시한다. 로컬·현재 PR HEAD의 GitHub CI·별도 리뷰·실기기/운영 검증은 구분한다.
+
+화면 비교는 같은 URL·viewport·fixture·입력/선택 상태를 사용하고 실제 캡처를 열어 상태를 확인한다. 합성 인증/API의 등록·회원권·저장 미확정 화면은 실제 Google·D1 저장 증거가 아니다. 미리보기 조회는 격리 로컬 Worker/D1이며 운영 검증이 아니다. 작은 viewport의 스크롤 검사로 실제 화면 키보드·터치·태블릿 설치·원격 성능을 완료했다고 표시하지 않는다. 비교와 각 단계의 문제/한계는 기존 [Wanted 기록](design/wanted-montage/README.md)에 연결한다.

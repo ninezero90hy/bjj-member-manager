@@ -1,6 +1,18 @@
 import type { ReactNode } from 'react'
 import type { MembershipStatus } from '../domain/types'
 import { statusLabels } from '../config/statusLabels'
+import { formatPhoneNumber } from '../domain/phone'
+
+/** 회원 작업 모달에서 긴 이름은 줄바꿈하고 전화번호는 한 묶음으로 표시한다. */
+export function MemberDialogDescription({ name, phone }: { name: string; phone: string }) {
+  return (
+    <>
+      {name}
+      {' · '}
+      <span className="member-dialog-phone">{formatPhoneNumber(phone)}</span>
+    </>
+  )
+}
 
 export function StatusBadge({ status }: { status: MembershipStatus }) {
   return <span className={`status-badge status-${status}`}>{statusLabels[status]}</span>

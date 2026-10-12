@@ -18,11 +18,41 @@ export type StyleViolation = {
   filePath: string
   line: number
   column: number
-  rule: 'no-else'
+  rule: 'no-else' | 'no-chained-type-assertions'
   message: string
 }
 
-/** 소스를 AST로 검사한다. 문자열·주석과 구분해 else와 else if만 거절한다. */
+/** 괄호 안의 단언도 같은 체인으로 읽고 const-only 체인은 허용한다. */
+function hasForbiddenAssertionChain(node: ts.AsExpression | ts.TypeAssertion): boolean {
+  let outer: ts.Node = node
+  let parent = node.parent
+  while (ts.isParenthesizedExpression(parent)) {
+    outer = parent
+    parent = parent.parent
+  }
+  if (
+    (ts.isAsExpression(parent) || ts.isTypeAssertionExpression(parent)) &&
+    parent.expression === outer
+  )
+    return false
+  let assertionCount = 0
+  let hasNonConstAssertion = false
+  let expression: ts.Expression = node
+  while (ts.isAsExpression(expression) || ts.isTypeAssertionExpression(expression)) {
+    assertionCount += 1
+    const annotation = expression.type
+    hasNonConstAssertion ||= !(
+      ts.isTypeReferenceNode(annotation) &&
+      ts.isIdentifier(annotation.typeName) &&
+      annotation.typeName.text === 'const'
+    )
+    expression = expression.expression
+    while (ts.isParenthesizedExpression(expression)) expression = expression.expression
+  }
+  return assertionCount > 1 && hasNonConstAssertion
+}
+
+/** 문자열·주석을 제외하고 else와 검증을 우회하는 연속 타입 단언을 기존 CLI에서 검사한다. */
 export function findStyleViolations(sourceText: string, filePath: string): StyleViolation[] {
   const sourceFile = ts.createSourceFile(
     filePath,
@@ -32,22 +62,36 @@ export function findStyleViolations(sourceText: string, filePath: string): Style
     SCRIPT_KINDS.get(extname(filePath)) ?? ts.ScriptKind.TS,
   )
   const violations: StyleViolation[] = []
+  const report = (node: ts.Node, rule: StyleViolation['rule'], message: string) => {
+    const position = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile))
+    violations.push({
+      filePath,
+      line: position.line + 1,
+      column: position.character + 1,
+      rule,
+      message,
+    })
+  }
   const visit = (node: ts.Node) => {
     if (ts.isIfStatement(node) && node.elseStatement) {
       const elseToken = node
         .getChildren(sourceFile)
         .find((child) => child.kind === ts.SyntaxKind.ElseKeyword)
-      const position = sourceFile.getLineAndCharacterOfPosition(
-        (elseToken ?? node.elseStatement).getStart(sourceFile),
+      report(
+        elseToken ?? node.elseStatement,
+        'no-else',
+        'else·else if 대신 guard clause 또는 early return을 사용하세요.',
       )
-      violations.push({
-        filePath,
-        line: position.line + 1,
-        column: position.character + 1,
-        rule: 'no-else',
-        message: 'else·else if 대신 guard clause 또는 early return을 사용하세요.',
-      })
     }
+    if (
+      (ts.isAsExpression(node) || ts.isTypeAssertionExpression(node)) &&
+      hasForbiddenAssertionChain(node)
+    )
+      report(
+        node,
+        'no-chained-type-assertions',
+        '연속 타입 단언 대신 원래 타입을 유지하거나 입력 경계에서 검증하세요.',
+      )
     ts.forEachChild(node, visit)
   }
   visit(sourceFile)

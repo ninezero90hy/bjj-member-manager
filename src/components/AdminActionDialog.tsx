@@ -12,7 +12,7 @@ export function AdminActionDialog({
 }: {
   open: boolean
   title: string
-  description: string
+  description: ReactNode
   closeDisabled: boolean
   onClose: () => void
   children: ReactNode

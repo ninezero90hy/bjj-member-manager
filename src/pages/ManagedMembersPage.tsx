@@ -27,6 +27,15 @@ import { MemberDetailWorkspace, type MemberDetailTab } from './MemberDetailWorks
 const memberStateLabels = { ...statusLabels, withdrawn: '탈퇴' }
 const DEFAULT_SEARCH: MemberSearch = { q: '', status: 'all', page: 1 }
 
+/** 공식 표의 실제 스크롤 영역을 키보드로 탐색할 수 있게 연결한다. */
+function initializeMemberTableViewport(viewport: HTMLDivElement | null) {
+  if (!viewport) return
+  viewport.classList.add('member-directory-viewport')
+  viewport.tabIndex = 0
+  viewport.setAttribute('role', 'region')
+  viewport.setAttribute('aria-label', '회원 목록 표')
+}
+
 function MemberStateBadge({ member }: { member: ManagedMember }) {
   if (member.status === 'withdrawn') return <span className="status-badge">탈퇴</span>
   return <StatusBadge status={member.status} />
@@ -49,14 +58,14 @@ function MemberRegistrationForm({
     <AdminActionDialog
       open={open}
       title="회원 등록"
-      description={`${branch.name} · 새 회원의 기본 정보를 등록합니다.`}
+      description={`${branch.name} · 새 회원`}
       closeDisabled={registration.locked}
       onClose={onClose}
     >
       <section className="montage-member-pilot" aria-label="회원 등록">
         <p className="helper-text">
-          회원 기본 정보를 등록합니다. 회원권 구매·결제는 별도 기능입니다. 같은 전화번호를 가진
-          가족도 개별 회원으로 등록합니다.
+          회원권 구매·결제는 등록 후 별도로 처리합니다. 같은 전화번호의 가족도 각각 등록할 수
+          있습니다.
         </p>
         <form
           className="registration-form"
@@ -180,8 +189,8 @@ export function ManagedMembersPage() {
         </EmptyState>
       )
     return (
-      <div className="table-scroll">
-        <Table>
+      <div className="table-scroll member-directory-scroll">
+        <Table viewportRef={initializeMemberTableViewport}>
           <TableHead>
             <TableRow>
               <TableHeadCell>회원</TableHeadCell>
@@ -230,35 +239,34 @@ export function ManagedMembersPage() {
         title="회원 관리"
         description="허용된 지점의 저장된 회원을 조회하고 등록합니다."
         action={
-          <Button
-            className="montage-button"
-            size="large"
-
-            disabled={!directory || loading}
-            onClick={() => {
-              if (!directory) return
-              setRegistration((previous) => ({
-                today: previous?.today ?? directory.today,
-                opened: true,
-              }))
-            }}
-          >
-            회원 등록
-          </Button>
+          <div className="member-directory-actions">
+            <Button
+              className="montage-button"
+              size="large"
+              variant="outlined"
+              color="assistive"
+              disabled={transferOpen}
+              onClick={() => setTransferOpen(true)}
+            >
+              회원 가져오기·내보내기
+            </Button>
+            <Button
+              className="montage-button"
+              size="large"
+              disabled={!directory || loading}
+              onClick={() => {
+                if (!directory) return
+                setRegistration((previous) => ({
+                  today: previous?.today ?? directory.today,
+                  opened: true,
+                }))
+              }}
+            >
+              회원 등록
+            </Button>
+          </div>
         }
       />
-      <div className="toolbar">
-        <Button
-          className="montage-button"
-          size="large"
-          variant="outlined"
-          color="assistive"
-          disabled={transferOpen}
-          onClick={() => setTransferOpen(true)}
-        >
-          회원 가져오기·내보내기
-        </Button>
-      </div>
       {transferOpen && (
         <MemberTransferPanel
           key={branch.id}

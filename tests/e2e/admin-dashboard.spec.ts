@@ -125,11 +125,19 @@ test('DB 실패와 빈 목록을 구분하고 새로고침으로 회복한다', 
   )
   await page.goto('/admin/suwon')
   await expect(page.getByRole('alert')).toContainText('도장 현황을 불러오지 못했습니다')
-  await expect(page.getByText('만료 예정 회원이 없습니다.', { exact: true })).toHaveCount(0)
+  await expect(
+    page.getByRole('heading', { name: '7일 이내 만료 예정 회원이 없습니다', exact: true }),
+  ).toHaveCount(0)
   await expect(page.getByLabel('오늘 출석 인원')).toHaveCount(0)
   failed = false
   await page.reload()
-  await expect(page.getByText('만료 예정 회원이 없습니다.', { exact: true })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: '7일 이내 만료 예정 회원이 없습니다', exact: true }),
+  ).toBeVisible()
+  await expect(
+    page.getByText('전체 회원권 상태는 회원 목록에서 확인할 수 있습니다.', { exact: true }),
+  ).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
   await expect(page.getByLabel('오늘 출석 인원')).toContainText('0명')
 })
 test('연장 링크는 현재 회원을 다시 조회한 뒤 해당 회원 구매 폼을 연다', async ({ page }) => {
