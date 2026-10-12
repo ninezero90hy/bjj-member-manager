@@ -1,5 +1,7 @@
 # Wanted 공식 Montage 회원 화면 시범 비교 — #43
 
+첫 회원 시범의 기본/상태 비교 56장은 당시 적용본을 기록한다. 사이드바 대표 색상 후속 비교 4장은 문서 마지막에 별도로 기록한다.
+
 기준 화면은 `d7df6a58864411e7af8f37365f7571f397837572`, 적용본은 `feat/43-wanted-montage-pilot` 브랜치다. 공식 `@montage-ui/core` 4.0.2와 transitive engine/theme/icon 4.0.2를 공개 npm에서 사용한다. 패키지명·공개 설치 경로는 [공식 v4.0.2 README](https://github.com/wanteddev/montage-web/blob/v4.0.2/packages/core/README.md)를 확인했다. 기존 3.x GitHub Packages 인증 거절 기록과 구분한다.
 
 모든 자료는 테스트 대역의 가상 회원·관리자이며 실제 계정·회원·외부 문서 저장은 없다. PC는 1280×900, 모바일은 390×844이며 같은 자료·입력·상태·뷰포트·100% 브라우저 배율로 캡처한다. 이미지는 실제 앱을 Playwright로 실행한 결과이며 생성형 목업이 아니다.
@@ -79,7 +81,7 @@
 | 긴 메모 PC     | ![변경 전](compare/before-edit-long-note-1280.png) | ![공식 적용 후](compare/after-edit-long-note-1280.png) |
 | 긴 메모 모바일 | ![변경 전](compare/before-edit-long-note-390.png)  | ![공식 적용 후](compare/after-edit-long-note-390.png)  |
 
-프로덕션 빌드의 `dist/client/assets`의 JS·CSS 합계이며 gzip은 동일한 level 9로 계산했다. 실제 네트워크 전송·기기 로딩 시간·Worker CPU 실측으로 해석하지 않는다. 기존 Pretendard 파일과 외부 폰트 요청 정책은 유지한다.
+사이드바 색상 후속 변경 전 최초 회원 시범(`f756511`) 프로덕션 빌드의 `dist/client/assets` JS·CSS 합계이며 gzip은 동일한 level 9로 계산했다. 실제 네트워크 전송·기기 로딩 시간·Worker CPU 실측으로 해석하지 않는다. 기존 Pretendard 파일과 외부 폰트 요청 정책은 유지한다.
 
 | 측정          |   변경 전 | 시범 적용 후 |              증가 |
 | ------------- | --------: | -----------: | ----------------: |
@@ -97,3 +99,16 @@
 공식 컴포넌트 검사는 주 버튼의 기본 파란색, browser border 제거, 실제 공식 field wrapper·44px 이상 조작 표면·focus ring과 native dialog·복귀 포커스를 확인한다. 실제 메모의 접근성 이름을 기준으로 캡처하고 공식 API에 없는 DOM 속성을 가정하지 않는다. 초기 캡처 준비의 상대 import/포트 오류와 메모 선택자·없는 버튼 속성 검사 실패는 수정했다. 첫 전체 E2E의 143건 통과/2건 실패에서 공식 Button의 내부 aria-labelledby가 기존 페이지 이동 이름을 덮어쓰는 문제를 찾아 기존 aria-label을 우선하도록 고쳤다. 환불 테스트는 이전 DOM의 열린 메뉴를 조회한 직후 재조회 DOM으로 교체되어 메뉴가 닫히는 trace가 확인돼, 새 환불 요약을 먼저 기다리는 검증을 추가했다. 환불/탭/모달 제품 코드는 변경하지 않았고 기존 기대값·시간 제한을 완화하지 않았다.
 
 첫 수정본 GitHub CI는 check와 시범 검사를 포함한 E2E 144건이 통과하고 기존 반응형 검사 1건이 실패했다. trace에서 3개 뷰포트의 18회 화면 이동이 성공하며 누적 시간이 단일 테스트의 30초 제한에 걸린 것을 확인했다. 같은 뷰포트·경로·넘침/터치 높이 단언을 화면 크기별 독립 3개 테스트로 나눴으며 기대값·시간 제한·재시도는 유지했다. 별도 Standards/Spec 추가 리뷰도 지적 0건이다. 최종 전체 check·E2E·수정본 CI 결과는 이슈/PR에 기록한다. 실제 Google 계정·외부 시트 쓰기·운영 Worker/D1·실제 태블릿을 검증하지 않았다. 시각적 채택·전체 확장 방향은 사용자의 비교 의견 후 결정하며 #43은 열어 둔다.
+
+## 후속: 사이드바 대표 색상
+
+사용자 요청으로 관리자 메뉴의 활성 상태를 Wanted 기본 파란 배경·흰 글자/아이콘으로 맞춘다. 공식 brand surface/static white 토큰을 사용하고 포커스도 공식 brand 토큰을 따른다. 기존 어두운 사이드바·NavLink·메뉴 경로·모바일 배치·탭·모달은 유지한다. 파란 배경/흰 글자의 대비는 약 4.83:1이다. 이전 캡처는 수정 전 `377833a`의 기존 회원 목록 캡처이며 동일 가상 자료와 뷰포트로 비교한다.
+
+| 화면   | 변경 전                                           | 대표 색상 적용 후                                |
+| ------ | ------------------------------------------------- | ------------------------------------------------ |
+| PC     | ![변경 전](compare/before-sidebar-brand-1280.png) | ![적용 후](compare/after-sidebar-brand-1280.png) |
+| 모바일 | ![변경 전](compare/before-sidebar-brand-390.png)  | ![적용 후](compare/after-sidebar-brand-390.png)  |
+
+활성 메뉴의 aria-current·공식 색상·아이콘 색상·키보드 Enter 탐색·가로 넘침을 PC/모바일에서 검증한다. 이후 전체 적용 방향은 사용자 비교 의견을 따른다.
+
+사이드바 변경 후 최종 로컬 전체 `npm run check`(단위 1,098건·build/lint/type·격리 D1/복원)와 E2E 149건이 통과했다. 별도 Standards/Spec 리뷰 지적은 0건이며, CSS 토큰 연결만으로 해결해 추가 추상화는 하지 않았다. 수정본 GitHub CI는 이슈/PR에서 별도로 확인한다.

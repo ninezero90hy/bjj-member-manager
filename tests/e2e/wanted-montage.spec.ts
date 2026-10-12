@@ -276,3 +276,32 @@ for (const width of [1280, 390]) {
     expect(writes).toEqual([])
   })
 }
+
+for (const width of [1280, 390]) {
+  test(`사이드바의 Wanted 대표 색상·아이콘·기존 탐색 유지 ${width}`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+    await prepareMemberScreens(page)
+    await page.goto('/admin/suwon/members')
+    const menu = page.getByRole('navigation', { name: '관리자 메뉴', exact: true })
+    const active = menu.getByRole('link', { name: '회원 관리', exact: true })
+    await expect(active).toHaveAttribute('aria-current', 'page')
+    await expect(active).toHaveCSS('background-color', 'rgb(0, 102, 255)')
+    await expect(active).toHaveCSS('color', 'rgb(255, 255, 255)')
+    await expect(active.locator('svg')).toHaveCSS('stroke', 'rgb(255, 255, 255)')
+    await expect(menu.getByRole('link', { name: '기본 설정', exact: true })).not.toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    await active.focus()
+    await expect(active).toBeFocused()
+    await expect(active).toHaveCSS('outline-style', 'solid')
+    await active.press('Enter')
+    await expect(page).toHaveURL(/\/admin\/suwon\/members$/)
+    await expect(page.getByRole('heading', { name: '회원 관리', exact: true })).toBeVisible()
+    await page.getByRole('heading', { name: '회원 관리', exact: true }).click()
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
+    ).toBe(false)
+    await capture(page, info, 'sidebar-brand', width)
+  })
+}

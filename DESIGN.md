@@ -140,4 +140,6 @@ HTML 기본 의미·키보드 focus-visible 3px 표시를 유지한다. 작은 �
 
 기존 AdminActionDialog의 native dialog, 최초/복귀 포커스, Escape 처리, 입력 초안 유지, 미확정 저장 중 닫기 차단과 회원 상세/회원권 탭을 유지한다. 상태 배지·기본 select·모달 외곽·다른 업무 화면과 키오스크는 이번 시범에서 기존 구현을 유지한다. 새 컴포넌트의 외형을 기존 `.button` CSS로 다시 덮어쓰지 않으며 `.montage-member-pilot` 안에서 필요한 기본 button reset·필드 배치·기존 focus 충돌만 정리한다. 공식 필드의 포커스 표시는 내부 input의 이중 outline 대신 공식 wrapper의 focus ring을 따른다.
 
+관리자 사이드바의 활성 메뉴는 공식 `--semantic-surface-brand-primary` 파란 배경과 `--semantic-static-white` 글자·아이콘을 사용한다. 어두운 사이드바 배경·비활성 메뉴·NavLink·탭/모달 구조는 유지하며 키보드 포커스 색도 공식 brand inverse 토큰을 따른다. 반투명 brand subtle 배경을 어두운 표면에 합성해 대비를 낮추지 않는다.
+
 변경 전후 가상 화면과 미검증 범위는 [시범 비교 기록](docs/design/wanted-montage/README.md)과 [이슈 #43](https://github.com/ninezero90hy/bjj-member-manager/issues/43)에 기록한다. 전체 교체 채택과 실제 태블릿 확인은 별도다.

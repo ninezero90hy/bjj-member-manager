@@ -175,6 +175,7 @@
   min-height: 100vh;
 }
 .sidebar {
+  --mat-focus: var(--semantic-foreground-brand-inverse);
   background: var(--mat-sidebar);
   color: var(--mat-sidebar-text);
   padding: var(--mat-space-8) 18px var(--mat-space-5);
@@ -227,8 +228,8 @@
   background: var(--mat-sidebar-hover);
 }
 .nav-link.active {
-  background: var(--mat-primary-soft);
-  color: var(--mat-primary);
+  background: var(--semantic-surface-brand-primary);
+  color: var(--semantic-static-white);
   font-weight: 700;
 }
 .sidebar-bottom {

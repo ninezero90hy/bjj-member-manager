@@ -406,4 +406,6 @@ Google 관리자 인증·계정·현재 지점 권한 검사는 구현했고 로
 
 ### Wanted Montage 회원 화면 시범 — 이슈 #43
 
+사이드바는 기존 NavLink와 레이아웃을 유지하고 `.nav-link.active`에서 공식 brand surface와 static white 토큰만 사용한다. 포커스 토큰 변경은 `.sidebar` 범위로 제한한다.
+
 `src/main.tsx`의 공식 ThemeProvider와 theme.css는 컴포넌트의 기본 밝은 테마를 제공한다. 기본 전역 배경 변경과 앱 다크 모드는 사용하지 않는다. 회원 목록/등록/수정만 공식 Table·Button·TextField·TextArea를 사용하고 기존 native AdminActionDialog·탭·서비스/훅·저장 보호는 유지한다. 기존 CSS와의 충돌은 `.montage-member-pilot`와 명시한 공식 입력 속성 범위에서만 조정한다. 공개 npm 의존성이므로 GitHub Packages 토큰은 필요하지 않다.
