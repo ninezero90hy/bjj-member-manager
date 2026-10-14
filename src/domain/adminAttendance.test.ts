@@ -1,10 +1,18 @@
-import type { AttendanceEntry, AttendancePage } from './adminAttendance'
+import type {
+  AttendanceEntry,
+  AttendancePage,
+  AttendanceRange,
+  AttendanceRangeSelection,
+} from './adminAttendance'
 import { expect, test } from 'vitest'
 import {
   parseAttendancePage,
   parseAttendanceSearch,
   parseManualAttendance,
   parseAttendanceCorrection,
+  parseAttendanceRangeSearch,
+  resolveAttendanceRange,
+  parseAttendanceRange,
 } from './adminAttendance'
 const entry: AttendanceEntry = {
   id: 'saved',
@@ -44,6 +52,193 @@ test.each([
 ])('범위·한국 날짜·중복·경로·페이지 불일치를 거절한다 %#', (value: unknown) =>
   expect(() => parseAttendancePage(value, 'dojo', null, '2026-10-07', 1)).toThrow(),
 )
+
+test.each([
+  ['today', '2026-10-12'],
+  ['1m', '2026-09-12'],
+  ['3m', '2026-07-12'],
+  ['6m', '2026-04-12'],
+  ['12m', '2025-10-12'],
+])('프리셋 %s은 서버 한국 날짜에서 시작일 %s을 포함한다', (period, startDate) => {
+  const selection = parseAttendanceRangeSearch(new URLSearchParams({ period }), '2026-10-12')
+  expect(selection).toEqual({ period })
+  expect(resolveAttendanceRange(selection, '2026-10-12')).toEqual({
+    startDate,
+    endDate: '2026-10-12',
+  })
+})
+
+test('전체 조회의 기본은 오늘이며 기존 날짜는 같은 날 범위의 별칭이다', () => {
+  expect(parseAttendanceRangeSearch(new URLSearchParams(), '2026-10-12')).toEqual({
+    period: 'today',
+  })
+  expect(parseAttendanceRangeSearch(new URLSearchParams('date=2026-10-07'))).toEqual({
+    startDate: '2026-10-07',
+    endDate: '2026-10-07',
+  })
+})
+
+test('직접 지정은 양끝을 포함하고 임의의 기간·미래일 제한을 두지 않는다', () => {
+  expect(
+    parseAttendanceRangeSearch(
+      new URLSearchParams('startDate=2020-01-01&endDate=2028-12-31'),
+      '2026-10-12',
+    ),
+  ).toEqual({ startDate: '2020-01-01', endDate: '2028-12-31' })
+  expect(
+    resolveAttendanceRange({ startDate: '2026-10-12', endDate: '2026-10-12' }, '2026-10-12'),
+  ).toEqual({ startDate: '2026-10-12', endDate: '2026-10-12' })
+})
+
+test.each([
+  'period=',
+  'period=2m',
+  'period=custom',
+  'period=today&period=1m',
+  'period=today&startDate=2026-10-12&endDate=2026-10-12',
+  'period=today&date=2026-10-12',
+  'date=2026-10-12&startDate=2026-10-12&endDate=2026-10-12',
+  'startDate=2026-10-12',
+  'endDate=2026-10-12',
+  'startDate=2026-10-12&endDate=2026-10-11',
+  'startDate=2026-02-30&endDate=2026-10-12',
+  'startDate=2026-10-12&endDate=2026-13-12',
+  'startDate=2026-10-12&endDate=2026-10-12&endDate=2026-10-13',
+  'date=2026-02-30',
+  'date=2026-10-12&date=2026-10-13',
+  'page=1',
+  'date=2026-10-12&page=1',
+  'branchId=other',
+])('기간 조회의 무효·혼합·중복·페이지 조건을 거절한다: %s', (query) => {
+  expect(() => parseAttendanceRangeSearch(new URLSearchParams(query), '2026-10-12')).toThrow()
+})
+
+const range: AttendanceRange = {
+  branchId: 'dojo',
+  today: '2026-10-12',
+  startDate: '2026-09-12',
+  endDate: '2026-10-12',
+  entries: [entry],
+}
+
+test('20건을 초과해도 모든 행과 양끝의 한국 자정 출석을 그대로 받는다', () => {
+  const first: AttendanceEntry = {
+    ...entry,
+    id: 'first',
+    attendanceDate: '2026-09-12',
+    checkedInAt: '2026-09-11T15:00:00.000Z',
+  }
+  const last: AttendanceEntry = {
+    ...entry,
+    id: 'last',
+    attendanceDate: '2026-10-12',
+    checkedInAt: '2026-10-12T14:59:59.999Z',
+  }
+  const allEntries = [
+    first,
+    ...Array.from({ length: 21 }, (_, index): AttendanceEntry => ({
+      ...entry,
+      id: `attendance-${index}`,
+      memberId: `member-${index}`,
+    })),
+    last,
+  ]
+  const allRows: AttendanceRange = { ...range, entries: allEntries }
+  const parsed = parseAttendanceRange(allRows, 'dojo', { period: '1m' })
+  expect(parsed).toEqual(allRows)
+  expect(parsed.entries).toHaveLength(23)
+  expect(parsed.entries.at(-1)).toEqual(last)
+})
+
+test('서버가 반환한 오늘로 프리셋의 적용 날짜를 검증한다', () => {
+  const afterMidnight: AttendanceRange = {
+    ...range,
+    today: '2026-10-13',
+    startDate: '2026-09-13',
+    endDate: '2026-10-13',
+  }
+  expect(parseAttendanceRange(afterMidnight, 'dojo', { period: '1m' })).toEqual(afterMidnight)
+  expect(() =>
+    parseAttendanceRange({ ...range, today: '2026-10-13' }, 'dojo', { period: '1m' }),
+  ).toThrow()
+})
+
+test('정상 UTC 초 단위와 밀리초 시각을 유지한다', () => {
+  const secondsOnly: AttendanceRange = {
+    ...range,
+    entries: [{ ...entry, checkedInAt: '2026-10-06T15:00:00Z' }],
+  }
+  expect(parseAttendanceRange(secondsOnly, 'dojo', { period: '1m' })).toEqual(secondsOnly)
+  expect(parseAttendanceRange(range, 'dojo', { period: '1m' })).toEqual(range)
+})
+
+test.each([
+  ['2026-02-29T00:00:00.000Z', '2026-03-01'],
+  ['2026-02-30T00:00:00.000Z', '2026-03-02'],
+])('달력에 없는 UTC 시각 %s을 %s으로 정규화한 응답은 거절한다', (checkedInAt, attendanceDate) => {
+  const invalidUtcCalendar: AttendanceRange = {
+    ...range,
+    startDate: attendanceDate,
+    endDate: attendanceDate,
+    entries: [{ ...entry, attendanceDate, checkedInAt }],
+  }
+  expect(() =>
+    parseAttendanceRange(invalidUtcCalendar, 'dojo', {
+      startDate: attendanceDate,
+      endDate: attendanceDate,
+    }),
+  ).toThrow()
+  expect(() =>
+    parseAttendancePage(
+      { ...page, date: attendanceDate, entries: invalidUtcCalendar.entries },
+      'dojo',
+      null,
+      attendanceDate,
+      1,
+    ),
+  ).toThrow()
+})
+
+test('직접 지정 및 빈 범위를 실제 요청 범위와 대조한다', () => {
+  const selection: AttendanceRangeSelection = {
+    startDate: '2026-10-07',
+    endDate: '2026-10-07',
+  }
+  const custom: AttendanceRange = { ...range, ...selection }
+  expect(parseAttendanceRange(custom, 'dojo', selection)).toEqual(custom)
+  expect(parseAttendanceRange({ ...custom, entries: [] }, 'dojo', selection).entries).toEqual([])
+})
+
+test.each([
+  null,
+  [],
+  { ...range, branchId: 'other' },
+  { ...range, today: '2026-02-30' },
+  { ...range, startDate: '2026-09-13' },
+  { ...range, endDate: '2026-10-13' },
+  { ...range, entries: {} },
+  { ...range, pagination: { page: 1, pageSize: 20, hasMore: true } },
+  { ...range, entries: [entry, entry] },
+  { ...range, entries: [{ ...entry, id: ' ' }] },
+  { ...range, entries: [{ ...entry, memberId: ' ' }] },
+  { ...range, entries: [{ ...entry, name: ' ' }] },
+  { ...range, entries: [{ ...entry, version: 0 }] },
+  { ...range, entries: [{ ...entry, version: 1.5 }] },
+  { ...range, entries: [{ ...entry, source: 'unknown' }] },
+  { ...range, entries: [{ ...entry, reason: null }] },
+  { ...range, entries: [{ ...entry, checkedInAt: '2026-10-06T14:59:59.999Z' }] },
+  { ...range, entries: [{ ...entry, checkedInAt: '2026-10-07T00:00:00+09:00' }] },
+  {
+    ...range,
+    entries: [{ ...entry, attendanceDate: '2026-09-11', checkedInAt: '2026-09-10T15:00:00.000Z' }],
+  },
+  {
+    ...range,
+    entries: [{ ...entry, attendanceDate: '2026-10-13', checkedInAt: '2026-10-12T15:00:00.000Z' }],
+  },
+])('전체 범위의 다른 지점·부분 응답·중복·범위 밖·잘못된 행을 거절한다 %#', (value: unknown) => {
+  expect(() => parseAttendanceRange(value, 'dojo', { period: '1m' })).toThrow()
+})
 
 test.each([
   null,

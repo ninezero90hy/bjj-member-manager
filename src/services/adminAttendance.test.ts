@@ -1,6 +1,6 @@
-import type { AttendanceReceipt } from '../domain/adminAttendance'
+import type { AttendanceRange, AttendanceReceipt } from '../domain/adminAttendance'
 import { afterEach, expect, test, vi } from 'vitest'
-import { saveAdminAttendance, loadAdminAttendance } from './adminAttendance'
+import { saveAdminAttendance, loadAdminAttendance, loadAttendanceRange } from './adminAttendance'
 import { requiresAdminSessionRefresh } from './adminAuth'
 const receipt: AttendanceReceipt = {
   branchId: 'dojo',
@@ -12,6 +12,64 @@ const receipt: AttendanceReceipt = {
   replayed: false,
 }
 afterEach(() => vi.unstubAllGlobals())
+const range: AttendanceRange = {
+  branchId: 'dojo',
+  today: '2026-10-07',
+  startDate: '2026-09-07',
+  endDate: '2026-10-07',
+  entries: Array.from({ length: 25 }, (_, index) => ({
+    id: `saved-${index}`,
+    memberId: `member-${index}`,
+    name: `가상 회원 ${index}`,
+    attendanceDate: '2026-10-07',
+    checkedInAt: '2026-10-07T00:00:00.000Z',
+    version: 1,
+    source: 'kiosk',
+    reason: '',
+  })),
+}
+test('기간 출석은 서버 프리셋·권한·취소를 전송하고 20건을 넘는 전체 응답을 보존한다', async () => {
+  const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(range))
+  vi.stubGlobal('fetch', fetchMock)
+  const controller = new AbortController()
+  expect(await loadAttendanceRange('dojo', { period: '1m' }, 2, controller.signal)).toEqual(range)
+  const [path, options] = fetchMock.mock.calls[0]
+  expect(path).toBe('/api/admin/dojos/dojo/attendances?period=1m')
+  expect(options).toMatchObject({
+    signal: controller.signal,
+    credentials: 'same-origin',
+    cache: 'no-store',
+  })
+  expect(new Headers(options?.headers).get('X-Bjj-Request')).toBe('1')
+  expect(new Headers(options?.headers).get('X-Bjj-Admin-Version')).toBe('2')
+})
+test('직접 지정은 양끝 날짜만 전송하고 다른 지점·범위의 응답을 거절한다', async () => {
+  const fetchMock = vi
+    .fn<typeof fetch>()
+    .mockImplementation(() => Promise.resolve(Response.json(range)))
+  vi.stubGlobal('fetch', fetchMock)
+  await expect(
+    loadAttendanceRange('other-dojo', { startDate: '2026-09-07', endDate: '2026-10-07' }, 2),
+  ).rejects.toThrow('조회 범위')
+  expect(fetchMock.mock.calls[0][0]).toBe(
+    '/api/admin/dojos/other-dojo/attendances?startDate=2026-09-07&endDate=2026-10-07',
+  )
+  await expect(
+    loadAttendanceRange('dojo', { startDate: '2026-09-08', endDate: '2026-10-07' }, 2),
+  ).rejects.toThrow('조회 범위')
+})
+test('기간 조회 오류는 빈 결과로 보충하지 않고 권한 갱신 코드를 보존한다', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(Response.json({ code: 'ADMIN_ACCESS_CHANGED' }, { status: 409 })),
+  )
+  const failure = await loadAttendanceRange('dojo', { period: 'today' }, 2).catch(
+    (error: unknown) => error,
+  )
+  expect(requiresAdminSessionRefresh(failure)).toBe(true)
+})
 test('저장 성공 본문이 불명확하면 입력 거절로 오인하여 키를 해제하지 않는다', async () => {
   vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(Response.json({})))
   const failure = await saveAdminAttendance(

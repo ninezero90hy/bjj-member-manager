@@ -5,6 +5,8 @@ import {
   parseManualAttendance,
   parseAttendanceReceipt,
   parseAttendanceChanges,
+  parseAttendanceRange,
+  type AttendanceRangeSelection,
 } from '../domain/adminAttendance'
 import { AdminAuthError } from './adminAuth'
 
@@ -12,6 +14,32 @@ function attendanceErrorCode(body: unknown) {
   if (body && typeof body === 'object' && 'code' in body && typeof body.code === 'string')
     return body.code
   return 'ATTENDANCE_REQUEST_FAILED'
+}
+
+/** 선택한 기간을 서버 날짜로 확정하고 페이지 제한 없이 검증된 전체 출석을 반환한다. */
+export async function loadAttendanceRange(
+  branchId: string,
+  selection: AttendanceRangeSelection,
+  version: number,
+  signal?: AbortSignal,
+) {
+  const query = new URLSearchParams(selection)
+  const { response, body } = await requestApi(
+    `/api/admin/dojos/${encodeURIComponent(branchId)}/attendances?${query}`,
+    {
+      signal,
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { 'X-Bjj-Request': '1', 'X-Bjj-Admin-Version': String(version) },
+    },
+  )
+  if (!response.ok)
+    throw new AdminAuthError(
+      attendanceErrorCode(body),
+      '출석 기록을 불러오지 못했습니다.',
+      response.status,
+    )
+  return parseAttendanceRange(body, branchId, selection)
 }
 
 /** 출석 응답을 가상 자료로 보충하지 않고 요청한 지점·회원·날짜와 대조한다. */

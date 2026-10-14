@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   addDays,
+  calendarMonthsBefore,
   daysUntil,
   evaluateAttendanceMembership,
   evaluatePauseRequest,
@@ -77,6 +78,35 @@ describe('membership calendar dates', () => {
     expect(() => addDays('2026-10-04', 0.5)).toThrow(/safe integer/)
     expect(() => addDays('9999-12-31', 1)).toThrow(/supported years/)
     expect(() => addDays('0001-01-01', -1)).toThrow(/supported years/)
+  })
+})
+
+describe('출석 조회의 달력 개월 역산', () => {
+  it.each([
+    ['2026-10-12', 0, '2026-10-12'],
+    ['2026-10-12', 1, '2026-09-12'],
+    ['2026-10-12', 3, '2026-07-12'],
+    ['2026-10-12', 6, '2026-04-12'],
+    ['2026-10-12', 12, '2025-10-12'],
+    ['2027-03-31', 1, '2027-02-28'],
+    ['2028-03-31', 1, '2028-02-29'],
+    ['2027-05-31', 3, '2027-02-28'],
+    ['2028-02-29', 12, '2027-02-28'],
+    ['2027-01-31', 3, '2026-10-31'],
+    ['2027-01-01', 1, '2026-12-01'],
+    ['0001-01-01', 0, '0001-01-01'],
+  ])('%s에서 %i개월 역산한 날짜는 %s이다', (date, months, expected) => {
+    expect(calendarMonthsBefore(date, months)).toBe(expected)
+  })
+
+  it.each([-1, 0.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER])(
+    '유효하지 않은 개월 수 %s를 거절한다',
+    (months) => expect(() => calendarMonthsBefore('2026-10-12', months)).toThrow(),
+  )
+
+  it('유효하지 않은 날짜와 지원 연도를 벗어나는 역산을 거절한다', () => {
+    expect(() => calendarMonthsBefore('2027-02-29', 1)).toThrow(/Invalid calendar date/)
+    expect(() => calendarMonthsBefore('0001-01-01', 1)).toThrow(/지원 연도/)
   })
 })
 

@@ -48,7 +48,7 @@
 
 2026-10-12 사용자 결정으로 회원 XLSX 가져오기·내보내기와 Google Sheets 내보내기는 현재 제공 범위와 개발 후보에서 제외한다. [제거 작업 #57](https://github.com/ninezero90hy/bjj-member-manager/issues/57)에서 전용 화면·API·의존성과 안내를 정리하며, 기존 구현 기록은 당시 이력으로 보존한다. 향후 필요하면 새로운 요구사항과 별도 이슈로 정의한다. Google 관리자 로그인·D1 원본·SQL 백업과 복구는 유지한다.
 
-[출석 기록 기간 조회 개선 #56](https://github.com/ninezero90hy/bjj-member-manager/issues/56)은 화면 안과 날짜 정책의 선택 대기이며 구현은 보류한다.
+[출석 기록 기간 조회 개선 #56](https://github.com/ninezero90hy/bjj-member-manager/issues/56)은 사용자 선택에 따라 선택박스·시작/종료일·조회 버튼과 페이징 없는 전체 목록을 구현한다. 계약과 사용 방법은 [관리자 출석 안내](admin-attendance.md), 진행·검증 상태는 이슈를 따른다.
 
 ## 이슈 관리 방법
 

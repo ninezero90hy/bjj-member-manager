@@ -4,11 +4,17 @@ import {
   parseAttendanceSearch,
   parseManualAttendance,
   parseAttendanceCorrection,
+  parseAttendanceRangeSearch,
+  resolveAttendanceRange,
 } from '../../src/domain/adminAttendance.ts'
 import { addDays, todayInSeoul } from '../../src/domain/membership.ts'
 import { readAdminBranchSession, type BranchAccessDependencies } from '../auth/branch-access.ts'
 import { AuthError, authJson, readAuthBody, type AuthEnvironment } from '../auth/http.ts'
-import { readAdminAttendance, readAttendanceChanges } from './admin-queries.ts'
+import {
+  readAdminAttendance,
+  readAdminAttendanceRange,
+  readAttendanceChanges,
+} from './admin-queries.ts'
 
 function attendanceMethods(memberId: string | undefined, target: string | undefined) {
   if (target === 'changes') return ['GET']
@@ -17,7 +23,7 @@ function attendanceMethods(memberId: string | undefined, target: string | undefi
   return ['GET']
 }
 
-/** 인증 환경의 날짜별·회원별 출석만 현재 허용 지점에서 조회한다. */
+/** 인증 환경의 기간별 전체 출석과 회원별 출석 페이지를 현재 허용 지점에서 조회한다. */
 export async function adminAttendanceResponse(
   request: Request,
   environment: AuthEnvironment & { TEST_TODAY?: string },
@@ -80,6 +86,19 @@ export async function adminAttendanceResponse(
           memberId,
           parseManualAttendance(body),
           key,
+          today,
+          now,
+        ),
+      )
+    }
+    if (!memberId) {
+      const selection = parseAttendanceRangeSearch(url.searchParams, today)
+      return authJson(
+        await readAdminAttendanceRange(
+          environment.DB,
+          actor,
+          match[1],
+          resolveAttendanceRange(selection, today),
           today,
           now,
         ),

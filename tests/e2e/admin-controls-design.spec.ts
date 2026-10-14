@@ -2,7 +2,11 @@ import { expect, test, type Locator } from '@playwright/test'
 import type { AdminAuthConfiguration, AdminSession } from '../../src/domain/admin.ts'
 import { DASHBOARD_PAGE_SIZE, type AdminDashboard } from '../../src/domain/adminDashboard.ts'
 import { MEMBER_PAGE_SIZE, type MemberPage } from '../../src/domain/memberManagement.ts'
-import { ATTENDANCE_PAGE_SIZE, type AttendancePage } from '../../src/domain/adminAttendance.ts'
+import {
+  parseAttendanceRangeSearch,
+  resolveAttendanceRange,
+  type AttendanceRange,
+} from '../../src/domain/adminAttendance.ts'
 
 const TODAY = '2026-10-07'
 const MIN_CONTROL_HEIGHT = 44
@@ -29,7 +33,7 @@ async function expectSelectAppearance(select: Locator) {
   expect(appearance.iconWidth).toBe(18)
 }
 
-test('인증 관리자 선택·날짜·페이지 컨트롤의 공통 스타일과 실제 조회·지점 이동', async ({
+test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스타일과 실제 조회·지점 이동', async ({
   page,
 }, testInfo) => {
   await page.clock.install({ time: new Date(`${TODAY}T03:00:00.000Z`) })
@@ -102,31 +106,27 @@ test('인증 관리자 선택·날짜·페이지 컨트롤의 공통 스타일�
   await page.route('**/api/admin/dojos/*/attendances?*', (route) => {
     const url = new URL(route.request().url())
     attendanceQueries.push(url.search)
-    const date = url.searchParams.get('date') ?? TODAY
-    const pageNumber = Number(url.searchParams.get('page'))
-    const result: AttendancePage = {
+    const requested = resolveAttendanceRange(
+      parseAttendanceRangeSearch(url.searchParams, TODAY),
+      TODAY,
+    )
+    const result: AttendanceRange = {
       branchId: url.pathname.split('/')[4],
-      memberId: null,
-      date,
+      ...requested,
       today: TODAY,
       entries: [],
-      pagination: { page: pageNumber, pageSize: ATTENDANCE_PAGE_SIZE, hasMore: false },
     }
-    if (date === TODAY) {
-      result.entries = Array.from(
-        { length: pageNumber === 1 ? ATTENDANCE_PAGE_SIZE : 1 },
-        (_, index) => ({
-          id: `synthetic-attendance-${pageNumber}-${index}`,
-          memberId: `synthetic-member-${pageNumber}-${index}`,
-          name: `가상 출석 ${pageNumber}-${index}`,
-          attendanceDate: TODAY,
-          checkedInAt: `${TODAY}T03:00:00.000Z`,
-          source: 'kiosk',
-          reason: '',
-          version: 1,
-        }),
-      )
-      result.pagination.hasMore = pageNumber === 1
+    if (requested.startDate <= TODAY && TODAY <= requested.endDate) {
+      result.entries = Array.from({ length: 21 }, (_, index) => ({
+        id: `synthetic-attendance-${index}`,
+        memberId: `synthetic-member-${index}`,
+        name: `가상 출석 ${index}`,
+        attendanceDate: TODAY,
+        checkedInAt: `${TODAY}T03:00:00.000Z`,
+        source: 'kiosk',
+        reason: '',
+        version: 1,
+      }))
     }
     return route.fulfill({ json: result })
   })
@@ -143,6 +143,15 @@ test('인증 관리자 선택·날짜·페이지 컨트롤의 공통 스타일�
   await status.selectOption('none')
   await expect(status).toHaveValue('none')
   await expect.poll(() => memberQueries.at(-1)).toContain('status=none&page=1')
+  const memberPager = page.getByRole('navigation', { name: '회원 목록 페이지', exact: true })
+  const currentMemberPage = memberPager.locator('[aria-current="page"]')
+  await expect(currentMemberPage).toHaveText('1페이지')
+  for (const control of [currentMemberPage, ...(await memberPager.getByRole('button').all())]) {
+    expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(MIN_CONTROL_HEIGHT)
+    expect(await control.evaluate((element) => getComputedStyle(element).fontSize)).toBe('14px')
+  }
+  await expect(memberPager.getByRole('button', { name: '이전 페이지', exact: true })).toBeDisabled()
+  await expect(memberPager.getByRole('button', { name: '다음 페이지', exact: true })).toBeDisabled()
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({
@@ -159,8 +168,8 @@ test('인증 관리자 선택·날짜·페이지 컨트롤의 공통 스타일�
   await expect(page.getByLabel('오늘 출석 인원')).toContainText('0명')
   await page.getByRole('link', { name: '출석 기록 확인', exact: true }).click()
   await expect(page).toHaveURL(/\/admin\/gwangju\/attendance$/)
-  await expect(page.getByRole('link', { name: '가상 출석 1-0', exact: true })).toBeVisible()
-  const date = page.getByLabel('출석 조회 날짜', { exact: true })
+  await expect(page.getByRole('link', { name: '가상 출석 0', exact: true })).toBeVisible()
+  const date = page.getByLabel('시작일', { exact: true })
   const dateAppearance = await date.evaluate((element) => {
     if (!(element instanceof HTMLInputElement)) throw new Error('날짜 입력 관측 실패')
     const label = element.labels?.[0]
@@ -183,34 +192,51 @@ test('인증 관리자 선택·날짜·페이지 컨트롤의 공통 스타일�
   await date.focus()
   await date.press('ArrowRight')
   expect(await date.evaluate((element) => getComputedStyle(element).outlineWidth)).toBe('3px')
-  const pager = page.getByRole('navigation', { name: '출석 페이지', exact: true })
-  const currentPage = pager.locator('[aria-current="page"]')
-  await expect(currentPage).toHaveCount(1)
-  await expect(currentPage).toHaveText('1페이지')
-  for (const control of [currentPage, ...(await pager.getByRole('button').all())]) {
-    expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(MIN_CONTROL_HEIGHT)
-    expect(await control.evaluate((element) => getComputedStyle(element).fontSize)).toBe('14px')
+  const attendance = page.getByRole('region', { name: '기간별 출석 기록', exact: true })
+  const period = attendance.getByRole('combobox', { name: '조회 기간', exact: true })
+  const endDate = attendance.getByLabel('종료일', { exact: true })
+  const apply = attendance.getByRole('button', { name: '조회', exact: true })
+  await expectSelectAppearance(period)
+  await expect(attendance.locator('tbody tr')).toHaveCount(21)
+  const initialAttendanceRequests = attendanceQueries.length
+  expect(initialAttendanceRequests).toBeGreaterThan(0)
+  for (const query of attendanceQueries) expect(query).toBe('?period=today')
+  await expect(attendance.getByRole('navigation')).toHaveCount(0)
+  await period.focus()
+  await page.keyboard.press('Tab')
+  await expect(date).toBeFocused()
+  await endDate.focus()
+  // native date의 월·일·연도 세그먼트와 달력 버튼도 키보드 탐색에 포함한다.
+  for (let remainingSegments = 4; remainingSegments > 0; remainingSegments -= 1) {
+    if (await apply.evaluate((element) => element === document.activeElement)) break
+    await page.keyboard.press('Tab')
   }
-  await expect(pager.getByRole('button', { name: '이전 출석 페이지' })).toBeDisabled()
-  await pager.getByRole('button', { name: '다음 출석 페이지' }).click()
-  await expect(currentPage).toHaveText('2페이지')
-  await expect.poll(() => attendanceQueries.at(-1)).toContain('page=2')
+  await expect(apply).toBeFocused()
+  expect((await apply.boundingBox())?.height).toBeGreaterThanOrEqual(MIN_CONTROL_HEIGHT)
+  await period.selectOption('1m')
+  await expect(date).toHaveValue('2026-09-07')
+  await expect(endDate).toHaveValue(TODAY)
+  expect(attendanceQueries).toHaveLength(initialAttendanceRequests)
+  await apply.click()
+  await expect.poll(() => attendanceQueries.at(-1)).toBe('?period=1m')
+  expect(attendanceQueries).toHaveLength(initialAttendanceRequests + 1)
+  await expect(
+    attendance.getByText('조회 기간: 2026-09-07 ~ 2026-10-07 (한국 시간) · 전체 21건', {
+      exact: true,
+    }),
+  ).toBeVisible()
   await date.fill('2026-10-08')
+  await endDate.fill('2026-10-08')
+  await expect(period).toHaveValue('custom')
+  await expect(attendance.locator('tbody tr')).toHaveCount(21)
+  await apply.click()
   await expect(
     page.getByRole('heading', { name: '저장된 출석이 없습니다', exact: true }),
   ).toBeVisible()
-  await expect(currentPage).toHaveText('1페이지')
-  await expect
-    .poll(() => {
-      const query = new URLSearchParams(attendanceQueries.at(-1) ?? '')
-      return { date: query.get('date'), page: query.get('page') }
-    })
-    .toEqual({ date: '2026-10-08', page: '1' })
-  await expect(pager.getByRole('button', { name: '이전 출석 페이지' })).toBeDisabled()
-  await expect(pager.getByRole('button', { name: '다음 출석 페이지' })).toBeDisabled()
+  await expect.poll(() => attendanceQueries.at(-1)).toBe('?startDate=2026-10-08&endDate=2026-10-08')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({
-    path: testInfo.outputPath('mat-admin-date-pager-mobile.png'),
+    path: testInfo.outputPath('mat-admin-date-range-mobile.png'),
     fullPage: true,
   })
   expect(unexpectedApiRequests).toEqual([])

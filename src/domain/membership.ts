@@ -192,6 +192,22 @@ export function addDays(date: string, days: number): string {
   return formatDate(result)
 }
 
+/** 조회 시작일을 달력 개월 수만큼 역산하며 없는 일자는 해당 월말에 맞춘다. */
+export function calendarMonthsBefore(date: string, months: number): string {
+  const original = parseDate(date)
+  if (!Number.isSafeInteger(months) || months < 0)
+    throw new RangeError('조회 개월 수는 음수가 아닌 정수여야 합니다.')
+  const targetMonthIndex = original.getUTCFullYear() * 12 + original.getUTCMonth() - months
+  if (!Number.isSafeInteger(targetMonthIndex) || targetMonthIndex < 12)
+    throw new RangeError('조회 시작일이 지원 연도를 벗어납니다.')
+  const targetYear = Math.floor(targetMonthIndex / 12)
+  const targetMonth = targetMonthIndex % 12
+  const result = new Date(0)
+  result.setUTCFullYear(targetYear, targetMonth + 1, 0)
+  result.setUTCDate(Math.min(original.getUTCDate(), result.getUTCDate()))
+  return formatDate(result)
+}
+
 export function getRenewalStartDate(
   previousEndDate: string | undefined,
   today: string = todayInSeoul(),

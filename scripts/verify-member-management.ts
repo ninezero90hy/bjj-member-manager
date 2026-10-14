@@ -1,4 +1,5 @@
 import { verifyOperationalWorkflow } from './verify-operational-workflow.ts'
+import { verifyAttendanceRangeMeasurements } from './verify-attendance-range.ts'
 import {
   verifyAdminDashboardQueries,
   verifyAdminDashboardMutations,
@@ -2414,6 +2415,7 @@ async function verifyRegistration(database: D1Database) {
   await verifyAdminAttendanceWrites(database, actor)
   await verifyAdminAttendanceBoundaries(database, actor)
   await verifyAdminAttendanceHttp(database, actor)
+  await verifyAttendanceRangeMeasurements(database, actor, '2026-10-07', NOW)
   await verifyAdminDashboardQueries(database, actor)
   await verifyAdminDashboardMutations(database, actor)
   await verifyAdminDashboardHttp(database, actor)

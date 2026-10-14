@@ -1,9 +1,11 @@
 import { parseAdminDashboard } from '../src/domain/adminDashboard.ts'
+import { verifyAttendanceRangeRuntime } from './verify-attendance-range.ts'
 import { todayInSeoul, addDays } from '../src/domain/membership.ts'
 import {
   parseAttendancePage,
   parseAttendanceReceipt,
   parseAttendanceChanges,
+  parseAttendanceRange,
 } from '../src/domain/adminAttendance.ts'
 import { parseKioskLookup, parseKioskSelection } from '../src/domain/kioskLookup.ts'
 import assert from 'node:assert/strict'
@@ -328,14 +330,15 @@ export async function verifyDeviceRuntime(
       2,
     )
     const dailyAttendance = await runtimeFetch(
-      `/api/admin/dojos/${dojo}/attendances?date=${today}&page=1`,
+      `/api/admin/dojos/${dojo}/attendances?date=${today}`,
       { headers: adminHeaders },
     )
     assert.equal(dailyAttendance.status, 200)
     assert(
-      parseAttendancePage(await dailyAttendance.json(), dojo, null, today, 1).entries.some(
-        (entry) => entry.id === saved.attendanceId,
-      ),
+      parseAttendanceRange(await dailyAttendance.json(), dojo, {
+        startDate: today,
+        endDate: today,
+      }).entries.some((entry) => entry.id === saved.attendanceId),
     )
     const changesResponse = await runtimeFetch(`${attendanceBase}/changes?page=1`, {
       headers: adminHeaders,
@@ -357,6 +360,13 @@ export async function verifyDeviceRuntime(
         )
       ).status,
       404,
+    )
+    await verifyAttendanceRangeRuntime(
+      database,
+      runtimeActor,
+      today,
+      now.toISOString(),
+      runtimeFetch,
     )
     const dashboard = async () => {
       const response = await runtimeFetch(`/api/admin/dojos/${dojo}/dashboard?page=1`, {
