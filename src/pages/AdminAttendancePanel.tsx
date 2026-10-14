@@ -111,15 +111,7 @@ function BranchAttendancePanel() {
     if (view === 'summary' && summary.result)
       return <AttendanceSummaryPanel result={summary.result} revision={applied.revision} />
     if (!full.result) return null
-    return (
-      <>
-        <p className="attendance-range-result" aria-live="polite">
-          조회 기간: {full.result.startDate} ~ {full.result.endDate} (한국 시간) · 전체{' '}
-          {full.result.entries.length}건
-        </p>
-        <AttendanceEntries entries={full.result.entries} />
-      </>
-    )
+    return <AttendanceEntries entries={full.result.entries} />
   }
 
   return (

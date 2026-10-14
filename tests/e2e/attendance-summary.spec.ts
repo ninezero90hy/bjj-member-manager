@@ -174,7 +174,9 @@ test('전체 기록을 기본 유지하고 적용한 기간의 서버 집계·�
   expect(requests.all).toHaveLength(allRequests)
   await expect(panel.getByRole('combobox', { name: '조회 기간', exact: true })).toHaveValue('3m')
   await expect(panel.getByLabel('시작일', { exact: true })).toHaveValue('2026-07-14')
-  await expect(panel.getByText(/조회 기간: 2026-09-14 ~ 2026-10-14/)).toBeVisible()
+  await expect(summaryPanel.getByText('출석 회원 3명', { exact: true })).toBeVisible()
+  await expect(panel.getByText(/조회 기간: /)).toHaveCount(0)
+  await expect(panel.getByText(/총 출석/)).toHaveCount(0)
   const detail = summaryPanel.getByRole('region', { name: '선택 회원 출석 기록', exact: true })
   await expect(
     detail.getByRole('table', { name: '회원 기간 출석 기록', exact: true }),
@@ -231,7 +233,7 @@ test('전체 기록을 기본 유지하고 적용한 기간의 서버 집계·�
   await expect(allPanel.locator('tbody tr')).toHaveCount(12)
   expect(requests.summary).toHaveLength(summaries)
   for (const query of requests.all.slice(allRequests)) expect(query).toBe(MONTH_QUERY)
-  await expect(panel.getByText(/조회 기간: 2026-09-14 ~ 2026-10-14/)).toBeVisible()
+  await expect(panel).toHaveAttribute('aria-busy', 'false')
 })
 
 test('요약 재조회는 서버 자정의 프리셋을 반영하고 전체 기록을 같이 조회하지 않는다', async ({
@@ -260,7 +262,9 @@ test('요약 재조회는 서버 자정의 프리셋을 반영하고 전체 기�
   await expect(panel.getByRole('region', { name: '선택 회원 출석 기록', exact: true })).toHaveCount(
     0,
   )
-  await expect(panel.getByText(/조회 기간: 2026-09-15 ~ 2026-10-15/)).toBeVisible()
+  await expect(panel.getByText('출석 회원 0명', { exact: true })).toBeVisible()
+  await expect(panel.getByText(/조회 기간: /)).toHaveCount(0)
+  await expect(panel.getByText(/총 출석/)).toHaveCount(0)
   await expect(
     panel.getByText('조회 기간에 출석한 회원이 없습니다.', { exact: true }),
   ).toBeVisible()
@@ -346,7 +350,7 @@ test('조회 응답 전 탭 이동을 막고 서버 자정에 확정된 기간�
   await expect(summaryTab).toHaveAttribute('aria-selected', 'true')
   expect(requests.summary).toEqual(['?startDate=2026-09-15&endDate=2026-10-15'])
   releaseSummary?.()
-  await expect(panel.getByText(/조회 기간: 2026-09-15 ~ 2026-10-15/)).toBeVisible()
+  await expect(panel.getByText('출석 회원 0명', { exact: true })).toBeVisible()
   await expect(summaryTab).toBeFocused()
   await expect(summaryTab).toBeEnabled()
   expect(requests.all).toHaveLength(previousAllRequests + 1)
@@ -391,7 +395,7 @@ test('실패한 재조회 뒤 탭 이동은 마지막 성공 기간을 유지하
   await expect(
     panel.getByRole('region', { name: '회원별 출석 요약 표', exact: true }).locator('tbody tr'),
   ).toHaveCount(3)
-  await expect(panel.getByText(/조회 기간: 2026-09-14 ~ 2026-10-14/)).toBeVisible()
+  await expect(panel.getByText('출석 회원 3명', { exact: true })).toBeVisible()
   expect(requests.summary).toEqual([MONTH_QUERY])
   expect(requests.all).toHaveLength(previousAllRequests + 1)
   await expect(period).toHaveValue('custom')
@@ -401,7 +405,7 @@ test('실패한 재조회 뒤 탭 이동은 마지막 성공 기간을 유지하
   await expect(
     panel.getByRole('tabpanel', { name: '전체 출석 기록', exact: true }).locator('tbody tr'),
   ).toHaveCount(12)
-  await expect(panel.getByText(/조회 기간: 2026-09-14 ~ 2026-10-14/)).toBeVisible()
+  await expect(panel).toHaveAttribute('aria-busy', 'false')
   expect(requests.all.at(-1)).toBe(MONTH_QUERY)
   expect(requests.summary).toEqual([MONTH_QUERY])
   await expect(period).toHaveValue('custom')
@@ -493,7 +497,7 @@ test('집계 조회 실패를 0회로 숨기지 않으며 사용자의 재조회
   await expect(panel.getByRole('region', { name: '선택 회원 출석 기록', exact: true })).toHaveCount(
     0,
   )
-  await expect(panel.getByText(/조회 기간: /)).toHaveCount(0)
+  await expect(panel.getByText(/출석 회원 [0-9]+명/)).toHaveCount(0)
   await expect(panel.getByText('조회 기간에 출석한 회원이 없습니다.', { exact: true })).toHaveCount(
     0,
   )

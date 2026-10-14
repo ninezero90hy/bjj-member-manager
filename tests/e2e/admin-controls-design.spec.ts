@@ -220,11 +220,9 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
   await apply.click()
   await expect.poll(() => attendanceQueries.at(-1)).toBe('?period=1m')
   expect(attendanceQueries).toHaveLength(initialAttendanceRequests + 1)
-  await expect(
-    attendance.getByText('조회 기간: 2026-09-07 ~ 2026-10-07 (한국 시간) · 전체 21건', {
-      exact: true,
-    }),
-  ).toBeVisible()
+  await expect(attendance).toHaveAttribute('aria-busy', 'false')
+  await expect(attendance.locator('tbody tr')).toHaveCount(21)
+  await expect(attendance.getByText(/조회 기간: /)).toHaveCount(0)
   await date.fill('2026-10-08')
   await endDate.fill('2026-10-08')
   await expect(period).toHaveValue('custom')

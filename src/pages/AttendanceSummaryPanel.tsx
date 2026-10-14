@@ -34,8 +34,7 @@ export function AttendanceSummaryPanel({
   return (
     <>
       <p className="attendance-range-result" aria-live="polite">
-        조회 기간: {result.startDate} ~ {result.endDate} (한국 시간) · 출석 회원{' '}
-        {result.members.length}명 · 총 출석 {result.totalAttendances}회
+        출석 회원 {result.members.length}명
       </p>
       {result.members.length === 0 && <p>조회 기간에 출석한 회원이 없습니다.</p>}
       {selected && (

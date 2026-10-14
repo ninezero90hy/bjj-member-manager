@@ -78,9 +78,8 @@ test('기간별 조회는 프리셋과 직접 날짜를 명시 적용하고 25�
   await expect(panel.getByText('09:00:00', { exact: true })).toHaveCount(25)
   await expect(start).toHaveValue(date)
   await expect(end).toHaveValue(date)
-  await expect(
-    panel.getByText(`조회 기간: ${date} ~ ${date} (한국 시간) · 전체 25건`, { exact: true }),
-  ).toBeVisible()
+  await expect(panel.getByText(/조회 기간: /)).toHaveCount(0)
+  await expect(panel.getByText(/총 출석/)).toHaveCount(0)
   await expect(panel.getByRole('navigation')).toHaveCount(0)
   // 개발 StrictMode의 취소된 초기 요청 수와 별개로 모든 초기 조건은 오늘이어야 한다.
   expect(queries.length).toBeGreaterThan(0)
@@ -102,24 +101,20 @@ test('기간별 조회는 프리셋과 직접 날짜를 명시 적용하고 25�
     await apply.click()
     await expect.poll(() => queries.at(-1)).toBe(`?period=${preset}`)
     expect(queries).toHaveLength(count + 1)
-    await expect(
-      panel.getByText(`조회 기간: ${firstDate} ~ ${date} (한국 시간) · 전체 25건`, { exact: true }),
-    ).toBeVisible()
+    await expect(panel).toHaveAttribute('aria-busy', 'false')
+    await expect(panel.locator('tbody tr')).toHaveCount(25)
   }
   const count = queries.length
   await start.fill('2026-10-01')
   await end.fill('2026-10-08')
   await expect(period).toHaveValue('custom')
   expect(queries).toHaveLength(count)
-  await expect(
-    panel.getByText(`조회 기간: ${date} ~ ${date} (한국 시간) · 전체 25건`, { exact: true }),
-  ).toBeVisible()
+  await expect(panel.locator('tbody tr')).toHaveCount(25)
   await apply.click()
   await expect.poll(() => queries.at(-1)).toBe('?startDate=2026-10-01&endDate=2026-10-08')
   expect(queries).toHaveLength(count + 1)
-  await expect(
-    panel.getByText('조회 기간: 2026-10-01 ~ 2026-10-08 (한국 시간) · 전체 25건', { exact: true }),
-  ).toBeVisible()
+  await expect(panel).toHaveAttribute('aria-busy', 'false')
+  await expect(panel.locator('tbody tr')).toHaveCount(25)
   await page.screenshot({
     path: testInfo.outputPath('attendance-range-all-25-desktop.png'),
     fullPage: true,
@@ -165,6 +160,7 @@ test('프리셋 재조회는 서버 자정을 반영하고 지연 응답은 새 
   page,
 }) => {
   await session(page)
+  const queries: string[] = []
   let release: (() => void) | undefined
   const delayed = new Promise<void>((resolve) => {
     release = resolve
@@ -175,6 +171,7 @@ test('프리셋 재조회는 서버 자정을 반영하고 지연 응답은 새 
   })
   await page.route('**/api/admin/dojos/rouge-suwon/attendances?*', async (route) => {
     const url = new URL(route.request().url())
+    queries.push(url.search)
     if (url.searchParams.get('period') === '3m') {
       markStarted?.()
       await delayed
@@ -202,12 +199,14 @@ test('프리셋 재조회는 서버 자정을 반영하고 지연 응답은 새 
   await start.fill('2026-09-01')
   await end.fill('2026-09-30')
   release?.()
+  await expect(panel).toHaveAttribute('aria-busy', 'false')
   await expect(
-    panel.getByText('조회 기간: 2026-07-08 ~ 2026-10-08 (한국 시간) · 전체 0건', { exact: true }),
+    panel.getByRole('heading', { name: '저장된 출석이 없습니다', exact: true }),
   ).toBeVisible()
   await expect(period).toHaveValue('custom')
   await expect(start).toHaveValue('2026-09-01')
   await expect(end).toHaveValue('2026-09-30')
+  expect(queries.at(-1)).toBe('?period=3m')
 })
 test('출석 조회 실패는 빈 출석으로 표시하지 않고 다시 조회한다', async ({ page }) => {
   await session(page)
