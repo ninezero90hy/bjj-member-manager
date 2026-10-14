@@ -4,20 +4,28 @@ import {
   parseAttendanceSearch,
   parseManualAttendance,
   parseAttendanceCorrection,
+  parseAttendanceRangeSearch,
+  resolveAttendanceRange,
 } from '../../src/domain/adminAttendance.ts'
 import { addDays, todayInSeoul } from '../../src/domain/membership.ts'
 import { readAdminBranchSession, type BranchAccessDependencies } from '../auth/branch-access.ts'
 import { AuthError, authJson, readAuthBody, type AuthEnvironment } from '../auth/http.ts'
-import { readAdminAttendance, readAttendanceChanges } from './admin-queries.ts'
+import {
+  readAdminAttendance,
+  readAdminAttendanceRange,
+  readAdminAttendanceSummary,
+  readAdminAttendanceMemberRange,
+  readAttendanceChanges,
+} from './admin-queries.ts'
 
 function attendanceMethods(memberId: string | undefined, target: string | undefined) {
-  if (target === 'changes') return ['GET']
+  if (target === 'changes' || target === 'summary' || target === 'range') return ['GET']
   if (target) return ['PATCH']
   if (memberId) return ['GET', 'POST']
   return ['GET']
 }
 
-/** 인증 환경의 날짜별·회원별 출석만 현재 허용 지점에서 조회한다. */
+/** 인증 환경의 기간별 전체 출석과 회원별 출석 페이지를 현재 허용 지점에서 조회한다. */
 export async function adminAttendanceResponse(
   request: Request,
   environment: AuthEnvironment & { TEST_TODAY?: string },
@@ -34,7 +42,7 @@ export async function adminAttendanceResponse(
     if (!match) return authJson({ code: 'NOT_FOUND', message: '경로를 찾을 수 없습니다.' }, 404)
     const memberId = match[2]
     const target = match[3]
-    if (target && !memberId)
+    if ((target && !memberId && target !== 'summary') || (target === 'summary' && memberId))
       return authJson({ code: 'NOT_FOUND', message: '경로를 찾을 수 없습니다.' }, 404)
     const methods = attendanceMethods(memberId, target)
     if (!methods.includes(request.method))
@@ -55,6 +63,25 @@ export async function adminAttendanceResponse(
       adminId: current.session.admin.id,
       version: current.session.admin.version,
       credential: current.credential,
+    }
+    if (target === 'summary' || target === 'range') {
+      const selection = parseAttendanceRangeSearch(url.searchParams, today)
+      const range = resolveAttendanceRange(selection, today)
+      if (memberId)
+        return authJson(
+          await readAdminAttendanceMemberRange(
+            environment.DB,
+            actor,
+            match[1],
+            memberId,
+            range,
+            today,
+            now,
+          ),
+        )
+      return authJson(
+        await readAdminAttendanceSummary(environment.DB, actor, match[1], range, today, now),
+      )
     }
     if (request.method !== 'GET' && memberId) {
       await assertSessionCsrf(request, current.credential)
@@ -80,6 +107,19 @@ export async function adminAttendanceResponse(
           memberId,
           parseManualAttendance(body),
           key,
+          today,
+          now,
+        ),
+      )
+    }
+    if (!memberId) {
+      const selection = parseAttendanceRangeSearch(url.searchParams, today)
+      return authJson(
+        await readAdminAttendanceRange(
+          environment.DB,
+          actor,
+          match[1],
+          resolveAttendanceRange(selection, today),
           today,
           now,
         ),

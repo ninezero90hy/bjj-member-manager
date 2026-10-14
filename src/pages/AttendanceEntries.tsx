@@ -1,0 +1,73 @@
+import { Link } from 'react-router'
+import { AdminAttendanceMutation } from './AdminAttendanceMutation'
+import { useBranch } from '../hooks/useBranch'
+import { formatKoreanTime } from '../domain/dateTime'
+import type { AttendanceEntry } from '../domain/adminAttendance'
+
+/** 전체 목록과 회원별 조회에서 같은 출석 행·정정 진입을 표시한다. */
+export function AttendanceEntries({
+  entries,
+  memberId = null,
+  onSaved = () => undefined,
+  showMember = true,
+}: {
+  entries: AttendanceEntry[]
+  memberId?: string | null
+  onSaved?: () => void
+  showMember?: boolean
+}) {
+  const branch = useBranch()
+  if (!entries.length)
+    return (
+      <div className="empty-state">
+        <h2>저장된 출석이 없습니다</h2>
+      </div>
+    )
+  return (
+    <div
+      className="table-scroll"
+      role="region"
+      aria-label={showMember ? '출석 기록 표' : '회원 기간 출석 기록 표'}
+      tabIndex={0}
+    >
+      <table>
+        <caption className="sr-only">{showMember ? '출석 기록' : '회원 기간 출석 기록'}</caption>
+        <thead>
+          <tr>
+            {showMember && <th>회원</th>}
+            <th>한국 날짜</th>
+            <th>출석 시각</th>
+            <th>등록 경로</th>
+            <th>사유</th>
+          </tr>
+        </thead>
+        <tbody>
+          {entries.map((entry) => (
+            <tr key={entry.id}>
+              {showMember && (
+                <td>
+                  <Link to={`/admin/${branch.slug}/members/${entry.memberId}`}>{entry.name}</Link>
+                </td>
+              )}
+              <td>{entry.attendanceDate}</td>
+              <td>{formatKoreanTime(entry.checkedInAt)}</td>
+              <td>{entry.source === 'admin' ? '관리자' : '태블릿'}</td>
+              <td>
+                {entry.reason || '—'}
+                {memberId && (
+                  <AdminAttendanceMutation
+                    key={`${entry.id}:${entry.version}`}
+                    branchId={branch.id}
+                    memberId={memberId}
+                    entry={entry}
+                    onSaved={onSaved}
+                  />
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}

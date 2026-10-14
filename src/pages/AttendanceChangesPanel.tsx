@@ -23,8 +23,7 @@ export function AttendanceChangesPanel({
   function renderChanges() {
     if (state.loading) return <p role="status">출석 변경 이력을 불러오는 중입니다.</p>
     if (state.error) return <p role="alert">{state.error}</p>
-    if (!state.result?.entries.length)
-      return <p className="helper-text">저장된 출석 변경 이력이 없습니다.</p>
+    if (!state.result?.entries.length) return <p>저장된 출석 변경 이력이 없습니다.</p>
     return state.result.entries.map((entry) => (
       <details key={entry.id}>
         <summary>

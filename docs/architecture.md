@@ -4,7 +4,7 @@
 
 운영 API는 **Cloudflare Workers Free**, 영구 데이터 원본은 **Cloudflare D1 Free**로 확정한다. Vite + React + TypeScript SPA와 React Router를 유지한다. 월 서비스 비용 0원과 직접 운영하는 상시 서버가 없는 구성을 목표로 한다.
 
-**현재 회원 화면은 로컬 D1의 가상 자료를 Workers API로 조회한다.** Vite의 Cloudflare 플러그인이 실제 workerd와 개발·테스트 DB를 연결한다. 회원·개월 상품·현재 이용기간·구매/결제/휴회/환불/기간 변경 이력과 키오스크의 최소 응답을 읽는다. Google 관리자 로그인·세션·계정 관리를 구현했으며 조회 API의 지점 권한까지 연결했다. 회원 기본 정보의 인증 등록·감사·멱등 저장 API를 추가했으며 서버 검색·상태 필터를 구현했고 인증된 목록·등록·직접 상세 화면을 연결했다. 인증된 보존 이력 조회도 연결했다. 회원 수정·탈퇴와 상품 관리, 달력 개월 계산·회원권 구매/연장·수기 결제·직접 기간 조정·보상 연장·환불 기록과 이용 중지·휴회 등록/취소/조기 복귀를 구현했다. 기기 등록·인증·지점 확인·해제와 등록 기기의 후보 조회·선택을 구현했다. 인증된 관리자 날짜별·회원별 저장된 출석 조회·사유 필수 수동 출석·시각 정정은 [관리자 출석 안내](admin-attendance.md)를 따른다. 등록 기기 출석 저장·동일 키 재확인은 [출석 안내](kiosk-attendance.md)를 따른다. 업무 규칙은 [요구사항](requirements.md), 저장 구조와 가상 자료 준비는 [D1 개발 안내](database-development.md)를 따른다.
+**현재 회원 화면은 로컬 D1의 가상 자료를 Workers API로 조회한다.** Vite의 Cloudflare 플러그인이 실제 workerd와 개발·테스트 DB를 연결한다. 회원·개월 상품·현재 이용기간·구매/결제/휴회/환불/기간 변경 이력과 키오스크의 최소 응답을 읽는다. Google 관리자 로그인·세션·계정 관리를 구현했으며 조회 API의 지점 권한까지 연결했다. 회원 기본 정보의 인증 등록·감사·멱등 저장 API를 추가했으며 서버 검색·상태 필터를 구현했고 인증된 목록·등록·직접 상세 화면을 연결했다. 인증된 보존 이력 조회도 연결했다. 회원 수정·탈퇴와 상품 관리, 달력 개월 계산·회원권 구매/연장·수기 결제·직접 기간 조정·보상 연장·환불 기록과 이용 중지·휴회 등록/취소/조기 복귀를 구현했다. 기기 등록·인증·지점 확인·해제와 등록 기기의 후보 조회·선택을 구현했다. 인증된 관리자 기간별 전체 출석·회원별 횟수 집계/같은 기간 상세·회원 상세의 출석 페이지·사유 필수 수동 출석·시각 정정은 [관리자 출석 안내](admin-attendance.md)를 따른다. 등록 기기 출석 저장·동일 키 재확인은 [출석 안내](kiosk-attendance.md)를 따른다. 업무 규칙은 [요구사항](requirements.md), 저장 구조와 가상 자료 준비는 [D1 개발 안내](database-development.md)를 따른다.
 
 기존 원격 가상 조회 Worker는 health와 가상 회원·상품·키오스크·이력 조회 API를 제공한다. 사용자 승인 뒤 업무 테이블이 빈 별도 개발 D1을 내보내고 4지점·각 100명·총 400명의 가상 자료를 일회 수동 적용했다. 이 조회 Worker에는 화면 assets가 없으며 로컬 화면과 15명 fixture·개발 DB는 유지한다. 별도 인증 개발 Worker와 신규 D1에는 SPA·API를 같은 HTTPS 출처로 배포하고 같은 규모의 가상 자료를 준비했다. 환경별 실행·검증 기록은 [Workers 개발 안내](workers-development.md), [원격 가상 조회 검증](remote-validation.md), [원격 인증 개발 안내](google-auth-remote-development.md)로 구분한다. 작업 순서와 진행 상태는 [로드맵 #1](https://github.com/ninezero90hy/bjj-member-manager/issues/1)과 연결된 이슈·PR에서 관리한다. 개발 환경의 기능 검증과 운영 인증·업무 저장·실제 출석·무료 운영 검증은 구분한다.
 
@@ -133,7 +133,7 @@ D1의 SQLite 모델을 사용한다. 아래 16개 업무 테이블을 `migration
 
 [민법 근거와 적용 조건](reference-membership-period-law.md)을 함께 따른다. 시작일 포함과 토요일·공휴일 자동 연장 제외는 회원 계약의 명시 조건이며 같은 조건이 없는 기존 계약에 일괄 적용하지 않는다. 계약의 판매 당시 기간 산정·주말 처리·별도 약정 혜택과 확정 종료일을 보존하고 조회·출석은 보존된 판매 조건을 바탕으로 확정한 현재 이용기간의 마지막 이용일을 기준으로 판단한다. 시설 휴관 보상은 별도 운영 규칙이다. 이 문서 반영은 개별 약관의 유효성을 확인한 법률 검토나 공휴일 기능 구현이 아니다.
 
-지점과 ID의 복합 유일·참조 제약으로 교차 지점 연결을 차단한다. 이름·전화번호 검색과 `(dojo_id, phone_last4)`, 회원의 현재 이용기간, 구매·기간 변경 이력, 날짜별·회원별 출석, 세션·멱등 조회에 맞는 인덱스를 설계한다. 전체 이력을 매번 스캔하지 않고 페이지네이션한다. 읽기·쓰기 행 소비는 인덱스와 실제 SQL로 측정한다.
+지점과 ID의 복합 유일·참조 제약으로 교차 지점 연결을 차단한다. 이름·전화번호 검색과 `(dojo_id, phone_last4)`, 회원의 현재 이용기간, 구매·기간 변경 이력, 날짜별·회원별 출석, 세션·멱등 조회에 맞는 인덱스를 설계한다. 구매·변경 이력과 회원 상세의 출석은 페이지네이션한다. 관리자 기간 출석은 지정한 지점·날짜 범위의 전체 기록을 반환하며 회원별 요약은 해당 범위만 서버에서 집계한다. 읽기·쓰기 행 소비는 인덱스와 실제 SQL로 측정한다.
 
 로컬·원격 개발·운영 환경에 같은 마이그레이션을 반복 가능한 절차로 적용한다. 가상 seed는 개발·테스트만 허용하고 운영 DB에 자동 주입하지 않는다. 운영 데이터의 내보내기·복구 파일과 자격 증명은 Git에서 제외한다.
 
@@ -235,35 +235,41 @@ interface ApiError {
 
 ## 운영 REST 경로
 
-| 요청                                                               | 목적                                 | 권한        |
-| ------------------------------------------------------------------ | ------------------------------------ | ----------- |
-| `GET /api/admin/dojos/:dojoId/dashboard?page=1`                    | 실제 홈 지표·만료 페이지             | 관리자      |
-| `GET /api/admin/dojos/:dojoId/members?q=김&status=active`          | 회원 검색                            | 관리자      |
-| `POST /api/admin/dojos/:dojoId/members`                            | 회원 등록                            | 관리자      |
-| `GET /api/admin/dojos/:dojoId/members/:id`                         | 회원 상세·현재 이용기간              | 관리자      |
-| `PATCH /api/admin/dojos/:dojoId/members/:id`                       | 회원 수정·탈퇴                       | 관리자      |
-| `GET /api/admin/dojos/:dojoId/members/:id/history`                 | 이용기간·구매·결제·이력              | 관리자      |
-| `POST /api/admin/dojos/:dojoId/members/:id/memberships`            | 새 이용기간·구매 등록                | 관리자      |
-| `POST /api/admin/dojos/:dojoId/members/:id/extensions`             | 달력 개월 추가 구매·연장             | 관리자      |
-| `POST /api/admin/dojos/:dojoId/members/:id/pauses`                 | 휴회·마지막 이용일 조정              | 관리자      |
-| `POST /api/admin/dojos/:dojoId/members/:id/pauses/:pauseId/cancel` | 시작 전 휴회 취소·일수 회수          | 관리자      |
-| `POST /api/admin/dojos/:dojoId/members/:id/pauses/:pauseId/return` | 오늘부터 조기 복귀·미사용 일수 회수  | 관리자      |
-| `PATCH /api/admin/dojos/:dojoId/members/:id/membership-period`     | 사유를 남기는 직접 기간 변경         | 관리자      |
-| `POST /api/admin/dojos/:dojoId/members/:id/refunds`                | 단일 환불 기록·현재 회원권 이용 중지 | 관리자      |
-| `GET /api/admin/dojos/:dojoId/attendances?date=2026-10-04`         | 날짜별 출석                          | 관리자      |
-| `GET /api/admin/dojos/:dojoId/members/:id/attendances`             | 회원별 출석                          | 관리자      |
-| `POST /api/admin/dojos/:dojoId/attendances`                        | 사유를 남기는 수동 출석              | 관리자      |
-| `PATCH /api/admin/dojos/:dojoId/attendances/:id`                   | 사유를 남기는 정정                   | 관리자      |
-| `GET /api/admin/dojos/:dojoId/products`                            | 회원권 상품 목록                     | 관리자      |
-| `POST /api/admin/dojos/:dojoId/products`                           | 상품 추가                            | 관리자      |
-| `PATCH /api/admin/dojos/:dojoId/products/:id`                      | 상품 수정·판매 중지                  | 관리자      |
-| `POST /api/admin/dojos/:dojoId/kiosk-devices`                      | 기기 등록                            | 관리자      |
-| `DELETE /api/admin/dojos/:dojoId/kiosk-devices/:id`                | 기기 권한 해제                       | 관리자      |
-| `POST /api/kiosk/member-lookups`                                   | 뒤 4자리 후보 조회                   | 등록된 기기 |
-| `POST /api/kiosk/member-selections`                                | 현재 회원권 최소 조회                | 등록된 기기 |
-| `POST /api/kiosk/check-ins`                                        | 본인 선택·출석 저장                  | 등록된 기기 |
+| 요청                                                                   | 목적                                             | 권한        |
+| ---------------------------------------------------------------------- | ------------------------------------------------ | ----------- |
+| `GET /api/admin/dojos/:dojoId/dashboard?page=1`                        | 실제 홈 지표·만료 페이지                         | 관리자      |
+| `GET /api/admin/dojos/:dojoId/members?q=김&status=active`              | 회원 검색                                        | 관리자      |
+| `POST /api/admin/dojos/:dojoId/members`                                | 회원 등록                                        | 관리자      |
+| `GET /api/admin/dojos/:dojoId/members/:id`                             | 회원 상세·현재 이용기간                          | 관리자      |
+| `PATCH /api/admin/dojos/:dojoId/members/:id`                           | 회원 수정·탈퇴                                   | 관리자      |
+| `GET /api/admin/dojos/:dojoId/members/:id/history`                     | 이용기간·구매·결제·이력                          | 관리자      |
+| `POST /api/admin/dojos/:dojoId/members/:id/memberships`                | 새 이용기간·구매 등록                            | 관리자      |
+| `POST /api/admin/dojos/:dojoId/members/:id/extensions`                 | 달력 개월 추가 구매·연장                         | 관리자      |
+| `POST /api/admin/dojos/:dojoId/members/:id/pauses`                     | 휴회·마지막 이용일 조정                          | 관리자      |
+| `POST /api/admin/dojos/:dojoId/members/:id/pauses/:pauseId/cancel`     | 시작 전 휴회 취소·일수 회수                      | 관리자      |
+| `POST /api/admin/dojos/:dojoId/members/:id/pauses/:pauseId/return`     | 오늘부터 조기 복귀·미사용 일수 회수              | 관리자      |
+| `PATCH /api/admin/dojos/:dojoId/members/:id/membership-period`         | 사유를 남기는 직접 기간 변경                     | 관리자      |
+| `POST /api/admin/dojos/:dojoId/members/:id/refunds`                    | 단일 환불 기록·현재 회원권 이용 중지             | 관리자      |
+| `GET /api/admin/dojos/:dojoId/attendances?period=1m`                   | 기간별 전체 출석 · 직접 startDate/endDate도 허용 | 관리자      |
+| `GET /api/admin/dojos/:dojoId/attendances/summary?period=1m`           | 기간의 회원별 횟수·마지막 출석·총 횟수           | 관리자      |
+| `GET /api/admin/dojos/:dojoId/members/:id/attendances/range?period=1m` | 선택 회원의 같은 기간 전체 출석                  | 관리자      |
+| `GET /api/admin/dojos/:dojoId/members/:id/attendances`                 | 회원별 출석                                      | 관리자      |
+| `POST /api/admin/dojos/:dojoId/members/:id/attendances`                | 사유를 남기는 수동 출석                          | 관리자      |
+| `PATCH /api/admin/dojos/:dojoId/members/:id/attendances/:attendanceId` | 사유를 남기는 정정                               | 관리자      |
+| `GET /api/admin/dojos/:dojoId/products`                                | 회원권 상품 목록                                 | 관리자      |
+| `POST /api/admin/dojos/:dojoId/products`                               | 상품 추가                                        | 관리자      |
+| `PATCH /api/admin/dojos/:dojoId/products/:id`                          | 상품 수정·판매 중지                              | 관리자      |
+| `POST /api/admin/dojos/:dojoId/kiosk-devices`                          | 기기 등록                                        | 관리자      |
+| `DELETE /api/admin/dojos/:dojoId/kiosk-devices/:id`                    | 기기 권한 해제                                   | 관리자      |
+| `POST /api/kiosk/member-lookups`                                       | 뒤 4자리 후보 조회                               | 등록된 기기 |
+| `POST /api/kiosk/member-selections`                                    | 현재 회원권 최소 조회                            | 등록된 기기 |
+| `POST /api/kiosk/check-ins`                                            | 본인 선택·출석 저장                              | 등록된 기기 |
 
 홈 API는 클라이언트 날짜를 받지 않으며 서버 한국 날짜의 오늘 출석·이용 중 회원·오늘부터 7일 뒤까지 양끝 포함 만료 목록을 한 primary 배치로 반환한다. 실제 휴회·환불·탈퇴와 저장된 하루 한 건 출석을 구분한다. [홈 집계 계약](admin-dashboard.md)을 따른다.
+
+출석 기간의 전체·요약·회원 상세 API는 오늘/최근 개월 프리셋 또는 포함 범위 `startDate/endDate`를 받는다. 전체 응답은 `{branchId,today,startDate,endDate,entries}`, 회원 기간 상세는 같은 필드에 `memberId`, 요약은 `{branchId,today,startDate,endDate,members:[{memberId,name,count,lastAttendanceDate}],totalAttendances}`다. 요약은 현재 권한을 재검사하는 primary batch에서 날짜 범위의 저장된 출석을 회원 ID별 `COUNT(*)`·`MAX(attendance_date)`로 집계한다. 이름/전화번호 중복과 태블릿/관리자 경로를 구분해 회원을 합치거나 제외하지 않는다. 0회 회원은 반환하지 않으며 정정·동일 키 재확인은 출석 행을 추가하지 않아 횟수도 유지한다.
+
+화면은 전체 기록을 기본 첫 탭으로 두고 두 탭의 확정된 절대 기간을 공유한다. 요약과 선택 회원 상세는 별도 조회하므로 전체 출석 행을 받아 브라우저에서 집계하지 않는다. 브라우저의 `unknown` 응답 검증·지점/회원/기간 일치·취소·권한 갱신·`no-store`는 기존 읽기 경계를 재사용한다. 회원 상세의 기존 20건 페이지·수동 입력/정정은 유지하며 로컬 가상 규모의 검증을 원격 Free CPU·실기기·운영 검증으로 표시하지 않는다. 상세 조건과 오류 계약은 [관리자 출석 안내](admin-attendance.md)를 따른다.
 
 태블릿 조회의 요청 본문은 `{ "lastFour": "1234" }`, 출석 본문은 `{ "selectionToken": "..." }`처럼 최소화한다. 출석에는 `Idempotency-Key` 헤더를 보낸다. 기기 자격 증명에서 도장과 기기를 결정하며 본문에서 임의의 `dojoId`나 `deviceId`를 받지 않는다.
 

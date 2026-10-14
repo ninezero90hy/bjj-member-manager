@@ -5,6 +5,10 @@ import {
   parseManualAttendance,
   parseAttendanceReceipt,
   parseAttendanceChanges,
+  parseAttendanceRange,
+  parseAttendanceSummary,
+  parseAttendanceMemberRange,
+  type AttendanceRangeSelection,
 } from '../domain/adminAttendance'
 import { AdminAuthError } from './adminAuth'
 
@@ -12,6 +16,85 @@ function attendanceErrorCode(body: unknown) {
   if (body && typeof body === 'object' && 'code' in body && typeof body.code === 'string')
     return body.code
   return 'ATTENDANCE_REQUEST_FAILED'
+}
+
+/** 선택한 기간을 서버 날짜로 확정하고 페이지 제한 없이 검증된 전체 출석을 반환한다. */
+export async function loadAttendanceRange(
+  branchId: string,
+  selection: AttendanceRangeSelection,
+  version: number,
+  signal?: AbortSignal,
+) {
+  const query = new URLSearchParams(selection)
+  const { response, body } = await requestApi(
+    `/api/admin/dojos/${encodeURIComponent(branchId)}/attendances?${query}`,
+    {
+      signal,
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { 'X-Bjj-Request': '1', 'X-Bjj-Admin-Version': String(version) },
+    },
+  )
+  if (!response.ok)
+    throw new AdminAuthError(
+      attendanceErrorCode(body),
+      '출석 기록을 불러오지 못했습니다.',
+      response.status,
+    )
+  return parseAttendanceRange(body, branchId, selection)
+}
+
+/** 전체 출석 행을 받지 않고 선택 기간의 회원별 출석 횟수를 검증한다. */
+export async function loadAttendanceSummary(
+  branchId: string,
+  selection: AttendanceRangeSelection,
+  version: number,
+  signal?: AbortSignal,
+) {
+  const query = new URLSearchParams(selection)
+  const { response, body } = await requestApi(
+    `/api/admin/dojos/${encodeURIComponent(branchId)}/attendances/summary?${query}`,
+    {
+      signal,
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { 'X-Bjj-Request': '1', 'X-Bjj-Admin-Version': String(version) },
+    },
+  )
+  if (!response.ok)
+    throw new AdminAuthError(
+      attendanceErrorCode(body),
+      '회원별 출석을 불러오지 못했습니다.',
+      response.status,
+    )
+  return parseAttendanceSummary(body, branchId, selection)
+}
+
+/** 회원별 상세는 선택한 회원과 적용 기간이 일치하는 전체 기록만 반환한다. */
+export async function loadMemberAttendanceRange(
+  branchId: string,
+  memberId: string,
+  selection: AttendanceRangeSelection,
+  version: number,
+  signal?: AbortSignal,
+) {
+  const query = new URLSearchParams(selection)
+  const { response, body } = await requestApi(
+    `/api/admin/dojos/${encodeURIComponent(branchId)}/members/${encodeURIComponent(memberId)}/attendances/range?${query}`,
+    {
+      signal,
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { 'X-Bjj-Request': '1', 'X-Bjj-Admin-Version': String(version) },
+    },
+  )
+  if (!response.ok)
+    throw new AdminAuthError(
+      attendanceErrorCode(body),
+      '회원 출석 기록을 불러오지 못했습니다.',
+      response.status,
+    )
+  return parseAttendanceMemberRange(body, branchId, memberId, selection)
 }
 
 /** 출석 응답을 가상 자료로 보충하지 않고 요청한 지점·회원·날짜와 대조한다. */
