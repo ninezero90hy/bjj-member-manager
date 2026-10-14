@@ -3,6 +3,8 @@ import type {
   AttendancePage,
   AttendanceRange,
   AttendanceRangeSelection,
+  AttendanceSummary,
+  AttendanceMemberRange,
 } from './adminAttendance'
 import { expect, test } from 'vitest'
 import {
@@ -13,6 +15,8 @@ import {
   parseAttendanceRangeSearch,
   resolveAttendanceRange,
   parseAttendanceRange,
+  parseAttendanceSummary,
+  parseAttendanceMemberRange,
 } from './adminAttendance'
 const entry: AttendanceEntry = {
   id: 'saved',
@@ -120,6 +124,102 @@ const range: AttendanceRange = {
   endDate: '2026-10-12',
   entries: [entry],
 }
+
+const summary: AttendanceSummary = {
+  branchId: range.branchId,
+  today: range.today,
+  startDate: range.startDate,
+  endDate: range.endDate,
+  members: [
+    { memberId: 'member', name: '동명이인', count: 2, lastAttendanceDate: '2026-10-07' },
+    { memberId: 'other', name: '동명이인', count: 1, lastAttendanceDate: '2026-09-12' },
+  ],
+  totalAttendances: 3,
+}
+
+test('출석 집계는 동명이인을 ID로 구분하고 20명 이상의 전체 회원을 검증한다', () => {
+  expect(parseAttendanceSummary(summary, 'dojo', { period: '1m' })).toEqual(summary)
+  const members = Array.from({ length: 25 }, (_, index) => ({
+    memberId: `member-${index}`,
+    name: '동명이인',
+    count: index + 1,
+    lastAttendanceDate: range.endDate,
+  }))
+  const all: AttendanceSummary = { ...summary, members, totalAttendances: 325 }
+  expect(parseAttendanceSummary(all, 'dojo', { period: '1m' })).toEqual(all)
+  const empty: AttendanceSummary = { ...summary, members: [], totalAttendances: 0 }
+  expect(parseAttendanceSummary(empty, 'dojo', { period: '1m' })).toEqual(empty)
+})
+
+test.each([
+  null,
+  { ...summary, branchId: 'other' },
+  { ...summary, today: '2026-02-30' },
+  { ...summary, startDate: '2026-09-13' },
+  { ...summary, endDate: '2026-10-13' },
+  { ...summary, members: {} },
+  { ...summary, pagination: { page: 1, hasMore: true } },
+  { ...summary, totalAttendances: 4 },
+  { ...summary, totalAttendances: -1 },
+  { ...summary, totalAttendances: 1.5 },
+  { ...summary, totalAttendances: Number.MAX_SAFE_INTEGER + 1 },
+  { ...summary, members: [summary.members[0], summary.members[0]], totalAttendances: 4 },
+  { ...summary, members: [{ ...summary.members[0], count: 0 }], totalAttendances: 0 },
+  { ...summary, members: [{ ...summary.members[0], count: -2 }], totalAttendances: -2 },
+  { ...summary, members: [{ ...summary.members[0], count: 1.5 }], totalAttendances: 1.5 },
+  { ...summary, members: [{ ...summary.members[0], count: '2' }] },
+  { ...summary, members: [{ ...summary.members[0], count: Number.MAX_SAFE_INTEGER + 1 }] },
+  { ...summary, members: [{ ...summary.members[0], memberId: ' ' }], totalAttendances: 2 },
+  { ...summary, members: [{ ...summary.members[0], name: ' ' }], totalAttendances: 2 },
+  {
+    ...summary,
+    members: [{ ...summary.members[0], lastAttendanceDate: '2026-09-11' }],
+    totalAttendances: 2,
+  },
+  {
+    ...summary,
+    members: [{ ...summary.members[0], lastAttendanceDate: '2026-10-13' }],
+    totalAttendances: 2,
+  },
+  {
+    ...summary,
+    members: [{ ...summary.members[0], lastAttendanceDate: '2026-02-30' }],
+    totalAttendances: 2,
+  },
+  {
+    ...summary,
+    totalAttendances: Number.MAX_SAFE_INTEGER,
+    members: summary.members.map((member) => ({ ...member, count: Number.MAX_SAFE_INTEGER })),
+  },
+])('출석 집계의 다른 범위·페이지·중복·무효 횟수·불일치 합계를 거절한다 %#', (value: unknown) => {
+  expect(() => parseAttendanceSummary(value, 'dojo', { period: '1m' })).toThrow()
+})
+
+test('회원 기간 조회는 선택한 ID의 모든 기록·사유·버전을 보존한다', () => {
+  const selected: AttendanceMemberRange = {
+    ...range,
+    memberId: 'member',
+    entries: Array.from({ length: 25 }, (_, index) => ({
+      ...entry,
+      id: `selected-${index}`,
+      reason: `사유 ${index}`,
+      version: index + 1,
+    })),
+  }
+  expect(parseAttendanceMemberRange(selected, 'dojo', 'member', { period: '1m' })).toEqual(selected)
+  const empty: AttendanceMemberRange = { ...selected, entries: [] }
+  expect(parseAttendanceMemberRange(empty, 'dojo', 'member', { period: '1m' })).toEqual(empty)
+})
+
+test.each([
+  { ...range, memberId: 'other' },
+  { ...range, memberId: 'member', entries: [{ ...entry, memberId: 'other' }] },
+  { ...range, memberId: 'member', pagination: { page: 1, hasMore: true } },
+  { ...range, memberId: 'member', branchId: 'other' },
+  { ...range, memberId: 'member', startDate: '2026-09-13' },
+])('회원 기간 조회의 다른 회원·지점·기간·부분 응답을 거절한다 %#', (value: unknown) => {
+  expect(() => parseAttendanceMemberRange(value, 'dojo', 'member', { period: '1m' })).toThrow()
+})
 
 test('20건을 초과해도 모든 행과 양끝의 한국 자정 출석을 그대로 받는다', () => {
   const first: AttendanceEntry = {

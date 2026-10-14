@@ -30,6 +30,21 @@ export type AttendanceRange = {
   endDate: string
   entries: AttendanceEntry[]
 }
+export type AttendanceSummaryMember = {
+  memberId: string
+  name: string
+  count: number
+  lastAttendanceDate: string
+}
+export type AttendanceSummary = {
+  branchId: string
+  today: string
+  startDate: string
+  endDate: string
+  members: AttendanceSummaryMember[]
+  totalAttendances: number
+}
+export type AttendanceMemberRange = AttendanceRange & { memberId: string }
 const ATTENDANCE_PRESET_MONTHS = { today: 0, '1m': 1, '3m': 3, '6m': 6, '12m': 12 }
 
 function attendancePreset(value: unknown): AttendanceRangePreset {
@@ -186,6 +201,68 @@ export function parseAttendanceRange(
     throw new RangeError('출석 조회 범위를 확인해주세요.')
   rejectDuplicateAttendances(parsed)
   return { branchId, today, startDate, endDate, entries: parsed }
+}
+
+/** 회원 ID별 기간 출석 집계의 날짜·중복·양수 횟수와 전체 합계를 확인한다. */
+export function parseAttendanceSummary(
+  value: unknown,
+  branchId: string,
+  selection: AttendanceRangeSelection,
+): AttendanceSummary {
+  const result = record(value)
+  const today = addDays(text(result.today), 0)
+  const { startDate, endDate } = resolveAttendanceRange(selection, today)
+  if (
+    result.branchId !== branchId ||
+    result.startDate !== startDate ||
+    result.endDate !== endDate ||
+    result.pagination !== undefined ||
+    !Array.isArray(result.members) ||
+    typeof result.totalAttendances !== 'number' ||
+    !Number.isSafeInteger(result.totalAttendances) ||
+    result.totalAttendances < 0
+  )
+    throw new RangeError('출석 집계 범위를 확인해주세요.')
+  const rows: unknown[] = result.members
+  const members = rows.map((value): AttendanceSummaryMember => {
+    const row = record(value)
+    const memberId = text(row.memberId)
+    const name = text(row.name)
+    const lastAttendanceDate = addDays(text(row.lastAttendanceDate), 0)
+    if (
+      !memberId.trim() ||
+      !name.trim() ||
+      typeof row.count !== 'number' ||
+      !Number.isSafeInteger(row.count) ||
+      row.count < 1 ||
+      lastAttendanceDate < startDate ||
+      lastAttendanceDate > endDate
+    )
+      throw new RangeError('회원별 출석 횟수를 확인해주세요.')
+    return { memberId, name, count: row.count, lastAttendanceDate }
+  })
+  const totalAttendances = members.reduce((sum, member) => sum + member.count, 0)
+  if (
+    new Set(members.map((member) => member.memberId)).size !== members.length ||
+    !Number.isSafeInteger(totalAttendances) ||
+    totalAttendances !== result.totalAttendances
+  )
+    throw new RangeError('출석 집계 합계를 확인해주세요.')
+  return { branchId, today, startDate, endDate, members, totalAttendances }
+}
+
+/** 선택한 회원의 같은 기간 전체 출석을 확인하고 다른 회원·페이지 응답을 거절한다. */
+export function parseAttendanceMemberRange(
+  value: unknown,
+  branchId: string,
+  memberId: string,
+  selection: AttendanceRangeSelection,
+): AttendanceMemberRange {
+  const result = record(value)
+  const range = parseAttendanceRange(result, branchId, selection)
+  if (result.memberId !== memberId || range.entries.some((entry) => entry.memberId !== memberId))
+    throw new RangeError('회원 출석 조회 범위를 확인해주세요.')
+  return { ...range, memberId }
 }
 
 /** 서버가 반환한 출석 범위·페이지·한국 날짜와 시각을 검증한다. */
