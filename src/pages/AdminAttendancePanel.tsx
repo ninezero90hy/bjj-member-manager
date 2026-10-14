@@ -1,17 +1,16 @@
 import { Button } from '@montage-ui/core'
-import { useState } from 'react'
-import { Link } from 'react-router'
+import { useRef, useState, type KeyboardEvent } from 'react'
 import { AdminAttendanceMutation } from './AdminAttendanceMutation'
 import { AttendanceChangesPanel } from './AttendanceChangesPanel'
 import { useAdminAttendance } from '../hooks/useAdminAttendance'
 import { useAttendanceRange } from '../hooks/useAttendanceRange'
 import { useBranch } from '../hooks/useBranch'
-import { EmptyState, PageHeading } from '../components/shared'
+import { AttendanceSummaryPanel } from './AttendanceSummaryPanel'
+import { AttendanceEntries } from './AttendanceEntries'
+import { useAttendanceSummary } from '../hooks/useAttendanceSummary'
 import { SelectControl } from '../components/SelectControl'
-import { formatKoreanTime } from '../domain/dateTime'
 import {
   resolveAttendanceRange,
-  type AttendanceEntry,
   type AttendanceRangePreset,
   type AttendanceRangeSelection,
 } from '../domain/adminAttendance'
@@ -31,63 +30,17 @@ type AttendanceRangeDraft = {
   revision: number
 }
 
-function AttendanceEntries({
-  entries,
-  memberId = null,
-  onSaved = () => undefined,
-}: {
-  entries: AttendanceEntry[]
-  memberId?: string | null
-  onSaved?: () => void
-}) {
-  const branch = useBranch()
-  if (!entries.length)
-    return (
-      <EmptyState title="저장된 출석이 없습니다">이 조회 범위에 저장된 출석이 없습니다.</EmptyState>
-    )
-  return (
-    <div className="table-scroll" role="region" aria-label="출석 기록 표" tabIndex={0}>
-      <table>
-        <thead>
-          <tr>
-            <th>회원</th>
-            <th>한국 날짜</th>
-            <th>출석 시각</th>
-            <th>등록 경로</th>
-            <th>사유</th>
-          </tr>
-        </thead>
-        <tbody>
-          {entries.map((entry) => (
-            <tr key={entry.id}>
-              <td>
-                <Link to={`/admin/${branch.slug}/members/${entry.memberId}`}>{entry.name}</Link>
-              </td>
-              <td>{entry.attendanceDate}</td>
-              <td>{formatKoreanTime(entry.checkedInAt)}</td>
-              <td>{entry.source === 'admin' ? '관리자' : '태블릿'}</td>
-              <td>
-                {entry.reason || '—'}
-                {memberId && (
-                  <AdminAttendanceMutation
-                    key={`${entry.id}:${entry.version}`}
-                    branchId={branch.id}
-                    memberId={memberId}
-                    entry={entry}
-                    onSaved={onSaved}
-                  />
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
-}
-
 function BranchAttendancePanel() {
   const branch = useBranch()
+  const [view, setView] = useState<'all' | 'summary'>('all')
+  const tabButtons = useRef<(HTMLButtonElement | null)[]>([])
+  const [resolvedRange, setResolvedRange] = useState<{
+    revision: number
+    draftRevision: number
+    today: string
+    startDate: string
+    endDate: string
+  }>()
   const [draft, setDraft] = useState<AttendanceRangeDraft>({
     period: 'today',
     startDate: '',
@@ -100,35 +53,77 @@ function BranchAttendancePanel() {
     revision: number
   }>({ selection: { period: 'today' }, draftRevision: 0, revision: 0 })
   const [inputError, setInputError] = useState('')
-  const {
-    loading,
-    result,
-    error,
-    today: serverToday,
-  } = useAttendanceRange(branch.id, applied.selection, applied.revision)
+  const full = useAttendanceRange(branch.id, applied.selection, applied.revision, view === 'all')
+  const summary = useAttendanceSummary(
+    branch.id,
+    applied.selection,
+    applied.revision,
+    view === 'summary',
+  )
+  const current = view === 'all' ? full : summary
+  const range = current.result
+  const serverToday = range?.today ?? resolvedRange?.today
+  if (
+    range &&
+    (resolvedRange?.revision !== applied.revision ||
+      resolvedRange.today !== range.today ||
+      resolvedRange.startDate !== range.startDate ||
+      resolvedRange.endDate !== range.endDate)
+  )
+    setResolvedRange({
+      revision: applied.revision,
+      draftRevision: applied.draftRevision,
+      today: range.today,
+      startDate: range.startDate,
+      endDate: range.endDate,
+    })
   const displayedDraft =
-    result && draft.revision === applied.draftRevision
-      ? { ...draft, startDate: result.startDate, endDate: result.endDate }
+    resolvedRange &&
+    resolvedRange.revision === applied.revision &&
+    draft.revision === applied.draftRevision
+      ? { ...draft, startDate: resolvedRange.startDate, endDate: resolvedRange.endDate }
       : draft
 
+  function selectView(next: 'all' | 'summary') {
+    if (next === view || current.loading) return
+    if (resolvedRange)
+      setApplied({
+        ...applied,
+        draftRevision: resolvedRange.draftRevision,
+        selection: { startDate: resolvedRange.startDate, endDate: resolvedRange.endDate },
+      })
+    setView(next)
+  }
+
+  function navigateTabs(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
+    if (current.loading || !keys.includes(event.key)) return
+    event.preventDefault()
+    const nextIndex = event.key === 'Home' ? 0 : 1 - index
+    const targetIndex = event.key === 'End' ? 1 : nextIndex
+    selectView(targetIndex === 0 ? 'all' : 'summary')
+    tabButtons.current[targetIndex]?.focus()
+  }
+
   function renderResult() {
-    if (loading) return <p role="status">출석 기록을 불러오는 중입니다.</p>
-    if (error) return <p role="alert">{error}</p>
-    if (!result) return null
+    if (current.loading) return <p role="status">출석 기록을 불러오는 중입니다.</p>
+    if (current.error) return <p role="alert">{current.error}</p>
+    if (view === 'summary' && summary.result)
+      return <AttendanceSummaryPanel result={summary.result} revision={applied.revision} />
+    if (!full.result) return null
     return (
       <>
-        <p className="table-caption" aria-live="polite">
-          조회 기간: {result.startDate} ~ {result.endDate} (한국 시간) · 전체{' '}
-          {result.entries.length}건
+        <p className="attendance-range-result" aria-live="polite">
+          조회 기간: {full.result.startDate} ~ {full.result.endDate} (한국 시간) · 전체{' '}
+          {full.result.entries.length}건
         </p>
-        <AttendanceEntries entries={result.entries} />
+        <AttendanceEntries entries={full.result.entries} />
       </>
     )
   }
 
   return (
-    <section className="panel" aria-label="기간별 출석 기록" aria-busy={loading}>
-      <h2>기간별 출석 기록</h2>
+    <section className="panel" aria-label="기간별 출석 기록" aria-busy={current.loading}>
       <form
         className="attendance-range-filter montage-member-pilot"
         noValidate
@@ -218,7 +213,7 @@ function BranchAttendancePanel() {
             }}
           />
         </label>
-        <Button className="montage-button" size="large" type="submit" disabled={loading}>
+        <Button className="montage-button" size="large" type="submit" disabled={current.loading}>
           조회
         </Button>
         {inputError && (
@@ -227,8 +222,43 @@ function BranchAttendancePanel() {
           </p>
         )}
       </form>
-      <p className="helper-text">기간을 선택하거나 날짜를 입력한 뒤 조회를 눌러주세요.</p>
-      {renderResult()}
+      <div className="member-detail-tabs attendance-tabs" role="tablist" aria-label="출석 보기">
+        {[
+          { id: 'all', label: '전체 출석 기록' },
+          { id: 'summary', label: '회원별 요약' },
+        ].map((tab, index) => (
+          <button
+            key={tab.id}
+            ref={(button) => {
+              tabButtons.current[index] = button
+            }}
+            id={`attendance-tab-${tab.id}`}
+            className="member-detail-tab"
+            type="button"
+            role="tab"
+            aria-disabled={current.loading}
+            aria-controls={`attendance-panel-${tab.id}`}
+            aria-selected={view === tab.id}
+            tabIndex={view === tab.id ? 0 : -1}
+            onClick={() => selectView(tab.id === 'all' ? 'all' : 'summary')}
+            onKeyDown={(event) => navigateTabs(event, index)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+      {['all', 'summary'].map((tab) => (
+        <div
+          key={tab}
+          id={`attendance-panel-${tab}`}
+          role="tabpanel"
+          aria-labelledby={`attendance-tab-${tab}`}
+          tabIndex={0}
+          hidden={view !== tab}
+        >
+          {view === tab && renderResult()}
+        </div>
+      ))}
     </section>
   )
 }
@@ -280,7 +310,6 @@ function MemberAttendancePanel({ memberId }: { memberId: string }) {
         </button>
       </nav>
       <AttendanceChangesPanel branchId={branch.id} memberId={memberId} revision={revision} />
-      <p className="helper-text">저장된 출석을 한국 날짜·시각으로 표시합니다.</p>
     </section>
   )
 }
@@ -296,11 +325,9 @@ export function ManagedAttendancePage() {
   const branch = useBranch()
   return (
     <>
-      <PageHeading
-        eyebrow="ATTENDANCE"
-        title="출석 기록"
-        description="원하는 기간의 출석 기록을 한 번에 확인합니다."
-      />
+      <div className="page-heading">
+        <h1>출석 기록</h1>
+      </div>
       <AdminAttendancePanel key={branch.id} />
     </>
   )

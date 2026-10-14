@@ -2072,3 +2072,112 @@ body .select-control select[aria-invalid='true'] {
 .admin-shell .stat-card {
   box-shadow: none;
 }
+
+.attendance-tabs {
+  margin-top: var(--mat-space-6);
+}
+.attendance-range-result {
+  margin: var(--mat-space-4) 0;
+  font-size: var(--mat-text-body);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.attendance-summary-layout {
+  display: grid;
+  grid-template-columns: minmax(360px, 1fr) minmax(320px, 1fr);
+  gap: var(--mat-space-6);
+  align-items: start;
+}
+.attendance-summary-list,
+.attendance-member-records {
+  min-width: 0;
+}
+.attendance-summary-list table {
+  min-width: 360px;
+}
+.attendance-summary-list th,
+.attendance-summary-list td {
+  vertical-align: middle;
+}
+.attendance-member-choice {
+  display: block;
+  min-height: var(--mat-control-height);
+  padding: var(--mat-space-2) 0;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.attendance-member-selected {
+  background: var(--mat-primary-soft);
+}
+.attendance-member-count {
+  color: var(--mat-primary);
+  font-size: var(--mat-text-body);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.attendance-member-records {
+  padding-left: var(--mat-space-6);
+  border-left: 1px solid var(--mat-border);
+}
+.attendance-member-heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--mat-space-3);
+  margin-bottom: var(--mat-space-4);
+}
+.attendance-member-heading h3 {
+  margin: 0;
+  font-size: var(--mat-text-title);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.attendance-member-records td {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1100px) {
+  .attendance-summary-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .attendance-member-records {
+    padding: var(--mat-space-6) 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--mat-border);
+  }
+}
+
+.attendance-member-records table {
+  min-width: 420px;
+  table-layout: fixed;
+  white-space: normal;
+}
+.attendance-member-records th,
+.attendance-member-records td {
+  padding: var(--mat-space-3);
+  vertical-align: top;
+}
+.attendance-member-records th:nth-child(1) {
+  width: 112px;
+}
+.attendance-member-records th:nth-child(2) {
+  width: 92px;
+}
+.attendance-member-records th:nth-child(3) {
+  width: 80px;
+}
+.attendance-member-records td:not(:last-child) {
+  white-space: nowrap;
+}
+.attendance-member-records td:last-child {
+  white-space: pre-wrap;
+}
+
+.attendance-tabs [aria-disabled='true'] {
+  cursor: wait;
+}
