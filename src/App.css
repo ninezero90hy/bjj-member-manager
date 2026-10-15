@@ -53,6 +53,9 @@
   padding-block: var(--mat-space-4);
   color: var(--muted);
 }
+.member-results {
+  display: flow-root;
+}
 .page-skeleton {
   display: grid;
   gap: var(--mat-space-4);

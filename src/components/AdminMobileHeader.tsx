@@ -131,7 +131,22 @@ export function AdminMobileHeader({
             onClick={() => setMenu(null)}
           />
           {menu === 'navigation' && (
-            <nav className="mobile-navigation-panel" aria-label="관리자 메뉴">
+            <nav
+              className="mobile-navigation-panel"
+              aria-label="관리자 메뉴"
+              onClick={(event) => {
+                if (
+                  event.button !== 0 ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey
+                )
+                  return
+                if (event.target instanceof Element && event.target.closest('a[href]'))
+                  setMenu(null)
+              }}
+            >
               {children}
               <div className="mobile-navigation-utilities">
                 <Link className="nav-link" to={`/kiosk/${branch.slug}`}>

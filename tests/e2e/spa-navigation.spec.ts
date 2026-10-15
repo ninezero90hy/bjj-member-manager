@@ -300,3 +300,109 @@ test('최신 세션에서도 반복되는 권한 거절은 자동 재확인 루�
   expect(requests).toBe(2)
   expect(auth.state.checks).toBe(2)
 })
+
+for (const width of [1280, 390, 820]) {
+  test(`회원 검색 대기는 이전 결과를 숨기면서 높이·스크롤·입력 포커스를 유지한다 ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: width === 820 ? 1180 : 844 })
+    await authentication(page)
+    const pending = gate()
+    let held = false
+    await page.route('**/api/admin/dojos/rouge-suwon/members?*', async (route) => {
+      const searching = Boolean(new URL(route.request().url()).searchParams.get('q'))
+      if (searching) {
+        held = true
+        await pending.waiting
+      }
+      const result = directory('가상 높이 회원')
+      const first = result.members[0]
+      const members = Array.from({ length: 20 }, (_, index) => ({
+        ...first,
+        id: `synthetic-height-${index}`,
+        name: `가상 높이 회원 ${index}`,
+      }))
+      await route.fulfill({ json: { ...result, members } }).catch(() => undefined)
+    })
+    try {
+      await page.goto('/admin/suwon/members')
+      await expect(page.getByRole('row')).toHaveCount(21)
+      const input = page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })
+      await input.focus()
+      await page.evaluate(() => scrollTo(0, 80))
+      const height = await page
+        .locator('.panel')
+        .evaluate((element) => element.getBoundingClientRect().height)
+      const scroll = await page.evaluate(() => scrollY)
+      await input.fill('가상')
+      await expect.poll(() => held).toBe(true)
+      await expect(page.getByRole('table')).toHaveCount(0)
+      await expect(page.getByRole('status')).toContainText('회원 정보를 불러오는 중입니다.')
+      await expect(input).toBeFocused()
+      expect(await page.evaluate(() => scrollY)).toBe(scroll)
+      expect(
+        await page.locator('.panel').evaluate((element) => element.getBoundingClientRect().height),
+      ).toBeGreaterThanOrEqual(height - 1)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+      pending.release()
+      await expect(page.getByRole('row')).toHaveCount(21)
+      await expect(input).toBeFocused()
+      expect(await page.evaluate(() => scrollY)).toBe(scroll)
+    } finally {
+      pending.release()
+    }
+  })
+}
+
+test('모바일 메뉴 선택은 응답 대기 전에 닫히고 현재 본문과 메뉴 버튼 포커스를 유지한다', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await authentication(page)
+  const pending = gate()
+  let held = false
+  await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) =>
+    route.fulfill({ json: directory('가상 모바일 전환 회원') }),
+  )
+  await page.route('**/api/admin/dojos/rouge-suwon/dashboard?*', async (route) => {
+    held = true
+    await pending.waiting
+    await route
+      .fulfill({
+        json: {
+          branchId: BRANCH.id,
+          today: TODAY,
+          expiryThrough: '2026-10-14',
+          attendanceCount: 7,
+          activeCount: 11,
+          expiringCount: 0,
+          members: [],
+          pagination: { page: 1, pageSize: 20, hasMore: false },
+        },
+      })
+      .catch(() => undefined)
+  })
+  try {
+    await page.goto('/admin/suwon/members')
+    await expect(
+      page.getByRole('cell', { name: '가상 모바일 전환 회원', exact: true }),
+    ).toBeVisible()
+    await page.getByRole('button', { name: '관리자 메뉴 열기', exact: true }).click()
+    await expect(page.getByRole('dialog', { name: '관리자 메뉴', exact: true })).toBeVisible()
+    await page.getByRole('link', { name: '도장 현황', exact: true }).click()
+    await expect.poll(() => held).toBe(true)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page).toHaveURL(/\/admin\/suwon\/members$/)
+    await expect(
+      page.getByRole('cell', { name: '가상 모바일 전환 회원', exact: true }),
+    ).toBeVisible()
+    await expect(page.getByRole('button', { name: '관리자 메뉴 열기', exact: true })).toBeFocused()
+    expect(await page.evaluate(() => document.body.style.overflow)).not.toBe('hidden')
+    pending.release()
+    await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toContainText('7명')
+    await expect(page).toHaveURL(/\/admin\/suwon$/)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  } finally {
+    pending.release()
+  }
+})

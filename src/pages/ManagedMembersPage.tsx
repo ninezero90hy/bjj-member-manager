@@ -9,7 +9,7 @@ import {
   TableHeadCell,
   TableCell,
 } from '@montage-ui/core'
-import { useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { formatPhoneNumber } from '../domain/phone'
 import { ArrowLeft, ArrowRight, Search } from 'lucide-react'
 import {
@@ -69,6 +69,31 @@ function initializeMemberTableViewport(viewport: HTMLDivElement | null) {
 function MemberStateBadge({ member }: { member: ManagedMember }) {
   if (member.status === 'withdrawn') return <span className="status-badge">탈퇴</span>
   return <StatusBadge status={member.status} />
+}
+
+/** 검색 대기에 회원 정보를 남기지 않고 직전 결과 영역의 높이만 보존한다. */
+function MemberResults({ pending, children }: { pending: boolean; children: ReactNode }) {
+  const region = useRef<HTMLDivElement>(null)
+  const [settledHeight, setSettledHeight] = useState(0)
+  useEffect(() => {
+    if (pending || !region.current) return
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry) return
+      setSettledHeight(entry.borderBoxSize[0]?.blockSize ?? entry.contentRect.height)
+    })
+    observer.observe(region.current)
+    return () => observer.disconnect()
+  }, [pending])
+  return (
+    <div
+      ref={region}
+      className="member-results"
+      style={{ minHeight: pending ? settledHeight : undefined }}
+      aria-busy={pending}
+    >
+      {children}
+    </div>
+  )
 }
 
 function MemberRegistrationForm({
@@ -343,37 +368,39 @@ export function ManagedMembersPage() {
             </SelectControl>
           </label>
         </div>
-        {renderMembers()}
-        <nav className="pagination" aria-label="회원 목록 페이지">
-          <Button
-            className="montage-button"
-            size="large"
-            variant="outlined"
-            color="assistive"
-            disabled={loading || search.page === 1}
-            onClick={() => setSearch({ ...search, page: search.page - 1 })}
-            aria-label="이전 페이지"
-            aria-labelledby={undefined}
-          >
-            이전
-          </Button>
-          <span className="pagination-current" aria-current="page">
-            {search.page}페이지
-          </span>
-          <Button
-            className="montage-button"
-            size="large"
-            variant="outlined"
-            color="assistive"
-            disabled={loading || !directory?.pagination.hasMore}
-            onClick={() => setSearch({ ...search, page: search.page + 1 })}
-            aria-label="다음 페이지"
-            aria-labelledby={undefined}
-          >
-            다음
-          </Button>
-        </nav>
-        {directory && <p className="table-caption">이 페이지 {directory.members.length}명</p>}
+        <MemberResults pending={loading}>
+          {renderMembers()}
+          <nav className="pagination" aria-label="회원 목록 페이지">
+            <Button
+              className="montage-button"
+              size="large"
+              variant="outlined"
+              color="assistive"
+              disabled={loading || search.page === 1}
+              onClick={() => setSearch({ ...search, page: search.page - 1 })}
+              aria-label="이전 페이지"
+              aria-labelledby={undefined}
+            >
+              이전
+            </Button>
+            <span className="pagination-current" aria-current="page">
+              {search.page}페이지
+            </span>
+            <Button
+              className="montage-button"
+              size="large"
+              variant="outlined"
+              color="assistive"
+              disabled={loading || !directory?.pagination.hasMore}
+              onClick={() => setSearch({ ...search, page: search.page + 1 })}
+              aria-label="다음 페이지"
+              aria-labelledby={undefined}
+            >
+              다음
+            </Button>
+          </nav>
+          {directory && <p className="table-caption">이 페이지 {directory.members.length}명</p>}
+        </MemberResults>
       </section>
     </div>
   )
