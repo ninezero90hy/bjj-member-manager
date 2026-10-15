@@ -1,6 +1,7 @@
 # 프로젝트 작업 지침
 
 - Vite + React + TypeScript SPA 구성을 유지한다. Next.js로 변경하지 않는다.
+- 화면·공통 컴포넌트·디자인 토큰을 변경할 때는 [DESIGN.md](DESIGN.md)의 현재 앱 기준과 색상·효과·상태·대비 규칙을 먼저 읽고 유사 화면을 확인한다.
 - 운영 규칙은 `docs/requirements.md`, 구조는 `docs/architecture.md`를 기준으로 한다.
 - 운영 API는 Cloudflare Workers Free, 영구 데이터 원본은 D1 Free다. GitHub JSON 저장·정기 동기화는 운영 계획에서 제외한다.
 - 새로운 기능을 구현하면 문서의 상태와 `src/config/features.ts`를 함께 갱신한다.
