@@ -275,7 +275,7 @@ GitHub 이벤트는 비동기이며 `GITHUB_TOKEN`으로 만든 일부 변경은
 
 현재 자동 검사의 범위는 다음과 같으며 이 문서가 새 검사 코드를 추가하지는 않는다.
 
-- `tests/e2e/design-system.spec.ts`: 독립 미리보기의 배지·주 버튼과 앱 상단/사이드바 보조 문구 일부의 글자 대비를 확인한다. 단순 합성 배경을 계산하며 복잡한 사진 배경의 대비까지 보장하지 않는다.
+- `tests/e2e/design-system.spec.ts`: 독립 미리보기의 배지·주 버튼과 앱 상단/사이드바 보조 문구 일부의 글자 대비를 확인한다. 불투명 배경 위 RGB/RGBA 전경의 대비를 계산하며 반투명·다층·사진 배경의 합성은 보장하지 않는다.
 - `tests/e2e/wanted-montage.spec.ts`: 지정된 표면·활성 색/아이콘·포커스·탐색을 확인한다. 고정 색상 기대값은 해당 화면의 회귀 검사다.
 - `tests/e2e/admin-controls-design.spec.ts`, `tests/e2e/mobile-admin-header.spec.ts`: 관련 조작 영역·포커스·선택·메뉴 동작을 확인한다.
 - Oxlint와 기존 TS AST 검사는 색상 토큰 중복·임의 테마·필수 비텍스트 대비를 판정하지 않는다. 새 색상 금지 린터나 전체 WCAG 자동 인증으로 설명하지 않는다.
