@@ -64,8 +64,9 @@ async function prepareAdmin(page: Page, role: AdminSession['admin']['role'] = 'b
 
 /** 좁은 헤더에서도 실제 조작 대상이 44px 이상이고 같은 줄 안에 있는지 확인한다. */
 async function expectCompactHeader(page: Page, controls: Locator[]) {
-  const header = page.locator('.topbar')
-  await expect(header).toHaveCount(1)
+  await expect(page.locator('.topbar')).toHaveCount(1)
+  const header = page.locator('.topbar.mobile-admin-header')
+  await expect(header).toBeVisible()
   const bounds = await header.boundingBox()
   if (!bounds) throw new Error('모바일 헤더 위치를 관측하지 못했습니다.')
   expect(bounds.height).toBe(64)

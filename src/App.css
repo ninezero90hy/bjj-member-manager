@@ -468,6 +468,16 @@
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+.mobile-navigation-status {
+  position: absolute;
+  top: 0;
+  right: 18px;
+  max-width: calc(100% - 36px);
+  margin: 0;
+  color: var(--mat-primary);
+  font-size: var(--mat-text-caption);
+  line-height: var(--mat-space-4);
+}
 .page-content {
   width: 100%;
   max-width: 1460px;
@@ -2037,6 +2047,7 @@
     padding: var(--mat-space-2) 11px;
   }
   .page-content {
+    position: relative;
     padding: var(--mat-space-4) 18px 30px;
   }
   .page-heading {

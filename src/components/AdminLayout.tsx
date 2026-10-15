@@ -106,6 +106,11 @@ export function AdminLayout({
   const visibleNavigation = navigation.filter(
     ({ to }) => mode === 'preview' || to !== '/admin/development',
   )
+  const pendingPath = transition.location?.pathname
+  const pendingLabel =
+    pendingPath === '/admin/accounts'
+      ? '관리자 계정'
+      : visibleNavigation.find(({ to }) => to.replace('/admin', adminPath) === pendingPath)?.label
   const navigationLinks = (
     <>
       {session?.admin.role === 'super_admin' && (
@@ -194,6 +199,11 @@ export function AdminLayout({
         )}
         <div className="admin-main">
           <main id="main-content" className="page-content">
+            {compactHeader && pendingLabel && pendingPath !== location.pathname && (
+              <p className="mobile-navigation-status" role="status">
+                {pendingLabel} 화면으로 이동 중
+              </p>
+            )}
             {mode === 'preview' && (
               <div className="preview-notice">
                 가상 회원으로 구성한 화면 미리보기입니다. 회원 정보와 출석은 저장되지 않습니다.
