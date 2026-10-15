@@ -92,6 +92,9 @@ body
   ):not(:disabled, [aria-invalid='true']) {
   border-color: var(--mat-control-border);
 }
+body .search-field {
+  border-color: var(--mat-control-border);
+}
 table {
   width: 100%;
   border-collapse: collapse;
