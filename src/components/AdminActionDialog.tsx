@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
+import { keepFocusInDialog } from './keepFocusInDialog'
 
 /** 업무 입력을 유지한 채 표시만 닫으며 미확정 저장 중에는 닫기를 차단한다. */
 export function AdminActionDialog({
@@ -42,30 +43,6 @@ export function AdminActionDialog({
       if (element.open) element.close()
     }
   }, [open])
-
-  function keepFocusInDialog(event: KeyboardEvent<HTMLDialogElement>) {
-    if (event.key !== 'Tab') return
-    const controls = Array.from(
-      event.currentTarget.querySelectorAll<HTMLElement>(
-        'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]',
-      ),
-    ).filter((control) => control.tabIndex >= 0 && control.getClientRects().length > 0)
-    const first = controls[0]
-    const last = controls[controls.length - 1]
-    if (!first || !last) {
-      event.preventDefault()
-      return
-    }
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault()
-      last.focus()
-      return
-    }
-    if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault()
-      first.focus()
-    }
-  }
 
   return (
     <dialog

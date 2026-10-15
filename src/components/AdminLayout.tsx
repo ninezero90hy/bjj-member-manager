@@ -10,9 +10,11 @@ import {
 import { branches, defaultBranch } from '../config/branches'
 import { BranchContext } from '../hooks/useBranch'
 import { useAdminAuth } from '../hooks/useAdminAuth'
+import { useCompactAdminHeader } from '../hooks/useCompactAdminHeader'
 import { SelectControl } from './SelectControl'
+import { AdminMobileHeader } from './AdminMobileHeader'
 import { NotFoundPage } from '../pages/ProjectPages'
-import { Link, Navigate, NavLink, Outlet, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router'
 
 const navigation = [
   { to: '/admin', label: '도장 현황', icon: LayoutDashboard, end: true },
@@ -67,6 +69,8 @@ export function AdminLayout() {
   const { mode, session, logout } = useAdminAuth()
   const { branchSlug } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
+  const compactHeader = useCompactAdminHeader()
   const availableBranches = mode === 'preview' ? branches : (session?.dojos ?? [])
   const branch = availableBranches.find((candidate) => candidate.slug === branchSlug)
   if (!branch && mode === 'preview') return <NotFoundPage />
@@ -78,74 +82,90 @@ export function AdminLayout() {
   const visibleNavigation = navigation.filter(
     ({ to }) => mode === 'preview' || to !== '/admin/development',
   )
+  const navigationLinks = (
+    <>
+      {session?.admin.role === 'super_admin' && (
+        <NavLink to="/admin/accounts" className="nav-link">
+          <Users size={19} aria-hidden="true" />
+          관리자 계정
+        </NavLink>
+      )}
+      {visibleNavigation.map(({ to, label, icon: Icon, end }) => (
+        <NavLink
+          key={to}
+          to={to.replace('/admin', adminPath)}
+          end={end}
+          className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+        >
+          <Icon size={19} aria-hidden="true" />
+          {label}
+        </NavLink>
+      ))}
+    </>
+  )
   return (
     <BranchContext.Provider value={branch}>
       <div className="admin-shell">
-        <header className="topbar">
-          <Link to={adminPath} className="brand">
-            <span className="brand-symbol">M</span>
-            <span>
-              MAT<span className="brand-caption">주짓수 도장 관리</span>
-            </span>
-          </Link>
-          <label className="branch-selector">
-            <span className="branch-selector-label">관리 지점</span>
-            <SelectControl
-              aria-label="관리 지점"
-              value={branch.slug}
-              onChange={(event) => navigate(`/admin/${event.target.value}`)}
-            >
-              {availableBranches.map((item) => (
-                <option key={item.id} value={item.slug}>
-                  {item.name}
-                </option>
-              ))}
-            </SelectControl>
-          </label>
-          <Link className="button button-outline" to={`/kiosk/${branch.slug}`}>
-            태블릿 화면
-            <ArrowUpRight size={16} aria-hidden="true" />
-          </Link>
-          {session && (
-            <div className="admin-session-control">
-              <span>{session.admin.name}</span>
-              <button className="button button-outline" onClick={() => void logout()}>
-                로그아웃
-              </button>
-            </div>
-          )}
-        </header>
-        <aside className="sidebar">
-          <p className="nav-caption">도장 운영</p>
-          <nav aria-label="관리자 메뉴">
-            {session?.admin.role === 'super_admin' && (
-              <NavLink to="/admin/accounts" className="nav-link">
-                <Users size={19} aria-hidden="true" />
-                관리자 계정
-              </NavLink>
-            )}
-            {visibleNavigation.map(({ to, label, icon: Icon, end }) => (
-              <NavLink
-                key={to}
-                to={to.replace('/admin', adminPath)}
-                end={end}
-                className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
-              >
-                <Icon size={19} aria-hidden="true" />
-                {label}
-              </NavLink>
-            ))}
-          </nav>
-          <div className="sidebar-bottom">
-            <CircleHelp size={18} aria-hidden="true" />
-            <div>
-              {mode === 'authenticated' ? '관리자 화면' : '화면 미리보기'}
+        {compactHeader && (
+          <AdminMobileHeader
+            key={location.key}
+            branch={branch}
+            availableBranches={availableBranches}
+          >
+            {navigationLinks}
+          </AdminMobileHeader>
+        )}
+        {!compactHeader && (
+          <header className="topbar">
+            <Link to={adminPath} className="brand">
+              <span className="brand-symbol">M</span>
               <span>
-                {mode === 'authenticated' ? '회원·회원권·출석 관리' : '가상 회원 · 조회 전용'}
+                MAT<span className="brand-caption">주짓수 도장 관리</span>
               </span>
+            </Link>
+            <label className="branch-selector">
+              <span className="branch-selector-label">관리 지점</span>
+              <SelectControl
+                aria-label="관리 지점"
+                value={branch.slug}
+                onChange={(event) => navigate(`/admin/${event.target.value}`)}
+              >
+                {availableBranches.map((item) => (
+                  <option key={item.id} value={item.slug}>
+                    {item.name}
+                  </option>
+                ))}
+              </SelectControl>
+            </label>
+            <Link className="button button-outline" to={`/kiosk/${branch.slug}`}>
+              태블릿 화면
+              <ArrowUpRight size={16} aria-hidden="true" />
+            </Link>
+            {session && (
+              <div className="admin-session-control">
+                <span>{session.admin.name}</span>
+                <button className="button button-outline" onClick={() => void logout()}>
+                  로그아웃
+                </button>
+              </div>
+            )}
+          </header>
+        )}
+        {!compactHeader && (
+          <aside className="sidebar">
+            <p className="nav-caption">도장 운영</p>
+            <nav aria-label="관리자 메뉴">{navigationLinks}</nav>
+            <div className="sidebar-bottom">
+              <CircleHelp size={18} aria-hidden="true" />
+              <div>
+                {mode === 'authenticated' ? '관리자 화면' : '화면 미리보기'}
+                <span>
+                  {mode === 'authenticated' ? '회원·회원권·출석 관리' : '가상 회원 · 조회 전용'}
+                </span>
+              </div>
             </div>
-          </div>
-        </aside>
+          </aside>
+        )}
         <div className="admin-main">
           <main id="main-content" className="page-content">
             {mode === 'preview' && (

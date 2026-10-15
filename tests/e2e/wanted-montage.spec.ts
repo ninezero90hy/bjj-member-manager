@@ -282,6 +282,8 @@ for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
     await prepareMemberScreens(page)
     await page.goto('/admin/suwon/members')
+    if (width === 390)
+      await page.getByRole('button', { name: '관리자 메뉴 열기', exact: true }).click()
     const menu = page.getByRole('navigation', { name: '관리자 메뉴', exact: true })
     const active = menu.getByRole('link', { name: '회원 관리', exact: true })
     await expect(active).toHaveAttribute('aria-current', 'page')
@@ -292,11 +294,13 @@ for (const width of [1280, 390]) {
       'aria-current',
       'page',
     )
+    await page.keyboard.press('Tab')
     await active.focus()
     await expect(active).toBeFocused()
     await expect(active).toHaveCSS('outline-style', 'solid')
     await active.press('Enter')
     await expect(page).toHaveURL(/\/admin\/suwon\/members$/)
+    if (width === 390) await page.keyboard.press('Escape')
     await expect(page.getByRole('heading', { name: '회원 관리', exact: true })).toBeVisible()
     await page.getByRole('heading', { name: '회원 관리', exact: true }).click()
     expect(
@@ -326,17 +330,32 @@ for (const width of [1280, 390]) {
     await page.goto('/admin/suwon/members')
     await expect(page.getByRole('heading', { name: '회원 관리', exact: true })).toBeVisible()
     await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
-    await expect(page.locator('.sidebar')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+    if (width === 390) {
+      await page.getByRole('button', { name: '관리자 메뉴 열기', exact: true }).click()
+      await expect(page.locator('.mobile-navigation-panel')).toHaveCSS(
+        'background-color',
+        'rgb(255, 255, 255)',
+      )
+      await page.keyboard.press('Escape')
+    }
+    if (width === 1280)
+      await expect(page.locator('.sidebar')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
     await expect(page.locator('.topbar .brand')).toHaveCSS('color', 'rgb(255, 255, 255)')
     await expect(page.locator('.topbar')).toHaveCSS('background-color', 'rgb(35, 47, 62)')
     const headerBounds = await page.locator('.topbar').boundingBox()
-    const sidebarBounds = await page.locator('.sidebar').boundingBox()
     expect(headerBounds).not.toBeNull()
-    expect(sidebarBounds).not.toBeNull()
-    if (!headerBounds || !sidebarBounds) throw new Error('콘솔 헤더·메뉴 배치 관측 실패')
+    if (!headerBounds) throw new Error('콘솔 헤더 배치 관측 실패')
     expect(headerBounds.x).toBe(0)
     expect(headerBounds.width).toBe(width)
-    expect(sidebarBounds.y).toBeGreaterThanOrEqual(headerBounds.y + headerBounds.height)
+    if (width === 1280) {
+      const sidebarBounds = await page.locator('.sidebar').boundingBox()
+      if (!sidebarBounds) throw new Error('콘솔 메뉴 배치 관측 실패')
+      expect(sidebarBounds.y).toBeGreaterThanOrEqual(headerBounds.y + headerBounds.height)
+    }
+    if (width === 390) {
+      await expect(page.locator('.sidebar')).toHaveCount(0)
+      expect(headerBounds.height).toBe(64)
+    }
     const branchSelect = page.getByRole('combobox', { name: '관리 지점', exact: true })
     await expect(branchSelect).toBeVisible()
     await expect(branchSelect).toHaveValue('suwon')
@@ -397,12 +416,24 @@ for (const width of [768, 390]) {
     await expect(memberName).toBeInViewport()
     await expect(detail).toBeInViewport()
     expect((await memberName.boundingBox())?.width).toBeGreaterThanOrEqual(160)
-    const menu = await page.getByRole('navigation', { name: '관리자 메뉴' }).boundingBox()
     const heading = await page
       .getByRole('heading', { name: '회원 관리', exact: true })
       .boundingBox()
-    if (!menu || !heading) throw new Error('메뉴와 본문 배치를 관측하지 못했습니다.')
-    expect(heading.y).toBeGreaterThanOrEqual(menu.y + menu.height)
+    if (!heading) throw new Error('본문 배치를 관측하지 못했습니다.')
+    if (width === 768) {
+      const menu = await page.getByRole('navigation', { name: '관리자 메뉴' }).boundingBox()
+      if (!menu) throw new Error('메뉴 배치를 관측하지 못했습니다.')
+      expect(heading.y).toBeGreaterThanOrEqual(menu.y + menu.height)
+    }
+    if (width === 390) {
+      await expect(
+        page.getByRole('button', { name: '관리자 메뉴 열기', exact: true }),
+      ).toBeVisible()
+      await expect(page.getByRole('navigation', { name: '관리자 메뉴' })).toHaveCount(0)
+      const header = await page.locator('.topbar').boundingBox()
+      if (!header) throw new Error('모바일 헤더 배치를 관측하지 못했습니다.')
+      expect(heading.y).toBeGreaterThanOrEqual(header.y + header.height)
+    }
     await directory.focus()
     await expect(directory).toBeFocused()
     await directory.press('ArrowRight')
