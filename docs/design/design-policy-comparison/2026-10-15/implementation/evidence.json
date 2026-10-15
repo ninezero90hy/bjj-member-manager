@@ -1,0 +1,1274 @@
+{
+  "schemaVersion": 1,
+  "preparedAt": "2026-10-15T04:35:42.753931+00:00",
+  "issue": "https://github.com/ninezero90hy/bjj-member-manager/issues/64",
+  "kind": "actual UI screenshots from local browser rendering",
+  "artifactDirectory": "docs/design/design-policy-comparison/2026-10-15/implementation",
+  "sources": {
+    "beforeCommit": "f528e0d9b5262d32bf60a28e82227bdd196b7f1d",
+    "afterCommit": "131281f672aa7402a5b8c70ca3417aa0e7755ff8",
+    "designPolicyCommit": "90f68a3bb2615d8364ed846677bfffa8bf434740",
+    "designPolicyPullRequest": "https://github.com/ninezero90hy/bjj-member-manager/pull/65"
+  },
+  "provenance": {
+    "baselineSourceIntegrity": {
+      "baseSha": "f528e0d9b5262d32bf60a28e82227bdd196b7f1d",
+      "verifiedFiles": 157,
+      "files": [
+        {
+          "path": "index.html",
+          "sha256": "5964b9327e011c65fe870fac24b54b4058e643328e4b12ba456d9af4a9a5059d"
+        },
+        {
+          "path": "public/design-system/components.css",
+          "sha256": "25c9383cb5b0d9d2b443f70876050ae4b3b31e3fb4224c0022f1d2b15082d896"
+        },
+        {
+          "path": "public/design-system/index.html",
+          "sha256": "35f5ed8c2014faa8192fcea4b9e54c7eb1a17717c9c1fea9cf84ecf0351a7794"
+        },
+        {
+          "path": "public/design-system/preview.css",
+          "sha256": "f4a29bf7710f79975b5d82240fd09b5a432f47dbfd0df8a90699ce02c089c8a8"
+        },
+        {
+          "path": "public/design-system/preview.js",
+          "sha256": "91098852547065c6382e1a3ab523b96e7efb5b6e9046b2fd4038986a477ecafc"
+        },
+        {
+          "path": "public/design-system/tokens.css",
+          "sha256": "5e6ed0119c468e68d475cb1760e39d02da20be869885ba63e26cc7c179dc6080"
+        },
+        {
+          "path": "public/favicon.svg",
+          "sha256": "61bc9a161de58248288e6905425d7180f0624c2865007b97d763fdac12043a66"
+        },
+        {
+          "path": "public/fonts/pretendard/LICENSE.txt",
+          "sha256": "d31ddd9f2bed32fd7e302a205cf2380ba0de6529152d239ef99cfb6f261bfc04"
+        },
+        {
+          "path": "public/fonts/pretendard/PretendardVariable.woff2",
+          "sha256": "9599f12fd42fc0bce1cd50b47a0c022e108d7aa64dd0d1bb0ed44f3282d900b4"
+        },
+        {
+          "path": "public/icons.svg",
+          "sha256": "b45fa506195cfcdef406ba9f0c77b36ddc1a7c224040926ec70abc2fdea7b93a"
+        },
+        {
+          "path": "public/pwa/icon-192.png",
+          "sha256": "1a83448d9da734cb369cbdf4a4113c96117809b72350cb9fa451508a0856f2e5"
+        },
+        {
+          "path": "public/pwa/icon-512.png",
+          "sha256": "fb65b6826a15600c0e3874ff16d4cf73c6e9061e23e58d20fc271423c7a3a06c"
+        },
+        {
+          "path": "public/pwa/icon.svg",
+          "sha256": "256020029bd33c86efa19d12f06259d39066eee97e5a22e7680446c55d28be34"
+        },
+        {
+          "path": "public/pwa/kiosk-gwangju.webmanifest",
+          "sha256": "a5ae97e8d7c08ca4aa91a838b8e6a5bff1bb4dc0ac4eb1edd82278b60aa06229"
+        },
+        {
+          "path": "public/pwa/kiosk-seongnam.webmanifest",
+          "sha256": "9d5a91c5af4432e6d5184978b5e6bddc7e737985b776db71856dade5cf5ada22"
+        },
+        {
+          "path": "public/pwa/kiosk-suwon.webmanifest",
+          "sha256": "9b563ca259bd18e8cb8c5889668c4f4d85d87be891a01ea34b0d19827f938ef8"
+        },
+        {
+          "path": "public/pwa/manifest.webmanifest",
+          "sha256": "4f165d3e0fa26cf22d99d2f76736cf43c1791083e5449e7791d2a273230ef724"
+        },
+        {
+          "path": "src/AGENTS.md",
+          "sha256": "06ad8a7b934bff7538d4b859b64649db255326ac4c25788340f15b11f980a8ed"
+        },
+        {
+          "path": "src/App.css",
+          "sha256": "38c6fac652287638b634d406002617574e9c3a2e67b7c3326f08ad330c1040a0"
+        },
+        {
+          "path": "src/App.tsx",
+          "sha256": "c78c006e81e16a0454548ecd40311068892fce6e241a88d1560adb721bfa6489"
+        },
+        {
+          "path": "src/assets/hero.png",
+          "sha256": "881ffbcaafc212e49addad08846a5b82761355fa20624253af3477ba33262c5c"
+        },
+        {
+          "path": "src/assets/react.svg",
+          "sha256": "35ef61ed53b323ae94a16a8ec659b3d0af3880698791133f23b084085ab1c2e5"
+        },
+        {
+          "path": "src/assets/vite.svg",
+          "sha256": "5be21acd42eb7b896e517f4e0f0f11eb5c5d9e54fbbcebe9453f033008fcca6f"
+        },
+        {
+          "path": "src/components/AdminActionDialog.tsx",
+          "sha256": "d907aaeca9069b7aa8607ad393b9a1cd80963d8aa9a23808843e348d2b43ea7a"
+        },
+        {
+          "path": "src/components/AdminAuthProvider.tsx",
+          "sha256": "f3128d090495eea3745e0ac7a420dad0a045a4d971f9585b3de1c26a7d2c9e57"
+        },
+        {
+          "path": "src/components/AdminLayout.tsx",
+          "sha256": "211bf0a98b949d28f3b5427deb1879b0fc657e7306a02353bda92a2a443ff425"
+        },
+        {
+          "path": "src/components/AdminMobileHeader.tsx",
+          "sha256": "554373771671b37f57ffad287fc12de6352d48bcd3263ef345a9fd692a73e0e4"
+        },
+        {
+          "path": "src/components/PageLoadingBar.tsx",
+          "sha256": "be77bbef0e463c365473ab7d45fc7935a325d62579d0e85f7a02e76ca891fe0c"
+        },
+        {
+          "path": "src/components/PwaManifest.tsx",
+          "sha256": "c0182c665aea6f4fc6c4d3017b5ab77a621bb8bb705fa653c0329a844f2ec20e"
+        },
+        {
+          "path": "src/components/SelectControl.tsx",
+          "sha256": "3b450d27d2679f05c11c334dbcc1ceb1f6329414af852a208af9e2f4c0b0a90a"
+        },
+        {
+          "path": "src/components/keepFocusInDialog.ts",
+          "sha256": "86d9165a92c5591784a71c93b5fe2275fa1fdb4e687ddbcfc71caf3d2d9b66fc"
+        },
+        {
+          "path": "src/components/shared.tsx",
+          "sha256": "f53c60b7886bdc56d9e0278dbca69fd23419abe5161cac549a23af54891820a7"
+        },
+        {
+          "path": "src/config/branches.ts",
+          "sha256": "50447ec0e3040969b8ccf5880b93e4c77b0de22a421cb2ca11b66e873ee6367a"
+        },
+        {
+          "path": "src/config/features.ts",
+          "sha256": "245d01f188f6f4b0cc46533f883a79e776ef6a4a5d9d74b966041bc52a46cca1"
+        },
+        {
+          "path": "src/config/pwa.ts",
+          "sha256": "0a27afaaccfe35fcc118d036aff84b3dbdf6358fea15ab10409ca602dcbda4d8"
+        },
+        {
+          "path": "src/config/statusLabels.ts",
+          "sha256": "87ed584fcd59d82092e7999f3c5bf16297aae19731db8c46db85df56dedd6b7b"
+        },
+        {
+          "path": "src/domain/admin.ts",
+          "sha256": "4e67263204c8438efc5f601fbddc61afca9030d6e4f9f99f653826a89601b4a2"
+        },
+        {
+          "path": "src/domain/adminAttendance.test.ts",
+          "sha256": "8deb65f2024f73a3b425cfc3308694f3d6a90a1e30815c424f7c40f14b9f3446"
+        },
+        {
+          "path": "src/domain/adminAttendance.ts",
+          "sha256": "741f88ca09df1b180197a04e7a0463956a64a5ed3ba4b9dd1b667b7bb6580c9b"
+        },
+        {
+          "path": "src/domain/adminDashboard.test.ts",
+          "sha256": "7c9404a9d88313b421181a1ea5179c222334dd55bcb9c2fd38eded8fee3a92e2"
+        },
+        {
+          "path": "src/domain/adminDashboard.ts",
+          "sha256": "113ddbb449ca03aedf7f0a7cc2175ac8f52df66611e49ab981c0e2ebbcdd9974"
+        },
+        {
+          "path": "src/domain/adminManagement.ts",
+          "sha256": "a4fad30031b3557a329d0e9ac36670eb70955065f2e7768bc507a4445ce40538"
+        },
+        {
+          "path": "src/domain/dateTime.test.ts",
+          "sha256": "ba51aa639291a677338956af34537b1fa60e500856e0768d9aad5d59177fb74a"
+        },
+        {
+          "path": "src/domain/dateTime.ts",
+          "sha256": "6abd8d5c757d5ca8bcb40df004804776426e7303efc65eb69882d513d9735b0d"
+        },
+        {
+          "path": "src/domain/kioskAttendance.test.ts",
+          "sha256": "6649c2865f1f43cb00c217c5b59ef03934473a6dbe60c88c438c7a025049a9bc"
+        },
+        {
+          "path": "src/domain/kioskAttendance.ts",
+          "sha256": "4774c34725a1109cbf458460822addca638aba864e06b81d2310b7e6533cc390"
+        },
+        {
+          "path": "src/domain/kioskDevice.test.ts",
+          "sha256": "352b5a1eb3f677b993041eb3e9ed771aa0a48598615535c0b30e9849e25f7fc9"
+        },
+        {
+          "path": "src/domain/kioskDevice.ts",
+          "sha256": "10fd81ed30a5d24e728e5ed75d9e8410be9f656a92d0898c87a2ca8705384475"
+        },
+        {
+          "path": "src/domain/kioskLookup.test.ts",
+          "sha256": "73c0110c45da7fd41ee1b4211e3c52cbcd6d1877a070a8339c43d2f9fbe5464a"
+        },
+        {
+          "path": "src/domain/kioskLookup.ts",
+          "sha256": "63034db6ccb73ab2cdac058f25e131fe27e1813cac9db9dc4b641655d606da38"
+        },
+        {
+          "path": "src/domain/memberChanges.test.ts",
+          "sha256": "5805875d33e8674d914823ae196ed3e4b71b74165b55b9261a028d19123a50ba"
+        },
+        {
+          "path": "src/domain/memberChanges.ts",
+          "sha256": "f8c708da3c9dc638cb4a0d4937c6e565b25192700d9079a02a242842cb2c9d42"
+        },
+        {
+          "path": "src/domain/memberManagement.test.ts",
+          "sha256": "6d0d49d9a4cf4a8688d7359225b63c1d371fc3dad0a976403619eeafd74f4640"
+        },
+        {
+          "path": "src/domain/memberManagement.ts",
+          "sha256": "2b9898ab64fc6922dff7a7030fe27521df65ca9be3b9dec347f976fc13b0bcba"
+        },
+        {
+          "path": "src/domain/membership.test.ts",
+          "sha256": "8e38f345ae1f4bf338b7ae70c9e73f28eb7b32427ebe2ac122c825f7648ee97c"
+        },
+        {
+          "path": "src/domain/membership.ts",
+          "sha256": "0f7335c5268f4a444fc0b384a79c4fb909fcdfa892d82eafcbe4fd4912148ec5"
+        },
+        {
+          "path": "src/domain/membershipAdjustment.test.ts",
+          "sha256": "52cc0ea984a7b1190492ef95bf2936523fe0882ff79233fb18a911cf403ec5cd"
+        },
+        {
+          "path": "src/domain/membershipAdjustment.ts",
+          "sha256": "62fd10c77971b659c8272884772853bbf5a65cd8382772babb166ce27b362627"
+        },
+        {
+          "path": "src/domain/membershipCompensation.test.ts",
+          "sha256": "c5ebd40086dacaaa831540708341aadf951a7a968d30e3122ede4a7c69aeae09"
+        },
+        {
+          "path": "src/domain/membershipCompensation.ts",
+          "sha256": "7708869fe248f042b5277803c47a3f4a4e7854596babd78fe87687dc4e56a0cc"
+        },
+        {
+          "path": "src/domain/membershipPause.test.ts",
+          "sha256": "f05b7b1bb19e102b2d74f1dc0668f67ee62767b1aba15bdb1657cbd35d78faa8"
+        },
+        {
+          "path": "src/domain/membershipPause.ts",
+          "sha256": "ef6c8e5458181ed6070a0746467617a78fe60f3579a833ad3d137618e23886c2"
+        },
+        {
+          "path": "src/domain/membershipPauseResolution.test.ts",
+          "sha256": "52b675b47fe50a4ea82d2b51393e92a7762724785a48eadd4b64535e3db85045"
+        },
+        {
+          "path": "src/domain/membershipPauseResolution.ts",
+          "sha256": "8a82be78aabd756db037b24db5bf4616cb1a8581f185d9fa9624baa98a655a70"
+        },
+        {
+          "path": "src/domain/membershipPurchase.test.ts",
+          "sha256": "79edb34358af16fe4bf7eafa0567b14e46cfbbf72ba8abaef02b25ede3c8cf6e"
+        },
+        {
+          "path": "src/domain/membershipPurchase.ts",
+          "sha256": "e450d76140e4dab6e3cee5f5bea8a2257558c191ab3315e4ec0a029426529776"
+        },
+        {
+          "path": "src/domain/membershipPurchaseInput.test.ts",
+          "sha256": "3a93d7db4524a48faa4eaeb634377d4e5286216f7ad8c7472aaedfaff059f68b"
+        },
+        {
+          "path": "src/domain/membershipRefund.test.ts",
+          "sha256": "0e71bdfb437c4e7ee571ffae34f2b825b2f6535454e0db42166c842dc42cae90"
+        },
+        {
+          "path": "src/domain/membershipRefund.ts",
+          "sha256": "bc54c2c6fb8932d8402f939a9982ab06bafc75e5adf68488cda0d2904b697644"
+        },
+        {
+          "path": "src/domain/phone.test.ts",
+          "sha256": "e366bcfea90ece5dba94e60f098e033e1eb2ee34d077fd758a50a5a992788914"
+        },
+        {
+          "path": "src/domain/phone.ts",
+          "sha256": "0e0696808f3c36a44d0d61b05a6f48fc66b0d8260132f4d4eb43140841d23de7"
+        },
+        {
+          "path": "src/domain/productManagement.test.ts",
+          "sha256": "120f354fa7ed4725bcb7bb146144bf73c77525fe156baa8d4065fe040d619e5f"
+        },
+        {
+          "path": "src/domain/productManagement.ts",
+          "sha256": "8d69bbd1a20029ee957215ca357bb744b85c386f503edc9017f5e4cc7c346af6"
+        },
+        {
+          "path": "src/domain/types.ts",
+          "sha256": "d57d98b5dd571fe633267f5b0158f122b3dd8ad913bba046919bba54b1fdf47f"
+        },
+        {
+          "path": "src/hooks/useAdminAttendance.ts",
+          "sha256": "e0962e3f9d9c3fd63a26e4c20e77875931b076aa8280a2029eae4b3eef997ec2"
+        },
+        {
+          "path": "src/hooks/useAdminAuth.ts",
+          "sha256": "b4329a06015c24aee4fb3adcb88dd5a05797caecafe0014e2a5351de4a161b49"
+        },
+        {
+          "path": "src/hooks/useAdminDashboard.ts",
+          "sha256": "70b2aa5ed9404ab9e5b63a91e3032517b445ee2a88d9548eac38cb7bac15bbc2"
+        },
+        {
+          "path": "src/hooks/useAdminMutation.ts",
+          "sha256": "913936735ede3e6fda8edc00904a17b33fa80b24a1137382636673b1ddc32462"
+        },
+        {
+          "path": "src/hooks/useAttendanceChanges.ts",
+          "sha256": "38010720c8b5b1e0a30ef9fb450831c7cd924e4d39a1bb636f56e1ea4e264601"
+        },
+        {
+          "path": "src/hooks/useAttendancePeriodQuery.ts",
+          "sha256": "5dab990dd6387f593c1fbfee708f979c6b8afb184346fee93f7c890f7fe4254b"
+        },
+        {
+          "path": "src/hooks/useAttendanceRange.ts",
+          "sha256": "4f077156c5cc20e94c2eecd35c5c4f24df4916a77fd1d34fe4f7593b8a019d53"
+        },
+        {
+          "path": "src/hooks/useAttendanceSummary.ts",
+          "sha256": "3c9bf9885c3da092f0cb1274a41c05b08dd87e587df2c24c298ff8fa927d62a9"
+        },
+        {
+          "path": "src/hooks/useBranch.ts",
+          "sha256": "4708dfcff1478ff0c8d0113e87db5d867393e34cc35466e55c72ef20076360c6"
+        },
+        {
+          "path": "src/hooks/useCompactAdminHeader.ts",
+          "sha256": "fe28486f8b4b8624e00ee1d305533f98c9eef332267f3deab76dbd0e356bfc02"
+        },
+        {
+          "path": "src/hooks/useKioskAttendance.ts",
+          "sha256": "bf5bb9df8ca61561d830ae20840f723e02176826347504c850b45211d68f9dd4"
+        },
+        {
+          "path": "src/hooks/useManagedMembers.ts",
+          "sha256": "a37fb3682e915b31371b57af167301fbce1ca475029466018dcc566f22d86a6a"
+        },
+        {
+          "path": "src/hooks/useMemberAttendanceRange.ts",
+          "sha256": "b08965d77aee314e9ba0f69d3cacd13d6e461b5ed7535e8ddb2b0c956c0dde0c"
+        },
+        {
+          "path": "src/hooks/useMemberRegistration.ts",
+          "sha256": "c231cd7ab49aa7aab562fa0787010e9e2aa45939a1288b8c19164a1a14c14570"
+        },
+        {
+          "path": "src/hooks/useMembers.ts",
+          "sha256": "444931412e63867a0a09b5bc9adbac68a728bbeee6c9854ca49855c2cf244bd8"
+        },
+        {
+          "path": "src/index.css",
+          "sha256": "ed5c9902f737edab1f3d4478cebf27dd24bdb5f38c84e33ac52231c0509181ae"
+        },
+        {
+          "path": "src/main.tsx",
+          "sha256": "ddb7abe50ca59edb21ef34d906953df1d92a84eaaddd2fc8b603006230cd3867"
+        },
+        {
+          "path": "src/pages/AdminAccountsPage.tsx",
+          "sha256": "155c6aa28da93366be66c2c97295d250e90a330aeb3b3d98ef598f9bdc472be7"
+        },
+        {
+          "path": "src/pages/AdminAttendanceMutation.tsx",
+          "sha256": "76634728e978d8fe942e4083b797af81e74fd055d9ce045995934eb89185696f"
+        },
+        {
+          "path": "src/pages/AdminAttendancePanel.tsx",
+          "sha256": "dd6e303b3466be685c1c28fc21aa89004e9c589a619731577d5cfcce0261cbfe"
+        },
+        {
+          "path": "src/pages/AttendanceChangesPanel.tsx",
+          "sha256": "1ba28dba4ffc721de1e345d8681e548aee998f7156c3f7d3c063994aa7df6333"
+        },
+        {
+          "path": "src/pages/AttendanceEntries.tsx",
+          "sha256": "748d7d53d6a87d9c8fb48755be0e6af8ccceb41c76fcfa6259270a91d6a6e282"
+        },
+        {
+          "path": "src/pages/AttendanceSummaryPanel.tsx",
+          "sha256": "03c060b799e299fcb14756f0e514705045605edb5a7eb7f3d5a60e64dd2a8a83"
+        },
+        {
+          "path": "src/pages/DashboardPage.tsx",
+          "sha256": "361e377ff311267b68d2693aaf65b407d4e634002cd6308d89baef02c3d1b149"
+        },
+        {
+          "path": "src/pages/DeviceCredentialPanel.tsx",
+          "sha256": "1118476c55a1ec19e04d9fa459535b383a7210c55f6bacae8710a9cc359642ee"
+        },
+        {
+          "path": "src/pages/KioskConnection.tsx",
+          "sha256": "625360e9040fbec0f44ca5af8c97a09e4d246b0b6f3433b5304fd8391e8b9834"
+        },
+        {
+          "path": "src/pages/KioskDevicesPanel.tsx",
+          "sha256": "60bb76ca3ebc0b732596715330c5faf992dd129d481236917a5d9073fd556b6c"
+        },
+        {
+          "path": "src/pages/KioskPage.tsx",
+          "sha256": "1d704249ba2a1db5b62ff324bc98571ad9160603ef2204a79642f32991ddd1d6"
+        },
+        {
+          "path": "src/pages/LoginPage.tsx",
+          "sha256": "478c344852b18650af6f7f7b1b2fe7cb585ec196c915adbfe789efa0738806fa"
+        },
+        {
+          "path": "src/pages/ManagedDashboardPage.tsx",
+          "sha256": "038a47e710829c60fa79f34a2a8d0b88adf6de1ae99296770378265eb2534e13"
+        },
+        {
+          "path": "src/pages/ManagedMembersPage.tsx",
+          "sha256": "f940e7f67cc8610a1f88d3681957fcf596ee4cbaa54bd5bdaf0217b8f67c99d5"
+        },
+        {
+          "path": "src/pages/ManagedProductsPage.tsx",
+          "sha256": "85aba7441a0fd1810aaac67f6f30dfd2334a17d7306a226580c3923935e08075"
+        },
+        {
+          "path": "src/pages/MemberChangeHistory.tsx",
+          "sha256": "389f48838ddc94224fbad63c0da91d43c4e504702e9476f8eebd9bf4985ce9ad"
+        },
+        {
+          "path": "src/pages/MemberChangePanel.tsx",
+          "sha256": "c64acd18fd98be2d5e34c50931ed017056959b1b0abc5dc4f036727b6a40d45d"
+        },
+        {
+          "path": "src/pages/MemberDetailWorkspace.tsx",
+          "sha256": "b17ab64d944e2c479619ad1079c15b579312fbd772d2daa8b4548987a156d20d"
+        },
+        {
+          "path": "src/pages/MemberHistoryPanel.tsx",
+          "sha256": "9de440e10cc974e212efef847f56bb02e6e9cd5aa1c38bed9fa18fcba962442b"
+        },
+        {
+          "path": "src/pages/MemberMembershipWorkspace.tsx",
+          "sha256": "e8177dcc63cbfbe57fd839fea4299dd8d6acc607366ff303f917e6b6849d5070"
+        },
+        {
+          "path": "src/pages/MembersPage.tsx",
+          "sha256": "078b1af4233fd27b4c9b866ef8efde66fcf6a988e8ebfd5d80f9653062e7bc1b"
+        },
+        {
+          "path": "src/pages/MembershipAdjustmentPanel.tsx",
+          "sha256": "1a941c8188bf7779d216aae9a1c7ae010bfb165d3531f396eca77bd0484d171d"
+        },
+        {
+          "path": "src/pages/MembershipCompensationPanel.tsx",
+          "sha256": "5875ed6b32147cf78556a1e99fa75c00660176bf19f05f5ae1d5442e046b29c7"
+        },
+        {
+          "path": "src/pages/MembershipPausePanel.tsx",
+          "sha256": "a34e8253dada26aec41fdbfee1be89fb96a470da77606e104eff79cb92496b7b"
+        },
+        {
+          "path": "src/pages/MembershipPauseResolutionPanel.tsx",
+          "sha256": "b3380ebdd763855cc81c77744f9e7250bb18356a34a547a3c8d50f07578cb57c"
+        },
+        {
+          "path": "src/pages/MembershipPurchasePanel.tsx",
+          "sha256": "825b08791a80a32d44745187018cdd45a63d36bcbfe7af7c8fe1dc38a6f85f97"
+        },
+        {
+          "path": "src/pages/MembershipRefundPanel.tsx",
+          "sha256": "2a7e7f472a59709c5006d1ee105fe413351f477bea746269913704d74e89eaf0"
+        },
+        {
+          "path": "src/pages/ProjectPages.tsx",
+          "sha256": "60dd3ac9133fe90cb9e993dfa26886b999e725cadea5d0657beb02ea39cffe4d"
+        },
+        {
+          "path": "src/pages/RegisteredKiosk.tsx",
+          "sha256": "7652c9156bc14ff7de0b9c373e224f09e0147bfe78362e4c68fa2a68d056ef78"
+        },
+        {
+          "path": "src/services/adminAttendance.test.ts",
+          "sha256": "11643801f877d765cc0040e2a11b88e01bf20d06e2e6e3beb72f721e6345a47d"
+        },
+        {
+          "path": "src/services/adminAttendance.ts",
+          "sha256": "c3c00fda764c46ad8006d7f1accdae198a035b742a8b3396ab205e08280bbf15"
+        },
+        {
+          "path": "src/services/adminAuth.test.ts",
+          "sha256": "70ef863c9b2f6dc3e3772b863881a112d3a32fb7698f8ee036a5951f2ddc9efa"
+        },
+        {
+          "path": "src/services/adminAuth.ts",
+          "sha256": "b1d308df5234f833dbf6484d87460d808c49acf34cda58a62f20ff9338283749"
+        },
+        {
+          "path": "src/services/adminDashboard.test.ts",
+          "sha256": "94aeca60d0167838156c7bb2278f5bdf9d9e38278da22060e7888314996c1878"
+        },
+        {
+          "path": "src/services/adminDashboard.ts",
+          "sha256": "744b9db440c21e61678b406d77cde9036cfb13d8a71c66c2c8ce1e78ea344fff"
+        },
+        {
+          "path": "src/services/adminManagement.test.ts",
+          "sha256": "f5b908d8c121ad30e2f7029ab23f822fd055cf6f0f293b30cd362722c5b3fe96"
+        },
+        {
+          "path": "src/services/adminManagement.ts",
+          "sha256": "ca3db11d8859a40d000979ab82737a3d7674a5fdc207e02af94ea38e272f23a1"
+        },
+        {
+          "path": "src/services/apiRequest.test.ts",
+          "sha256": "b3ff90ada8af7564f05052914100191bc35e33ed2a0aba033a01938f62a9a7a1"
+        },
+        {
+          "path": "src/services/apiRequest.ts",
+          "sha256": "5ef35fa9738a65e5a8827429ab543a33bde01981d22648299999dfc333e6ba91"
+        },
+        {
+          "path": "src/services/deviceManagement.ts",
+          "sha256": "51c4d43bdaccb2eef9b8745b1f467fa7a1b01a246eeb4f61df990f44591ef0e9"
+        },
+        {
+          "path": "src/services/googleIdentity.ts",
+          "sha256": "a83ba51c577733657d0529819ccceb3eeefc03d4597e468379e1ca8e68b1c1f1"
+        },
+        {
+          "path": "src/services/kioskAttendance.ts",
+          "sha256": "daf28b204b0363037434b57d87c77f42819b9ecb6d3ab6e1bf82b23e9d6cdf5c"
+        },
+        {
+          "path": "src/services/kioskLookup.test.ts",
+          "sha256": "cda479e9f9ab1bae21fa49ef17b5dc2167b3b30a71be587b2982d75897e0e177"
+        },
+        {
+          "path": "src/services/kioskLookup.ts",
+          "sha256": "23148c62cac086c4f6a8092226632469d5503de91b8a5fa2e1e35b4b9e68f535"
+        },
+        {
+          "path": "src/services/kioskSession.test.ts",
+          "sha256": "b2cfa092d0fbaee2e77911b268150bcf4eb4ad75715627991e8e939b589a16ad"
+        },
+        {
+          "path": "src/services/kioskSession.ts",
+          "sha256": "be0a7285c502c65f5a0e16d825ff53c63f5335fdfbb7dcc66cda1c219278a341"
+        },
+        {
+          "path": "src/services/memberHistory.test.ts",
+          "sha256": "f0babb3456d45cbe2627e549ac89e783190a89c1b6e56cb2344125f36764bd27"
+        },
+        {
+          "path": "src/services/memberHistory.ts",
+          "sha256": "ff2ecc384a5355358260154b39f32738f6b36883aa287fa53379e7067516b1d9"
+        },
+        {
+          "path": "src/services/memberManagement.test.ts",
+          "sha256": "468964b955e8ff8d89fd0c5a3d11262490a7d091851fea7192d1232b35ac7722"
+        },
+        {
+          "path": "src/services/memberManagement.ts",
+          "sha256": "d5fe83db1daa2636b0290134624c3ee78f5a08467b52b9317e4c12ca3b00f844"
+        },
+        {
+          "path": "src/services/memberRepository.test.ts",
+          "sha256": "a9720d6925988505edb2e1844db691d4e4b76cee68f5ac95474d3f1025416a3a"
+        },
+        {
+          "path": "src/services/memberRepository.ts",
+          "sha256": "d05eb1c3c379fdc1223bcfa0e5b7b38c526597c78a764b6e84b2a7c191f9684c"
+        },
+        {
+          "path": "src/services/membershipCompensation.test.ts",
+          "sha256": "b71a6550bb4b74c933fe22a038587b25b3de20a0b8c0aa8a84154f68ab91f2fe"
+        },
+        {
+          "path": "src/services/membershipCompensation.ts",
+          "sha256": "17a6cc14a45234be78ccce5088dfed95fdcb6649f9467281d81654f62f327b76"
+        },
+        {
+          "path": "src/services/membershipPause.test.ts",
+          "sha256": "9db4ee74e5b52ffdfc704aa7fb870ea1a4cb85dc597184cad05f758d7b68e07b"
+        },
+        {
+          "path": "src/services/membershipPause.ts",
+          "sha256": "ac422ddff4414cd71219264b60186b278ce3f7146fdc1330f26276269b1c9189"
+        },
+        {
+          "path": "src/services/membershipPauseResolution.test.ts",
+          "sha256": "34a821734302feff9b614f6de6bc68a39c4a642812e9d9b30720320e715b448b"
+        },
+        {
+          "path": "src/services/membershipPauseResolution.ts",
+          "sha256": "95183b7d0df3075f6214207f831f6a4cd011385d1e63299deba06d665506b6f5"
+        },
+        {
+          "path": "src/services/membershipPurchase.test.ts",
+          "sha256": "63ee0d8c96e82a8a46b580174f8b808dfe7a9c1bd79881e3a709d6cf78a97178"
+        },
+        {
+          "path": "src/services/membershipPurchase.ts",
+          "sha256": "d76a1ecd6e14075f7bebec7a6ec5a2fe49a14f62c68243970ab92b9bd9f92d2b"
+        },
+        {
+          "path": "src/services/membershipRefund.test.ts",
+          "sha256": "c9d920aea093839759491c9cdd146847bb1548f1f0ba06adcb683c0c14c72c8c"
+        },
+        {
+          "path": "src/services/membershipRefund.ts",
+          "sha256": "ba5f051f914c3fc48929d4e5d346e5e961bb3119b36c8ff3dbde7b4f91e65680"
+        },
+        {
+          "path": "src/services/productManagement.test.ts",
+          "sha256": "5710b4f2c017ade4d3909542ad2c6c2139bd278d1d0b024974883bc2b11013c8"
+        },
+        {
+          "path": "src/services/productManagement.ts",
+          "sha256": "cf4dbdac28f0994e1091135b3dedd251c7463a891d8107c6692e5f1ea4d759db"
+        },
+        {
+          "path": "src/services/requestActivity.ts",
+          "sha256": "320fd75d1f5d720f7f4aba28194afb10c7b0055efc17a0d226dd1f0750ab1b74"
+        },
+        {
+          "path": "src/styles/wanted-theme.css",
+          "sha256": "19bd82ed42160d15e547ba05f95a0078585f087b796e1ce15ffef7e2d72949b5"
+        }
+      ],
+      "captureRuntime": "frontend-only Vite+React; same synthetic HTTP API proxy; no D1/Google writes"
+    },
+    "independentlyReverifiedBaselineFilesAgainstGit": 157,
+    "beforeRuntime": "fixed git archive source, frontend-only Vite configuration and same synthetic HTTP proxy; Worker plugin omitted only to run isolated baseline source under ignored task directory",
+    "recovery": "Six final after JPEGs had initially been saved under before because a capture helper retained the previous phase. Their unchanged bytes were copied to after, all seven before JPEGs were recaptured from the fixed baseline, and explicit phase/source/runtime metadata was regenerated. No mislabeled images are published.",
+    "afterMobileSummary": "This screenshot was originally labelled correctly and retained unchanged; the capture-record source has a blanket recovery note, corrected for this case here.",
+    "afterOriginalSha256Preserved": {
+      "members-desktop-1280.jpg": "1da5cccbd6ca5a8224db51657ec01be22072d40508c51c28ee39ee07e6f5d1e0",
+      "registration-desktop-1280.jpg": "d9b6e22c82798bfd6b796b24375f2137a2b8f186e092c36fc511b40d9cd9a781",
+      "members-mobile-390.jpg": "846796d3071bb5e5cf70082026d4cb37c7aae4e1d37ff8d856e013932e4374ed",
+      "registration-mobile-390.jpg": "02dc047a94c0e5a2e1ee9bfb3ee87984639bccbe9fb1367fb00163244ac5450f",
+      "attendance-summary-desktop-1280.jpg": "b1e151359ec8348b39436391311c73be02f80afa11fcb4c559b4a1b0176afbae",
+      "attendance-summary-focus-1280.jpg": "23f3a1f76d10d021a883a487cf8a67aad5208f8c1056fefc6f95d9b2189f156e",
+      "attendance-summary-mobile-390.jpg": "99b51b11aa75f1f7aa51cf2e0b70ec9e087945e879009275f0c1b623b7b991df"
+    },
+    "unchangedAfterImagesReverified": 7
+  },
+  "capture": {
+    "browser": "Chrome",
+    "transport": "local fixture proxy",
+    "data": "synthetic API fixtures only; no production member data",
+    "memberDirectoryCount": 20,
+    "attendancePeriod": {
+      "startInclusive": "2026-09-15",
+      "endInclusive": "2026-10-15",
+      "timezone": "Asia/Seoul"
+    },
+    "summaryRows": 3,
+    "duplicateNames": true,
+    "screenshotSelection": {
+      "row": "first duplicate-name member",
+      "memberId": "synthetic-audit-member",
+      "attendanceEntries": 6
+    },
+    "registration": "initial autofocus on empty name; other fields empty except date 2026-10-15",
+    "imageTransformations": "none; original JPEG bytes preserved"
+  },
+  "changesObserved": [
+    {
+      "kind": "control boundary",
+      "before": {
+        "nativeOverWhite": 1.2890973933022818,
+        "montageOverWhite": 1.2185171590946486
+      },
+      "after": {
+        "computedCss": "rgba(55, 56, 60, 0.61)",
+        "compositedRgbOverWhite": [
+          133.0,
+          133.61,
+          136.05
+        ],
+        "contrastOverWhite": 3.657501575181313
+      }
+    },
+    {
+      "kind": "field focus",
+      "before": {
+        "innerContrastOverWhite": 1.9175562056984328,
+        "haloContrastOverWhite": 1.1865560216207072
+      },
+      "after": {
+        "cssColor": "rgb(0, 102, 255)",
+        "outline": "solid 3px",
+        "contrastOverWhite": 4.833643849926121
+      }
+    },
+    {
+      "kind": "summary region keyboard focus",
+      "before": "rgb(0, 95, 204) auto 1px",
+      "after": "rgb(0, 102, 255) solid 3px"
+    },
+    {
+      "kind": "selected member cue",
+      "beforeVisibleCheckIcons": 0,
+      "afterVisibleCheckIcons": 1,
+      "selectionLogic": "member ID and aria-pressed retained"
+    }
+  ],
+  "separateBehaviorObservation": {
+    "source": "after-observations.json",
+    "distinction": "Observed after comparison screenshots: Enter moved selection to the second duplicate-name member, not the first member selected in screenshots.",
+    "selectedMemberId": "synthetic-audit-1",
+    "attendanceEntries": 4,
+    "observed": {
+      "bodyOverflow": false,
+      "detailHref": "/admin/suwon/members/synthetic-audit-1",
+      "native": [
+        {
+          "background": "rgb(255, 255, 255)",
+          "border": "rgba(55, 56, 60, 0.61)",
+          "label": "관리 지점",
+          "value": "suwon"
+        },
+        {
+          "background": "rgb(255, 255, 255)",
+          "border": "rgba(55, 56, 60, 0.61)",
+          "label": "",
+          "value": "1m"
+        },
+        {
+          "background": "rgb(255, 255, 255)",
+          "border": "rgba(55, 56, 60, 0.61)",
+          "label": "",
+          "value": "2026-09-15"
+        },
+        {
+          "background": "rgb(255, 255, 255)",
+          "border": "rgba(55, 56, 60, 0.61)",
+          "label": "",
+          "value": "2026-10-15"
+        }
+      ],
+      "selection": [
+        {
+          "checks": 0,
+          "name": "가상 김수련",
+          "pressed": "false"
+        },
+        {
+          "checks": 1,
+          "name": "가상 김수련",
+          "pressed": "true"
+        },
+        {
+          "checks": 0,
+          "name": "가상 이회원",
+          "pressed": "false"
+        }
+      ],
+      "viewport": {
+        "height": 844,
+        "width": 390
+      }
+    }
+  },
+  "validation": {
+    "imageCount": 14,
+    "pairedCases": 7,
+    "visuallyInspectedImages": 14,
+    "dimensionChecksPassed": 14,
+    "jpegSignatureChecksPassed": 14,
+    "sha256Recorded": 14,
+    "localReadbackIdentical": 14,
+    "automatedCheckOrCIResult": "not asserted by this screenshot artifact; see implementation PR validation"
+  },
+  "limitations": [
+    "The fixture proxy renders the real local React/CSS with synthetic responses; it does not verify actual Google authentication or D1 business writes.",
+    "Contrast values cover observed RGB/RGBA foregrounds composited over opaque white, not a complete WCAG audit or certification.",
+    "390px screenshots verify a browser viewport, not a physical tablet or phone.",
+    "Existing horizontal table scrolling remains; screenshot image height for mobile attendance is 1487px from a 390x844 CSS viewport.",
+    "Screenshot inspection does not establish final npm run check, full E2E, or modified GitHub CI success."
+  ],
+  "sourceRecordSha256": {
+    "base-source-integrity.json": "5511cd234ec9c6a9d770e8b69fd6fae5c0eb0db8eb5e4ef02ecbd36e8503c424",
+    "capture-records.final.json": "e73e66aff43cac4e75c403d4cf491c6413445f6177b0dadb9da3c81ca82696b5",
+    "after-observations.json": "4dabb919baa5206dea8f5025746ca455d0893af8279ba5ed787657ef2d6d4ab8",
+    "before-fields.json": "26d3eb4d68703799fcfded5d31da2e2fc46230be9939ad70400894f014a61f19",
+    "before-native-selection.json": "d8e85ba8ade6a9ac50071c85d2ec5de06ce5094255f174a70fabddea3e1f7da3",
+    "before-table-focus.json": "3b37c788c0db1db546586f50ebd5282a5b46b5281069bf5989d92d8aa6818d53",
+    "contrast-before.json": "1fb48c8fe90f867a67b143ae62f70c27281808126cba9e11c5d493c4afd38e1e",
+    "audit.md": "fbc21409fa82c59210138022246a3d0572d22aa68d6a542199e901fb6d35905d",
+    "spec.md": "06c86bc9cd8e24070634a0848d9988e735f410e9525b799ccc4a958d88cd53d7"
+  },
+  "images": [
+    {
+      "phase": "before",
+      "file": "members-desktop-1280.jpg",
+      "title": "회원 목록 / 데스크톱",
+      "artifactPath": "before/members-desktop-1280.jpg",
+      "sourceCommit": "f528e0d9b5262d32bf60a28e82227bdd196b7f1d",
+      "url": "http://127.0.0.1:5197/admin/suwon/members",
+      "capturedAt": "2026-10-15T04:33:39.671Z",
+      "captureState": "recaptured fixed BASE f528e0d frontend source;1280×900 initial20members",
+      "runtime": "fixed git archive source / frontend-only Vite / same synthetic HTTP API proxy",
+      "captureNote": "Recaptured from fixed baseline source with explicit phase parameter.",
+      "viewportCssPixels": {
+        "width": 1280,
+        "height": 900
+      },
+      "fullPage": false,
+      "jpegPixels": {
+        "width": 1280,
+        "height": 900
+      },
+      "bytes": 104227,
+      "sha256": "f401e9668c8b5be202e7f56cf69b62f4e157583e4c2386b2a26d1a08498bb62a",
+      "jpegSignatures": {
+        "soi": "ffd8",
+        "eoi": "ffd9"
+      },
+      "inspection": {
+        "openedWithViewImage": true,
+        "blankOrLoading": false,
+        "matchesComparisonState": true
+      },
+      "localReadback": "identical"
+    },
+    {
+      "phase": "before",
+      "file": "registration-desktop-1280.jpg",
+      "title": "회원 등록 / 데스크톱",
+      "artifactPath": "before/registration-desktop-1280.jpg",
+      "sourceCommit": "f528e0d9b5262d32bf60a28e82227bdd196b7f1d",
+      "url": "http://127.0.0.1:5197/admin/suwon/members",
+      "capturedAt": "2026-10-15T04:33:45.379Z",
+      "captureState": "recaptured fixed BASE f528e0d,1280×900, empty registration/initial name focus",
+      "runtime": "fixed git archive source / frontend-only Vite / same synthetic HTTP API proxy",
+      "captureNote": "Recaptured from fixed baseline source with explicit phase parameter.",
+      "viewportCssPixels": {
+        "width": 1280,
+        "height": 900
+      },
+      "fullPage": false,
+      "jpegPixels": {
+        "width": 1280,
+        "height": 900
+      },
+      "bytes": 61872,
+      "sha256": "5d91f4a2785c8a3f47011e3f583ab03c12c81ed32af3a0b5080c87ecc8e2594b",
+      "jpegSignatures": {
+        "soi": "ffd8",
+        "eoi": "ffd9"
+      },
+      "inspection": {
+        "openedWithViewImage": true,
+        "blankOrLoading": false,
+        "matchesComparisonState": true
+      },
+      "localReadback": "identical"
+    },
+    {
+      "phase": "before",
+      "file": "members-mobile-390.jpg",
+      "title": "회원 목록 / 모바일",
+      "artifactPath": "before/members-mobile-390.jpg",
+      "sourceCommit": "f528e0d9b5262d32bf60a28e82227bdd196b7f1d",
+      "url": "http://127.0.0.1:5197/admin/suwon/members",
+      "capturedAt": "2026-10-15T04:33:50.975Z",
+      "captureState": "recaptured fixed BASE f528e0d,390×844,initial20members",
+      "runtime": "fixed git archive source / frontend-only Vite / same synthetic HTTP API proxy",
+      "captureNote": "Recaptured from fixed baseline source with explicit phase parameter.",
+      "viewportCssPixels": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "jpegPixels": {
+        "width": 390,
+        "height": 844
+      },
+      "bytes": 30625,
+      "sha256": "a9ddd3f954025d76b497dfb46a66c2eb60d42b964d23eddec2c7dc0400d2f1ae",
+      "jpegSignatures": {
+        "soi": "ffd8",
+        "eoi": "ffd9"
+      },
+      "inspection": {
+        "openedWithViewImage": true,
+        "blankOrLoading": false,
+        "matchesComparisonState": true
+      },
+      "localReadback": "identical"
+    },
+    {
+      "phase": "before",
+      "file": "registration-mobile-390.jpg",
+      "title": "회원 등록 / 모바일",
+      "artifactPath": "before/registration-mobile-390.jpg",
+      "sourceCommit": "f528e0d9b5262d32bf60a28e82227bdd196b7f1d",
+      "url": "http://127.0.0.1:5197/admin/suwon/members",
+      "capturedAt": "2026-10-15T04:33:54.978Z",
+      "captureState": "recaptured fixed BASE f528e0d,390×844,empty registration/initial name focus",
+      "runtime": "fixed git archive source / frontend-only Vite / same synthetic HTTP API proxy",
+      "captureNote": "Recaptured from fixed baseline source with explicit phase parameter.",
+      "viewportCssPixels": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "jpegPixels": {
+        "width": 390,
+        "height": 844
+      },
+      "bytes": 25574,
+      "sha256": "448327bf2e9f203320a6bd4405c573766c7ff8efa7c27368ebc5dda22301ea30",
+      "jpegSignatures": {
+        "soi": "ffd8",
+        "eoi": "ffd9"
+      },
+      "inspection": {
+        "openedWithViewImage": true,
+        "blankOrLoading": false,
+        "matchesComparisonState": true
+      },
+      "localReadback": "identical"
+    },
+    {
+      "phase": "before",
+      "file": "attendance-summary-desktop-1280.jpg",
+      "title": "출석 요약 / 데스크톱",
+      "artifactPath": "before/attendance-summary-desktop-1280.jpg",
+      "sourceCommit": "f528e0d9b5262d32bf60a28e82227bdd196b7f1d",
+      "url": "http://127.0.0.1:5197/admin/suwon/attendance",
+      "capturedAt": "2026-10-15T04:34:24.728Z",
+      "captureState": "recaptured fixed BASE f528e0d,1280×900,1m2026-09-15→10-15,firstselected6entries,clickedsummarytab",
+      "runtime": "fixed git archive source / frontend-only Vite / same synthetic HTTP API proxy",
+      "captureNote": "Recaptured from fixed baseline source with explicit phase parameter.",
+      "viewportCssPixels": {
+        "width": 1280,
+        "height": 900
+      },
+      "fullPage": false,
+      "jpegPixels": {
+        "width": 1280,
+        "height": 900
+      },
+      "bytes": 66508,
+      "sha256": "f7d30b669d1f2672576cf4904530552e4e666c471b9ff5b6df326c223a3e6459",
+      "jpegSignatures": {
+        "soi": "ffd8",
+        "eoi": "ffd9"
+      },
+      "inspection": {
+        "openedWithViewImage": true,
+        "blankOrLoading": false,
+        "matchesComparisonState": true
+      },
+      "localReadback": "identical"
+    },
+    {
+      "phase": "before",
+      "file": "attendance-summary-focus-1280.jpg",
+      "title": "출석 요약 표 포커스 / 데스크톱",
+      "artifactPath": "before/attendance-summary-focus-1280.jpg",
+      "sourceCommit": "f528e0d9b5262d32bf60a28e82227bdd196b7f1d",
+      "url": "http://127.0.0.1:5197/admin/suwon/attendance",
+      "capturedAt": "2026-10-15T04:34:25.028Z",
+      "captureState": "recaptured fixed BASE f528e0d,same1m/firstselected,Tab twice to summary table region",
+      "runtime": "fixed git archive source / frontend-only Vite / same synthetic HTTP API proxy",
+      "captureNote": "Recaptured from fixed baseline source with explicit phase parameter.",
+      "viewportCssPixels": {
+        "width": 1280,
+        "height": 900
+      },
+      "fullPage": false,
+      "jpegPixels": {
+        "width": 1280,
+        "height": 900
+      },
+      "bytes": 69292,
+      "sha256": "76d49e099c46c59b6012942e2e32bd68b26c09955992a6aa0ba4b7337d5a00e8",
+      "jpegSignatures": {
+        "soi": "ffd8",
+        "eoi": "ffd9"
+      },
+      "inspection": {
+        "openedWithViewImage": true,
+        "blankOrLoading": false,
+        "matchesComparisonState": true
+      },
+      "localReadback": "identical"
+    },
+    {
+      "phase": "before",
+      "file": "attendance-summary-mobile-390.jpg",
+      "title": "출석 요약 표 포커스 / 모바일 전체 페이지",
+      "artifactPath": "before/attendance-summary-mobile-390.jpg",
+      "sourceCommit": "f528e0d9b5262d32bf60a28e82227bdd196b7f1d",
+      "url": "http://127.0.0.1:5197/admin/suwon/attendance",
+      "capturedAt": "2026-10-15T04:34:32.021Z",
+      "captureState": "recaptured fixed BASE f528e0d,390×844 CSSviewport/fullPage,same1m/firstselected/tablefocus",
+      "runtime": "fixed git archive source / frontend-only Vite / same synthetic HTTP API proxy",
+      "captureNote": "Recaptured from fixed baseline source with explicit phase parameter.",
+      "viewportCssPixels": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": true,
+      "jpegPixels": {
+        "width": 390,
+        "height": 1487
+      },
+      "bytes": 50695,
+      "sha256": "33e26d680c7cf365ba3fce3f9fcc6d03b7160aed85428640dde172a30c59990f",
+      "jpegSignatures": {
+        "soi": "ffd8",
+        "eoi": "ffd9"
+      },
+      "inspection": {
+        "openedWithViewImage": true,
+        "blankOrLoading": false,
+        "matchesComparisonState": true
+      },
+      "localReadback": "identical"
+    },
+    {
+      "phase": "after",
+      "file": "members-desktop-1280.jpg",
+      "title": "회원 목록 / 데스크톱",
+      "artifactPath": "after/members-desktop-1280.jpg",
+      "sourceCommit": "131281f672aa7402a5b8c70ca3417aa0e7755ff8",
+      "url": "http://127.0.0.1:5197/admin/suwon/members",
+      "capturedAt": "2026-10-15T04:30:07.664Z",
+      "captureState": "1280×900, synthetic20 members, initial search/filter/scroll; corrected search cascade",
+      "runtime": "task local Vite / same synthetic HTTP API proxy",
+      "captureNote": "Recovered unchanged JPEG from mislabelled directory; final metadata corrected; no pixel edits.",
+      "viewportCssPixels": {
+        "width": 1280,
+        "height": 900
+      },
+      "fullPage": false,
+      "jpegPixels": {
+        "width": 1280,
+        "height": 900
+      },
+      "bytes": 104930,
+      "sha256": "1da5cccbd6ca5a8224db51657ec01be22072d40508c51c28ee39ee07e6f5d1e0",
+      "jpegSignatures": {
+        "soi": "ffd8",
+        "eoi": "ffd9"
+      },
+      "inspection": {
+        "openedWithViewImage": true,
+        "blankOrLoading": false,
+        "matchesComparisonState": true
+      },
+      "localReadback": "identical"
+    },
+    {
+      "phase": "after",
+      "file": "registration-desktop-1280.jpg",
+      "title": "회원 등록 / 데스크톱",
+      "artifactPath": "after/registration-desktop-1280.jpg",
+      "sourceCommit": "131281f672aa7402a5b8c70ca3417aa0e7755ff8",
+      "url": "http://127.0.0.1:5197/admin/suwon/members",
+      "capturedAt": "2026-10-15T04:30:12.217Z",
+      "captureState": "1280×900, registration open with initial name autofocus, empty fields; final CSS",
+      "runtime": "task local Vite / same synthetic HTTP API proxy",
+      "captureNote": "Recovered unchanged JPEG from mislabelled directory; final metadata corrected; no pixel edits.",
+      "viewportCssPixels": {
+        "width": 1280,
+        "height": 900
+      },
+      "fullPage": false,
+      "jpegPixels": {
+        "width": 1280,
+        "height": 900
+      },
+      "bytes": 65264,
+      "sha256": "d9b6e22c82798bfd6b796b24375f2137a2b8f186e092c36fc511b40d9cd9a781",
+      "jpegSignatures": {
+        "soi": "ffd8",
+        "eoi": "ffd9"
+      },
+      "inspection": {
+        "openedWithViewImage": true,
+        "blankOrLoading": false,
+        "matchesComparisonState": true
+      },
+      "localReadback": "identical"
+    },
+    {
+      "phase": "after",
+      "file": "members-mobile-390.jpg",
+      "title": "회원 목록 / 모바일",
+      "artifactPath": "after/members-mobile-390.jpg",
+      "sourceCommit": "131281f672aa7402a5b8c70ca3417aa0e7755ff8",
+      "url": "http://127.0.0.1:5197/admin/suwon/members",
+      "capturedAt": "2026-10-15T04:29:46.463Z",
+      "captureState": "390×844, synthetic20 members, initial search/filter/scroll",
+      "runtime": "task local Vite / same synthetic HTTP API proxy",
+      "captureNote": "Recovered unchanged JPEG from mislabelled directory; final metadata corrected; no pixel edits.",
+      "viewportCssPixels": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "jpegPixels": {
+        "width": 390,
+        "height": 844
+      },
+      "bytes": 31226,
+      "sha256": "846796d3071bb5e5cf70082026d4cb37c7aae4e1d37ff8d856e013932e4374ed",
+      "jpegSignatures": {
+        "soi": "ffd8",
+        "eoi": "ffd9"
+      },
+      "inspection": {
+        "openedWithViewImage": true,
+        "blankOrLoading": false,
+        "matchesComparisonState": true
+      },
+      "localReadback": "identical"
+    },
+    {
+      "phase": "after",
+      "file": "registration-mobile-390.jpg",
+      "title": "회원 등록 / 모바일",
+      "artifactPath": "after/registration-mobile-390.jpg",
+      "sourceCommit": "131281f672aa7402a5b8c70ca3417aa0e7755ff8",
+      "url": "http://127.0.0.1:5197/admin/suwon/members",
+      "capturedAt": "2026-10-15T04:29:50.862Z",
+      "captureState": "390×844, registration open with initial name autofocus, empty fields",
+      "runtime": "task local Vite / same synthetic HTTP API proxy",
+      "captureNote": "Recovered unchanged JPEG from mislabelled directory; final metadata corrected; no pixel edits.",
+      "viewportCssPixels": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "jpegPixels": {
+        "width": 390,
+        "height": 844
+      },
+      "bytes": 28441,
+      "sha256": "02dc047a94c0e5a2e1ee9bfb3ee87984639bccbe9fb1367fb00163244ac5450f",
+      "jpegSignatures": {
+        "soi": "ffd8",
+        "eoi": "ffd9"
+      },
+      "inspection": {
+        "openedWithViewImage": true,
+        "blankOrLoading": false,
+        "matchesComparisonState": true
+      },
+      "localReadback": "identical"
+    },
+    {
+      "phase": "after",
+      "file": "attendance-summary-desktop-1280.jpg",
+      "title": "출석 요약 / 데스크톱",
+      "artifactPath": "after/attendance-summary-desktop-1280.jpg",
+      "sourceCommit": "131281f672aa7402a5b8c70ca3417aa0e7755ff8",
+      "url": "http://127.0.0.1:5197/admin/suwon/attendance",
+      "capturedAt": "2026-10-15T04:30:51.030Z",
+      "captureState": "1280×900, 2026-09-15→2026-10-15, summary tab clicked, first duplicate-name member selected,6 entries",
+      "runtime": "task local Vite / same synthetic HTTP API proxy",
+      "captureNote": "Recovered unchanged JPEG from mislabelled directory; final metadata corrected; no pixel edits.",
+      "viewportCssPixels": {
+        "width": 1280,
+        "height": 900
+      },
+      "fullPage": false,
+      "jpegPixels": {
+        "width": 1280,
+        "height": 900
+      },
+      "bytes": 67518,
+      "sha256": "b1e151359ec8348b39436391311c73be02f80afa11fcb4c559b4a1b0176afbae",
+      "jpegSignatures": {
+        "soi": "ffd8",
+        "eoi": "ffd9"
+      },
+      "inspection": {
+        "openedWithViewImage": true,
+        "blankOrLoading": false,
+        "matchesComparisonState": true
+      },
+      "localReadback": "identical"
+    },
+    {
+      "phase": "after",
+      "file": "attendance-summary-focus-1280.jpg",
+      "title": "출석 요약 표 포커스 / 데스크톱",
+      "artifactPath": "after/attendance-summary-focus-1280.jpg",
+      "sourceCommit": "131281f672aa7402a5b8c70ca3417aa0e7755ff8",
+      "url": "http://127.0.0.1:5197/admin/suwon/attendance",
+      "capturedAt": "2026-10-15T04:30:51.377Z",
+      "captureState": "1280×900, same summary/period/first selection, Tab twice from selected tab to summary table region",
+      "runtime": "task local Vite / same synthetic HTTP API proxy",
+      "captureNote": "Recovered unchanged JPEG from mislabelled directory; final metadata corrected; no pixel edits.",
+      "viewportCssPixels": {
+        "width": 1280,
+        "height": 900
+      },
+      "fullPage": false,
+      "jpegPixels": {
+        "width": 1280,
+        "height": 900
+      },
+      "bytes": 70928,
+      "sha256": "23f3a1f76d10d021a883a487cf8a67aad5208f8c1056fefc6f95d9b2189f156e",
+      "jpegSignatures": {
+        "soi": "ffd8",
+        "eoi": "ffd9"
+      },
+      "inspection": {
+        "openedWithViewImage": true,
+        "blankOrLoading": false,
+        "matchesComparisonState": true
+      },
+      "localReadback": "identical"
+    },
+    {
+      "phase": "after",
+      "file": "attendance-summary-mobile-390.jpg",
+      "title": "출석 요약 표 포커스 / 모바일 전체 페이지",
+      "artifactPath": "after/attendance-summary-mobile-390.jpg",
+      "sourceCommit": "131281f672aa7402a5b8c70ca3417aa0e7755ff8",
+      "url": "http://127.0.0.1:5197/admin/suwon/attendance",
+      "capturedAt": "2026-10-15T04:30:57.021Z",
+      "captureState": "390×844 CSS viewport, full page, same 1m period/first selection, summary table region keyboard focus",
+      "runtime": "task local Vite / same synthetic HTTP API proxy",
+      "captureNote": "Original correctly labelled after/mobile screenshot retained unchanged; no pixel edits.",
+      "viewportCssPixels": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": true,
+      "jpegPixels": {
+        "width": 390,
+        "height": 1487
+      },
+      "bytes": 52723,
+      "sha256": "99b51b11aa75f1f7aa51cf2e0b70ec9e087945e879009275f0c1b623b7b991df",
+      "jpegSignatures": {
+        "soi": "ffd8",
+        "eoi": "ffd9"
+      },
+      "inspection": {
+        "openedWithViewImage": true,
+        "blankOrLoading": false,
+        "matchesComparisonState": true
+      },
+      "localReadback": "identical"
+    }
+  ]
+}
