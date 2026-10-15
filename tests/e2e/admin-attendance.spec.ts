@@ -142,6 +142,11 @@ test('직접 범위의 역전·빈 날짜는 요청하지 않고 실패한 재�
   await panel.getByLabel('시작일', { exact: true }).fill('2026-10-08')
   await apply.click()
   await expect(panel.getByRole('alert')).toContainText('시작일은 종료일보다 늦을 수 없습니다')
+  await expect(panel.getByLabel('시작일', { exact: true })).toHaveAttribute('aria-invalid', 'true')
+  await expect(panel.getByLabel('시작일', { exact: true })).toHaveCSS(
+    'border-top-color',
+    await panel.getByRole('alert').evaluate((element) => getComputedStyle(element).color),
+  )
   expect(queries).toHaveLength(initialRequests)
   await panel.getByLabel('시작일', { exact: true }).fill('')
   await apply.click()

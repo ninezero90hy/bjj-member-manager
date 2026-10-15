@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
+import { contrastRatio } from './colorContrast.js'
 import type { AdminAuthConfiguration, AdminSession } from '../../src/domain/admin.ts'
 import { DASHBOARD_PAGE_SIZE, type AdminDashboard } from '../../src/domain/adminDashboard.ts'
 import { MEMBER_PAGE_SIZE, type MemberPage } from '../../src/domain/memberManagement.ts'
@@ -24,6 +25,8 @@ async function expectSelectAppearance(select: Locator) {
       height: element.getBoundingClientRect().height,
       iconPointerEvents: getComputedStyle(icon).pointerEvents,
       iconWidth: icon.getBoundingClientRect().width,
+      boundary: style.borderTopColor,
+      background: style.backgroundColor,
     }
   })
   expect(appearance.fontFamily).toContain('Pretendard')
@@ -31,6 +34,7 @@ async function expectSelectAppearance(select: Locator) {
   expect(appearance.height).toBeGreaterThanOrEqual(MIN_CONTROL_HEIGHT)
   expect(appearance.iconPointerEvents).toBe('none')
   expect(appearance.iconWidth).toBe(18)
+  expect(contrastRatio(appearance.boundary, appearance.background)).toBeGreaterThanOrEqual(3)
 }
 
 test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스타일과 실제 조회·지점 이동', async ({
@@ -136,7 +140,21 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
   const branch = page.getByRole('combobox', { name: '관리 지점', exact: true })
   await expectSelectAppearance(status)
   await expectSelectAppearance(branch)
-  await page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }).focus()
+  const search = page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })
+  const searchBoundary = await search.evaluate((element) => {
+    const field = element.closest('label')
+    if (!field) throw new Error('검색 입력 경계 관측 실패')
+    const panel = field.closest('section')
+    if (!panel) throw new Error('검색 입력 표면 관측 실패')
+    return {
+      boundary: getComputedStyle(field).borderTopColor,
+      background: getComputedStyle(panel).backgroundColor,
+    }
+  })
+  expect(contrastRatio(searchBoundary.boundary, searchBoundary.background)).toBeGreaterThanOrEqual(
+    3,
+  )
+  await search.focus()
   await page.keyboard.press('Tab')
   await expect(status).toBeFocused()
   expect(await status.evaluate((element) => getComputedStyle(element).outlineWidth)).toBe('3px')

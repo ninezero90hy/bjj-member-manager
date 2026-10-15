@@ -41,7 +41,8 @@ a {
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
-select:focus-visible {
+select:focus-visible,
+[tabindex='0']:focus-visible {
   outline: 3px solid var(--mat-focus);
   outline-offset: 3px;
 }
@@ -81,6 +82,18 @@ select {
 }
 input::placeholder {
   color: var(--mat-text-muted);
+}
+/* 입력 식별 경계만 강화하고 비활성·오류 및 공식 입력 내부의 외형은 유지한다. */
+body
+  :is(
+    input:not([type='checkbox'], [type='radio'], [data-montage-input]),
+    select,
+    textarea:not([data-montage-input])
+  ):not(:disabled, [aria-invalid='true']) {
+  border-color: var(--mat-control-border);
+}
+body .search-field {
+  border-color: var(--mat-control-border);
 }
 table {
   width: 100%;
