@@ -1,0 +1,82 @@
+{
+  "kind": "documentation-policy-comparison-summary",
+  "baseSha": "f528e0d9b5262d32bf60a28e82227bdd196b7f1d",
+  "headSha": "90f68a3bb2615d8364ed846677bfffa8bf434740",
+  "sourcePaths": [
+    "AGENTS.md",
+    "DESIGN.md",
+    "docs/agents/code-review.md",
+    "docs/validation.md"
+  ],
+  "actualUiChanged": false,
+  "newContrastMeasurement": false,
+  "newAutomatedCheck": false,
+  "fullWcagCertification": false,
+  "rendering": "Deterministic text comparison rendered with Pillow, project Pretendard Variable font; not application screenshots or AI-generated UI variants.",
+  "imageData": [
+    {
+      "file": "01-system-tokens-effects.png",
+      "part": "01  시스템 · 토큰 · 테마와 효과",
+      "rows": [
+        {
+          "title": "기존 디자인\n보존",
+          "ref": "DESIGN.md\nAGENTS.md",
+          "before": "Wanted 밝은 표면·파란 강조와\n현재 앱 기준·토큰 원본을 안내",
+          "after": "별도 변경 요청이 없으면\n기존 MAT/Wanted 시각 언어 유지\n작업 전 지침·토큰·유사 화면 확인\n일반 AI 회피 권고로 브랜드 교체 안 함"
+        },
+        {
+          "title": "색상 토큰\n사용",
+          "ref": "DESIGN.md",
+          "before": "역할별 색상과 토큰 원본,\n기존 토큰을 쓰는 사용 예시 안내",
+          "after": "같은 기능·상태는 같은 역할 토큰 사용\n사용처의 중복 HEX/RGB 정의 방지\n새 색·효과는 이유·역할·위치 기록\n의미가 다른 토큰은 임의로 합치지 않음"
+        },
+        {
+          "title": "새 테마와\n장식",
+          "ref": "DESIGN.md",
+          "before": "과도한 그림자·장식·움직임 지양\n운영 앱에 새 다크 모드 제공 안 함",
+          "after": "요청 없는 새 테마·장식의 구체 예 명시\n그라데이션·네온·무관한 강조색 등\n기존 시스템·명시적 요청은 맥락에 따름\n개별 색상군의 일괄 금지를 뜻하지 않음"
+        }
+      ]
+    },
+    {
+      "file": "02-state-contrast-validation.png",
+      "part": "02  상태 표시 · 대비 · 검증과 리뷰",
+      "rows": [
+        {
+          "title": "상태 구분과\n포커스",
+          "ref": "DESIGN.md",
+          "before": "회원 상태를 색과 문구로 함께 표시\n키보드 포커스와 탭 선택 표시 유지",
+          "after": "기존 상태 문구·포커스 규칙 유지\n오류·성공·경고·선택의 시각 단서 명시\n텍스트·아이콘·체크·밑줄 등으로 구분\n접근성 속성만으로 시각 단서 대체 안 함"
+        },
+        {
+          "title": "대비 대상과\n예외",
+          "ref": "DESIGN.md",
+          "before": "배지·본문·주 버튼 4.5:1 이상 검증\n전체 화면·모든 상태의\n접근성 인증과는 구분",
+          "after": "기존 4.5:1 기준 유지\n큰 텍스트 3:1 — 18pt↑ / 14pt↑ 굵게\n필수 UI·상태 식별은 인접 색과 3:1\n장식·비활성 등의 예외 범위 구분\n브라우저 기본 외형은 미수정인 경우만"
+        },
+        {
+          "title": "검증과 리뷰\n연결",
+          "ref": "안내 · 리뷰 · 검증 문서",
+          "before": "변경 유형별 검사와 독립 리뷰 운영\n동일 조건 화면 비교·한계 보고 규칙\n일부 대비·포커스 자동 검사 존재",
+          "after": "AGENTS → DESIGN → 리뷰·검증에 연결\n변경 관련 상태·실제 색상·합성 결과 확인\n기존 자동 검사의 대상·한계를 문서화\n새 검사 도입·전체 WCAG 인증은 아님"
+        }
+      ]
+    }
+  ],
+  "files": [
+    {
+      "file": "01-system-tokens-effects.png",
+      "width": 3200,
+      "height": 2500,
+      "sha256": "0a2e305154367f4c9fe9763522e2f3caf1b2dd36f3c4571013729371a2bdc7e3",
+      "bytes": 362132
+    },
+    {
+      "file": "02-state-contrast-validation.png",
+      "width": 3200,
+      "height": 2500,
+      "sha256": "1737c13d6dcbbc8834e92aaf9844c19c3335ea941eb8c58c80ca8b459d6e1ebe",
+      "bytes": 371208
+    }
+  ]
+}
