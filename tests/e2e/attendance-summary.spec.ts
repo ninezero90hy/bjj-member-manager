@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { contrastRatio } from './colorContrast'
+import { contrastRatio } from './colorContrast.js'
 import type { AdminSession } from '../../src/domain/admin.ts'
 import {
   parseAttendanceRangeSearch,

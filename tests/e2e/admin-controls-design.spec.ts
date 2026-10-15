@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
-import { contrastRatio } from './colorContrast'
+import { contrastRatio } from './colorContrast.js'
 import type { AdminAuthConfiguration, AdminSession } from '../../src/domain/admin.ts'
 import { DASHBOARD_PAGE_SIZE, type AdminDashboard } from '../../src/domain/adminDashboard.ts'
 import { MEMBER_PAGE_SIZE, type MemberPage } from '../../src/domain/memberManagement.ts'

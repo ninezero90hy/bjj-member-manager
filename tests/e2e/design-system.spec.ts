@@ -1,4 +1,4 @@
-import { contrastRatio } from './colorContrast'
+import { contrastRatio } from './colorContrast.js'
 import { expect, test, type Locator, type Route } from '@playwright/test'
 import type { AdminAuthConfiguration, AdminSession } from '../../src/domain/admin.ts'
 import {
