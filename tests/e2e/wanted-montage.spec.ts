@@ -1,4 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
+import { contrastRatio } from './colorContrast'
 import type { AdminSession } from '../../src/domain/admin.ts'
 import type { ManagedMember } from '../../src/domain/memberManagement.ts'
 
@@ -230,6 +231,42 @@ test('Wanted 공식 입력·버튼의 기본 스타일과 native 모달의 포�
   await dialog.press('Escape')
   await expect(dialog).not.toBeVisible()
   await expect(trigger).toBeFocused()
+})
+
+test('공식 필드의 식별 경계와 이름·전화·날짜·메모 포커스는 흰 모달에서 3:1을 충족한다', async ({
+  page,
+}) => {
+  await prepareMemberScreens(page)
+  await page.goto('/admin/suwon/members')
+  await page.getByRole('button', { name: '회원 등록', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '회원 등록', exact: true })
+  const background = await dialog.evaluate((element) => getComputedStyle(element).backgroundColor)
+  expect(background).toBe('rgb(255, 255, 255)')
+
+  for (const label of ['이름', '전화번호', '등록일', '메모']) {
+    const field = dialog.getByLabel(label, { exact: true })
+    await field.focus()
+    const appearance = await field.evaluate((element) => {
+      const wrapper = element.closest('[data-component="text-field"], [data-component="text-area"]')
+      if (!wrapper) throw new Error('공식 필드의 식별 경계를 찾지 못했습니다.')
+      const style = getComputedStyle(wrapper)
+      return {
+        shadow: style.boxShadow,
+        background: style.backgroundColor,
+        outlineWidth: style.outlineWidth,
+        outlineStyle: style.outlineStyle,
+        outlineColor: style.outlineColor,
+      }
+    })
+    // 공식 필드의 흰 반투명 면은 이 모달의 불투명 흰 배경과 같은 결과다.
+    expect(appearance.background).toBe('rgba(255, 255, 255, 0.08)')
+    const boundary = appearance.shadow.match(/rgba?\([^)]+\)/)?.[0]
+    if (!boundary) throw new Error('필드 경계 색상을 관측하지 못했습니다.')
+    expect(contrastRatio(boundary, background)).toBeGreaterThanOrEqual(3)
+    expect(appearance.outlineStyle).toBe('solid')
+    expect(appearance.outlineWidth).toBe('3px')
+    expect(contrastRatio(appearance.outlineColor, background)).toBeGreaterThanOrEqual(3)
+  }
 })
 
 for (const width of [1280, 390]) {

@@ -751,7 +751,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  border: 1px solid var(--mat-border);
+  border: 1px solid var(--mat-control-border);
   border-radius: var(--mat-radius-control);
   padding: 0 var(--mat-space-3);
   flex: 1;
@@ -2167,6 +2167,22 @@ body .select-control select[aria-invalid='true'] {
 }
 .montage-member-pilot [data-component='text-area'] textarea[aria-hidden='true'] {
   min-height: 0;
+}
+/* 공식 필드 구조는 유지하고 식별 경계와 포커스만 앱의 역할 토큰에 연결한다. */
+.montage-member-pilot
+  :is([data-component='text-field'], [data-component='text-area']):not(:has(:disabled)) {
+  box-shadow: inset 0 0 0 1px var(--mat-control-border);
+}
+.montage-member-pilot
+  :is([data-component='text-field'], [data-component='text-area']):not(:has(:disabled)):has(
+    [aria-invalid='true']
+  ) {
+  box-shadow: inset 0 0 0 1px var(--mat-danger);
+}
+.montage-member-pilot
+  :is([data-component='text-field'], [data-component='text-area']):focus-within {
+  outline: 3px solid var(--mat-focus);
+  outline-offset: 3px;
 }
 /* 기존 전역 필드 외형이 공식 필드 내부까지 적용되지 않도록 native 입력을 정리한다. */
 .montage-member-pilot [data-montage-input] {

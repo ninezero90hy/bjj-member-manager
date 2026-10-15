@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
+import { contrastRatio } from './colorContrast'
 import type { AdminAuthConfiguration, AdminSession } from '../../src/domain/admin.ts'
 import { DASHBOARD_PAGE_SIZE, type AdminDashboard } from '../../src/domain/adminDashboard.ts'
 import { MEMBER_PAGE_SIZE, type MemberPage } from '../../src/domain/memberManagement.ts'
@@ -24,6 +25,8 @@ async function expectSelectAppearance(select: Locator) {
       height: element.getBoundingClientRect().height,
       iconPointerEvents: getComputedStyle(icon).pointerEvents,
       iconWidth: icon.getBoundingClientRect().width,
+      boundary: style.borderTopColor,
+      background: style.backgroundColor,
     }
   })
   expect(appearance.fontFamily).toContain('Pretendard')
@@ -31,6 +34,7 @@ async function expectSelectAppearance(select: Locator) {
   expect(appearance.height).toBeGreaterThanOrEqual(MIN_CONTROL_HEIGHT)
   expect(appearance.iconPointerEvents).toBe('none')
   expect(appearance.iconWidth).toBe(18)
+  expect(contrastRatio(appearance.boundary, appearance.background)).toBeGreaterThanOrEqual(3)
 }
 
 test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스타일과 실제 조회·지점 이동', async ({

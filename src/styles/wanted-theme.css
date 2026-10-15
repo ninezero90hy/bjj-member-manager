@@ -24,5 +24,6 @@
   --mat-radius-panel: 6px;
   --mat-shadow-panel: none;
   --mat-border: #dfe3e8;
+  --mat-control-border: var(--semantic-foreground-neutral-tertiary);
   --mat-disabled: var(--semantic-surface-disable-primary);
 }
