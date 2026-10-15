@@ -61,7 +61,7 @@ h1 {
 h2 {
   font-size: var(--mat-text-title);
   letter-spacing: -0.5px;
-  line-height: 1.5;
+  line-height: var(--mat-line-title);
   margin-bottom: 16px;
 }
 h3 {
@@ -103,7 +103,6 @@ table {
   white-space: nowrap;
 }
 th {
-  padding: 15px 16px;
   font-size: var(--mat-text-caption);
   color: var(--mat-text-secondary);
   font-weight: 600;
@@ -111,7 +110,6 @@ th {
   border-bottom: 1px solid var(--border);
 }
 td {
-  padding: 19px 16px;
   border-bottom: 1px solid var(--mat-border);
 }
 tbody tr:hover {

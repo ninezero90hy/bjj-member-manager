@@ -101,12 +101,37 @@ async function capture(page: Page, info: TestInfo, scene: string, width: number)
   })
 }
 
-for (const width of [1280, 390]) {
+for (const width of [1280, 820, 390]) {
   test(`회원 목록 정상·검색·빈 상태·실패·로딩 비교 ${width}`, async ({ page }, info) => {
-    await page.setViewportSize({ width, height: width === 1280 ? 900 : 844 })
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
     await prepareMemberScreens(page)
     await page.goto('/admin/suwon/members')
     await expect(page.getByRole('cell', { name: PROFILE.name, exact: true })).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    const table = page.getByRole('region', { name: '회원 목록 표', exact: true })
+    const dataCell = table.getByRole('cell', { name: PROFILE.name, exact: true })
+    await expect(dataCell).toHaveCSS('font-size', '14px')
+    await expect(dataCell).toHaveCSS('line-height', '20px')
+    const buttonLabels = page.locator('.montage-button > span[id]')
+    await expect(buttonLabels).not.toHaveCount(0)
+    for (const label of await buttonLabels.all()) {
+      await expect(label).toHaveCSS('font-size', '14px')
+      await expect(label).toHaveCSS('line-height', '20px')
+      await expect(label).toHaveCSS('font-weight', '600')
+    }
+    await expect(table.getByRole('columnheader').first()).toHaveCSS('font-size', '12px')
+    await expect(table.getByRole('columnheader').first()).toHaveCSS('line-height', '18px')
+    const rowHeight = await table
+      .locator('tbody tr')
+      .first()
+      .evaluate((row) => row.getBoundingClientRect().height)
+    expect(rowHeight).toBeGreaterThanOrEqual(44)
+    expect(rowHeight).toBeLessThanOrEqual(48)
+    const detailBounds = await table
+      .getByRole('link', { name: `${PROFILE.name} 상세 조회` })
+      .boundingBox()
+    expect(detailBounds?.width).toBeGreaterThanOrEqual(44)
+    expect(detailBounds?.height).toBeGreaterThanOrEqual(44)
     await capture(page, info, 'list-normal', width)
     await page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }).fill('김수련')
     await expect(page.getByRole('cell', { name: PROFILE.name, exact: true })).toBeVisible()
@@ -155,6 +180,8 @@ for (const width of [1280, 390]) {
       await expect(dialog.getByLabel('이름', { exact: true })).toBeFocused()
       await capture(page, info, `${operation}-normal`, width)
       const name = dialog.getByLabel('이름', { exact: true })
+      await expect(name).toHaveCSS('font-size', width === 390 ? '16px' : '14px')
+      await expect(name).toHaveCSS('line-height', width === 390 ? '24px' : '20px')
       await name.fill('가상 김수련')
       await dialog.getByLabel('전화번호', { exact: true }).fill('01000001234')
       await dialog.getByRole('textbox', { name: '메모', exact: true }).fill(PROFILE.note)
@@ -421,6 +448,17 @@ for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
       await page.goto(screen.route)
       await expect(page.locator('h1')).toBeVisible()
+      if (screen.name === 'login') {
+        const panel = page.locator('.login-panel')
+        const explanation = panel.locator('p:not(.eyebrow, .login-error)').first()
+        await expect(explanation).toHaveCSS('font-size', '16px')
+        await expect(explanation).toHaveCSS('line-height', '24px')
+        await expect(panel.locator('.eyebrow')).toHaveCSS('font-size', '12px')
+        const link = panel.getByRole('link', { name: '키오스크 지점 선택', exact: true })
+        const bounds = await link.boundingBox()
+        expect(bounds?.width).toBeGreaterThanOrEqual(44)
+        expect(bounds?.height).toBeGreaterThanOrEqual(44)
+      }
       if (screen.name === 'kiosk') {
         const keys = page.getByRole('button', { name: /^숫자 \d$/ })
         await expect(keys).toHaveCount(10)
@@ -436,6 +474,31 @@ for (const width of [1280, 390]) {
     })
   }
 }
+
+test('독립 로그인 오류는 역할 타이포와 키오스크 이동의 실제 조작 영역을 유지한다', async ({
+  page,
+}) => {
+  await page.route('**/api/admin/auth/config', (route) =>
+    route.fulfill({ status: 503, json: { code: 'SYNTHETIC_CONFIGURATION_UNAVAILABLE' } }),
+  )
+  await page.goto('/login')
+  const error = page.locator('.login-panel .login-error')
+  await expect(error).toBeVisible()
+  for (const width of [1280, 820, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(error).toHaveCSS('font-size', '14px')
+    await expect(error).toHaveCSS('line-height', '21px')
+    const link = page.getByRole('link', { name: '키오스크 지점 선택', exact: true })
+    const bounds = await link.boundingBox()
+    expect(bounds?.width).toBeGreaterThanOrEqual(44)
+    expect(bounds?.height).toBeGreaterThanOrEqual(44)
+    await link.focus()
+    await expect(link).toBeFocused()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
+  }
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\/kiosk$/)
+})
 
 for (const width of [768, 390]) {
   test(`좁은 회원 목록은 메뉴·긴 이름·상세 이동과 키보드 스크롤을 유지한다 ${width}`, async ({

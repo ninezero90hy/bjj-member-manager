@@ -62,7 +62,11 @@ test('서버 한국 날짜·집계·포함 경계와 상세/연장 경로를 표
         expiringCount: 2,
         members: [
           { id: 'today', name: '오늘회원', endDate: today },
-          { id: 'boundary', name: '경계회원', endDate: '2026-10-14' },
+          {
+            id: 'boundary',
+            name: '경계회원 · 이름이 길어도 전체 내용을 표시하는 합성 회원',
+            endDate: '2026-10-14',
+          },
         ],
       },
     }),
@@ -93,7 +97,7 @@ test('서버 한국 날짜·집계·포함 경계와 상세/연장 경로를 표
     'href',
     '/admin/suwon/members/today',
   )
-  await expect(page.getByRole('link', { name: '회원권 연장 · 경계회원' })).toHaveAttribute(
+  await expect(page.getByRole('link', { name: /^회원권 연장 · 경계회원/ })).toHaveAttribute(
     'href',
     '/admin/suwon/members/boundary?purchase=1',
   )
@@ -104,6 +108,20 @@ test('서버 한국 날짜·집계·포함 경계와 상세/연장 경로를 표
     { width: 820, height: 1180 },
   ]) {
     await page.setViewportSize(viewport)
+    for (const row of await page.locator('.member-summary').all()) {
+      const name = await row.locator('a').nth(0).boundingBox()
+      const renewal = await row.locator('a').nth(1).boundingBox()
+      if (!name || !renewal) throw new Error('만료 회원의 상세/연장 링크가 표시되지 않았습니다')
+      for (const target of [name, renewal]) {
+        expect(target.width).toBeGreaterThanOrEqual(44)
+        expect(target.height).toBeGreaterThanOrEqual(44)
+      }
+      const overlapX =
+        Math.min(name.x + name.width, renewal.x + renewal.width) - Math.max(name.x, renewal.x)
+      const overlapY =
+        Math.min(name.y + name.height, renewal.y + renewal.height) - Math.max(name.y, renewal.y)
+      expect(overlapX <= 0 || overlapY <= 0).toBe(true)
+    }
     await help.locator('summary').click()
     await expect(attendanceRule).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)

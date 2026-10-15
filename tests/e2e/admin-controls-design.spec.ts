@@ -13,7 +13,7 @@ const TODAY = '2026-10-07'
 const MIN_CONTROL_HEIGHT = 44
 
 /** 실제 기본 select와 표시 화살표가 같은 입력을 가리지 않는지 확인한다. */
-async function expectSelectAppearance(select: Locator) {
+async function expectSelectAppearance(select: Locator, fontSize = '14px') {
   const appearance = await select.evaluate((element) => {
     if (!(element instanceof HTMLSelectElement)) throw new Error('선택 입력 관측 실패')
     const icon = element.parentElement?.querySelector('svg')
@@ -30,7 +30,7 @@ async function expectSelectAppearance(select: Locator) {
     }
   })
   expect(appearance.fontFamily).toContain('Pretendard')
-  expect(appearance.fontSize).toBe('14px')
+  expect(appearance.fontSize).toBe(fontSize)
   expect(appearance.height).toBeGreaterThanOrEqual(MIN_CONTROL_HEIGHT)
   expect(appearance.iconPointerEvents).toBe('none')
   expect(appearance.iconWidth).toBe(18)
@@ -204,7 +204,7 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
   expect(dateAppearance.type).toBe('date')
   expect(dateAppearance.required).toBe(true)
   expect(dateAppearance.height).toBeGreaterThanOrEqual(MIN_CONTROL_HEIGHT)
-  expect(dateAppearance.fontSize).toBe('14px')
+  expect(dateAppearance.fontSize).toBe('16px')
   expect(dateAppearance.fontFamily).toContain('Pretendard')
   expect(dateAppearance.labelFontSize).toBe('14px')
   await date.focus()
@@ -214,7 +214,7 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
   const period = attendance.getByRole('combobox', { name: '조회 기간', exact: true })
   const endDate = attendance.getByLabel('종료일', { exact: true })
   const apply = attendance.getByRole('button', { name: '조회', exact: true })
-  await expectSelectAppearance(period)
+  await expectSelectAppearance(period, '16px')
   await expect(attendance.locator('tbody tr')).toHaveCount(21)
   const initialAttendanceRequests = attendanceQueries.length
   expect(initialAttendanceRequests).toBeGreaterThan(0)

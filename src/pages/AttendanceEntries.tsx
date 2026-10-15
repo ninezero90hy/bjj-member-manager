@@ -30,7 +30,7 @@ export function AttendanceEntries({
       aria-label={showMember ? '출석 기록 표' : '회원 기간 출석 기록 표'}
       tabIndex={0}
     >
-      <table>
+      <table className="attendance-entries">
         <caption className="sr-only">{showMember ? '출석 기록' : '회원 기간 출석 기록'}</caption>
         <thead>
           <tr>

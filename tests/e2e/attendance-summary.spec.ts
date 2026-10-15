@@ -156,6 +156,18 @@ test('전체 기록을 기본 유지하고 적용한 기간의 서버 집계·�
   await expect(allPanel.locator('tbody tr')).toHaveCount(12)
   await expect(allPanel.getByRole('navigation')).toHaveCount(0)
   await page.screenshot({ path: testInfo.outputPath('attendance-all-desktop.png'), fullPage: true })
+  for (const width of [1280, 1200, 1101, 820, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    const reason = allPanel
+      .getByRole('cell', { name: '태블릿 이용이 어려워 관리자 등록', exact: true })
+      .first()
+    expect((await reason.boundingBox())?.width).toBeGreaterThanOrEqual(160)
+    const row = reason.locator('..')
+    expect((await row.boundingBox())?.height).toBeLessThanOrEqual(68)
+    await expect(reason).toHaveText('태블릿 이용이 어려워 관리자 등록')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
+  }
+  await page.setViewportSize({ width: 1280, height: 900 })
   const allRequests = requests.all.length
   await panel.getByRole('combobox', { name: '조회 기간', exact: true }).selectOption('3m')
   await tabs.nth(0).focus()
@@ -179,6 +191,17 @@ test('전체 기록을 기본 유지하고 적용한 기간의 서버 집계·�
   const surface = await panel.evaluate((element) => getComputedStyle(element).backgroundColor)
   expect(contrastRatio(focusColor, surface)).toBeGreaterThanOrEqual(3)
   const memberChoices = list.getByRole('button')
+  await expect(list.getByRole('columnheader').first()).toHaveCSS('line-height', '18px')
+  await expect(list.getByRole('cell', { name: '6회', exact: true })).toHaveCSS('font-size', '14px')
+  await expect(list.getByRole('cell', { name: '6회', exact: true })).toHaveCSS(
+    'line-height',
+    '20px',
+  )
+  for (const row of await list.locator('tbody tr').all()) {
+    const height = await row.evaluate((element) => element.getBoundingClientRect().height)
+    expect(height).toBeGreaterThanOrEqual(44)
+    expect(height).toBeLessThanOrEqual(48)
+  }
   await expect(memberChoices.locator('svg')).toHaveCount(1)
   await expect(memberChoices.first().locator('svg')).toBeVisible()
   await expect(memberChoices.first().locator('svg')).toHaveAttribute('aria-hidden', 'true')
@@ -197,6 +220,25 @@ test('전체 기록을 기본 유지하고 적용한 기간의 서버 집계·�
     detail.getByRole('table', { name: '회원 기간 출석 기록', exact: true }),
   ).toBeVisible()
   await expect(detail.locator('tbody tr')).toHaveCount(6)
+  const dateHeader = detail.getByRole('columnheader', { name: '출석일 (한국 시간)', exact: true })
+  for (const width of [1280, 1200, 1101, 820, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(dateHeader).toHaveCSS('white-space', 'nowrap')
+    const height = await dateHeader.evaluate((element) => element.getBoundingClientRect().height)
+    expect(height).toBeGreaterThanOrEqual(38)
+    expect(height).toBeLessThanOrEqual(42)
+    const reason = detail.getByRole('cell', {
+      name: '태블릿 이용이 어려워 관리자 등록',
+      exact: true,
+    })
+    expect((await reason.boundingBox())?.width).toBeGreaterThanOrEqual(160)
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+      ),
+    ).toBe(true)
+  }
+  await page.setViewportSize({ width: 1280, height: 900 })
   await expect(detail.getByRole('cell', { name: '2026-09-14', exact: true })).toBeVisible()
   await expect(detail.getByRole('cell', { name: '19:30:00', exact: true })).toHaveCount(6)
   const reasonCell = detail.getByRole('cell', {
@@ -618,6 +660,13 @@ for (const width of [1280, 390]) {
     await page.goto('/admin/suwon/attendance')
     const panel = page.getByRole('region', { name: '기간별 출석 기록', exact: true })
     await expect(panel.locator('tbody tr')).toHaveCount(1)
+    const memberLink = panel.getByRole('link', { name, exact: true })
+    const memberLinkBounds = await memberLink.boundingBox()
+    expect(memberLinkBounds?.width).toBeGreaterThanOrEqual(44)
+    expect(memberLinkBounds?.width).toBeLessThanOrEqual(160)
+    expect(await memberLink.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+      true,
+    )
     await panel.getByRole('tab', { name: '회원별 요약', exact: true }).click()
     const choice = panel.getByRole('button', { name: `${name} 출석 기록 보기`, exact: true })
     const detail = panel.getByRole('region', { name: '선택 회원 출석 기록', exact: true })

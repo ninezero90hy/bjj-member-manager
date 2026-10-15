@@ -260,7 +260,26 @@ export function ManagedMembersPage() {
       )
     return (
       <div className="table-scroll member-directory-scroll">
-        <Table viewportRef={initializeMemberTableViewport}>
+        <Table
+          viewportRef={initializeMemberTableViewport}
+          sx={{
+            '--table-head-cell-padding-x': 'var(--mat-table-cell-padding-x)',
+            '--table-head-cell-padding-y': 'var(--mat-table-head-padding-y)',
+            '--table-head-cell-min-height': 'var(--mat-table-head-height)',
+            '--table-cell-padding-x': 'var(--mat-table-cell-padding-x)',
+            '--table-cell-padding-y': 'var(--mat-table-cell-padding-y)',
+            '--table-cell-min-height': 'var(--mat-table-row-height)',
+            '& th, & td': { paddingInline: 'var(--mat-table-cell-padding-x)' },
+            '& thead th': {
+              fontSize: 'var(--mat-text-caption)',
+              lineHeight: 'var(--mat-line-caption)',
+            },
+            '& tbody td': {
+              fontSize: 'var(--mat-text-label)',
+              lineHeight: 'var(--mat-line-label)',
+            },
+          }}
+        >
           <TableHead>
             <TableRow>
               <TableHeadCell>회원</TableHeadCell>
@@ -280,12 +299,14 @@ export function ManagedMembersPage() {
                 </TableCell>
                 <TableCell>{formatPhoneNumber(member.phone)}</TableCell>
                 <TableCell>{member.registeredDate}</TableCell>
-                <TableCell>{member.membership?.productName ?? '—'}</TableCell>
-                <TableCell>{member.membership?.endDate ?? '—'}</TableCell>
                 <TableCell>
+                  <span className="table-text">{member.membership?.productName ?? '—'}</span>
+                </TableCell>
+                <TableCell>{member.membership?.endDate ?? '—'}</TableCell>
+                <TableCell sx={{ '--table-cell-padding-y': 'var(--mat-table-badge-padding-y)' }}>
                   <MemberStateBadge member={member} />
                 </TableCell>
-                <TableCell>
+                <TableCell sx={{ '--table-cell-padding-y': 'var(--mat-table-action-padding-y)' }}>
                   <Link
                     className="table-link"
                     aria-label={`${member.name} 상세 조회`}

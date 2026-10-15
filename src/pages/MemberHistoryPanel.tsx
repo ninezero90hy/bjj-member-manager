@@ -39,7 +39,7 @@ type HistoryRequest = {
 }
 type HistoryState = HistoryRequest &
   ({ status: 'ready'; history: MemberHistory } | { status: 'error' })
-type HistoryColumn<Row> = { heading: string; value: (row: Row) => ReactNode }
+type HistoryColumn<Row> = { heading: string; value: (row: Row) => ReactNode; wrap?: boolean }
 
 const paymentMethodLabels: Record<PaymentHistory['method'], string> = {
   cash: '현금',
@@ -96,6 +96,7 @@ function withRecording<Row extends Partial<HistoryRecording>>(
     ...columns,
     {
       heading: '처리 관리자',
+      wrap: true,
       value: (row) => <span title={row.recordedById}>{row.recordedBy ?? '-'}</span>,
     },
     {
@@ -106,7 +107,7 @@ function withRecording<Row extends Partial<HistoryRecording>>(
 }
 
 const pauseResolutionColumns: HistoryColumn<MembershipPauseHistory>[] = [
-  { heading: '취소·복귀 관리자', value: (row) => row.resolvedBy ?? '-' },
+  { heading: '취소·복귀 관리자', value: (row) => row.resolvedBy ?? '-', wrap: true },
   {
     heading: '취소·복귀 시각',
     value: (row) => (row.resolvedAt ? formatKoreanDateTime(row.resolvedAt) : '-'),
@@ -135,6 +136,7 @@ const purchaseColumns: HistoryColumn<MembershipPurchaseHistory>[] = [
   { heading: '구매일', value: (purchase) => formatKoreanDateTime(purchase.purchasedAt) },
   {
     heading: '당시 상품',
+    wrap: true,
     value: (purchase) => `${purchase.productName} · ${purchase.durationMonths}개월`,
   },
   {
@@ -142,7 +144,11 @@ const purchaseColumns: HistoryColumn<MembershipPurchaseHistory>[] = [
     value: (purchase) => formatPeriod(purchase.calculatedStartDate, purchase.calculatedEndDate),
   },
   { heading: '구매 금액', value: (purchase) => `${purchase.amount.toLocaleString('ko-KR')}원` },
-  { heading: '당시 판매 조건', value: (purchase) => <SalesTerms purchase={purchase} /> },
+  {
+    heading: '당시 판매 조건',
+    value: (purchase) => <SalesTerms purchase={purchase} />,
+    wrap: true,
+  },
 ]
 const paymentColumns: HistoryColumn<PaymentHistory>[] = [
   { heading: '결제일', value: (payment) => formatKoreanDateTime(payment.paidAt) },
@@ -161,12 +167,12 @@ const pauseColumns: HistoryColumn<MembershipPauseHistory>[] = [
   },
   { heading: '부여 일수', value: (pause) => `${pause.grantedDays}일` },
   { heading: '회수 일수', value: (pause) => `${pause.recoveredDays}일` },
-  { heading: '사유', value: (pause) => pause.reason.trim() || '-' },
+  { heading: '사유', value: (pause) => pause.reason.trim() || '-', wrap: true },
 ]
 const refundColumns: HistoryColumn<MembershipRefundHistory>[] = [
   { heading: '환불일', value: (refund) => refund.refundDate },
   { heading: '환불 금액', value: (refund) => `${refund.amount.toLocaleString('ko-KR')}원` },
-  { heading: '사유', value: (refund) => refund.reason.trim() || '-' },
+  { heading: '사유', value: (refund) => refund.reason.trim() || '-', wrap: true },
 ]
 const changeColumns: HistoryColumn<MembershipChangeHistory>[] = [
   { heading: '기록일', value: (change) => formatKoreanDateTime(change.createdAt) },
@@ -179,7 +185,7 @@ const changeColumns: HistoryColumn<MembershipChangeHistory>[] = [
     heading: '변경 후 이용기간',
     value: (change) => formatPeriod(change.afterStartDate, change.afterEndDate),
   },
-  { heading: '사유', value: (change) => change.reason.trim() || '-' },
+  { heading: '사유', value: (change) => change.reason.trim() || '-', wrap: true },
 ]
 
 /** 조회 범위가 바뀌면 이전 요청을 취소하고 지점·회원·페이지가 일치하는 이력만 반영한다. */
@@ -274,7 +280,13 @@ function HistoryTable<Row extends { id: string }>({
             {rows.map((row) => (
               <tr key={row.id}>
                 {columns.map((column) => (
-                  <td key={column.heading}>{column.value(row)}</td>
+                  <td key={column.heading}>
+                    {column.wrap ? (
+                      <div className="table-text">{column.value(row)}</div>
+                    ) : (
+                      column.value(row)
+                    )}
+                  </td>
                 ))}
               </tr>
             ))}
@@ -357,7 +369,11 @@ function HistoryRecords({
           authenticated
             ? [
                 ...paymentColumns,
-                { heading: '결제 메모', value: (payment: PaymentHistory) => payment.note || '-' },
+                {
+                  heading: '결제 메모',
+                  value: (payment: PaymentHistory) => payment.note || '-',
+                  wrap: true,
+                },
               ]
             : paymentColumns,
           authenticated,

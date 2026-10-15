@@ -1095,6 +1095,14 @@ test('회원 정보 변경 이력 표는 처리별 전후 값·탈퇴·빈 값�
   await expect(scrollArea).toHaveAttribute('tabindex', '0')
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 })
+    const singleLineValues = table.locator('.member-change-single-line')
+    await expect(singleLineValues).not.toHaveCount(0)
+    for (const value of await singleLineValues.all()) {
+      await expect(value).toHaveCSS('white-space', 'nowrap')
+      expect(await value.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+        true,
+      )
+    }
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
       `${width}px 변경 이력 표의 스크롤은 페이지 내부에 한정된다`,

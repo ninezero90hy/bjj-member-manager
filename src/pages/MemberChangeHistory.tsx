@@ -9,11 +9,11 @@ import { formatPhoneNumber } from '../domain/phone'
 type Changes = Awaited<ReturnType<typeof memberManagement.changes>>
 type MemberChange = Changes['entries'][number]
 const fields = [
-  { key: 'name', label: '이름' },
-  { key: 'phone', label: '전화번호' },
-  { key: 'registeredDate', label: '등록일' },
-  { key: 'note', label: '메모' },
-  { key: 'withdrawnAt', label: '탈퇴 시각' },
+  { key: 'name', label: '이름', singleLine: false },
+  { key: 'phone', label: '전화번호', singleLine: true },
+  { key: 'registeredDate', label: '등록일', singleLine: true },
+  { key: 'note', label: '메모', singleLine: false },
+  { key: 'withdrawnAt', label: '탈퇴 시각', singleLine: true },
 ]
 
 /** 빈 값·메모 원문을 보존하며 전화번호와 탈퇴 시각은 화면 표시 형식으로 변환한다. */
@@ -35,7 +35,7 @@ function memberChangeFields(entry: MemberChange) {
       after: displayChangeValue(field.key, entry.after[field.key]),
     }))
   if (comparisons.length) return comparisons
-  return [{ key: 'record', label: '—', before: '—', after: '—' }]
+  return [{ key: 'record', label: '—', before: '—', after: '—', singleLine: true }]
 }
 
 function MemberChangeTable({ entries }: { entries: MemberChange[] }) {
@@ -75,7 +75,7 @@ function MemberChangeTable({ entries }: { entries: MemberChange[] }) {
                   {index === 0 && (
                     <>
                       <td rowSpan={comparisons.length}>
-                        <time dateTime={entry.recordedAt}>
+                        <time className="member-change-single-line" dateTime={entry.recordedAt}>
                           {formatKoreanDateTime(entry.recordedAt)}
                         </time>
                       </td>
@@ -86,8 +86,24 @@ function MemberChangeTable({ entries }: { entries: MemberChange[] }) {
                     </>
                   )}
                   <th scope="row">{comparison.label}</th>
-                  <td className="member-change-value">{comparison.before}</td>
-                  <td className="member-change-value">{comparison.after}</td>
+                  <td
+                    className={
+                      comparison.singleLine
+                        ? 'member-change-value member-change-single-line'
+                        : 'member-change-value'
+                    }
+                  >
+                    {comparison.before}
+                  </td>
+                  <td
+                    className={
+                      comparison.singleLine
+                        ? 'member-change-value member-change-single-line'
+                        : 'member-change-value'
+                    }
+                  >
+                    {comparison.after}
+                  </td>
                 </tr>
               ))}
             </tbody>

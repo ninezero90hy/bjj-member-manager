@@ -57,6 +57,17 @@
   --mat-text-body: 16px;
   --mat-text-title: 20px;
   --mat-text-display: 32px;
+  --mat-line-caption: 18px;
+  --mat-line-label: 20px;
+  --mat-line-body: 24px;
+  --mat-line-title: 28px;
+  --mat-table-row-height: 46px;
+  --mat-table-head-height: 40px;
+  --mat-table-cell-padding-x: 16px;
+  --mat-table-cell-padding-y: 12px;
+  --mat-table-head-padding-y: 10px;
+  --mat-table-action-padding-y: 1px;
+  --mat-table-badge-padding-y: 8px;
   --mat-control-height: 44px;
   --mat-touch-height: 48px;
   --mat-form-width: 800px;

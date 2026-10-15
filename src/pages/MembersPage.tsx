@@ -87,7 +87,9 @@ function PreviewMembersPage() {
                 <td>
                   {member.belt} · {member.stripes}그랄
                 </td>
-                <td>{member.membership?.productName ?? '—'}</td>
+                <td>
+                  <span className="table-text">{member.membership?.productName ?? '—'}</span>
+                </td>
                 <td>{member.membership?.endDate ?? '—'}</td>
                 <td>
                   <StatusBadge status={getMembershipStatus(member, today)} />

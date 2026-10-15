@@ -118,6 +118,79 @@ async function expectNoHorizontalOverflow(page: Page, dialog?: Locator) {
   expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
 }
 
+test('상품 표는 공통 밀도와 조작 크기를 유지하고 긴 상품 원문은 세 폭에서 줄바꿈한다', async ({
+  page,
+}, testInfo) => {
+  await mockSettingsSession(page)
+  await mockSettingsLists(page)
+  const longProduct: ManagedProduct = {
+    ...PRODUCT,
+    id: 'synthetic-compact-long-product',
+    name: '가상 장기 회원권 상품 이름 줄바꿈 확인용 상품과 별도 수련 혜택을 원문 전체로 표시하는 상품',
+  }
+  await page.route('**/api/admin/dojos/rouge-suwon/products?page=*', (route) =>
+    route.fulfill({
+      json: {
+        branchId: SUWON.id,
+        products: [PRODUCT, longProduct],
+        pagination: { page: 1, pageSize: 20, hasMore: false },
+      },
+    }),
+  )
+  await page.goto('/admin/suwon/settings')
+  const table = page.getByRole('table', { name: '회원권 상품 목록', exact: true })
+  await expect(table.getByRole('cell', { name: PRODUCT.name, exact: true })).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  for (const width of [1280, 820, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    const normalRow = table.locator('tbody tr').first()
+    const measurements = await normalRow.evaluate((row) => ({
+      rowHeight: row.getBoundingClientRect().height,
+      cells: Array.from(row.querySelectorAll('td'), (cell) => ({
+        text: cell.textContent,
+        width: cell.getBoundingClientRect().width,
+        padding: getComputedStyle(cell).padding,
+      })),
+      nameWidth: row.querySelector('strong')?.getBoundingClientRect().width,
+      nameHeight: row.querySelector('strong')?.getBoundingClientRect().height,
+      nameScrollWidth: row.querySelector('strong')?.scrollWidth,
+      nameClientWidth: row.querySelector('strong')?.clientWidth,
+    }))
+    await testInfo.attach(`compact-products-${width}-measurements`, {
+      body: JSON.stringify(measurements, null, 2),
+      contentType: 'application/json',
+    })
+    const normalHeight = await normalRow.evaluate((row) => row.getBoundingClientRect().height)
+    expect(normalHeight).toBeGreaterThanOrEqual(44)
+    expect(normalHeight).toBeLessThanOrEqual(48)
+    expect(measurements.nameHeight).toBe(20)
+    expect(measurements.nameScrollWidth).toBeLessThanOrEqual(measurements.nameClientWidth ?? 0)
+    await expect(normalRow.getByRole('cell').first()).toHaveCSS('font-size', '14px')
+    await expect(normalRow.getByRole('cell').first()).toHaveCSS('line-height', '20px')
+    await expect(table.getByRole('columnheader').first()).toHaveCSS('font-size', '12px')
+    const editBounds = await normalRow.getByRole('button').boundingBox()
+    expect(editBounds?.width).toBeGreaterThanOrEqual(44)
+    expect(editBounds?.height).toBeGreaterThanOrEqual(44)
+    const longName = table
+      .getByRole('cell', { name: longProduct.name, exact: true })
+      .locator('strong')
+    await expect(longName).toHaveText(longProduct.name)
+    expect((await longName.boundingBox())?.height).toBeGreaterThan(20)
+    expect(await longName.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+      true,
+    )
+    await expect(normalRow.getByRole('cell', { name: '100,000원', exact: true })).toHaveCSS(
+      'white-space',
+      'nowrap',
+    )
+    await expectNoHorizontalOverflow(page)
+    await page.screenshot({
+      path: testInfo.outputPath(`compact-products-long-${width}.png`),
+      fullPage: true,
+    })
+  }
+})
+
 test.describe('브라우저 시간대와 태블릿 사용 시각', () => {
   test.use({ timezoneId: 'America/Los_Angeles' })
 
@@ -300,6 +373,10 @@ test('기본설정 시안 1은 두 업무 탭과 목록을 유지하고 모달 �
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 })
     await expectNoHorizontalOverflow(page)
+    const productNameWidth = await page
+      .getByRole('cell', { name: PRODUCT.name, exact: true })
+      .evaluate((cell) => cell.getBoundingClientRect().width)
+    expect(productNameWidth).toBeLessThan(160)
     await expect(productsTab).toBeVisible()
     await expect(devicesTab).toBeVisible()
     await page.screenshot({ path: `${SETTINGS_ARTIFACTS}/implementation-mobile-${width}.png` })
@@ -631,9 +708,13 @@ test('연결 코드 모달은 발급 미확정을 같은 원문·키로 확인�
   await mkdir(SETTINGS_ARTIFACTS, { recursive: true })
   await page.setViewportSize({ width: 1440, height: 1024 })
   await page.screenshot({ path: `${SETTINGS_ARTIFACTS}/implementation-code-dialog.png` })
+  await expect(connectionCode).toHaveCSS('font-size', '14px')
+  await expect(connectionCode).toHaveCSS('line-height', '20px')
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 })
     await expectNoHorizontalOverflow(page, receipt)
+    await expect(connectionCode).toHaveCSS('font-size', '16px')
+    await expect(connectionCode).toHaveCSS('line-height', '24px')
     await expect(connectionCode).toHaveValue(credential)
     await receipt.screenshot({
       path: `${SETTINGS_ARTIFACTS}/implementation-code-dialog-${width}.png`,

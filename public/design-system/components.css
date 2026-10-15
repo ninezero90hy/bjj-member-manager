@@ -16,7 +16,7 @@ body :is(input:not([type='checkbox'], [type='radio']), select, textarea) {
   color: var(--mat-text);
   background-color: var(--mat-surface);
   font-size: var(--mat-text-label);
-  line-height: 1.5;
+  line-height: var(--mat-line-label);
 }
 body :is(input:not([type='checkbox'], [type='radio']), select) {
   min-height: var(--mat-control-height);
@@ -47,7 +47,7 @@ body label:has(> input:is([type='checkbox'], [type='radio'])) {
   gap: var(--mat-space-2);
   min-height: var(--mat-control-height);
   font-size: var(--mat-text-label);
-  line-height: 1.5;
+  line-height: var(--mat-line-label);
   cursor: pointer;
 }
 body input:is([type='checkbox'], [type='radio']):disabled {
@@ -85,12 +85,13 @@ body :is(.button, .mat-button) {
   justify-content: center;
   gap: var(--mat-space-2);
   min-height: var(--mat-control-height);
+  min-width: var(--mat-control-height);
   padding: 10px var(--mat-space-4);
   border: 1px solid var(--mat-border);
   border-radius: var(--mat-radius-control);
   font-size: var(--mat-text-label);
   font-weight: 600;
-  line-height: 1.5;
+  line-height: var(--mat-line-label);
   text-decoration: none;
   color: var(--mat-text);
   background: var(--mat-surface);
@@ -134,7 +135,7 @@ body :is(.status-badge, .mat-badge) {
   border-radius: var(--mat-radius-pill);
   font-size: var(--mat-text-caption);
   font-weight: 600;
-  line-height: 1.5;
+  line-height: var(--mat-line-caption);
   white-space: nowrap;
 }
 body :is(.status-active, .mat-badge-success) {
@@ -164,10 +165,57 @@ body th {
   color: var(--mat-text-secondary);
   background: var(--mat-surface-subtle);
   font-size: var(--mat-text-caption);
+  line-height: var(--mat-line-caption);
+  height: var(--mat-table-head-height);
+  padding: var(--mat-table-head-padding-y) var(--mat-table-cell-padding-x);
 }
 body td {
   border-color: var(--mat-border);
   font-size: var(--mat-text-label);
+  line-height: var(--mat-line-label);
+  height: var(--mat-table-row-height);
+  padding: var(--mat-table-cell-padding-y) var(--mat-table-cell-padding-x);
+}
+body tbody th {
+  font-size: var(--mat-text-label);
+  line-height: var(--mat-line-label);
+  height: var(--mat-table-row-height);
+  padding: var(--mat-table-cell-padding-y) var(--mat-table-cell-padding-x);
+}
+body td:has(> :is(.status-badge, .mat-badge)) {
+  padding-block: var(--mat-table-badge-padding-y);
+}
+/* 실제 조작 영역에 읽기 셀의 상하 여백을 다시 더하지 않는다. */
+body td:has(> a, > button, > .settings-actions) {
+  padding-block: var(--mat-table-action-padding-y);
+}
+body td > a {
+  display: inline-flex;
+  align-items: center;
+  min-width: var(--mat-control-height);
+  min-height: var(--mat-control-height);
+  font-size: var(--mat-text-label);
+  line-height: var(--mat-line-label);
+}
+body td summary {
+  min-height: var(--mat-control-height);
+  align-content: center;
+}
+body td strong {
+  display: block;
+  max-width: 24rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+body .table-text {
+  display: block;
+}
+body .table-text {
+  min-width: 10rem;
+  max-width: 24rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 body tbody tr:hover {
   background: var(--mat-primary-soft);

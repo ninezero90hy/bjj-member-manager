@@ -4,7 +4,7 @@ import { Link, useRevalidator } from 'react-router'
 export function RouteErrorPage() {
   const revalidator = useRevalidator()
   return (
-    <section className="panel">
+    <section className="panel route-error-panel">
       <h1>화면을 표시하지 못했습니다</h1>
       <p role="alert">다시 조회하거나 다른 메뉴를 선택해주세요.</p>
       <div className="toolbar">

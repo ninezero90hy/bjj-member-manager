@@ -85,7 +85,7 @@ function AdminGrantFields({
               <span>{dojo.name}</span>
             </label>
           ))}
-          {!dojos.length && <p>등록된 지점이 없습니다.</p>}
+          {!dojos.length && <p className="empty-state-description">등록된 지점이 없습니다.</p>}
           <p>선택한 지점만 관리할 수 있습니다. 선택하지 않으면 모든 지점 접근 권한이 해제됩니다.</p>
         </fieldset>
       )}
@@ -305,7 +305,9 @@ function AdminDirectoryPanel({ session }: { session: AdminSession }) {
         <>
           <section className="panel">
             <h2>승인 대기</h2>
-            {!directory.requests.length && <p>승인을 기다리는 신청이 없습니다.</p>}
+            {!directory.requests.length && (
+              <p className="empty-state-description">승인을 기다리는 신청이 없습니다.</p>
+            )}
             {directory.requests.map((request) => (
               <div className="account-directory-row" key={request.id}>
                 <div>
@@ -339,7 +341,9 @@ function AdminDirectoryPanel({ session }: { session: AdminSession }) {
           )}
           <section className="panel">
             <h2>등록 관리자</h2>
-            {!directory.admins.length && <p>등록된 관리자가 없습니다.</p>}
+            {!directory.admins.length && (
+              <p className="empty-state-description">등록된 관리자가 없습니다.</p>
+            )}
             {directory.admins.map((admin) => (
               <div className="account-directory-row" key={admin.id}>
                 <div>

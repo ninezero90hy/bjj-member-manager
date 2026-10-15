@@ -37,7 +37,7 @@ export function AttendanceChangesPanel({
     ))
   }
   return (
-    <section className="panel" aria-label="출석 변경 이력">
+    <section className="panel attendance-changes" aria-label="출석 변경 이력">
       <h2>출석 변경 이력</h2>
       {renderChanges()}
       <nav className="pagination" aria-label="출석 변경 이력 페이지">
