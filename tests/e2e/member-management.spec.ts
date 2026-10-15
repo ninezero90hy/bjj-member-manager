@@ -207,6 +207,10 @@ test('회원 전화번호는 목록·요약·작업 창·변경 이력에서 하
     }),
   )
   await page.goto('/admin/suwon/members')
+  await expect(
+    page.getByText('허용된 지점의 저장된 회원을 조회하고 등록합니다.', { exact: true }),
+  ).toHaveCount(0)
+  await expect(page.locator('.page-heading .page-description')).toHaveCount(0)
   await expect(page.getByRole('cell', { name: profile.name, exact: true })).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('member-phone-list.png'), fullPage: true })
   await expect(page.getByRole('cell', { name: '010-1111-2222', exact: true })).toBeVisible()
@@ -2882,7 +2886,7 @@ for (const scenario of [
         exact: true,
       }),
     ).toBeVisible()
-    await expect(form).toContainText(`2026-12-10 → ${scenario.after} · 회수 ${scenario.days}일`)
+    await expect(form).toContainText(`2026-12-10 → ${scenario.after} · ${scenario.days}일 회수`)
     await form.getByRole('checkbox').check()
     await form.getByRole('button', { name: `${scenario.label} 저장` }).click()
     await expect(form.getByRole('alert')).toContainText('같은 요청으로 다시 확인')
