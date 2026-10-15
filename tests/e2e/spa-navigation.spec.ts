@@ -388,6 +388,8 @@ for (const width of [320, 390]) {
       await expect(
         page.getByRole('cell', { name: '가상 모바일 전환 회원', exact: true }),
       ).toBeVisible()
+      await expect(page.locator('.mobile-admin-header')).toBeVisible()
+      await page.evaluate(() => document.fonts.ready)
       const contentHeight = await page
         .locator('.page-content')
         .evaluate((element) => element.getBoundingClientRect().height)
