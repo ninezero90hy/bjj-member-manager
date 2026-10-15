@@ -25,6 +25,7 @@ import { adminSession } from './services/adminSession'
 import { loadMembersRoute } from './services/memberRoutes'
 import { loadDashboardRoute } from './services/dashboardRoutes'
 import { loadAttendanceRoute } from './services/attendanceRoutes'
+import { loadSettingsRoute } from './services/settingsRoutes'
 import { useAdminAuth } from './hooks/useAdminAuth'
 import { PagePlaceholder } from './components/PagePlaceholder'
 import './App.css'
@@ -94,7 +95,7 @@ const router = createBrowserRouter(
               element={<MemberDetailPage />}
             />
             <Route path="attendance" loader={loadAttendanceRoute} element={<AttendancePage />} />
-            <Route path="settings" element={<SettingsPage />} />
+            <Route path="settings" loader={loadSettingsRoute} element={<SettingsPage />} />
             <Route path="development" element={<DevelopmentPage />} />
           </Route>
         </Route>

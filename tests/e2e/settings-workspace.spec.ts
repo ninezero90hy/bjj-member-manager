@@ -407,6 +407,82 @@ test('기본설정 시안 1은 두 업무 탭과 목록을 유지하고 모달 �
   )
 })
 
+test('두 목록의 2페이지를 유지하며 기기 저장은 상품 조회와 닫힌 모달 초안을 바꾸지 않는다', async ({
+  page,
+}) => {
+  await mockSettingsSession(page)
+  const productPages: number[] = []
+  const devicePages: number[] = []
+  let registered = false
+  await page.route('**/api/admin/dojos/rouge-suwon/products?page=*', (route) => {
+    const selected = Number(new URL(route.request().url()).searchParams.get('page'))
+    productPages.push(selected)
+    return route.fulfill({
+      json: {
+        branchId: SUWON.id,
+        products: [PRODUCT],
+        pagination: { page: selected, pageSize: 20, hasMore: selected === 1 },
+      },
+    })
+  })
+  await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices?page=*', (route) => {
+    const selected = Number(new URL(route.request().url()).searchParams.get('page'))
+    devicePages.push(selected)
+    return route.fulfill({
+      json: {
+        branchId: SUWON.id,
+        devices: registered
+          ? [DEVICE, { ...DEVICE, id: 'synthetic-added-device', name: '추가 태블릿' }]
+          : [DEVICE],
+        pagination: { page: selected, pageSize: 20, hasMore: selected === 1 },
+      },
+    })
+  })
+  await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices', (route) => {
+    expect(route.request().method()).toBe('POST')
+    expect(route.request().postDataJSON()).toEqual({ name: '추가 태블릿' })
+    registered = true
+    return route.fulfill({
+      json: { branchId: SUWON.id, targetId: 'synthetic-added-device', version: 1 },
+    })
+  })
+  await page.goto('/admin/suwon/settings')
+  const productTab = page.getByRole('tab', { name: '회원권 상품', exact: true })
+  const deviceTab = page.getByRole('tab', { name: '출석 태블릿', exact: true })
+  await page.getByRole('button', { name: '다음 상품 페이지', exact: true }).click()
+  const products = page.getByRole('tabpanel', { name: '회원권 상품', exact: true })
+  await expect(products.getByText('2페이지', { exact: true })).toBeVisible()
+  const edit = page.getByRole('button', { name: `${PRODUCT.name} 수정`, exact: true })
+  await edit.click()
+  const dialog = page.getByRole('dialog', { name: '상품 수정', exact: true })
+  await dialog.getByLabel('상품명', { exact: true }).fill('닫아 둔 상품 초안')
+  await dialog.getByRole('button', { name: '닫기', exact: true }).click()
+  await expect(edit).toBeFocused()
+  await deviceTab.click()
+  await page.getByRole('button', { name: '다음 기기 페이지', exact: true }).click()
+  const devices = page.getByRole('tabpanel', { name: '출석 태블릿', exact: true })
+  await expect(devices.getByText('2페이지', { exact: true })).toBeVisible()
+  await expect(devices.getByRole('cell', { name: DEVICE.name, exact: true })).toBeVisible()
+  const productsBeforeSave = [...productPages]
+  const devicesBeforeSave = [...devicePages]
+  await page.getByRole('button', { name: '태블릿 등록', exact: true }).click()
+  const registration = page.getByRole('dialog', { name: '태블릿 등록', exact: true })
+  await registration.getByLabel('기기 이름', { exact: true }).fill('추가 태블릿')
+  await registration.getByRole('checkbox').check()
+  await registration.getByRole('button', { name: '기기 등록 저장', exact: true }).click()
+  await expect(registration).toHaveCount(0)
+  await expect(devices.getByRole('cell', { name: '추가 태블릿', exact: true })).toBeVisible()
+  await expect(devices.getByText('2페이지', { exact: true })).toBeVisible()
+  expect(devicePages).toEqual([...devicesBeforeSave, 2])
+  expect(productPages).toEqual(productsBeforeSave)
+  await productTab.click()
+  await expect(products.getByText('2페이지', { exact: true })).toBeVisible()
+  await edit.click()
+  await expect(dialog.getByLabel('상품명', { exact: true })).toHaveValue('닫아 둔 상품 초안')
+  expect(productPages).toEqual(productsBeforeSave)
+  expect(devicePages).toEqual([...devicesBeforeSave, 2])
+})
+
 test('상품 수정 모달은 저장 중·미확정에 닫기를 막고 같은 입력·키 확인 뒤 목록을 갱신한다', async ({
   page,
 }) => {
