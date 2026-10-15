@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { contrastRatio } from './colorContrast'
 import type { AdminSession } from '../../src/domain/admin.ts'
 import {
   parseAttendanceRangeSearch,
@@ -167,6 +168,20 @@ test('전체 기록을 기본 유지하고 적용한 기간의 서버 집계·�
   await expect(list.getByRole('columnheader')).toHaveText(['회원', '출석 횟수', '마지막 출석'])
   for (const count of ['6회', '4회', '2회'])
     await expect(list.getByRole('cell', { name: count, exact: true })).toBeVisible()
+  await tabs.nth(1).press('Tab')
+  await expect(summaryPanel).toBeFocused()
+  await expect(summaryPanel).toHaveCSS('outline-width', '3px')
+  await summaryPanel.press('Tab')
+  await expect(list).toBeFocused()
+  await expect(list).toHaveCSS('outline-style', 'solid')
+  await expect(list).toHaveCSS('outline-width', '3px')
+  const focusColor = await list.evaluate((element) => getComputedStyle(element).outlineColor)
+  const surface = await panel.evaluate((element) => getComputedStyle(element).backgroundColor)
+  expect(contrastRatio(focusColor, surface)).toBeGreaterThanOrEqual(3)
+  const memberChoices = list.getByRole('button')
+  await expect(memberChoices.locator('svg')).toHaveCount(1)
+  await expect(memberChoices.first().locator('svg')).toBeVisible()
+  await expect(memberChoices.first().locator('svg')).toHaveAttribute('aria-hidden', 'true')
   await expect(
     list.getByRole('button', { name: '김민수 출석 기록 보기', exact: true }),
   ).toHaveCount(2)
@@ -216,9 +231,15 @@ test('전체 기록을 기본 유지하고 적용한 기간의 서버 집계·�
   const sameNameSecond = list
     .getByRole('button', { name: '김민수 출석 기록 보기', exact: true })
     .nth(1)
+  await sameNameSecond.hover()
+  await expect(memberChoices.first().locator('svg')).toBeVisible()
+  await expect(sameNameSecond.locator('svg')).toHaveCount(0)
   await sameNameSecond.focus()
   await sameNameSecond.press('Enter')
   await expect(sameNameSecond).toHaveAttribute('aria-pressed', 'true')
+  await expect(memberChoices.locator('svg')).toHaveCount(1)
+  await expect(sameNameSecond.locator('svg')).toBeVisible()
+  await expect(memberChoices.first().locator('svg')).toHaveCount(0)
   await expect(detail.locator('tbody tr')).toHaveCount(4)
   await expect(detail.getByRole('link', { name: '김민수', exact: true })).toHaveAttribute(
     'href',

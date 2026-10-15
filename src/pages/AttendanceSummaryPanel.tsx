@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Check } from 'lucide-react'
 import { Link } from 'react-router'
 import { AttendanceEntries } from './AttendanceEntries'
 import { useBranch } from '../hooks/useBranch'
@@ -70,7 +71,10 @@ export function AttendanceSummaryPanel({
                         aria-pressed={selected.memberId === member.memberId}
                         onClick={() => setSelectedId(member.memberId)}
                       >
-                        {member.name}
+                        <span>{member.name}</span>
+                        {selected.memberId === member.memberId && (
+                          <Check size={18} className="attendance-member-check" aria-hidden="true" />
+                        )}
                       </button>
                     </td>
                     <td className="attendance-member-count">{member.count}회</td>

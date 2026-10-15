@@ -2238,7 +2238,10 @@ body .select-control select[aria-invalid='true'] {
   vertical-align: middle;
 }
 .attendance-member-choice {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mat-space-2);
   min-height: var(--mat-control-height);
   padding: var(--mat-space-2) 0;
   width: 100%;
@@ -2250,6 +2253,13 @@ body .select-control select[aria-invalid='true'] {
   text-align: left;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+.attendance-member-choice > span {
+  min-width: 0;
+}
+.attendance-member-check {
+  flex-shrink: 0;
+  color: var(--mat-primary);
 }
 .attendance-member-selected {
   background: var(--mat-primary-soft);
