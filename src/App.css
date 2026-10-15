@@ -295,7 +295,7 @@
   color: var(--mat-console-header-text);
 }
 .topbar .button-outline:hover {
-  background: #ffffff14;
+  background: var(--mat-console-header-hover);
 }
 .topbar :focus-visible {
   outline-color: var(--mat-console-header-text);
@@ -322,7 +322,7 @@
   height: 24px;
 }
 .topbar.mobile-admin-header .mobile-header-icon:hover:not(:disabled) {
-  background: #ffffff14;
+  background: var(--mat-console-header-hover);
 }
 .topbar.mobile-admin-header :focus-visible {
   outline-color: var(--mat-console-header-text);

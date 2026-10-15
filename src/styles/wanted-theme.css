@@ -21,6 +21,7 @@
   --mat-console-header-text: #ffffff;
   --mat-console-header-muted: #d5dbe5;
   --mat-console-header-border: #64748b;
+  --mat-console-header-hover: var(--semantic-effect-transparent-primary);
   --mat-radius-panel: 6px;
   --mat-shadow-panel: none;
   --mat-border: #dfe3e8;
