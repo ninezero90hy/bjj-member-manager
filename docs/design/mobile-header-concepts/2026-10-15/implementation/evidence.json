@@ -1,0 +1,70 @@
+{
+  "implementationHead": "df39c90ba72c2526627013a7195ca7674f9e6eae",
+  "baselineHead": "79f877aa4b0a4b93071eb5530ac701521c2cd6e7",
+  "capturedBy": "existing project Playwright E2E with synthetic API fixtures",
+  "sameConditionComparison": {
+    "before": "before-members-390.png",
+    "after": "after-members-390.png",
+    "route": "/admin/suwon/members",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "fixture": "wanted-montage prepareMemberScreens: branch_admin, synthetic member 가상 김수련",
+    "fullPage": true
+  },
+  "separateStates": "Closed, navigation and account screenshots use mobile-admin-header synthetic session with empty member list; navigation screenshot is super_admin. Desktop is 1280x900.",
+  "validation": {
+    "headSha": "df39c90ba72c2526627013a7195ca7674f9e6eae",
+    "checkExitCode": 0,
+    "unitTestFiles": 66,
+    "unitTestsPassed": 1307,
+    "e2eExitCode": 0,
+    "e2eTestsPassed": 183,
+    "e2eRetries": 0,
+    "e2eCommand": "BJJ_E2E_PORT=5193 npm run test:e2e -- --fail-on-flaky-tests",
+    "focusedE2EPassed": 35,
+    "documentationRecheck": "npx prettier --check DESIGN.md; npm run lint:docs; exit 0 after the documentation-only review correction",
+    "manual": "Chrome 390x844 isolated local Worker/D1 preview: open navigation, Escape/focus return, attendance routing, branch switch to suwon dashboard. No production or remote writes.",
+    "unverified": "Real device touch/PWA, real Google login, remote Worker/D1 writes and CPU; Worker deployment not performed."
+  },
+  "images": [
+    {
+      "file": "after-desktop-1280.png",
+      "width": 1280,
+      "height": 900,
+      "sha256": "1272febd432664be816efe27c6936801b9829c60ec2398dee5fef84909368886"
+    },
+    {
+      "file": "after-header-account-390.png",
+      "width": 390,
+      "height": 844,
+      "sha256": "51b6c2b63055b15a7e0275cd61e3bf7cd13ed6ee6c523699e514734d0d868dc3"
+    },
+    {
+      "file": "after-header-closed-390.png",
+      "width": 390,
+      "height": 844,
+      "sha256": "cb6d90c431611a37591219fae2249097fbc2283aef4c2919ae61b6e25454f3a5"
+    },
+    {
+      "file": "after-header-navigation-super-390.png",
+      "width": 390,
+      "height": 844,
+      "sha256": "efce4b110c01e321f3c53b4d1870b0ae0b32c0903eb4dee74f8cdccef3757fad"
+    },
+    {
+      "file": "after-members-390.png",
+      "width": 390,
+      "height": 844,
+      "sha256": "d93d8b2bc354bfc996b437132eb1e3fc30ca1604a24ad49e1c49c16caa104798"
+    },
+    {
+      "file": "before-members-390.png",
+      "width": 390,
+      "height": 952,
+      "sha256": "177d952810799b5eff5ef1645ed2cb8b6338eea2bad3b46498e469b1d10409ed"
+    }
+  ],
+  "unverified": "Real devices, real Google login, remote Worker/D1 writes, remote CPU and production deployment."
+}
