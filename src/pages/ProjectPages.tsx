@@ -20,16 +20,11 @@ function PreviewAttendancePage() {
   const adminPath = `/admin/${branch.slug}`
   return (
     <>
-      <PageHeading
-        eyebrow="ATTENDANCE"
-        title="출석 기록"
-        description="미리보기에서는 출석 기록을 저장하거나 조회할 수 없습니다."
-      />
+      <PageHeading eyebrow="ATTENDANCE" title="출석 기록" />
       <section className="panel">
         <CalendarCheck size={30} className="muted" aria-hidden="true" />
         <EmptyState title="출석 기록은 로그인 후 확인할 수 있습니다">
-          미리보기에서는 출석을 저장하거나 조회할 수 없습니다. 관리자 로그인 후 저장된 출석 기록을
-          확인할 수 있습니다.
+          저장된 출석 기록은 관리자 로그인 후 확인할 수 있습니다.
         </EmptyState>
         <Link className="button button-outline" to={`${adminPath}/development`}>
           출석 기능 개발 범위 보기
@@ -90,20 +85,14 @@ function PreviewSettingsPage() {
 
   return (
     <>
-      <PageHeading
-        eyebrow="SETTINGS"
-        title="기본 설정"
-        description="회원권 상품과 출석 태블릿 설정의 화면 미리보기입니다."
-      />
+      <PageHeading eyebrow="SETTINGS" title="기본 설정" />
       <section className="panel">
         <div className="section-heading">
           <h2>기간형 회원권 상품</h2>
           <span className="preview-tag">가상 상품</span>
         </div>
         {renderProducts()}
-        <p className="helper-text">
-          상품 가격과 기간은 샘플입니다. 미리보기에서는 상품 편집과 저장을 제공하지 않습니다.
-        </p>
+        <p className="helper-text">예시 상품 · 편집할 수 없습니다.</p>
       </section>
       <section className="panel">
         <div className="section-heading">

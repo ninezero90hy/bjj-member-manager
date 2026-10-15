@@ -120,10 +120,7 @@ function MemberRegistrationForm({
       onClose={onClose}
     >
       <section className="montage-member-pilot" aria-label="회원 등록">
-        <p className="helper-text">
-          회원권 구매·결제는 등록 후 별도로 처리합니다. 같은 전화번호의 가족도 각각 등록할 수
-          있습니다.
-        </p>
+        <p className="helper-text">회원 등록 후 회원권을 구매할 수 있습니다.</p>
         <form
           className="registration-form"
           onSubmit={(event) => {
@@ -159,7 +156,12 @@ function MemberRegistrationForm({
                 maxLength={32}
                 value={input.phone}
                 onChange={(event) => setInput({ ...input, phone: event.target.value })}
+                aria-label="전화번호"
+                aria-describedby="registration-phone-help"
               />
+              <span id="registration-phone-help" className="helper-text">
+                가족과 같은 번호를 사용할 수 있습니다.
+              </span>
             </label>
             <label>
               등록일
@@ -214,8 +216,7 @@ function MemberRegistrationForm({
           </div>
           {registration.locked && (
             <p className="helper-text">
-              저장 여부를 확인할 때까지 입력을 변경하거나 창을 닫을 수 없습니다. 같은 요청으로 다시
-              확인해주세요.
+              저장 확인 전에는 입력과 창이 잠깁니다. 같은 요청으로 다시 확인해주세요.
             </p>
           )}
         </form>
@@ -306,7 +307,6 @@ export function ManagedMembersPage() {
       <PageHeading
         eyebrow="MEMBERS"
         title="회원 관리"
-        description="허용된 지점의 저장된 회원을 조회하고 등록합니다."
         action={
           <Button
             className="montage-button"

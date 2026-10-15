@@ -55,11 +55,7 @@ function PreviewDashboardPage() {
   if (error) {
     return (
       <>
-        <PageHeading
-          eyebrow="GYM OVERVIEW"
-          title="도장 현황"
-          description="회원과 회원권부터, 매일 필요한 운영을 간단하게."
-        />
+        <PageHeading eyebrow="GYM OVERVIEW" title="도장 현황" />
         <section className="panel">
           <p className="form-error" role="alert">
             {error}
@@ -70,11 +66,7 @@ function PreviewDashboardPage() {
   }
   return (
     <>
-      <PageHeading
-        eyebrow="GYM OVERVIEW"
-        title="도장 현황"
-        description="회원과 회원권부터, 매일 필요한 운영을 간단하게."
-      />
+      <PageHeading eyebrow="GYM OVERVIEW" title="도장 현황" />
       <div className="stats-grid">
         <article className="stat-card">
           <div className="stat-label">
@@ -85,7 +77,6 @@ function PreviewDashboardPage() {
             {loading ? '—' : members.length}
             <small>명</small>
           </strong>
-          <p>가상 회원 데이터</p>
         </article>
         <article className="stat-card">
           <div className="stat-label">
@@ -96,7 +87,6 @@ function PreviewDashboardPage() {
             {loading ? '—' : activeMembers.length}
             <small>명</small>
           </strong>
-          <p>오늘 기준으로 유효한 회원권</p>
         </article>
         <article className="stat-card">
           <div className="stat-label">
@@ -107,9 +97,12 @@ function PreviewDashboardPage() {
             {loading ? '—' : expiringMembers.length}
             <small>명</small>
           </strong>
-          <p>종료일 당일까지 이용 가능</p>
         </article>
       </div>
+      <details className="helper-text">
+        <summary>집계 기준</summary>
+        <p>서버의 한국 날짜로 회원권 상태를 확인하며, 종료일 당일까지 이용할 수 있습니다.</p>
+      </details>
       <div className="dashboard-grid">
         <section className="panel">
           <div className="section-heading">

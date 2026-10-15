@@ -51,7 +51,7 @@ async function session(page: Page, twoBranches = false) {
   if (twoBranches) current.dojos.push({ id: 'rouge-gwangju', slug: 'gwangju', name: '광주점' })
   await page.route('**/api/admin/me', (route) => route.fulfill({ json: current }))
 }
-test('서버 한국 날짜·집계·포함 경계와 상세/연장 경로를 표시한다', async ({ page }) => {
+test('서버 한국 날짜·집계·포함 경계와 상세/연장 경로를 표시한다', async ({ page }, testInfo) => {
   await session(page)
   await page.route('**/dashboard?*', (route) =>
     route.fulfill({
@@ -68,7 +68,22 @@ test('서버 한국 날짜·집계·포함 경계와 상세/연장 경로를 표
     }),
   )
   await page.goto('/admin/suwon')
-  await expect(page.getByText('기준 날짜: 2026-10-07 (한국 시간)')).toBeVisible()
+  await expect(page.getByText('2026-10-07 · 한국 시간')).toBeVisible()
+  await expect(page.locator('.page-heading .page-description')).toHaveCount(0)
+  await expect(page.getByText('만료일 2026-10-07~2026-10-14 포함')).toBeVisible()
+  const help = page
+    .locator('details')
+    .filter({ has: page.locator('summary', { hasText: '집계 기준' }) })
+  const attendanceRule = help.getByText(
+    '오늘 출석은 회원당 하루 한 건이며, 환불 후에도 기존 출석 기록을 포함합니다.',
+  )
+  await expect(attendanceRule).toBeHidden()
+  await help.locator('summary').focus()
+  await page.keyboard.press('Enter')
+  await expect(attendanceRule).toBeVisible()
+  await expect(help).toContainText('양끝 날짜를 포함합니다')
+  await page.keyboard.press('Space')
+  await expect(attendanceRule).toBeHidden()
   await expect(page.getByLabel('오늘 출석 인원')).toContainText('3명')
   await expect(page.getByLabel('이용 중 회원 수')).toContainText('4명')
   await expect(page.getByLabel('만료 예정 회원 수')).toContainText('2명')
@@ -83,6 +98,22 @@ test('서버 한국 날짜·집계·포함 경계와 상세/연장 경로를 표
     '/admin/suwon/members/boundary?purchase=1',
   )
   await expect(page.getByText('샘플 회원', { exact: true })).toHaveCount(0)
+  for (const viewport of [
+    { width: 1280, height: 900 },
+    { width: 390, height: 844 },
+    { width: 820, height: 1180 },
+  ]) {
+    await page.setViewportSize(viewport)
+    await help.locator('summary').click()
+    await expect(attendanceRule).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({
+      path: testInfo.outputPath(`guidance-dashboard-${viewport.width}.png`),
+      fullPage: true,
+    })
+    await help.locator('summary').click()
+    await expect(attendanceRule).toBeHidden()
+  }
 })
 test('전체 만료 수는 페이지에 따라 줄지 않고 이전 페이지로 돌아갈 수 있다', async ({ page }) => {
   await session(page)

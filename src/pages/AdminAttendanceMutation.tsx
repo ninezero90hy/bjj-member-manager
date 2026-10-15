@@ -1,3 +1,4 @@
+import { formatKoreanTime } from '../domain/dateTime'
 import { attendanceTimeInput, attendanceCorrectionInstant } from '../domain/adminAttendance'
 import { useState } from 'react'
 import type { AttendanceEntry, AttendanceReceipt } from '../domain/adminAttendance'
@@ -37,7 +38,11 @@ export function AdminAttendanceMutation({
         </p>
       )
     if (receipt.outcome === 'already_checked_in')
-      return <p role="status">이미 출석했습니다. 기존 출석 ID·시각을 유지합니다.</p>
+      return (
+        <p role="status">
+          이미 출석했습니다. 최초 출석 시각: {formatKoreanTime(receipt.checkedInAt)}
+        </p>
+      )
     return (
       <p role="status">
         {receipt.outcome === 'corrected' ? '출석 시각을 정정했습니다.' : '출석을 저장했습니다.'}
@@ -49,8 +54,8 @@ export function AdminAttendanceMutation({
       <h3>{entry ? '출석 시각 정정' : '관리자 수동 출석'}</h3>
       <p>
         {entry
-          ? `${entry.attendanceDate}의 회원·출석 ID·날짜는 유지합니다. 변경 전후·처리자·사유를 기록합니다.`
-          : '한국 시간 기준으로 오늘의 회원권·휴회·환불 상태를 확인합니다. 이용 제한의 예외 출석은 허용되지 않습니다.'}
+          ? `${entry.attendanceDate} · 출석일·회원은 유지하고 시각만 정정합니다.`
+          : '오늘(한국 시간) 출석을 기록합니다. 이용 제한 회원은 출석할 수 없습니다.'}
       </p>
       <form
         className="registration-form"

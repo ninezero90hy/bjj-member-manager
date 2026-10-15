@@ -115,7 +115,6 @@ function PreviewMembersPage() {
       <PageHeading
         eyebrow="MEMBERS"
         title="회원 관리"
-        description="회원 정보와 회원권 상태를 함께 확인합니다."
         action={
           <Link className="button button-outline" to={`${adminPath}/development`}>
             등록·수정 개발 명세
@@ -190,11 +189,7 @@ function PreviewMemberDetailPage() {
         <ArrowLeft size={16} aria-hidden="true" />
         회원 목록
       </Link>
-      <PageHeading
-        eyebrow="MEMBER PROFILE"
-        title={member.name}
-        description="회원의 기본 정보와 현재 회원권을 확인합니다."
-      />
+      <PageHeading eyebrow="MEMBER PROFILE" title={member.name} />
       <div className="detail-grid">
         <section className="panel">
           <div className="section-heading">
@@ -283,8 +278,7 @@ function MembershipProductsPreview({
         ))}
       </dl>
       <p className="helper-text">
-        현재 이용기간과 구매 당시 확정된 날짜는 별도로 보존합니다. 이 미리보기는 조회 전용이며
-        회원권 등록·연장·결제 기록은 인증된 관리자 화면에서 처리합니다.
+        회원권 등록·연장·결제 기록은 관리자 로그인 후 처리할 수 있습니다.
       </p>
     </section>
   )

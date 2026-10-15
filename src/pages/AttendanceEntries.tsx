@@ -35,7 +35,7 @@ export function AttendanceEntries({
         <thead>
           <tr>
             {showMember && <th>회원</th>}
-            <th>한국 날짜</th>
+            <th>출석일 (한국 시간)</th>
             <th>출석 시각</th>
             <th>등록 경로</th>
             <th>사유</th>

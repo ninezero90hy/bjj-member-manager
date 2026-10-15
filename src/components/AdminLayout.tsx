@@ -1,7 +1,6 @@
 import {
   ArrowUpRight,
   CalendarCheck,
-  CircleHelp,
   LayoutDashboard,
   ListChecks,
   Settings2,
@@ -41,7 +40,7 @@ function AdminBranchAccessNotice({ unavailable = false }: { unavailable?: boolea
     <main className="account-page">
       <section className="panel">
         <h1>{unavailable ? '이 지점에 접근할 수 없습니다' : '배정된 지점이 없습니다'}</h1>
-        <p>총관리자에게 지점 배정을 요청해주세요. 배정된 지점만 조회하고 관리할 수 있습니다.</p>
+        <p>총관리자에게 지점 배정을 요청해주세요.</p>
         <nav className="branch-access-links" aria-label="접근 가능한 지점">
           {session?.dojos.map((dojo) => (
             <Link className="button button-outline" key={dojo.id} to={`/admin/${dojo.slug}`}>
@@ -186,15 +185,6 @@ export function AdminLayout({
           <aside className="sidebar">
             <p className="nav-caption">도장 운영</p>
             <nav aria-label="관리자 메뉴">{navigationLinks}</nav>
-            <div className="sidebar-bottom">
-              <CircleHelp size={18} aria-hidden="true" />
-              <div>
-                {mode === 'authenticated' ? '관리자 화면' : '화면 미리보기'}
-                <span>
-                  {mode === 'authenticated' ? '회원·회원권·출석 관리' : '가상 회원 · 조회 전용'}
-                </span>
-              </div>
-            </div>
           </aside>
         )}
         <div className="admin-main">
@@ -205,16 +195,11 @@ export function AdminLayout({
               </p>
             )}
             {mode === 'preview' && (
-              <div className="preview-notice">
-                가상 회원으로 구성한 화면 미리보기입니다. 회원 정보와 출석은 저장되지 않습니다.
-              </div>
+              <div className="preview-notice">가상 미리보기 · 변경 내용은 저장되지 않습니다.</div>
             )}
             <div key={accessKey}>{children ?? <Outlet />}</div>
           </main>
-          <footer className="footer">
-            MAT · 도장 회원 관리
-            <span>{branch.name} · 기간형 회원권 · 하루 1회 출석</span>
-          </footer>
+          <footer className="footer">MAT · 도장 회원 관리</footer>
         </div>
       </div>
     </BranchContext.Provider>

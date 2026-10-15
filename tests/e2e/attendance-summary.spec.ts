@@ -143,7 +143,7 @@ test('전체 기록을 기본 유지하고 적용한 기간의 서버 집계·�
   const allPanel = panel.getByRole('tabpanel', { name: '전체 출석 기록', exact: true })
   await expect(allPanel.getByRole('columnheader')).toHaveText([
     '회원',
-    '한국 날짜',
+    '출석일 (한국 시간)',
     '출석 시각',
     '등록 경로',
     '사유',

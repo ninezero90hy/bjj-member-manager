@@ -41,7 +41,6 @@ export function KioskBranchesPage() {
     <main className="kiosk-page">
       <section className="kiosk-card">
         <h1>이용 지점을 선택해주세요</h1>
-        <p className="kiosk-instruction">태블릿에는 해당 지점의 URL을 저장해주세요.</p>
         <div className="kiosk-candidates">
           {branches.map((branch) => (
             <Link className="button button-outline" key={branch.id} to={`/kiosk/${branch.slug}`}>
@@ -180,7 +179,7 @@ function BranchKiosk({ branch }: { branch: Branch }) {
             처음으로
             <RotateCcw size={16} aria-hidden="true" />
           </button>
-          <p className="helper-text">5초 후 자동으로 처음 화면으로 돌아갑니다.</p>
+          <p className="helper-text">5초 후 처음 화면으로 돌아갑니다.</p>
         </div>
       )
     if (matches)
@@ -276,7 +275,7 @@ function BranchKiosk({ branch }: { branch: Branch }) {
         <p className="helper-text">
           {KIOSK_SAMPLE_HINTS[branch.slug] ?? '이 지점에는 가상 회원이 없습니다.'}
         </p>
-        <p className="kiosk-preview-note">가상 데이터로 회원권 조회 흐름을 확인하는 화면입니다.</p>
+        <p className="kiosk-preview-note">가상 미리보기 · 출석은 저장되지 않습니다.</p>
       </>
     )
   }

@@ -181,7 +181,7 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
   await expect(
     page.getByRole('heading', { name: '7일 이내 만료 예정 회원이 없습니다', exact: true }),
   ).toBeVisible()
-  const referenceDate = page.getByText(`기준 날짜: ${TODAY} (한국 시간)`, { exact: true })
+  const referenceDate = page.getByText(`${TODAY} · 한국 시간`, { exact: true })
   expect(await referenceDate.evaluate((element) => getComputedStyle(element).fontSize)).toBe('12px')
   await expect(page.getByLabel('오늘 출석 인원')).toContainText('0명')
   await page.getByRole('link', { name: '출석 기록 확인', exact: true }).click()

@@ -70,7 +70,7 @@ test('등록 기기 중복 후보의 조회는 아직 저장되지 않았음을 
   await expect(page.getByRole('heading', { name: '본인을 선택해주세요' })).toBeVisible()
   await page.getByRole('button', { name: '가**원 선택' }).click()
   await expect(page.getByRole('heading', { name: '가**원님' })).toBeVisible()
-  await expect(page.getByText('회원권 조회입니다. 출석 기록은 저장되지 않습니다.')).toBeVisible()
+  await expect(page.getByText('회원권 조회만 완료됐습니다. 출석 저장을 눌러주세요.')).toBeVisible()
   expect(
     await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } })),
   ).toEqual({ local: {}, session: {} })
@@ -161,7 +161,9 @@ test('응답 유실·불완전 성공은 완료가 아니며 토큰 만료·자�
     page.getByRole('heading', { name: '이전 출석 저장 확인', exact: true }),
   ).toBeVisible()
   await expect(
-    page.getByText('과거 저장 결과 확인입니다. 현재 이용 가능 상태를 다시 승인한 결과가 아닙니다.'),
+    page.getByText(
+      '이전 출석의 저장을 확인했습니다. 현재 이용 가능 여부를 승인한 결과는 아닙니다.',
+    ),
   ).toBeVisible()
   expect(requests).toHaveLength(3)
   expect(requests[0]!.key).toMatch(/^[a-f0-9-]{36}$/)

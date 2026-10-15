@@ -66,7 +66,6 @@ function AdminGrantFields({
           <option value="super_admin">총관리자</option>
         </SelectControl>
       </label>
-      {role === 'super_admin' && <p>총관리자는 모든 지점과 관리자 계정을 관리합니다.</p>}
       {role === 'branch_admin' && (
         <fieldset className="account-dojo-choices">
           <legend>관리 지점 배정</legend>
@@ -144,6 +143,7 @@ function ApprovalForm({
           onRole={setRole}
           onDojos={setDojoIds}
         />
+        {role === 'super_admin' && <p>승인하면 모든 지점과 관리자 계정 관리 권한이 부여됩니다.</p>}
         <button className="button button-primary" type="submit">
           {saving ? '승인 중…' : '관리자 승인 저장'}
         </button>
@@ -212,9 +212,7 @@ function AccountForm({
         {admin.role === 'super_admin' && role === 'branch_admin' && (
           <p>저장하면 관리자 계정 관리 권한이 해제되고, 선택한 지점만 조회할 수 있습니다.</p>
         )}
-        {admin.role === 'branch_admin' && role === 'super_admin' && (
-          <p>저장하면 모든 지점과 관리자 계정 관리 권한이 부여됩니다.</p>
-        )}
+        {role === 'super_admin' && <p>저장하면 모든 지점과 관리자 계정 관리 권한이 부여됩니다.</p>}
         <label className="account-enabled-choice">
           <input
             type="checkbox"

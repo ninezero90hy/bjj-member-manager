@@ -106,7 +106,7 @@ export function LoginPage() {
   if (mode === 'preview')
     return (
       <LoginPanel>
-        <p>현재 환경은 가상 회원 자료를 사용하는 개발 미리보기입니다.</p>
+        <p>가상 자료 미리보기입니다. 실제 정보는 저장되지 않습니다.</p>
         <Link className="button button-primary" to="/admin">
           미리보기 열기
         </Link>
@@ -134,7 +134,7 @@ export function LoginPage() {
     )
   return (
     <LoginPanel>
-      <p>승인된 Google 계정으로 로그인해주세요. 처음 로그인하면 관리자 등록 신청이 접수됩니다.</p>
+      <p>Google로 로그인해주세요. 첫 로그인은 승인 신청으로 접수됩니다.</p>
       {error && (
         <p role="alert" className="login-error">
           {error}

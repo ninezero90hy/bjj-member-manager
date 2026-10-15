@@ -39,6 +39,19 @@ export function MembershipPausePanel({
     }
   }
   const plan = pausePlan()
+  function pauseIssue() {
+    if (!plan) return '휴회 시작일·종료일을 확인해주세요.'
+    if (plan.allowed) return undefined
+    if (plan.reason === 'overlapping_pause') return '기존 휴회와 겹치지 않는 날짜를 선택해주세요.'
+    if (plan.reason === 'start_outside_period')
+      return '현재 회원권 이용기간 안에서 휴회 시작일을 선택해주세요.'
+    if (plan.reason === 'refunded')
+      return '환불로 이용 중지된 회원권에는 휴회를 등록할 수 없습니다.'
+    if (plan.reason === 'not_started') return '회원권 이용 시작 후 휴회를 등록할 수 있습니다.'
+    if (plan.reason === 'expired') return '만료된 회원권에는 휴회를 등록할 수 없습니다.'
+    return '현재 회원권을 확인해주세요.'
+  }
+  const issue = pauseIssue()
   if (
     member.withdrawnAt !== null ||
     !member.membership ||
@@ -60,16 +73,18 @@ export function MembershipPausePanel({
       >
         <section aria-label="휴회 등록">
           <p>
-            현재 기간: {member.membership.startDate} ~ {member.membership.endDate}. 이전
-            기간·원구매·결제·휴회 원문을 보존합니다. 환불 이용 중지 상태는 휴회로 해제되지 않습니다.
+            현재 기간 {member.membership.startDate}~{member.membership.endDate}. 환불 이용 중지는
+            휴회로 해제할 수 없습니다.
           </p>
           <p>
-            사유는 선택입니다. 시작일·종료일을 포함한 전체 일수만큼 연장하고 실제 휴회 날짜에는
-            이용을 중지합니다.
+            {plan?.allowed
+              ? `휴회 양끝 날짜를 포함해 ${plan.grantedDays}일 연장되며, 휴회 중에는 이용할 수 없습니다.`
+              : '휴회 양끝 날짜를 포함한 일수만큼 연장되며, 휴회 중에는 이용할 수 없습니다.'}
           </p>
-          {!plan?.allowed && (
-            <p role="status">유효한 현재 회원권·휴회 시작일·겹치지 않는 날짜를 확인해주세요.</p>
-          )}
+          <details className="helper-text">
+            <summary>보존되는 기록</summary>
+            <p>이전 기간·원구매·결제·휴회 원문은 보존합니다.</p>
+          </details>
           <form
             className="registration-form"
             onSubmit={(event) => {
@@ -137,6 +152,11 @@ export function MembershipPausePanel({
                   }
                 />
               </label>
+              {issue && (
+                <p role="status" className="helper-text">
+                  {issue}
+                </p>
+              )}
               <label>
                 휴회 사유(선택)
                 <textarea
