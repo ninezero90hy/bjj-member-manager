@@ -21,7 +21,8 @@ function membershipAvailability(member: ManagedMember) {
   if (member.status === 'withdrawn') return '탈퇴 상태이며 이전 이용기간은 보존 기록입니다.'
   if (member.status === 'refunded') return '환불로 이용 중지됨 · 표시 기간은 보존 기록입니다.'
   if (member.status === 'expired') return `${member.membership.endDate}에 만료된 기간입니다.`
-  if (member.status === 'paused') return '휴회 중에는 이용할 수 없습니다.'
+  if (member.status === 'paused')
+    return `마지막 이용일 ${member.membership.endDate} · 휴회 중에는 이용할 수 없습니다.`
   if (member.status === 'upcoming')
     return `${member.membership.startDate}부터 ${member.membership.endDate}까지 이용 가능 (시작 전)`
   return `${member.membership.endDate}까지 이용 가능`

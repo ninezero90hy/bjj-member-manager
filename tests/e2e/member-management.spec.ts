@@ -799,6 +799,15 @@ test('휴회 회원의 수정 모달은 busy·미확정 닫기를 막고 같은 
   )
   await page.goto('/admin/suwon/members/fixture-suwon-paused')
   await expect(page.getByRole('heading', { name: profile.name, exact: true })).toBeVisible()
+  const summary = page.getByRole('region', { name: '회원 요약', exact: true })
+  for (const tab of ['회원권', '회원 정보', '출석']) {
+    await page.getByRole('tab', { name: tab, exact: true }).click()
+    await expect(
+      summary.getByText('마지막 이용일 2026-10-31 · 휴회 중에는 이용할 수 없습니다.', {
+        exact: true,
+      }),
+    ).toBeVisible()
+  }
   await page.getByRole('button', { name: '회원 정보 수정', exact: true }).click()
   const editor = page.getByRole('dialog', { name: '회원 정보 수정', exact: true })
   const name = editor.getByLabel('이름', { exact: true })
