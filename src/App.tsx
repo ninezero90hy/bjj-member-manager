@@ -23,6 +23,7 @@ import { SessionLoadingPage } from './components/SessionLoadingPage'
 import { RouteErrorPage } from './components/RouteErrorPage'
 import { adminSession } from './services/adminSession'
 import { loadMembersRoute } from './services/memberRoutes'
+import { loadDashboardRoute } from './services/dashboardRoutes'
 import { useAdminAuth } from './hooks/useAdminAuth'
 import { PagePlaceholder } from './components/PagePlaceholder'
 import './App.css'
@@ -37,14 +38,18 @@ function Root() {
   )
 }
 
+function initialLoadingLabel(pathname: string) {
+  if (matchPath('/admin/:branchSlug/members/*', pathname)) return '회원 정보를 불러오는 중입니다.'
+  if (matchPath('/admin/:branchSlug', pathname)) return '도장 현황을 불러오는 중입니다.'
+  return '화면을 불러오는 중입니다.'
+}
+
 function InitialPage() {
   const { mode } = useAdminAuth()
   const location = useLocation()
   const branchSlug = matchPath('/admin/:branchSlug/*', location.pathname)?.params.branchSlug
   const canShowBranch = mode === 'authenticated' || mode === 'preview'
-  const loadingLabel = matchPath('/admin/:branchSlug/members/*', location.pathname)
-    ? '회원 정보를 불러오는 중입니다.'
-    : '화면을 불러오는 중입니다.'
+  const loadingLabel = initialLoadingLabel(location.pathname)
   if (canShowBranch && branchSlug && branchSlug !== 'accounts')
     return (
       <>
@@ -79,7 +84,7 @@ const router = createBrowserRouter(
         <Route path="/admin" element={<AdminLandingPage />} />
         <Route path="/admin/:branchSlug" element={<AdminLayout />}>
           <Route errorElement={<RouteErrorPage />}>
-            <Route index element={<DashboardPage />} />
+            <Route index loader={loadDashboardRoute} element={<DashboardPage />} />
             <Route path="members" loader={loadMembersRoute} element={<MembersPage />} />
             <Route
               path="members/:memberId"

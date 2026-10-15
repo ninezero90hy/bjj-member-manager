@@ -115,6 +115,60 @@ test('전체 만료 수는 페이지에 따라 줄지 않고 이전 페이지로
   await expect(page.getByRole('link', { name: '만료회원1-0', exact: true })).toBeVisible()
   expect(requested.slice(initialRequests)).toEqual(['2', '1'])
 })
+
+test('만료 페이지 조회 중 현재 URL·집계를 유지하고 완료 뒤 페이지와 브라우저 기록을 함께 복원한다', async ({
+  page,
+}) => {
+  await session(page)
+  let release: (() => void) | undefined
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/dashboard?*', async (route) => {
+    const selected = Number(new URL(route.request().url()).searchParams.get('page'))
+    if (selected === 1) return route.fulfill({ json: firstExpiryPage })
+    await waiting
+    return route.fulfill({
+      json: {
+        ...firstExpiryPage,
+        members: [{ id: 'synthetic-last-member', name: '가상 마지막 만료 회원', endDate: today }],
+        pagination: { page: 2, pageSize: 20, hasMore: false },
+      },
+    })
+  })
+  try {
+    await page.goto('/admin/suwon')
+    await expect(page.getByRole('link', { name: '가상 만료 회원 0', exact: true })).toBeVisible()
+    const request = page.waitForRequest('**/dashboard?page=2')
+    await page.getByRole('button', { name: '다음 만료 페이지' }).click()
+    await request
+    await expect(page).toHaveURL(/\/admin\/suwon$/)
+    await expect(page.getByLabel('만료 예정 회원 수')).toContainText('21명')
+    await expect(page.getByRole('link', { name: '가상 만료 회원 0', exact: true })).toBeVisible()
+    await expect(page.getByText('1 페이지', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: '다음 만료 페이지' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: '이전 만료 페이지' })).toBeDisabled()
+    release?.()
+    await expect(page).toHaveURL(/\/admin\/suwon\?page=2$/)
+    await expect(page.getByText('2 페이지', { exact: true })).toBeVisible()
+    await expect(
+      page.getByRole('link', { name: '가상 마지막 만료 회원', exact: true }),
+    ).toBeVisible()
+    await expect(page.getByLabel('만료 예정 회원 수')).toContainText('21명')
+    await page.goBack()
+    await expect(page).toHaveURL(/\/admin\/suwon$/)
+    await expect(page.getByText('1 페이지', { exact: true })).toBeVisible()
+    await expect(page.getByRole('link', { name: '가상 만료 회원 0', exact: true })).toBeVisible()
+    await page.goForward()
+    await expect(page).toHaveURL(/\/admin\/suwon\?page=2$/)
+    await expect(page.getByText('2 페이지', { exact: true })).toBeVisible()
+    await expect(
+      page.getByRole('link', { name: '가상 마지막 만료 회원', exact: true }),
+    ).toBeVisible()
+  } finally {
+    release?.()
+  }
+})
 test('DB 실패와 빈 목록을 구분하고 새로고침으로 회복한다', async ({ page }) => {
   await session(page)
   let failed = true
@@ -209,6 +263,10 @@ test('지점 전환 후 늦게 온 이전 지점 응답은 현재 집계에 섞�
   const completion = new Promise<void>((resolve) => {
     completed = resolve
   })
+  let releaseNextBranch: (() => void) | undefined
+  const nextBranch = new Promise<void>((resolve) => {
+    releaseNextBranch = resolve
+  })
   let delayed = false
   await page.route('**/api/admin/dojos/rouge-suwon/dashboard?*', async (route) => {
     if (!delayed) return route.fulfill({ json: { ...firstExpiryPage, attendanceCount: 1 } })
@@ -216,17 +274,23 @@ test('지점 전환 후 늦게 온 이전 지점 응답은 현재 집계에 섞�
     await route.fulfill({ json: { ...empty, attendanceCount: 999 } }).catch(() => undefined)
     completed?.()
   })
-  await page.route('**/api/admin/dojos/rouge-gwangju/dashboard?*', (route) =>
-    route.fulfill({ json: { ...empty, branchId: 'rouge-gwangju', attendanceCount: 7 } }),
-  )
+  await page.route('**/api/admin/dojos/rouge-gwangju/dashboard?*', async (route) => {
+    await nextBranch
+    return route.fulfill({ json: { ...empty, branchId: 'rouge-gwangju', attendanceCount: 7 } })
+  })
   await page.goto('/admin/suwon')
   await expect(page.getByLabel('오늘 출석 인원')).toContainText('1명')
   delayed = true
   const oldRequest = page.waitForRequest('**/api/admin/dojos/rouge-suwon/dashboard?*')
   await page.getByRole('button', { name: '다음 만료 페이지' }).click()
   await oldRequest
-  await expect(page.getByLabel('오늘 출석 인원')).toHaveCount(0)
+  await expect(page.getByLabel('오늘 출석 인원')).toContainText('1명')
+  const nextRequest = page.waitForRequest('**/api/admin/dojos/rouge-gwangju/dashboard?*')
   await page.getByLabel('관리 지점').selectOption('gwangju')
+  await nextRequest
+  await expect(page.getByLabel('오늘 출석 인원')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '가상 만료 회원 0', exact: true })).toHaveCount(0)
+  releaseNextBranch?.()
   await expect(page.getByLabel('오늘 출석 인원')).toContainText('7명')
   release?.()
   await completion

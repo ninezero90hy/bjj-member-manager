@@ -1,16 +1,31 @@
-import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation, useNavigate, useNavigation } from 'react-router'
 import { EmptyState, PageHeading } from '../components/shared'
 import { useBranch } from '../hooks/useBranch'
 import { useAdminDashboard } from '../hooks/useAdminDashboard'
 import { daysUntil } from '../domain/membership'
+import { parseDashboardSearch } from '../domain/adminDashboard'
+
+function currentPage(search: string) {
+  try {
+    return parseDashboardSearch(new URLSearchParams(search))
+  } catch {
+    return 1
+  }
+}
 
 /** 인증 홈에서 서버 날짜와 실제 D1 집계를 표시하며 회원 상세·연장 이동을 제공한다. */
 export function ManagedDashboardPage() {
   const branch = useBranch()
-  const [page, setPage] = useState(1)
-  const { result, loading, error } = useAdminDashboard(branch.id, page, 0)
+  const location = useLocation()
+  const navigate = useNavigate()
+  const navigation = useNavigation()
+  const page = currentPage(location.search)
+  const { result, loading, error } = useAdminDashboard(branch.id, page)
+  const pending = navigation.state !== 'idle'
   const adminPath = `/admin/${branch.slug}`
+  function changePage(nextPage: number) {
+    void navigate(`${adminPath}${nextPage === 1 ? '' : `?page=${nextPage}`}`)
+  }
   return (
     <>
       <PageHeading
@@ -62,7 +77,7 @@ export function ManagedDashboardPage() {
               </p>
             </article>
           </div>
-          <section className="panel" aria-label="만료 예정 회원">
+          <section className="panel" aria-label="만료 예정 회원" aria-busy={pending}>
             <div className="section-heading">
               <h2>만료 예정 회원</h2>
               <Link to={`${adminPath}/members`}>회원 목록</Link>
@@ -101,8 +116,8 @@ export function ManagedDashboardPage() {
             <nav className="pagination" aria-label="만료 예정 회원 목록 페이지">
               <button
                 className="button button-outline"
-                disabled={page === 1}
-                onClick={() => setPage(page - 1)}
+                disabled={pending || page === 1}
+                onClick={() => changePage(page - 1)}
                 aria-label="이전 만료 페이지"
               >
                 이전
@@ -112,8 +127,8 @@ export function ManagedDashboardPage() {
               </span>
               <button
                 className="button button-outline"
-                disabled={!result.pagination.hasMore}
-                onClick={() => setPage(page + 1)}
+                disabled={pending || !result.pagination.hasMore}
+                onClick={() => changePage(page + 1)}
                 aria-label="다음 만료 페이지"
               >
                 다음

@@ -167,6 +167,7 @@ export const featureGroups = [
       '인증 회원 등록 API·원자적 감사·멱등 영구 저장',
       '허용 지점의 서버 회원 검색·탈퇴/회원권 상태·제한 페이지',
       '회원 검색 URL·페이지 history 복원·상세 준비 후 전환·확정 저장 후 재조회',
+      '도장 현황 loader·만료 목록 URL 페이지·집계와 함께 전환·history 복원',
       '같은 캐시의 일반 로그인 TTL 갱신·공개키 fetch·CPU 3ms 확인',
       '백업 책임·주기·보관·복구 목표와 Free Time Travel·SQL 복원 절차',
       '격리 로컬 SQL 전체 복원·업무 이력·권한·실패 복원 검증',
