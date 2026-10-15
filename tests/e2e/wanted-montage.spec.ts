@@ -319,6 +319,7 @@ for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
     await prepareMemberScreens(page)
     await page.goto('/admin/suwon/members')
+    await expect(page.getByRole('cell', { name: PROFILE.name, exact: true })).toBeVisible()
     if (width === 390)
       await page.getByRole('button', { name: '관리자 메뉴 열기', exact: true }).click()
     const menu = page.getByRole('navigation', { name: '관리자 메뉴', exact: true })
