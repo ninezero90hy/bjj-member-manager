@@ -42,6 +42,68 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe('인증된 브라우저 route 조회', () => {
+  it('지점 없는 총관리자는 지점 ID 없는 명시적 전역 범위로 조회한다', async () => {
+    vi.mocked(adminAuth.session).mockResolvedValueOnce({
+      ...SESSION,
+      admin: { ...SESSION.admin, role: 'super_admin' },
+      dojos: [],
+    })
+    const query = createAdminRouteQuery(createAdminSession())
+    const load = vi.fn().mockResolvedValue('global result')
+    expect(
+      await query({
+        request: request(),
+        scope: 'super_admin',
+        resource: 'accounts',
+        load,
+        errorMessage: '전역 조회 실패',
+      }),
+    ).toEqual({ epoch: 1, result: 'global result' })
+    expect(load).toHaveBeenCalledExactlyOnceWith({ version: 1, signal: expect.any(AbortSignal) })
+  })
+
+  it('지점이 배정돼 있어도 일반 관리자는 총관리자 전용 조회를 시작하지 않는다', async () => {
+    const query = createAdminRouteQuery(createAdminSession())
+    const load = vi.fn().mockResolvedValue('must not load')
+    expect(
+      await query({
+        request: request(),
+        scope: 'super_admin',
+        resource: 'accounts',
+        load,
+        errorMessage: '전역 조회 실패',
+      }),
+    ).toEqual({ epoch: 1 })
+    expect(load).not.toHaveBeenCalled()
+  })
+
+  it('같은 자원의 지점 조회 성공이 전역 조회의 반복 거절 제한을 해제하지 않는다', async () => {
+    vi.mocked(adminAuth.session).mockResolvedValue({
+      ...SESSION,
+      admin: { ...SESSION.admin, role: 'super_admin' },
+    })
+    const auth = createAdminSession()
+    const query = createAdminRouteQuery(auth)
+    const denied = vi.fn().mockRejectedValue(new AdminAuthError('FORBIDDEN', '권한 없음', 403))
+    const global = {
+      request: request(),
+      scope: 'super_admin' as const,
+      resource: OPTIONS.resource,
+      load: denied,
+      errorMessage: '전역 조회 실패',
+    }
+    await query(global)
+    await query({
+      ...OPTIONS,
+      request: request(),
+      load: vi.fn().mockResolvedValue('branch result'),
+    })
+    await query(global)
+    expect(auth.getSnapshot()).toMatchObject({ mode: 'error', epoch: 3 })
+    expect(auth.getSnapshot().session).toBeUndefined()
+    expect(adminAuth.configuration).toHaveBeenCalledTimes(2)
+  })
+
   it('인증을 먼저 확정하고 서버 배정 지점·현재 버전으로만 조회한다', async () => {
     const configuration = deferred<AdminAuthConfiguration>()
     vi.mocked(adminAuth.configuration).mockReturnValue(configuration.promise)

@@ -1,0 +1,42 @@
+import type { LoaderFunctionArgs } from 'react-router'
+import type { AdminDirectory } from '../domain/adminManagement'
+import { parseMemberSearch } from '../domain/memberManagement'
+import { adminManagement } from './adminManagement'
+import { loadAdminRouteQuery, type AdminRouteData } from './adminRouteData'
+
+export type AccountsRouteData = AdminRouteData<AdminDirectory> & { page: number }
+
+/** 계정 목록은 서버와 같은 페이지 계약만 허용하며 회원 검색 조건을 받지 않는다. */
+export function parseAccountsPage(search: URLSearchParams): number {
+  if ([...search.keys()].some((key) => key !== 'page'))
+    throw new RangeError('관리자 목록 조회 조건을 확인해주세요.')
+  try {
+    return parseMemberSearch(search).page
+  } catch {
+    throw new RangeError('관리자 목록 조회 조건을 확인해주세요.')
+  }
+}
+
+/** 배정 지점 유무와 관계없이 총관리자 역할을 확인하고 현재 페이지를 준비한다. */
+export async function loadAccountsRoute({
+  request,
+}: LoaderFunctionArgs): Promise<AccountsRouteData> {
+  let page = 1
+  let inputError: string | undefined
+  try {
+    page = parseAccountsPage(new URL(request.url).searchParams)
+  } catch (error) {
+    inputError = error instanceof Error ? error.message : '관리자 목록 조회 조건을 확인해주세요.'
+  }
+  const data = await loadAdminRouteQuery({
+    request,
+    scope: 'super_admin',
+    resource: 'accounts',
+    load: ({ signal }) => {
+      if (inputError) throw new RangeError(inputError)
+      return adminManagement.list(page, signal)
+    },
+    errorMessage: '관리자 정보를 처리하지 못했습니다. 다시 시도해주세요.',
+  })
+  return { ...data, page }
+}

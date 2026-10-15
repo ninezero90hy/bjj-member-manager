@@ -26,6 +26,7 @@ import { loadMembersRoute } from './services/memberRoutes'
 import { loadDashboardRoute } from './services/dashboardRoutes'
 import { loadAttendanceRoute } from './services/attendanceRoutes'
 import { loadSettingsRoute } from './services/settingsRoutes'
+import { loadAccountsRoute } from './services/accountsRoutes'
 import { useAdminAuth } from './hooks/useAdminAuth'
 import { PagePlaceholder } from './components/PagePlaceholder'
 import './App.css'
@@ -83,7 +84,7 @@ const router = createBrowserRouter(
         }}
         element={<AdminAuthGate />}
       >
-        <Route path="/admin/accounts" element={<AdminAccountsPage />} />
+        <Route path="/admin/accounts" loader={loadAccountsRoute} element={<AdminAccountsPage />} />
         <Route path="/admin" element={<AdminLandingPage />} />
         <Route path="/admin/:branchSlug" element={<AdminLayout />}>
           <Route errorElement={<RouteErrorPage />}>

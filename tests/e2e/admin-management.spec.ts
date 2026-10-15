@@ -219,3 +219,124 @@ test('다음 목록 조회에서 권한 거부를 받으면 이전 계정 정보
   await expect(page.getByRole('heading', { name: '총관리자 권한이 필요합니다' })).toBeVisible()
   await expect(page.getByText('request@example.test', { exact: true })).toHaveCount(0)
 })
+
+test('지점 없는 총관리자는 URL 페이지와 기록을 복원하고 저장 후 현재 페이지만 다시 확인한다', async ({
+  page,
+}) => {
+  await mockSession(page)
+  const session: AdminSession = {
+    admin: superAdmin,
+    dojos: [],
+    csrfToken: 'synthetic-management-csrf',
+    expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+  }
+  await page.route('**/api/admin/me', (route) => route.fulfill({ json: session }))
+  let secondAdmin: ManagedAdmin = {
+    ...branchAdmin,
+    id: 'synthetic-page-two',
+    name: '가상 둘째 관리자',
+  }
+  const listPages: number[] = []
+  let releasePage: () => void = () => undefined
+  const waitingPage = new Promise<void>((resolve) => {
+    releasePage = resolve
+  })
+  let releaseRefresh: () => void = () => undefined
+  const waitingRefresh = new Promise<void>((resolve) => {
+    releaseRefresh = resolve
+  })
+  let markRefresh: () => void = () => undefined
+  const refreshStarted = new Promise<void>((resolve) => {
+    markRefresh = resolve
+  })
+  let saved = false
+  await page.route('**/api/admin/admins?page=*', async (route) => {
+    const selected = Number(new URL(route.request().url()).searchParams.get('page'))
+    listPages.push(selected)
+    if (selected === 1) return route.fulfill({ json: { ...initialDirectory(), hasMore: true } })
+    await waitingPage
+    if (saved) {
+      markRefresh()
+      await waitingRefresh
+    }
+    const directory: AdminDirectory = {
+      ...initialDirectory(),
+      page: 2,
+      admins: [secondAdmin],
+      requests: [],
+    }
+    return route.fulfill({ json: directory })
+  })
+  await page.route('**/api/admin/admins/synthetic-page-two', (route) => {
+    expect(route.request().method()).toBe('PATCH')
+    secondAdmin = { ...secondAdmin, version: 2, enabled: false }
+    saved = true
+    return route.fulfill({ json: { admin: secondAdmin } })
+  })
+  try {
+    await page.goto('/admin/accounts')
+    await page.getByRole('button', { name: '가상 지점 관리자 권한 설정' }).click()
+    const pendingRequest = page.waitForRequest('**/api/admin/admins?page=2')
+    const pagination = page.getByRole('navigation', { name: '관리자 목록 페이지' })
+    await pagination.getByRole('button', { name: '다음', exact: true }).click()
+    await pendingRequest
+    await expect(page).toHaveURL(/\/admin\/accounts$/)
+    await expect(pagination.getByText('1페이지', { exact: true })).toBeVisible()
+    await expect(page.getByText('request@example.test', { exact: true })).toBeVisible()
+    await expect(page.getByRole('combobox', { name: '관리자 역할' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: '권한 변경 저장', exact: true })).toBeDisabled()
+    releasePage()
+    await expect(page).toHaveURL(/\/admin\/accounts\?page=2$/)
+    await expect(page.getByRole('button', { name: '가상 둘째 관리자 권한 설정' })).toBeVisible()
+    await page.goBack()
+    await expect(page).toHaveURL(/\/admin\/accounts$/)
+    await expect(page.getByText('request@example.test', { exact: true })).toBeVisible()
+    await page.goForward()
+    await expect(page).toHaveURL(/\/admin\/accounts\?page=2$/)
+    await page.getByRole('button', { name: '가상 둘째 관리자 권한 설정' }).click()
+    const beforeSave = [...listPages]
+    await page.getByRole('checkbox', { name: '계정 사용 허용' }).uncheck()
+    await page.getByRole('button', { name: '권한 변경 저장', exact: true }).click()
+    await refreshStarted
+    await expect(
+      page.getByRole('status').filter({ hasText: '관리자 목록을 불러오는 중' }),
+    ).toBeVisible()
+    await expect(page.getByRole('button', { name: '가상 둘째 관리자 권한 설정' })).toHaveCount(0)
+    await expect(page.getByRole('form', { name: '관리자 권한 변경' })).toHaveCount(0)
+    expect(listPages).toEqual([...beforeSave, 2])
+    releaseRefresh()
+    await expect(page.getByText('지점 관리자 · 1개 지점 · 사용 중지')).toBeVisible()
+    await expect(pagination.getByText('2페이지', { exact: true })).toBeVisible()
+    await expect(page).toHaveURL(/\/admin\/accounts\?page=2$/)
+  } finally {
+    releasePage()
+    releaseRefresh()
+  }
+})
+
+test('권한 저장 후 목록 재조회 실패는 이전 목록을 최신 권한처럼 표시하지 않는다', async ({
+  page,
+}) => {
+  await mockSession(page)
+  let saved = false
+  await page.route('**/api/admin/admins?page=1', (route) => {
+    if (saved)
+      return route.fulfill({
+        status: 503,
+        json: { code: 'DATABASE_UNAVAILABLE', message: '목록 확인 실패' },
+      })
+    return route.fulfill({ json: initialDirectory() })
+  })
+  await page.route('**/api/admin/admins/synthetic-branch', (route) => {
+    saved = true
+    return route.fulfill({ json: { admin: { ...branchAdmin, version: 2 } } })
+  })
+  await page.goto('/admin/accounts')
+  await page.getByRole('button', { name: '가상 지점 관리자 권한 설정' }).click()
+  await page.getByRole('button', { name: '권한 변경 저장', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('목록 확인 실패')
+  await expect(page.getByText('request@example.test', { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '가상 지점 관리자 권한 설정' })).toHaveCount(0)
+  await expect(page.getByText('등록된 관리자가 없습니다.')).toHaveCount(0)
+  await expect(page.getByRole('form', { name: '관리자 권한 변경' })).toHaveCount(0)
+})

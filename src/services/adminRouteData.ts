@@ -1,5 +1,6 @@
 import { requiresAdminSessionRefresh } from './adminAuth'
 import { adminSession, type AuthState } from './adminSession'
+import type { AdminSession } from '../domain/admin'
 
 export type AdminRouteData<Value> = {
   epoch: number
@@ -10,13 +11,42 @@ export type AdminRouteData<Value> = {
 
 type AdminRouteQuery<Value> = {
   request: Request
-  branchSlug: string | undefined
   resource: string
-  load: (scope: { branchId: string; version: number; signal: AbortSignal }) => Promise<Value>
   errorMessage: string
-}
+} & (
+  | {
+      scope?: 'branch'
+      branchSlug: string | undefined
+      load: (scope: { branchId: string; version: number; signal: AbortSignal }) => Promise<Value>
+    }
+  | {
+      scope: 'super_admin'
+      branchSlug?: never
+      load: (scope: { version: number; signal: AbortSignal }) => Promise<Value>
+    }
+)
 
 const ACCESS_FAILURE = '관리 권한을 확인하지 못했습니다. 다시 확인해주세요.'
+
+/** 지점 조회와 총관리자 전용 조회를 명시적으로 구분하며 가짜 지점 범위를 만들지 않는다. */
+function queryAccess<Value>(query: AdminRouteQuery<Value>, session: AdminSession, epoch: number) {
+  const version = session.admin.version
+  if (query.scope === 'super_admin') {
+    if (session.admin.role !== 'super_admin') return
+    return {
+      metadata: { epoch },
+      key: JSON.stringify(['super_admin', query.resource]),
+      load: (signal: AbortSignal) => query.load({ version, signal }),
+    }
+  }
+  const branch = session.dojos.find((candidate) => candidate.slug === query.branchSlug)
+  if (!branch) return
+  return {
+    metadata: { epoch, branchId: branch.id },
+    key: JSON.stringify(['branch', query.resource, branch.id]),
+    load: (signal: AbortSignal) => query.load({ branchId: branch.id, version, signal }),
+  }
+}
 
 function sameAccess(state: AuthState, current: AuthState) {
   return (
@@ -31,30 +61,22 @@ function sameAccess(state: AuthState, current: AuthState) {
 export function createAdminRouteQuery(auth: typeof adminSession) {
   const recovering = new Map<string, number>()
 
-  return async function loadAdminRouteQuery<Value>({
-    request,
-    branchSlug,
-    resource,
-    load,
-    errorMessage,
-  }: AdminRouteQuery<Value>): Promise<AdminRouteData<Value>> {
+  return async function loadAdminRouteQuery<Value>(
+    query: AdminRouteQuery<Value>,
+  ): Promise<AdminRouteData<Value>> {
+    const { request, errorMessage } = query
     const state = await auth.ready(request.signal)
     if (state.mode !== 'authenticated' || !state.session) return { epoch: state.epoch }
-    const branch = state.session.dojos.find((candidate) => candidate.slug === branchSlug)
-    if (!branch) return { epoch: state.epoch }
-    const metadata = { epoch: state.epoch, branchId: branch.id }
-    const key = JSON.stringify([resource, branch.id])
+    const access = queryAccess(query, state.session, state.epoch)
+    if (!access) return { epoch: state.epoch }
+    const { metadata, key } = access
     for (const [resourceKey, epoch] of recovering) {
       if (epoch !== state.epoch) recovering.delete(resourceKey)
     }
     const signal = AbortSignal.any([request.signal, auth.getScopeSignal()])
     try {
       signal.throwIfAborted()
-      const result = await load({
-        branchId: branch.id,
-        version: state.session.admin.version,
-        signal,
-      })
+      const result = await access.load(signal)
       request.signal.throwIfAborted()
       if (signal.aborted || !sameAccess(state, auth.getSnapshot()))
         return { epoch: auth.getSnapshot().epoch }
