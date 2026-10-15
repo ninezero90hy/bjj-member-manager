@@ -1374,6 +1374,57 @@ test('회원 등록의 확정 입력 거절은 수정과 모달 닫기를 다시
   ])
 })
 
+test('등록 확정 뒤 상세 조회를 기다리는 동안 다시 등록할 수 없다', async ({ page }) => {
+  await mockMemberDetail(page)
+  await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) =>
+    route.fulfill({ json: { ...directory, members: [] } }),
+  )
+  let saves = 0
+  let profileRequested = false
+  let release: () => void = () => undefined
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/api/admin/dojos/rouge-suwon/members', (route) => {
+    saves += 1
+    return route.fulfill({ status: 201, json: { member } })
+  })
+  await page.route(`**/api/admin/dojos/${member.branchId}/members/${member.id}`, async (route) => {
+    profileRequested = true
+    await waiting
+    await route
+      .fulfill({
+        json: {
+          branchId: member.branchId,
+          member,
+          today: directory.today,
+          environment: 'test',
+        },
+      })
+      .catch(() => undefined)
+  })
+  try {
+    await page.goto('/admin/suwon/members')
+    const trigger = page.getByRole('button', { name: '회원 등록', exact: true })
+    await trigger.click()
+    const dialog = page.getByRole('dialog', { name: '회원 등록', exact: true })
+    await dialog.getByLabel('이름', { exact: true }).fill(member.name)
+    await dialog.getByLabel('전화번호', { exact: true }).fill(member.phone)
+    await dialog.getByLabel('메모', { exact: true }).fill(member.note)
+    await dialog.getByRole('button', { name: '회원 저장', exact: true }).click()
+    await expect.poll(() => profileRequested).toBe(true)
+    await expect(dialog).toHaveCount(0)
+    await expect(trigger).toBeDisabled()
+    await expect(page.getByRole('button', { name: '회원 저장', exact: true })).toHaveCount(0)
+    expect(saves).toBe(1)
+    release()
+    await expect(page.getByRole('heading', { name: member.name, exact: true })).toBeVisible()
+    expect(saves).toBe(1)
+  } finally {
+    release()
+  }
+})
+
 test('미확정 등록은 같은 키로 확인하고 성공 후 직접 상세와 새로고침에서 저장 회원을 표시한다', async ({
   page,
 }) => {

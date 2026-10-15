@@ -1,12 +1,13 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { Info, Plus } from 'lucide-react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import { PageHeading } from '../components/shared'
 import { useBranch } from '../hooks/useBranch'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { useAdminMutation } from '../hooks/useAdminMutation'
+import { useAdminRouteFetcher } from '../hooks/useAdminRouteFetcher'
 import { productManagement } from '../services/productManagement'
-import { requiresAdminSessionRefresh } from '../services/adminAuth'
+import { settingsRouteSearch } from '../services/settingsRoutes'
 import type { ManagedProduct, ProductInput } from '../domain/productManagement'
 import { KioskDevicesPanel } from './KioskDevicesPanel'
 
@@ -163,32 +164,17 @@ function ProductForm({
 /** 목록과 편집 표시를 구분해 닫기는 초안을 유지하고 저장 성공만 목록을 갱신한다. */
 function ProductCatalog() {
   const branch = useBranch()
-  const { session, refreshSession } = useAdminAuth()
   const [page, setPage] = useState(1)
   const [revision, setRevision] = useState(0)
   const [editor, setEditor] = useState<{ product?: ManagedProduct; opened: boolean }>()
-  const key = JSON.stringify([branch.id, session?.admin.version, page, revision])
-  const [state, setState] = useState<{ key: string; result?: ProductList; error?: string }>()
-  const result = state?.key === key ? state.result : undefined
-  const error = state?.key === key ? state.error : undefined
-  useEffect(() => {
-    if (!session) return
-    const controller = new AbortController()
-    void productManagement
-      .list(branch.id, page, session.admin.version, controller.signal)
-      .then((saved) => {
-        if (!controller.signal.aborted) setState({ key, result: saved })
-      })
-      .catch((failure: unknown) => {
-        if (controller.signal.aborted) return
-        if (requiresAdminSessionRefresh(failure)) {
-          void refreshSession()
-          return
-        }
-        setState({ key, error: '상품 목록을 불러오지 못했습니다. 다시 확인해주세요.' })
-      })
-    return () => controller.abort()
-  }, [branch.id, page, session, refreshSession, key])
+  const queryKey = settingsRouteSearch({ resource: 'products', page, revision })
+  const state = useAdminRouteFetcher<ProductList>({
+    branchId: branch.id,
+    href: `/admin/${branch.slug}/settings?${queryKey}`,
+    queryKey,
+  })
+  const result = state.result
+  const error = state.error ? '상품 목록을 불러오지 못했습니다. 다시 확인해주세요.' : undefined
   function openEditor(product?: ManagedProduct) {
     if (
       editor &&

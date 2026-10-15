@@ -1,0 +1,24 @@
+import { Link, useRevalidator } from 'react-router'
+
+/** 예상하지 못한 화면 오류는 원문·개인정보 없이 해당 경계에서 복구를 안내한다. */
+export function RouteErrorPage() {
+  const revalidator = useRevalidator()
+  return (
+    <section className="panel">
+      <h1>화면을 표시하지 못했습니다</h1>
+      <p role="alert">다시 조회하거나 다른 메뉴를 선택해주세요.</p>
+      <div className="toolbar">
+        <button
+          className="button button-outline"
+          disabled={revalidator.state !== 'idle'}
+          onClick={() => void revalidator.revalidate()}
+        >
+          다시 조회
+        </button>
+        <Link className="button button-outline" to="/admin">
+          관리자 홈
+        </Link>
+      </div>
+    </section>
+  )
+}

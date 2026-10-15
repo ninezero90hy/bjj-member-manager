@@ -1,12 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link } from 'react-router'
+import {
+  Link,
+  useLoaderData,
+  useLocation,
+  useNavigate,
+  useNavigation,
+  useRevalidator,
+} from 'react-router'
 import { SelectControl } from '../components/SelectControl'
 import type { Branch } from '../config/branches'
 import type { AdminRole, AdminSession } from '../domain/admin'
 import type {
   AdminApproval,
-  AdminDirectory,
   AdminUpdate,
   ManagedAdmin,
   PendingAdminRequest,
@@ -14,6 +20,15 @@ import type {
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { AdminAuthError } from '../services/adminAuth'
 import { adminManagement } from '../services/adminManagement'
+import { parseAccountsPage, type AccountsRouteData } from '../services/accountsRoutes'
+
+function currentPage(search: string): number {
+  try {
+    return parseAccountsPage(new URLSearchParams(search))
+  } catch {
+    return 1
+  }
+}
 
 function failureMessage(error: unknown): string {
   if (error instanceof AdminAuthError && error.status === 409)
@@ -83,10 +98,12 @@ function ApprovalForm({
   request,
   dojos,
   onApprove,
+  disabled,
 }: {
   request: PendingAdminRequest
   dojos: Branch[]
   onApprove: (approval: AdminApproval) => Promise<void>
+  disabled: boolean
 }) {
   const [role, setRole] = useState<AdminRole>('branch_admin')
   const [dojoIds, setDojoIds] = useState<string[]>([])
@@ -119,7 +136,7 @@ function ApprovalForm({
         {request.name} · {request.email}
       </p>
       <p className="account-detail">신청 번호: {request.id}</p>
-      <fieldset disabled={saving} className="account-form-fields">
+      <fieldset disabled={saving || disabled} className="account-form-fields">
         <AdminGrantFields
           role={role}
           dojoIds={dojoIds}
@@ -144,10 +161,12 @@ function AccountForm({
   admin,
   dojos,
   onUpdate,
+  disabled,
 }: {
   admin: ManagedAdmin
   dojos: Branch[]
   onUpdate: (id: string, update: AdminUpdate) => Promise<void>
+  disabled: boolean
 }) {
   const [role, setRole] = useState(admin.role)
   const [dojoIds, setDojoIds] = useState(admin.dojoIds)
@@ -182,7 +201,7 @@ function AccountForm({
         {admin.name} · {admin.email || '이메일 미등록 계정'}
       </p>
       <p>현재 역할: {admin.role === 'super_admin' ? '총관리자' : '지점 관리자'}</p>
-      <fieldset disabled={saving} className="account-form-fields">
+      <fieldset disabled={saving || disabled} className="account-form-fields">
         <AdminGrantFields
           role={role}
           dojoIds={dojoIds}
@@ -220,37 +239,18 @@ function AccountForm({
 
 /** 승인과 권한 변경 후 목록을 재조회하며 자신의 권한 변경은 세션에도 즉시 반영한다. */
 function AdminDirectoryPanel({ session }: { session: AdminSession }) {
-  const { refreshSession } = useAdminAuth()
-  const [page, setPage] = useState(1)
-  const [revision, setRevision] = useState(0)
-  const [result, setResult] = useState<{
-    page: number
-    revision: number
-    directory?: AdminDirectory
-    error?: string
-  }>()
+  const { epoch, refreshSession } = useAdminAuth()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const navigation = useNavigation()
+  const revalidator = useRevalidator()
+  const loaded = useLoaderData<AccountsRouteData>()
+  const page = currentPage(location.search)
   const [selectedRequestId, setSelectedRequestId] = useState('')
   const [selectedAdminId, setSelectedAdminId] = useState('')
   const [notice, setNotice] = useState('')
   const [saving, setSaving] = useState(false)
   const mutation = useRef<AbortController | undefined>(undefined)
-
-  useEffect(() => {
-    const controller = new AbortController()
-    adminManagement
-      .list(page, controller.signal)
-      .then((directory) => {
-        if (controller.signal.aborted) return
-        setResult({ page, revision, directory })
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        setResult({ page, revision, error: failureMessage(error) })
-        if (error instanceof AdminAuthError && (error.status === 401 || error.status === 403))
-          void refreshSession()
-      })
-    return () => controller.abort()
-  }, [page, revision, refreshSession])
 
   useEffect(() => () => mutation.current?.abort(), [])
 
@@ -270,11 +270,10 @@ function AdminDirectoryPanel({ session }: { session: AdminSession }) {
       setSelectedRequestId('')
       setSelectedAdminId('')
       setNotice('관리자 권한을 저장했습니다.')
-      setRevision((value) => value + 1)
+      await revalidator.revalidate()
     } catch (error) {
       if (controller.signal.aborted) return
       if (error instanceof AdminAuthError && (error.status === 401 || error.status === 403)) {
-        setResult(undefined)
         await refreshSession()
       }
       throw error
@@ -283,8 +282,11 @@ function AdminDirectoryPanel({ session }: { session: AdminSession }) {
     }
   }
 
-  const current = result?.page === page && result.revision === revision ? result : undefined
-  const directory = current?.directory
+  const refreshing = revalidator.state !== 'idle'
+  const pending = refreshing || navigation.state !== 'idle'
+  const locked = saving || pending
+  const current = !refreshing && loaded.epoch === epoch && loaded.page === page ? loaded : undefined
+  const directory = current?.result
   const selectedRequest = directory?.requests.find((request) => request.id === selectedRequestId)
   const selectedAdmin = directory?.admins.find((admin) => admin.id === selectedAdminId)
 
@@ -314,7 +316,7 @@ function AdminDirectoryPanel({ session }: { session: AdminSession }) {
                 </div>
                 <button
                   className="button button-outline"
-                  disabled={saving}
+                  disabled={locked}
                   onClick={() => {
                     setSelectedRequestId(request.id)
                     setSelectedAdminId('')
@@ -331,6 +333,7 @@ function AdminDirectoryPanel({ session }: { session: AdminSession }) {
               key={selectedRequest.id}
               request={selectedRequest}
               dojos={directory.dojos}
+              disabled={locked}
               onApprove={(approval) =>
                 save((signal) => adminManagement.approve(approval, session.csrfToken, signal))
               }
@@ -353,7 +356,7 @@ function AdminDirectoryPanel({ session }: { session: AdminSession }) {
                 </div>
                 <button
                   className="button button-outline"
-                  disabled={saving}
+                  disabled={locked}
                   onClick={() => {
                     setSelectedAdminId(admin.id)
                     setSelectedRequestId('')
@@ -370,6 +373,7 @@ function AdminDirectoryPanel({ session }: { session: AdminSession }) {
               key={`${selectedAdmin.id}:${selectedAdmin.version}`}
               admin={selectedAdmin}
               dojos={directory.dojos}
+              disabled={locked}
               onUpdate={(id, update) =>
                 save((signal) => adminManagement.update(id, update, session.csrfToken, signal))
               }
@@ -378,8 +382,10 @@ function AdminDirectoryPanel({ session }: { session: AdminSession }) {
           <nav className="pagination" aria-label="관리자 목록 페이지">
             <button
               className="button button-outline"
-              disabled={saving || page === 1}
-              onClick={() => setPage((value) => value - 1)}
+              disabled={locked || page === 1}
+              onClick={() =>
+                void navigate(`/admin/accounts${page === 2 ? '' : `?page=${page - 1}`}`)
+              }
             >
               이전
             </button>
@@ -388,8 +394,8 @@ function AdminDirectoryPanel({ session }: { session: AdminSession }) {
             </span>
             <button
               className="button button-outline"
-              disabled={saving || !directory.hasMore}
-              onClick={() => setPage((value) => value + 1)}
+              disabled={locked || !directory.hasMore}
+              onClick={() => void navigate(`/admin/accounts?page=${page + 1}`)}
             >
               다음
             </button>

@@ -1,5 +1,4 @@
-import type { AttendanceRangeSelection } from '../domain/adminAttendance'
-import { loadAttendanceSummary } from '../services/adminAttendance'
+import type { AttendanceRangeSelection, AttendanceSummary } from '../domain/adminAttendance'
 import { useAttendancePeriodQuery } from './useAttendancePeriodQuery'
 
 /** 회원별 횟수는 활성 요약 탭에서만 서버 집계로 조회한다. */
@@ -9,5 +8,11 @@ export function useAttendanceSummary(
   revision: number,
   enabled = true,
 ) {
-  return useAttendancePeriodQuery(branchId, selection, revision, enabled, loadAttendanceSummary)
+  return useAttendancePeriodQuery<AttendanceSummary>(
+    branchId,
+    selection,
+    revision,
+    enabled,
+    'summary',
+  )
 }

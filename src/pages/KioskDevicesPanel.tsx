@@ -1,12 +1,12 @@
 import { DeviceCredentialPanel } from './DeviceCredentialPanel'
 import { AdminActionDialog } from '../components/AdminActionDialog'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { formatKoreanDateTime } from '../domain/dateTime'
 import { useBranch } from '../hooks/useBranch'
-import { useAdminAuth } from '../hooks/useAdminAuth'
 import { useAdminMutation } from '../hooks/useAdminMutation'
+import { useAdminRouteFetcher } from '../hooks/useAdminRouteFetcher'
 import { deviceManagement } from '../services/deviceManagement'
-import { requiresAdminSessionRefresh } from '../services/adminAuth'
+import { settingsRouteSearch } from '../services/settingsRoutes'
 import type { KioskDevice } from '../domain/kioskDevice'
 function DeviceAction({
   branchId,
@@ -132,37 +132,18 @@ function editorScope(editor: DeviceEditor): string {
 /** 현재 관리자 지점의 기기 목록을 읽고 지점 전환 시 이전 요청과 편집을 정리한다. */
 export function KioskDevicesPanel() {
   const branch = useBranch()
-  const { session, refreshSession } = useAdminAuth()
   const [page, setPage] = useState(1)
   const [revision, setRevision] = useState(0)
   const [editor, setEditor] = useState<DeviceEditor>()
   const [opened, setOpened] = useState(false)
-  const key = JSON.stringify([branch.id, session?.admin.version, page, revision])
-  const [state, setState] = useState<{
-    key: string
-    result?: Awaited<ReturnType<typeof deviceManagement.list>>
-    error?: string
-  }>()
-  const result = state?.key === key ? state.result : undefined
-  const error = state?.key === key ? state.error : undefined
-  useEffect(() => {
-    if (!session) return
-    const controller = new AbortController()
-    void deviceManagement
-      .list(branch.id, page, session.admin.version, controller.signal)
-      .then((result) => {
-        if (!controller.signal.aborted) setState({ key, result })
-      })
-      .catch((failure: unknown) => {
-        if (controller.signal.aborted) return
-        if (requiresAdminSessionRefresh(failure)) {
-          void refreshSession()
-          return
-        }
-        setState({ key, error: '기기 목록을 불러오지 못했습니다. 다시 확인해주세요.' })
-      })
-    return () => controller.abort()
-  }, [branch.id, page, key, session, refreshSession])
+  const queryKey = settingsRouteSearch({ resource: 'devices', page, revision })
+  const state = useAdminRouteFetcher<Awaited<ReturnType<typeof deviceManagement.list>>>({
+    branchId: branch.id,
+    href: `/admin/${branch.slug}/settings?${queryKey}`,
+    queryKey,
+  })
+  const result = state.result
+  const error = state.error ? '기기 목록을 불러오지 못했습니다. 다시 확인해주세요.' : undefined
   function reload() {
     setOpened(false)
     setEditor(undefined)

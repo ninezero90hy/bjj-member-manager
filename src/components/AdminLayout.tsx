@@ -7,6 +7,7 @@ import {
   Settings2,
   Users,
 } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { branches, defaultBranch } from '../config/branches'
 import { BranchContext } from '../hooks/useBranch'
 import { useAdminAuth } from '../hooks/useAdminAuth'
@@ -14,7 +15,17 @@ import { useCompactAdminHeader } from '../hooks/useCompactAdminHeader'
 import { SelectControl } from './SelectControl'
 import { AdminMobileHeader } from './AdminMobileHeader'
 import { NotFoundPage } from '../pages/ProjectPages'
-import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router'
+import { SessionLoadingPage } from './SessionLoadingPage'
+import {
+  Link,
+  Navigate,
+  NavLink,
+  Outlet,
+  useLocation,
+  useNavigate,
+  useNavigation,
+  useParams,
+} from 'react-router'
 
 const navigation = [
   { to: '/admin', label: '도장 현황', icon: LayoutDashboard, end: true },
@@ -65,23 +76,41 @@ export function AdminLandingPage() {
   return <Navigate to={`/admin/${branch.slug}`} replace />
 }
 
-export function AdminLayout() {
+export function AdminLayout({
+  pendingBranchSlug,
+  children,
+}: {
+  pendingBranchSlug?: string
+  children?: ReactNode
+} = {}) {
   const { mode, session, logout } = useAdminAuth()
-  const { branchSlug } = useParams()
+  const { branchSlug: routeBranchSlug } = useParams()
+  const branchSlug = pendingBranchSlug ?? routeBranchSlug
   const navigate = useNavigate()
   const location = useLocation()
+  const transition = useNavigation()
   const compactHeader = useCompactAdminHeader()
   const availableBranches = mode === 'preview' ? branches : (session?.dojos ?? [])
   const branch = availableBranches.find((candidate) => candidate.slug === branchSlug)
   if (!branch && mode === 'preview') return <NotFoundPage />
   if (!branch) return <AdminBranchAccessNotice unavailable />
   const adminPath = `/admin/${branch.slug}`
+  const targetSlug = transition.location?.pathname.match(/^\/admin\/([^/]+)(?:\/|$)/u)?.[1]
+  const leavingBranch = Boolean(
+    targetSlug && targetSlug !== 'accounts' && targetSlug !== branch.slug,
+  )
+  if (leavingBranch) return <SessionLoadingPage label="다른 지점으로 이동 중입니다." />
   const accessKey = session
     ? `${session.admin.id}:${session.admin.version}:${branch.id}`
     : branch.id
   const visibleNavigation = navigation.filter(
     ({ to }) => mode === 'preview' || to !== '/admin/development',
   )
+  const pendingPath = transition.location?.pathname
+  const pendingLabel =
+    pendingPath === '/admin/accounts'
+      ? '관리자 계정'
+      : visibleNavigation.find(({ to }) => to.replace('/admin', adminPath) === pendingPath)?.label
   const navigationLinks = (
     <>
       {session?.admin.role === 'super_admin' && (
@@ -95,7 +124,9 @@ export function AdminLayout() {
           key={to}
           to={to.replace('/admin', adminPath)}
           end={end}
-          className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+          className={({ isActive, isPending }) =>
+            `nav-link${isActive ? ' active' : ''}${isPending ? ' pending' : ''}`
+          }
         >
           <Icon size={19} aria-hidden="true" />
           {label}
@@ -168,14 +199,17 @@ export function AdminLayout() {
         )}
         <div className="admin-main">
           <main id="main-content" className="page-content">
+            {compactHeader && pendingLabel && pendingPath !== location.pathname && (
+              <p className="mobile-navigation-status" role="status">
+                {pendingLabel} 화면으로 이동 중
+              </p>
+            )}
             {mode === 'preview' && (
               <div className="preview-notice">
                 가상 회원으로 구성한 화면 미리보기입니다. 회원 정보와 출석은 저장되지 않습니다.
               </div>
             )}
-            <div key={accessKey}>
-              <Outlet />
-            </div>
+            <div key={accessKey}>{children ?? <Outlet />}</div>
           </main>
           <footer className="footer">
             MAT · 도장 회원 관리

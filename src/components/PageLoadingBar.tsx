@@ -1,11 +1,13 @@
 import { useSyncExternalStore } from 'react'
 import { useAdminAuth } from '../hooks/useAdminAuth'
+import { useDelayedPending } from '../hooks/useDelayedPending'
 import { requestActivity } from '../services/requestActivity'
 
 export function PageLoadingBar() {
   const pending = useSyncExternalStore(requestActivity.subscribe, requestActivity.getSnapshot)
   const { mode } = useAdminAuth()
-  if (!pending && mode !== 'loading') return null
+  const visible = useDelayedPending(pending || mode === 'loading')
+  if (!visible) return null
   return (
     <div
       className="page-loading-bar"

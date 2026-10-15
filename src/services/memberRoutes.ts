@@ -1,0 +1,40 @@
+import type { LoaderFunctionArgs } from 'react-router'
+import { parseMemberSearch, type MemberSearch } from '../domain/memberManagement'
+import { loadAdminRouteQuery, type AdminRouteData } from './adminRouteData'
+import { memberManagement, type MemberDirectory, type MemberProfile } from './memberManagement'
+
+export type MemberRouteData = AdminRouteData<MemberDirectory | MemberProfile> & {
+  memberId?: string
+  search: MemberSearch
+}
+
+const DEFAULT_SEARCH: MemberSearch = { q: '', status: 'all', page: 1 }
+
+/** 목록 URL만 검색 계약으로 검증하고 상세의 구매 모달 query는 그대로 둔다. */
+export async function loadMembersRoute({
+  request,
+  params,
+}: LoaderFunctionArgs): Promise<MemberRouteData> {
+  const memberId = params.memberId
+  let search = DEFAULT_SEARCH
+  let inputError: string | undefined
+  if (!memberId) {
+    try {
+      search = parseMemberSearch(new URL(request.url).searchParams)
+    } catch (error) {
+      inputError = error instanceof Error ? error.message : '회원 검색 조건을 확인해주세요.'
+    }
+  }
+  const data = await loadAdminRouteQuery<MemberDirectory | MemberProfile>({
+    request,
+    branchSlug: params.branchSlug,
+    resource: 'members',
+    load: async ({ branchId, version, signal }) => {
+      if (inputError) throw new RangeError(inputError)
+      if (memberId) return memberManagement.find(branchId, memberId, version, signal)
+      return memberManagement.list(branchId, search, version, signal)
+    },
+    errorMessage: '회원 조회에 실패했습니다.',
+  })
+  return { ...data, memberId, search }
+}

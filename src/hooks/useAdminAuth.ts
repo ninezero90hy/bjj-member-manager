@@ -1,12 +1,7 @@
 import { createContext, useContext } from 'react'
-import type { AdminSession } from '../domain/admin'
+import type { AuthState } from '../services/adminSession'
 
-export type AuthState = {
-  mode: 'loading' | 'preview' | 'unconfigured' | 'anonymous' | 'authenticated' | 'error'
-  session?: AdminSession
-  error?: string
-  approvalRequestId?: string
-}
+export type { AuthState } from '../services/adminSession'
 
 type AdminAuthContext = AuthState & {
   refreshSession: () => Promise<void>
