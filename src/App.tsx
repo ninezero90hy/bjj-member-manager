@@ -24,6 +24,7 @@ import { RouteErrorPage } from './components/RouteErrorPage'
 import { adminSession } from './services/adminSession'
 import { loadMembersRoute } from './services/memberRoutes'
 import { loadDashboardRoute } from './services/dashboardRoutes'
+import { loadAttendanceRoute } from './services/attendanceRoutes'
 import { useAdminAuth } from './hooks/useAdminAuth'
 import { PagePlaceholder } from './components/PagePlaceholder'
 import './App.css'
@@ -41,6 +42,7 @@ function Root() {
 function initialLoadingLabel(pathname: string) {
   if (matchPath('/admin/:branchSlug/members/*', pathname)) return '회원 정보를 불러오는 중입니다.'
   if (matchPath('/admin/:branchSlug', pathname)) return '도장 현황을 불러오는 중입니다.'
+  if (matchPath('/admin/:branchSlug/attendance', pathname)) return '출석 기록을 불러오는 중입니다.'
   return '화면을 불러오는 중입니다.'
 }
 
@@ -91,7 +93,7 @@ const router = createBrowserRouter(
               loader={loadMembersRoute}
               element={<MemberDetailPage />}
             />
-            <Route path="attendance" element={<AttendancePage />} />
+            <Route path="attendance" loader={loadAttendanceRoute} element={<AttendancePage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="development" element={<DevelopmentPage />} />
           </Route>

@@ -86,12 +86,14 @@ function BranchAttendancePanel() {
 
   function selectView(next: 'all' | 'summary') {
     if (next === view || current.loading) return
-    if (resolvedRange)
-      setApplied({
-        ...applied,
-        draftRevision: resolvedRange.draftRevision,
-        selection: { startDate: resolvedRange.startDate, endDate: resolvedRange.endDate },
-      })
+    setApplied({
+      ...applied,
+      revision: applied.revision + 1,
+      draftRevision: resolvedRange?.draftRevision ?? applied.draftRevision,
+      selection: resolvedRange
+        ? { startDate: resolvedRange.startDate, endDate: resolvedRange.endDate }
+        : applied.selection,
+    })
     setView(next)
   }
 

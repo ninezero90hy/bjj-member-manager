@@ -6,6 +6,7 @@ import {
   type AttendanceRange,
 } from '../../src/domain/adminAttendance.ts'
 import type { AdminSession } from '../../src/domain/admin.ts'
+import type { AdminDashboard } from '../../src/domain/adminDashboard.ts'
 import { test, expect, type Page } from '@playwright/test'
 const date = '2026-10-07'
 async function session(page: Page) {
@@ -213,14 +214,29 @@ test('프리셋 재조회는 서버 자정을 반영하고 지연 응답은 새 
   await expect(end).toHaveValue('2026-09-30')
   expect(queries.at(-1)).toBe('?period=3m')
 })
-test('출석 조회 실패는 빈 출석으로 표시하지 않고 다시 조회한다', async ({ page }) => {
+test('초기 출석 조회 실패는 자동 재시도나 빈 출석으로 표시하지 않고 명시 조회로 회복한다', async ({
+  page,
+}) => {
   await session(page)
-  await page.route('**/api/admin/dojos/rouge-suwon/attendances?*', (route) =>
-    route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } }),
-  )
+  const queries: string[] = []
+  let failed = true
+  await page.route('**/api/admin/dojos/rouge-suwon/attendances?*', (route) => {
+    const url = new URL(route.request().url())
+    queries.push(url.search)
+    if (failed) return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+    return route.fulfill({ json: attendanceRange(url, date, [storedEntry]) })
+  })
   await page.goto('/admin/suwon/attendance')
   await expect(page.getByRole('alert')).toContainText('출석 기록을 불러오지 못했습니다')
   await expect(page.getByText('저장된 출석이 없습니다', { exact: true })).toHaveCount(0)
+  await page.clock.runFor(30_000)
+  expect(queries).toEqual(['?period=today'])
+  failed = false
+  await page.getByRole('button', { name: '조회', exact: true }).click()
+  await expect(page.getByRole('cell', { name: storedEntry.name, exact: true })).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect(queries).toEqual(['?period=today', '?period=today'])
+  await expect(page).toHaveURL(/\/admin\/suwon\/attendance$/)
 })
 
 const profile: ManagedMember = {
@@ -536,6 +552,19 @@ test('지점 이동 후 늦은 출석 조회 응답은 새 지점의 기록을 �
         entries: [],
       },
     }),
+  )
+  const nextDashboard: AdminDashboard = {
+    branchId: 'rouge-gwangju',
+    today: date,
+    expiryThrough: '2026-10-14',
+    attendanceCount: 0,
+    activeCount: 0,
+    expiringCount: 0,
+    members: [],
+    pagination: { page: 1, pageSize: 20, hasMore: false },
+  }
+  await page.route('**/api/admin/dojos/rouge-gwangju/dashboard?*', (route) =>
+    route.fulfill({ json: nextDashboard }),
   )
   await page.goto('/admin/suwon/attendance')
   await started
