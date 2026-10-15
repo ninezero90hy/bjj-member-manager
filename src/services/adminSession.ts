@@ -158,6 +158,19 @@ export function createAdminSession() {
     })
   }
 
+  function invalidateAccess(expectedEpoch: number, message: string): void {
+    if (snapshot.epoch !== expectedEpoch) return
+    const previous = pending
+    const previousScope = scope
+    pending = undefined
+    initialized = true
+    scope = new AbortController()
+    snapshot = { mode: 'error', epoch: expectedEpoch + 1, error: message }
+    previous?.controller.abort()
+    previousScope.abort()
+    publish()
+  }
+
   return {
     getSnapshot: () => snapshot,
     subscribe(listener: () => void) {
@@ -171,6 +184,7 @@ export function createAdminSession() {
     refreshSession,
     loginGoogle,
     logout,
+    invalidateAccess,
   }
 }
 

@@ -7,6 +7,7 @@ import {
   Settings2,
   Users,
 } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { branches, defaultBranch } from '../config/branches'
 import { BranchContext } from '../hooks/useBranch'
 import { useAdminAuth } from '../hooks/useAdminAuth'
@@ -75,9 +76,16 @@ export function AdminLandingPage() {
   return <Navigate to={`/admin/${branch.slug}`} replace />
 }
 
-export function AdminLayout() {
+export function AdminLayout({
+  pendingBranchSlug,
+  children,
+}: {
+  pendingBranchSlug?: string
+  children?: ReactNode
+} = {}) {
   const { mode, session, logout } = useAdminAuth()
-  const { branchSlug } = useParams()
+  const { branchSlug: routeBranchSlug } = useParams()
+  const branchSlug = pendingBranchSlug ?? routeBranchSlug
   const navigate = useNavigate()
   const location = useLocation()
   const transition = useNavigation()
@@ -191,9 +199,7 @@ export function AdminLayout() {
                 가상 회원으로 구성한 화면 미리보기입니다. 회원 정보와 출석은 저장되지 않습니다.
               </div>
             )}
-            <div key={accessKey}>
-              <Outlet />
-            </div>
+            <div key={accessKey}>{children ?? <Outlet />}</div>
           </main>
           <footer className="footer">
             MAT · 도장 회원 관리

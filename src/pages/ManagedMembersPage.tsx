@@ -12,19 +12,50 @@ import {
 import { useState } from 'react'
 import { formatPhoneNumber } from '../domain/phone'
 import { ArrowLeft, ArrowRight, Search } from 'lucide-react'
-import { Link, useNavigate, useParams } from 'react-router'
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useNavigation,
+  useParams,
+  useRevalidator,
+} from 'react-router'
 import { EmptyState, PageHeading, StatusBadge } from '../components/shared'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import { SelectControl } from '../components/SelectControl'
 import { statusLabels } from '../config/statusLabels'
-import { MEMBER_STATES, type ManagedMember, type MemberSearch } from '../domain/memberManagement'
+import {
+  MEMBER_STATES,
+  parseMemberSearch,
+  type ManagedMember,
+  type MemberSearch,
+} from '../domain/memberManagement'
 import { useBranch } from '../hooks/useBranch'
 import { useManagedMembers } from '../hooks/useManagedMembers'
 import { useMemberRegistration } from '../hooks/useMemberRegistration'
 import { MemberDetailWorkspace, type MemberDetailTab } from './MemberDetailWorkspace'
+import { PagePlaceholder } from '../components/PagePlaceholder'
 
 const memberStateLabels = { ...statusLabels, withdrawn: '탈퇴' }
 const DEFAULT_SEARCH: MemberSearch = { q: '', status: 'all', page: 1 }
+
+function readSearch(search: string): MemberSearch {
+  const parameters = new URLSearchParams(search)
+  try {
+    const parsed = parseMemberSearch(parameters)
+    return { ...parsed, q: parameters.get('q') ?? '' }
+  } catch {
+    return DEFAULT_SEARCH
+  }
+}
+
+function searchParameters(search: MemberSearch) {
+  const parameters = new URLSearchParams()
+  if (search.q) parameters.set('q', search.q)
+  if (search.status !== 'all') parameters.set('status', search.status)
+  if (search.page !== 1) parameters.set('page', String(search.page))
+  return parameters.toString()
+}
 
 /** 공식 표의 실제 스크롤 영역을 키보드로 탐색할 수 있게 연결한다. */
 function initializeMemberTableViewport(viewport: HTMLDivElement | null) {
@@ -44,10 +75,12 @@ function MemberRegistrationForm({
   today,
   open,
   onClose,
+  onRegistered,
 }: {
   today: string
   open: boolean
   onClose: () => void
+  onRegistered: () => void
 }) {
   const branch = useBranch()
   const navigate = useNavigate()
@@ -71,7 +104,9 @@ function MemberRegistrationForm({
           onSubmit={(event) => {
             event.preventDefault()
             void registration.submit(input).then((member) => {
-              if (member) navigate(`/admin/${branch.slug}/members/${member.id}`)
+              if (!member) return
+              onRegistered()
+              void navigate(`/admin/${branch.slug}/members/${member.id}`)
             })
           }}
         >
@@ -166,9 +201,21 @@ function MemberRegistrationForm({
 
 export function ManagedMembersPage() {
   const branch = useBranch()
-  const [search, setSearch] = useState<MemberSearch>(DEFAULT_SEARCH)
+  const location = useLocation()
+  const navigate = useNavigate()
+  const navigation = useNavigation()
+  const [draft, setDraft] = useState(() => ({
+    key: location.key,
+    search: readSearch(location.search),
+  }))
+  const search = draft.key === location.key ? draft.search : readSearch(location.search)
+  if (draft.key !== location.key) setDraft({ key: location.key, search })
+  function setSearch(next: MemberSearch, replace = false) {
+    setDraft({ key: location.key, search: next })
+    void navigate({ search: searchParameters(next) }, { replace, preventScrollReset: true })
+  }
   const [registration, setRegistration] = useState<{ today: string; opened: boolean }>()
-  const { loading, error, result } = useManagedMembers(branch.id, search, 0)
+  const { loading, error, result } = useManagedMembers(branch.id, search)
   const directory = result && 'members' in result ? result : undefined
 
   function renderMembers() {
@@ -178,7 +225,7 @@ export function ManagedMembersPage() {
           {error}
         </p>
       )
-    if (loading || !directory) return <p role="status">회원 정보를 불러오는 중입니다.</p>
+    if (loading || !directory) return <PagePlaceholder label="회원 정보를 불러오는 중입니다." />
     if (!directory.members.length)
       return (
         <EmptyState title="검색 결과가 없습니다">
@@ -239,7 +286,7 @@ export function ManagedMembersPage() {
           <Button
             className="montage-button"
             size="large"
-            disabled={!directory || loading}
+            disabled={!directory || loading || navigation.state !== 'idle'}
             onClick={() => {
               if (!directory) return
               setRegistration((previous) => ({
@@ -256,6 +303,7 @@ export function ManagedMembersPage() {
         <MemberRegistrationForm
           today={registration.today}
           open={registration.opened}
+          onRegistered={() => setRegistration(undefined)}
           onClose={() => {
             setRegistration((previous) => previous && { ...previous, opened: false })
           }}
@@ -270,7 +318,7 @@ export function ManagedMembersPage() {
               value={search.q}
               maxLength={100}
               placeholder="회원 이름 또는 전화번호 검색"
-              onChange={(event) => setSearch({ ...search, q: event.target.value, page: 1 })}
+              onChange={(event) => setSearch({ ...search, q: event.target.value, page: 1 }, true)}
             />
           </label>
           <label className="filter-field">
@@ -334,18 +382,14 @@ export function ManagedMembersPage() {
 function ScopedManagedMemberDetailPage() {
   const branch = useBranch()
   const { memberId } = useParams()
+  const revalidator = useRevalidator()
   const [revision, setRevision] = useState(0)
   const detailScope = `${branch.id}:${memberId ?? ''}`
   const [selectedView, setSelectedView] = useState<{ scope: string; tab: MemberDetailTab }>()
-  const { loading, error, result } = useManagedMembers(
-    branch.id,
-    DEFAULT_SEARCH,
-    revision,
-    memberId,
-  )
+  const { loading, error, result } = useManagedMembers(branch.id, DEFAULT_SEARCH, memberId)
   if (error) return <p role="alert">{error}</p>
   if (loading || !result || !('member' in result))
-    return <p role="status">회원 정보를 불러오는 중입니다.</p>
+    return <PagePlaceholder label="회원 정보를 불러오는 중입니다." />
   const member = result.member
   return (
     <>
@@ -358,7 +402,10 @@ function ScopedManagedMemberDetailPage() {
         member={member}
         today={result.today}
         revision={revision}
-        onSaved={() => setRevision(revision + 1)}
+        onSaved={() => {
+          setRevision((previous) => previous + 1)
+          void revalidator.revalidate()
+        }}
         selectedTab={selectedView?.scope === detailScope ? selectedView.tab : 'membership'}
         onTabChange={(tab) => setSelectedView({ scope: detailScope, tab })}
       />

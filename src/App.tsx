@@ -1,9 +1,11 @@
 import {
   createBrowserRouter,
   createRoutesFromElements,
+  matchPath,
   Navigate,
   Outlet,
   Route,
+  useLocation,
 } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { AdminLandingPage, AdminLayout } from './components/AdminLayout'
@@ -20,6 +22,9 @@ import { RouterActivity } from './components/RouterActivity'
 import { SessionLoadingPage } from './components/SessionLoadingPage'
 import { RouteErrorPage } from './components/RouteErrorPage'
 import { adminSession } from './services/adminSession'
+import { loadMembersRoute } from './services/memberRoutes'
+import { useAdminAuth } from './hooks/useAdminAuth'
+import { PagePlaceholder } from './components/PagePlaceholder'
 import './App.css'
 
 function Root() {
@@ -33,6 +38,22 @@ function Root() {
 }
 
 function InitialPage() {
+  const { mode } = useAdminAuth()
+  const location = useLocation()
+  const branchSlug = matchPath('/admin/:branchSlug/*', location.pathname)?.params.branchSlug
+  const canShowBranch = mode === 'authenticated' || mode === 'preview'
+  const loadingLabel = matchPath('/admin/:branchSlug/members/*', location.pathname)
+    ? '회원 정보를 불러오는 중입니다.'
+    : '화면을 불러오는 중입니다.'
+  if (canShowBranch && branchSlug && branchSlug !== 'accounts')
+    return (
+      <>
+        <PwaManifest />
+        <AdminLayout pendingBranchSlug={branchSlug}>
+          <PagePlaceholder label={loadingLabel} />
+        </AdminLayout>
+      </>
+    )
   return (
     <>
       <PwaManifest />
@@ -59,8 +80,12 @@ const router = createBrowserRouter(
         <Route path="/admin/:branchSlug" element={<AdminLayout />}>
           <Route errorElement={<RouteErrorPage />}>
             <Route index element={<DashboardPage />} />
-            <Route path="members" element={<MembersPage />} />
-            <Route path="members/:memberId" element={<MemberDetailPage />} />
+            <Route path="members" loader={loadMembersRoute} element={<MembersPage />} />
+            <Route
+              path="members/:memberId"
+              loader={loadMembersRoute}
+              element={<MemberDetailPage />}
+            />
             <Route path="attendance" element={<AttendancePage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="development" element={<DevelopmentPage />} />
