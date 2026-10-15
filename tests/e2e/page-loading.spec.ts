@@ -97,6 +97,9 @@ function directory(branchId: string, name: string): MemberPage & { environment: 
 test('기본 설정의 동시 상품·기기 조회는 마지막 응답까지 전역 로딩바 하나를 유지한다', async ({
   page,
 }, testInfo) => {
+  const now = new Date(`${TODAY}T03:00:00.000Z`)
+  await page.clock.install({ time: now })
+  await page.clock.pauseAt(now)
   await mockAuthentication(page, syntheticSession())
   const products = await delayedResponse(page, '**/api/admin/dojos/rouge-suwon/products?page=*', {
     branchId: SUWON.id,
@@ -116,6 +119,10 @@ test('기본 설정의 동시 상품·기기 조회는 마지막 응답까지 �
     await page.goto('/admin/suwon/settings')
     await expect.poll(products.requests).toBeGreaterThan(0)
     await expect.poll(devices.requests).toBeGreaterThan(0)
+    await expect(page.getByRole('progressbar', { name: '페이지 로딩' })).toHaveCount(0)
+    await page.clock.runFor(179)
+    await expect(page.getByRole('progressbar', { name: '페이지 로딩' })).toHaveCount(0)
+    await page.clock.runFor(1)
     const progress = await expectLoading(page)
     await expect(
       page.getByRole('button', { name: '태블릿 등록', exact: true, includeHidden: true }),
@@ -134,6 +141,70 @@ test('기본 설정의 동시 상품·기기 조회는 마지막 응답까지 �
   } finally {
     products.release()
     devices.release()
+  }
+})
+
+test('빠른 조회는 막대 없이 바로 시작·완료하고 다음 느린 조회는 새 표시 지연을 적용한다', async ({
+  page,
+}) => {
+  const now = new Date(`${TODAY}T03:00:00.000Z`)
+  await page.clock.install({ time: now })
+  await page.clock.pauseAt(now)
+  await page.addInitScript(() => {
+    const selector = '[role="progressbar"][aria-label="페이지 로딩"]'
+    let insertions = 0
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node instanceof Element && (node.matches(selector) || node.querySelector(selector))) {
+            insertions += 1
+            document.documentElement.setAttribute(
+              'data-test-loading-insertions',
+              String(insertions),
+            )
+          }
+        }
+      }
+    })
+    observer.observe(document, { childList: true, subtree: true })
+  })
+  await mockAuthentication(page, syntheticSession())
+  const first = await delayedResponse(
+    page,
+    '**/api/admin/dojos/rouge-suwon/members?*',
+    directory(SUWON.id, '가상 빠른 조회 회원'),
+  )
+  const next = await delayedResponse(
+    page,
+    '**/api/admin/dojos/rouge-suwon/members?q=waiting&*',
+    directory(SUWON.id, '가상 다음 조회 회원'),
+  )
+  const progress = page.getByRole('progressbar', { name: '페이지 로딩' })
+  try {
+    await page.goto('/admin/suwon/members')
+    await expect.poll(first.requests).toBeGreaterThan(0)
+    await expect(progress).toHaveCount(0)
+    await page.clock.runFor(100)
+    first.release()
+    await expect(page.getByText('가상 빠른 조회 회원', { exact: true })).toBeVisible()
+    await expect(progress).toHaveCount(0)
+    await page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }).fill('waiting')
+    await expect.poll(next.requests).toBeGreaterThan(0)
+    await expect(progress).toHaveCount(0)
+    await page.clock.runFor(179)
+    await expect(progress).toHaveCount(0)
+    expect(await page.locator('html').getAttribute('data-test-loading-insertions')).toBeNull()
+    await page.clock.runFor(1)
+    await expectLoading(page)
+    next.release()
+    await expect(page.getByText('가상 다음 조회 회원', { exact: true })).toBeVisible()
+    await expect(progress).toHaveCount(0)
+    await page.clock.runFor(500)
+    await expect(progress).toHaveCount(0)
+    await expect(page.locator('html')).toHaveAttribute('data-test-loading-insertions', '1')
+  } finally {
+    first.release()
+    next.release()
   }
 })
 
@@ -244,50 +315,60 @@ test('등록 키오스크의 기기 확인·회원 조회·선택·출석 저장
   }
 })
 
-test('지점 이동으로 이전 조회를 취소하면 새 지점 완료 후 로딩이 남거나 이전 응답이 표시되지 않는다', async ({
-  page,
-}) => {
-  await mockAuthentication(page, syntheticSession())
-  const previous = await delayedResponse(
+for (const beforeIndicator of [false, true]) {
+  test(`지점 이동의 ${beforeIndicator ? '표시 전' : '표시 후'} 취소는 로딩과 이전 응답을 남기지 않는다`, async ({
     page,
-    '**/api/admin/dojos/rouge-suwon/members?*',
-    directory(SUWON.id, '가상 이전 지점 회원'),
-  )
-  await page.route('**/api/admin/dojos/rouge-gwangju/dashboard?*', (route) =>
-    route.fulfill({
-      json: {
-        branchId: GWANGJU.id,
-        today: TODAY,
-        expiryThrough: '2026-10-14',
-        attendanceCount: 7,
-        activeCount: 11,
-        expiringCount: 0,
-        members: [],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
-      },
-    }),
-  )
-  let cancelledRequests = 0
-  page.on('requestfailed', (request) => {
-    if (new URL(request.url()).pathname === '/api/admin/dojos/rouge-suwon/members')
-      cancelledRequests += 1
+  }) => {
+    const now = new Date(`${TODAY}T03:00:00.000Z`)
+    await page.clock.install({ time: now })
+    await page.clock.pauseAt(now)
+    await mockAuthentication(page, syntheticSession())
+    const previous = await delayedResponse(
+      page,
+      '**/api/admin/dojos/rouge-suwon/members?*',
+      directory(SUWON.id, '가상 이전 지점 회원'),
+    )
+    await page.route('**/api/admin/dojos/rouge-gwangju/dashboard?*', (route) =>
+      route.fulfill({
+        json: {
+          branchId: GWANGJU.id,
+          today: TODAY,
+          expiryThrough: '2026-10-14',
+          attendanceCount: 7,
+          activeCount: 11,
+          expiringCount: 0,
+          members: [],
+          pagination: { page: 1, pageSize: 20, hasMore: false },
+        },
+      }),
+    )
+    let cancelledRequests = 0
+    page.on('requestfailed', (request) => {
+      if (new URL(request.url()).pathname === '/api/admin/dojos/rouge-suwon/members')
+        cancelledRequests += 1
+    })
+    try {
+      await page.goto('/admin/suwon/members')
+      await expect.poll(previous.requests).toBeGreaterThan(0)
+      const progress = page.getByRole('progressbar', { name: '페이지 로딩' })
+      await page.clock.runFor(beforeIndicator ? 100 : 180)
+      if (beforeIndicator) await expect(progress).toHaveCount(0)
+      if (!beforeIndicator) await expectLoading(page)
+      const cancelledBeforeSwitch = cancelledRequests
+      await page.getByRole('combobox', { name: '관리 지점' }).selectOption(GWANGJU.slug)
+      await expect(page).toHaveURL(/\/admin\/gwangju$/)
+      await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toContainText('7명')
+      await expect.poll(() => cancelledRequests).toBeGreaterThan(cancelledBeforeSwitch)
+      await expect(progress).toHaveCount(0)
+      await page.clock.runFor(500)
+      await expect(progress).toHaveCount(0)
+      previous.release()
+      await expect.poll(previous.finished).toBe(previous.requests())
+      await expect(page.getByText('가상 이전 지점 회원', { exact: true })).toHaveCount(0)
+      await expect(progress).toHaveCount(0)
+      await expect(page.getByRole('combobox', { name: '관리 지점' })).toHaveValue(GWANGJU.slug)
+    } finally {
+      previous.release()
+    }
   })
-  try {
-    await page.goto('/admin/suwon/members')
-    await expect.poll(previous.requests).toBeGreaterThan(0)
-    const progress = await expectLoading(page)
-    const cancelledBeforeSwitch = cancelledRequests
-    await page.getByRole('combobox', { name: '관리 지점' }).selectOption(GWANGJU.slug)
-    await expect(page).toHaveURL(/\/admin\/gwangju$/)
-    await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toContainText('7명')
-    await expect.poll(() => cancelledRequests).toBeGreaterThan(cancelledBeforeSwitch)
-    await expect(progress).toHaveCount(0)
-    previous.release()
-    await expect.poll(previous.finished).toBe(previous.requests())
-    await expect(page.getByText('가상 이전 지점 회원', { exact: true })).toHaveCount(0)
-    await expect(progress).toHaveCount(0)
-    await expect(page.getByRole('combobox', { name: '관리 지점' })).toHaveValue(GWANGJU.slug)
-  } finally {
-    previous.release()
-  }
-})
+}
