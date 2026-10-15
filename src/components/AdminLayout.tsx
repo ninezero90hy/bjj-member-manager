@@ -14,7 +14,17 @@ import { useCompactAdminHeader } from '../hooks/useCompactAdminHeader'
 import { SelectControl } from './SelectControl'
 import { AdminMobileHeader } from './AdminMobileHeader'
 import { NotFoundPage } from '../pages/ProjectPages'
-import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router'
+import { SessionLoadingPage } from './SessionLoadingPage'
+import {
+  Link,
+  Navigate,
+  NavLink,
+  Outlet,
+  useLocation,
+  useNavigate,
+  useNavigation,
+  useParams,
+} from 'react-router'
 
 const navigation = [
   { to: '/admin', label: '도장 현황', icon: LayoutDashboard, end: true },
@@ -70,12 +80,18 @@ export function AdminLayout() {
   const { branchSlug } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
+  const transition = useNavigation()
   const compactHeader = useCompactAdminHeader()
   const availableBranches = mode === 'preview' ? branches : (session?.dojos ?? [])
   const branch = availableBranches.find((candidate) => candidate.slug === branchSlug)
   if (!branch && mode === 'preview') return <NotFoundPage />
   if (!branch) return <AdminBranchAccessNotice unavailable />
   const adminPath = `/admin/${branch.slug}`
+  const targetSlug = transition.location?.pathname.match(/^\/admin\/([^/]+)(?:\/|$)/u)?.[1]
+  const leavingBranch = Boolean(
+    targetSlug && targetSlug !== 'accounts' && targetSlug !== branch.slug,
+  )
+  if (leavingBranch) return <SessionLoadingPage label="다른 지점으로 이동 중입니다." />
   const accessKey = session
     ? `${session.admin.id}:${session.admin.version}:${branch.id}`
     : branch.id
@@ -95,7 +111,9 @@ export function AdminLayout() {
           key={to}
           to={to.replace('/admin', adminPath)}
           end={end}
-          className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+          className={({ isActive, isPending }) =>
+            `nav-link${isActive ? ' active' : ''}${isPending ? ' pending' : ''}`
+          }
         >
           <Icon size={19} aria-hidden="true" />
           {label}
