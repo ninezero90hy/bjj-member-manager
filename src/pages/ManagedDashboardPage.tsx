@@ -28,11 +28,7 @@ export function ManagedDashboardPage() {
   }
   return (
     <>
-      <PageHeading
-        eyebrow="GYM OVERVIEW"
-        title="도장 현황"
-        description="저장된 회원·회원권·출석을 한국 시간 기준으로 집계합니다."
-      />
+      <PageHeading eyebrow="GYM OVERVIEW" title="도장 현황" />
       <section aria-label="현황 조회">
         {loading && <p role="status">도장 현황을 불러오는 중입니다.</p>}
         {error && (
@@ -43,9 +39,7 @@ export function ManagedDashboardPage() {
       </section>
       {result && (
         <>
-          <p className="helper-text dashboard-reference-date">
-            기준 날짜: {result.today} (한국 시간)
-          </p>
+          <p className="helper-text dashboard-reference-date">{result.today} · 한국 시간</p>
           <div className="stats-grid">
             <article className="stat-card" aria-label="오늘 출석 인원">
               <div className="stat-label">오늘 출석</div>
@@ -53,7 +47,6 @@ export function ManagedDashboardPage() {
                 {result.attendanceCount}
                 <small>명</small>
               </strong>
-              <p>하루 한 건 · 환불 후에도 기록 유지</p>
               <Link className="button button-outline" to={`${adminPath}/attendance`}>
                 출석 기록 확인
               </Link>
@@ -64,7 +57,6 @@ export function ManagedDashboardPage() {
                 {result.activeCount}
                 <small>명</small>
               </strong>
-              <p>현재 이용기간·실제 휴회·환불 반영</p>
             </article>
             <article className="stat-card" aria-label="만료 예정 회원 수">
               <div className="stat-label">7일 이내 만료</div>
@@ -73,10 +65,18 @@ export function ManagedDashboardPage() {
                 <small>명</small>
               </strong>
               <p>
-                {result.today} ~ {result.expiryThrough} · 양끝 포함
+                만료일 {result.today}~{result.expiryThrough} 포함
               </p>
             </article>
           </div>
+          <details className="helper-text">
+            <summary>집계 기준</summary>
+            <p>오늘 출석은 회원당 하루 한 건이며, 환불 후에도 기존 출석 기록을 포함합니다.</p>
+            <p>이용 중인 회원은 현재 이용기간·실제 휴회·환불 상태를 반영합니다.</p>
+            <p>
+              만료 예정은 마지막 이용일이 오늘부터 7일 뒤까지인 회원이며, 양끝 날짜를 포함합니다.
+            </p>
+          </details>
           <section className="panel" aria-label="만료 예정 회원" aria-busy={pending}>
             <div className="section-heading">
               <h2>만료 예정 회원</h2>

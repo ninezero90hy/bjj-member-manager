@@ -76,14 +76,14 @@ export function MembershipPauseResolutionPanel({
         {label}: {pause.requestedStartDate} ~ {pause.requestedEndDate}
       </h3>
       <p>
-        현재 마지막 이용일 {plan.beforeEndDate} → {plan.afterEndDate} · 회수 {plan.recoveredDays}일.
-        원신청·구매·결제·출석 기록과 환불 이용 중지는 유지합니다.
+        마지막 이용일 {plan.beforeEndDate} → {plan.afterEndDate} · {plan.recoveredDays}일 회수
       </p>
+      <details className="helper-text">
+        <summary>보존되는 기록</summary>
+        <p>원신청·구매·결제·출석 기록과 환불 이용 중지는 유지합니다.</p>
+      </details>
       {action === 'return' && (
-        <p>
-          한국 시간 기준 {today}부터 복귀합니다. 어제까지의 실제 휴회는 보존하고 오늘부터 남은
-          일수만 회수합니다.
-        </p>
+        <p>오늘({today}, 한국 시간) 복귀 · 어제까지 휴회 유지, 오늘부터 미사용 일수 회수</p>
       )}
       <form
         className="registration-form"

@@ -62,7 +62,7 @@ export function DeviceCredentialPanel({
           >
             <h3 id="device-credential-guide-title">이렇게 진행해주세요</h3>
             <ol>
-              <li>태블릿에서 해당 지점의 출석 화면을 엽니다.</li>
+              <li>태블릿에 해당 지점의 출석 URL을 저장하고 화면을 엽니다.</li>
               <li>연결 코드를 입력해 등록된 태블릿을 연결합니다.</li>
             </ol>
           </section>
@@ -72,8 +72,7 @@ export function DeviceCredentialPanel({
           >
             <h3 id="device-credential-notes-title">꼭 확인해주세요</h3>
             <ul>
-              <li>새 코드는 발급 후 90일 동안 유효합니다.</li>
-              <li>기존 코드는 즉시 만료됩니다. 잃어버리면 새 코드로 교체해주세요.</li>
+              <li>90일 유효 · 기존 코드는 즉시 만료됩니다. 분실하면 새 코드로 교체하세요.</li>
             </ul>
           </section>
           <div className="admin-action-footer">

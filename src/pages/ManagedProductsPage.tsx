@@ -134,8 +134,8 @@ function ProductForm({
             </label>
           </fieldset>
           <p className="helper-text">
-            달력 개월로 계산하며 시작일을 포함합니다. 토요일·공휴일 자동 연장 제외 조건은 새 구매
-            계약에 명시합니다. 기존 구매 조건과 확정 종료일은 바뀌지 않습니다.
+            달력 개월·시작일 포함. 새 구매 계약에 토요일·공휴일 자동 연장 제외 조건을 명시하세요.
+            기존 계약·확정 종료일은 유지됩니다.
           </p>
           {mutation.error && (
             <p className="form-error" role="alert">
@@ -223,9 +223,7 @@ function ProductCatalog() {
       )}
       {!error && !result && <p role="status">상품을 불러오는 중입니다.</p>}
       {result && !result.products.length && (
-        <p className="settings-list-empty">
-          등록된 상품이 없습니다. 이 지점에서 판매할 회원권 상품을 등록해주세요.
-        </p>
+        <p className="settings-list-empty">등록된 상품이 없습니다. 상품 등록을 눌러주세요.</p>
       )}
       <div className="settings-list-table">
         <div className="table-scroll">
@@ -300,7 +298,6 @@ function ProductCatalog() {
 
 /** 탭은 표시만 바꾸고 두 목록의 조회·페이지·초안은 같은 권한 범위 안에서 유지한다. */
 function SettingsWorkspace() {
-  const branch = useBranch()
   const prefix = useId()
   const [selectedTab, setSelectedTab] = useState<SettingsTab>('products')
   const tabButtons = useRef(new Map<SettingsTab, HTMLButtonElement>())
@@ -322,11 +319,7 @@ function SettingsWorkspace() {
   }
   return (
     <div className="settings-workspace">
-      <PageHeading
-        eyebrow="SETTINGS"
-        title="기본 설정"
-        description={`${branch.name}의 회원권 상품과 출석 태블릿을 관리합니다.`}
-      />
+      <PageHeading eyebrow="SETTINGS" title="기본 설정" />
       <div className="settings-tabs" role="tablist" aria-label="기본 설정 보기">
         {settingsTabs.map((tab, index) => (
           <button

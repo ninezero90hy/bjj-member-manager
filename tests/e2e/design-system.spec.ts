@@ -898,10 +898,9 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
     saves.push(route)
   })
   const kiosk = page.getByRole('region', { name: '등록 기기 회원 조회' })
-  const idleText = '30초 동안 입력이 없으면 화면을 초기화합니다.'
-  const saveGuideText = '회원을 확인한 뒤 출석 저장을 눌러주세요. 저장 확인 후에만 완료됩니다.'
+  const idleText = '30초간 입력이 없으면 처음 화면으로 돌아갑니다.'
   const uncertainGuideText =
-    '처음으로 돌아가도 서버에서 이미 저장됐을 수 있습니다. 다시 입력하면 당일 최초 기록을 확인합니다.'
+    '이미 저장됐을 수 있습니다. 다시 입력하면 오늘의 최초 출석 기록을 확인합니다.'
   const expectNoOverflow = async () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   }
@@ -927,10 +926,8 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
         16,
       )
       const idleGuide = kiosk.getByText(idleText, { exact: true })
-      const saveGuide = kiosk.getByText(saveGuideText, { exact: true })
       await expectKioskCopy(idleGuide, 12)
-      await expectKioskCopy(saveGuide, 12)
-      await expectVerticalGap(idleGuide, saveGuide, 8)
+      await expect(kiosk.getByText('출석 저장을 눌러주세요.', { exact: false })).toHaveCount(0)
       const guidanceAppearance = await idleGuide.evaluate((paragraph) => {
         const guidance = paragraph.parentElement
         if (!guidance) throw new Error('입력 안내 영역 관측 실패')
@@ -1000,7 +997,7 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
       fullPage: true,
     })
     await kiosk.getByRole('button', { name: '가**원 선택', exact: true }).click()
-    const readOnlyNotice = kiosk.getByText('회원권 조회입니다. 출석 기록은 저장되지 않습니다.', {
+    const readOnlyNotice = kiosk.getByText('회원권 조회만 완료됐습니다. 출석 저장을 눌러주세요.', {
       exact: true,
     })
     await expectKioskCopy(readOnlyNotice, 12, 'rgb(0, 94, 235)', 1.7)
@@ -1021,7 +1018,7 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
     await saveButton.click()
     await expect.poll(() => saves.length).toBe(1)
     await expect(kiosk.getByRole('button', { name: '저장 확인 중…', exact: true })).toBeDisabled()
-    await expectKioskCopy(kiosk.getByText('저장 응답을 확인해야 완료됩니다.', { exact: true }), 16)
+    await expectKioskCopy(kiosk.getByText('저장 여부를 확인해주세요.', { exact: true }), 16)
     await saves[0].fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
     const retry = kiosk.getByRole('button', { name: '같은 요청으로 다시 확인', exact: true })
     await expect(retry).toBeEnabled()
@@ -1054,7 +1051,7 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
     await saves[1].fulfill({ json: receipt })
     const completed = kiosk.getByRole('heading', { name: '출석 완료', exact: true })
     await expect(completed).toBeVisible()
-    const completionGuide = kiosk.getByText('5초 후 자동으로 처음 화면으로 돌아갑니다.', {
+    const completionGuide = kiosk.getByText('5초 후 처음 화면으로 돌아갑니다.', {
       exact: true,
     })
     await expectKioskCopy(completionGuide, 12)
@@ -1069,7 +1066,7 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
     await page.clock.fastForward(1)
     await expect(completed).toHaveCount(0)
     await expect(kiosk.getByLabel('4자리 중 0자리 입력됨', { exact: true })).toBeVisible()
-    await expectKioskCopy(kiosk.getByText(saveGuideText, { exact: true }), 12)
+    await expectKioskCopy(kiosk.getByText(idleText, { exact: true }), 12)
     expect(unexpectedApiRequests).toEqual([])
   } finally {
     for (const save of saves) await save.abort().catch(() => undefined)

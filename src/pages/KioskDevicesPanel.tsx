@@ -158,7 +158,6 @@ export function KioskDevicesPanel() {
       <div className="settings-list-heading">
         <div>
           <h2>출석 태블릿</h2>
-          <p>등록된 태블릿과 사용 상태를 확인합니다.</p>
         </div>
         <div className="settings-actions">
           <button
@@ -284,10 +283,11 @@ export function KioskDevicesPanel() {
           다음
         </button>
       </nav>
-      <p className="helper-text settings-list-help">
-        기기를 등록한 뒤 연결 코드를 발급하고 해당 지점 태블릿 화면에서 입력해주세요. 연결된
-        태블릿에서 회원 조회와 출석을 처리할 수 있습니다.
-      </p>
+      {result && !result.devices.length && (
+        <p className="helper-text settings-list-help">
+          태블릿 등록 후 연결 코드를 발급해 해당 지점 태블릿에서 입력해주세요.
+        </p>
+      )}
     </section>
   )
 }

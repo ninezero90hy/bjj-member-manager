@@ -247,7 +247,14 @@ function PurchaseForm({
                   {selected.salesTerms || '없음'}
                 </p>
               )}
-              <p>{MEMBERSHIP_CONTRACT_NOTICE}</p>
+              <p>
+                달력 개월로 계산하며 시작일·종료일을 포함합니다. 토요일·공휴일에도 자동 연장되지
+                않습니다. 기존 구매 당시 조건과 확정 날짜는 보존됩니다.
+              </p>
+              <details>
+                <summary>판매 조건 전문</summary>
+                <p>{MEMBERSHIP_CONTRACT_NOTICE}</p>
+              </details>
             </div>
             <label>
               <input

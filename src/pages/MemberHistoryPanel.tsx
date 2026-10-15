@@ -325,11 +325,7 @@ function HistoryRecords({
     history.changes,
   ]
   if (groups.every((records) => !records.length)) {
-    return (
-      <EmptyState title="저장된 이력이 없습니다">
-        이 회원에게 표시할 저장된 이력이 없습니다.
-      </EmptyState>
-    )
+    return <EmptyState title="저장된 이력이 없습니다" />
   }
 
   const periodColumns: HistoryColumn<MembershipPeriodHistory>[] = [
@@ -487,11 +483,6 @@ function ScopedMemberHistoryPanel({
           다음
         </button>
       </nav>
-      <p className="table-caption">
-        {authenticated && managedMember
-          ? '종류별 보존 이력을 페이지 단위로 확인합니다. 현재 휴회의 취소·복귀는 별도 확인 항목에서 처리합니다.'
-          : '종류별 보존 이력을 페이지 단위로 확인합니다. 이 화면은 조회 전용입니다.'}
-      </p>
     </section>
   )
 }

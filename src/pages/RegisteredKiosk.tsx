@@ -159,7 +159,7 @@ export function RegisteredKiosk({
       return (
         <div className="kiosk-result">
           <h1>출석 저장 확인</h1>
-          <p className="kiosk-instruction">저장 응답을 확인해야 완료됩니다.</p>
+          <p className="kiosk-instruction">저장 여부를 확인해주세요.</p>
           {attendance.error && (
             <p className="form-error" role="alert">
               {attendance.error}
@@ -178,8 +178,7 @@ export function RegisteredKiosk({
             </button>
           </div>
           <p className="helper-text">
-            처음으로 돌아가도 서버에서 이미 저장됐을 수 있습니다. 다시 입력하면 당일 최초 기록을
-            확인합니다.
+            이미 저장됐을 수 있습니다. 다시 입력하면 오늘의 최초 출석 기록을 확인합니다.
           </p>
         </div>
       )
@@ -190,7 +189,7 @@ export function RegisteredKiosk({
           <h2>{attendanceHeading(receipt)}</h2>
           {receipt.replayed && (
             <p className="kiosk-status-note">
-              과거 저장 결과 확인입니다. 현재 이용 가능 상태를 다시 승인한 결과가 아닙니다.
+              이전 출석의 저장을 확인했습니다. 현재 이용 가능 여부를 승인한 결과는 아닙니다.
             </p>
           )}
           <dl className="detail-list">
@@ -224,7 +223,7 @@ export function RegisteredKiosk({
               처음으로
             </button>
           </div>
-          <p className="helper-text">5초 후 자동으로 처음 화면으로 돌아갑니다.</p>
+          <p className="helper-text">5초 후 처음 화면으로 돌아갑니다.</p>
         </div>
       )
     if (selection)
@@ -246,7 +245,11 @@ export function RegisteredKiosk({
               <dd>{selection.remainingDays}일 · 종료일 포함</dd>
             </div>
           </dl>
-          <p className="preview-notice">회원권 조회입니다. 출석 기록은 저장되지 않습니다.</p>
+          <p className="preview-notice">
+            {selection.status === 'active'
+              ? '회원권 조회만 완료됐습니다. 출석 저장을 눌러주세요.'
+              : '현재 회원권으로는 출석할 수 없습니다. 출석은 저장되지 않았습니다.'}
+          </p>
           <div className="kiosk-actions">
             {selection.status === 'active' && (
               <button
@@ -269,7 +272,7 @@ export function RegisteredKiosk({
               처음으로
             </button>
           </div>
-          <p className="helper-text">30초 동안 입력이 없으면 화면을 초기화합니다.</p>
+          <p className="helper-text">30초간 입력이 없으면 처음 화면으로 돌아갑니다.</p>
         </div>
       )
     if (lookup)
@@ -374,10 +377,7 @@ export function RegisteredKiosk({
           {busy ? '확인 중…' : '회원 확인'}
         </button>
         <div className="kiosk-guidance">
-          <p className="helper-text">30초 동안 입력이 없으면 화면을 초기화합니다.</p>
-          <p className="helper-text">
-            회원을 확인한 뒤 출석 저장을 눌러주세요. 저장 확인 후에만 완료됩니다.
-          </p>
+          <p className="helper-text">30초간 입력이 없으면 처음 화면으로 돌아갑니다.</p>
         </div>
       </>
     )

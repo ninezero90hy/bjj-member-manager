@@ -26,7 +26,7 @@ export function PageHeading({
 }: {
   eyebrow: string
   title: string
-  description: string
+  description?: string
   action?: ReactNode
 }) {
   return (
@@ -34,18 +34,18 @@ export function PageHeading({
       <div>
         <p className="eyebrow">{eyebrow}</p>
         <h1>{title}</h1>
-        <p className="page-description">{description}</p>
+        {description && <p className="page-description">{description}</p>}
       </div>
       {action}
     </div>
   )
 }
 
-export function EmptyState({ title, children }: { title: string; children: ReactNode }) {
+export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="empty-state">
       <h2>{title}</h2>
-      <p>{children}</p>
+      {children && <p>{children}</p>}
     </div>
   )
 }

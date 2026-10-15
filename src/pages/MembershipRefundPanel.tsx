@@ -47,13 +47,17 @@ export function MembershipRefundPanel({
       >
         <section aria-label="환불 결과 기록">
           <p>
-            대상 현재 기간: {member.membership.startDate} ~ {member.membership.endDate}.
-            원구매·결제·확정 날짜·회원 정보·휴회·출석 기록을 보존하며 이 기간만 이용 중지합니다.
+            대상 기간 {member.membership.startDate}~{member.membership.endDate} · 저장하면 이
+            회원권의 이용이 중지됩니다.
           </p>
           <p>
-            실제 지급은 프로그램 밖에서 처리합니다. 실제 지급한 금액과 일자를 기록해주세요. 금액을
-            자동 계산하거나 지급·카드 취소를 실행하지 않습니다. 한 기간의 환불은 한 번만 기록합니다.
+            이미 지급한 환불금액·일자를 기록하세요. 자동 계산·환불 지급·카드 취소는 실행하지 않으며,
+            기간당 한 번만 기록합니다.
           </p>
+          <details className="helper-text">
+            <summary>보존되는 기록</summary>
+            <p>원구매·결제·확정 날짜·회원 정보·휴회·출석 기록을 보존합니다.</p>
+          </details>
           <form
             className="registration-form"
             onSubmit={(event) => {
