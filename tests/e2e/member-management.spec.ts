@@ -368,7 +368,7 @@ test('회원권은 한 단계 탭과 기본 이력으로 구성하고 등록 전
   }
 })
 
-test('구매 모달을 닫고 재열거나 상세 탭을 이동해도 상품·금액·확인 초안을 유지한다', async ({
+test('구매 모달을 닫고 재열거나 상세 탭을 이동해도 상품·수단·메모·확인 초안을 유지한다', async ({
   page,
 }) => {
   await mockMemberDetail(page, { ...member, currentPeriodVersion: null })
@@ -382,7 +382,6 @@ test('구매 모달을 닫고 재열거나 상세 탭을 이동해도 상품·�
             branchId: member.branchId,
             name: '가상 탭 구매 상품',
             durationMonths: 1,
-            price: 100000,
             isActive: true,
             salesTerms: '',
             version: 1,
@@ -405,7 +404,8 @@ test('구매 모달을 닫고 재열거나 상세 탭을 이동해도 상품·�
   const memo = form.getByRole('textbox', { name: '메모 (선택)', exact: true })
   expect((await paymentMethod.boundingBox())?.height).toBeLessThanOrEqual(50)
   expect((await memo.boundingBox())?.height).toBeGreaterThanOrEqual(96)
-  await form.getByLabel('받은 금액(원)').fill('91000')
+  await paymentMethod.selectOption('card')
+  await form.getByRole('textbox', { name: '메모 (선택)', exact: true }).fill('가상 초안 메모')
   await form.getByRole('checkbox').check()
   await dialog.getByRole('button', { name: '취소', exact: true }).click()
   await expect(dialog).toHaveCount(0)
@@ -416,20 +416,26 @@ test('구매 모달을 닫고 재열거나 상세 탭을 이동해도 상품·�
   await expect(form.getByRole('combobox', { name: '상품', exact: true })).toHaveValue(
     'synthetic-tab-product',
   )
-  await expect(form.getByLabel('받은 금액(원)')).toHaveValue('91000')
+  await expect(paymentMethod).toHaveValue('card')
+  await expect(form.getByRole('textbox', { name: '메모 (선택)', exact: true })).toHaveValue(
+    '가상 초안 메모',
+  )
   await expect(form.getByRole('checkbox')).toBeChecked()
-  await expect(form.getByLabel('받은 금액(원)')).toBeEnabled()
+  await expect(form.getByRole('textbox', { name: '메모 (선택)', exact: true })).toBeEnabled()
   await dialog.press('Escape')
   await expect(dialog).toHaveCount(0)
   await expect(trigger).toBeFocused()
   await trigger.click()
-  await expect(form.getByLabel('받은 금액(원)')).toHaveValue('91000')
+  await expect(paymentMethod).toHaveValue('card')
+  await expect(form.getByRole('textbox', { name: '메모 (선택)', exact: true })).toHaveValue(
+    '가상 초안 메모',
+  )
   await dialog.getByRole('button', { name: '닫기', exact: true }).click()
   await expect(dialog).toHaveCount(0)
   await expect(trigger).toBeFocused()
 })
 
-test('구매 모달은 전후 이용기간과 받은 금액을 함께 보여주며 키보드·작은 화면에서도 조작할 수 있다', async ({
+test('구매 모달은 전후 이용기간과 결제 수단을 보여주며 키보드·작은 화면에서도 조작할 수 있다', async ({
   page,
 }) => {
   const pageErrors: string[] = []
@@ -476,7 +482,6 @@ test('구매 모달은 전후 이용기간과 받은 금액을 함께 보여주�
             branchId: member.branchId,
             name: '1개월권',
             durationMonths: 1,
-            price: 100000,
             isActive: true,
             salesTerms: '',
             version: 1,
@@ -502,7 +507,6 @@ test('구매 모달은 전후 이용기간과 받은 금액을 함께 보여주�
           periodId: 'synthetic-design-period',
           productName: '1개월권',
           durationMonths: 1,
-          amount: 100000,
           calculatedStartDate: '2026-10-01',
           calculatedEndDate: '2026-10-31',
           salesTerms: '',
@@ -521,7 +525,6 @@ test('구매 모달은 전후 이용기간과 받은 금액을 함께 보여주�
         {
           id: 'synthetic-design-payment',
           purchaseId: 'synthetic-design-purchase',
-          amount: 100000,
           method: 'cash',
           paidAt: recording.recordedAt,
           ...recording,
@@ -544,7 +547,9 @@ test('구매 모달은 전후 이용기간과 받은 금액을 함께 보여주�
   const product = dialog.getByRole('combobox', { name: '상품', exact: true })
   await expect(product).toBeFocused()
   await product.selectOption('synthetic-design-product')
-  await expect(dialog.getByLabel('받은 금액(원)')).toHaveValue('100000')
+  await expect(dialog.getByLabel('받은 금액(원)')).toHaveCount(0)
+  await expect(dialog.getByRole('combobox', { name: '결제 수단', exact: true })).toBeVisible()
+  await expect(product.locator('option:checked')).toHaveText('1개월권 · 1개월')
   await expect(dialog.getByText('2026-10-01 ~ 2026-10-31', { exact: true })).toBeVisible()
   await expect(dialog.getByText('2026-11-01 ~ 2026-11-30', { exact: true })).toBeVisible()
   await expect(
@@ -568,7 +573,7 @@ test('구매 모달은 전후 이용기간과 받은 금액을 함께 보여주�
   await expect(dialog.getByRole('button', { name: '닫기', exact: true })).toBeFocused()
   await dialog.getByRole('button', { name: '닫기', exact: true }).press('Shift+Tab')
   await expect(save).toBeFocused()
-  const artifactDirectory = '.wrangler/diagnostics/member-detail-salesforce-2026-10-11'
+  const artifactDirectory = '.wrangler/diagnostics/issue-74/purchase-modal'
   await mkdir(artifactDirectory, { recursive: true })
   await dialog.getByRole('button', { name: '닫기', exact: true }).click()
   await trigger.click()
@@ -1616,7 +1621,6 @@ test('인증 상세에서 현재·이전 기간과 원구매·환불·휴회·�
         periodId: 'current-period',
         productName: '가상 원구매 1개월권',
         durationMonths: 1,
-        amount: 100000,
         calculatedStartDate: '2026-10-02',
         calculatedEndDate: '2026-11-01',
         salesTerms: '시작일 포함·달력 개월 계산',
@@ -1635,7 +1639,6 @@ test('인증 상세에서 현재·이전 기간과 원구매·환불·휴회·�
       {
         id: 'synthetic-payment',
         purchaseId: 'synthetic-purchase',
-        amount: 100000,
         method: 'cash',
         paidAt: recording.recordedAt,
         note: '가상 관리자 결제 메모',
@@ -1646,7 +1649,6 @@ test('인증 상세에서 현재·이전 기간과 원구매·환불·휴회·�
       {
         id: 'synthetic-refund',
         periodId: 'current-period',
-        amount: 80000,
         refundDate: '2026-10-07',
         reason: '가상 환불 사유',
         ...recording,
@@ -1748,11 +1750,13 @@ test('인증 상세에서 현재·이전 기간과 원구매·환불·휴회·�
   await expect(periods.getByRole('cell', { name: '이전 관리 기간', exact: true })).toBeVisible()
   await expect(periods.getByText('2026-07-01 ~ 2026-07-31', { exact: true })).toBeVisible()
   const purchases = panel.getByRole('table', { name: '구매 이력', exact: true })
-  await expect(purchases.getByText('100,000원', { exact: true })).toBeVisible()
+  await expect(purchases.getByRole('columnheader', { name: '구매 금액', exact: true })).toHaveCount(
+    0,
+  )
   await purchases.getByText('당시 기간 계산 기준', { exact: true }).click()
   await expect(purchases.getByText('최소 일수 보장 없음', { exact: true })).toBeVisible()
   const refunds = panel.getByRole('table', { name: '환불 이력', exact: true })
-  await expect(refunds.getByText('80,000원', { exact: true })).toBeVisible()
+  await expect(refunds.getByRole('columnheader', { name: '환불 금액', exact: true })).toHaveCount(0)
   await expect(refunds.getByText(recording.recordedBy, { exact: true })).toBeVisible()
   await expect(refunds.getByText('가상 환불 사유', { exact: true })).toBeVisible()
   await expect(
@@ -1951,14 +1955,15 @@ test('수정 충돌 후 최신 조회하고 전화번호 저장·탈퇴 상태�
   await expect(page.getByRole('button', { name: '회원 정보 수정', exact: true })).toBeDisabled()
 })
 
-test('빈 지점 상품 등록·개월/가격 수정·판매 중지를 저장하고 새로고침한다', async ({ page }) => {
+test('빈 지점 상품 등록·개월 수정·판매 중지를 저장하고 새로고침한다', async ({
+  page,
+}, testInfo) => {
   await mockSession(page)
   let products: {
     id: string
     branchId: string
     name: string
     durationMonths: number
-    price: number
     isActive: boolean
     salesTerms: string
     version: number
@@ -1977,7 +1982,6 @@ test('빈 지점 상품 등록·개월/가격 수정·판매 중지를 저장하
     expect(route.request().postDataJSON()).toEqual({
       name: '가상 1개월권',
       durationMonths: 1,
-      price: 100000,
       isActive: true,
       salesTerms: '도복 대여 약정',
     })
@@ -1987,7 +1991,6 @@ test('빈 지점 상품 등록·개월/가격 수정·판매 중지를 저장하
         branchId: member.branchId,
         name: '가상 1개월권',
         durationMonths: 1,
-        price: 100000,
         isActive: true,
         salesTerms: '도복 대여 약정',
         version: 1,
@@ -2003,7 +2006,6 @@ test('빈 지점 상품 등록·개월/가격 수정·판매 중지를 저장하
     expect(route.request().postDataJSON()).toMatchObject({
       version: 1,
       durationMonths: 3,
-      price: 270000,
       isActive: false,
     })
     products = [
@@ -2011,7 +2013,6 @@ test('빈 지점 상품 등록·개월/가격 수정·판매 중지를 저장하
         ...products[0],
         name: '가상 3개월권',
         durationMonths: 3,
-        price: 270000,
         isActive: false,
         version: 2,
       },
@@ -2025,20 +2026,27 @@ test('빈 지점 상품 등록·개월/가격 수정·판매 중지를 저장하
   await page.getByRole('button', { name: '상품 등록', exact: true }).click()
   const registration = page.getByRole('region', { name: '상품 등록' })
   await registration.getByLabel('상품명', { exact: true }).fill('가상 1개월권')
-  await registration.getByLabel('기본 금액(원)').fill('100000')
   await registration.getByLabel('별도 약정 혜택·판매 조건').fill('도복 대여 약정')
+  const registrationDialog = page.getByRole('dialog', { name: '상품 등록', exact: true })
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 1024 })
+    await expect(registration.getByLabel('기본 금액(원)', { exact: true })).toHaveCount(0)
+    await expect(registration.getByLabel('이용 개월 수', { exact: true })).toHaveValue('1')
+    await registrationDialog.screenshot({
+      path: testInfo.outputPath(`product-registration-${width}.png`),
+    })
+  }
   await registration.getByRole('button', { name: '상품 저장', exact: true }).click()
   await page.getByRole('button', { name: '가상 1개월권 수정' }).click()
   const editor = page.getByRole('region', { name: '상품 수정' })
   await editor.getByLabel('상품명', { exact: true }).fill('가상 3개월권')
   await editor.getByLabel('이용 개월 수').fill('3')
-  await editor.getByLabel('기본 금액(원)').fill('270000')
   await editor.getByRole('checkbox', { name: '판매 중' }).uncheck()
   await editor.getByRole('button', { name: '상품 저장' }).click()
   await expect(page.getByRole('cell', { name: '판매 중지', exact: true })).toBeVisible()
   await page.reload()
   await expect(page.getByRole('cell', { name: '가상 3개월권', exact: true })).toBeVisible()
-  await expect(page.getByRole('cell', { name: '270,000원' })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: '기본 금액', exact: true })).toHaveCount(0)
 })
 
 test('상품 통신 오류를 빈 상품 목록으로 표시하지 않는다', async ({ page }) => {
@@ -2051,136 +2059,149 @@ test('상품 통신 오류를 빈 상품 목록으로 표시하지 않는다', a
   await expect(page.getByText('등록된 상품이 없습니다.', { exact: false })).toHaveCount(0)
 })
 
-test('회원권 구매의 불명확한 응답을 같은 입력·키로 확인하고 확정 기간을 새로고침한다', async ({
-  page,
-}) => {
-  await mockSession(page)
-  let current: ManagedMember = { ...member, currentPeriodVersion: null }
-  const requests: { key?: string; body: string | null }[] = []
-  let releaseFirstSave: (() => void) | undefined
-  const waitingForFirstSave = new Promise<void>((resolve) => {
-    releaseFirstSave = resolve
-  })
-  await page.route('**/api/admin/dojos/rouge-suwon/products?page=*', (route) =>
-    route.fulfill({
-      json: {
-        branchId: member.branchId,
-        products: [
-          {
-            id: 'synthetic-product',
+for (const responseStatus of [503, 422]) {
+  test(`회원권 구매의 불명확한 응답(${responseStatus})을 같은 입력·키로 확인하고 확정 기간을 새로고침한다`, async ({
+    page,
+  }) => {
+    await mockSession(page)
+    let current: ManagedMember = { ...member, currentPeriodVersion: null }
+    const requests: { key?: string; body: string | null }[] = []
+    let releaseFirstSave: (() => void) | undefined
+    const waitingForFirstSave = new Promise<void>((resolve) => {
+      releaseFirstSave = resolve
+    })
+    await page.route('**/api/admin/dojos/rouge-suwon/products?page=*', (route) =>
+      route.fulfill({
+        json: {
+          branchId: member.branchId,
+          products: [
+            {
+              id: 'synthetic-product',
+              branchId: member.branchId,
+              name: '가상 구매 상품',
+              durationMonths: 1,
+              isActive: true,
+              salesTerms: '도복 대여',
+              version: 1,
+            },
+          ],
+          pagination: { page: 1, pageSize: 20, hasMore: false },
+        },
+      }),
+    )
+    await page.route(
+      '**/api/admin/dojos/rouge-suwon/members/synthetic-registered-member',
+      (route) =>
+        route.fulfill({
+          json: {
             branchId: member.branchId,
-            name: '가상 구매 상품',
-            durationMonths: 1,
-            price: 100000,
-            isActive: true,
-            salesTerms: '도복 대여',
-            version: 1,
+            member: current,
+            today: directory.today,
+            environment: 'test',
           },
-        ],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
-      },
-    }),
-  )
-  await page.route('**/api/admin/dojos/rouge-suwon/members/synthetic-registered-member', (route) =>
-    route.fulfill({
-      json: {
-        branchId: member.branchId,
-        member: current,
-        today: directory.today,
-        environment: 'test',
-      },
-    }),
-  )
-  await page.route('**/members/synthetic-registered-member/history?page=*', (route) =>
-    route.fulfill({
-      json: {
-        branchId: member.branchId,
-        memberId: member.id,
-        periods: [],
-        purchases: [],
-        payments: [],
-        refunds: [],
-        pauses: [],
-        changes: [],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
-      },
-    }),
-  )
-  await page.route('**/members/synthetic-registered-member/purchases', async (route) => {
-    requests.push({
-      key: route.request().headers()['idempotency-key'],
-      body: route.request().postData(),
-    })
-    expect(route.request().postDataJSON()).toMatchObject({
-      productId: 'synthetic-product',
-      productVersion: 1,
-      memberVersion: 1,
-      periodId: null,
-      periodVersion: null,
-      amount: 90000,
-      method: 'cash',
-      termsConfirmed: true,
-      expectedToday: '2026-10-07',
-    })
-    if (requests.length === 1) {
-      await waitingForFirstSave
-      return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
-    }
-    current = {
-      ...current,
-      version: 2,
-      currentPeriodVersion: 1,
-      status: 'active',
-      membership: {
-        id: 'synthetic-period',
-        productName: '가상 구매 상품',
-        startDate: '2026-10-07',
-        endDate: '2026-11-06',
+        }),
+    )
+    await page.route('**/members/synthetic-registered-member/history?page=*', (route) =>
+      route.fulfill({
+        json: {
+          branchId: member.branchId,
+          memberId: member.id,
+          periods: [],
+          purchases: [],
+          payments: [],
+          refunds: [],
+          pauses: [],
+          changes: [],
+          pagination: { page: 1, pageSize: 20, hasMore: false },
+        },
+      }),
+    )
+    await page.route('**/members/synthetic-registered-member/purchases', async (route) => {
+      requests.push({
+        key: route.request().headers()['idempotency-key'],
+        body: route.request().postData(),
+      })
+      expect(route.request().postDataJSON()).not.toHaveProperty('amount')
+      expect(route.request().postDataJSON()).toMatchObject({
+        productId: 'synthetic-product',
+        productVersion: 1,
+        memberVersion: 1,
+        periodId: null,
+        periodVersion: null,
+        method: 'cash',
+        note: '가상 구매 메모',
+        termsConfirmed: true,
+        expectedToday: '2026-10-07',
+      })
+      if (requests.length === 1) {
+        await waitingForFirstSave
+        return route.fulfill({
+          status: responseStatus,
+          json: {
+            code: responseStatus === 422 ? 'REQUEST_CONTRACT_CHANGED' : 'DATABASE_UNAVAILABLE',
+          },
+        })
+      }
+      current = {
+        ...current,
+        version: 2,
+        currentPeriodVersion: 1,
         status: 'active',
-        pauses: [],
-      },
-    }
-    return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 2 } })
+        membership: {
+          id: 'synthetic-period',
+          productName: '가상 구매 상품',
+          startDate: '2026-10-07',
+          endDate: '2026-11-06',
+          status: 'active',
+          pauses: [],
+        },
+      }
+      return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 2 } })
+    })
+    // 현황의 연장 링크와 동일한 쿼리로 열고 저장 뒤 자동 재개방을 방지한다.
+    await page.goto('/admin/suwon/members/synthetic-registered-member?purchase=1')
+    await expect(page).toHaveURL(/members\/synthetic-registered-member\?purchase=1$/)
+    const dialog = page.getByRole('dialog', { name: '회원권 등록', exact: true })
+    await expect(dialog).toBeVisible()
+    const form = dialog.getByRole('region', { name: '회원권 구매' })
+    await form
+      .getByRole('combobox', { name: '상품', exact: true })
+      .selectOption('synthetic-product')
+    await form.getByRole('textbox', { name: '메모 (선택)', exact: true }).fill('가상 구매 메모')
+    await expect(form.getByText('2026-10-07 ~ 2026-11-06', { exact: true })).toBeVisible()
+    await form.getByRole('checkbox').check()
+    await form.getByRole('button', { name: '구매 내용 저장' }).click()
+    await expect.poll(() => requests.length).toBe(1)
+    await expect(dialog.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
+    await expect(dialog.getByRole('button', { name: '취소', exact: true })).toBeDisabled()
+    await dialog.press('Escape')
+    await expect(dialog).toBeVisible()
+    releaseFirstSave?.()
+    await expect(form.getByRole('alert')).toContainText('저장 결과가 확정되지 않았습니다')
+    await expect(form.getByRole('textbox', { name: '메모 (선택)', exact: true })).toBeDisabled()
+    // 승인된 시안 3: 미확정 구매 모달을 닫아 최초 입력·키를 폐기하면 중복 구매 위험이 생긴다.
+    await expect(dialog.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
+    await expect(dialog.getByRole('button', { name: '취소', exact: true })).toBeDisabled()
+    await dialog.press('Escape')
+    await expect(dialog).toBeVisible()
+    await expect(form.getByRole('textbox', { name: '메모 (선택)', exact: true })).toHaveValue(
+      '가상 구매 메모',
+    )
+    await expect(form.getByRole('textbox', { name: '메모 (선택)', exact: true })).toBeDisabled()
+    await expect(form.getByRole('checkbox')).toBeChecked()
+    await expect(form.getByRole('alert')).toContainText('저장 결과가 확정되지 않았습니다')
+    expect(requests).toHaveLength(1)
+    await form.getByRole('button', { name: '저장 결과 확인' }).click()
+    expect(requests[1]).toEqual(requests[0])
+    await expect(dialog).toHaveCount(0)
+    await expect(page).toHaveURL(/members\/synthetic-registered-member$/)
+    await expect(page.getByText('2026-11-06까지 이용 가능', { exact: true })).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page).toHaveURL(/members\/synthetic-registered-member$/)
+    await expect(page.getByText('2026-11-06까지 이용 가능', { exact: true })).toBeVisible()
   })
-  // 현황의 연장 링크와 동일한 쿼리로 열고 저장 뒤 자동 재개방을 방지한다.
-  await page.goto('/admin/suwon/members/synthetic-registered-member?purchase=1')
-  await expect(page).toHaveURL(/members\/synthetic-registered-member\?purchase=1$/)
-  const dialog = page.getByRole('dialog', { name: '회원권 등록', exact: true })
-  await expect(dialog).toBeVisible()
-  const form = dialog.getByRole('region', { name: '회원권 구매' })
-  await form.getByRole('combobox', { name: '상품', exact: true }).selectOption('synthetic-product')
-  await form.getByLabel('받은 금액(원)').fill('90000')
-  await expect(form.getByText('2026-10-07 ~ 2026-11-06', { exact: true })).toBeVisible()
-  await form.getByRole('checkbox').check()
-  await form.getByRole('button', { name: '구매 내용 저장' }).click()
-  await expect.poll(() => requests.length).toBe(1)
-  await expect(dialog.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
-  await expect(dialog.getByRole('button', { name: '취소', exact: true })).toBeDisabled()
-  await dialog.press('Escape')
-  await expect(dialog).toBeVisible()
-  releaseFirstSave?.()
-  await expect(form.getByRole('alert')).toContainText('저장 결과가 확정되지 않았습니다')
-  await expect(form.getByLabel('받은 금액(원)')).toBeDisabled()
-  // 승인된 시안 3: 미확정 구매 모달을 닫아 최초 입력·키를 폐기하면 중복 구매 위험이 생긴다.
-  await expect(dialog.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
-  await expect(dialog.getByRole('button', { name: '취소', exact: true })).toBeDisabled()
-  await dialog.press('Escape')
-  await expect(dialog).toBeVisible()
-  await expect(form.getByLabel('받은 금액(원)')).toHaveValue('90000')
-  await expect(form.getByLabel('받은 금액(원)')).toBeDisabled()
-  await expect(form.getByRole('checkbox')).toBeChecked()
-  await expect(form.getByRole('alert')).toContainText('저장 결과가 확정되지 않았습니다')
-  expect(requests).toHaveLength(1)
-  await form.getByRole('button', { name: '저장 결과 확인' }).click()
-  expect(requests[1]).toEqual(requests[0])
-  await expect(dialog).toHaveCount(0)
-  await expect(page).toHaveURL(/members\/synthetic-registered-member$/)
-  await expect(page.getByText('2026-11-06까지 이용 가능', { exact: true })).toBeVisible()
-  await page.reload()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page).toHaveURL(/members\/synthetic-registered-member$/)
-  await expect(page.getByText('2026-11-06까지 이용 가능', { exact: true })).toBeVisible()
-})
+}
 
 test('현재 기간 추가 구매의 전후 날짜를 확인하고 충돌은 성공으로 표시하지 않는다', async ({
   page,
@@ -2210,7 +2231,6 @@ test('현재 기간 추가 구매의 전후 날짜를 확인하고 충돌은 성
             branchId: member.branchId,
             name: '추가 구매 상품',
             durationMonths: 1,
-            price: 100000,
             isActive: true,
             salesTerms: '',
             version: 1,
@@ -2444,9 +2464,9 @@ test('보상 일수·사유를 확인하고 불명확한 저장은 같은 입력
   await expect(page.getByText('2026-11-03까지 이용 가능', { exact: true })).toBeVisible()
 })
 
-test('환불 지급 결과를 수기로 기록하고 불명확한 저장은 같은 입력·키로 재확인한다', async ({
+test('환불일·사유를 기록하고 불명확한 저장은 같은 입력·키로 재확인한다', async ({
   page,
-}) => {
+}, testInfo) => {
   await mockSession(page)
   let current: ManagedMember = {
     ...member,
@@ -2496,7 +2516,6 @@ test('환불 지급 결과를 수기로 기록하고 불명확한 저장은 같�
       memberVersion: 1,
       periodId: 'synthetic-refund-period',
       periodVersion: 1,
-      amount: 73000,
       refundDate: directory.today,
       reason: '가상 환불 기록',
     })
@@ -2521,17 +2540,26 @@ test('환불 지급 결과를 수기로 기록하고 불명확한 저장은 같�
   await page.goto('/admin/suwon/members/synthetic-registered-member')
   await openMembershipActions(page)
   await page.getByRole('button', { name: '환불 결과 기록', exact: true }).click()
-  const form = page.getByRole('region', { name: '환불 결과 기록' })
-  await expect(form.getByLabel('실제 환불금액(원)', { exact: true })).toHaveValue('')
-  await form.getByLabel('실제 환불금액(원)', { exact: true }).fill('73000')
-  await form.getByLabel('환불 사유', { exact: true }).fill('가상 환불 기록')
+  const form = page.getByRole('dialog', { name: '환불 결과 기록·회원권 이용 중지', exact: true })
+  await expect(form.getByLabel('실제 환불금액(원)', { exact: true })).toHaveCount(0)
+  await expect(form.getByLabel('실제 환불일', { exact: true })).toHaveValue(directory.today)
+  await form.getByRole('textbox', { name: '환불 사유', exact: true }).fill('가상 환불 기록')
   await expect(
-    form.getByText('이미 지급한 환불금액·일자를 기록하세요.', { exact: false }),
+    form.getByText('이미 지급했거나 카드 취소한 환불 결과', { exact: false }),
   ).toBeVisible()
-  await form.getByRole('checkbox').check()
+  await expect(form.getByRole('button', { name: '환불 기록 저장', exact: true })).toBeDisabled()
+  await form.getByRole('checkbox', { name: /환불 지급 또는 카드 취소가 완료됐으며/ }).check()
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 1024 })
+    await expect(form.getByLabel('실제 환불금액(원)', { exact: true })).toHaveCount(0)
+    await expect(form.getByRole('textbox', { name: '환불 사유', exact: true })).toHaveValue(
+      '가상 환불 기록',
+    )
+    await form.screenshot({ path: testInfo.outputPath(`refund-${width}.png`) })
+  }
   await form.getByRole('button', { name: '환불 기록 저장' }).click()
   await expect(form.getByRole('alert')).toContainText('같은 요청으로 다시 확인')
-  await expect(form.getByLabel('실제 환불금액(원)', { exact: true })).toBeDisabled()
+  await expect(form.getByLabel('실제 환불일', { exact: true })).toBeDisabled()
   await form.getByRole('button', { name: '저장 결과 확인' }).click()
   expect(requests[1]).toEqual(requests[0])
   // 이전 DOM의 열린 메뉴를 확인하기 전에 재조회한 환불 요약이 반영됐는지 기다린다.
@@ -2610,7 +2638,6 @@ test('환불 버전 충돌은 성공으로 표시하지 않고 최신 회원을 
       memberVersion: 1,
       periodId: 'synthetic-refund-period',
       periodVersion: 1,
-      amount: 73000,
       refundDate: directory.today,
       reason: '가상 환불 기록',
     })
@@ -2623,16 +2650,14 @@ test('환불 버전 충돌은 성공으로 표시하지 않고 최신 회원을 
   await openMembershipActions(page)
   await page.getByRole('button', { name: '환불 결과 기록', exact: true }).click()
   const form = page.getByRole('region', { name: '환불 결과 기록' })
-  await expect(form.getByLabel('실제 환불금액(원)', { exact: true })).toHaveValue('')
-  await form.getByLabel('실제 환불금액(원)', { exact: true }).fill('73000')
+  await expect(form.getByLabel('실제 환불금액(원)', { exact: true })).toHaveCount(0)
+  await expect(form.getByLabel('실제 환불일', { exact: true })).toHaveValue(directory.today)
   await form.getByLabel('환불 사유', { exact: true }).fill('가상 환불 기록')
-  await expect(
-    form.getByText('이미 지급한 환불금액·일자를 기록하세요.', { exact: false }),
-  ).toBeVisible()
+  await expect(form.getByText('환불일과 사유를 기록하세요.', { exact: false })).toBeVisible()
   await form.getByRole('checkbox').check()
   await form.getByRole('button', { name: '환불 기록 저장' }).click()
   await expect(form.getByRole('alert')).toContainText('최신')
-  await expect(form.getByLabel('실제 환불금액(원)', { exact: true })).toBeEnabled()
+  await expect(form.getByLabel('실제 환불일', { exact: true })).toBeEnabled()
   await expect(
     page.getByText(
       '이 기간은 이미 환불로 이용 중지됐습니다. 기존 환불 기록은 이력에서 확인해주세요.',

@@ -79,7 +79,6 @@ export async function prepareBackupBusiness(database: D1Database) {
       ...(await currentPeriod(database, actor)),
       productId: 'rouge-suwon-month-1',
       productVersion: 1,
-      amount: 100000,
       method: 'cash',
       note: '가상 복구 결제',
       expectedToday: TODAY,
@@ -164,7 +163,6 @@ export async function prepareBackupBusiness(database: D1Database) {
     MEMBER_ID,
     {
       ...period,
-      amount: 50000,
       refundDate: TODAY,
       reason: '가상 복구 환불 지급 기록',
     },
@@ -258,7 +256,7 @@ export async function verifyRestoredBusiness(database: D1Database, fixture: Back
     history.purchases.some((purchase) => purchase.id === 'fixture-suwon-active-prior-purchase'),
   )
   assert.equal(history.refunds.length, 1)
-  assert.equal(history.refunds[0]?.amount, 50000)
+  assert(!Object.hasOwn(history.refunds[0] ?? {}, 'amount'))
   assert.equal(history.refunds[0]?.reason, '가상 복구 환불 지급 기록')
   for (const kind of ['extension', 'pause', 'pause_cancel', 'compensation', 'adjustment', 'refund'])
     assert(history.changes.some((change) => change.kind === kind))

@@ -20,6 +20,7 @@ import { AuthError, authJson, readAuthBody, type AuthEnvironment } from '../auth
 import { createMemberRegistrationStore } from './registration.ts'
 import { createMemberQueryStore } from './queries.ts'
 import { createMemberHistoryStore } from './history.ts'
+import { readCurrentBusinessInput } from '../business/input.ts'
 
 type MemberDependencies = BranchAccessDependencies & {
   registration?: ReturnType<typeof createMemberRegistrationStore>
@@ -171,7 +172,7 @@ export async function memberManagementResponse(
             actor,
             branchId,
             memberId,
-            parseMembershipRefund(await readAuthBody(request)),
+            parseMembershipRefund(await readCurrentBusinessInput(request)),
             request.headers.get('Idempotency-Key') ?? '',
             now,
           ),
@@ -204,7 +205,7 @@ export async function memberManagementResponse(
             actor,
             branchId,
             memberId,
-            parsePurchaseInput(await readAuthBody(request)),
+            parsePurchaseInput(await readCurrentBusinessInput(request)),
             request.headers.get('Idempotency-Key') ?? '',
             now,
           ),

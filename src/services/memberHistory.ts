@@ -48,6 +48,7 @@ export function readSalesTermsSnapshot(value: unknown) {
   const decoded: unknown = JSON.parse(serialized)
   const terms = record(decoded)
   if (
+    'priceKrw' in terms ||
     typeof terms.startDayIncluded !== 'boolean' ||
     typeof terms.weekendHolidayAutoExtension !== 'boolean' ||
     typeof terms.minimumDaysGuaranteed !== 'boolean' ||
@@ -150,7 +151,7 @@ function entries(value: unknown): unknown[] {
   return value
 }
 
-/** 인증 이력은 기존 날짜·금액 검증에 처리자·시각·판매 조건·변경 상태 검증을 추가한다. */
+/** 인증 이력은 날짜 검증에 처리자·시각·판매 조건·변경 상태 검증을 추가한다. */
 export function parseManagedHistory(
   value: unknown,
   branchId: string,

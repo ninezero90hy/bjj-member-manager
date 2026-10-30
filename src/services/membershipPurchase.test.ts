@@ -10,7 +10,6 @@ const input: PurchaseInput = {
   memberVersion: 1,
   periodId: null,
   periodVersion: null,
-  amount: 90000,
   method: 'cash',
   note: '',
   expectedToday: '2026-10-07',
@@ -43,7 +42,6 @@ it('구매 충돌과 서버 오류를 보존해 재조회 또는 같은 키 재�
 it('새 구매 스냅샷을 기존 보존 이력 조회 형식으로 다시 읽는다', () => {
   const serialized = createPurchaseSalesTerms({
     durationMonths: 3,
-    price: 270000,
     salesTerms: '도복 대여 약정',
   })
   expect(readSalesTermsSnapshot(serialized)).toMatchObject({
@@ -53,4 +51,6 @@ it('새 구매 스냅샷을 기존 보존 이력 조회 형식으로 다시 읽�
     minimumDaysGuaranteed: false,
   })
   expect(readSalesTermsSnapshot(serialized).description).toContain('도복 대여 약정')
+  const snapshot: unknown = JSON.parse(serialized)
+  expect(snapshot).not.toHaveProperty('priceKrw')
 })

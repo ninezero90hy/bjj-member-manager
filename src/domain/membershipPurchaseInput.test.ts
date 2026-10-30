@@ -6,7 +6,6 @@ const input: PurchaseInput = {
   memberVersion: 1,
   periodId: null,
   periodVersion: null,
-  amount: 90000,
   method: 'cash',
   note: ' 메모 ',
   expectedToday: '2026-10-07',
@@ -18,6 +17,7 @@ describe('구매 저장 입력 경계', () => {
   it.each([
     { ...input, endDate: '2099-12-31' },
     { ...input, durationMonths: 100 },
+    { ...input, amount: 0 },
     { ...input, amount: -1 },
     { ...input, amount: 1.5 },
     { ...input, termsConfirmed: false },

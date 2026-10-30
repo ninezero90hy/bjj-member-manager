@@ -26,7 +26,7 @@ const snapshot: BranchPreviewData = {
       },
     },
   ],
-  products: [{ id: 'fixture-product', name: '가상 1개월권', durationMonths: 1, price: 100000 }],
+  products: [{ id: 'fixture-product', name: '가상 1개월권', durationMonths: 1 }],
   metadata: {
     source: 'd1',
     environment: 'test',
@@ -49,7 +49,6 @@ const history: MemberHistory = {
       periodId: 'fixture-period',
       productName: '가상 1개월권',
       durationMonths: 1,
-      amount: 100000,
       calculatedStartDate: '2026-10-02',
       calculatedEndDate: '2026-11-01',
       salesTerms: '시작일 포함·달력 개월',
@@ -60,7 +59,6 @@ const history: MemberHistory = {
     {
       id: 'fixture-payment',
       purchaseId: 'fixture-purchase',
-      amount: 100000,
       method: 'cash',
       paidAt: '2026-10-05T00:00:00.000Z',
     },
@@ -195,7 +193,7 @@ describe('read-only preview API client', () => {
       description: '과거 일수 상품',
       body: {
         ...snapshot,
-        products: [{ id: 'old', name: '30일권', durationDays: 30, price: 100000 }],
+        products: [{ id: 'old', name: '30일권', durationDays: 30 }],
       },
     },
     {

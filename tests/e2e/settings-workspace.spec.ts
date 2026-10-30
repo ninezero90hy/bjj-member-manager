@@ -13,7 +13,6 @@ const PRODUCT: ManagedProduct = {
   branchId: SUWON.id,
   name: '일반 1개월권',
   durationMonths: 1,
-  price: 100_000,
   isActive: true,
   salesTerms: '개인 도복 지참',
   version: 1,
@@ -70,7 +69,6 @@ async function mockSettingsLists(page: Page) {
         branchId,
         name: '일반 3개월권',
         durationMonths: 3,
-        price: 270_000,
       },
       {
         ...PRODUCT,
@@ -78,7 +76,6 @@ async function mockSettingsLists(page: Page) {
         branchId,
         name: '일반 6개월권',
         durationMonths: 6,
-        price: 500_000,
         isActive: false,
       },
     ]
@@ -179,7 +176,7 @@ test('상품 표는 공통 밀도와 조작 크기를 유지하고 긴 상품 �
     expect(await longName.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
       true,
     )
-    await expect(normalRow.getByRole('cell', { name: '100,000원', exact: true })).toHaveCSS(
+    await expect(normalRow.getByRole('cell', { name: '1개월', exact: true })).toHaveCSS(
       'white-space',
       'nowrap',
     )
@@ -410,7 +407,6 @@ test('기본설정 시안 1은 두 업무 탭과 목록을 유지하고 모달 �
   const productName = dialog.getByLabel('상품명', { exact: true })
   await expect(productName).toBeFocused()
   await productName.fill('수정 중인 가상 상품')
-  await dialog.getByLabel('기본 금액(원)', { exact: true }).fill('120000')
   await dialog
     .getByRole('textbox', { name: '별도 약정 혜택·판매 조건', exact: true })
     .fill('초안 조건')
@@ -438,7 +434,7 @@ test('기본설정 시안 1은 두 업무 탭과 목록을 유지하고 모달 �
   await expect(productPanel.getByText('2페이지', { exact: true })).toBeVisible()
   await edit.click()
   await expect(productName).toHaveValue('수정 중인 가상 상품')
-  await expect(dialog.getByLabel('기본 금액(원)', { exact: true })).toHaveValue('120000')
+  await expect(dialog.getByLabel('기본 금액(원)', { exact: true })).toHaveCount(0)
   await expect(
     dialog.getByRole('textbox', { name: '별도 약정 혜택·판매 조건', exact: true }),
   ).toHaveValue('초안 조건')
@@ -591,7 +587,6 @@ test('상품 수정 모달은 저장 중·미확정에 닫기를 막고 같은 �
     expect(JSON.parse(saves[saves.length - 1].body)).toEqual({
       name: '수정 확정 상품',
       durationMonths: 1,
-      price: 120_000,
       isActive: true,
       salesTerms: PRODUCT.salesTerms,
       version: 1,
@@ -605,7 +600,7 @@ test('상품 수정 모달은 저장 중·미확정에 닫기를 막고 같은 �
       return
     }
     expect(saves[1]).toEqual(saves[0])
-    product = { ...PRODUCT, name: '수정 확정 상품', price: 120_000, version: 2 }
+    product = { ...PRODUCT, name: '수정 확정 상품', version: 2 }
     await route.fulfill({ json: { branchId: SUWON.id, targetId: PRODUCT.id, version: 2 } })
   })
   try {
@@ -614,7 +609,6 @@ test('상품 수정 모달은 저장 중·미확정에 닫기를 막고 같은 �
     const listsBeforeSave = listRequests
     const dialog = page.getByRole('dialog', { name: '상품 수정', exact: true })
     await dialog.getByLabel('상품명', { exact: true }).fill('수정 확정 상품')
-    await dialog.getByLabel('기본 금액(원)', { exact: true }).fill('120000')
     await dialog.getByRole('button', { name: '상품 저장', exact: true }).click()
     await expect.poll(() => saves.length).toBe(1)
     const close = dialog.getByRole('button', { name: '닫기', exact: true })

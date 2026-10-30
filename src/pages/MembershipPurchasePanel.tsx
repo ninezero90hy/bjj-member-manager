@@ -43,7 +43,6 @@ function PurchaseForm({
   const [selection, setSelection] = useState({
     id: '',
     productVersion: 0,
-    amount: 0,
     method: 'cash',
     note: '',
     confirmed: false,
@@ -123,7 +122,6 @@ function PurchaseForm({
               memberVersion: member.version,
               periodId: member.membership?.id ?? null,
               periodVersion: member.currentPeriodVersion ?? null,
-              amount: selection.amount,
               method,
               note: selection.note,
               expectedToday: today,
@@ -160,7 +158,6 @@ function PurchaseForm({
                     ...selection,
                     id: product?.id ?? '',
                     productVersion: product?.version ?? 0,
-                    amount: product?.price ?? 0,
                     confirmed: false,
                   })
                 }}
@@ -170,24 +167,10 @@ function PurchaseForm({
                   .filter((product) => product.isActive)
                   .map((product) => (
                     <option key={product.id} value={product.id}>
-                      {product.name} · {product.durationMonths}개월 ·{' '}
-                      {product.price.toLocaleString('ko-KR')}원
+                      {product.name} · {product.durationMonths}개월
                     </option>
                   ))}
               </SelectControl>
-            </label>
-            <label>
-              받은 금액(원)
-              <input
-                type="number"
-                required
-                min={0}
-                step={1}
-                value={selection.amount}
-                onChange={(event) =>
-                  setSelection({ ...selection, amount: Number(event.target.value) })
-                }
-              />
             </label>
             <label>
               결제 수단

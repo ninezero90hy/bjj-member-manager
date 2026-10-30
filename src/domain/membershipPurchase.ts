@@ -10,7 +10,6 @@ export type PurchaseInput = {
   memberVersion: number
   periodId: string | null
   periodVersion: number | null
-  amount: number
   method: (typeof PAYMENT_METHODS)[number]
   note: string
   expectedToday: string
@@ -23,7 +22,6 @@ const PURCHASE_FIELDS = [
   'memberVersion',
   'periodId',
   'periodVersion',
-  'amount',
   'method',
   'note',
   'expectedToday',
@@ -46,10 +44,6 @@ export function parsePurchaseInput(value: unknown): PurchaseInput {
     !('periodVersion' in value) ||
     !('productVersion' in value) ||
     !('memberVersion' in value) ||
-    !('amount' in value) ||
-    typeof value.amount !== 'number' ||
-    !Number.isSafeInteger(value.amount) ||
-    value.amount < 0 ||
     !('method' in value) ||
     !('note' in value) ||
     typeof value.note !== 'string' ||
@@ -70,7 +64,6 @@ export function parsePurchaseInput(value: unknown): PurchaseInput {
     memberVersion: parseMemberVersion(value.memberVersion),
     periodId: value.periodId,
     periodVersion: value.periodVersion === null ? null : parseMemberVersion(value.periodVersion),
-    amount: value.amount,
     method,
     note: value.note.trim(),
     expectedToday: addDays(value.expectedToday, 0),
@@ -78,17 +71,15 @@ export function parsePurchaseInput(value: unknown): PurchaseInput {
   }
 }
 
-/** 판매 당시 개월·기본 금액·계약 적용 조건·별도 혜택을 기존 이력 조회 형식으로 고정한다. */
+/** 판매 당시 개월·계약 적용 조건·별도 혜택을 기존 이력 조회 형식으로 고정한다. */
 export function createPurchaseSalesTerms(product: {
   durationMonths: number
-  price: number
   salesTerms: string
 }): string {
   return JSON.stringify({
     version: 'calendar-months-v1',
     durationUnit: 'month',
     durationMonths: product.durationMonths,
-    priceKrw: product.price,
     startDayIncluded: true,
     endDayIncluded: true,
     weekendHolidayAutoExtension: false,

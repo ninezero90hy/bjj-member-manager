@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { seedDatabaseFixtures } from './database/fixtures.ts'
+import { verifyLegacyMoneyBackup } from './database/legacy-backup.ts'
 import {
   prepareBackupBusiness,
   readBackupBusinessViews,
@@ -79,6 +80,7 @@ async function verifyBackupRecovery() {
     console.log(
       `격리 로컬 SQL 복원: ${after.tables.length}개 테이블·전체 행·스키마·FK·마이그레이션 동일. 원격 실행 없음.`,
     )
+    await verifyLegacyMoneyBackup(rehearsalRoot)
   } finally {
     await rm(rehearsalRoot, { recursive: true, force: true })
   }

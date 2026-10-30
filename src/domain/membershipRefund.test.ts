@@ -4,16 +4,14 @@ const input = {
   memberVersion: 2,
   periodId: 'period',
   periodVersion: 1,
-  amount: 73000,
   refundDate: '2026-10-07',
   reason: '실제 환불 사유',
 }
-it('수기 금액·일자·필수 사유만 보존하며 원금 비율·사용 일수로 금액을 다시 계산하지 않는다', () => {
+it('환불일·필수 사유와 대상 기간 버전을 보존한다', () => {
   expect(parseMembershipRefund({ ...input, reason: ' 실제 환불 사유 ' })).toEqual(input)
-  expect(parseMembershipRefund({ ...input, amount: 0 }).amount).toBe(0)
-  expect(parseMembershipRefund({ ...input, amount: 123456 }).amount).toBe(123456)
 })
 it.each([
+  { ...input, amount: 0 },
   { ...input, amount: -1 },
   { ...input, amount: 1.2 },
   { ...input, amount: '73000' },
@@ -27,6 +25,6 @@ it.each([
   { ...input, status: 'active' },
   { ...input, purchaseId: 'purchase' },
   { ...input, endDate: '2026-10-07' },
-])('잘못된 금액·날짜·버전·부분 취소/상태 입력을 거절한다', (invalid) =>
+])('구 금액 필드·잘못된 날짜·버전·부분 취소/상태 입력을 거절한다', (invalid) =>
   expect(() => parseMembershipRefund(invalid)).toThrow(),
 )

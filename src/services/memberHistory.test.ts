@@ -7,14 +7,15 @@ const recording = {
   recordedById: 'synthetic-admin',
   recordedAt: '2026-10-07T00:00:00.000Z',
 }
-const terms = JSON.stringify({
+const termsFields = {
   version: 'calendar-months-v1',
   startDayIncluded: true,
   weekendHolidayAutoExtension: false,
   minimumDaysGuaranteed: false,
   description: '달력 개월 계산',
   additionalCondition: '원문 보존 검사',
-})
+}
+const terms = JSON.stringify(termsFields)
 const history: MemberHistory = {
   branchId: 'rouge-suwon',
   memberId: 'synthetic-member',
@@ -25,7 +26,6 @@ const history: MemberHistory = {
       periodId: 'period',
       productName: '가상 당시 상품',
       durationMonths: 1,
-      amount: 100000,
       calculatedStartDate: '2026-10-01',
       calculatedEndDate: '2026-10-31',
       salesTerms: '달력 개월 계산',
@@ -38,7 +38,6 @@ const history: MemberHistory = {
     {
       id: 'payment',
       purchaseId: 'purchase',
-      amount: 100000,
       method: 'cash',
       paidAt: recording.recordedAt,
       note: '가상 수기 결제 메모',
@@ -49,7 +48,6 @@ const history: MemberHistory = {
     {
       id: 'refund',
       periodId: 'period',
-      amount: 80000,
       refundDate: '2026-10-07',
       reason: '가상 환불 사유',
       ...recording,
@@ -95,7 +93,7 @@ const history: MemberHistory = {
 }
 
 describe('인증된 회원 이력 검증', () => {
-  it('환불과 원구매 날짜·금액·원문 조건·처리자·휴회 복귀·변경 상태를 그대로 보존한다', () => {
+  it('환불과 원구매 날짜·메모·원문 조건·처리자·휴회 복귀·변경 상태를 그대로 보존한다', () => {
     expect(parseManagedHistory(history, history.branchId, history.memberId, 1)).toEqual(history)
     expect(
       parseManagedHistory(history, history.branchId, history.memberId, 1).purchases[0]
@@ -111,6 +109,15 @@ describe('인증된 회원 이력 검증', () => {
     { ...history, refunds: [{ ...history.refunds[0], recordedAt: '2026-02-30T00:00:00.000Z' }] },
     { ...history, refunds: [{ ...history.refunds[0], amount: -1 }] },
     { ...history, purchases: [{ ...history.purchases[0], salesTermsSnapshotJson: '{}' }] },
+    {
+      ...history,
+      purchases: [
+        {
+          ...history.purchases[0],
+          salesTermsSnapshotJson: JSON.stringify({ ...termsFields, priceKrw: 0 }),
+        },
+      ],
+    },
     {
       ...history,
       purchases: [{ ...history.purchases[0], salesTermsSnapshotJson: 'invalid json' }],

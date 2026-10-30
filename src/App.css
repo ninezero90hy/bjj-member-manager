@@ -1227,17 +1227,6 @@
   border-top: 1px solid var(--mat-border);
   background: var(--mat-surface);
 }
-.admin-action-dialog
-  .admin-action-dialog-body
-  .membership-purchase-form
-  .registration-fields
-  > label:has(textarea) {
-  grid-column: auto;
-}
-.admin-action-dialog .membership-purchase-form .registration-fields textarea {
-  min-height: var(--mat-control-height);
-  height: var(--mat-control-height);
-}
 .purchase-period-review {
   padding-top: var(--mat-space-5);
   border-top: 1px solid var(--mat-border);

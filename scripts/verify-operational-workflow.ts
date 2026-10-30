@@ -62,7 +62,6 @@ export async function verifyOperationalWorkflow(database: D1Database, actor: Mem
     {
       name: '통합 검증 1개월',
       durationMonths: 1,
-      price: 100000,
       isActive: true,
       salesTerms: '시작·종료일 포함, 달력 개월',
     },
@@ -86,7 +85,6 @@ export async function verifyOperationalWorkflow(database: D1Database, actor: Mem
         memberVersion: current.version,
         periodId: current.membership?.id ?? null,
         periodVersion: current.currentPeriodVersion ?? null,
-        amount: 100000,
         method: 'cash',
         note: '가상 수기 결제',
         expectedToday: TODAY,

@@ -8,7 +8,7 @@ it('기기 인증 마이그레이션은 원문·관계와 해제 상태를 보�
       '../../migrations/0001_initial_schema.sql',
       '../../migrations/0002_admin_auth.sql',
       '../../migrations/0003_product_management.sql',
-      '../../fixtures/database/development.sql',
+      '../../fixtures/database/legacy-money.sql',
       '../../migrations/0004_membership_pause_purchase_marker.sql',
       '../../migrations/0005_kiosk_device_credentials.sql',
     ].map((path) => readFile(new URL(path, import.meta.url), 'utf8')),

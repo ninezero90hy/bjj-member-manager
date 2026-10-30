@@ -54,6 +54,7 @@ import { promisify } from 'node:util'
 import type { D1Database } from '@cloudflare/workers-types'
 import { getPlatformProxy } from 'wrangler'
 import { seedDatabaseFixtures } from './database/fixtures.ts'
+import { readDatabaseSnapshot } from './database/local-backup.ts'
 import { bootstrapApprovedAdmin, createAdminAccountStore } from '../workers/auth/accounts.ts'
 import { createAdminSessionStore } from '../workers/auth/sessions.ts'
 import { sessionCsrf } from '../workers/auth/access.ts'
@@ -243,10 +244,8 @@ async function verifyMemberHistory(database: D1Database, actor: MemberActor, reg
   assert.equal(conditions.startDayIncluded, true)
   assert.equal(conditions.weekendHolidayAutoExtension, false)
   await database
-    .prepare(
-      'UPDATE membership_products SET name = ?, price_krw = ?, duration_months = ? WHERE id = ?',
-    )
-    .bind('가상 수정 상품', 555000, 6, 'rouge-suwon-month-1')
+    .prepare('UPDATE membership_products SET name = ?, duration_months = ? WHERE id = ?')
+    .bind('가상 수정 상품', 6, 'rouge-suwon-month-1')
     .run()
   await database
     .prepare('UPDATE members SET phone = ?, phone_last4 = ? WHERE id = ?')
@@ -558,7 +557,6 @@ async function verifyProducts(database: D1Database, actor: MemberActor) {
   const input = {
     name: '가상 1개월 상품',
     durationMonths: 1,
-    price: 100000,
     isActive: true,
     salesTerms: '약정한 혜택 없음',
   }
@@ -593,7 +591,6 @@ async function verifyProducts(database: D1Database, actor: MemberActor) {
     {
       name: '변경된 기존 상품',
       durationMonths: 6,
-      price: 500000,
       isActive: false,
       salesTerms: '새 조건',
       version: linkedProduct.version,
@@ -610,7 +607,6 @@ async function verifyProducts(database: D1Database, actor: MemberActor) {
       ...input,
       name: '가상 3개월 변경 상품',
       durationMonths: 3,
-      price: 270000,
       isActive: false,
       version: 1,
     },
@@ -716,9 +712,22 @@ async function verifyProducts(database: D1Database, actor: MemberActor) {
   )
   assert.equal(success.status, 201)
   assert.equal(success.headers.get('Cache-Control'), 'no-store')
+  const beforeRetiredPrice = await readDatabaseSnapshot(database)
+  const retiredPrice = await productManagementResponse(
+    new Request(`${ORIGIN}/api/admin/dojos/${SUWON}/products`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ ...input, price: 100000 }),
+    }),
+    environment,
+    dependencies,
+  )
+  assert.equal(retiredPrice.status, 422)
+  const retiredPriceBody: unknown = await retiredPrice.json()
+  assert(isRecord(retiredPriceBody) && retiredPriceBody.code === 'REQUEST_CONTRACT_CHANGED')
+  assert.deepEqual(await readDatabaseSnapshot(database), beforeRetiredPrice)
   for (const invalid of [
     { ...input, durationMonths: 0 },
-    { ...input, price: 1.5 },
     { ...input, dojoId: GWANGJU },
   ]) {
     assert.equal(
@@ -766,7 +775,6 @@ async function verifyMembershipPurchases(database: D1Database, actor: MemberActo
     {
       name: '가상 구매 1개월권',
       durationMonths: 1,
-      price: 100000,
       isActive: true,
       salesTerms: '보존할 도복 대여 약정',
     },
@@ -780,7 +788,6 @@ async function verifyMembershipPurchases(database: D1Database, actor: MemberActo
     memberVersion: 1,
     periodId: null,
     periodVersion: null,
-    amount: 90000,
     method: 'cash',
     note: '가상 수기 결제',
     expectedToday: '2026-10-07',
@@ -803,7 +810,7 @@ async function verifyMembershipPurchases(database: D1Database, actor: MemberActo
   assert(kiosk.some((entry) => entry.id === member.id))
   assert(!JSON.stringify(kiosk).includes(input.note))
   assert(kiosk.every((entry) => !('payments' in entry) && !('note' in entry)))
-  assert.equal(firstHistory.payments[0].amount, 90000)
+  assert(!Object.hasOwn(firstHistory.payments[0], 'amount'))
   assert.equal(firstHistory.payments[0].purchaseId, firstHistory.purchases[0].id)
   assert.match(firstHistory.purchases[0].salesTerms, /보존할 도복 대여 약정/)
   assert(firstHistory.purchases[0].salesTermsSnapshotJson?.includes('weekendHolidayAutoExtension'))
@@ -890,7 +897,6 @@ async function verifyMembershipPurchases(database: D1Database, actor: MemberActo
     {
       name: '새 조건 상품',
       durationMonths: 3,
-      price: 270000,
       isActive: false,
       salesTerms: '새 혜택',
       version: 1,
@@ -924,7 +930,6 @@ async function verifyMembershipPurchases(database: D1Database, actor: MemberActo
     {
       name: '가상 구매 1개월권',
       durationMonths: 1,
-      price: 100000,
       isActive: true,
       salesTerms: '보존할 도복 대여 약정',
       version: 2,
@@ -942,14 +947,13 @@ async function verifyMembershipPurchases(database: D1Database, actor: MemberActo
     .run()
   await database
     .prepare(
-      'INSERT INTO membership_refunds (id, dojo_id, member_id, period_id, amount_krw, refund_date, reason, created_by_admin_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO membership_refunds (id, dojo_id, member_id, period_id, refund_date, reason, created_by_admin_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     )
     .bind(
       crypto.randomUUID(),
       SUWON,
       member.id,
       refundedPeriodId,
-      50000,
       input.expectedToday,
       '가상 환불 보존 검증',
       actor.adminId,
@@ -1134,7 +1138,6 @@ async function verifyMembershipPurchases(database: D1Database, actor: MemberActo
     {
       name: '다른 지점 가상 상품',
       durationMonths: 1,
-      price: 100000,
       isActive: true,
       salesTerms: '',
     },
@@ -1189,7 +1192,6 @@ async function verifyMembershipPurchases(database: D1Database, actor: MemberActo
       {
         name: `가상 ${months}개월 검증`,
         durationMonths: months,
-        price: 100000,
         isActive: true,
         salesTerms: '',
       },
@@ -1386,6 +1388,20 @@ async function verifyMembershipPurchases(database: D1Database, actor: MemberActo
     200,
   )
   assert.deepEqual(await counts(), afterHttp)
+  const beforeRetiredAmount = await readDatabaseSnapshot(database)
+  const retiredAmount = await memberManagementResponse(
+    new Request(`${ORIGIN}/api/admin/dojos/${SUWON}/members/${httpMember.id}/purchases`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ ...httpInput, amount: 90000 }),
+    }),
+    environment,
+    dependencies,
+  )
+  assert.equal(retiredAmount.status, 422)
+  const retiredAmountBody: unknown = await retiredAmount.json()
+  assert(isRecord(retiredAmountBody) && retiredAmountBody.code === 'REQUEST_CONTRACT_CHANGED')
+  assert.deepEqual(await readDatabaseSnapshot(database), beforeRetiredAmount)
   for (const [override, status] of [
     [{ Origin: 'https://foreign.invalid' }, 403],
     [{ 'X-CSRF-Token': '' }, 403],
@@ -1430,7 +1446,6 @@ async function verifyMembershipRefunds(database: D1Database, actor: MemberActor)
     {
       name: '가상 환불 검증 상품',
       durationMonths: 1,
-      price: 100000,
       isActive: true,
       salesTerms: '환불 원문 보존',
     },
@@ -1458,7 +1473,6 @@ async function verifyMembershipRefunds(database: D1Database, actor: MemberActor)
         memberVersion: 1,
         periodId: null,
         periodVersion: null,
-        amount: 100000,
         method: 'cash',
         note: '환불 후 보존 메모',
         expectedToday: '2026-10-07',
@@ -1473,7 +1487,6 @@ async function verifyMembershipRefunds(database: D1Database, actor: MemberActor)
       memberVersion: profile.version,
       periodId: profile.membership.id,
       periodVersion: profile.currentPeriodVersion ?? 0,
-      amount: 73000,
       refundDate: '2026-10-07',
       reason: '가상 환불 원문 검증',
     }
@@ -1562,7 +1575,7 @@ async function verifyMembershipRefunds(database: D1Database, actor: MemberActor)
     1,
     NOW,
   )
-  assert.equal(history?.refunds[0]?.amount, 73000)
+  assert(!Object.hasOwn(history?.refunds[0] ?? {}, 'amount'))
   assert.equal(history?.refunds[0]?.reason, target.input.reason)
   assert.equal(history?.refunds[0]?.recordedById, actor.adminId)
   assert(
@@ -1587,7 +1600,7 @@ async function verifyMembershipRefunds(database: D1Database, actor: MemberActor)
         actor,
         SUWON,
         target.member.id,
-        { ...target.input, amount: 1 },
+        { ...target.input, reason: '다른 사유' },
         'refund-original-key',
         NOW,
       ),
@@ -1748,7 +1761,6 @@ async function verifyMembershipRefunds(database: D1Database, actor: MemberActor)
         memberVersion: purchaseRace.input.memberVersion,
         periodId: purchaseRace.input.periodId,
         periodVersion: purchaseRace.input.periodVersion,
-        amount: 100000,
         method: 'cash',
         note: '경합 구매',
         expectedToday: '2026-10-07',
@@ -1806,6 +1818,16 @@ async function verifyMembershipRefunds(database: D1Database, actor: MemberActor)
     ).status,
     400,
   )
+  const beforeRetiredRefund = await readDatabaseSnapshot(database)
+  const retiredRefund = await memberManagementResponse(
+    request({}, { ...rollback.input, amount: 73000 }),
+    environment,
+    { now: () => new Date(NOW) },
+  )
+  assert.equal(retiredRefund.status, 422)
+  const retiredRefundBody: unknown = await retiredRefund.json()
+  assert(isRecord(retiredRefundBody) && retiredRefundBody.code === 'REQUEST_CONTRACT_CHANGED')
+  assert.deepEqual(await readDatabaseSnapshot(database), beforeRetiredRefund)
   await database.exec(
     "CREATE TRIGGER reject_refund_http BEFORE INSERT ON membership_refunds BEGIN SELECT RAISE(ABORT, 'synthetic HTTP rollback'); END",
   )
@@ -1853,7 +1875,6 @@ async function verifyMembershipRefunds(database: D1Database, actor: MemberActor)
       memberVersion: compensated.version,
       periodId: compensated.membership.id,
       periodVersion: compensated.currentPeriodVersion ?? null,
-      amount: 100000,
       method: 'cash',
       note: '새 이용기간',
       expectedToday: '2026-10-07',
@@ -1897,7 +1918,6 @@ async function verifyMembershipCompensations(database: D1Database, actor: Member
     {
       name: '가상 보상 검증 상품',
       durationMonths: 1,
-      price: 100000,
       isActive: true,
       salesTerms: '보존 약정',
     },
@@ -1921,7 +1941,6 @@ async function verifyMembershipCompensations(database: D1Database, actor: Member
       memberVersion: 1,
       periodId: null,
       periodVersion: null,
-      amount: 100000,
       method: 'cash',
       note: '보존할 결제 메모',
       expectedToday: '2026-10-07',
@@ -2568,10 +2587,7 @@ try {
       )
       assert(
         history?.refunds.some(
-          (refund) =>
-            refund.periodId === row.periodId &&
-            refund.amount === 73000 &&
-            refund.recordedById === saved.adminId,
+          (refund) => refund.periodId === row.periodId && refund.recordedById === saved.adminId,
         ),
       )
       assert(

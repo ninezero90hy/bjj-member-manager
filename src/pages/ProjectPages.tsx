@@ -64,7 +64,6 @@ function PreviewSettingsPage() {
             <tr>
               <th>상품명</th>
               <th>기간</th>
-              <th>예시 가격</th>
             </tr>
           </thead>
           <tbody>
@@ -74,7 +73,6 @@ function PreviewSettingsPage() {
                   <strong>{item.name}</strong>
                 </td>
                 <td>{item.durationMonths}개월</td>
-                <td>{item.price.toLocaleString('ko-KR')}원</td>
               </tr>
             ))}
           </tbody>

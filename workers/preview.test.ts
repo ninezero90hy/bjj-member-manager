@@ -52,7 +52,7 @@ function fixtureReader(overrides: Partial<PreviewReader> = {}): PreviewReader {
     })),
     members: vi.fn(async () => [MEMBER]),
     products: vi.fn(async () => [
-      { id: 'fictional-product', name: '가상 1개월권', durationMonths: 1, price: 100000 },
+      { id: 'fictional-product', name: '가상 1개월권', durationMonths: 1 },
     ]),
     kioskMembers: vi.fn(async (_branchId, _lastFour, today) => [
       { id: MEMBER.id, displayName: '가**원', membership: MEMBER.membership, today },
@@ -118,9 +118,7 @@ function fixtureQueryResult(
       { periodId: 'fictional-period', startDate: '2026-10-10', endDate: '2026-10-12' },
     ])
   if (sql.includes('FROM membership_products'))
-    return result([
-      { id: 'fictional-product', name: '가상 1개월권', durationMonths: 1, price: 100000 },
-    ])
+    return result([{ id: 'fictional-product', name: '가상 1개월권', durationMonths: 1 }])
   if (sql.includes('FROM members m')) {
     const { membership, ...member } = MEMBER
     expect(membership).toBeDefined()
@@ -260,9 +258,7 @@ describe('fictional D1 preview HTTP boundary', () => {
     expect(await response.json()).toEqual({
       branchId: BRANCH_ID,
       members: [MEMBER],
-      products: [
-        { id: 'fictional-product', name: '가상 1개월권', durationMonths: 1, price: 100000 },
-      ],
+      products: [{ id: 'fictional-product', name: '가상 1개월권', durationMonths: 1 }],
       metadata: {
         source: 'd1',
         environment: 'development',

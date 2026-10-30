@@ -5,7 +5,6 @@ const input = {
   memberVersion: 1,
   periodId: 'period',
   periodVersion: 1,
-  amount: 73000,
   refundDate: '2026-10-07',
   reason: '환불 사유',
 }

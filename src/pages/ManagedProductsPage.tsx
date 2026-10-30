@@ -14,7 +14,6 @@ import { KioskDevicesPanel } from './KioskDevicesPanel'
 const NEW_PRODUCT: ProductInput = {
   name: '',
   durationMonths: 1,
-  price: 0,
   isActive: true,
   salesTerms: '',
 }
@@ -45,7 +44,6 @@ function ProductForm({
       ? {
           name: product.name,
           durationMonths: product.durationMonths,
-          price: product.price,
           isActive: product.isActive,
           salesTerms: product.salesTerms,
         }
@@ -105,18 +103,7 @@ function ProductForm({
                 }
               />
             </label>
-            <label>
-              기본 금액(원)
-              <input
-                type="number"
-                required
-                min={0}
-                step={1}
-                value={input.price}
-                onChange={(event) => setInput({ ...input, price: Number(event.target.value) })}
-              />
-            </label>
-            <label>
+            <label className="form-field-wide">
               별도 약정 혜택·판매 조건
               <textarea
                 maxLength={2000}
@@ -232,7 +219,6 @@ function ProductCatalog() {
               <tr>
                 <th>상품명</th>
                 <th>기간</th>
-                <th>기본 금액</th>
                 <th>판매 상태</th>
                 <th>관리</th>
               </tr>
@@ -244,7 +230,6 @@ function ProductCatalog() {
                     <strong>{product.name}</strong>
                   </td>
                   <td>{product.durationMonths}개월</td>
-                  <td>{product.price.toLocaleString('ko-KR')}원</td>
                   <td>
                     <span
                       className={`status-badge ${product.isActive ? 'mat-badge-success' : 'mat-badge-danger'}`}

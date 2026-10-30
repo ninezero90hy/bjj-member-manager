@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { D1Database } from '@cloudflare/workers-types'
+import {
+  LEGACY_PURCHASE_ID,
+  LEGACY_PURCHASE_NOTES,
+  legacyMigrationSources,
+  legacyMoneyStatements,
+} from './legacy-money.ts'
+import {
+  prepareBackupBusiness,
+  readBackupBusinessViews,
+  verifyRestoredBusiness,
+} from './backup-business.ts'
+import {
+  createLocalBackupTarget,
+  exportLocalBackup,
+  readDatabaseSnapshot,
+  restoreLocalBackup,
+  runLocalBackupCommand,
+  verifyDatabaseIntegrity,
+  withLocalBackupDatabase,
+} from './local-backup.ts'
+
+/** 금액 차이와 마이그레이션 이력 외 모든 원본 행을 값 노출 없이 대조한다. */
+async function nonfinancialSnapshot(database: D1Database) {
+  const tables = (await readDatabaseSnapshot(database)).tables.filter(
+    (table) => !['d1_migrations', 'sqlite_sequence'].includes(table.name),
+  )
+  const snapshots: { name: string; sha256: string }[] = []
+  for (const { name } of tables) {
+    const columns = await database.prepare(`PRAGMA table_info(${name})`).all<{ name: string }>()
+    const projection = columns.results
+      .filter((column) => !['price_krw', 'amount_krw'].includes(column.name))
+      .map((column) => {
+        if (column.name === 'sales_terms_snapshot_json')
+          return `json_remove(${column.name},'$.priceKrw') AS ${column.name}`
+        if (name === 'audit_logs' && ['before_json', 'after_json'].includes(column.name))
+          return `json_remove(${column.name},'$.price','$.amount') AS ${column.name}`
+        return column.name
+      })
+    const rows = await database
+      .prepare(`SELECT ${projection.join(',')} FROM ${name}`)
+      .all<Record<string, unknown>>()
+    const canonical = rows.results
+      .map((row) =>
+        JSON.stringify(
+          Object.fromEntries(
+            Object.entries(row).sort(([left], [right]) => left.localeCompare(right)),
+          ),
+        ),
+      )
+      .sort()
+    snapshots.push({
+      name,
+      sha256: createHash('sha256').update(JSON.stringify(canonical)).digest('hex'),
+    })
+  }
+  return snapshots
+}
+
+/** 복원된 구버전 금액과 JSON 가격이 실제로 제거되고 결제 원문은 남았는지 확인한다. */
+async function verifyMoneyRemoval(database: D1Database) {
+  for (const table of [
+    'membership_products',
+    'membership_purchases',
+    'payments',
+    'membership_refunds',
+  ]) {
+    const columns = await database.prepare(`PRAGMA table_info(${table})`).all<{ name: string }>()
+    assert(columns.results.every((column) => !['price_krw', 'amount_krw'].includes(column.name)))
+  }
+  const snapshots = await database
+    .prepare(
+      "SELECT count(*) AS total FROM membership_purchases WHERE json_type(sales_terms_snapshot_json,'$.priceKrw') IS NOT NULL",
+    )
+    .first<{ total: number }>()
+  assert.equal(snapshots?.total, 0)
+  const audits = await database
+    .prepare(
+      "SELECT count(*) AS total FROM audit_logs WHERE json_type(before_json,'$.price') IS NOT NULL OR json_type(before_json,'$.amount') IS NOT NULL OR json_type(after_json,'$.price') IS NOT NULL OR json_type(after_json,'$.amount') IS NOT NULL",
+    )
+    .first<{ total: number }>()
+  assert.equal(audits?.total, 0)
+  const notes = await database
+    .prepare('SELECT notes FROM payments WHERE purchase_id=? ORDER BY paid_at,created_at,id')
+    .bind(LEGACY_PURCHASE_ID)
+    .all<{ notes: string }>()
+  assert.deepEqual(
+    notes.results.map((row) => row.notes),
+    LEGACY_PURCHASE_NOTES,
+  )
+  const audit = await database
+    .prepare(
+      "SELECT json_extract(after_json,'$.paymentId') AS paymentId FROM audit_logs WHERE id=?",
+    )
+    .bind(`legacy-purchase-${LEGACY_PURCHASE_ID}`)
+    .first<{ paymentId: string }>()
+  assert.equal(audit?.paymentId, `${LEGACY_PURCHASE_ID}-payment`)
+  await verifyDatabaseIntegrity(database)
+}
+
+/** 과거 SQL 격리 복원·금액 삭제 후 신규 업무가 섞인 백업을 다시 복원한다. */
+export async function verifyLegacyMoneyBackup(rehearsalRoot: string) {
+  const migrationsDirectory = join(rehearsalRoot, 'legacy-migrations')
+  await mkdir(migrationsDirectory, { mode: 0o700 })
+  for (const source of await legacyMigrationSources())
+    await writeFile(join(migrationsDirectory, source.name), source.sql, { mode: 0o600, flag: 'wx' })
+  const legacy = await createLocalBackupTarget(
+    join(rehearsalRoot, 'legacy-source'),
+    migrationsDirectory,
+  )
+  const migrated = await createLocalBackupTarget(join(rehearsalRoot, 'legacy-restored'))
+  await runLocalBackupCommand(legacy, ['migrations', 'apply', 'DB'])
+  const before = await withLocalBackupDatabase(legacy, async (database) => {
+    await database.batch((await legacyMoneyStatements()).map((sql) => database.prepare(sql)))
+    await verifyDatabaseIntegrity(database)
+    return {
+      snapshot: await readDatabaseSnapshot(database),
+      nonfinancial: await nonfinancialSnapshot(database),
+    }
+  })
+  const legacyPath = join(rehearsalRoot, 'protected-legacy-backup', 'legacy.sql')
+  const legacyDigest = await exportLocalBackup(legacy, legacyPath)
+  await restoreLocalBackup(legacy, migrated, legacyPath, legacyDigest)
+  assert.deepEqual(await withLocalBackupDatabase(migrated, readDatabaseSnapshot), before.snapshot)
+  await runLocalBackupCommand(migrated, ['migrations', 'apply', 'DB'])
+  const mixed = await withLocalBackupDatabase(migrated, async (database) => {
+    await verifyMoneyRemoval(database)
+    assert.deepEqual(await nonfinancialSnapshot(database), before.nonfinancial)
+    const business = await prepareBackupBusiness(database)
+    await verifyMoneyRemoval(database)
+    return {
+      snapshot: await readDatabaseSnapshot(database),
+      business,
+      views: await readBackupBusinessViews(database, business.actor),
+    }
+  })
+  const mixedPath = join(rehearsalRoot, 'protected-mixed-backup', 'mixed.sql')
+  const mixedDigest = await exportLocalBackup(migrated, mixedPath)
+  const restored = await createLocalBackupTarget(join(rehearsalRoot, 'mixed-restored'))
+  await restoreLocalBackup(migrated, restored, mixedPath, mixedDigest)
+  await runLocalBackupCommand(restored, ['migrations', 'apply', 'DB'])
+  await withLocalBackupDatabase(restored, async (database) => {
+    assert.deepEqual(await readDatabaseSnapshot(database), mixed.snapshot)
+    await verifyMoneyRemoval(database)
+    assert.equal(await readBackupBusinessViews(database, mixed.business.actor), mixed.views)
+    await verifyRestoredBusiness(database, mixed.business)
+    await verifyDatabaseIntegrity(database)
+  })
+  assert.deepEqual(await withLocalBackupDatabase(legacy, readDatabaseSnapshot), before.snapshot)
+  console.log(
+    '구금액 SQL 복원→금액 4열·JSON 삭제, 모든 지점 결제 원문·멱등 영수증 보존, 신규 업무 혼합 백업 재복원·환불 이용 중지·출석 재확인 통과. 원격 실행 없음.',
+  )
+}

@@ -317,7 +317,7 @@ export function createD1PreviewReader(
       return queryRows<MembershipProduct>(
         database
           .prepare(
-            `SELECT id, name, duration_months AS durationMonths, price_krw AS price
+            `SELECT id, name, duration_months AS durationMonths
             FROM membership_products WHERE dojo_id = ? AND is_active = 1 ORDER BY duration_months, id`,
           )
           .bind(branchId),
@@ -371,18 +371,18 @@ export function createD1PreviewReader(
         ),
         historyRows<MembershipPurchaseHistory>(
           `id, period_id AS periodId, product_name_snapshot AS productName, duration_months_snapshot AS durationMonths,
-            amount_krw AS amount, calculated_start_date AS calculatedStartDate, calculated_end_date AS calculatedEndDate,
+            calculated_start_date AS calculatedStartDate, calculated_end_date AS calculatedEndDate,
             CAST(COALESCE(json_extract(sales_terms_snapshot_json, '$.description'), '') AS TEXT) AS salesTerms, purchased_at AS purchasedAt`,
           'membership_purchases',
           'purchased_at DESC',
         ),
         historyRows<PaymentHistory>(
-          'id, purchase_id AS purchaseId, amount_krw AS amount, method, paid_at AS paidAt',
+          'id, purchase_id AS purchaseId, method, paid_at AS paidAt',
           'payments',
           'paid_at DESC',
         ),
         historyRows<MembershipRefundHistory>(
-          'id, period_id AS periodId, amount_krw AS amount, refund_date AS refundDate, reason',
+          'id, period_id AS periodId, refund_date AS refundDate, reason',
           'membership_refunds',
           'created_at DESC',
         ),

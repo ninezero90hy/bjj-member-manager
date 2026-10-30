@@ -26,7 +26,6 @@ export type MembershipProduct = {
   id: string
   name: string
   durationMonths: number
-  price: number
 }
 
 export type BranchPreviewData = {
@@ -53,7 +52,6 @@ export type MembershipPurchaseHistory = {
   periodId: string
   productName: string
   durationMonths: number
-  amount: number
   calculatedStartDate: string
   calculatedEndDate: string
   salesTerms: string
@@ -65,7 +63,6 @@ export type PaymentHistory = {
   note?: string
   id: string
   purchaseId: string
-  amount: number
   method: 'cash' | 'card' | 'bank_transfer' | 'other'
   paidAt: string
 } & Partial<HistoryRecording>
@@ -73,7 +70,6 @@ export type PaymentHistory = {
 export type MembershipRefundHistory = {
   id: string
   periodId: string
-  amount: number
   refundDate: string
   reason: string
 } & Partial<HistoryRecording>

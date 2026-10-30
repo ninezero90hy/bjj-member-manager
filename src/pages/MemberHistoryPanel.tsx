@@ -143,7 +143,6 @@ const purchaseColumns: HistoryColumn<MembershipPurchaseHistory>[] = [
     heading: '당시 계산한 이용기간',
     value: (purchase) => formatPeriod(purchase.calculatedStartDate, purchase.calculatedEndDate),
   },
-  { heading: '구매 금액', value: (purchase) => `${purchase.amount.toLocaleString('ko-KR')}원` },
   {
     heading: '당시 판매 조건',
     value: (purchase) => <SalesTerms purchase={purchase} />,
@@ -153,7 +152,6 @@ const purchaseColumns: HistoryColumn<MembershipPurchaseHistory>[] = [
 const paymentColumns: HistoryColumn<PaymentHistory>[] = [
   { heading: '결제일', value: (payment) => formatKoreanDateTime(payment.paidAt) },
   { heading: '결제 수단', value: (payment) => paymentMethodLabels[payment.method] },
-  { heading: '결제 금액', value: (payment) => `${payment.amount.toLocaleString('ko-KR')}원` },
 ]
 const pauseColumns: HistoryColumn<MembershipPauseHistory>[] = [
   { heading: '처리 상태', value: (pause) => pauseStatusLabels[pause.status] },
@@ -171,7 +169,6 @@ const pauseColumns: HistoryColumn<MembershipPauseHistory>[] = [
 ]
 const refundColumns: HistoryColumn<MembershipRefundHistory>[] = [
   { heading: '환불일', value: (refund) => refund.refundDate },
-  { heading: '환불 금액', value: (refund) => `${refund.amount.toLocaleString('ko-KR')}원` },
   { heading: '사유', value: (refund) => refund.reason.trim() || '-', wrap: true },
 ]
 const changeColumns: HistoryColumn<MembershipChangeHistory>[] = [

@@ -2,8 +2,9 @@ import { parseMemberSearch } from '../../src/domain/memberManagement.ts'
 import { parseProductEdit, parseProductInput } from '../../src/domain/productManagement.ts'
 import { assertSessionCsrf } from '../auth/access.ts'
 import { readAdminBranchSession, type BranchAccessDependencies } from '../auth/branch-access.ts'
-import { AuthError, authJson, readAuthBody, type AuthEnvironment } from '../auth/http.ts'
+import { AuthError, authJson, type AuthEnvironment } from '../auth/http.ts'
 import { createProductStore } from './store.ts'
+import { readCurrentBusinessInput } from '../business/input.ts'
 
 /** 상품 조회·변경 전에 현재 지점 권한·Origin·CSRF를 검사한다. */
 export async function productManagementResponse(
@@ -43,7 +44,7 @@ export async function productManagementResponse(
         await store.list(actor, match[1], parseMemberSearch(url.searchParams).page, now),
       )
     await assertSessionCsrf(request, current.credential)
-    const body = await readAuthBody(request)
+    const body = await readCurrentBusinessInput(request)
     const key = request.headers.get('Idempotency-Key') ?? ''
     if (match[2])
       return authJson(await store.edit(actor, match[1], match[2], parseProductEdit(body), key, now))
