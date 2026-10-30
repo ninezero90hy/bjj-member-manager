@@ -15,21 +15,20 @@ function containsControlCharacter(value: string) {
 export type ProductInput = {
   name: string
   durationMonths: number
-  price: number
   isActive: boolean
   salesTerms: string
 }
 export type ProductEdit = ProductInput & { version: number }
 export type ManagedProduct = ProductEdit & { id: string; branchId: string }
 
-/** 상품 판매 조건을 양의 정수 개월과 정수 원으로 검증한다. */
+/** 상품 판매 조건을 양의 정수 개월과 판매 여부로 검증한다. */
 export function parseProductInput(value: unknown): ProductInput {
   if (
     value === null ||
     typeof value !== 'object' ||
     Array.isArray(value) ||
     Object.keys(value).some(
-      (key) => !['name', 'durationMonths', 'price', 'isActive', 'salesTerms'].includes(key),
+      (key) => !['name', 'durationMonths', 'isActive', 'salesTerms'].includes(key),
     ) ||
     !('name' in value) ||
     typeof value.name !== 'string' ||
@@ -40,10 +39,6 @@ export function parseProductInput(value: unknown): ProductInput {
     typeof value.durationMonths !== 'number' ||
     !Number.isSafeInteger(value.durationMonths) ||
     value.durationMonths < 1 ||
-    !('price' in value) ||
-    typeof value.price !== 'number' ||
-    !Number.isSafeInteger(value.price) ||
-    value.price < 0 ||
     !('isActive' in value) ||
     typeof value.isActive !== 'boolean' ||
     !('salesTerms' in value) ||
@@ -51,11 +46,10 @@ export function parseProductInput(value: unknown): ProductInput {
     value.salesTerms.length > MAX_SALES_TERMS ||
     value.salesTerms.includes('\0')
   )
-    throw new RangeError('상품명·개월 수·원화 금액·판매 조건을 확인해주세요.')
+    throw new RangeError('상품명·개월 수·판매 조건을 확인해주세요.')
   return {
     name: value.name.trim(),
     durationMonths: value.durationMonths,
-    price: value.price,
     isActive: value.isActive,
     salesTerms: value.salesTerms.trim(),
   }

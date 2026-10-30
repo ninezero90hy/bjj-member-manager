@@ -273,9 +273,7 @@ function MembershipProductsPreview({
         {membershipProducts.map((product) => (
           <div key={product.id}>
             <dt>{product.name}</dt>
-            <dd>
-              {product.durationMonths}개월 · {product.price.toLocaleString('ko-KR')}원
-            </dd>
+            <dd>{product.durationMonths}개월</dd>
           </div>
         ))}
       </dl>

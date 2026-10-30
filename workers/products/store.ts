@@ -11,14 +11,13 @@ import { AuthError, credentialHash } from '../auth/http.ts'
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from '../members/registration.ts'
 import { commitBusinessMutation, OWN_MUTATION } from '../business/mutation.ts'
 
-const PRODUCT_COLUMNS = `id, dojo_id AS branchId, name, duration_months AS durationMonths, price_krw AS price,
+const PRODUCT_COLUMNS = `id, dojo_id AS branchId, name, duration_months AS durationMonths,
   is_active AS isActive, sales_terms AS salesTerms, version`
 type ProductRow = {
   id: string
   branchId: string
   name: string
   durationMonths: number
-  price: number
   isActive: number
   salesTerms: string
   version: number
@@ -60,7 +59,7 @@ export function createProductStore(database: D1Database) {
           .prepare(
             `INSERT INTO audit_logs
           (id, dojo_id, actor_admin_id, operation, target_type, target_id, before_json, after_json, created_at)
-          SELECT ?, ?, ?, ?, 'product', ?, ${creating ? 'NULL' : "(SELECT json_object('name', name, 'durationMonths', duration_months, 'price', price_krw, 'isActive', is_active, 'salesTerms', sales_terms, 'version', version) FROM membership_products WHERE dojo_id = ? AND id = ?)"}, ?, ?
+          SELECT ?, ?, ?, ?, 'product', ?, ${creating ? 'NULL' : "(SELECT json_object('name', name, 'durationMonths', duration_months, 'isActive', is_active, 'salesTerms', sales_terms, 'version', version) FROM membership_products WHERE dojo_id = ? AND id = ?)"}, ?, ?
           WHERE ${OWN_MUTATION}`,
           )
           .bind(
@@ -80,15 +79,14 @@ export function createProductStore(database: D1Database) {
             database
               .prepare(
                 `INSERT INTO membership_products
-          (id, dojo_id, name, duration_months, price_krw, is_active, sales_terms, created_at, updated_at)
-          SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${OWN_MUTATION}`,
+          (id, dojo_id, name, duration_months, is_active, sales_terms, created_at, updated_at)
+          SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE ${OWN_MUTATION}`,
               )
               .bind(
                 productId,
                 dojoId,
                 validated.name,
                 validated.durationMonths,
-                validated.price,
                 Number(validated.isActive),
                 validated.salesTerms,
                 now,
@@ -100,13 +98,12 @@ export function createProductStore(database: D1Database) {
           audit,
           database
             .prepare(
-              `UPDATE membership_products SET name = ?, duration_months = ?, price_krw = ?, is_active = ?, sales_terms = ?, version = version + 1, updated_at = ?
+              `UPDATE membership_products SET name = ?, duration_months = ?, is_active = ?, sales_terms = ?, version = version + 1, updated_at = ?
           WHERE dojo_id = ? AND id = ? AND version = ? AND ${OWN_MUTATION}`,
             )
             .bind(
               validated.name,
               validated.durationMonths,
-              validated.price,
               Number(validated.isActive),
               validated.salesTerms,
               now,

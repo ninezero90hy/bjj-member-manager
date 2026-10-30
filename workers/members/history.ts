@@ -70,7 +70,7 @@ export function createMemberHistoryStore(database: D1Database) {
         statement(
           'purchase',
           `h.id, h.period_id AS periodId, h.product_name_snapshot AS productName, h.duration_months_snapshot AS durationMonths,
-          h.amount_krw AS amount, h.calculated_start_date AS calculatedStartDate, h.calculated_end_date AS calculatedEndDate,
+          h.calculated_start_date AS calculatedStartDate, h.calculated_end_date AS calculatedEndDate,
           CAST(COALESCE(json_extract(h.sales_terms_snapshot_json, '$.description'), '') AS TEXT) AS salesTerms,
           h.sales_terms_snapshot_json AS salesTermsSnapshotJson, h.purchased_at AS purchasedAt, ${RECORDING_COLUMNS}`,
           'membership_purchases',
@@ -78,13 +78,13 @@ export function createMemberHistoryStore(database: D1Database) {
         ),
         statement(
           'payment',
-          `h.id, h.purchase_id AS purchaseId, h.amount_krw AS amount, h.method, h.paid_at AS paidAt, h.notes AS note, ${RECORDING_COLUMNS}`,
+          `h.id, h.purchase_id AS purchaseId, h.method, h.paid_at AS paidAt, h.notes AS note, ${RECORDING_COLUMNS}`,
           'payments',
           'h.paid_at',
         ),
         statement(
           'refund',
-          `h.id, h.period_id AS periodId, h.amount_krw AS amount, h.refund_date AS refundDate, h.reason, ${RECORDING_COLUMNS}`,
+          `h.id, h.period_id AS periodId, h.refund_date AS refundDate, h.reason, ${RECORDING_COLUMNS}`,
           'membership_refunds',
           'h.created_at',
         ),

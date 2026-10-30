@@ -16,7 +16,7 @@ it('조회 마이그레이션은 기존 업무 행·관계를 보존하고 이�
     names.map((name) => readFile(new URL(`../../migrations/${name}.sql`, import.meta.url), 'utf8')),
   )
   const fixture = await readFile(
-    new URL('../../fixtures/database/development.sql', import.meta.url),
+    new URL('../../fixtures/database/legacy-money.sql', import.meta.url),
     'utf8',
   )
   const database = new DatabaseSync(':memory:')

@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import { BUSINESS_TABLES } from './fixtures.ts'
@@ -6,9 +6,16 @@ import { CAPACITY_BRANCHES, remoteCapacitySql } from './remote-capacity.ts'
 
 describe('remote fictional capacity fixture', () => {
   it('fills four branches while preserving every original row and two history pages', async () => {
-    const [schemaSql, authSchemaSql, originalFixtureSql, capacityFixtureSql] = await Promise.all([
-      readFile(new URL('../../migrations/0001_initial_schema.sql', import.meta.url), 'utf8'),
-      readFile(new URL('../../migrations/0002_admin_auth.sql', import.meta.url), 'utf8'),
+    const migrationDirectory = new URL('../../migrations/', import.meta.url)
+    const migrationNames = (await readdir(migrationDirectory))
+      .filter((name) => name.endsWith('.sql'))
+      .sort()
+    const schemaSql = (
+      await Promise.all(
+        migrationNames.map((name) => readFile(new URL(name, migrationDirectory), 'utf8')),
+      )
+    ).join('\n')
+    const [originalFixtureSql, capacityFixtureSql] = await Promise.all([
       readFile(new URL('../../fixtures/database/development.sql', import.meta.url), 'utf8'),
       remoteCapacitySql(),
     ])
@@ -17,8 +24,8 @@ describe('remote fictional capacity fixture', () => {
     try {
       original.exec('PRAGMA foreign_keys = ON')
       capacity.exec('PRAGMA foreign_keys = ON')
-      original.exec(`BEGIN;\n${schemaSql}\n${authSchemaSql}\n${originalFixtureSql}\nCOMMIT;`)
-      capacity.exec(`BEGIN;\n${schemaSql}\n${authSchemaSql}\n${capacityFixtureSql}\nCOMMIT;`)
+      original.exec(`BEGIN;\n${schemaSql}\n${originalFixtureSql}\nCOMMIT;`)
+      capacity.exec(`BEGIN;\n${schemaSql}\n${capacityFixtureSql}\nCOMMIT;`)
 
       expect(capacity.prepare('PRAGMA foreign_key_check').all()).toEqual([])
       expect(

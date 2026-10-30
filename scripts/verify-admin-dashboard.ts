@@ -310,7 +310,7 @@ export async function verifyAdminDashboardMutations(database: D1Database, actor:
     actor,
     DOJO,
     fixture.memberId,
-    { ...(await profile()), amount: 0, refundDate: TODAY, reason: '홈 환불 중지' },
+    { ...(await profile()), refundDate: TODAY, reason: '홈 환불 중지' },
     'dashboard-refund',
     ATTENDANCE_NOW,
   )
@@ -369,7 +369,6 @@ export async function verifyAdminDashboardMutations(database: D1Database, actor:
     {
       name: '홈 추가 구매 검증',
       durationMonths: 1,
-      price: 100000,
       isActive: true,
       salesTerms: '합성 명세',
     },
@@ -384,7 +383,6 @@ export async function verifyAdminDashboardMutations(database: D1Database, actor:
       ...(await profile()),
       productId: product.targetId,
       productVersion: 1,
-      amount: 100000,
       method: 'cash',
       note: '',
       expectedToday: TODAY,

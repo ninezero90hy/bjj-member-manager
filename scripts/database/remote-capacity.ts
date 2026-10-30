@@ -79,13 +79,13 @@ WITH RECURSIVE purchase_numbers(purchase_number) AS (
 )
 INSERT INTO membership_purchases (
   id, dojo_id, member_id, period_id, product_id, product_name_snapshot,
-  duration_months_snapshot, amount_krw, sales_terms_snapshot_json,
+  duration_months_snapshot, sales_terms_snapshot_json,
   calculated_start_date, calculated_end_date, created_by_admin_id, purchased_at, created_at
 )
 SELECT member.id || '-purchase-' || printf('%03d', purchase_number),
   member.dojo_id, member.id, member.current_period_id, '${branch.id}-month-1',
   template.product_name_snapshot, template.duration_months_snapshot,
-  template.amount_krw, template.sales_terms_snapshot_json,
+  template.sales_terms_snapshot_json,
   template.calculated_start_date, template.calculated_end_date,
   template.created_by_admin_id, template.purchased_at, template.created_at
 FROM members AS member CROSS JOIN purchase_numbers CROSS JOIN membership_purchases AS template
@@ -94,11 +94,11 @@ WHERE member.dojo_id = '${branch.id}' AND member.id GLOB '${branch.memberPrefix}
   AND (purchase_number = 1 OR member.id = '${branch.memberPrefix}-001');
 
 INSERT INTO payments (
-  id, dojo_id, member_id, period_id, purchase_id, amount_krw, method, paid_at,
+  id, dojo_id, member_id, period_id, purchase_id, method, paid_at,
   notes, created_by_admin_id, created_at
 )
 SELECT purchase.id || '-payment', purchase.dojo_id, purchase.member_id, purchase.period_id,
-  purchase.id, purchase.amount_krw, template.method, template.paid_at,
+  purchase.id, template.method, template.paid_at,
   '원격 이력 페이지 측정 전용 가상 결제. 실제 결제 아님.',
   template.created_by_admin_id, template.created_at
 FROM membership_purchases AS purchase CROSS JOIN payments AS template
@@ -127,10 +127,10 @@ SELECT admin_id, 'capacity-fourth', created_at
 FROM admin_dojo_permissions WHERE dojo_id = 'rouge-suwon';
 
 INSERT INTO membership_products (
-  id, dojo_id, name, duration_months, price_krw, is_active, created_at, updated_at
+  id, dojo_id, name, duration_months, is_active, created_at, updated_at
 )
 SELECT replace(id, 'rouge-suwon', 'capacity-fourth'), 'capacity-fourth', name,
-  duration_months, price_krw, is_active, created_at, updated_at
+  duration_months, is_active, created_at, updated_at
 FROM membership_products WHERE dojo_id = 'rouge-suwon';
 
 ${CAPACITY_BRANCHES.map(branchCapacitySql).join('\n')}`

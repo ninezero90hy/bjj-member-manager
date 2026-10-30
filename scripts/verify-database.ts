@@ -78,6 +78,7 @@ async function verifySchema(database: D1Database) {
     { name: '0007_kiosk_selection_tokens.sql' },
     { name: '0008_kiosk_selection_member_version.sql' },
     { name: '0009_attendance_version.sql' },
+    { name: '0010_remove_financial_records.sql' },
   ])
   const tables = await database
     .prepare(
@@ -557,7 +558,7 @@ async function verifyCancelledPauseFixture(database: D1Database) {
   const purchases = await database
     .prepare(
       `SELECT id, period_id, product_id, product_name_snapshot, duration_months_snapshot,
-         amount_krw, sales_terms_snapshot_json, calculated_start_date, calculated_end_date,
+         sales_terms_snapshot_json, calculated_start_date, calculated_end_date,
          created_by_admin_id, purchased_at, created_at
        FROM membership_purchases WHERE member_id = ? ORDER BY purchased_at, id`,
     )
@@ -570,7 +571,6 @@ async function verifyCancelledPauseFixture(database: D1Database) {
       product_id: 'rouge-suwon-month-1',
       product_name_snapshot: '가상 1개월권',
       duration_months_snapshot: 1,
-      amount_krw: 100000,
       sales_terms_snapshot_json:
         '{"version":"calendar-months-v1","startDayIncluded":true,"weekendHolidayAutoExtension":false,"minimumDaysGuaranteed":false,"description":"시작일 포함·달력 개월·동일 일자 전날 또는 월말. 별도 일수 보장 없음."}',
       calculated_start_date: '2026-10-01',
@@ -582,7 +582,7 @@ async function verifyCancelledPauseFixture(database: D1Database) {
   ])
   const payments = await database
     .prepare(
-      `SELECT id, period_id, purchase_id, amount_krw, method, paid_at, created_by_admin_id, created_at
+      `SELECT id, period_id, purchase_id, method, paid_at, created_by_admin_id, created_at
        FROM payments WHERE member_id = ? ORDER BY paid_at, id`,
     )
     .bind(memberId)
@@ -592,7 +592,6 @@ async function verifyCancelledPauseFixture(database: D1Database) {
       id: 'fixture-suwon-cancelled-pause-purchase-payment',
       period_id: 'fixture-suwon-cancelled-pause-period',
       purchase_id: 'fixture-suwon-cancelled-pause-purchase',
-      amount_krw: 100000,
       method: 'cash',
       paid_at: '2026-10-01T00:00:00.000Z',
       created_by_admin_id: 'fixture-admin',
@@ -696,13 +695,13 @@ async function verifyReturnedPauseFixture(database: D1Database) {
          period.start_date, period.end_date, period.status, purchase.id AS purchase_id,
          purchase.product_id, purchase.product_name_snapshot,
          (SELECT count(*) FROM membership_purchases WHERE member_id = member.id) AS purchase_count,
-         purchase.duration_months_snapshot, purchase.amount_krw AS purchase_amount,
+         purchase.duration_months_snapshot,
          purchase.calculated_start_date, purchase.calculated_end_date, purchase.purchased_at,
          json_extract(purchase.sales_terms_snapshot_json, '$.version') AS sales_terms_version,
          json_extract(purchase.sales_terms_snapshot_json, '$.startDayIncluded') AS start_day_included,
          json_extract(purchase.sales_terms_snapshot_json, '$.weekendHolidayAutoExtension') AS holiday_extension,
          json_extract(purchase.sales_terms_snapshot_json, '$.minimumDaysGuaranteed') AS minimum_days,
-         payment.id AS payment_id, payment.amount_krw AS payment_amount, payment.method, payment.paid_at
+         payment.id AS payment_id, payment.method, payment.paid_at
        FROM members AS member
        JOIN membership_periods AS period
          ON period.id = member.current_period_id AND period.dojo_id = member.dojo_id
@@ -730,7 +729,6 @@ async function verifyReturnedPauseFixture(database: D1Database) {
       product_name_snapshot: '가상 1개월권',
       purchase_count: 1,
       duration_months_snapshot: 1,
-      purchase_amount: 100000,
       calculated_start_date: '2026-10-01',
       calculated_end_date: '2026-10-31',
       purchased_at: '2026-10-01T00:00:00.000Z',
@@ -739,7 +737,6 @@ async function verifyReturnedPauseFixture(database: D1Database) {
       holiday_extension: 0,
       minimum_days: 0,
       payment_id: 'fixture-suwon-returned-pause-purchase-payment',
-      payment_amount: 100000,
       method: 'cash',
       paid_at: '2026-10-01T00:00:00.000Z',
     },
@@ -849,14 +846,14 @@ async function verifyAdjustedPeriodFixture(database: D1Database) {
     .prepare(
       `SELECT period.id AS period_id, period.start_date, period.end_date,
          purchase.id AS purchase_id, purchase.product_name_snapshot,
-         purchase.duration_months_snapshot, purchase.amount_krw AS purchase_amount,
+         purchase.duration_months_snapshot,
          purchase.calculated_start_date, purchase.calculated_end_date, purchase.purchased_at,
          json_extract(purchase.sales_terms_snapshot_json, '$.version') AS sales_terms_version,
          json_extract(purchase.sales_terms_snapshot_json, '$.confirmedDatesPreserved') AS confirmed_dates_preserved,
          json_extract(purchase.sales_terms_snapshot_json, '$.startDayIncluded') AS start_day_included,
          json_extract(purchase.sales_terms_snapshot_json, '$.weekendHolidayAutoExtension') AS holiday_extension,
          json_extract(purchase.sales_terms_snapshot_json, '$.minimumDaysGuaranteed') AS minimum_days,
-         payment.id AS payment_id, payment.amount_krw AS payment_amount, payment.method, payment.paid_at
+         payment.id AS payment_id, payment.method, payment.paid_at
        FROM membership_periods AS period
        JOIN membership_purchases AS purchase
          ON purchase.period_id = period.id AND purchase.dojo_id = period.dojo_id
@@ -876,7 +873,6 @@ async function verifyAdjustedPeriodFixture(database: D1Database) {
       purchase_id: 'fixture-suwon-adjusted-period-prior-purchase',
       product_name_snapshot: '가상 기존 약정 31일',
       duration_months_snapshot: 1,
-      purchase_amount: 95000,
       calculated_start_date: '2026-07-01',
       calculated_end_date: '2026-07-31',
       purchased_at: '2026-07-01T00:00:00.000Z',
@@ -886,7 +882,6 @@ async function verifyAdjustedPeriodFixture(database: D1Database) {
       holiday_extension: null,
       minimum_days: null,
       payment_id: 'fixture-suwon-adjusted-period-prior-purchase-payment',
-      payment_amount: 95000,
       method: 'cash',
       paid_at: '2026-07-01T00:00:00.000Z',
     },
@@ -897,7 +892,6 @@ async function verifyAdjustedPeriodFixture(database: D1Database) {
       purchase_id: 'fixture-suwon-adjusted-period-purchase',
       product_name_snapshot: '가상 1개월권',
       duration_months_snapshot: 1,
-      purchase_amount: 100000,
       calculated_start_date: '2026-10-01',
       calculated_end_date: '2026-10-31',
       purchased_at: '2026-10-01T00:00:00.000Z',
@@ -907,7 +901,6 @@ async function verifyAdjustedPeriodFixture(database: D1Database) {
       holiday_extension: 0,
       minimum_days: 0,
       payment_id: 'fixture-suwon-adjusted-period-purchase-payment',
-      payment_amount: 100000,
       method: 'cash',
       paid_at: '2026-10-01T00:00:00.000Z',
     },
@@ -1120,15 +1113,15 @@ async function verifyAttendanceConstraints(database: D1Database) {
   ])
 }
 
-/** 중복 환불·잘못된 날짜·정수가 아닌 상품 기간과 금액을 실제 SQL 제약으로 거절한다. */
+/** 중복 환불·잘못된 날짜·정수가 아닌 상품 기간을 실제 SQL 제약으로 거절한다. */
 async function verifyValueConstraints(database: D1Database) {
   await assert.rejects(
     () =>
       database
         .prepare(
           `INSERT INTO membership_refunds
-           (id, dojo_id, member_id, period_id, amount_krw, refund_date, reason, created_by_admin_id, created_at)
-           SELECT 'verify-duplicate-refund', dojo_id, member_id, period_id, amount_krw,
+           (id, dojo_id, member_id, period_id, refund_date, reason, created_by_admin_id, created_at)
+           SELECT 'verify-duplicate-refund', dojo_id, member_id, period_id,
              refund_date, reason, created_by_admin_id, created_at
            FROM membership_refunds WHERE id = 'fixture-refund'`,
         )
@@ -1143,12 +1136,6 @@ async function verifyValueConstraints(database: D1Database) {
         .run(),
     )
   }
-  await assert.rejects(() =>
-    database
-      .prepare('UPDATE payments SET amount_krw = ? WHERE id = ?')
-      .bind(1.5, 'fixture-suwon-active-purchase-payment')
-      .run(),
-  )
   for (const endDate of ['2027-02-29', '2027-01-01']) {
     await assert.rejects(
       () =>

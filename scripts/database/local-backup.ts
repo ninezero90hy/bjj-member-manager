@@ -34,7 +34,10 @@ function digest(contents: string | Buffer): string {
 }
 
 /** 직접 만든 격리 디렉터리에 원격 연결이 없는 검증 전용 설정을 만든다. */
-export async function createLocalBackupTarget(directory: string): Promise<LocalBackupTarget> {
+export async function createLocalBackupTarget(
+  directory: string,
+  migrationsDirectory = join(PROJECT_ROOT, 'migrations'),
+): Promise<LocalBackupTarget> {
   await mkdir(directory, { mode: DIRECTORY_MODE })
   await chmod(directory, DIRECTORY_MODE)
   const configPath = join(directory, 'wrangler.json')
@@ -50,7 +53,7 @@ export async function createLocalBackupTarget(directory: string): Promise<LocalB
           binding: 'DB',
           database_name: 'backup-recovery-local-test',
           database_id: LOCAL_DATABASE_ID,
-          migrations_dir: join(PROJECT_ROOT, 'migrations'),
+          migrations_dir: migrationsDirectory,
           remote: false,
         },
       ],

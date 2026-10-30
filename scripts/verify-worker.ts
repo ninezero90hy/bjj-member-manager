@@ -104,7 +104,7 @@ async function verifyCancelledPauseApi(worker: Awaited<ReturnType<typeof unstabl
   assert(isRecord(purchase))
   assert.equal(purchase.id, `${memberId}-purchase`)
   assert.equal(purchase.durationMonths, 1)
-  assert.equal(purchase.amount, 100000)
+  assert(!Object.hasOwn(purchase, 'amount'))
   assert.equal(purchase.calculatedStartDate, '2026-10-01')
   assert.equal(purchase.calculatedEndDate, '2026-10-31')
   assert.equal(purchase.purchasedAt, '2026-10-01T00:00:00.000Z')
@@ -116,7 +116,6 @@ async function verifyCancelledPauseApi(worker: Awaited<ReturnType<typeof unstabl
     {
       id: `${memberId}-purchase-payment`,
       purchaseId: `${memberId}-purchase`,
-      amount: 100000,
       method: 'cash',
       paidAt: '2026-10-01T00:00:00.000Z',
     },
@@ -215,7 +214,7 @@ async function verifyReturnedPauseApi(worker: Awaited<ReturnType<typeof unstable
   const purchase = history.purchases[0]
   assert(isRecord(purchase))
   assert.equal(purchase.id, `${memberId}-purchase`)
-  assert.equal(purchase.amount, 100000)
+  assert(!Object.hasOwn(purchase, 'amount'))
   assert.equal(purchase.durationMonths, 1)
   assert.equal(purchase.calculatedStartDate, '2026-10-01')
   assert.equal(purchase.calculatedEndDate, '2026-10-31')
@@ -224,7 +223,6 @@ async function verifyReturnedPauseApi(worker: Awaited<ReturnType<typeof unstable
     {
       id: `${memberId}-purchase-payment`,
       purchaseId: `${memberId}-purchase`,
-      amount: 100000,
       method: 'cash',
       paidAt: '2026-10-01T00:00:00.000Z',
     },
@@ -322,7 +320,6 @@ async function verifyAdjustedPeriodApi(worker: Awaited<ReturnType<typeof unstabl
       periodId,
       productName: '가상 1개월권',
       durationMonths: 1,
-      amount: 100000,
       calculatedStartDate: '2026-10-01',
       calculatedEndDate: '2026-10-31',
       salesTerms: '시작일 포함·달력 개월·동일 일자 전날 또는 월말. 별도 일수 보장 없음.',
@@ -333,7 +330,6 @@ async function verifyAdjustedPeriodApi(worker: Awaited<ReturnType<typeof unstabl
       periodId: priorPeriodId,
       productName: '가상 기존 약정 31일',
       durationMonths: 1,
-      amount: 95000,
       calculatedStartDate: '2026-07-01',
       calculatedEndDate: '2026-07-31',
       salesTerms: '기존 확정 종료일 보존. 새 기간 규칙으로 재계산하지 않음.',
@@ -344,14 +340,12 @@ async function verifyAdjustedPeriodApi(worker: Awaited<ReturnType<typeof unstabl
     {
       id: `${memberId}-purchase-payment`,
       purchaseId: `${memberId}-purchase`,
-      amount: 100000,
       method: 'cash',
       paidAt: '2026-10-01T00:00:00.000Z',
     },
     {
       id: `${memberId}-prior-purchase-payment`,
       purchaseId: `${memberId}-prior-purchase`,
-      amount: 95000,
       method: 'cash',
       paidAt: '2026-07-01T00:00:00.000Z',
     },

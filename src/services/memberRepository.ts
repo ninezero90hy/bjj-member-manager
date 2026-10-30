@@ -158,11 +158,11 @@ export function parseMember(value: unknown, branchId: string): Member {
 
 function parseProduct(value: unknown): MembershipProduct {
   const product = record(value)
+  if ('price' in product) throw new Error(INVALID_RESPONSE)
   return {
     id: text(product.id),
     name: text(product.name),
     durationMonths: integer(product.durationMonths, 1),
-    price: integer(product.price),
   }
 }
 
@@ -211,13 +211,13 @@ function parsePeriod(value: unknown): MembershipPeriodHistory {
 
 function parsePurchase(value: unknown): MembershipPurchaseHistory {
   const purchase = record(value)
+  if ('amount' in purchase) throw new Error(INVALID_RESPONSE)
   const calculated = dateRange(purchase.calculatedStartDate, purchase.calculatedEndDate)
   return {
     id: text(purchase.id),
     periodId: text(purchase.periodId),
     productName: text(purchase.productName),
     durationMonths: integer(purchase.durationMonths, 1),
-    amount: integer(purchase.amount),
     calculatedStartDate: calculated.startDate,
     calculatedEndDate: calculated.endDate,
     salesTerms: text(purchase.salesTerms, true),
@@ -233,10 +233,10 @@ function paymentMethod(value: unknown): PaymentHistory['method'] {
 
 function parsePayment(value: unknown): PaymentHistory {
   const payment = record(value)
+  if ('amount' in payment) throw new Error(INVALID_RESPONSE)
   return {
     id: text(payment.id),
     purchaseId: text(payment.purchaseId),
-    amount: integer(payment.amount),
     method: paymentMethod(payment.method),
     paidAt: instant(payment.paidAt),
   }
@@ -244,10 +244,10 @@ function parsePayment(value: unknown): PaymentHistory {
 
 function parseRefund(value: unknown): MembershipRefundHistory {
   const refund = record(value)
+  if ('amount' in refund) throw new Error(INVALID_RESPONSE)
   return {
     id: text(refund.id),
     periodId: text(refund.periodId),
-    amount: integer(refund.amount),
     refundDate: localDate(refund.refundDate),
     reason: text(refund.reason),
   }

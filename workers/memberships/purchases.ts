@@ -24,7 +24,6 @@ type PurchaseRow = {
   productId?: string
   productName?: string
   durationMonths?: number
-  basePrice?: number
   productVersion?: number
   isActive?: number
   salesTerms?: string
@@ -69,7 +68,7 @@ export function createMembershipPurchaseStore(database: D1Database) {
           .bind(dojoId, memberId, ...authority),
         session
           .prepare(
-            `SELECT id AS productId, name AS productName, duration_months AS durationMonths, price_krw AS basePrice,
+            `SELECT id AS productId, name AS productName, duration_months AS durationMonths,
           is_active AS isActive, version AS productVersion, sales_terms AS salesTerms FROM membership_products WHERE dojo_id = ? AND id = ? AND ${CURRENT_MEMBER_ACTOR}`,
           )
           .bind(dojoId, validated.productId, ...authority),
@@ -118,7 +117,6 @@ export function createMembershipPurchaseStore(database: D1Database) {
       if (
         typeof product.durationMonths !== 'number' ||
         typeof product.productName !== 'string' ||
-        typeof product.basePrice !== 'number' ||
         typeof product.salesTerms !== 'string'
       )
         throw new Error('상품 조건을 확인할 수 없습니다.')
@@ -134,7 +132,6 @@ export function createMembershipPurchaseStore(database: D1Database) {
       const changeId = crypto.randomUUID()
       const termsJson = createPurchaseSalesTerms({
         durationMonths: product.durationMonths,
-        price: product.basePrice,
         salesTerms: product.salesTerms,
       })
       const condition = {
@@ -201,9 +198,9 @@ export function createMembershipPurchaseStore(database: D1Database) {
               .bind(periodId, now, dojoId, memberId, validated.memberVersion, operationId),
             database
               .prepare(
-                `INSERT INTO membership_purchases (id, dojo_id, member_id, period_id, product_id, product_name_snapshot, duration_months_snapshot, amount_krw,
+                `INSERT INTO membership_purchases (id, dojo_id, member_id, period_id, product_id, product_name_snapshot, duration_months_snapshot,
             sales_terms_snapshot_json, calculated_start_date, calculated_end_date, created_by_admin_id, purchased_at, created_at)
-            SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${OWN_MUTATION}`,
+            SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${OWN_MUTATION}`,
               )
               .bind(
                 purchaseId,
@@ -213,7 +210,6 @@ export function createMembershipPurchaseStore(database: D1Database) {
                 validated.productId,
                 product.productName,
                 product.durationMonths,
-                validated.amount,
                 termsJson,
                 plan.calculatedStartDate,
                 plan.calculatedEndDate,
@@ -224,8 +220,8 @@ export function createMembershipPurchaseStore(database: D1Database) {
               ),
             database
               .prepare(
-                `INSERT INTO payments (id, dojo_id, member_id, period_id, purchase_id, amount_krw, method, paid_at, notes, created_by_admin_id, created_at)
-            SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${OWN_MUTATION}`,
+                `INSERT INTO payments (id, dojo_id, member_id, period_id, purchase_id, method, paid_at, notes, created_by_admin_id, created_at)
+            SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${OWN_MUTATION}`,
               )
               .bind(
                 paymentId,
@@ -233,7 +229,6 @@ export function createMembershipPurchaseStore(database: D1Database) {
                 memberId,
                 periodId,
                 purchaseId,
-                validated.amount,
                 validated.method,
                 now,
                 validated.note,

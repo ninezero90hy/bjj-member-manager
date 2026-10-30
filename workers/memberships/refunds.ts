@@ -59,12 +59,11 @@ export function createMembershipRefundStore(database: D1Database) {
         (operationId) => [
           database
             .prepare(
-              `INSERT INTO membership_refunds (id, dojo_id, member_id, period_id, amount_krw, refund_date, reason, created_by_admin_id, created_at)
-          SELECT ?, dojo_id, member_id, id, ?, ?, ?, ?, ? FROM membership_periods WHERE dojo_id = ? AND member_id = ? AND id = ? AND version = ? AND ${OWN_MUTATION}`,
+              `INSERT INTO membership_refunds (id, dojo_id, member_id, period_id, refund_date, reason, created_by_admin_id, created_at)
+          SELECT ?, dojo_id, member_id, id, ?, ?, ?, ? FROM membership_periods WHERE dojo_id = ? AND member_id = ? AND id = ? AND version = ? AND ${OWN_MUTATION}`,
             )
             .bind(
               refundId,
-              validated.amount,
               validated.refundDate,
               validated.reason,
               actor.adminId,
@@ -99,14 +98,13 @@ export function createMembershipRefundStore(database: D1Database) {
               `INSERT INTO audit_logs (id, dojo_id, member_id, actor_admin_id, operation, target_type, target_id, before_json, after_json, reason, created_at)
           SELECT ?, dojo_id, member_id, ?, 'membership_refund', 'membership_period', id,
           json_object('startDate', start_date, 'endDate', end_date, 'status', status, 'version', version),
-          json_object('startDate', start_date, 'endDate', end_date, 'status', 'refunded', 'version', version + 1, 'refundId', ?, 'amount', ?, 'refundDate', ?), ?, ?
+          json_object('startDate', start_date, 'endDate', end_date, 'status', 'refunded', 'version', version + 1, 'refundId', ?, 'refundDate', ?), ?, ?
           FROM membership_periods WHERE dojo_id = ? AND member_id = ? AND id = ? AND version = ? AND ${OWN_MUTATION}`,
             )
             .bind(
               crypto.randomUUID(),
               actor.adminId,
               refundId,
-              validated.amount,
               validated.refundDate,
               validated.reason,
               now,
