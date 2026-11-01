@@ -1,6 +1,5 @@
 import { addDays, calendarMonthsBefore, todayInSeoul } from './membership.ts'
 
-export const ATTENDANCE_PAGE_SIZE = 20
 const MAX_ATTENDANCE_PAGE = 10000
 export type AttendanceEntry = {
   id: string
@@ -12,13 +11,12 @@ export type AttendanceEntry = {
   reason: string
   version: number
 }
-export type AttendancePage = {
+export type AttendanceList = {
   branchId: string
   memberId: string | null
   date: string | null
   today: string
   entries: AttendanceEntry[]
-  pagination: { page: number; pageSize: number; hasMore: boolean }
 }
 export type AttendanceRangePreset = 'today' | '1m' | '3m' | '6m' | '12m'
 export type AttendanceRangeSelection =
@@ -265,43 +263,31 @@ export function parseAttendanceMemberRange(
   return { ...range, memberId }
 }
 
-/** 서버가 반환한 출석 범위·페이지·한국 날짜와 시각을 검증한다. */
-export function parseAttendancePage(
+/** 회원 상세의 전체 출석만 허용하며 이전 페이지 응답을 거절한다. */
+export function parseAttendanceList(
   value: unknown,
   branchId: string,
   memberId: string | null,
   date: string | null,
-  page: number,
-): AttendancePage {
-  const result = record(value),
-    pagination = record(result.pagination)
+): AttendanceList {
+  const result = record(value)
   if (
+    ['pagination', 'page', 'pageSize', 'hasMore'].some((key) => key in result) ||
     result.branchId !== branchId ||
     result.memberId !== memberId ||
     result.date !== date ||
-    !Array.isArray(result.entries) ||
-    result.entries.length > ATTENDANCE_PAGE_SIZE ||
-    pagination.page !== page ||
-    pagination.pageSize !== ATTENDANCE_PAGE_SIZE ||
-    typeof pagination.hasMore !== 'boolean'
+    !Array.isArray(result.entries)
   )
     throw new RangeError('출석 조회 범위를 확인해주세요.')
   const entries: unknown[] = result.entries
-  const parsed = entries.map((value): AttendanceEntry => {
+  const parsed = entries.map((value) => {
     const row = parseAttendanceEntry(value)
     if ((memberId && row.memberId !== memberId) || (date && row.attendanceDate !== date))
       throw new RangeError('출석 기록을 확인해주세요.')
     return row
   })
   rejectDuplicateAttendances(parsed)
-  return {
-    branchId,
-    memberId,
-    date,
-    today: addDays(text(result.today), 0),
-    entries: parsed,
-    pagination: { page, pageSize: ATTENDANCE_PAGE_SIZE, hasMore: pagination.hasMore },
-  }
+  return { branchId, memberId, date, today: addDays(text(result.today), 0), entries: parsed }
 }
 
 export type ManualAttendance = { reason: string }
@@ -401,7 +387,6 @@ export type AttendanceChanges = {
   branchId: string
   memberId: string
   entries: AttendanceChange[]
-  pagination: { page: number; pageSize: number; hasMore: boolean }
 }
 
 /** 변경 이력의 대상·사유·처리자와 전후 원문을 검증하여 정정을 확인할 때 사용한다. */
@@ -409,57 +394,53 @@ export function parseAttendanceChanges(
   value: unknown,
   branchId: string,
   memberId: string,
-  page: number,
 ): AttendanceChanges {
-  const result = record(value),
-    pagination = record(result.pagination)
+  const result = record(value)
   if (
     result.branchId !== branchId ||
     result.memberId !== memberId ||
     !Array.isArray(result.entries) ||
-    result.entries.length > ATTENDANCE_PAGE_SIZE ||
-    pagination.page !== page ||
-    pagination.pageSize !== ATTENDANCE_PAGE_SIZE ||
-    typeof pagination.hasMore !== 'boolean'
+    ['pagination', 'page', 'pageSize', 'hasMore'].some((key) => key in result)
   )
     throw new RangeError('출석 변경 이력 범위를 확인해주세요.')
   const entries: unknown[] = result.entries
-  return {
-    branchId,
-    memberId,
-    pagination: { page, pageSize: ATTENDANCE_PAGE_SIZE, hasMore: pagination.hasMore },
-    entries: entries.map((value): AttendanceChange => {
-      const row = record(value)
-      if (row.operation !== 'attendance.created' && row.operation !== 'attendance.corrected')
-        throw new RangeError('출석 변경 종류를 확인해주세요.')
-      const beforeJson = row.beforeJson === null ? null : text(row.beforeJson),
-        afterJson = text(row.afterJson)
-      const after = record(JSON.parse(afterJson))
-      if (
-        (after.memberId !== undefined && after.memberId !== memberId) ||
-        (after.id ?? after.attendanceId) !== row.attendanceId ||
-        (row.operation === 'attendance.corrected' &&
-          (!beforeJson || record(JSON.parse(beforeJson)).memberId !== memberId))
-      )
-        throw new RangeError('출석 변경 대상을 확인해주세요.')
-      attendanceAuditTime(beforeJson)
-      attendanceAuditTime(afterJson)
-      const recordedAt = text(row.recordedAt)
-      if (!Number.isFinite(Date.parse(recordedAt)))
-        throw new RangeError('출석 변경 시각을 확인해주세요.')
-      return {
-        id: text(row.id),
-        attendanceId: text(row.attendanceId),
-        operation: row.operation,
-        beforeJson,
-        afterJson,
-        reason: text(row.reason),
-        recordedById: row.recordedById === null ? null : text(row.recordedById),
-        recordedBy: text(row.recordedBy),
-        recordedAt,
-      }
-    }),
-  }
+  const parsed = entries.map((value): AttendanceChange => {
+    const row = record(value)
+    if (row.operation !== 'attendance.created' && row.operation !== 'attendance.corrected')
+      throw new RangeError('출석 변경 종류를 확인해주세요.')
+    const beforeJson = row.beforeJson === null ? null : text(row.beforeJson),
+      afterJson = text(row.afterJson)
+    const after = record(JSON.parse(afterJson))
+    if (
+      (after.memberId !== undefined && after.memberId !== memberId) ||
+      (after.id ?? after.attendanceId) !== row.attendanceId ||
+      (row.operation === 'attendance.corrected' &&
+        (!beforeJson || record(JSON.parse(beforeJson)).memberId !== memberId))
+    )
+      throw new RangeError('출석 변경 대상을 확인해주세요.')
+    attendanceAuditTime(beforeJson)
+    attendanceAuditTime(afterJson)
+    const recordedAt = text(row.recordedAt)
+    if (!Number.isFinite(Date.parse(recordedAt)))
+      throw new RangeError('출석 변경 시각을 확인해주세요.')
+    return {
+      id: text(row.id),
+      attendanceId: text(row.attendanceId),
+      operation: row.operation,
+      beforeJson,
+      afterJson,
+      reason: text(row.reason),
+      recordedById: row.recordedById === null ? null : text(row.recordedById),
+      recordedBy: text(row.recordedBy),
+      recordedAt,
+    }
+  })
+  if (
+    parsed.some((entry) => !entry.id.trim() || !entry.attendanceId.trim()) ||
+    new Set(parsed.map((entry) => entry.id)).size !== parsed.length
+  )
+    throw new RangeError('출석 변경 이력 ID를 확인해주세요.')
+  return { branchId, memberId, entries: parsed }
 }
 
 const koreanTimeInput = new Intl.DateTimeFormat('en-GB', {

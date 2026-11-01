@@ -133,5 +133,4 @@ export type MemberHistory = {
   refunds: MembershipRefundHistory[]
   pauses: MembershipPauseHistory[]
   changes: MembershipChangeHistory[]
-  pagination: { page: number; pageSize: number; hasMore: boolean }
 }

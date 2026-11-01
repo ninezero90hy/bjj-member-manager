@@ -1,6 +1,5 @@
 import { requestApi } from './apiRequest'
 import {
-  DEVICE_PAGE_SIZE,
   parseKioskDevice,
   parseDeviceName,
   parseDeviceVersion,
@@ -39,25 +38,21 @@ async function request(url: string, version: number, options: RequestInit): Prom
   return body
 }
 
-/** 인증 기기 응답의 지점·페이지·기기 조건을 확인하고 저장 영수증은 확정 버전과 대조한다. */
+/** 인증 기기 응답의 지점·전체 목록·기기 조건을 확인하고 저장 영수증은 확정 버전과 대조한다. */
 export const deviceManagement = {
-  async list(branchId: string, page: number, version: number, signal?: AbortSignal) {
-    const result = record(await request(`${path(branchId)}?page=${page}`, version, { signal }))
-    const pagination = record(result.pagination)
+  async list(branchId: string, version: number, signal?: AbortSignal) {
+    const result = record(await request(path(branchId), version, { signal }))
     if (
       result.branchId !== branchId ||
       !Array.isArray(result.devices) ||
-      result.devices.length > DEVICE_PAGE_SIZE ||
-      pagination.page !== page ||
-      pagination.pageSize !== DEVICE_PAGE_SIZE ||
-      typeof pagination.hasMore !== 'boolean'
+      ['pagination', 'page', 'pageSize', 'hasMore'].some((key) => key in result)
     )
       throw new Error('기기 목록을 확인할 수 없습니다.')
     const entries: unknown[] = result.devices
     const devices = entries.map((device) => parseKioskDevice(device, branchId))
     if (new Set(devices.map((device) => device.id)).size !== devices.length)
       throw new Error('기기 목록을 확인할 수 없습니다.')
-    return { devices, hasMore: pagination.hasMore }
+    return { devices }
   },
   async rotate(
     branchId: string,

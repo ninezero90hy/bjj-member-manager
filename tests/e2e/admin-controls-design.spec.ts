@@ -1,8 +1,8 @@
 import { expect, test, type Locator } from '@playwright/test'
 import { contrastRatio } from './colorContrast.js'
 import type { AdminAuthConfiguration, AdminSession } from '../../src/domain/admin.ts'
-import { DASHBOARD_PAGE_SIZE, type AdminDashboard } from '../../src/domain/adminDashboard.ts'
-import { MEMBER_PAGE_SIZE, type MemberPage } from '../../src/domain/memberManagement.ts'
+import { type AdminDashboard } from '../../src/domain/adminDashboard.ts'
+import { type MemberList } from '../../src/domain/memberManagement.ts'
 import {
   parseAttendanceRangeSearch,
   resolveAttendanceRange,
@@ -76,20 +76,15 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
   await page.route('**/api/admin/dojos/*/members?*', (route) => {
     const url = new URL(route.request().url())
     memberQueries.push(url.search)
-    const directory: MemberPage & { environment: 'test' } = {
+    const directory: MemberList & { environment: 'test' } = {
       branchId: url.pathname.split('/')[4],
       today: TODAY,
       members: [],
       environment: 'test',
-      pagination: {
-        page: Number(url.searchParams.get('page')),
-        pageSize: MEMBER_PAGE_SIZE,
-        hasMore: false,
-      },
     }
     return route.fulfill({ json: directory })
   })
-  await page.route('**/api/admin/dojos/*/dashboard?*', (route) => {
+  await page.route('**/api/admin/dojos/*/dashboard', (route) => {
     const url = new URL(route.request().url())
     const dashboard: AdminDashboard = {
       branchId: url.pathname.split('/')[4],
@@ -99,11 +94,6 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
       activeCount: 0,
       expiringCount: 0,
       members: [],
-      pagination: {
-        page: Number(url.searchParams.get('page')),
-        pageSize: DASHBOARD_PAGE_SIZE,
-        hasMore: false,
-      },
     }
     return route.fulfill({ json: dashboard })
   })
@@ -135,7 +125,7 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
     return route.fulfill({ json: result })
   })
   await page.goto('/admin/suwon/members')
-  await expect(page.getByText('이 페이지 0명', { exact: true })).toBeVisible()
+  await expect(page.getByText('검색 결과가 없습니다', { exact: true })).toBeVisible()
   const status = page.getByRole('combobox', { name: '회원권 상태', exact: true })
   const branch = page.getByRole('combobox', { name: '관리 지점', exact: true })
   await expectSelectAppearance(status)
@@ -160,16 +150,8 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
   expect(await status.evaluate((element) => getComputedStyle(element).outlineWidth)).toBe('3px')
   await status.selectOption('none')
   await expect(status).toHaveValue('none')
-  await expect.poll(() => memberQueries.at(-1)).toContain('status=none&page=1')
-  const memberPager = page.getByRole('navigation', { name: '회원 목록 페이지', exact: true })
-  const currentMemberPage = memberPager.locator('[aria-current="page"]')
-  await expect(currentMemberPage).toHaveText('1페이지')
-  for (const control of [currentMemberPage, ...(await memberPager.getByRole('button').all())]) {
-    expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(MIN_CONTROL_HEIGHT)
-    expect(await control.evaluate((element) => getComputedStyle(element).fontSize)).toBe('14px')
-  }
-  await expect(memberPager.getByRole('button', { name: '이전 페이지', exact: true })).toBeDisabled()
-  await expect(memberPager.getByRole('button', { name: '다음 페이지', exact: true })).toBeDisabled()
+  await expect.poll(() => memberQueries.at(-1)).toContain('status=none')
+  await expect(page.getByRole('navigation', { name: '회원 목록 페이지' })).toHaveCount(0)
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({

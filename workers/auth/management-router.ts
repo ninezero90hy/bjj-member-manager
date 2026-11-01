@@ -109,7 +109,10 @@ export async function adminManagementResponse(
     if (current.session.admin.role !== 'super_admin')
       throw new AuthError('FORBIDDEN', '총관리자만 관리자 계정을 관리할 수 있습니다.', 403)
     const actor = { adminId: current.session.admin.id, credential: current.credential }
-    if (request.method === 'GET') return authJson(await management.list(actor, now, listPage(url)))
+    if (request.method === 'GET') {
+      listPage(url)
+      return authJson(await management.list(actor, now))
+    }
     await assertSessionCsrf(request, current.credential)
     const body = await readAuthBody(request)
     if (request.method === 'POST')

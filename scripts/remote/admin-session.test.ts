@@ -103,9 +103,8 @@ function mockMeasurementFetch(options: MockOptions = {}) {
       return reply({
         branchId,
         memberId: path.split('/')[6],
-        purchases: Array.from({ length: 20 }, () => ({ private: PRIVATE_RESPONSE_MARKER })),
-        payments: Array.from({ length: 20 }, () => ({ private: PRIVATE_RESPONSE_MARKER })),
-        pagination: { page: 1, pageSize: 20, hasMore: true },
+        purchases: Array.from({ length: 24 }, () => ({ private: PRIVATE_RESPONSE_MARKER })),
+        payments: Array.from({ length: 24 }, () => ({ private: PRIVATE_RESPONSE_MARKER })),
       })
     return reply({
       branchId,

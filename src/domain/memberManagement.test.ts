@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { parseMemberRegistration, parseMemberSearch } from './memberManagement.ts'
+import {
+  parseMemberListSearch,
+  parseMemberRegistration,
+  parseMemberSearch,
+} from './memberManagement.ts'
 
 const registration = {
   name: ' 가상 회원 ',
@@ -35,6 +39,12 @@ describe('회원 등록 입력', () => {
 })
 
 describe('서버 회원 검색 조건', () => {
+  it('유효한 이전 페이지 조건을 검증하고 목록 검색에서 제외한다', () => {
+    expect(parseMemberListSearch(new URLSearchParams('q=+가상+&status=none&page=2'))).toEqual({
+      q: '가상',
+      status: 'none',
+    })
+  })
   it('검색어·상태·페이지를 정리한다', () => {
     expect(parseMemberSearch(new URLSearchParams('q=+가상+&status=withdrawn&page=2'))).toEqual({
       q: '가상',
@@ -54,5 +64,6 @@ describe('서버 회원 검색 조건', () => {
     `q=${'a'.repeat(101)}`,
   ])('무제한·중복·미지원 조건을 거절한다', (query) => {
     expect(() => parseMemberSearch(new URLSearchParams(query))).toThrow(RangeError)
+    expect(() => parseMemberListSearch(new URLSearchParams(query))).toThrow(RangeError)
   })
 })

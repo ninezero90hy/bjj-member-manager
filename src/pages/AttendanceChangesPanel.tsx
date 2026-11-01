@@ -1,3 +1,4 @@
+import { Button } from '@montage-ui/core'
 import { attendanceAuditTime } from '../domain/adminAttendance'
 import { useState } from 'react'
 import { useAttendanceChanges } from '../hooks/useAttendanceChanges'
@@ -18,11 +19,23 @@ export function AttendanceChangesPanel({
   memberId: string
   revision: number
 }) {
-  const [page, setPage] = useState(1)
-  const state = useAttendanceChanges(branchId, memberId, page, revision)
+  const [retryRevision, setRetryRevision] = useState(0)
+  const state = useAttendanceChanges(branchId, memberId, revision + retryRevision)
   function renderChanges() {
     if (state.loading) return <p role="status">출석 변경 이력을 불러오는 중입니다.</p>
-    if (state.error) return <p role="alert">{state.error}</p>
+    if (state.error)
+      return (
+        <>
+          <p role="alert">{state.error}</p>
+          <Button
+            className="montage-button"
+            type="button"
+            onClick={() => setRetryRevision((value) => value + 1)}
+          >
+            출석 변경 이력 다시 조회
+          </Button>
+        </>
+      )
     if (!state.result?.entries.length) return <p>저장된 출석 변경 이력이 없습니다.</p>
     return state.result.entries.map((entry) => (
       <details key={entry.id}>
@@ -40,27 +53,6 @@ export function AttendanceChangesPanel({
     <section className="panel attendance-changes" aria-label="출석 변경 이력">
       <h2>출석 변경 이력</h2>
       {renderChanges()}
-      <nav className="pagination" aria-label="출석 변경 이력 페이지">
-        <button
-          className="button button-outline"
-          disabled={state.loading || page === 1}
-          onClick={() => setPage(page - 1)}
-          aria-label="이전 출석 변경 이력"
-        >
-          이전
-        </button>
-        <span className="pagination-current" aria-current="page">
-          {page}페이지
-        </span>
-        <button
-          className="button button-outline"
-          disabled={state.loading || !state.result?.pagination.hasMore}
-          onClick={() => setPage(page + 1)}
-          aria-label="다음 출석 변경 이력"
-        >
-          다음
-        </button>
-      </nav>
     </section>
   )
 }

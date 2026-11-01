@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { AdminSession } from '../../src/domain/admin.ts'
 import type { Branch } from '../../src/config/branches.ts'
-import type { MemberPage } from '../../src/domain/memberManagement.ts'
+import type { MemberList } from '../../src/domain/memberManagement.ts'
 import type { KioskLookup, KioskSelection } from '../../src/domain/kioskLookup.ts'
 import type { KioskAttendance } from '../../src/domain/kioskAttendance.ts'
 
@@ -11,7 +11,7 @@ const TODAY = '2026-10-07'
 const TOKEN_A = 'a'.repeat(43)
 const TOKEN_B = 'b'.repeat(43)
 
-function syntheticSession(): AdminSession {
+function syntheticSession(now: Date): AdminSession {
   return {
     admin: {
       id: 'synthetic-loading-admin',
@@ -22,7 +22,7 @@ function syntheticSession(): AdminSession {
     },
     dojos: [SUWON, GWANGJU],
     csrfToken: 'synthetic-loading-csrf',
-    expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+    expiresAt: new Date(now.getTime() + 60 * 60 * 1000).toISOString(),
   }
 }
 
@@ -70,7 +70,7 @@ async function expectLoading(page: Page) {
   return progress
 }
 
-function directory(branchId: string, name: string): MemberPage & { environment: 'test' } {
+function directory(branchId: string, name: string): MemberList & { environment: 'test' } {
   return {
     branchId,
     members: [
@@ -90,7 +90,6 @@ function directory(branchId: string, name: string): MemberPage & { environment: 
     ],
     today: TODAY,
     environment: 'test',
-    pagination: { page: 1, pageSize: 20, hasMore: false },
   }
 }
 
@@ -100,21 +99,15 @@ test('기본 설정의 동시 상품·기기 조회는 마지막 응답까지 �
   const now = new Date(`${TODAY}T03:00:00.000Z`)
   await page.clock.install({ time: now })
   await page.clock.pauseAt(now)
-  await mockAuthentication(page, syntheticSession())
-  const products = await delayedResponse(page, '**/api/admin/dojos/rouge-suwon/products?page=*', {
+  await mockAuthentication(page, syntheticSession(now))
+  const products = await delayedResponse(page, '**/api/admin/dojos/rouge-suwon/products', {
     branchId: SUWON.id,
     products: [],
-    pagination: { page: 1, pageSize: 20, hasMore: false },
   })
-  const devices = await delayedResponse(
-    page,
-    '**/api/admin/dojos/rouge-suwon/kiosk-devices?page=*',
-    {
-      branchId: SUWON.id,
-      devices: [],
-      pagination: { page: 1, pageSize: 20, hasMore: false },
-    },
-  )
+  const devices = await delayedResponse(page, '**/api/admin/dojos/rouge-suwon/kiosk-devices', {
+    branchId: SUWON.id,
+    devices: [],
+  })
   try {
     await page.goto('/admin/suwon/settings')
     await expect.poll(products.requests).toBeGreaterThan(0)
@@ -168,7 +161,7 @@ test('빠른 조회는 막대 없이 바로 시작·완료하고 다음 느린 �
     })
     observer.observe(document, { childList: true, subtree: true })
   })
-  await mockAuthentication(page, syntheticSession())
+  await mockAuthentication(page, syntheticSession(now))
   const first = await delayedResponse(
     page,
     '**/api/admin/dojos/rouge-suwon/members?*',
@@ -209,7 +202,7 @@ test('빠른 조회는 막대 없이 바로 시작·완료하고 다음 느린 �
 })
 
 test('회원 목록 조회 실패는 전역 로딩을 종료하고 기존 오류 안내를 유지한다', async ({ page }) => {
-  await mockAuthentication(page, syntheticSession())
+  await mockAuthentication(page, syntheticSession(new Date()))
   const members = await delayedResponse(
     page,
     '**/api/admin/dojos/rouge-suwon/members?*',
@@ -322,13 +315,13 @@ for (const beforeIndicator of [false, true]) {
     const now = new Date(`${TODAY}T03:00:00.000Z`)
     await page.clock.install({ time: now })
     await page.clock.pauseAt(now)
-    await mockAuthentication(page, syntheticSession())
+    await mockAuthentication(page, syntheticSession(now))
     const previous = await delayedResponse(
       page,
       '**/api/admin/dojos/rouge-suwon/members?*',
       directory(SUWON.id, '가상 이전 지점 회원'),
     )
-    await page.route('**/api/admin/dojos/rouge-gwangju/dashboard?*', (route) =>
+    await page.route('**/api/admin/dojos/rouge-gwangju/dashboard', (route) =>
       route.fulfill({
         json: {
           branchId: GWANGJU.id,
@@ -338,7 +331,6 @@ for (const beforeIndicator of [false, true]) {
           activeCount: 11,
           expiringCount: 0,
           members: [],
-          pagination: { page: 1, pageSize: 20, hasMore: false },
         },
       }),
     )

@@ -7,7 +7,6 @@ import { deviceManagement } from './deviceManagement'
 
 type SettingsRouteQuery = {
   resource: 'products' | 'devices'
-  page: number
   revision: number
 }
 export type SettingsRouteData = { queryKey: string } & (
@@ -18,11 +17,10 @@ export type SettingsRouteData = { queryKey: string } & (
       SettingsRouteQuery & { resource: 'devices' })
 )
 
-/** 각 목록의 페이지·조회 세대는 주소 이동 없이 해당 fetcher 결과만 구분한다. */
-export function settingsRouteSearch({ resource, page, revision }: SettingsRouteQuery): string {
+/** 각 목록의 자원·조회 세대는 주소 이동 없이 해당 fetcher 결과만 구분한다. */
+export function settingsRouteSearch({ resource, revision }: SettingsRouteQuery): string {
   return new URLSearchParams({
     resource,
-    page: String(page),
     revision: String(revision),
   }).toString()
 }
@@ -40,8 +38,8 @@ function parseRouteQuery(search: URLSearchParams): SettingsRouteQuery {
   const revision = search.get('revision') ?? '0'
   if (!/^(0|[1-9]\d*)$/.test(revision) || !Number.isSafeInteger(Number(revision)))
     throw new RangeError('설정 조회 조건을 확인해주세요.')
-  const page = parseMemberSearch(new URLSearchParams({ page: search.get('page') ?? '1' })).page
-  return { resource, page, revision: Number(revision) }
+  parseMemberSearch(new URLSearchParams({ page: search.get('page') ?? '1' }))
+  return { resource, revision: Number(revision) }
 }
 
 /** 최초 진입은 범위만 확인하고 두 목록은 독립 fetcher에서 기존 API로 읽는다. */
@@ -76,15 +74,13 @@ export async function loadSettingsRoute({
   if (query.resource === 'products') {
     const data = await loadAdminRouteQuery({
       ...options,
-      load: ({ branchId, version, signal }) =>
-        productManagement.list(branchId, query.page, version, signal),
+      load: ({ branchId, version, signal }) => productManagement.list(branchId, version, signal),
     })
     return { ...data, ...details, resource: 'products' }
   }
   const data = await loadAdminRouteQuery({
     ...options,
-    load: ({ branchId, version, signal }) =>
-      deviceManagement.list(branchId, query.page, version, signal),
+    load: ({ branchId, version, signal }) => deviceManagement.list(branchId, version, signal),
   })
   return { ...data, ...details, resource: 'devices' }
 }

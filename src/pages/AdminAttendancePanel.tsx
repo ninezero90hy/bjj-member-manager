@@ -259,17 +259,33 @@ function BranchAttendancePanel() {
 
 function MemberAttendancePanel({ memberId }: { memberId: string }) {
   const branch = useBranch()
-  const [page, setPage] = useState(1)
   const [revision, setRevision] = useState(0)
-  const state = useAdminAttendance(branch.id, memberId, null, page, revision)
+  const [retryRevision, setRetryRevision] = useState(0)
+  const [correctionSaved, setCorrectionSaved] = useState(false)
+  const state = useAdminAttendance(branch.id, memberId, null, revision + retryRevision)
   function renderEntries() {
     if (state.loading) return <p role="status">출석 기록을 불러오는 중입니다.</p>
-    if (state.error) return <p role="alert">{state.error}</p>
+    if (state.error)
+      return (
+        <>
+          <p role="alert">{state.error}</p>
+          <Button
+            className="montage-button"
+            type="button"
+            onClick={() => setRetryRevision((value) => value + 1)}
+          >
+            출석 다시 조회
+          </Button>
+        </>
+      )
     return (
       <AttendanceEntries
         entries={state.result?.entries ?? []}
         memberId={memberId}
-        onSaved={() => setRevision(revision + 1)}
+        onSaved={() => {
+          setCorrectionSaved(true)
+          setRevision((value) => value + 1)
+        }}
       />
     )
   }
@@ -279,30 +295,10 @@ function MemberAttendancePanel({ memberId }: { memberId: string }) {
       <AdminAttendanceMutation
         branchId={branch.id}
         memberId={memberId}
-        onSaved={() => setRevision(revision + 1)}
+        onSaved={() => setRevision((value) => value + 1)}
       />
+      {correctionSaved && <p role="status">출석 정정 저장 결과를 확인했습니다.</p>}
       {renderEntries()}
-      <nav className="pagination" aria-label="출석 페이지">
-        <button
-          className="button button-outline"
-          disabled={state.loading || page === 1}
-          onClick={() => setPage(page - 1)}
-          aria-label="이전 출석 페이지"
-        >
-          이전
-        </button>
-        <span className="pagination-current" aria-current="page">
-          {page}페이지
-        </span>
-        <button
-          className="button button-outline"
-          disabled={state.loading || !state.result?.pagination.hasMore}
-          onClick={() => setPage(page + 1)}
-          aria-label="다음 출석 페이지"
-        >
-          다음
-        </button>
-      </nav>
       <AttendanceChangesPanel branchId={branch.id} memberId={memberId} revision={revision} />
     </section>
   )

@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { setTimeout } from 'node:timers/promises'
-import { CAPACITY_BRANCHES, CAPACITY_MEMBERS_PER_BRANCH } from '../database/remote-capacity.ts'
+import {
+  CAPACITY_BRANCHES,
+  CAPACITY_MEMBERS_PER_BRANCH,
+  CAPACITY_HISTORY_RECORDS,
+} from '../database/remote-capacity.ts'
 import { developmentWorkerUrl, distribution, isRecord, measurementHeader } from './measurements.ts'
 
 const MEASUREMENT_WORKER = 'bjj-member-manager-development-admin-session'
@@ -209,7 +213,7 @@ export function adminSessionRequestPlan(input: AdminSessionMeasurementInput): Me
         phase: 'authorized',
         kind: 'history',
         method: 'GET',
-        path: `${branchPath(branch.id)}/members/${branch.memberId}/history?page=1`,
+        path: `${branchPath(branch.id)}/members/${branch.memberId}/history`,
         expectedStatus: 200,
         branchId: branch.id,
         memberId: branch.memberId,
@@ -229,7 +233,7 @@ export function adminSessionRequestPlan(input: AdminSessionMeasurementInput): Me
       phase: 'denied',
       kind: 'forbidden-history',
       method: 'GET',
-      path: `${branchPath(id)}/members/${branch.memberPrefix}-001/history?page=1`,
+      path: `${branchPath(id)}/members/${branch.memberPrefix}-001/history`,
       expectedStatus: 403,
     })
   }
@@ -317,10 +321,11 @@ function validateResponseBody(
   if (request.kind === 'history') {
     requireContract(body.branchId === request.branchId && body.memberId === request.memberId)
     requireContract(Array.isArray(body.purchases) && Array.isArray(body.payments))
-    requireContract(body.purchases.length === 20 && body.payments.length === 20)
     requireContract(
-      isRecord(body.pagination) && body.pagination.page === 1 && body.pagination.pageSize === 20,
+      body.purchases.length === CAPACITY_HISTORY_RECORDS &&
+        body.payments.length === CAPACITY_HISTORY_RECORDS,
     )
+    requireContract(!['pagination', 'page', 'pageSize', 'hasMore'].some((key) => key in body))
     return
   }
   if (request.expectedStatus === 403) {

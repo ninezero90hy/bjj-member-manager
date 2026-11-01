@@ -20,7 +20,7 @@ export async function adminDashboardResponse(
       return authJson({ code: 'METHOD_NOT_ALLOWED', message: '지원하지 않는 요청입니다.' }, 405, {
         Allow: 'GET',
       })
-    const page = parseDashboardSearch(url.searchParams)
+    parseDashboardSearch(url.searchParams)
     const now = (dependencies.now ?? (() => new Date()))().toISOString()
     const current = await readAdminBranchSession(request, environment, match[1], {
       ...dependencies,
@@ -41,7 +41,6 @@ export async function adminDashboardResponse(
           credential: current.credential,
         },
         match[1],
-        page,
         today,
         now,
       ),

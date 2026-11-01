@@ -403,8 +403,8 @@ test('추가 구매·기간 연장·휴회 보상을 분리한 읽기 전용 이
   await expect(page.getByRole('table', { name: '기간 변경 이력', exact: true })).toContainText(
     '2026-10-01 ~ 2026-12-07',
   )
-  await expect(page.getByRole('button', { name: '이전 페이지', exact: true })).toBeDisabled()
-  await expect(page.getByRole('button', { name: '다음 페이지', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '이전 페이지', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '다음 페이지', exact: true })).toHaveCount(0)
   await expect(page.getByText('fixture-admin', { exact: false })).toHaveCount(0)
 })
 
@@ -419,7 +419,6 @@ test('취소된 휴회의 원문·회수 이력과 관리자·키오스크 이�
     branchId: 'rouge-suwon',
     memberId: 'fixture-suwon-cancelled-pause',
     purchases: [{ purchasedAt: '2026-10-01T00:00:00.000Z' }],
-    pagination: { page: 1 },
   })
   expect(JSON.stringify(responseBody)).not.toMatch(/"(?:amount|price|priceKrw|note)":/)
   expect(responseBody).toMatchObject({ payments: [{ method: 'cash' }] })

@@ -50,7 +50,7 @@ export async function verifyKioskDevices(database: D1Database, actor: MemberActo
     () => store.register(actor, DOJO, { name: '다른 이름' }, 'device-registration-key', NOW),
     conflict,
   )
-  const listed = await store.list(actor, DOJO, 1, NOW)
+  const listed = await store.list(actor, DOJO, NOW)
   assert(
     listed.devices.some(
       (device) =>
@@ -62,7 +62,7 @@ export async function verifyKioskDevices(database: D1Database, actor: MemberActo
   assert(!JSON.stringify(listed).includes('credential_hash'))
   const denied = { ...actor, version: actor.version + 1 }
   await assert.rejects(
-    () => store.list(denied, DOJO, 1, NOW),
+    () => store.list(denied, DOJO, NOW),
     (error: unknown) => error instanceof AuthError && error.status === 403,
   )
   await assert.rejects(

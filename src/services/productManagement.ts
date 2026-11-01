@@ -1,6 +1,5 @@
 import { requestApi } from './apiRequest'
 import {
-  PRODUCT_PAGE_SIZE,
   parseManagedProduct,
   parseProductInput,
   parseProductEdit,
@@ -37,25 +36,21 @@ async function request(url: string, version: number, options: RequestInit): Prom
   return body
 }
 
-/** 인증 상품 응답의 지점·페이지·상품 조건을 확인하고 저장 영수증은 확정 버전과 대조한다. */
+/** 인증 상품 응답의 지점·전체 목록·상품 조건을 확인하고 저장 영수증은 확정 버전과 대조한다. */
 export const productManagement = {
-  async list(branchId: string, page: number, version: number, signal?: AbortSignal) {
-    const result = record(await request(`${path(branchId)}?page=${page}`, version, { signal }))
-    const pagination = record(result.pagination)
+  async list(branchId: string, version: number, signal?: AbortSignal) {
+    const result = record(await request(path(branchId), version, { signal }))
     if (
       result.branchId !== branchId ||
       !Array.isArray(result.products) ||
-      result.products.length > PRODUCT_PAGE_SIZE ||
-      pagination.page !== page ||
-      pagination.pageSize !== PRODUCT_PAGE_SIZE ||
-      typeof pagination.hasMore !== 'boolean'
+      ['pagination', 'page', 'pageSize', 'hasMore'].some((key) => key in result)
     )
       throw new Error('상품 목록을 확인할 수 없습니다.')
     const entries: unknown[] = result.products
     const products = entries.map((product) => parseManagedProduct(product, branchId))
     if (new Set(products.map((product) => product.id)).size !== products.length)
       throw new Error('상품 목록을 확인할 수 없습니다.')
-    return { products, hasMore: pagination.hasMore }
+    return { products }
   },
   async save(
     branchId: string,

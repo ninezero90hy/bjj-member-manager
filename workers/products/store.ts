@@ -3,7 +3,6 @@ import {
   parseProductInput,
   parseProductEdit,
   parseManagedProduct,
-  PRODUCT_PAGE_SIZE,
   type ProductInput,
   type ProductEdit,
 } from '../../src/domain/productManagement.ts'
@@ -117,7 +116,7 @@ export function createProductStore(database: D1Database) {
     )
   }
   return {
-    async list(actor: MemberActor, dojoId: string, page: number, now: string) {
+    async list(actor: MemberActor, dojoId: string, now: string) {
       const session = database.withSession('first-primary')
       const authority = [
         dojoId,
@@ -130,14 +129,15 @@ export function createProductStore(database: D1Database) {
         session.prepare(`SELECT ${CURRENT_MEMBER_ACTOR} AS allowed`).bind(...authority),
         session
           .prepare(
-            `SELECT ${PRODUCT_COLUMNS} FROM membership_products WHERE dojo_id = ? AND ${CURRENT_MEMBER_ACTOR} ORDER BY name, id LIMIT ? OFFSET ?`,
+            `SELECT ${PRODUCT_COLUMNS} FROM membership_products WHERE dojo_id = ? AND ${CURRENT_MEMBER_ACTOR} ORDER BY name, id`,
           )
-          .bind(dojoId, ...authority, PRODUCT_PAGE_SIZE + 1, (page - 1) * PRODUCT_PAGE_SIZE),
+          .bind(dojoId, ...authority),
       ])
+      if (results.some((result) => !result.success)) throw new Error('상품 조회 실패')
       const access = results[0].results[0]
       if (!access || !('allowed' in access) || access.allowed !== 1)
         throw new AuthError('FORBIDDEN', '현재 상품 조회 권한이 없습니다.', 403)
-      const products = results[1].results.slice(0, PRODUCT_PAGE_SIZE).map((row) => {
+      const products = results[1].results.map((row) => {
         if ('allowed' in row) throw new Error('상품 응답을 확인할 수 없습니다.')
         if (row.isActive !== 0 && row.isActive !== 1)
           throw new Error('상품 판매 상태를 확인할 수 없습니다.')
@@ -146,11 +146,6 @@ export function createProductStore(database: D1Database) {
       return {
         branchId: dojoId,
         products,
-        pagination: {
-          page,
-          pageSize: PRODUCT_PAGE_SIZE,
-          hasMore: results[1].results.length > PRODUCT_PAGE_SIZE,
-        },
       }
     },
     async create(

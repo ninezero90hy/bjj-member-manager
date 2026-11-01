@@ -89,17 +89,31 @@ const history: MemberHistory = {
       ...recording,
     },
   ],
-  pagination: { page: 1, pageSize: 20, hasMore: false },
 }
 
 describe('인증된 회원 이력 검증', () => {
   it('환불과 원구매 날짜·메모·원문 조건·처리자·휴회 복귀·변경 상태를 그대로 보존한다', () => {
-    expect(parseManagedHistory(history, history.branchId, history.memberId, 1)).toEqual(history)
+    expect(parseManagedHistory(history, history.branchId, history.memberId)).toEqual(history)
     expect(
-      parseManagedHistory(history, history.branchId, history.memberId, 1).purchases[0]
+      parseManagedHistory(history, history.branchId, history.memberId).purchases[0]
         .salesTermsSnapshotJson,
     ).toBe(terms)
   })
+  it.each(['periods', 'purchases', 'payments', 'refunds', 'pauses', 'changes'] as const)(
+    '%s 전체 21건을 검증하고 보존한다',
+    (group) => {
+      const entries = Array.from({ length: 21 }, (_, index) => ({
+        ...history[group][0],
+        id: `id-${index}`,
+      }))
+      const parsed = parseManagedHistory(
+        { ...history, [group]: entries },
+        history.branchId,
+        history.memberId,
+      )
+      expect(parsed[group].map((entry) => entry.id)).toEqual(entries.map((entry) => entry.id))
+    },
+  )
   it.each([
     { ...history, payments: [{ ...history.payments[0], note: null }] },
     { ...history, payments: [{ ...history.payments[0], note: 12 }] },
@@ -126,16 +140,12 @@ describe('인증된 회원 이력 검증', () => {
     { ...history, changes: [{ ...history.changes[0], daysDelta: 0.5 }] },
     { ...history, changes: [{ ...history.changes[0], beforeStatus: null }] },
     { ...history, changes: [{ ...history.changes[0], afterStatus: 'unknown' }] },
-    {
-      ...history,
-      periods: Array.from({ length: 21 }, (_, index) => ({
-        ...history.periods[0],
-        id: `period-${index}`,
-      })),
-    },
-    { ...history, pagination: { ...history.pagination, page: 2 } },
+    { ...history, pagination: { page: 1, pageSize: 20, hasMore: false } },
+    { ...history, page: 1 },
+    { ...history, pageSize: 20 },
+    { ...history, hasMore: false },
   ])('잘못된 범위·기록·조건·금액·상태·페이지 응답을 표시하지 않는다', (response) => {
-    expect(() => parseManagedHistory(response, history.branchId, history.memberId, 1)).toThrow()
+    expect(() => parseManagedHistory(response, history.branchId, history.memberId)).toThrow()
   })
 })
 
@@ -150,7 +160,6 @@ it.each([
       { ...history, pauses: [{ ...history.pauses[0], ...metadata }] },
       history.branchId,
       history.memberId,
-      1,
     ),
   ).toThrow(),
 )

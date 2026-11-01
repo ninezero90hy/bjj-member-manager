@@ -1,6 +1,5 @@
 import type { D1Database } from '@cloudflare/workers-types'
 import {
-  DEVICE_PAGE_SIZE,
   parseDeviceName,
   parseDeviceVersion,
   parseKioskDevice,
@@ -13,7 +12,7 @@ const DEVICE_COLUMNS =
 /** 현재 지점 권한을 batch 안에서 재검사하고 기기 메타데이터와 해제 이력을 원자적으로 저장한다. */
 export function createDeviceStore(database: D1Database) {
   return {
-    async list(actor: MemberActor, dojoId: string, page: number, now: string) {
+    async list(actor: MemberActor, dojoId: string, now: string) {
       const session = database.withSession('first-primary')
       const authority = [
         dojoId,
@@ -26,23 +25,16 @@ export function createDeviceStore(database: D1Database) {
         session.prepare(`SELECT ${CURRENT_MEMBER_ACTOR} AS allowed`).bind(...authority),
         session
           .prepare(
-            `SELECT ${DEVICE_COLUMNS} FROM kiosk_devices WHERE dojo_id=? AND ${CURRENT_MEMBER_ACTOR} ORDER BY created_at DESC,id LIMIT ? OFFSET ?`,
+            `SELECT ${DEVICE_COLUMNS} FROM kiosk_devices WHERE dojo_id=? AND ${CURRENT_MEMBER_ACTOR} ORDER BY created_at DESC,id`,
           )
-          .bind(dojoId, ...authority, DEVICE_PAGE_SIZE + 1, (page - 1) * DEVICE_PAGE_SIZE),
+          .bind(dojoId, ...authority),
       ])
       if (results.some((result) => !result.success)) throw new Error('기기 조회 실패')
       if (results[0].results[0]?.allowed !== 1)
         throw new AuthError('FORBIDDEN', '현재 기기 조회 권한이 없습니다.', 403)
       return {
         branchId: dojoId,
-        devices: results[1].results
-          .slice(0, DEVICE_PAGE_SIZE)
-          .map((row) => parseKioskDevice(row, dojoId)),
-        pagination: {
-          page,
-          pageSize: DEVICE_PAGE_SIZE,
-          hasMore: results[1].results.length > DEVICE_PAGE_SIZE,
-        },
+        devices: results[1].results.map((row) => parseKioskDevice(row, dojoId)),
       }
     },
     async register(actor: MemberActor, dojoId: string, input: unknown, key: string, now: string) {

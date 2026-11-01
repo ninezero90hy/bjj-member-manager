@@ -30,7 +30,7 @@ const MEMBER: Member = {
   },
 }
 
-function memberHistory(page: number): MemberHistory {
+function memberHistory(): MemberHistory {
   return {
     branchId: BRANCH_ID,
     memberId: MEMBER.id,
@@ -40,7 +40,6 @@ function memberHistory(page: number): MemberHistory {
     refunds: [],
     pauses: [],
     changes: [],
-    pagination: { page, pageSize: 20, hasMore: false },
   }
 }
 
@@ -57,9 +56,9 @@ function fixtureReader(overrides: Partial<PreviewReader> = {}): PreviewReader {
     kioskMembers: vi.fn(async (_branchId, _lastFour, today) => [
       { id: MEMBER.id, displayName: '가**원', membership: MEMBER.membership, today },
     ]),
-    history: vi.fn(async (_branchId, memberId, page) => {
+    history: vi.fn(async (_branchId, memberId) => {
       if (memberId !== MEMBER.id) return undefined
-      return memberHistory(page)
+      return memberHistory()
     }),
     ...overrides,
   }
@@ -434,14 +433,14 @@ describe('fictional D1 preview HTTP boundary', () => {
     expect(reader.history).not.toHaveBeenCalled()
   })
 
-  it('queries paginated history separately from member and product lists', async () => {
+  it('queries complete history separately from member and product lists', async () => {
     const reader = fixtureReader()
     const response = await previewResponse(
       new Request(`${BRANCH_URL}/members/${MEMBER.id}/history?page=2`),
       PREVIEW_ENVIRONMENT,
       reader,
     )
-    expect(await response.json()).toEqual(memberHistory(2))
+    expect(await response.json()).toEqual(memberHistory())
     expect(reader.history).toHaveBeenCalledWith(BRANCH_ID, MEMBER.id, 2)
     expect(reader.members).not.toHaveBeenCalled()
     expect(reader.products).not.toHaveBeenCalled()
@@ -725,7 +724,7 @@ describe('request-scoped preview D1 measurements', () => {
       referenceDate: '2026-10-05',
       branchExists: true,
     })
-    expect(await reader.history(BRANCH_ID, MEMBER.id, 1)).toEqual(memberHistory(1))
+    expect(await reader.history(BRANCH_ID, MEMBER.id, 1)).toEqual(memberHistory())
     expect(observeQuery).toHaveBeenCalledTimes(8)
     expect(observeQuery).toHaveBeenCalledWith({ rows_read: 2, rows_written: 0, duration: 0.5 })
     const unobservedReader = createD1PreviewReader(database)

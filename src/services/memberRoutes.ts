@@ -1,14 +1,14 @@
 import type { LoaderFunctionArgs } from 'react-router'
-import { parseMemberSearch, type MemberSearch } from '../domain/memberManagement'
+import { parseMemberListSearch, type MemberListSearch } from '../domain/memberManagement'
 import { loadAdminRouteQuery, type AdminRouteData } from './adminRouteData'
 import { memberManagement, type MemberDirectory, type MemberProfile } from './memberManagement'
 
 export type MemberRouteData = AdminRouteData<MemberDirectory | MemberProfile> & {
   memberId?: string
-  search: MemberSearch
+  search: MemberListSearch
 }
 
-const DEFAULT_SEARCH: MemberSearch = { q: '', status: 'all', page: 1 }
+const DEFAULT_SEARCH: MemberListSearch = { q: '', status: 'all' }
 
 /** 목록 URL만 검색 계약으로 검증하고 상세의 구매 모달 query는 그대로 둔다. */
 export async function loadMembersRoute({
@@ -20,7 +20,7 @@ export async function loadMembersRoute({
   let inputError: string | undefined
   if (!memberId) {
     try {
-      search = parseMemberSearch(new URL(request.url).searchParams)
+      search = parseMemberListSearch(new URL(request.url).searchParams)
     } catch (error) {
       inputError = error instanceof Error ? error.message : '회원 검색 조건을 확인해주세요.'
     }

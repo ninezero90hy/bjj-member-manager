@@ -32,21 +32,19 @@ const directory = {
   members: [member],
   today: '2026-10-07',
   environment: 'test',
-  pagination: { page: 1, pageSize: 20, hasMore: false },
 }
 async function mockSession(page: Page) {
-  await page.route('**/members/*/attendances/changes?page=*', (route) => {
+  await page.route('**/members/*/attendances/changes', (route) => {
     const url = new URL(route.request().url())
     return route.fulfill({
       json: {
         branchId: member.branchId,
         memberId: url.pathname.split('/').at(-3),
         entries: [],
-        pagination: { page: Number(url.searchParams.get('page')), pageSize: 20, hasMore: false },
       },
     })
   })
-  await page.route('**/members/*/attendances?page=*', (route) => {
+  await page.route('**/members/*/attendances', (route) => {
     const url = new URL(route.request().url())
     return route.fulfill({
       json: {
@@ -55,7 +53,6 @@ async function mockSession(page: Page) {
         date: null,
         today: directory.today,
         entries: [],
-        pagination: { page: Number(url.searchParams.get('page')), pageSize: 20, hasMore: false },
       },
     })
   })
@@ -81,22 +78,20 @@ async function mockSession(page: Page) {
       },
     }),
   )
-  await page.route('**/members/*/changes?page=*', (route) =>
+  await page.route('**/members/*/changes', (route) =>
     route.fulfill({
       json: {
         branchId: member.branchId,
         memberId: member.id,
         entries: [],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     }),
   )
-  await page.route('**/kiosk-devices?page=*', (route) =>
+  await page.route('**/kiosk-devices', (route) =>
     route.fulfill({
       json: {
         branchId: member.branchId,
         devices: [],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     }),
   )
@@ -116,7 +111,7 @@ async function mockMemberDetail(page: Page, profile: ManagedMember = member) {
       },
     }),
   )
-  await page.route(`**/members/${profile.id}/history?page=*`, (route) =>
+  await page.route(`**/members/${profile.id}/history`, (route) =>
     route.fulfill({
       json: {
         branchId: profile.branchId,
@@ -127,17 +122,15 @@ async function mockMemberDetail(page: Page, profile: ManagedMember = member) {
         refunds: [],
         pauses: [],
         changes: [],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     }),
   )
-  await page.route(`**/members/${profile.id}/changes?page=*`, (route) =>
+  await page.route(`**/members/${profile.id}/changes`, (route) =>
     route.fulfill({
       json: {
         branchId: profile.branchId,
         memberId: profile.id,
         entries: [],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     }),
   )
@@ -179,12 +172,11 @@ test('회원 전화번호는 목록·요약·작업 창·변경 이력에서 하
     searches.push(new URL(route.request().url()).searchParams.get('q') ?? '')
     return route.fulfill({ json: { ...directory, members: [profile] } })
   })
-  await page.route('**/products?page=*', (route) =>
+  await page.route('**/products', (route) =>
     route.fulfill({
       json: {
         branchId: profile.branchId,
         products: [],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     }),
   )
@@ -196,13 +188,12 @@ test('회원 전화번호는 목록·요약·작업 창·변경 이력에서 하
     recordedBy: '가상 전화번호 확인 관리자',
     recordedAt: '2026-10-07T03:00:00.000Z',
   }
-  await page.route(`**/members/${profile.id}/changes?page=*`, (route) =>
+  await page.route(`**/members/${profile.id}/changes`, (route) =>
     route.fulfill({
       json: {
         branchId: profile.branchId,
         memberId: profile.id,
         entries: [change],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     }),
   )
@@ -372,7 +363,7 @@ test('구매 모달을 닫고 재열거나 상세 탭을 이동해도 상품·�
   page,
 }) => {
   await mockMemberDetail(page, { ...member, currentPeriodVersion: null })
-  await page.route('**/api/admin/dojos/rouge-suwon/products?page=*', (route) =>
+  await page.route('**/api/admin/dojos/rouge-suwon/products', (route) =>
     route.fulfill({
       json: {
         branchId: member.branchId,
@@ -387,7 +378,6 @@ test('구매 모달을 닫고 재열거나 상세 탭을 이동해도 상품·�
             version: 1,
           },
         ],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     }),
   )
@@ -472,7 +462,7 @@ test('구매 모달은 전후 이용기간과 결제 수단을 보여주며 키�
       },
     }),
   )
-  await page.route('**/api/admin/dojos/rouge-suwon/products?page=*', (route) =>
+  await page.route('**/api/admin/dojos/rouge-suwon/products', (route) =>
     route.fulfill({
       json: {
         branchId: member.branchId,
@@ -487,11 +477,10 @@ test('구매 모달은 전후 이용기간과 결제 수단을 보여주며 키�
             version: 1,
           },
         ],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     }),
   )
-  await page.route(`**/members/${profile.id}/history?page=*`, (route) => {
+  await page.route(`**/members/${profile.id}/history`, (route) => {
     const recording = {
       recordedBy: '가상 처리 관리자',
       recordedById: 'synthetic-design-recorder',
@@ -533,7 +522,6 @@ test('구매 모달은 전후 이용기간과 결제 수단을 보여주며 키�
       refunds: [],
       pauses: [],
       changes: [],
-      pagination: { page: 1, pageSize: 20, hasMore: false },
     }
     return route.fulfill({ json: history })
   })
@@ -893,13 +881,12 @@ test.describe('브라우저 시간대와 회원 변경 시각', () => {
         recordedAt,
       },
     ]
-    await page.route(`**/members/${member.id}/changes?page=*`, (route) =>
+    await page.route(`**/members/${member.id}/changes`, (route) =>
       route.fulfill({
         json: {
           branchId: member.branchId,
           memberId: member.id,
           entries,
-          pagination: { page: 1, pageSize: 20, hasMore: false },
         },
       }),
     )
@@ -936,7 +923,7 @@ test.describe('브라우저 시간대와 회원 변경 시각', () => {
   })
 })
 
-test('회원 정보 변경 이력 표는 처리별 전후 값·탈퇴·빈 값과 페이지 오류를 구분한다', async ({
+test('회원 정보 변경 이력 표는 처리별 전후 값·탈퇴·빈 값과 조회 오류를 구분한다', async ({
   page,
 }, testInfo) => {
   await mockMemberDetail(page, { ...member, currentPeriodVersion: null })
@@ -988,24 +975,16 @@ test('회원 정보 변경 이력 표는 처리별 전후 값·탈퇴·빈 값�
     recordedBy: '가상 보존 기록 처리자',
     recordedAt: '2026-10-07T00:10:00.000Z',
   }
-  let failPreviousPage = false
-  const requestedPages: number[] = []
-  await page.route(`**/members/${member.id}/changes?page=*`, (route) => {
-    const requestedPage = Number(new URL(route.request().url()).searchParams.get('page'))
-    requestedPages.push(requestedPage)
-    if (failPreviousPage)
-      return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
-    const entriesForPage = new Map<number, MemberChangeResponseEntry[]>([
-      [1, editEntries],
-      [2, [noFieldsEntry]],
-      [3, []],
-    ])
+  let failHistory = false
+  const requestedPages: string[] = []
+  await page.route(`**/members/${member.id}/changes`, (route) => {
+    requestedPages.push(new URL(route.request().url()).search)
+    if (failHistory) return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
     return route.fulfill({
       json: {
         branchId: member.branchId,
         memberId: member.id,
-        entries: entriesForPage.get(requestedPage) ?? [],
-        pagination: { page: requestedPage, pageSize: 20, hasMore: requestedPage < 3 },
+        entries: [...editEntries, noFieldsEntry],
       },
     })
   })
@@ -1029,9 +1008,9 @@ test('회원 정보 변경 이력 표는 처리별 전후 값·탈퇴·빈 값�
     '변경 전',
     '변경 후',
   ])
-  await expect(table.getByRole('row')).toHaveCount(9)
+  await expect(table.getByRole('row')).toHaveCount(10)
   const groups = table.locator('tbody')
-  await expect(groups).toHaveCount(3)
+  await expect(groups).toHaveCount(4)
   const withdrawal = groups.nth(0).getByRole('row')
   await expect(withdrawal.getByRole('rowheader')).toHaveText('탈퇴 시각')
   // 시각 표시 요청에 따라 화면 기대값만 한국 시각으로 바꾸고 API의 ISO 원문은 유지한다.
@@ -1125,36 +1104,16 @@ test('회원 정보 변경 이력 표는 처리별 전후 값·탈퇴·빈 값�
       fullPage: true,
     })
   }
-  const initialRequests = requestedPages.length
-  await history.getByRole('button', { name: '다음 변경 이력', exact: true }).click()
-  await expect(table.getByRole('rowheader')).toHaveText('—')
-  await expect(table.getByRole('cell')).toHaveText([
-    '2026년 10월 07일 09:10:00',
-    '가상 보존 기록 처리자',
-    '기본 정보 수정',
-    '—',
-    '—',
-  ])
-  await expect(table.getByText('가상 탈퇴 처리자', { exact: true })).toHaveCount(0)
-  await history.getByRole('button', { name: '다음 변경 이력', exact: true }).click()
-  await expect(
-    history.getByRole('heading', { name: '회원 정보 변경 기록이 없습니다', exact: true }),
-  ).toBeVisible()
-  await expect(
-    history.getByText('정보를 수정하거나 탈퇴 처리하면 변경 이력을 확인할 수 있습니다.', {
-      exact: true,
-    }),
-  ).toBeVisible()
-  await expect(table).toHaveCount(0)
-  failPreviousPage = true
-  await history.getByRole('button', { name: '이전 변경 이력', exact: true }).click()
+  await expect(groups.nth(3).getByText('가상 보존 기록 처리자')).toBeVisible()
+  expect(requestedPages.every((query) => query === '')).toBe(true)
+  failHistory = true
+  await page.reload()
+  await page.getByRole('tab', { name: '회원 정보', exact: true }).click()
   await expect(history.getByRole('alert')).toContainText('회원 변경 이력을 불러오지 못했습니다.')
-  await expect(
-    history.getByRole('heading', { name: '회원 정보 변경 기록이 없습니다', exact: true }),
-  ).toHaveCount(0)
   await expect(table).toHaveCount(0)
-  await expect(history.getByText('가상 보존 기록 처리자', { exact: true })).toHaveCount(0)
-  expect(requestedPages.slice(initialRequests)).toEqual([2, 3, 2])
+  failHistory = false
+  await history.getByRole('button', { name: '이력 다시 조회' }).click()
+  await expect(history.getByText('가상 보존 기록 처리자')).toBeVisible()
 })
 
 test('다른 회원으로 이동하면 이전 회원 요약·초안을 제거하고 회원권 탭으로 시작한다', async ({
@@ -1182,7 +1141,7 @@ test('다른 회원으로 이동하면 이전 회원 요약·초안을 제거하
       },
     }),
   )
-  await page.route(`**/members/${nextMember.id}/history?page=*`, (route) =>
+  await page.route(`**/members/${nextMember.id}/history`, (route) =>
     route.fulfill({
       json: {
         branchId: member.branchId,
@@ -1193,17 +1152,15 @@ test('다른 회원으로 이동하면 이전 회원 요약·초안을 제거하
         refunds: [],
         pauses: [],
         changes: [],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     }),
   )
-  await page.route(`**/members/${nextMember.id}/changes?page=*`, (route) =>
+  await page.route(`**/members/${nextMember.id}/changes`, (route) =>
     route.fulfill({
       json: {
         branchId: member.branchId,
         memberId: nextMember.id,
         entries: [],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     }),
   )
@@ -1488,7 +1445,7 @@ test('미확정 등록은 같은 키로 확인하고 성공 후 직접 상세와
     }),
   )
   await page.route(
-    '**/api/admin/dojos/rouge-suwon/members/synthetic-registered-member/history?page=1',
+    '**/api/admin/dojos/rouge-suwon/members/synthetic-registered-member/history',
     (route) =>
       route.fulfill({
         json: {
@@ -1500,7 +1457,6 @@ test('미확정 등록은 같은 키로 확인하고 성공 후 직접 상세와
           refunds: [],
           pauses: [],
           changes: [],
-          pagination: { page: 1, pageSize: 20, hasMore: false },
         },
       }),
   )
@@ -1548,57 +1504,39 @@ test('미확정 등록은 같은 키로 확인하고 성공 후 직접 상세와
   await expect(page.getByRole('definition').filter({ hasText: member.note })).toBeVisible()
 })
 
-test('서버 검색·상태·페이지를 요청하며 조회 실패를 빈 목록으로 표시하지 않는다', async ({
-  page,
-}) => {
+test('서버 검색·상태에 맞는 전체 목록과 조회 오류를 표시한다', async ({ page }) => {
   await mockSession(page)
   let failed = false
   const parameters: string[] = []
+  const members = Array.from({ length: 25 }, (_, index) => ({
+    ...member,
+    id: `synthetic-list-${index}`,
+    name: `가상 회원 ${String(index).padStart(2, '0')}`,
+  }))
   await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) => {
     const query = new URL(route.request().url()).searchParams
     parameters.push(query.toString())
     if (failed) return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
-    const pageNumber = Number(query.get('page'))
-    return route.fulfill({
-      json: {
-        ...directory,
-        pagination: { page: pageNumber, pageSize: 20, hasMore: pageNumber === 1 },
-      },
-    })
+    return route.fulfill({ json: { ...directory, members } })
   })
   await page.goto('/admin/suwon/members')
-  await expect(page.getByText(member.name, { exact: true })).toBeVisible()
-  await expect(
-    page.getByRole('button', { name: /가져오기|내보내기/, includeHidden: true }),
-  ).toHaveCount(0)
-  await expect(
-    page.getByRole('region', {
-      name: '회원 파일 가져오기·내보내기',
-      exact: true,
-      includeHidden: true,
-    }),
-  ).toHaveCount(0)
-  await expect(page.getByText('이 페이지 1명', { exact: true })).toBeVisible()
-  await expect(page.getByText('테스트 자료', { exact: false })).toHaveCount(0)
-  await expect(page.getByText('D1 저장', { exact: false })).toHaveCount(0)
-  await expect(page.getByText('저장됨', { exact: false })).toHaveCount(0)
-  await page.getByRole('button', { name: '다음 페이지', exact: true }).click()
-  await expect.poll(() => parameters.some((query) => query.includes('page=2'))).toBe(true)
+  await expect(page.getByRole('row')).toHaveCount(26)
+  await expect(page.getByRole('cell', { name: '가상 회원 24', exact: true })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: '회원 목록 페이지' })).toHaveCount(0)
   await page.getByLabel('회원권 상태', { exact: true }).selectOption('none')
-  await expect
-    .poll(() => parameters.some((query) => query.includes('status=none&page=1')))
-    .toBe(true)
+  await expect.poll(() => parameters.some((query) => query.includes('status=none'))).toBe(true)
   await page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }).fill('010-1111')
   await expect.poll(() => parameters.some((query) => query.includes('q=010-1111'))).toBe(true)
-  await expect(page.getByText(member.name, { exact: true })).toBeVisible()
+  expect(parameters.every((query) => !new URLSearchParams(query).has('page'))).toBe(true)
+  await expect(page.getByRole('cell', { name: '가상 회원 24', exact: true })).toBeVisible()
   failed = true
   await page.getByLabel('회원권 상태', { exact: true }).selectOption('all')
   await expect(page.getByRole('alert')).toBeVisible()
-  await expect(page.getByText(member.name, { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('cell', { name: '가상 회원 24', exact: true })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: '검색 결과가 없습니다' })).toHaveCount(0)
 })
 
-test('인증 상세에서 현재·이전 기간과 원구매·환불·휴회·변경 기록을 구분하고 페이지 실패를 숨기지 않는다', async ({
+test('인증 상세에서 현재·이전 기간과 원구매·환불·휴회·변경 기록과 조회 실패를 구분한다', async ({
   page,
 }) => {
   await mockSession(page)
@@ -1690,7 +1628,6 @@ test('인증 상세에서 현재·이전 기간과 원구매·환불·휴회·�
         ...recording,
       },
     ],
-    pagination: { page: 1, pageSize: 20, hasMore: true },
   }
   const profile: ManagedMember = {
     ...member,
@@ -1714,31 +1651,17 @@ test('인증 상세에서 현재·이전 기간과 원구매·환불·휴회·�
       },
     }),
   )
-  let failed = false
+  let failHistory = false
   let listRequests = 0
   page.on('request', (request) => {
     if (new URL(request.url()).pathname === '/api/admin/dojos/rouge-suwon/members')
       listRequests += 1
   })
   await page.route(
-    '**/api/admin/dojos/rouge-suwon/members/synthetic-registered-member/history?page=*',
+    '**/api/admin/dojos/rouge-suwon/members/synthetic-registered-member/history',
     (route) => {
       expect(route.request().headers()['x-bjj-admin-version']).toBe('2')
-      if (failed) return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
-      const pageNumber = Number(new URL(route.request().url()).searchParams.get('page'))
-      if (pageNumber === 2)
-        return route.fulfill({
-          json: {
-            ...history,
-            periods: [],
-            purchases: [],
-            payments: [],
-            refunds: [],
-            pauses: [],
-            changes: [],
-            pagination: { page: 2, pageSize: 20, hasMore: false },
-          },
-        })
+      if (failHistory) return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
       return route.fulfill({ json: history })
     },
   )
@@ -1774,19 +1697,36 @@ test('인증 상세에서 현재·이전 기간과 원구매·환불·휴회·�
     true,
   )
   await expect(page.getByRole('cell', { name: '가상 관리자 결제 메모', exact: true })).toBeVisible()
-  await panel.getByRole('button', { name: '다음 페이지', exact: true }).click()
-  await expect(panel.getByRole('heading', { name: '저장된 이력이 없습니다' })).toBeVisible()
-  await expect(refunds).toHaveCount(0)
-  failed = true
-  await panel.getByRole('button', { name: '이전 페이지', exact: true }).click()
+  expect(await panel.getByRole('navigation').count()).toBe(0)
+  failHistory = true
+  await page.reload()
+  await openMembershipHistory(page)
   await expect(panel.getByRole('alert')).toBeVisible()
-  await expect(panel.getByRole('heading', { name: '저장된 이력이 없습니다' })).toHaveCount(0)
   await expect(panel.getByText(recording.recordedBy, { exact: true })).toHaveCount(0)
+  failHistory = false
+  await panel.getByRole('button', { name: '이력 다시 조회' }).click()
+  await expect(panel.getByRole('table', { name: '구매 이력', exact: true })).toBeVisible()
+  await expect(panel.getByRole('table', { name: '결제 이력', exact: true })).toBeVisible()
+  const collapsedGroups = [
+    { title: '이용기간 이력', content: '2026-07-01 ~ 2026-07-31' },
+    { title: '휴회 이력', content: '가상 취소 사유' },
+    { title: '환불 이력', content: '가상 환불 사유' },
+    { title: '기간 변경 이력', content: '가상 상태 변경' },
+  ]
+  for (const group of collapsedGroups) {
+    const summary = panel.locator('summary').filter({ hasText: new RegExp(`^${group.title}$`) })
+    const details = summary.locator('..')
+    await expect(details).toHaveJSProperty('open', false)
+    await summary.click()
+    await expect(details).toHaveJSProperty('open', true)
+    await expect(details.getByText(group.content, { exact: true })).toBeVisible()
+  }
 })
 
 test('상세 이력의 권한 회수는 이전 회원과 이력을 지우고 지점 안내로 이동한다', async ({ page }) => {
   await mockSession(page)
   let denied = false
+  let rejectHistory = false
   const session: AdminSession = {
     admin: {
       id: 'synthetic-member-admin',
@@ -1799,13 +1739,12 @@ test('상세 이력의 권한 회수는 이전 회원과 이력을 지우고 지
     csrfToken: 'synthetic-member-csrf',
     expiresAt: new Date(Date.now() + 3600000).toISOString(),
   }
-  await page.route('**/members/*/changes?page=*', (route) =>
+  await page.route('**/members/*/changes', (route) =>
     route.fulfill({
       json: {
         branchId: member.branchId,
         memberId: member.id,
         entries: [],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     }),
   )
@@ -1823,9 +1762,9 @@ test('상세 이력의 권한 회수는 이전 회원과 이력을 지우고 지
     }),
   )
   await page.route(
-    '**/api/admin/dojos/rouge-suwon/members/synthetic-registered-member/history?page=*',
+    '**/api/admin/dojos/rouge-suwon/members/synthetic-registered-member/history',
     (route) => {
-      if (new URL(route.request().url()).searchParams.get('page') === '2') {
+      if (rejectHistory) {
         denied = true
         return route.fulfill({ status: 403, json: { code: 'FORBIDDEN' } })
       }
@@ -1846,7 +1785,6 @@ test('상세 이력의 권한 회수는 이전 회원과 이력을 지우고 지
           refunds: [],
           pauses: [],
           changes: [],
-          pagination: { page: 1, pageSize: 20, hasMore: true },
         },
       })
     },
@@ -1854,7 +1792,8 @@ test('상세 이력의 권한 회수는 이전 회원과 이력을 지우고 지
   await page.goto(`/admin/suwon/members/${member.id}`)
   await openMembershipHistory(page)
   await expect(page.getByText('2026-08-01 ~ 2026-08-31', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '다음 페이지', exact: true }).click()
+  rejectHistory = true
+  await page.reload()
   await expect(
     page.getByRole('heading', { name: '이 지점에 접근할 수 없습니다', exact: true }),
   ).toBeVisible()
@@ -1868,6 +1807,7 @@ test('수정 충돌 후 최신 조회하고 전화번호 저장·탈퇴 상태�
   await mockSession(page)
   let current: ManagedMember = { ...member }
   let attempts = 0
+  let failAudit = false
   await page.route(
     '**/api/admin/dojos/rouge-suwon/members/synthetic-registered-member',
     async (route) => {
@@ -1888,10 +1828,33 @@ test('수정 충돌 후 최신 조회하고 전화번호 저장·탈퇴 상태�
       const body: unknown = route.request().postDataJSON()
       expect(body).toMatchObject({ version: 2, phone: '01099991234' })
       current = { ...current, phone: '01099991234', version: 3 }
+      failAudit = true
       return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 3 } })
     },
   )
-  await page.route('**/members/synthetic-registered-member/history?page=*', (route) =>
+  await page.route('**/members/synthetic-registered-member/changes', (route) => {
+    if (failAudit) return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+    return route.fulfill({
+      json: {
+        branchId: member.branchId,
+        memberId: member.id,
+        entries:
+          current.version >= 3
+            ? [
+                {
+                  id: 'saved-edit',
+                  operation: 'member_edit',
+                  beforeJson: JSON.stringify({ phone: member.phone }),
+                  afterJson: JSON.stringify({ phone: '01099991234' }),
+                  recordedBy: '가상 관리자',
+                  recordedAt: '2026-10-07T00:00:00.000Z',
+                },
+              ]
+            : [],
+      },
+    })
+  })
+  await page.route('**/members/synthetic-registered-member/history', (route) =>
     route.fulfill({
       json: {
         branchId: member.branchId,
@@ -1902,7 +1865,6 @@ test('수정 충돌 후 최신 조회하고 전화번호 저장·탈퇴 상태�
         pauses: [],
         refunds: [],
         changes: [],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     }),
   )
@@ -1940,6 +1902,12 @@ test('수정 충돌 후 최신 조회하고 전화번호 저장·탈퇴 상태�
     'aria-selected',
     'true',
   )
+  const audit = page.getByRole('region', { name: '회원 정보 변경 이력', exact: true })
+  await expect(audit.getByRole('alert')).toBeVisible()
+  failAudit = false
+  await audit.getByRole('button', { name: '이력 다시 조회' }).click()
+  await expect(audit.getByText('010-9999-1234', { exact: true })).toBeVisible()
+  expect(attempts).toBe(2)
   await page.getByRole('button', { name: '회원 정보 수정', exact: true }).click()
   await expect(panel.getByLabel('전화번호', { exact: true })).toHaveValue('01099991234')
   await expect(panel.getByRole('button', { name: '탈퇴 처리', exact: true })).toBeDisabled()
@@ -1968,16 +1936,16 @@ test('빈 지점 상품 등록·개월 수정·판매 중지를 저장하고 새
     salesTerms: string
     version: number
   }[] = []
-  await page.route('**/api/admin/dojos/rouge-suwon/products?page=*', (route) =>
+  await page.route('**/api/admin/dojos/rouge-suwon/products', (route) =>
     route.fulfill({
       json: {
         branchId: member.branchId,
         products,
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     }),
   )
   await page.route('**/api/admin/dojos/rouge-suwon/products', (route) => {
+    if (route.request().method() === 'GET') return route.fallback()
     expect(route.request().method()).toBe('POST')
     expect(route.request().postDataJSON()).toEqual({
       name: '가상 1개월권',
@@ -2051,7 +2019,7 @@ test('빈 지점 상품 등록·개월 수정·판매 중지를 저장하고 새
 
 test('상품 통신 오류를 빈 상품 목록으로 표시하지 않는다', async ({ page }) => {
   await mockSession(page)
-  await page.route('**/api/admin/dojos/rouge-suwon/products?page=*', (route) =>
+  await page.route('**/api/admin/dojos/rouge-suwon/products', (route) =>
     route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } }),
   )
   await page.goto('/admin/suwon/settings')
@@ -2070,7 +2038,7 @@ for (const responseStatus of [503, 422]) {
     const waitingForFirstSave = new Promise<void>((resolve) => {
       releaseFirstSave = resolve
     })
-    await page.route('**/api/admin/dojos/rouge-suwon/products?page=*', (route) =>
+    await page.route('**/api/admin/dojos/rouge-suwon/products', (route) =>
       route.fulfill({
         json: {
           branchId: member.branchId,
@@ -2085,7 +2053,6 @@ for (const responseStatus of [503, 422]) {
               version: 1,
             },
           ],
-          pagination: { page: 1, pageSize: 20, hasMore: false },
         },
       }),
     )
@@ -2101,7 +2068,7 @@ for (const responseStatus of [503, 422]) {
           },
         }),
     )
-    await page.route('**/members/synthetic-registered-member/history?page=*', (route) =>
+    await page.route('**/members/synthetic-registered-member/history', (route) =>
       route.fulfill({
         json: {
           branchId: member.branchId,
@@ -2112,7 +2079,6 @@ for (const responseStatus of [503, 422]) {
           refunds: [],
           pauses: [],
           changes: [],
-          pagination: { page: 1, pageSize: 20, hasMore: false },
         },
       }),
     )
@@ -2221,7 +2187,7 @@ test('현재 기간 추가 구매의 전후 날짜를 확인하고 충돌은 성
       pauses: [],
     },
   }
-  await page.route('**/api/admin/dojos/rouge-suwon/products?page=*', (route) =>
+  await page.route('**/api/admin/dojos/rouge-suwon/products', (route) =>
     route.fulfill({
       json: {
         branchId: member.branchId,
@@ -2236,7 +2202,6 @@ test('현재 기간 추가 구매의 전후 날짜를 확인하고 충돌은 성
             version: 1,
           },
         ],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     }),
   )
@@ -2250,7 +2215,7 @@ test('현재 기간 추가 구매의 전후 날짜를 확인하고 충돌은 성
       },
     }),
   )
-  await page.route('**/members/synthetic-registered-member/history?page=*', (route) =>
+  await page.route('**/members/synthetic-registered-member/history', (route) =>
     route.fulfill({
       json: {
         branchId: member.branchId,
@@ -2261,7 +2226,6 @@ test('현재 기간 추가 구매의 전후 날짜를 확인하고 충돌은 성
         refunds: [],
         pauses: [],
         changes: [],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     }),
   )
@@ -2314,7 +2278,7 @@ test('환불된 현재 기간을 직접 조정해도 이용 중지 안내를 유
       },
     }),
   )
-  await page.route('**/members/synthetic-registered-member/history?page=*', (route) =>
+  await page.route('**/members/synthetic-registered-member/history', (route) =>
     route.fulfill({
       json: {
         branchId: member.branchId,
@@ -2325,7 +2289,6 @@ test('환불된 현재 기간을 직접 조정해도 이용 중지 안내를 유
         refunds: [],
         pauses: [],
         changes: [],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     }),
   )
@@ -2395,7 +2358,7 @@ test('보상 일수·사유를 확인하고 불명확한 저장은 같은 입력
       },
     }),
   )
-  await page.route('**/members/synthetic-registered-member/history?page=*', (route) =>
+  await page.route('**/members/synthetic-registered-member/history', (route) =>
     route.fulfill({
       json: {
         branchId: member.branchId,
@@ -2406,7 +2369,6 @@ test('보상 일수·사유를 확인하고 불명확한 저장은 같은 입력
         refunds: [],
         pauses: [],
         changes: [],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     }),
   )
@@ -2492,7 +2454,7 @@ test('환불일·사유를 기록하고 불명확한 저장은 같은 입력·�
       },
     }),
   )
-  await page.route('**/members/synthetic-registered-member/history?page=*', (route) =>
+  await page.route('**/members/synthetic-registered-member/history', (route) =>
     route.fulfill({
       json: {
         branchId: member.branchId,
@@ -2503,7 +2465,6 @@ test('환불일·사유를 기록하고 불명확한 저장은 같은 입력·�
         refunds: [],
         pauses: [],
         changes: [],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     }),
   )
@@ -2614,7 +2575,7 @@ test('환불 버전 충돌은 성공으로 표시하지 않고 최신 회원을 
       },
     }),
   )
-  await page.route('**/members/synthetic-registered-member/history?page=*', (route) =>
+  await page.route('**/members/synthetic-registered-member/history', (route) =>
     route.fulfill({
       json: {
         branchId: member.branchId,
@@ -2625,7 +2586,6 @@ test('환불 버전 충돌은 성공으로 표시하지 않고 최신 회원을 
         refunds: [],
         pauses: [],
         changes: [],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     }),
   )
@@ -2697,7 +2657,7 @@ test('휴회 사유 없이 전체 일수를 확인하고 불명확한 저장은 
       },
     }),
   )
-  await page.route('**/members/synthetic-registered-member/history?page=*', (route) =>
+  await page.route('**/members/synthetic-registered-member/history', (route) =>
     route.fulfill({
       json: {
         branchId: member.branchId,
@@ -2708,7 +2668,6 @@ test('휴회 사유 없이 전체 일수를 확인하고 불명확한 저장은 
         refunds: [],
         pauses: [],
         changes: [],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     }),
   )
@@ -2836,8 +2795,8 @@ for (const scenario of [
           resolvedAt: null,
         },
       ],
-      pagination: { page: 1, pageSize: 20, hasMore: false },
     }
+    let failHistory = false
     const requests: { key?: string; body: string | null }[] = []
     await page.route(
       '**/api/admin/dojos/rouge-suwon/members/synthetic-registered-member',
@@ -2851,9 +2810,10 @@ for (const scenario of [
           },
         }),
     )
-    await page.route('**/members/synthetic-registered-member/history?page=*', (route) =>
-      route.fulfill({ json: history }),
-    )
+    await page.route('**/members/synthetic-registered-member/history', (route) => {
+      if (failHistory) return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+      return route.fulfill({ json: history })
+    })
     await page.route(
       `**/members/synthetic-registered-member/pauses/synthetic-resolution-pause/${scenario.action}`,
       (route) => {
@@ -2886,6 +2846,7 @@ for (const scenario of [
               : [],
           },
         }
+        failHistory = true
         history = {
           ...history,
           pauses: history.pauses.map((pause) => ({
@@ -2928,6 +2889,13 @@ for (const scenario of [
     expect(requests[1]).toEqual(requests[0])
     await expect(page.getByText(`${scenario.after}까지 이용 가능`, { exact: true })).toBeVisible()
     await expect(form).toHaveCount(0)
+    const historyPanel = page.getByRole('region', { name: '회원권 이력', exact: true })
+    await expect(historyPanel.getByRole('alert')).toBeVisible()
+    failHistory = false
+    await historyPanel.getByRole('button', { name: '이력 다시 조회' }).click()
+    await openMembershipHistory(page)
+    await expect(historyPanel.getByText('원신청 사유')).toBeVisible()
+    expect(requests).toHaveLength(2)
     await page.reload()
     await expect(page.getByText(`${scenario.after}까지 이용 가능`, { exact: true })).toBeVisible()
     expect(
@@ -2987,7 +2955,6 @@ for (const scenario of [
           resolvedAt: null,
         },
       ],
-      pagination: { page: 1, pageSize: 20, hasMore: false },
     }
     await page.route(
       '**/api/admin/dojos/rouge-suwon/members/synthetic-registered-member',
@@ -3001,7 +2968,7 @@ for (const scenario of [
           },
         }),
     )
-    await page.route('**/members/synthetic-registered-member/history?page=*', (route) =>
+    await page.route('**/members/synthetic-registered-member/history', (route) =>
       route.fulfill({ json: history }),
     )
     await page.goto('/admin/suwon/members/synthetic-registered-member')
@@ -3064,7 +3031,6 @@ test('휴회 취소 충돌은 성공으로 표시하지 않고 최신 구매 제
         resolvedAt: null,
       },
     ],
-    pagination: { page: 1, pageSize: 20, hasMore: false },
   }
   await page.route('**/api/admin/dojos/rouge-suwon/members/synthetic-registered-member', (route) =>
     route.fulfill({
@@ -3076,7 +3042,7 @@ test('휴회 취소 충돌은 성공으로 표시하지 않고 최신 구매 제
       },
     }),
   )
-  await page.route('**/members/synthetic-registered-member/history?page=*', (route) =>
+  await page.route('**/members/synthetic-registered-member/history', (route) =>
     route.fulfill({ json: history }),
   )
   await page.route(
@@ -3109,28 +3075,27 @@ test('휴회 취소 충돌은 성공으로 표시하지 않고 최신 구매 제
 
 test('기기 등록의 불명확한 응답은 같은 키로 재확인하고 해제 이력을 보존한다', async ({ page }) => {
   await mockSession(page)
-  await page.route('**/products?page=*', (route) =>
+  await page.route('**/products', (route) =>
     route.fulfill({
       json: {
         branchId: member.branchId,
         products: [],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     }),
   )
   let devices: import('../../src/domain/kioskDevice.ts').KioskDevice[] = []
   let firstKey = ''
   let attempts = 0
-  await page.route('**/kiosk-devices?page=*', (route) =>
+  await page.route('**/kiosk-devices', (route) =>
     route.fulfill({
       json: {
         branchId: member.branchId,
         devices,
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     }),
   )
   await page.route('**/dojos/rouge-suwon/kiosk-devices', async (route) => {
+    if (route.request().method() === 'GET') return route.fallback()
     const request = route.request()
     expect(request.postDataJSON()).toEqual({ name: '입구 태블릿' })
     const key = request.headers()['idempotency-key'] ?? ''
@@ -3193,12 +3158,11 @@ test('연결 코드 발급의 미확정 응답은 같은 원문·키로 확인�
   page,
 }) => {
   await mockSession(page)
-  await page.route('**/products?page=*', (route) =>
+  await page.route('**/products', (route) =>
     route.fulfill({
       json: {
         branchId: member.branchId,
         products: [],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     }),
   )
@@ -3212,12 +3176,11 @@ test('연결 코드 발급의 미확정 응답은 같은 원문·키로 확인�
     revokedAt: null,
     credentialExpiresAt: null,
   }
-  await page.route('**/kiosk-devices?page=*', (route) =>
+  await page.route('**/kiosk-devices', (route) =>
     route.fulfill({
       json: {
         branchId: member.branchId,
         devices: [device],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     }),
   )
@@ -3335,4 +3298,129 @@ test('태블릿 지점 불일치와 해제 후 회원 확인은 회원 조회로
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   )
+})
+
+test('회원권 여섯 이력과 회원정보 변경의 21번째 행까지 표시한다', async ({ page }) => {
+  await mockMemberDetail(page)
+  const recording = {
+    recordedBy: '가상 처리자',
+    recordedById: 'synthetic-admin',
+    recordedAt: '2026-10-07T00:00:00.000Z',
+  }
+  const indices = Array.from({ length: 21 }, (_, index) => String(index).padStart(2, '0'))
+  const history: MemberHistory = {
+    branchId: member.branchId,
+    memberId: member.id,
+    periods: indices.map((id) => ({
+      id: `period-${id}`,
+      startDate: '2026-10-01',
+      endDate: '2026-10-31',
+      status: 'active',
+    })),
+    purchases: indices.map((id) => ({
+      id: `purchase-${id}`,
+      periodId: `period-${id}`,
+      productName: `상품 ${id}`,
+      durationMonths: 1,
+      calculatedStartDate: '2026-10-01',
+      calculatedEndDate: '2026-10-31',
+      salesTerms: '가상 조건',
+      salesTermsSnapshotJson: JSON.stringify({
+        version: 'v1',
+        description: '가상 조건',
+        startDayIncluded: true,
+        weekendHolidayAutoExtension: false,
+        minimumDaysGuaranteed: false,
+      }),
+      purchasedAt: recording.recordedAt,
+      ...recording,
+    })),
+    payments: indices.map((id) => ({
+      id: `payment-${id}`,
+      purchaseId: `purchase-${id}`,
+      method: 'cash',
+      paidAt: recording.recordedAt,
+      note: `메모 ${id}`,
+      ...recording,
+    })),
+    refunds: indices.map((id) => ({
+      id: `refund-${id}`,
+      periodId: `period-${id}`,
+      refundDate: '2026-10-07',
+      reason: `환불 ${id}`,
+      ...recording,
+    })),
+    pauses: indices.map((id) => ({
+      id: `pause-${id}`,
+      periodId: `period-${id}`,
+      requestedStartDate: '2026-10-02',
+      requestedEndDate: '2026-10-02',
+      actualStartDate: null,
+      actualEndDate: null,
+      grantedDays: 1,
+      recoveredDays: 1,
+      status: 'cancelled',
+      reason: `휴회 ${id}`,
+      resolvedBy: recording.recordedBy,
+      resolvedById: recording.recordedById,
+      resolvedAt: recording.recordedAt,
+      ...recording,
+    })),
+    changes: indices.map((id) => ({
+      id: `period-change-${id}`,
+      periodId: `period-${id}`,
+      kind: 'adjustment',
+      beforeStartDate: '2026-10-01',
+      beforeEndDate: '2026-10-31',
+      afterStartDate: '2026-10-01',
+      afterEndDate: '2026-10-31',
+      beforeStatus: 'active',
+      afterStatus: 'active',
+      durationMonths: null,
+      daysDelta: 0,
+      reason: `변경 ${id}`,
+      createdAt: recording.recordedAt,
+      ...recording,
+    })),
+  }
+  const entries = indices.map((id) => ({
+    id: `audit-${id}`,
+    operation: 'member_edit',
+    beforeJson: JSON.stringify({ name: `이전 ${id}` }),
+    afterJson: JSON.stringify({ name: `이후 ${id}` }),
+    recordedBy: recording.recordedBy,
+    recordedAt: recording.recordedAt,
+  }))
+  const queries: string[] = []
+  await page.route(`**/members/${member.id}/history`, (route) => {
+    queries.push(new URL(route.request().url()).search)
+    return route.fulfill({ json: history })
+  })
+  await page.route(`**/members/${member.id}/changes`, (route) => {
+    queries.push(new URL(route.request().url()).search)
+    return route.fulfill({ json: { branchId: member.branchId, memberId: member.id, entries } })
+  })
+  await page.goto(`/admin/suwon/members/${member.id}`)
+  await openMembershipHistory(page)
+  for (const title of [
+    '이용기간 이력',
+    '구매 이력',
+    '결제 이력',
+    '환불 이력',
+    '휴회 이력',
+    '기간 변경 이력',
+  ]) {
+    await expect(
+      page.getByRole('table', { name: title, exact: true }).locator('tbody tr'),
+    ).toHaveCount(21)
+  }
+  for (const value of ['상품 20', '메모 20', '환불 20', '휴회 20', '변경 20'])
+    await expect(page.getByText(value, { exact: false })).toBeVisible()
+  await page.getByRole('tab', { name: '회원 정보', exact: true }).click()
+  const table = page.getByRole('table', { name: '회원 정보 변경 내역', exact: true })
+  await expect(table.locator('tbody')).toHaveCount(21)
+  await expect(table.getByText('이전 20', { exact: true })).toBeVisible()
+  await expect(table.getByText('이후 20', { exact: true })).toBeVisible()
+  expect(queries.length).toBeGreaterThanOrEqual(2)
+  expect(queries.every((query) => query === '')).toBe(true)
 })

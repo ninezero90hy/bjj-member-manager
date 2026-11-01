@@ -122,8 +122,8 @@ export function MemberChangeHistory({
   memberId: string
 }) {
   const { session, refreshSession } = useAdminAuth()
-  const [page, setPage] = useState(1)
-  const key = JSON.stringify([branchId, memberId, page, session?.admin.version])
+  const [revision, setRevision] = useState(0)
+  const key = JSON.stringify([branchId, memberId, session?.admin.version, revision])
   const [state, setState] = useState<{ key: string; result?: Changes; error?: string }>()
   const result = state?.key === key ? state.result : undefined
   const error = state?.key === key ? state.error : undefined
@@ -131,7 +131,7 @@ export function MemberChangeHistory({
     if (!session) return
     const controller = new AbortController()
     void memberManagement
-      .changes(branchId, memberId, page, session.admin.version, controller.signal)
+      .changes(branchId, memberId, session.admin.version, controller.signal)
       .then((saved) => {
         if (!controller.signal.aborted) setState({ key, result: saved })
       })
@@ -141,11 +141,18 @@ export function MemberChangeHistory({
         setState({ key, error: '회원 변경 이력을 불러오지 못했습니다.' })
       })
     return () => controller.abort()
-  }, [branchId, memberId, page, session, refreshSession, key])
+  }, [branchId, memberId, session, refreshSession, key])
   return (
     <section className="panel" aria-label="회원 정보 변경 이력">
       <h2>회원 정보 변경 이력</h2>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <div role="alert">
+          <p>{error}</p>
+          <button type="button" onClick={() => setRevision((value) => value + 1)}>
+            이력 다시 조회
+          </button>
+        </div>
+      )}
       {!error && !result && <p role="status">변경 이력을 불러오는 중입니다.</p>}
       {result && !result.entries.length && (
         <EmptyState title="회원 정보 변경 기록이 없습니다">
@@ -153,27 +160,6 @@ export function MemberChangeHistory({
         </EmptyState>
       )}
       {result && result.entries.length > 0 && <MemberChangeTable entries={result.entries} />}
-      <nav className="pagination" aria-label="회원 정보 변경 이력 페이지">
-        <button
-          className="button button-outline"
-          disabled={!result || page === 1}
-          onClick={() => setPage(page - 1)}
-          aria-label="이전 변경 이력"
-        >
-          이전
-        </button>
-        <span className="pagination-current" aria-current="page">
-          {page}페이지
-        </span>
-        <button
-          className="button button-outline"
-          disabled={!result?.hasMore}
-          onClick={() => setPage(page + 1)}
-          aria-label="다음 변경 이력"
-        >
-          다음
-        </button>
-      </nav>
     </section>
   )
 }

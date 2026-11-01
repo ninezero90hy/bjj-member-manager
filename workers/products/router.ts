@@ -39,10 +39,10 @@ export async function productManagementResponse(
     }
     const now = (dependencies.now ?? (() => new Date()))().toISOString()
     const store = createProductStore(environment.DB)
-    if (request.method === 'GET')
-      return authJson(
-        await store.list(actor, match[1], parseMemberSearch(url.searchParams).page, now),
-      )
+    if (request.method === 'GET') {
+      parseMemberSearch(url.searchParams)
+      return authJson(await store.list(actor, match[1], now))
+    }
     await assertSessionCsrf(request, current.credential)
     const body = await readCurrentBusinessInput(request)
     const key = request.headers.get('Idempotency-Key') ?? ''

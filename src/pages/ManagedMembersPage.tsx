@@ -26,9 +26,9 @@ import { SelectControl } from '../components/SelectControl'
 import { statusLabels } from '../config/statusLabels'
 import {
   MEMBER_STATES,
-  parseMemberSearch,
+  parseMemberListSearch,
   type ManagedMember,
-  type MemberSearch,
+  type MemberListSearch,
 } from '../domain/memberManagement'
 import { useBranch } from '../hooks/useBranch'
 import { useManagedMembers } from '../hooks/useManagedMembers'
@@ -37,23 +37,22 @@ import { MemberDetailWorkspace, type MemberDetailTab } from './MemberDetailWorks
 import { PagePlaceholder } from '../components/PagePlaceholder'
 
 const memberStateLabels = { ...statusLabels, withdrawn: '탈퇴' }
-const DEFAULT_SEARCH: MemberSearch = { q: '', status: 'all', page: 1 }
+const DEFAULT_SEARCH: MemberListSearch = { q: '', status: 'all' }
 
-function readSearch(search: string): MemberSearch {
+function readSearch(search: string): MemberListSearch {
   const parameters = new URLSearchParams(search)
   try {
-    const parsed = parseMemberSearch(parameters)
+    const parsed = parseMemberListSearch(parameters)
     return { ...parsed, q: parameters.get('q') ?? '' }
   } catch {
     return DEFAULT_SEARCH
   }
 }
 
-function searchParameters(search: MemberSearch) {
+function searchParameters(search: MemberListSearch) {
   const parameters = new URLSearchParams()
   if (search.q) parameters.set('q', search.q)
   if (search.status !== 'all') parameters.set('status', search.status)
-  if (search.page !== 1) parameters.set('page', String(search.page))
   return parameters.toString()
 }
 
@@ -236,7 +235,7 @@ export function ManagedMembersPage() {
   }))
   const search = draft.key === location.key ? draft.search : readSearch(location.search)
   if (draft.key !== location.key) setDraft({ key: location.key, search })
-  function setSearch(next: MemberSearch, replace = false) {
+  function setSearch(next: MemberListSearch, replace = false) {
     setDraft({ key: location.key, search: next })
     void navigate({ search: searchParameters(next) }, { replace, preventScrollReset: true })
   }
@@ -364,7 +363,7 @@ export function ManagedMembersPage() {
               value={search.q}
               maxLength={100}
               placeholder="회원 이름 또는 전화번호 검색"
-              onChange={(event) => setSearch({ ...search, q: event.target.value, page: 1 }, true)}
+              onChange={(event) => setSearch({ ...search, q: event.target.value }, true)}
             />
           </label>
           <label className="filter-field">
@@ -376,7 +375,7 @@ export function ManagedMembersPage() {
                 const status = event.target.value
                 if (status === 'all' || MEMBER_STATES.some((candidate) => candidate === status)) {
                   const selected = MEMBER_STATES.find((candidate) => candidate === status)
-                  setSearch({ ...search, status: selected ?? 'all', page: 1 })
+                  setSearch({ ...search, status: selected ?? 'all' })
                 }
               }}
             >
@@ -389,39 +388,7 @@ export function ManagedMembersPage() {
             </SelectControl>
           </label>
         </div>
-        <MemberResults pending={loading}>
-          {renderMembers()}
-          <nav className="pagination" aria-label="회원 목록 페이지">
-            <Button
-              className="montage-button"
-              size="large"
-              variant="outlined"
-              color="assistive"
-              disabled={loading || search.page === 1}
-              onClick={() => setSearch({ ...search, page: search.page - 1 })}
-              aria-label="이전 페이지"
-              aria-labelledby={undefined}
-            >
-              이전
-            </Button>
-            <span className="pagination-current" aria-current="page">
-              {search.page}페이지
-            </span>
-            <Button
-              className="montage-button"
-              size="large"
-              variant="outlined"
-              color="assistive"
-              disabled={loading || !directory?.pagination.hasMore}
-              onClick={() => setSearch({ ...search, page: search.page + 1 })}
-              aria-label="다음 페이지"
-              aria-labelledby={undefined}
-            >
-              다음
-            </Button>
-          </nav>
-          {directory && <p className="table-caption">이 페이지 {directory.members.length}명</p>}
-        </MemberResults>
+        <MemberResults pending={loading}>{renderMembers()}</MemberResults>
       </section>
     </div>
   )

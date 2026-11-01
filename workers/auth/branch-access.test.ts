@@ -77,7 +77,6 @@ function fixtureReader() {
       refunds: [],
       pauses: [],
       changes: [],
-      pagination: { page: 1, pageSize: 20, hasMore: false },
     }),
   }
 }

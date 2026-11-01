@@ -251,16 +251,7 @@ export async function verifyOperationalWorkflow(database: D1Database, actor: Mem
   assert.deepEqual(finalHistory.payments, extendedHistory.payments)
   assert.equal(finalHistory.pauses.length, 1)
   assert.equal(finalHistory.pauses[0]?.grantedDays, 3)
-  const attendance = await readAdminAttendance(
-    database,
-    actor,
-    DOJO,
-    member.id,
-    TODAY,
-    1,
-    TODAY,
-    NOW,
-  )
+  const attendance = await readAdminAttendance(database, actor, DOJO, member.id, TODAY, TODAY, NOW)
   assert.equal(attendance.entries.length, 1)
   assert.equal(attendance.entries[0]?.id, receipt.attendanceId)
   assert.equal(attendance.entries[0]?.checkedInAt, receipt.checkedInAt)

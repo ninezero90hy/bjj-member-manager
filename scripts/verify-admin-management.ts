@@ -97,7 +97,7 @@ async function readManagedAdmin(
   actor: AdminManagementActor,
   adminId: string,
 ) {
-  const page = await createAdminManagementStore(database).list(actor, NOW, 1)
+  const page = await createAdminManagementStore(database).list(actor, NOW)
   const admin = page.admins.find((candidate) => candidate.id === adminId)
   assert.ok(admin)
   return admin
@@ -204,7 +204,7 @@ async function verifyApprovals(database: D1Database, actor: AdminManagementActor
       NOW,
     ),
   )
-  const list = await management.list(actor, NOW, 1)
+  const list = await management.list(actor, NOW)
   const fixture = list.admins.find((admin) => admin.id === 'fixture-admin')
   assert.equal(fixture?.name, 'fixture-admin')
   assert.equal(fixture?.email, '')
@@ -213,7 +213,6 @@ async function verifyApprovals(database: D1Database, actor: AdminManagementActor
     list.admins.every((admin) => admin.role !== 'super_admin' || admin.dojoIds.length === 0),
   )
   assert.equal(list.dojos.length, 3)
-  assert.equal(list.pageSize, 20)
   assert.ok(fixture)
   for (const input of [
     { version: fixture.version, role: 'super_admin' as const, enabled: true, dojoIds: [] },
@@ -538,28 +537,21 @@ async function verifyRollback(database: D1Database, actor: AdminManagementActor,
   }
 }
 
-/** 승인 신청의 페이지 경계와 마지막 페이지를 검증하며 만료·승인 항목은 대기 목록에 넣지 않는다. */
+/** 승인 대기 전체의 ID와 정렬을 확인하고 만료 항목을 제외한다. */
 async function verifyPagination(database: D1Database, actor: AdminManagementActor) {
+  const expected: string[] = []
   for (let index = 0; index < 25; index += 1) {
-    await approvalRequest(database, `page-${index}`)
+    expected.push(await approvalRequest(database, `page-${index}`))
   }
-  const management = createAdminManagementStore(database)
-  const first = await management.list(actor, NOW, 1)
-  const second = await management.list(actor, NOW, 2)
-  assert.equal(first.requests.length, 20)
-  assert.equal(first.hasMore, true)
-  assert.ok(second.requests.length > 0 && second.requests.length <= 20)
-  assert.equal(second.hasMore, false)
-  const requestIds = [...first.requests, ...second.requests].map((request) => request.id)
-  assert.equal(new Set(requestIds).size, requestIds.length)
-  assert.ok([...first.requests, ...second.requests].every((request) => request.expiresAt > NOW))
-  assert.ok(
-    [...first.requests, ...second.requests].every(
-      (request) => !Object.hasOwn(request, 'googleSub'),
-    ),
+  const directory = await createAdminManagementStore(database).list(actor, NOW)
+  const requestIds = directory.requests.map((request) => request.id)
+  assert.deepEqual(
+    requestIds.filter((id) => expected.includes(id)),
+    [...expected].sort(),
   )
-  assert.equal((await management.list(actor, NOW, 3)).requests.length, 0)
-  await expectFailure(database, 'INVALID_INPUT', () => management.list(actor, NOW, 0))
+  assert.equal(new Set(requestIds).size, requestIds.length)
+  assert.ok(directory.requests.every((request) => request.expiresAt > NOW))
+  assert.ok(directory.requests.every((request) => !Object.hasOwn(request, 'googleSub')))
 }
 
 /** 승인·수정 batch와 거절 원인 조회까지 실제 statement별 메타데이터에 포함한다. */
@@ -575,7 +567,7 @@ async function verifyManagementMetrics(database: D1Database, actor: AdminManagem
   assert.equal(metrics.totals.queries, 6)
   assert.ok(metrics.totals.rowsWritten > 0)
   const writtenBeforeList = metrics.totals.rowsWritten
-  await management.list(actor, NOW, 1)
+  await management.list(actor, NOW)
   assert.equal(metrics.totals.queries, 10)
   assert.equal(metrics.totals.rowsWritten, writtenBeforeList)
   await management.update(
@@ -605,7 +597,7 @@ async function verifyManagementMetrics(database: D1Database, actor: AdminManagem
   assert.equal(metrics.totals.queries, 30)
   assert.equal(metrics.totals.rowsWritten, writtenBeforeConflict)
   const snapshot = { ...metrics.totals }
-  await createAdminManagementStore(database).list(actor, NOW, 1)
+  await createAdminManagementStore(database).list(actor, NOW)
   assert.deepEqual(metrics.totals, snapshot)
 }
 

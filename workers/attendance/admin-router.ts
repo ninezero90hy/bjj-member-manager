@@ -25,7 +25,7 @@ function attendanceMethods(memberId: string | undefined, target: string | undefi
   return ['GET']
 }
 
-/** 인증 환경의 기간별 전체 출석과 회원별 출석 페이지를 현재 허용 지점에서 조회한다. */
+/** 인증 환경의 기간별 전체 출석과 회원별 전체 출석을 현재 허용 지점에서 조회한다. */
 export async function adminAttendanceResponse(
   request: Request,
   environment: AuthEnvironment & { TEST_TODAY?: string },
@@ -127,17 +127,7 @@ export async function adminAttendanceResponse(
     }
     const search = parseAttendanceSearch(url.searchParams, memberId, today)
     if (target === 'changes' && memberId)
-      return authJson(
-        await readAttendanceChanges(
-          environment.DB,
-          actor,
-          match[1],
-          memberId,
-          search.page,
-          today,
-          now,
-        ),
-      )
+      return authJson(await readAttendanceChanges(environment.DB, actor, match[1], memberId, now))
     return authJson(
       await readAdminAttendance(
         environment.DB,
@@ -149,7 +139,6 @@ export async function adminAttendanceResponse(
         match[1],
         match[2] ?? null,
         search.date,
-        search.page,
         today,
         now,
       ),

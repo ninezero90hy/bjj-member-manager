@@ -1,31 +1,16 @@
-import { Link, useLocation, useNavigate, useNavigation } from 'react-router'
+import { Link, useNavigation } from 'react-router'
 import { EmptyState, PageHeading } from '../components/shared'
 import { useBranch } from '../hooks/useBranch'
 import { useAdminDashboard } from '../hooks/useAdminDashboard'
 import { daysUntil } from '../domain/membership'
-import { parseDashboardSearch } from '../domain/adminDashboard'
-
-function currentPage(search: string) {
-  try {
-    return parseDashboardSearch(new URLSearchParams(search))
-  } catch {
-    return 1
-  }
-}
 
 /** 인증 홈에서 서버 날짜와 실제 D1 집계를 표시하며 회원 상세·연장 이동을 제공한다. */
 export function ManagedDashboardPage() {
   const branch = useBranch()
-  const location = useLocation()
-  const navigate = useNavigate()
   const navigation = useNavigation()
-  const page = currentPage(location.search)
-  const { result, loading, error } = useAdminDashboard(branch.id, page)
+  const { result, loading, error } = useAdminDashboard(branch.id)
   const pending = navigation.state !== 'idle'
   const adminPath = `/admin/${branch.slug}`
-  function changePage(nextPage: number) {
-    void navigate(`${adminPath}${nextPage === 1 ? '' : `?page=${nextPage}`}`)
-  }
   return (
     <>
       <PageHeading eyebrow="GYM OVERVIEW" title="도장 현황" />
@@ -83,13 +68,7 @@ export function ManagedDashboardPage() {
               <Link to={`${adminPath}/members`}>회원 목록</Link>
             </div>
             {!result.members.length && (
-              <EmptyState
-                title={
-                  result.expiringCount === 0
-                    ? '7일 이내 만료 예정 회원이 없습니다'
-                    : '이 페이지에는 만료 예정 회원이 없습니다'
-                }
-              >
+              <EmptyState title="7일 이내 만료 예정 회원이 없습니다">
                 전체 회원권 상태는 회원 목록에서 확인할 수 있습니다.
               </EmptyState>
             )}
@@ -113,27 +92,6 @@ export function ManagedDashboardPage() {
                 </div>
               ))}
             </div>
-            <nav className="pagination" aria-label="만료 예정 회원 목록 페이지">
-              <button
-                className="button button-outline"
-                disabled={pending || page === 1}
-                onClick={() => changePage(page - 1)}
-                aria-label="이전 만료 페이지"
-              >
-                이전
-              </button>
-              <span className="pagination-current" aria-current="page">
-                {page} 페이지
-              </span>
-              <button
-                className="button button-outline"
-                disabled={pending || !result.pagination.hasMore}
-                onClick={() => changePage(page + 1)}
-                aria-label="다음 만료 페이지"
-              >
-                다음
-              </button>
-            </nav>
           </section>
         </>
       )}

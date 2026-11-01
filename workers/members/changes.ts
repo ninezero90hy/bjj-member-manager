@@ -95,7 +95,13 @@ export function createMemberChangeStore(database: D1Database) {
     )
   }
   return {
-    async history(actor: MemberActor, dojoId: string, memberId: string, page: number, now: string) {
+    async history(
+      actor: MemberActor,
+      dojoId: string,
+      memberId: string,
+      _page: number,
+      now: string,
+    ) {
       const session = database.withSession('first-primary')
       const authority = [
         dojoId,
@@ -119,17 +125,18 @@ export function createMemberChangeStore(database: D1Database) {
             `SELECT log.id, log.operation, log.before_json AS beforeJson, log.after_json AS afterJson,
           a.display_name AS recordedBy, log.created_at AS recordedAt FROM audit_logs log JOIN admins a ON a.id = log.actor_admin_id
           WHERE log.dojo_id = ? AND log.member_id = ? AND log.operation IN ('member_edit', 'member_withdraw') AND ${CURRENT_MEMBER_ACTOR}
-          ORDER BY log.created_at DESC, log.id DESC LIMIT 21 OFFSET ?`,
+          ORDER BY log.created_at DESC, log.id DESC`,
           )
-          .bind(dojoId, memberId, ...authority, (page - 1) * 20),
+          .bind(dojoId, memberId, ...authority),
       ])
+      if (results.some((result) => !result.success))
+        throw new Error('회원 변경 이력 조회에 실패했습니다.')
       if (results[0].results[0]?.allowed !== 1)
         throw new AuthError('FORBIDDEN', '현재 회원 조회 권한이 없습니다.', 403)
       return {
         branchId: dojoId,
         memberId,
-        entries: results[1].results.slice(0, 20),
-        pagination: { page, pageSize: 20, hasMore: results[1].results.length > 20 },
+        entries: results[1].results,
       }
     },
     edit: (

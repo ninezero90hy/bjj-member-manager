@@ -1,3 +1,4 @@
+import { verifyMemberHistoryBoundaries } from './verify-member-history-boundaries.ts'
 import { verifyOperationalWorkflow } from './verify-operational-workflow.ts'
 import { verifyAttendanceRangeMeasurements } from './verify-attendance-range.ts'
 import {
@@ -62,7 +63,7 @@ import { AuthError, isRecord, credentialHash } from '../workers/auth/http.ts'
 import { createMemberRegistrationStore, type MemberActor } from '../workers/members/registration.ts'
 import { memberManagementResponse } from '../workers/members/router.ts'
 import { createMemberQueryStore } from '../workers/members/queries.ts'
-import { MEMBER_STATES, type MemberSearch } from '../src/domain/memberManagement.ts'
+import { MEMBER_STATES, type MemberListSearch } from '../src/domain/memberManagement.ts'
 import { createMemberHistoryStore } from '../workers/members/history.ts'
 import { createAdminManagementStore } from '../workers/auth/management.ts'
 
@@ -97,13 +98,12 @@ async function registrationCounts(database: D1Database) {
 async function verifyMemberSearch(database: D1Database, actor: MemberActor, memberId: string) {
   const queries = createMemberQueryStore(database)
   const today = '2026-10-05'
-  const criteria: MemberSearch = { q: '', status: 'all', page: 1 }
+  const criteria: MemberListSearch = { q: '', status: 'all' }
   await database
     .prepare('UPDATE members SET withdrawn_at = ? WHERE id = ?')
     .bind(NOW, memberId)
     .run()
   const all = await queries.list(actor, SUWON, criteria, today, NOW)
-  assert.equal(all.pagination.hasMore, false)
   for (const status of MEMBER_STATES) {
     const filtered = await queries.list(actor, SUWON, { ...criteria, status }, today, NOW)
     assert.deepEqual(
@@ -140,28 +140,58 @@ async function verifyMemberSearch(database: D1Database, actor: MemberActor, memb
     ),
     [special.id],
   )
+  const expectedIds: string[] = []
+  assert.equal(
+    (await queries.list(actor, SUWON, { ...criteria, q: '페이징 가상' }, today, NOW)).members
+      .length,
+    0,
+  )
   for (let index = 0; index < 25; index += 1) {
-    await registration.register(
+    const registered = await registration.register(
       actor,
       SUWON,
       { ...INPUT, name: `페이징 가상 회원 ${String(index).padStart(2, '0')}` },
       `member-search-page-key-${index}`,
       NOW,
     )
+    expectedIds.push(registered.id)
+    if (expectedIds.length === 20 || expectedIds.length === 21) {
+      const current = await queries.list(
+        actor,
+        SUWON,
+        { ...criteria, q: '페이징 가상' },
+        today,
+        NOW,
+      )
+      assert.deepEqual(
+        current.members.map((member) => member.id),
+        expectedIds,
+      )
+    }
   }
-  const first = await queries.list(actor, SUWON, { ...criteria, q: '페이징 가상' }, today, NOW)
-  const second = await queries.list(
-    actor,
-    SUWON,
-    { ...criteria, q: '페이징 가상', page: 2 },
-    today,
-    NOW,
+  const allMatches = await queries.list(actor, SUWON, { ...criteria, q: '페이징 가상' }, today, NOW)
+  assert.deepEqual(
+    allMatches.members.map((member) => member.id),
+    expectedIds,
   )
-  assert.equal(first.members.length, 20)
-  assert.equal(first.pagination.hasMore, true)
-  assert.equal(second.members.length, 5)
-  assert.equal(second.pagination.hasMore, false)
-  assert.equal(new Set([...first.members, ...second.members].map((member) => member.id)).size, 25)
+  assert.equal(allMatches.members.at(-1)?.id, expectedIds.at(-1))
+  const sameNameIds: string[] = []
+  for (let index = 0; index < 2; index += 1) {
+    const registered = await registration.register(
+      actor,
+      SUWON,
+      { ...INPUT, name: '동명 가상 회원' },
+      `member-search-tie-key-${index}`,
+      NOW,
+    )
+    sameNameIds.push(registered.id)
+  }
+  const sameName = await queries.list(actor, SUWON, { ...criteria, q: '동명 가상' }, today, NOW)
+  assert.deepEqual(
+    sameName.members.map((member) => member.id),
+    sameNameIds.toSorted(),
+  )
+  assert(sameName.members.every((member) => member.phone === sameName.members[0]?.phone))
   const empty = await queries.list(actor, GWANGJU, { ...criteria, q: '페이징 가상' }, today, NOW)
   assert.equal(empty.members.length, 0)
   const headers = {
@@ -185,6 +215,36 @@ async function verifyMemberSearch(database: D1Database, actor: MemberActor, memb
   )
   assert.equal(valid.status, 200)
   assert.equal(valid.headers.get('Cache-Control'), 'no-store')
+  const tied = await memberManagementResponse(
+    new Request(`${ORIGIN}/api/admin/dojos/${SUWON}/members?q=${encodeURIComponent('동명 가상')}`, {
+      headers,
+    }),
+    environment,
+    dependencies,
+  )
+  assert.equal(tied.status, 200)
+  const tiedBody: unknown = await tied.json()
+  assert(isRecord(tiedBody) && Array.isArray(tiedBody.members))
+  assert.deepEqual(
+    tiedBody.members.map((entry: unknown) => (isRecord(entry) ? entry.id : undefined)),
+    sameNameIds.toSorted(),
+  )
+  const legacy = await memberManagementResponse(
+    new Request(
+      `${ORIGIN}/api/admin/dojos/${SUWON}/members?q=${encodeURIComponent('페이징 가상')}&page=2`,
+      { headers },
+    ),
+    environment,
+    dependencies,
+  )
+  assert.equal(legacy.status, 200)
+  const legacyBody: unknown = await legacy.json()
+  assert(isRecord(legacyBody) && Array.isArray(legacyBody.members))
+  assert.deepEqual(
+    legacyBody.members.map((entry: unknown) => (isRecord(entry) ? entry.id : undefined)),
+    expectedIds,
+  )
+  assert(!('pagination' in legacyBody))
   const deniedRequests: [Record<string, string>, number][] = [
     [{ 'X-Bjj-Admin-Version': String(actor.version + 1) }, 409],
     [{ Cookie: '' }, 401],
@@ -212,7 +272,14 @@ async function verifyMemberSearch(database: D1Database, actor: MemberActor, memb
     queries.list(actor, SUWON, criteria, today, '2050-01-01T00:00:00.000Z'),
     AuthError,
   )
-  for (const query of ['page=1001', 'status=invalid', 'q=a&q=b']) {
+  for (const query of [
+    'page=0',
+    'page=1001',
+    'page=2&page=3',
+    'unsupported=1',
+    'status=invalid',
+    'q=a&q=b',
+  ]) {
     assert.equal(
       (
         await memberManagementResponse(
@@ -327,14 +394,9 @@ async function verifyMemberHistory(database: D1Database, actor: MemberActor, reg
   const first = await store.read(actor, SUWON, activeId, 1, NOW)
   const second = await store.read(actor, SUWON, activeId, 2, NOW)
   assert(first && second)
-  assert.equal(first.changes.length, 20)
-  assert.equal(first.pagination.hasMore, true)
-  assert.equal(second.changes.length, 5 + originalChangeCount)
-  assert.equal(second.pagination.hasMore, false)
-  assert.equal(
-    new Set([...first.changes, ...second.changes].map((entry) => entry.id)).size,
-    25 + originalChangeCount,
-  )
+  assert.equal(first.changes.length, 25 + originalChangeCount)
+  assert.deepEqual(second, first)
+  assert.equal(new Set(first.changes.map((entry) => entry.id)).size, 25 + originalChangeCount)
   const environment = {
     APP_ENV: 'test',
     AUTH_ENABLED: 'true',
@@ -399,10 +461,10 @@ async function verifyMemberHistory(database: D1Database, actor: MemberActor, reg
     (await queries.find(anotherActor, SUWON, registeredId, INPUT.registeredDate, NOW))?.id,
     registeredId,
   )
-  const otherProducts = await createProductStore(database).list(anotherActor, SUWON, 1, NOW)
+  const otherProducts = await createProductStore(database).list(anotherActor, SUWON, NOW)
   assert(otherProducts.products.every((product) => product.branchId === SUWON))
   await assert.rejects(
-    () => createProductStore(database).list(anotherActor, GWANGJU, 1, NOW),
+    () => createProductStore(database).list(anotherActor, GWANGJU, NOW),
     (error: unknown) => error instanceof AuthError && error.status === 403,
   )
   const otherResponse = await memberManagementResponse(
@@ -580,7 +642,7 @@ async function verifyProducts(database: D1Database, actor: MemberActor) {
     .bind('fixture-suwon-refunded')
     .first<{ id: string }>()
   assert(originalProduct)
-  const linkedProduct = (await store.list(actor, SUWON, 1, NOW)).products.find(
+  const linkedProduct = (await store.list(actor, SUWON, NOW)).products.find(
     (candidate) => candidate.id === originalProduct.id,
   )
   assert(linkedProduct)
@@ -614,7 +676,7 @@ async function verifyProducts(database: D1Database, actor: MemberActor) {
     NOW,
   )
   assert.equal(changed.version, 2)
-  const listed = await store.list(actor, SUWON, 1, NOW)
+  const listed = await store.list(actor, SUWON, NOW)
   const product = listed.products.find((candidate) => candidate.id === saved.targetId)
   assert.equal(product?.isActive, false)
   assert.equal(product?.durationMonths, 3)
@@ -622,7 +684,7 @@ async function verifyProducts(database: D1Database, actor: MemberActor) {
     .prepare('INSERT INTO dojos (id, slug, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
     .bind('synthetic-empty-dojo', 'empty-dojo', '가상 빈 지점', NOW, NOW)
     .run()
-  assert.equal((await store.list(actor, 'synthetic-empty-dojo', 1, NOW)).products.length, 0)
+  assert.equal((await store.list(actor, 'synthetic-empty-dojo', NOW)).products.length, 0)
   await assert.rejects(
     () =>
       store.edit(
@@ -641,7 +703,7 @@ async function verifyProducts(database: D1Database, actor: MemberActor) {
     (error: unknown) => error instanceof AuthError && error.status === 409,
   )
   await assert.rejects(
-    () => store.list({ ...actor, version: 2 }, SUWON, 1, NOW),
+    () => store.list({ ...actor, version: 2 }, SUWON, NOW),
     (error: unknown) => error instanceof AuthError && error.status === 403,
   )
   await database.exec(
@@ -651,7 +713,7 @@ async function verifyProducts(database: D1Database, actor: MemberActor) {
     store.edit(actor, SUWON, saved.targetId, { ...input, version: 2 }, 'product-rollback-key', NOW),
   )
   assert.deepEqual(
-    (await store.list(actor, SUWON, 1, NOW)).products.find(
+    (await store.list(actor, SUWON, NOW)).products.find(
       (candidate) => candidate.id === saved.targetId,
     ),
     product,
@@ -2441,6 +2503,7 @@ async function verifyRegistration(database: D1Database) {
   await verifyDeviceRuntime(CONFIG, stateRoot, actor, database)
   await verifyOperationalWorkflow(database, actor)
 
+  await verifyMemberHistoryBoundaries(database, actor)
   await database
     .prepare('UPDATE admins SET version = version + 1 WHERE id = ?')
     .bind(actor.adminId)
@@ -2563,7 +2626,6 @@ try {
     const products = await createProductStore(reconnected.env.DB).list(
       { adminId: saved.adminId, credential: renewed.credential, version: 2 },
       SUWON,
-      1,
       NOW,
     )
     assert(

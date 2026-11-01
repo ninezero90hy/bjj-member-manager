@@ -22,9 +22,8 @@ const directory: MemberDirectory = {
   members: [member],
   today: '2026-10-07',
   environment: 'test',
-  pagination: { page: 1, pageSize: 20, hasMore: false },
 }
-const search = { q: '', status: 'all', page: 1 } as const
+const search = { q: '', status: 'all' } as const
 afterEach(() => vi.unstubAllGlobals())
 
 describe('인증 회원 API 계약', () => {
@@ -69,7 +68,7 @@ describe('인증 회원 API 계약', () => {
       directory,
     )
     const [path, options] = fetchMock.mock.calls[0]
-    expect(path).toBe('/api/admin/dojos/rouge-suwon/members?q=&status=all&page=1')
+    expect(path).toBe('/api/admin/dojos/rouge-suwon/members?q=&status=all')
     expect(options).toMatchObject({
       signal: controller.signal,
       cache: 'no-store',
@@ -83,11 +82,48 @@ describe('인증 회원 API 계약', () => {
     { ...directory, members: [{ ...member, status: 'active' }] },
     { ...directory, members: [member, member] },
     { ...directory, members: [{ ...member, registeredDate: '2026-02-30' }] },
-    { ...directory, pagination: { ...directory.pagination, page: 2 } },
+    { ...directory, pagination: { page: 1, pageSize: 20, hasMore: true } },
+    { ...directory, pagination: { page: 1, pageSize: 20, hasMore: false } },
     { ...directory, environment: 'unknown' },
-  ])('범위·날짜·상태·페이지가 잘못된 외부 목록을 표시하지 않는다', async (response) => {
+  ])('범위·날짜·상태·구 페이지 응답이 잘못된 외부 목록을 표시하지 않는다', async (response) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(response)))
     await expect(memberManagement.list(member.branchId, search, 1)).rejects.toThrow()
+  })
+  it('21명 이상의 고유한 행을 모두 수용한다', async () => {
+    const members = Array.from({ length: 25 }, (_, index) => ({ ...member, id: `member-${index}` }))
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ ...directory, members })))
+    expect((await memberManagement.list(member.branchId, search, 1)).members).toEqual(members)
+  })
+  it('회원 정보 변경 이력 전체를 검증하며 페이지 조건 없이 요청한다', async () => {
+    const entries = Array.from({ length: 21 }, (_, index) => ({
+      id: `change-${index}`,
+      operation: 'member_edit',
+      beforeJson: '{"name":"이전"}',
+      afterJson: '{"name":"이후"}',
+      recordedBy: '관리자',
+      recordedAt: '2026-10-07T00:00:00.000Z',
+    }))
+    const body = { branchId: member.branchId, memberId: member.id, entries }
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(body))
+    vi.stubGlobal('fetch', fetchMock)
+    const result = await memberManagement.changes(member.branchId, member.id, 1)
+    expect(result.entries.map((entry) => entry.id)).toEqual(entries.map((entry) => entry.id))
+    expect(result.entries[20].before.name).toBe('이전')
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      `/api/admin/dojos/${member.branchId}/members/${member.id}/changes`,
+    )
+    for (const invalid of [
+      { ...body, pagination: { page: 1, pageSize: 20, hasMore: false } },
+      { ...body, hasMore: false },
+      { ...body, page: 1 },
+      { ...body, pageSize: 20 },
+      { ...body, entries: [entries[0], entries[0]] },
+      { ...body, entries: [{ ...entries[0], id: '' }] },
+      { ...body, memberId: 'other' },
+    ]) {
+      fetchMock.mockResolvedValueOnce(Response.json(invalid))
+      await expect(memberManagement.changes(member.branchId, member.id, 1)).rejects.toThrow()
+    }
   })
   it('상세는 지정 회원 ID를 직접 조회하고 다른 ID는 거절한다', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(

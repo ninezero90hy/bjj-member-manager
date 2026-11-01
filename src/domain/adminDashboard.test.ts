@@ -12,11 +12,10 @@ const fixture: AdminDashboard = {
     { id: 'today', name: '오늘', endDate: '2026-10-07' },
     { id: 'seventh', name: '경계', endDate: '2026-10-14' },
   ],
-  pagination: { page: 1, pageSize: 20, hasMore: false },
 }
 describe('실제 홈 집계 계약', () => {
   it('오늘과 7일 뒤를 포함하고 한국 자정·월말·윤년을 계산한다', () => {
-    expect(parseAdminDashboard(fixture, 'rouge-suwon', 1)).toEqual(fixture)
+    expect(parseAdminDashboard(fixture, 'rouge-suwon')).toEqual(fixture)
     expect(todayInSeoul(new Date('2026-10-07T15:00:00.000Z'))).toBe('2026-10-08')
     expect(dashboardExpiryThrough('2028-02-25')).toBe('2028-03-03')
     expect(dashboardExpiryThrough('2026-12-28')).toBe('2027-01-04')
@@ -38,17 +37,40 @@ describe('실제 홈 집계 계약', () => {
     { members: [fixture.members[0], fixture.members[0]] },
     { pagination: { page: 1, pageSize: 20, hasMore: true } },
   ])('범위·중복·집계가 맞지 않는 성공 응답을 거절한다 (%j)', (change) => {
-    expect(() => parseAdminDashboard({ ...fixture, ...change }, 'rouge-suwon', 1)).toThrow(
-      RangeError,
-    )
+    expect(() => parseAdminDashboard({ ...fixture, ...change }, 'rouge-suwon')).toThrow(RangeError)
   })
-  it('다음 페이지가 빈 경우 전체 집계는 보존한다', () => {
+  it.each([0, 20, 21])('%i명의 전체 목록을 받아들인다', (size) => {
+    const members = Array.from({ length: size }, (_, index) => ({
+      id: `member-${index}`,
+      name: `회원 ${index}`,
+      endDate: fixture.today,
+    }))
     expect(
       parseAdminDashboard(
-        { ...fixture, members: [], pagination: { page: 2, pageSize: 20, hasMore: false } },
+        { ...fixture, activeCount: size, expiringCount: size, members },
         'rouge-suwon',
-        2,
-      ).expiringCount,
-    ).toBe(2)
+      ).members,
+    ).toEqual(members)
+  })
+  it.each([
+    { pagination: { page: 1, pageSize: 20, hasMore: false } },
+    { page: 1 },
+    { pageSize: 20 },
+    { hasMore: false },
+  ])('구 페이지 응답을 전체로 받지 않는다 (%j)', (legacy) => {
+    const members = Array.from({ length: 20 }, (_, index) => ({
+      id: String(index),
+      name: '회원',
+      endDate: fixture.today,
+    }))
+    expect(() =>
+      parseAdminDashboard(
+        { ...fixture, activeCount: 20, expiringCount: 20, members, ...legacy },
+        'rouge-suwon',
+      ),
+    ).toThrow(RangeError)
+  })
+  it.each(['', 'page=1', 'page=10000'])('유효한 기존 조건 %s를 검증한다', (query) => {
+    expect(() => parseDashboardSearch(new URLSearchParams(query))).not.toThrow()
   })
 })

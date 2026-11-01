@@ -21,11 +21,9 @@ const SESSION: AdminSession = {
 }
 const PRODUCTS: Awaited<ReturnType<typeof productManagement.list>> = {
   products: [],
-  hasMore: false,
 }
 const DEVICES: Awaited<ReturnType<typeof deviceManagement.list>> = {
   devices: [],
-  hasMore: false,
 }
 const INVALID_INTERNAL_QUERIES: string[] = [
   '?page=2&revision=1',
@@ -35,6 +33,8 @@ const INVALID_INTERNAL_QUERIES: string[] = [
   '?resource=devices&revision=1&revision=2',
   '?resource=devices&revision=9007199254740992',
   '?resource=products&page=0',
+  '?resource=products&page=1001',
+  '?resource=products&page=abc',
 ]
 
 function args(search = '', branchSlug = 'synthetic'): LoaderFunctionArgs {
@@ -72,9 +72,9 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe('설정 브라우저 loader', () => {
-  it('내부 조회 URL은 자원·페이지·세대 순서로 정규화한다', () => {
-    expect(settingsRouteSearch({ resource: 'products', page: 2, revision: 3 })).toBe(
-      'resource=products&page=2&revision=3',
+  it('내부 조회 URL은 자원·세대 순서로 정규화한다', () => {
+    expect(settingsRouteSearch({ resource: 'products', revision: 3 })).toBe(
+      'resource=products&revision=3',
     )
   })
 
@@ -89,38 +89,34 @@ describe('설정 브라우저 loader', () => {
     expectNoSettingsQueries()
   })
 
-  it('상품 조회는 내부 조건을 분리하고 현재 지점·페이지·권한 버전만 전달한다', async () => {
+  it('상품 조회는 내부 조건을 분리하고 현재 지점·권한 버전만 전달한다', async () => {
     expect(await loadSettingsRoute(args('?revision=3&page=2&resource=products'))).toEqual({
       epoch: 1,
       branchId: 'synthetic-dojo',
       resource: 'products',
-      page: 2,
       revision: 3,
-      queryKey: 'resource=products&page=2&revision=3',
+      queryKey: 'resource=products&revision=3',
       result: PRODUCTS,
     })
     expect(productManagement.list).toHaveBeenCalledExactlyOnceWith(
       'synthetic-dojo',
-      2,
       2,
       expect.any(AbortSignal),
     )
     expect(deviceManagement.list).not.toHaveBeenCalled()
   })
 
-  it('기기 조회는 상품을 함께 조회하지 않고 기본 페이지·세대를 반환한다', async () => {
+  it('기기 조회는 상품을 함께 조회하지 않고 기본 세대를 반환한다', async () => {
     expect(await loadSettingsRoute(args('?resource=devices'))).toEqual({
       epoch: 1,
       branchId: 'synthetic-dojo',
       resource: 'devices',
-      page: 1,
       revision: 0,
-      queryKey: 'resource=devices&page=1&revision=0',
+      queryKey: 'resource=devices&revision=0',
       result: DEVICES,
     })
     expect(deviceManagement.list).toHaveBeenCalledExactlyOnceWith(
       'synthetic-dojo',
-      1,
       2,
       expect.any(AbortSignal),
     )
@@ -157,16 +153,15 @@ describe('설정 브라우저 loader', () => {
     }
   })
 
-  it('상품 실패는 해당 자원·페이지·세대의 오류를 유지한다', async () => {
+  it('상품 실패는 해당 자원·세대의 오류를 유지한다', async () => {
     vi.mocked(productManagement.list).mockRejectedValueOnce(new Error('상품 응답 실패'))
-    const result = await loadSettingsRoute(args('?resource=products&page=2&revision=3'))
+    const result = await loadSettingsRoute(args('?resource=products&revision=3'))
     expect(result).toEqual({
       epoch: 1,
       branchId: 'synthetic-dojo',
       resource: 'products',
-      page: 2,
       revision: 3,
-      queryKey: 'resource=products&page=2&revision=3',
+      queryKey: 'resource=products&revision=3',
       error: '상품 응답 실패',
     })
     expect(result.result).toBeUndefined()
@@ -176,14 +171,13 @@ describe('설정 브라우저 loader', () => {
 
   it('기기 실패를 빈 성공 목록이나 상품 오류로 바꾸지 않는다', async () => {
     vi.mocked(deviceManagement.list).mockRejectedValueOnce(new Error('기기 응답 실패'))
-    const result = await loadSettingsRoute(args('?resource=devices&page=2&revision=4'))
+    const result = await loadSettingsRoute(args('?resource=devices&revision=4'))
     expect(result).toEqual({
       epoch: 1,
       branchId: 'synthetic-dojo',
       resource: 'devices',
-      page: 2,
       revision: 4,
-      queryKey: 'resource=devices&page=2&revision=4',
+      queryKey: 'resource=devices&revision=4',
       error: '기기 응답 실패',
     })
     expect(result.result).toBeUndefined()

@@ -10,7 +10,6 @@ import type {
 import { AdminAuthError } from './adminAuth'
 
 const ADMIN_PATH = '/api/admin/admins'
-const PAGE_SIZE = 20
 const INVALID_RESPONSE = '관리자 목록 응답을 확인할 수 없습니다.'
 const REQUEST_FAILURE = '관리자 정보를 처리하지 못했습니다. 다시 시도해주세요.'
 
@@ -94,10 +93,11 @@ function parseRequest(value: unknown): PendingAdminRequest {
   }
 }
 
-/** 서버 목록의 역할·버전·지점과 페이지를 검증하여 잘못된 권한 상태를 표시하지 않는다. */
-function parseDirectory(value: unknown, page: number): AdminDirectory {
+/** 서버 목록의 역할·버전·지점을 검증하여 잘못된 권한 상태를 표시하지 않는다. */
+function parseDirectory(value: unknown): AdminDirectory {
   const directory = record(value)
-  if (directory.page !== page || directory.pageSize !== PAGE_SIZE) throw new Error(INVALID_RESPONSE)
+  if (['pagination', 'page', 'pageSize', 'hasMore'].some((key) => key in directory))
+    throw new Error(INVALID_RESPONSE)
   const dojos = uniqueRecords(directory.dojos, (value) => {
     const dojo = record(value)
     const slug = text(dojo.slug)
@@ -110,9 +110,6 @@ function parseDirectory(value: unknown, page: number): AdminDirectory {
     admins: uniqueRecords(directory.admins, parseAdmin),
     requests: uniqueRecords(directory.requests, parseRequest),
     dojos,
-    page,
-    pageSize: PAGE_SIZE,
-    hasMore: boolean(directory.hasMore),
   }
 }
 
@@ -140,9 +137,8 @@ async function request(path: string, options: RequestInit): Promise<unknown> {
 
 /** 총관리자 목록·승인·변경 API다. 변경은 세션 CSRF와 조회 당시 버전으로 검증받는다. */
 export const adminManagement = {
-  async list(page = 1, signal?: AbortSignal): Promise<AdminDirectory> {
-    positiveInteger(page)
-    return parseDirectory(await request(`${ADMIN_PATH}?page=${page}`, { signal }), page)
+  async list(signal?: AbortSignal): Promise<AdminDirectory> {
+    return parseDirectory(await request(ADMIN_PATH, { signal }))
   },
   async approve(
     approval: AdminApproval,

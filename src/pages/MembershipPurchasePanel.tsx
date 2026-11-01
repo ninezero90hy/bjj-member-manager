@@ -39,7 +39,7 @@ function PurchaseForm({
   onClose: () => void
 }) {
   const { session, refreshSession } = useAdminAuth()
-  const [page, setPage] = useState(1)
+  const [revision, setRevision] = useState(0)
   const [selection, setSelection] = useState({
     id: '',
     productVersion: 0,
@@ -48,7 +48,7 @@ function PurchaseForm({
     confirmed: false,
   })
   const mutation = useAdminMutation()
-  const key = JSON.stringify([member.branchId, session?.admin.version, page])
+  const key = JSON.stringify([member.branchId, session?.admin.version, revision])
   const [state, setState] = useState<{ key: string; result?: ProductList; error?: string }>()
   const result = state?.key === key ? state.result : undefined
   const error = state?.key === key ? state.error : undefined
@@ -71,7 +71,7 @@ function PurchaseForm({
     if (!session) return
     const controller = new AbortController()
     void productManagement
-      .list(member.branchId, page, session.admin.version, controller.signal)
+      .list(member.branchId, session.admin.version, controller.signal)
       .then((saved) => {
         if (!controller.signal.aborted) setState({ key, result: saved })
       })
@@ -84,7 +84,7 @@ function PurchaseForm({
         setState({ key, error: '구매 상품을 불러오지 못했습니다.' })
       })
     return () => controller.abort()
-  }, [member.branchId, session, refreshSession, page, key])
+  }, [member.branchId, session, refreshSession, key])
   return (
     <AdminActionDialog
       open={open}
@@ -96,13 +96,20 @@ function PurchaseForm({
       <section aria-label="회원권 구매">
         <p className="helper-text">이미 받은 결제 내용을 기록합니다.</p>
         {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
+          <div className="form-error" role="alert">
+            <p>{error}</p>
+            <button
+              className="button button-outline"
+              type="button"
+              onClick={() => setRevision((current) => current + 1)}
+            >
+              상품 다시 조회
+            </button>
+          </div>
         )}
         {!error && !result && <p role="status">판매 상품을 불러오는 중입니다.</p>}
         {result && !result.products.some((product) => product.isActive) && (
-          <p>이 페이지에는 판매 중인 상품이 없습니다. 다른 페이지나 기본 설정에서 확인해주세요.</p>
+          <p>판매 중인 상품이 없습니다. 기본 설정에서 확인해주세요.</p>
         )}
         <form
           className="registration-form membership-purchase-form"
@@ -277,35 +284,6 @@ function PurchaseForm({
             </button>
           </div>
         </form>
-        {(page > 1 || result?.hasMore) && (
-          <nav className="pagination" aria-label="구매 상품 목록 페이지">
-            <button
-              className="button button-outline"
-              disabled={mutation.locked || page === 1 || !result}
-              onClick={() => {
-                setSelection({ ...selection, id: '', confirmed: false })
-                setPage(page - 1)
-              }}
-              aria-label="이전 구매 상품"
-            >
-              이전
-            </button>
-            <span className="pagination-current" aria-current="page">
-              {page}페이지
-            </span>
-            <button
-              className="button button-outline"
-              disabled={mutation.locked || !result?.hasMore}
-              onClick={() => {
-                setSelection({ ...selection, id: '', confirmed: false })
-                setPage(page + 1)
-              }}
-              aria-label="다음 구매 상품"
-            >
-              다음
-            </button>
-          </nav>
-        )}
       </section>
     </AdminActionDialog>
   )
