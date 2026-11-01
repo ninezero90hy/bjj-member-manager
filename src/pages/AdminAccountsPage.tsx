@@ -1,13 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import {
-  Link,
-  useLoaderData,
-  useLocation,
-  useNavigate,
-  useNavigation,
-  useRevalidator,
-} from 'react-router'
+import { Link, useLoaderData, useLocation, useNavigation, useRevalidator } from 'react-router'
 import { SelectControl } from '../components/SelectControl'
 import type { Branch } from '../config/branches'
 import type { AdminRole, AdminSession } from '../domain/admin'
@@ -20,15 +13,7 @@ import type {
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { AdminAuthError } from '../services/adminAuth'
 import { adminManagement } from '../services/adminManagement'
-import { parseAccountsPage, type AccountsRouteData } from '../services/accountsRoutes'
-
-function currentPage(search: string): number {
-  try {
-    return parseAccountsPage(new URLSearchParams(search))
-  } catch {
-    return 1
-  }
-}
+import type { AccountsRouteData } from '../services/accountsRoutes'
 
 function failureMessage(error: unknown): string {
   if (error instanceof AdminAuthError && error.status === 409)
@@ -239,11 +224,9 @@ function AccountForm({
 function AdminDirectoryPanel({ session }: { session: AdminSession }) {
   const { epoch, refreshSession } = useAdminAuth()
   const location = useLocation()
-  const navigate = useNavigate()
   const navigation = useNavigation()
   const revalidator = useRevalidator()
   const loaded = useLoaderData<AccountsRouteData>()
-  const page = currentPage(location.search)
   const [selectedRequestId, setSelectedRequestId] = useState('')
   const [selectedAdminId, setSelectedAdminId] = useState('')
   const [notice, setNotice] = useState('')
@@ -283,7 +266,8 @@ function AdminDirectoryPanel({ session }: { session: AdminSession }) {
   const refreshing = revalidator.state !== 'idle'
   const pending = refreshing || navigation.state !== 'idle'
   const locked = saving || pending
-  const current = !refreshing && loaded.epoch === epoch && loaded.page === page ? loaded : undefined
+  const current =
+    !refreshing && loaded.epoch === epoch && loaded.search === location.search ? loaded : undefined
   const directory = current?.result
   const selectedRequest = directory?.requests.find((request) => request.id === selectedRequestId)
   const selectedAdmin = directory?.admins.find((admin) => admin.id === selectedAdminId)
@@ -297,9 +281,18 @@ function AdminDirectoryPanel({ session }: { session: AdminSession }) {
       )}
       {!current && <p role="status">관리자 목록을 불러오는 중…</p>}
       {current?.error && (
-        <p role="alert" className="form-error">
-          {current.error}
-        </p>
+        <div>
+          <p role="alert" className="form-error">
+            {current.error}
+          </p>
+          <button
+            className="button button-outline"
+            type="button"
+            onClick={() => void revalidator.revalidate()}
+          >
+            목록 다시 조회
+          </button>
+        </div>
       )}
       {directory && (
         <>
@@ -381,27 +374,6 @@ function AdminDirectoryPanel({ session }: { session: AdminSession }) {
               }
             />
           )}
-          <nav className="pagination" aria-label="관리자 목록 페이지">
-            <button
-              className="button button-outline"
-              disabled={locked || page === 1}
-              onClick={() =>
-                void navigate(`/admin/accounts${page === 2 ? '' : `?page=${page - 1}`}`)
-              }
-            >
-              이전
-            </button>
-            <span className="pagination-current" aria-current="page">
-              {page}페이지
-            </span>
-            <button
-              className="button button-outline"
-              disabled={locked || !directory.hasMore}
-              onClick={() => void navigate(`/admin/accounts?page=${page + 1}`)}
-            >
-              다음
-            </button>
-          </nav>
         </>
       )}
     </>

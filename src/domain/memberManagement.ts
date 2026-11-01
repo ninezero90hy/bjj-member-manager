@@ -26,11 +26,11 @@ export type RegisteredMember = Member & {
 export type MemberState = MembershipStatus | 'withdrawn'
 export type ManagedMember = RegisteredMember & { status: MemberState }
 export type MemberSearch = { q: string; status: MemberState | 'all'; page: number }
-export type MemberPage = {
+export type MemberListSearch = Omit<MemberSearch, 'page'>
+export type MemberList = {
   branchId: string
   members: ManagedMember[]
   today: string
-  pagination: { page: number; pageSize: number; hasMore: boolean }
 }
 export const MEMBER_STATES: readonly MemberState[] = [
   'active',
@@ -41,7 +41,6 @@ export const MEMBER_STATES: readonly MemberState[] = [
   'upcoming',
   'none',
 ]
-export const MEMBER_PAGE_SIZE = 20
 const MAX_MEMBER_PAGE = 1_000
 const MAX_MEMBER_SEARCH_LENGTH = 100
 
@@ -72,6 +71,12 @@ export function parseMemberSearch(parameters: URLSearchParams): MemberSearch {
   const status = MEMBER_STATES.find((candidate) => candidate === state)
   if (!status) throw new RangeError('회원 상태를 확인해주세요.')
   return { q, status, page: Number(rawPage) }
+}
+
+/** 기존 페이지 입력은 검증하되 회원 목록의 검색 조건에서는 제외한다. */
+export function parseMemberListSearch(parameters: URLSearchParams): MemberListSearch {
+  const { q, status } = parseMemberSearch(parameters)
+  return { q, status }
 }
 
 function invalidRegistration(): never {

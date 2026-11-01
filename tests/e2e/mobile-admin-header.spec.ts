@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { AdminSession } from '../../src/domain/admin.ts'
 import type { AdminDashboard } from '../../src/domain/adminDashboard.ts'
-import type { MemberPage } from '../../src/domain/memberManagement.ts'
+import type { MemberList } from '../../src/domain/memberManagement.ts'
 
 const ADMIN_NAME = '가상 모바일 관리자 전체 이름'
 const DOJOS = [
@@ -36,16 +36,15 @@ async function prepareAdmin(page: Page, role: AdminSession['admin']['role'] = 'b
   )
   await page.route('**/api/admin/me', (route) => route.fulfill({ json: session }))
   await page.route('**/api/admin/dojos/*/members?*', (route) => {
-    const result: MemberPage & { environment: 'test' } = {
+    const result: MemberList & { environment: 'test' } = {
       branchId: new URL(route.request().url()).pathname.split('/')[4],
       today: '2026-10-15',
       environment: 'test',
       members: [],
-      pagination: { page: 1, pageSize: 20, hasMore: false },
     }
     return route.fulfill({ json: result })
   })
-  await page.route('**/api/admin/dojos/*/dashboard?*', (route) => {
+  await page.route('**/api/admin/dojos/*/dashboard', (route) => {
     const result: AdminDashboard = {
       branchId: new URL(route.request().url()).pathname.split('/')[4],
       today: '2026-10-15',
@@ -54,7 +53,6 @@ async function prepareAdmin(page: Page, role: AdminSession['admin']['role'] = 'b
       activeCount: 0,
       expiringCount: 0,
       members: [],
-      pagination: { page: 1, pageSize: 20, hasMore: false },
     }
     return route.fulfill({ json: result })
   })

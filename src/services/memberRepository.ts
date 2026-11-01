@@ -35,14 +35,12 @@ export interface MemberRepository {
   history(
     branchId: string,
     memberId: string,
-    page?: number,
     signal?: AbortSignal,
     adminVersion?: number,
   ): Promise<MemberHistory>
 }
 
 const INVALID_RESPONSE = '조회 응답 형식이 올바르지 않습니다.'
-const HISTORY_PAGE_SIZE = 20
 const CHANGE_KINDS: readonly string[] = [
   'registration',
   'extension',
@@ -307,22 +305,12 @@ function parseChange(value: unknown): MembershipChangeHistory {
   }
 }
 
-/** 회원 소유와 페이지 범위를 확인하고 현재 기간과 각 업무 이력을 분리하여 검증한다. */
-export function parseHistory(
-  value: unknown,
-  branchId: string,
-  memberId: string,
-  page: number,
-): MemberHistory {
+/** 회원 소유와 응답 범위를 확인하고 현재 기간과 각 업무 이력을 분리하여 검증한다. */
+export function parseHistory(value: unknown, branchId: string, memberId: string): MemberHistory {
   const history = record(value)
   if (history.branchId !== branchId || history.memberId !== memberId)
     throw new Error(INVALID_RESPONSE)
-  const pagination = record(history.pagination)
-  if (
-    pagination.page !== page ||
-    pagination.pageSize !== HISTORY_PAGE_SIZE ||
-    typeof pagination.hasMore !== 'boolean'
-  )
+  if (['pagination', 'page', 'pageSize', 'hasMore'].some((key) => key in history))
     throw new Error(INVALID_RESPONSE)
   return {
     branchId,
@@ -333,7 +321,6 @@ export function parseHistory(
     refunds: records(history.refunds, parseRefund),
     pauses: records(history.pauses, parsePause),
     changes: records(history.changes, parseChange),
-    pagination: { page, pageSize: HISTORY_PAGE_SIZE, hasMore: pagination.hasMore },
   }
 }
 
@@ -391,16 +378,14 @@ export const memberRepository: MemberRepository = {
       parseKioskMember,
     )
   },
-  async history(branchId, memberId, page = 1, signal, adminVersion) {
-    integer(page, 1)
+  async history(branchId, memberId, signal, adminVersion) {
     return parseHistory(
-      await request(
-        `${branchPath(branchId)}/members/${encodeURIComponent(memberId)}/history?page=${page}`,
-        { signal, headers: queryHeaders(adminVersion) },
-      ),
+      await request(`${branchPath(branchId)}/members/${encodeURIComponent(memberId)}/history`, {
+        signal,
+        headers: queryHeaders(adminVersion),
+      }),
       branchId,
       memberId,
-      page,
     )
   },
 }

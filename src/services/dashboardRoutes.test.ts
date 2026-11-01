@@ -24,10 +24,9 @@ const RESULT: AdminDashboard = {
   today: '2026-10-07',
   expiryThrough: '2026-10-14',
   attendanceCount: 3,
-  activeCount: 21,
-  expiringCount: 21,
+  activeCount: 1,
+  expiringCount: 1,
   members: [{ id: 'synthetic-member', name: '가상 회원', endDate: '2026-10-14' }],
-  pagination: { page: 2, pageSize: 20, hasMore: false },
 }
 
 function args(search = '', branchSlug = 'synthetic'): LoaderFunctionArgs {
@@ -59,16 +58,14 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe('대시보드 브라우저 loader', () => {
-  it('URL 페이지·현재 지점·권한 버전으로 조회하고 서버 날짜와 전체 집계를 유지한다', async () => {
+  it('기존 URL·현재 지점·권한 버전으로 조회하고 서버 날짜와 전체 집계를 유지한다', async () => {
     expect(await loadDashboardRoute(args('?page=2'))).toEqual({
       epoch: 1,
       branchId: 'synthetic-dojo',
-      page: 2,
       result: RESULT,
     })
     expect(dashboard.loadAdminDashboard).toHaveBeenCalledWith(
       'synthetic-dojo',
-      2,
       2,
       expect.any(AbortSignal),
     )
@@ -78,7 +75,6 @@ describe('대시보드 브라우저 loader', () => {
     expect(await loadDashboardRoute(args('?page=2&page=3'))).toMatchObject({
       epoch: 1,
       branchId: 'synthetic-dojo',
-      page: 1,
       error: '홈 조회 조건을 확인해주세요.',
     })
     expect(dashboard.loadAdminDashboard).not.toHaveBeenCalled()
@@ -87,7 +83,6 @@ describe('대시보드 브라우저 loader', () => {
   it('미배정 지점과 미리보기는 실제 집계를 조회하지 않는다', async () => {
     expect(await loadDashboardRoute(args('?page=2', 'unassigned'))).toEqual({
       epoch: 1,
-      page: 2,
     })
     vi.mocked(adminAuth.configuration).mockResolvedValueOnce({
       enabled: false,
@@ -95,7 +90,7 @@ describe('대시보드 브라우저 loader', () => {
       previewEnabled: true,
     })
     await adminSession.refreshSession()
-    expect(await loadDashboardRoute(args())).toEqual({ epoch: 2, page: 1 })
+    expect(await loadDashboardRoute(args())).toEqual({ epoch: 2 })
     expect(dashboard.loadAdminDashboard).not.toHaveBeenCalled()
   })
 
@@ -105,7 +100,6 @@ describe('대시보드 브라우저 loader', () => {
     expect(result).toEqual({
       epoch: 1,
       branchId: 'synthetic-dojo',
-      page: 2,
       error: '집계 응답 실패',
     })
     expect(result.result).toBeUndefined()

@@ -1,4 +1,6 @@
 import type {
+  AttendanceChanges,
+  AttendanceList,
   AttendanceMemberRange,
   AttendanceRange,
   AttendanceReceipt,
@@ -8,6 +10,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import {
   saveAdminAttendance,
   loadAdminAttendance,
+  loadAttendanceChanges,
   loadAttendanceRange,
   loadAttendanceSummary,
   loadMemberAttendanceRange,
@@ -255,7 +258,7 @@ test('권한 버전 변경 응답 코드를 보존하여 현재 세션을 다시
       .fn<typeof fetch>()
       .mockResolvedValue(Response.json({ code: 'ADMIN_ACCESS_CHANGED' }, { status: 409 })),
   )
-  const failure = await loadAdminAttendance('dojo', null, '2026-10-07', 1, 2).catch(
+  const failure = await loadAdminAttendance('dojo', null, '2026-10-07', 2).catch(
     (error: unknown) => error,
   )
   expect(requiresAdminSessionRefresh(failure)).toBe(true)
@@ -308,4 +311,32 @@ test('다른 정정 대상·버전의 성공 응답은 확정하지 않는다', 
       2,
     ),
   ).rejects.toThrow('결과를 확인하지 못했습니다')
+})
+
+test('회원 전체 출석과 감사는 페이지 없이 요청하고 구 응답을 거절한다', async () => {
+  const attendance: AttendanceList = {
+    branchId: 'dojo',
+    memberId: 'member-0',
+    date: null,
+    today: range.today,
+    entries: memberRange.entries,
+  }
+  const changes: AttendanceChanges = { branchId: 'dojo', memberId: 'member-0', entries: [] }
+  const fetchMock = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json(attendance))
+    .mockResolvedValueOnce(Response.json(changes))
+    .mockResolvedValueOnce(
+      Response.json({ ...attendance, pagination: { page: 1, pageSize: 20, hasMore: false } }),
+    )
+    .mockResolvedValueOnce(Response.json({ ...changes, hasMore: false }))
+  vi.stubGlobal('fetch', fetchMock)
+  expect(await loadAdminAttendance('dojo', 'member-0', null, 2)).toEqual(attendance)
+  expect(await loadAttendanceChanges('dojo', 'member-0', 2)).toEqual(changes)
+  expect(fetchMock.mock.calls.map(([path]) => path).slice(0, 2)).toEqual([
+    '/api/admin/dojos/dojo/members/member-0/attendances',
+    '/api/admin/dojos/dojo/members/member-0/attendances/changes',
+  ])
+  await expect(loadAdminAttendance('dojo', 'member-0', null, 2)).rejects.toThrow()
+  await expect(loadAttendanceChanges('dojo', 'member-0', 2)).rejects.toThrow()
 })

@@ -3,8 +3,6 @@ import type { AdminAccount } from './accounts.ts'
 import { AuthError, credentialHash } from './http.ts'
 import { observeAuthQueryResults, type AuthQueryObserver } from './query-metrics.ts'
 
-const ADMIN_PAGE_SIZE = 20
-const MAX_ADMIN_PAGE = 1_000
 const MAX_ASSIGNED_DOJOS = 100
 const MAX_IDENTIFIER_LENGTH = 200
 const CREDENTIAL_PATTERN = /^[A-Za-z0-9_-]{43}$/
@@ -43,13 +41,10 @@ export type PendingAdminRequest = {
   expiresAt: string
 }
 export type ManagementDojo = { id: string; slug: string; name: string }
-export type AdminManagementPage = {
+export type AdminManagementDirectory = {
   admins: ManagedAdmin[]
   requests: PendingAdminRequest[]
   dojos: ManagementDojo[]
-  page: number
-  pageSize: number
-  hasMore: boolean
 }
 
 type ManagedAdminRow = Omit<ManagedAdmin, 'enabled' | 'dojoIds'> & {
@@ -202,12 +197,9 @@ function savedAdminStatement(database: D1Database, adminId: string, auditId: str
 /** 현 세션 권한·대상 버전과 감사·지점 변경을 한 D1 transaction에서 확정한다. */
 export function createAdminManagementStore(database: D1Database, observe?: AuthQueryObserver) {
   return {
-    async list(actor: AdminManagementActor, now: string, page = 1): Promise<AdminManagementPage> {
-      if (!Number.isSafeInteger(page) || page < 1 || page > MAX_ADMIN_PAGE)
-        throw new AuthError('INVALID_INPUT', '목록 페이지를 확인해주세요.')
+    async list(actor: AdminManagementActor, now: string): Promise<AdminManagementDirectory> {
       const actorValues = await actorParameters(actor, now)
       const primary = database.withSession('first-primary')
-      const offset = (page - 1) * ADMIN_PAGE_SIZE
       const results = await primary.batch<ManagementRow>([
         primary
           .prepare(`SELECT 'access' AS kind, ${CURRENT_SUPER_ADMIN} AS allowed`)
@@ -215,18 +207,18 @@ export function createAdminManagementStore(database: D1Database, observe?: AuthQ
         primary
           .prepare(
             `SELECT ${ADMIN_COLUMNS} FROM admins AS admin WHERE ${CURRENT_SUPER_ADMIN}
-            ORDER BY admin.created_at DESC, admin.id LIMIT ? OFFSET ?`,
+            ORDER BY admin.created_at DESC, admin.id`,
           )
-          .bind(...actorValues, ADMIN_PAGE_SIZE + 1, offset),
+          .bind(...actorValues),
         primary
           .prepare(
             `SELECT 'request' AS kind, id, email, display_name AS name,
               requested_at AS requestedAt, expires_at AS expiresAt
             FROM admin_login_requests WHERE ${CURRENT_SUPER_ADMIN}
               AND status = 'pending' AND expires_at > ?
-            ORDER BY requested_at DESC, id LIMIT ? OFFSET ?`,
+            ORDER BY requested_at DESC, id`,
           )
-          .bind(...actorValues, now, ADMIN_PAGE_SIZE + 1, offset),
+          .bind(...actorValues, now),
         primary
           .prepare(
             `SELECT 'dojo' AS kind, id, slug, name FROM dojos
@@ -234,6 +226,8 @@ export function createAdminManagementStore(database: D1Database, observe?: AuthQ
           )
           .bind(...actorValues),
       ])
+      if (results.length !== 4 || results.some((result) => result.success !== true))
+        throw new Error('관리자 목록 조회가 완료되지 않았습니다.')
       observeAuthQueryResults(results, observe)
       const access = results[0]?.results[0]
       if (access?.kind !== 'access' || access.allowed !== 1) failManagement('FORBIDDEN')
@@ -241,20 +235,15 @@ export function createAdminManagementStore(database: D1Database, observe?: AuthQ
       const requestRows = results[2].results.filter((row) => row.kind === 'request')
       const dojos = results[3].results.filter((row) => row.kind === 'dojo')
       return {
-        admins: adminRows.slice(0, ADMIN_PAGE_SIZE).map(managedAdmin),
-        requests: requestRows
-          .slice(0, ADMIN_PAGE_SIZE)
-          .map(({ id, email, name, requestedAt, expiresAt }) => ({
-            id,
-            email,
-            name,
-            requestedAt,
-            expiresAt,
-          })),
+        admins: adminRows.map(managedAdmin),
+        requests: requestRows.map(({ id, email, name, requestedAt, expiresAt }) => ({
+          id,
+          email,
+          name,
+          requestedAt,
+          expiresAt,
+        })),
         dojos: dojos.map(({ id, slug, name }) => ({ id, slug, name })),
-        page,
-        pageSize: ADMIN_PAGE_SIZE,
-        hasMore: adminRows.length > ADMIN_PAGE_SIZE || requestRows.length > ADMIN_PAGE_SIZE,
       }
     },
 

@@ -23,9 +23,6 @@ export type AdminDirectory = {
   admins: ManagedAdmin[]
   requests: PendingAdminRequest[]
   dojos: Branch[]
-  page: number
-  pageSize: 20
-  hasMore: boolean
 }
 
 export type AdminApproval = { requestId: string; role: AdminRole; dojoIds: string[] }

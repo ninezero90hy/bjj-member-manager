@@ -23,9 +23,6 @@ const directory: AdminDirectory = {
     },
   ],
   dojos: [{ id: 'rouge-suwon', slug: 'suwon', name: '수원점' }],
-  page: 1,
-  pageSize: 20,
-  hasMore: false,
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -35,13 +32,36 @@ describe('관리자 계정 관리 API 클라이언트', () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(directory))
     vi.stubGlobal('fetch', fetchMock)
     const controller = new AbortController()
-    expect(await adminManagement.list(1, controller.signal)).toEqual(directory)
+    expect(await adminManagement.list(controller.signal)).toEqual(directory)
     const [path, options] = fetchMock.mock.calls[0]
-    expect(path).toBe('/api/admin/admins?page=1')
+    expect(path).toBe('/api/admin/admins')
     expect(options?.credentials).toBe('same-origin')
     expect(options?.cache).toBe('no-store')
     expect(options?.signal).toBeInstanceOf(AbortSignal)
     expect(new Headers(options?.headers).get('X-Bjj-Request')).toBe('1')
+  })
+
+  it.each([0, 20, 21])('관리자와 신청을 각각 %i건까지 전체 검증한다', async (count) => {
+    const admins: ManagedAdmin[] = Array.from({ length: count }, (_, index) => ({
+      ...account,
+      id: `admin-${index}`,
+    }))
+    const requests: AdminDirectory['requests'] = Array.from({ length: count }, (_, index) => ({
+      ...directory.requests[0],
+      id: `request-${index}`,
+    }))
+    for (const candidate of [
+      { ...directory, admins, requests: [] },
+      { ...directory, admins: [], requests },
+    ] satisfies AdminDirectory[]) {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(candidate)))
+      const result = await adminManagement.list()
+      expect(result).toEqual(candidate)
+      expect(result.admins.map((item) => item.id)).toEqual(candidate.admins.map((item) => item.id))
+      expect(result.requests.map((item) => item.id)).toEqual(
+        candidate.requests.map((item) => item.id),
+      )
+    }
   })
 
   it('빈 이메일의 개발 계정과 지점 권한이 모두 회수된 계정도 표시할 수 있다', async () => {
@@ -120,7 +140,23 @@ describe('관리자 계정 관리 API 클라이언트', () => {
   )
 
   const invalid: { label: string; response: unknown }[] = [
-    { label: '다른 페이지', response: { ...directory, page: 2 } },
+    { label: '구 page', response: { ...directory, page: 1 } },
+    { label: '구 pageSize', response: { ...directory, pageSize: 20 } },
+    { label: '구 hasMore false', response: { ...directory, hasMore: false } },
+    {
+      label: '구 20건과 hasMore false',
+      response: {
+        ...directory,
+        admins: Array.from({ length: 20 }, (_, index) => ({ ...account, id: `old-${index}` })),
+        page: 1,
+        pageSize: 20,
+        hasMore: false,
+      },
+    },
+    {
+      label: '구 nested pagination',
+      response: { ...directory, pagination: { page: 1, pageSize: 20, hasMore: false } },
+    },
     { label: '중복 계정', response: { ...directory, admins: [account, account] } },
     { label: '잘못된 역할', response: { ...directory, admins: [{ ...account, role: 'owner' }] } },
     { label: '문자 활성값', response: { ...directory, admins: [{ ...account, enabled: 'true' }] } },

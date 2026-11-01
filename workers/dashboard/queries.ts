@@ -1,9 +1,5 @@
 import type { D1Database } from '@cloudflare/workers-types'
-import {
-  DASHBOARD_PAGE_SIZE,
-  parseAdminDashboard,
-  type ExpiringMember,
-} from '../../src/domain/adminDashboard.ts'
+import { parseAdminDashboard, type ExpiringMember } from '../../src/domain/adminDashboard.ts'
 import { dashboardExpiryThrough } from '../../src/domain/membership.ts'
 import { AuthError, credentialHash } from '../auth/http.ts'
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from '../members/registration.ts'
@@ -22,12 +18,11 @@ type DashboardRow =
   | { allowed: number }
   | { attendanceCount: number; activeCount: number; expiringCount: number }
 
-/** 권한·전체 수·만료 페이지를 하나의 primary 배치에서 같은 한국 날짜로 읽는다. */
+/** 권한·전체 수·만료 목록을 하나의 primary 배치에서 같은 한국 날짜로 읽는다. */
 export async function readAdminDashboard(
   database: D1Database,
   actor: MemberActor,
   dojoId: string,
-  page: number,
   today: string,
   now: string,
 ) {
@@ -55,15 +50,9 @@ export async function readAdminDashboard(
     session
       .prepare(
         `WITH active AS (${ACTIVE_MEMBERS}) SELECT id,name,endDate FROM active
-      WHERE endDate<=? AND ${CURRENT_MEMBER_ACTOR} ORDER BY endDate,name,id LIMIT ? OFFSET ?`,
+      WHERE endDate<=? AND ${CURRENT_MEMBER_ACTOR} ORDER BY endDate,name,id`,
       )
-      .bind(
-        ...activeBindings,
-        expiryThrough,
-        ...authority,
-        DASHBOARD_PAGE_SIZE,
-        (page - 1) * DASHBOARD_PAGE_SIZE,
-      ),
+      .bind(...activeBindings, expiryThrough, ...authority),
   ])
   if (results.some((result) => !result.success)) throw new Error('홈 조회가 실패했습니다.')
   const access = results[0].results[0]
@@ -79,14 +68,8 @@ export async function readAdminDashboard(
         expiryThrough,
         ...totals,
         members: results[2].results,
-        pagination: {
-          page,
-          pageSize: DASHBOARD_PAGE_SIZE,
-          hasMore: totals.expiringCount > page * DASHBOARD_PAGE_SIZE,
-        },
       },
       dojoId,
-      page,
     )
   } catch {
     throw new Error('홈 집계 결과가 일치하지 않습니다.')

@@ -36,10 +36,7 @@ async function observe(phase: string, kind: string, branchId: string, index = 1)
   const branch = CAPACITY_BRANCHES.find((candidate) => candidate.id === branchId)
   assert(branch)
   const memberId = `${branch.memberPrefix}-001`
-  const historyPage = kind === 'history-next' ? 2 : 1
-  const suffix = kind.startsWith('history')
-    ? `/members/${memberId}/history?page=${historyPage}`
-    : ''
+  const suffix = kind.startsWith('history') ? `/members/${memberId}/history` : ''
   const path = `/api/preview/branches/${branchId}${kind === 'kiosk' ? '/kiosk' : suffix}`
   const method = kind === 'kiosk' ? 'POST' : 'GET'
   attemptedRequests += 1
@@ -74,7 +71,8 @@ async function observe(phase: string, kind: string, branchId: string, index = 1)
     }
     if (kind.startsWith('history')) {
       assert(isRecord(body) && Array.isArray(body.purchases) && Array.isArray(body.payments))
-      assert.equal(body.purchases.length, historyPage === 1 ? 20 : 4)
+      assert(!['pagination', 'page', 'pageSize', 'hasMore'].some((key) => key in body))
+      assert.equal(body.purchases.length, 24)
       assert.equal(body.payments.length, body.purchases.length)
     }
     const queries = measurementHeader(response, 'Queries')
@@ -82,7 +80,6 @@ async function observe(phase: string, kind: string, branchId: string, index = 1)
       ['kiosk', 3],
       ['branch', 4],
       ['history', 8],
-      ['history-next', 8],
     ])
     assert.equal(queries, expectedQueries.get(kind))
     const rowsWritten = measurementHeader(response, 'Rows-Written')
@@ -110,12 +107,12 @@ async function observe(phase: string, kind: string, branchId: string, index = 1)
 async function measurePreview() {
   for (let round = 0; round < BASELINE_ROUNDS; round += 1) {
     for (const branch of BRANCHES) {
-      for (const kind of ['branch', 'kiosk', 'history', 'history-next']) {
+      for (const kind of ['branch', 'kiosk', 'history']) {
         await observe('baseline', kind, branch)
       }
     }
   }
-  console.log('기준 조회 80회 완료. 지점별 50회/5분 측정을 시작합니다.')
+  console.log('기준 조회 60회 완료. 지점별 50회/5분 측정을 시작합니다.')
   const peakStarted = performance.now()
   peakWindow.startedAt = new Date().toISOString()
   for (let round = 0; round < PEAK_ROUNDS; round += 1) {
@@ -163,7 +160,7 @@ try {
         workerUrl: workerUrl.origin,
         startedAt,
         completedAt: new Date().toISOString(),
-        status: failures.length === 0 && observations.length === 280 ? 'passed' : 'failed',
+        status: failures.length === 0 && observations.length === 260 ? 'passed' : 'failed',
         dataset: { branches: 4, membersPerBranch: 100, synthetic: true },
         attemptedRequests,
         peakWindow,

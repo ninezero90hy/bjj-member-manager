@@ -10,7 +10,7 @@ import {
   parseAttendanceRange,
   parseAttendanceSummary,
   parseAttendanceMemberRange,
-  parseAttendancePage,
+  parseAttendanceList,
   resolveAttendanceRange,
   type AttendanceRangePreset,
 } from '../src/domain/adminAttendance.ts'
@@ -367,9 +367,11 @@ async function verifyAttendanceSummaryRuntime(
   assert.equal(corrected.entries.at(-1)?.reason, correctionInput.reason)
   const oldPaged = await runtimeFetch(memberPath.replace('/range', '?page=1'), { headers })
   assert.equal(oldPaged.status, 200)
-  const page = parseAttendancePage(await oldPaged.json(), dojo, memberId, null, 1)
-  assert.equal(page.entries.length, 20)
-  assert.equal(page.pagination.hasMore, true)
+  const page = parseAttendanceList(await oldPaged.json(), dojo, memberId, null)
+  assert.deepEqual(
+    page.entries.map((entry) => entry.id),
+    corrected.entries.map((entry) => entry.id),
+  )
   for (const selectedPath of [summaryPath, memberPath]) {
     for (const period of ['today', '1m', '3m', '6m', '12m'] satisfies AttendanceRangePreset[]) {
       const response = await runtimeFetch(`${selectedPath}?period=${period}`, { headers })

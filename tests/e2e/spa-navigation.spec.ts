@@ -1,16 +1,15 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { AdminSession } from '../../src/domain/admin.ts'
-import type { MemberPage } from '../../src/domain/memberManagement.ts'
+import type { MemberList } from '../../src/domain/memberManagement.ts'
 
 const BRANCH = { id: 'rouge-suwon', slug: 'suwon', name: '수원점' }
 const TODAY = '2026-10-07'
 
-function directory(name: string): MemberPage & { environment: 'test' } {
+function directory(name: string): MemberList & { environment: 'test' } {
   return {
     branchId: BRANCH.id,
     today: TODAY,
     environment: 'test',
-    pagination: { page: 1, pageSize: 20, hasMore: false },
     members: [
       {
         id: 'synthetic-navigation-member',
@@ -81,7 +80,7 @@ test('메뉴와 뒤로·앞으로 이동은 문서·인증 확인을 반복하�
   await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) =>
     route.fulfill({ json: directory('가상 전환 회원') }),
   )
-  await page.route('**/api/admin/dojos/rouge-suwon/dashboard?*', (route) =>
+  await page.route('**/api/admin/dojos/rouge-suwon/dashboard', (route) =>
     route.fulfill({
       json: {
         branchId: BRANCH.id,
@@ -91,7 +90,6 @@ test('메뉴와 뒤로·앞으로 이동은 문서·인증 확인을 반복하�
         activeCount: 11,
         expiringCount: 0,
         members: [],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     }),
   )
@@ -183,7 +181,7 @@ test('같은 지점의 회원 메뉴는 결과 준비까지 현재 URL·활성 �
   await authentication(page)
   const pending = gate()
   let requested = false
-  await page.route('**/api/admin/dojos/rouge-suwon/dashboard?*', (route) =>
+  await page.route('**/api/admin/dojos/rouge-suwon/dashboard', (route) =>
     route.fulfill({
       json: {
         branchId: BRANCH.id,
@@ -193,7 +191,6 @@ test('같은 지점의 회원 메뉴는 결과 준비까지 현재 URL·활성 �
         activeCount: 11,
         expiringCount: 0,
         members: [],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     }),
   )
@@ -234,48 +231,36 @@ test('같은 지점의 회원 메뉴는 결과 준비까지 현재 URL·활성 �
   }
 })
 
-test('회원 검색 URL은 직접 진입·페이지 history를 복원하고 입력 공백과 방문 이력을 보존한다', async ({
-  page,
-}) => {
+test('회원 검색 URL은 이전 페이지 링크와 검색 상태 history를 복원한다', async ({ page }) => {
   await authentication(page)
+  const queries: string[] = []
   await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) => {
-    const parameters = new URL(route.request().url()).searchParams
-    const pageNumber = Number(parameters.get('page'))
-    return route.fulfill({
-      json: {
-        ...directory('가상 URL 회원'),
-        pagination: { page: pageNumber, pageSize: 20, hasMore: pageNumber < 3 },
-      },
-    })
+    queries.push(new URL(route.request().url()).search)
+    return route.fulfill({ json: directory('가상 URL 회원') })
   })
   await page.goto('/admin/suwon/members?q=가상&status=none&page=2')
   const input = page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })
   const status = page.getByRole('combobox', { name: '회원권 상태' })
   await expect(input).toHaveValue('가상')
   await expect(status).toHaveValue('none')
-  await expect(page.getByText('2페이지', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '다음 페이지', exact: true }).click()
-  await expect(page.getByText('3페이지', { exact: true })).toBeVisible()
-  await expect(page).toHaveURL(/page=3/)
-  await status.selectOption('all')
   await expect(page.getByRole('cell', { name: '가상 URL 회원', exact: true })).toBeVisible()
-  await expect(page.getByText('1페이지', { exact: true })).toBeVisible()
+  expect(queries.every((query) => !new URLSearchParams(query).has('page'))).toBe(true)
+  await status.selectOption('all')
+  await expect(page).not.toHaveURL(/page=/)
   const length = await page.evaluate(() => history.length)
   await input.fill('가상 ')
   await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('가상 ')
   await expect(input).toHaveValue('가상 ')
   await input.pressSequentially('이름')
   await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('가상 이름')
-  await expect(input).toHaveValue('가상 이름')
   expect(await page.evaluate(() => history.length)).toBe(length)
   await page.goBack()
   await expect(input).toHaveValue('가상')
   await expect(status).toHaveValue('none')
-  await expect(page.getByText('3페이지', { exact: true })).toBeVisible()
-  await page.goBack()
-  await expect(page.getByText('2페이지', { exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/page=2/)
   await page.goForward()
-  await expect(page.getByText('3페이지', { exact: true })).toBeVisible()
+  await expect(input).toHaveValue('가상 이름')
+  await expect(status).toHaveValue('all')
 })
 
 test('최신 세션에서도 반복되는 권한 거절은 자동 재확인 루프 없이 개인정보를 닫는다', async ({
@@ -365,7 +350,7 @@ for (const width of [320, 390]) {
     await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) =>
       route.fulfill({ json: directory('가상 모바일 전환 회원') }),
     )
-    await page.route('**/api/admin/dojos/rouge-suwon/dashboard?*', async (route) => {
+    await page.route('**/api/admin/dojos/rouge-suwon/dashboard', async (route) => {
       held = true
       await pending.waiting
       await route
@@ -378,7 +363,6 @@ for (const width of [320, 390]) {
             activeCount: 11,
             expiringCount: 0,
             members: [],
-            pagination: { page: 1, pageSize: 20, hasMore: false },
           },
         })
         .catch(() => undefined)

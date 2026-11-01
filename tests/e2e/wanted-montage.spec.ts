@@ -17,13 +17,11 @@ const PROFILE: ManagedMember = {
   status: 'none',
   currentPeriodVersion: null,
 }
-const PAGINATION = { page: 1, pageSize: 20, hasMore: false }
 const DIRECTORY = {
   branchId: PROFILE.branchId,
   members: [PROFILE],
   today: '2026-10-07',
   environment: 'test',
-  pagination: PAGINATION,
 }
 
 /** 개인정보와 외부 인증 없이 기존 회원 화면의 실제 동작을 열어 시범 스타일을 비교한다. */
@@ -54,7 +52,7 @@ async function prepareMemberScreens(page: Page) {
   await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) =>
     route.fulfill({ json: DIRECTORY }),
   )
-  await page.route('**/members/synthetic-wanted-member/history?page=*', (route) =>
+  await page.route('**/members/synthetic-wanted-member/history', (route) =>
     route.fulfill({
       json: {
         branchId: PROFILE.branchId,
@@ -65,17 +63,15 @@ async function prepareMemberScreens(page: Page) {
         refunds: [],
         pauses: [],
         changes: [],
-        pagination: PAGINATION,
       },
     }),
   )
-  await page.route('**/members/synthetic-wanted-member/changes?page=*', (route) =>
+  await page.route('**/members/synthetic-wanted-member/changes', (route) =>
     route.fulfill({
       json: {
         branchId: PROFILE.branchId,
         memberId: PROFILE.id,
         entries: [],
-        pagination: PAGINATION,
       },
     }),
   )
@@ -237,8 +233,8 @@ test('Wanted 공식 입력·버튼의 기본 스타일과 native 모달의 포�
   const trigger = page.getByRole('button', { name: '회원 등록', exact: true })
   await expect(trigger).toBeEnabled()
   await expect(trigger).toHaveCSS('border-top-width', '0px')
-  await expect(page.getByRole('button', { name: '이전 페이지', exact: true })).toBeDisabled()
-  await expect(page.getByRole('button', { name: '다음 페이지', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '이전 페이지', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '다음 페이지', exact: true })).toHaveCount(0)
   await expect(trigger).toHaveCSS('background-color', 'rgb(0, 102, 255)')
   await trigger.click()
   const dialog = page.getByRole('dialog', { name: '회원 등록', exact: true })

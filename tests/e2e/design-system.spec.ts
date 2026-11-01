@@ -1,12 +1,8 @@
 import { contrastRatio } from './colorContrast.js'
 import { expect, test, type Locator, type Route } from '@playwright/test'
 import type { AdminAuthConfiguration, AdminSession } from '../../src/domain/admin.ts'
-import {
-  DEVICE_PAGE_SIZE,
-  parseDeviceCredential,
-  type KioskDevice,
-} from '../../src/domain/kioskDevice.ts'
-import { PRODUCT_PAGE_SIZE, type ManagedProduct } from '../../src/domain/productManagement.ts'
+import { parseDeviceCredential, type KioskDevice } from '../../src/domain/kioskDevice.ts'
+import type { ManagedProduct } from '../../src/domain/productManagement.ts'
 import {
   KIOSK_IDLE_MS,
   KIOSK_RESULT_MS,
@@ -362,25 +358,24 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
     route.fulfill({ json: authConfiguration }),
   )
   await page.route('**/api/admin/me', (route) => route.fulfill({ json: session }))
-  await page.route('**/api/admin/dojos/rouge-suwon/products?page=*', (route) =>
+  await page.route('**/api/admin/dojos/rouge-suwon/products', (route) =>
     route.fulfill({
       json: {
         branchId: branch.id,
         products: [product],
-        pagination: { page: 1, pageSize: PRODUCT_PAGE_SIZE, hasMore: false },
       },
     }),
   )
-  await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices?page=*', (route) =>
+  await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices', (route) =>
     route.fulfill({
       json: {
         branchId: branch.id,
         devices: [device],
-        pagination: { page: 1, pageSize: DEVICE_PAGE_SIZE, hasMore: false },
       },
     }),
   )
   await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices', async (route) => {
+    if (route.request().method() === 'GET') return route.fallback()
     expect(route.request().method()).toBe('POST')
     saveRequests.push(route.request().postData() ?? '')
     await pendingSave
@@ -443,29 +438,6 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
           ...appearances[button.appearance],
           radius: '8px',
         })
-    }
-    for (const name of [
-      '이전 상품 페이지',
-      '다음 상품 페이지',
-      '이전 기기 페이지',
-      '다음 기기 페이지',
-    ]) {
-      await page
-        .getByRole('tab', {
-          name: name.includes('상품') ? '회원권 상품' : '출석 태블릿',
-          exact: true,
-        })
-        .click()
-      const button = page.getByRole('button', { name, exact: true })
-      await expect(button).toBeDisabled()
-      const appearance = await button.evaluate((element) => ({
-        height: element.getBoundingClientRect().height,
-        background: getComputedStyle(element).backgroundColor,
-        foreground: getComputedStyle(element).color,
-      }))
-      expect(appearance.height).toBeGreaterThanOrEqual(MIN_ADMIN_CONTROL_HEIGHT)
-      expect(appearance.background).toBe('rgb(244, 244, 245)')
-      expect(appearance.foreground).toBe('rgb(105, 113, 126)')
     }
     await page.getByRole('tab', { name: '회원권 상품', exact: true }).click()
     await page.screenshot({

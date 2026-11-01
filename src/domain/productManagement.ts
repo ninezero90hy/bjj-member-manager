@@ -1,6 +1,5 @@
 import { parseMemberVersion } from './memberChanges.ts'
 
-export const PRODUCT_PAGE_SIZE = 20
 const MAX_PRODUCT_NAME = 100
 const MAX_SALES_TERMS = 2_000
 const FIRST_PRINTABLE_CHARACTER = 32
@@ -71,7 +70,7 @@ export function parseManagedProduct(value: unknown, branchId: string): ManagedPr
     Array.isArray(value) ||
     !('id' in value) ||
     typeof value.id !== 'string' ||
-    !value.id ||
+    !/^[A-Za-z0-9_-]{1,100}$/.test(value.id) ||
     !('branchId' in value) ||
     value.branchId !== branchId
   )

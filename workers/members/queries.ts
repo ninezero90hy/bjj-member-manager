@@ -2,10 +2,9 @@ import type { D1Database } from '@cloudflare/workers-types'
 import { addDays } from '../../src/domain/membership.ts'
 import {
   getMemberState,
-  MEMBER_PAGE_SIZE,
   type ManagedMember,
-  type MemberPage,
-  type MemberSearch,
+  type MemberList,
+  type MemberListSearch,
   type RegisteredMember,
 } from '../../src/domain/memberManagement.ts'
 import type { CurrentMembership } from '../../src/domain/types.ts'
@@ -96,7 +95,7 @@ function literalSearch(value: string) {
   return `%${value.replace(/[\\%_]/g, '\\$&')}%`
 }
 
-/** 최신 primary의 허용 지점만 페이지 조회한다. SQL 검색과 현재 상태 계산은 같은 날짜를 사용한다. */
+/** 최신 primary의 허용 지점을 조회한다. SQL 검색과 현재 상태 계산은 같은 날짜를 사용한다. */
 export function createMemberQueryStore(database: D1Database) {
   return {
     async find(
@@ -136,10 +135,10 @@ export function createMemberQueryStore(database: D1Database) {
     async list(
       actor: MemberActor,
       dojoId: string,
-      search: MemberSearch,
+      search: MemberListSearch,
       today: string,
       now: string,
-    ): Promise<MemberPage> {
+    ): Promise<MemberList> {
       const session = database.withSession('first-primary')
       const authority = [
         dojoId,
@@ -160,7 +159,7 @@ export function createMemberQueryStore(database: D1Database) {
           WHERE m.dojo_id = ? AND ${CURRENT_MEMBER_ACTOR}
             AND (m.name LIKE ? ESCAPE '\\' OR m.phone LIKE ? ESCAPE '\\')
             AND (? = 'all' OR (${CURRENT_MEMBER_STATUS}) = ?)
-          ORDER BY m.name, m.id LIMIT ? OFFSET ?`,
+          ORDER BY m.name, m.id`,
           )
           .bind(
             dojoId,
@@ -173,8 +172,6 @@ export function createMemberQueryStore(database: D1Database) {
             today,
             today,
             search.status,
-            MEMBER_PAGE_SIZE + 1,
-            (search.page - 1) * MEMBER_PAGE_SIZE,
           ),
       ])
       if (results.some((result) => !result.success)) throw new Error('회원 조회가 실패했습니다.')
@@ -182,7 +179,7 @@ export function createMemberQueryStore(database: D1Database) {
       if (!access || !('allowed' in access) || access.allowed !== 1)
         throw new AuthError('FORBIDDEN', '현재 회원 조회 권한이 없습니다.', 403)
       const rows = results[1].results
-      const members = rows.slice(0, MEMBER_PAGE_SIZE).map((row) => {
+      const members = rows.map((row) => {
         if ('allowed' in row) throw new Error('회원 조회 형식이 잘못됐습니다.')
         return memberFromRow(row, today)
       })
@@ -190,11 +187,6 @@ export function createMemberQueryStore(database: D1Database) {
         branchId: dojoId,
         members,
         today,
-        pagination: {
-          page: search.page,
-          pageSize: MEMBER_PAGE_SIZE,
-          hasMore: rows.length > MEMBER_PAGE_SIZE,
-        },
       }
     },
   }

@@ -1,5 +1,5 @@
 import { createMemberQueryStore } from '../workers/members/queries.ts'
-import { getMemberState, type ManagedMember } from '../src/domain/memberManagement.ts'
+import { getMemberState } from '../src/domain/memberManagement.ts'
 import { daysUntil } from '../src/domain/membership.ts'
 import { createMembershipAdjustmentStore } from '../workers/memberships/adjustments.ts'
 import { createMembershipPauseStore } from '../workers/memberships/pauses.ts'
@@ -25,11 +25,73 @@ import { createAdminAttendanceStore } from '../workers/attendance/admin-store.ts
 
 const DOJO = 'rouge-suwon',
   TODAY = '2026-10-07'
-/** 로컬 D1의 전체 집계·포함 경계·페이지와 현재 권한 거절을 확인한다. */
+/** 합성 미래 날짜에서 정확히 0·20·21명의 정렬과 전체 ID를 대조한다. */
+async function verifyDashboardExactSizes(database: D1Database, actor: MemberActor) {
+  const today = '2040-01-01'
+  const read = () => readAdminDashboard(database, actor, DOJO, today, ATTENDANCE_NOW)
+  const fixtures: Awaited<ReturnType<typeof attendanceFixture>>[] = []
+  const verify = async () => {
+    const result = await read()
+    const expected = fixtures
+      .map((fixture, index) => ({
+        id: fixture.memberId,
+        name: '출석검증회원',
+        endDate: index === 0 ? today : '2040-01-08',
+      }))
+      .sort((a, b) => {
+        if (a.endDate !== b.endDate) return a.endDate < b.endDate ? -1 : 1
+        if (a.id === b.id) return 0
+        return a.id < b.id ? -1 : 1
+      })
+    assert.equal(result.expiringCount, fixtures.length)
+    assert.deepEqual(result.members, expected)
+    assert.equal(new Set(result.members.map((member) => member.id)).size, expected.length)
+    assert.equal(result.members.at(-1)?.id, expected.at(-1)?.id)
+  }
+  await verify()
+  for (let index = 0; index < 21; index += 1) {
+    const fixture = await attendanceFixture(database, actor)
+    fixtures.push(fixture)
+    await database
+      .prepare('UPDATE membership_periods SET start_date=?, end_date=? WHERE id=?')
+      .bind(today, index === 0 ? today : '2040-01-08', fixture.periodId)
+      .run()
+    if (fixtures.length === 20 || fixtures.length === 21) await verify()
+  }
+  for (const fixture of fixtures)
+    await database
+      .prepare('UPDATE members SET withdrawn_at=? WHERE id=?')
+      .bind(ATTENDANCE_NOW, fixture.memberId)
+      .run()
+}
+
+/** 로컬 D1의 전체 집계·포함 경계·목록과 현재 권한 거절을 확인한다. */
 export async function verifyAdminDashboardQueries(database: D1Database, actor: MemberActor) {
-  const read = (page = 1) => readAdminDashboard(database, actor, DOJO, page, TODAY, ATTENDANCE_NOW)
+  await verifyDashboardExactSizes(database, actor)
+  const read = () => readAdminDashboard(database, actor, DOJO, TODAY, ATTENDANCE_NOW)
   const before = await read()
-  const fixtures = []
+  const fixtures: Awaited<ReturnType<typeof attendanceFixture>>[] = []
+  const verifyRows = async () => {
+    const result = await read()
+    const expected = [
+      ...before.members,
+      ...fixtures.map((fixture, index) => ({
+        id: fixture.memberId,
+        name: '출석검증회원',
+        endDate: index === 0 ? TODAY : '2026-10-14',
+      })),
+    ].sort((a, b) => {
+      if (a.endDate !== b.endDate) return a.endDate < b.endDate ? -1 : 1
+      if (a.name !== b.name) return a.name < b.name ? -1 : 1
+      if (a.id === b.id) return 0
+      return a.id < b.id ? -1 : 1
+    })
+    assert.equal(result.expiringCount, expected.length)
+    assert.deepEqual(result.members, expected)
+    assert.equal(new Set(result.members.map((member) => member.id)).size, expected.length)
+    assert.equal(result.members.at(-1)?.id, expected.at(-1)?.id)
+  }
+  await verifyRows()
   for (let index = 0; index < 22; index += 1) {
     const fixture = await attendanceFixture(database, actor)
     fixtures.push(fixture)
@@ -37,18 +99,14 @@ export async function verifyAdminDashboardQueries(database: D1Database, actor: M
       .prepare('UPDATE membership_periods SET end_date=? WHERE id=?')
       .bind(index === 0 ? TODAY : '2026-10-14', fixture.periodId)
       .run()
+    if (fixtures.length === 20 || fixtures.length === 21) await verifyRows()
   }
+  await verifyRows()
   const after = await read()
   assert.equal(after.activeCount, before.activeCount + 22)
   assert.equal(after.expiringCount, before.expiringCount + 22)
   assert.equal(after.expiryThrough, '2026-10-14')
-  const ids = new Set<string>()
-  for (let page = 1; page <= Math.ceil(after.expiringCount / 20); page += 1) {
-    for (const member of (await read(page)).members) {
-      assert(!ids.has(member.id))
-      ids.add(member.id)
-    }
-  }
+  const ids = new Set(after.members.map((member) => member.id))
   assert.equal(ids.size, after.expiringCount)
   for (const fixture of fixtures) assert(ids.has(fixture.memberId))
   await database
@@ -78,7 +136,6 @@ export async function verifyAdminDashboardQueries(database: D1Database, actor: M
         database,
         { ...actor, version: actor.version + 1 },
         DOJO,
-        1,
         TODAY,
         ATTENDANCE_NOW,
       ),
@@ -96,21 +153,16 @@ export async function verifyAdminDashboardQueries(database: D1Database, actor: M
 /** 기존 저장 서비스를 거친 변경을 상세의 도메인 상태·실제 출석과 매번 독립 대조한다. */
 export async function verifyAdminDashboardMutations(database: D1Database, actor: MemberActor) {
   const queries = createMemberQueryStore(database)
-  const read = () => readAdminDashboard(database, actor, DOJO, 1, TODAY, ATTENDANCE_NOW)
+  const read = () => readAdminDashboard(database, actor, DOJO, TODAY, ATTENDANCE_NOW)
   const compare = async () => {
     const dashboard = await read()
-    const members: ManagedMember[] = []
-    for (let page = 1; ; page += 1) {
-      const result = await queries.list(
-        actor,
-        DOJO,
-        { q: '', status: 'all', page },
-        TODAY,
-        ATTENDANCE_NOW,
-      )
-      members.push(...result.members)
-      if (!result.pagination.hasMore) break
-    }
+    const { members } = await queries.list(
+      actor,
+      DOJO,
+      { q: '', status: 'all' },
+      TODAY,
+      ATTENDANCE_NOW,
+    )
     const active = members.filter((member) => getMemberState(member, dashboard.today) === 'active')
     const expiring = active.filter(
       (member) => member.membership && daysUntil(member.membership.endDate, dashboard.today) <= 7,
@@ -136,7 +188,6 @@ export async function verifyAdminDashboardMutations(database: D1Database, actor:
           if (first.name !== second.name) return first.name < second.name ? -1 : 1
           return first.id < second.id ? -1 : 1
         })
-        .slice(0, 20)
         .map((member) => member.id),
     )
     return dashboard
@@ -215,7 +266,6 @@ export async function verifyAdminDashboardMutations(database: D1Database, actor:
     DOJO,
     fixture.memberId,
     null,
-    1,
     TODAY,
     ATTENDANCE_NOW,
   )
@@ -326,7 +376,6 @@ export async function verifyAdminDashboardMutations(database: D1Database, actor:
         DOJO,
         fixture.memberId,
         null,
-        1,
         TODAY,
         ATTENDANCE_NOW,
       )
@@ -489,14 +538,7 @@ export async function verifyAdminDashboardMutations(database: D1Database, actor:
     .prepare('UPDATE members SET withdrawn_at=? WHERE id=?')
     .bind(ATTENDANCE_NOW, noPeriod.memberId)
     .run()
-  const foreign = await readAdminDashboard(
-    database,
-    actor,
-    'rouge-gwangju',
-    1,
-    TODAY,
-    ATTENDANCE_NOW,
-  )
+  const foreign = await readAdminDashboard(database, actor, 'rouge-gwangju', TODAY, ATTENDANCE_NOW)
   assert(!foreign.members.some((member) => member.id === fixture.memberId))
   console.log(
     '홈 집계와 회원 상세 상태·실제 하루 출석 대조, 중복/정정·기간 경계·휴회/복귀/취소·환불/재구매/탈퇴 반영 검증 통과.',
@@ -548,10 +590,24 @@ export async function verifyAdminDashboardHttp(database: D1Database, rootActor: 
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('Cache-Control'), 'no-store')
   assert.deepEqual(
-    parseAdminDashboard(await response.json(), DOJO, 1),
-    await readAdminDashboard(database, actor, DOJO, 1, TODAY, ATTENDANCE_NOW),
+    parseAdminDashboard(await response.json(), DOJO),
+    await readAdminDashboard(database, actor, DOJO, TODAY, ATTENDANCE_NOW),
   )
-  for (const query of ['?date=2026-10-06', '?page=1&page=2', '?page=0', '?unknown=1'])
+  const expected = await readAdminDashboard(database, actor, DOJO, TODAY, ATTENDANCE_NOW)
+  for (const query of ['', '?page=2', '?page=10000']) {
+    const legacy = await invoke(query)
+    assert.equal(legacy.status, 200)
+    assert.deepEqual(parseAdminDashboard(await legacy.json(), DOJO), expected)
+  }
+  for (const query of [
+    '?date=2026-10-06',
+    '?page=1&page=2',
+    '?page=0',
+    '?page=01',
+    '?page=1.5',
+    '?page=10001',
+    '?unknown=1',
+  ])
     assert.equal((await invoke(query)).status, 400)
   assert.equal((await invoke('', 'POST')).status, 405)
   assert.equal((await invoke('/unknown')).status, 404)
@@ -601,7 +657,7 @@ export async function verifyAdminDashboardHttp(database: D1Database, rootActor: 
     .run()
   assert.equal((await invoke()).status, 403)
   await assert.rejects(
-    () => readAdminDashboard(database, actor, DOJO, 1, TODAY, ATTENDANCE_NOW),
+    () => readAdminDashboard(database, actor, DOJO, TODAY, ATTENDANCE_NOW),
     (error: unknown) => error instanceof AuthError && error.status === 403,
   )
   await database
@@ -641,7 +697,7 @@ export async function verifyAdminDashboardHttp(database: D1Database, rootActor: 
       { now: () => new Date(now) },
     )
     assert.equal(response.status, 200)
-    return parseAdminDashboard(await response.json(), DOJO, 1)
+    return parseAdminDashboard(await response.json(), DOJO)
   }
   const lastDay = await readAt('2026-10-07T14:59:59.999Z'),
     nextDay = await readAt('2026-10-07T15:00:00.000Z')
@@ -671,7 +727,6 @@ export async function verifyAdminDashboardHttp(database: D1Database, rootActor: 
         database,
         midnightActor,
         DOJO,
-        1,
         nextDay.today,
         '2026-10-07T15:00:00.000Z',
       )

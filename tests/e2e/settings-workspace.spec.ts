@@ -4,6 +4,7 @@ import type { AdminSession } from '../../src/domain/admin.ts'
 import type { Branch } from '../../src/config/branches.ts'
 import { parseDeviceCredential, type KioskDevice } from '../../src/domain/kioskDevice.ts'
 import type { ManagedProduct } from '../../src/domain/productManagement.ts'
+import type { MutationReceipt } from '../../workers/business/mutation.ts'
 
 const SUWON: Branch = { id: 'rouge-suwon', slug: 'suwon', name: '수원점' }
 const GWANGJU: Branch = { id: 'rouge-gwangju', slug: 'gwangju', name: '광주점' }
@@ -55,12 +56,11 @@ async function mockSettingsSession(page: Page) {
   await page.route('**/api/admin/me', (route) => route.fulfill({ json: session }))
 }
 
-/** 같은 탭·다른 지점의 조회 페이지를 구분해 초안과 조회 상태의 보존 범위를 확인한다. */
+/** 같은 탭·다른 지점의 전체 목록과 초안 보존 범위를 확인한다. */
 async function mockSettingsLists(page: Page) {
-  await page.route('**/api/admin/dojos/*/products?page=*', (route) => {
+  await page.route('**/api/admin/dojos/*/products', (route) => {
     const url = new URL(route.request().url())
     const branchId = url.pathname.split('/')[4]
-    const pageNumber = Number(url.searchParams.get('page'))
     const products = [
       { ...PRODUCT, branchId },
       {
@@ -83,11 +83,10 @@ async function mockSettingsLists(page: Page) {
       json: {
         branchId,
         products,
-        pagination: { page: pageNumber, pageSize: 20, hasMore: pageNumber === 1 },
       },
     })
   })
-  await page.route('**/api/admin/dojos/*/kiosk-devices?page=*', (route) => {
+  await page.route('**/api/admin/dojos/*/kiosk-devices', (route) => {
     const url = new URL(route.request().url())
     const branchId = url.pathname.split('/')[4]
     return route.fulfill({
@@ -97,7 +96,6 @@ async function mockSettingsLists(page: Page) {
           { ...DEVICE, branchId },
           { ...DEVICE, branchId, id: 'synthetic-settings-second-device', name: '보조 출석 태블릿' },
         ],
-        pagination: { page: Number(url.searchParams.get('page')), pageSize: 20, hasMore: false },
       },
     })
   })
@@ -125,12 +123,11 @@ test('상품 표는 공통 밀도와 조작 크기를 유지하고 긴 상품 �
     id: 'synthetic-compact-long-product',
     name: '가상 장기 회원권 상품 이름 줄바꿈 확인용 상품과 별도 수련 혜택을 원문 전체로 표시하는 상품',
   }
-  await page.route('**/api/admin/dojos/rouge-suwon/products?page=*', (route) =>
+  await page.route('**/api/admin/dojos/rouge-suwon/products', (route) =>
     route.fulfill({
       json: {
         branchId: SUWON.id,
         products: [PRODUCT, longProduct],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     }),
   )
@@ -200,12 +197,11 @@ test.describe('브라우저 시간대와 태블릿 사용 시각', () => {
       { ...DEVICE, lastUsedAt: '2026-10-10T17:12:42.914Z' },
       { ...DEVICE, id: 'synthetic-unused-device', name: '미사용 출석 태블릿' },
     ]
-    await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices?page=*', (route) =>
+    await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices', (route) =>
       route.fulfill({
         json: {
           branchId: SUWON.id,
           devices,
-          pagination: { page: 1, pageSize: 20, hasMore: false },
         },
       }),
     )
@@ -241,12 +237,11 @@ test('태블릿 해제는 hover·키보드 포커스에서도 위험 색상을 �
     writeRequests.push(route.request().method())
     return route.fulfill({ status: 400, json: { code: 'INVALID_INPUT' } })
   })
-  await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices?page=*', (route) =>
+  await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices', (route) =>
     route.fulfill({
       json: {
         branchId: SUWON.id,
         devices: [DEVICE, revokedDevice],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     }),
   )
@@ -398,9 +393,8 @@ test('기본설정 시안 1은 두 업무 탭과 목록을 유지하고 모달 �
     }),
   ).toBe(true)
 
-  await page.getByRole('button', { name: '다음 상품 페이지', exact: true }).click()
   const productPanel = page.getByRole('tabpanel', { name: '회원권 상품', exact: true })
-  await expect(productPanel.getByText('2페이지', { exact: true })).toBeVisible()
+  await expect(productPanel.getByRole('cell', { name: '일반 3개월권', exact: true })).toBeVisible()
   const edit = page.getByRole('button', { name: `${PRODUCT.name} 수정`, exact: true })
   await edit.click()
   const dialog = page.getByRole('dialog', { name: '상품 수정', exact: true })
@@ -431,7 +425,7 @@ test('기본설정 시안 1은 두 업무 탭과 목록을 유지하고 모달 �
   await devicesTab.click()
   await expect(page.getByRole('cell', { name: DEVICE.name, exact: true })).toBeVisible()
   await productsTab.click()
-  await expect(productPanel.getByText('2페이지', { exact: true })).toBeVisible()
+  await expect(productPanel.getByRole('cell', { name: '일반 3개월권', exact: true })).toBeVisible()
   await edit.click()
   await expect(productName).toHaveValue('수정 중인 가상 상품')
   await expect(dialog.getByLabel('기본 금액(원)', { exact: true })).toHaveCount(0)
@@ -480,51 +474,58 @@ test('기본설정 시안 1은 두 업무 탭과 목록을 유지하고 모달 �
   )
 })
 
-test('두 목록의 2페이지를 유지하며 기기 저장은 상품 조회와 닫힌 모달 초안을 바꾸지 않는다', async ({
+test('두 전체 목록에서 기기 저장은 상품 조회와 닫힌 모달 초안을 바꾸지 않는다', async ({
   page,
 }) => {
   await mockSettingsSession(page)
-  const productPages: number[] = []
-  const devicePages: number[] = []
+  const productRequests: string[] = []
+  const deviceRequests: string[] = []
   let registered = false
-  await page.route('**/api/admin/dojos/rouge-suwon/products?page=*', (route) => {
-    const selected = Number(new URL(route.request().url()).searchParams.get('page'))
-    productPages.push(selected)
+  let failRefresh = true
+  let writes = 0
+  await page.route('**/api/admin/dojos/rouge-suwon/products', (route) => {
+    expect(new URL(route.request().url()).search).toBe('')
+    productRequests.push('GET')
     return route.fulfill({
       json: {
         branchId: SUWON.id,
         products: [PRODUCT],
-        pagination: { page: selected, pageSize: 20, hasMore: selected === 1 },
       },
     })
   })
-  await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices?page=*', (route) => {
-    const selected = Number(new URL(route.request().url()).searchParams.get('page'))
-    devicePages.push(selected)
+  await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices', (route) => {
+    expect(new URL(route.request().url()).search).toBe('')
+    deviceRequests.push('GET')
+    if (registered && failRefresh)
+      return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
     return route.fulfill({
       json: {
         branchId: SUWON.id,
         devices: registered
           ? [DEVICE, { ...DEVICE, id: 'synthetic-added-device', name: '추가 태블릿' }]
           : [DEVICE],
-        pagination: { page: selected, pageSize: 20, hasMore: selected === 1 },
       },
     })
   })
   await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices', (route) => {
+    if (route.request().method() === 'GET') return route.fallback()
     expect(route.request().method()).toBe('POST')
     expect(route.request().postDataJSON()).toEqual({ name: '추가 태블릿' })
+    writes += 1
     registered = true
     return route.fulfill({
-      json: { branchId: SUWON.id, targetId: 'synthetic-added-device', version: 1 },
+      json: {
+        branchId: SUWON.id,
+        targetId: 'synthetic-added-device',
+        version: 1,
+      } satisfies MutationReceipt,
     })
   })
   await page.goto('/admin/suwon/settings')
   const productTab = page.getByRole('tab', { name: '회원권 상품', exact: true })
   const deviceTab = page.getByRole('tab', { name: '출석 태블릿', exact: true })
-  await page.getByRole('button', { name: '다음 상품 페이지', exact: true }).click()
   const products = page.getByRole('tabpanel', { name: '회원권 상품', exact: true })
-  await expect(products.getByText('2페이지', { exact: true })).toBeVisible()
+  await expect(products.getByRole('cell', { name: PRODUCT.name, exact: true })).toBeVisible()
   const edit = page.getByRole('button', { name: `${PRODUCT.name} 수정`, exact: true })
   await edit.click()
   const dialog = page.getByRole('dialog', { name: '상품 수정', exact: true })
@@ -532,28 +533,39 @@ test('두 목록의 2페이지를 유지하며 기기 저장은 상품 조회와
   await dialog.getByRole('button', { name: '닫기', exact: true }).click()
   await expect(edit).toBeFocused()
   await deviceTab.click()
-  await page.getByRole('button', { name: '다음 기기 페이지', exact: true }).click()
   const devices = page.getByRole('tabpanel', { name: '출석 태블릿', exact: true })
-  await expect(devices.getByText('2페이지', { exact: true })).toBeVisible()
   await expect(devices.getByRole('cell', { name: DEVICE.name, exact: true })).toBeVisible()
-  const productsBeforeSave = [...productPages]
-  const devicesBeforeSave = [...devicePages]
+  const productsBeforeSave = [...productRequests]
+  const devicesBeforeSave = [...deviceRequests]
   await page.getByRole('button', { name: '태블릿 등록', exact: true }).click()
   const registration = page.getByRole('dialog', { name: '태블릿 등록', exact: true })
   await registration.getByLabel('기기 이름', { exact: true }).fill('추가 태블릿')
   await registration.getByRole('checkbox').check()
   await registration.getByRole('button', { name: '기기 등록 저장', exact: true }).click()
   await expect(registration).toHaveCount(0)
+  const deviceNotice = devices
+    .getByRole('status')
+    .filter({ hasText: '태블릿 변경이 저장되었습니다.' })
+  await expect(deviceNotice).toHaveText('태블릿 변경이 저장되었습니다.')
+  await expect(devices.getByRole('alert').locator('p')).toHaveText(
+    '기기 목록을 불러오지 못했습니다. 다시 확인해주세요.',
+  )
+  expect(writes).toBe(1)
+  failRefresh = false
+  await devices.getByRole('button', { name: '목록 다시 조회', exact: true }).click()
   await expect(devices.getByRole('cell', { name: '추가 태블릿', exact: true })).toBeVisible()
-  await expect(devices.getByText('2페이지', { exact: true })).toBeVisible()
-  expect(devicePages).toEqual([...devicesBeforeSave, 2])
-  expect(productPages).toEqual(productsBeforeSave)
+  await expect(deviceNotice).toHaveText('태블릿 변경이 저장되었습니다.')
+  await expect(deviceNotice).toBeFocused()
+  expect(writes).toBe(1)
+  await expect(devices.getByRole('cell', { name: DEVICE.name, exact: true })).toBeVisible()
+  expect(deviceRequests).toEqual([...devicesBeforeSave, 'GET', 'GET'])
+  expect(productRequests).toEqual(productsBeforeSave)
   await productTab.click()
-  await expect(products.getByText('2페이지', { exact: true })).toBeVisible()
+  await expect(products.getByRole('cell', { name: PRODUCT.name, exact: true })).toBeVisible()
   await edit.click()
   await expect(dialog.getByLabel('상품명', { exact: true })).toHaveValue('닫아 둔 상품 초안')
-  expect(productPages).toEqual(productsBeforeSave)
-  expect(devicePages).toEqual([...devicesBeforeSave, 2])
+  expect(productRequests).toEqual(productsBeforeSave)
+  expect(deviceRequests).toEqual([...devicesBeforeSave, 'GET', 'GET'])
 })
 
 test('상품 수정 모달은 저장 중·미확정에 닫기를 막고 같은 입력·키 확인 뒤 목록을 갱신한다', async ({
@@ -568,13 +580,12 @@ test('상품 수정 모달은 저장 중·미확정에 닫기를 막고 같은 �
   const pendingFirstSave = new Promise<void>((resolve) => {
     releaseFirstSave = resolve
   })
-  await page.route('**/api/admin/dojos/rouge-suwon/products?page=*', (route) => {
+  await page.route('**/api/admin/dojos/rouge-suwon/products', (route) => {
     listRequests += 1
     return route.fulfill({
       json: {
         branchId: SUWON.id,
         products: [product],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     })
   })
@@ -619,6 +630,7 @@ test('상품 수정 모달은 저장 중·미확정에 닫기를 막고 같은 �
     await expect(dialog).toBeVisible()
     releaseFirstSave()
     await expect(dialog.getByRole('alert')).toContainText('저장 결과가 확정되지 않았습니다')
+    await expect(page.getByText('상품 저장이 완료되었습니다.', { exact: true })).toHaveCount(0)
     expect(listRequests).toBe(listsBeforeSave)
     await expect(dialog.getByLabel('상품명', { exact: true })).toBeDisabled()
     await expect(close).toBeDisabled()
@@ -642,14 +654,15 @@ test('연결 코드 모달은 발급 미확정을 같은 원문·키로 확인�
   await mockSettingsLists(page)
   let device = { ...DEVICE }
   let listRequests = 0
+  let failRefresh = false
   const saves: { body: string; key: string }[] = []
-  await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices?page=*', (route) => {
+  await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices', (route) => {
     listRequests += 1
+    if (failRefresh) return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
     return route.fulfill({
       json: {
         branchId: SUWON.id,
         devices: [device],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     })
   })
@@ -682,6 +695,7 @@ test('연결 코드 모달은 발급 미확정을 같은 원문·키로 확인�
   await confirmation.getByRole('checkbox').check()
   await confirmation.getByRole('button', { name: '연결 코드 발급 확정', exact: true }).click()
   await expect(confirmation.getByRole('alert')).toContainText('저장 결과가 확정되지 않았습니다')
+  await expect(page.getByText('태블릿 변경이 저장되었습니다.', { exact: true })).toHaveCount(0)
   expect(listRequests).toBe(listsBeforeIssue)
   await expect(confirmation.getByRole('checkbox')).toBeDisabled()
   await expect(confirmation.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
@@ -714,13 +728,243 @@ test('연결 코드 모달은 발급 미확정을 같은 원문·키로 확인�
       path: `${SETTINGS_ARTIFACTS}/implementation-code-dialog-${width}.png`,
     })
   }
+  failRefresh = true
   await receipt.getByRole('button', { name: '코드 전달 완료·닫기', exact: true }).click()
   await expect(receipt).toHaveCount(0)
   await expect(connectionCode).toHaveCount(0)
   await expect.poll(() => listRequests).toBe(listsBeforeIssue + 1)
+  const deviceNotice = page.getByText('태블릿 변경이 저장되었습니다.', { exact: true })
+  await expect(deviceNotice).toBeVisible()
+  await expect(page.getByRole('alert').locator('p')).toHaveText(
+    '기기 목록을 불러오지 못했습니다. 다시 확인해주세요.',
+  )
+  failRefresh = false
+  await page.getByRole('button', { name: '목록 다시 조회', exact: true }).click()
+  await expect(deviceNotice).toBeFocused()
+  await expect.poll(() => listRequests).toBe(listsBeforeIssue + 2)
+  expect(saves).toHaveLength(2)
   await page.getByRole('button', { name: `${DEVICE.name} 연결 코드 발급`, exact: true }).click()
   await expect(confirmation.getByRole('checkbox')).not.toBeChecked()
   await expect(page.getByRole('textbox', { name: '태블릿 연결 코드', exact: true })).toHaveCount(0)
   await confirmation.getByRole('button', { name: '취소', exact: true }).click()
   expect(saves).toHaveLength(2)
+})
+
+test('전체 상품과 태블릿의 마지막 행까지 표시하고 관리할 수 있다', async ({ page }) => {
+  await mockSettingsSession(page)
+  const products: ManagedProduct[] = Array.from({ length: 21 }, (_, index) => ({
+    ...PRODUCT,
+    id: `settings-product-${index}`,
+    name: `상품 ${String(index).padStart(2, '0')}`,
+    isActive: index === 20,
+  }))
+  const devices: KioskDevice[] = Array.from({ length: 27 }, (_, index) => ({
+    ...DEVICE,
+    id: `settings-device-${index}`,
+    name: `태블릿 ${String(index).padStart(2, '0')}`,
+  }))
+  const productResponse = { branchId: SUWON.id, products } satisfies {
+    branchId: string
+    products: ManagedProduct[]
+  }
+  const deviceResponse = { branchId: SUWON.id, devices } satisfies {
+    branchId: string
+    devices: KioskDevice[]
+  }
+  await page.route('**/api/admin/dojos/rouge-suwon/products', (route) =>
+    route.fulfill({ json: productResponse }),
+  )
+  await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices', (route) =>
+    route.fulfill({ json: deviceResponse }),
+  )
+  await page.goto('/admin/suwon/settings')
+  const productsTable = page.getByRole('table', { name: '회원권 상품 목록' })
+  await expect(productsTable.locator('tbody tr')).toHaveCount(21)
+  await page.getByRole('button', { name: '상품 20 수정' }).click()
+  await expect(page.getByRole('dialog', { name: '상품 수정' })).toBeVisible()
+  await page
+    .getByRole('dialog', { name: '상품 수정' })
+    .getByRole('button', { name: '닫기' })
+    .click()
+  await page.getByRole('tab', { name: '출석 태블릿' }).click()
+  const devicesTable = page.getByRole('table', { name: '출석 태블릿 목록' })
+  await expect(devicesTable.locator('tbody tr')).toHaveCount(27)
+  await page.getByRole('button', { name: '태블릿 26 연결 코드 발급' }).click()
+  await expect(page.getByRole('dialog', { name: '태블릿 26 연결 코드 발급·교체' })).toBeVisible()
+})
+
+test('확정된 상품 저장 뒤 조회 실패는 저장을 재전송하지 않고 명시적으로 복구한다', async ({
+  page,
+}) => {
+  await mockSettingsSession(page)
+  await mockSettingsLists(page)
+  let saved = false
+  let failRefresh = true
+  let writes = 0
+  await page.route('**/api/admin/dojos/rouge-suwon/products', (route) => {
+    if (saved && failRefresh)
+      return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+    const products: ManagedProduct[] = [
+      saved ? { ...PRODUCT, name: '저장된 상품', version: 2 } : PRODUCT,
+    ]
+    const body = { branchId: SUWON.id, products } satisfies {
+      branchId: string
+      products: ManagedProduct[]
+    }
+    return route.fulfill({ json: body })
+  })
+  await page.route(`**/api/admin/dojos/rouge-suwon/products/${PRODUCT.id}`, (route) => {
+    writes += 1
+    saved = true
+    return route.fulfill({
+      json: { branchId: SUWON.id, targetId: PRODUCT.id, version: 2 } satisfies MutationReceipt,
+    })
+  })
+  await page.goto('/admin/suwon/settings')
+  await page.getByRole('button', { name: `${PRODUCT.name} 수정` }).click()
+  const dialog = page.getByRole('dialog', { name: '상품 수정' })
+  await dialog.getByLabel('상품명').fill('저장된 상품')
+  await dialog.getByRole('button', { name: '상품 저장' }).click()
+  const productNotice = page.getByText('상품 저장이 완료되었습니다.', { exact: true })
+  await expect(productNotice).toBeVisible()
+  await expect(page.getByRole('alert').locator('p')).toHaveText(
+    '상품 목록을 불러오지 못했습니다. 다시 확인해주세요.',
+  )
+  expect(writes).toBe(1)
+  failRefresh = false
+  await page.getByRole('button', { name: '목록 다시 조회' }).click()
+  await expect(page.getByRole('cell', { name: '저장된 상품', exact: true })).toBeVisible()
+  await expect(productNotice).toBeVisible()
+  await expect(productNotice).toBeFocused()
+  expect(writes).toBe(1)
+  await page.goto('/admin/gwangju/settings')
+  await expect(page.getByText('상품 저장이 완료되었습니다.', { exact: true })).toHaveCount(0)
+})
+
+test('확정된 상품 등록 뒤 목록 재조회는 등록을 반복하지 않는다', async ({ page }) => {
+  await mockSettingsSession(page)
+  await mockSettingsLists(page)
+  let created = false
+  let failRefresh = true
+  let writes = 0
+  await page.route('**/api/admin/dojos/rouge-suwon/products', (route) => {
+    if (route.request().method() === 'POST') {
+      writes += 1
+      created = true
+      return route.fulfill({
+        json: {
+          branchId: SUWON.id,
+          targetId: 'synthetic-new-product',
+          version: 1,
+        } satisfies MutationReceipt,
+      })
+    }
+    if (created && failRefresh)
+      return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+    const products: ManagedProduct[] = created
+      ? [{ ...PRODUCT, id: 'synthetic-new-product', name: '등록 상품' }]
+      : [PRODUCT]
+    return route.fulfill({
+      json: { branchId: SUWON.id, products } satisfies {
+        branchId: string
+        products: ManagedProduct[]
+      },
+    })
+  })
+  await page.goto('/admin/suwon/settings')
+  await page.getByRole('button', { name: '상품 등록', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '상품 등록', exact: true })
+  await dialog.getByLabel('상품명').fill('등록 상품')
+  await dialog.getByRole('button', { name: '상품 저장', exact: true }).click()
+  const notice = page.getByText('상품 저장이 완료되었습니다.', { exact: true })
+  await expect(notice).toBeVisible()
+  await expect(page.getByRole('alert').locator('p')).toHaveText(
+    '상품 목록을 불러오지 못했습니다. 다시 확인해주세요.',
+  )
+  expect(writes).toBe(1)
+  failRefresh = false
+  await page.getByRole('button', { name: '목록 다시 조회', exact: true }).click()
+  await expect(page.getByRole('cell', { name: '등록 상품', exact: true })).toBeVisible()
+  await expect(notice).toBeFocused()
+  expect(writes).toBe(1)
+})
+
+test('확정된 태블릿 해제 뒤 목록 재조회는 해제를 반복하지 않는다', async ({ page }) => {
+  await mockSettingsSession(page)
+  await mockSettingsLists(page)
+  let revoked = false
+  let failRefresh = true
+  let writes = 0
+  await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices', (route) => {
+    if (revoked && failRefresh)
+      return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+    const devices: KioskDevice[] = [
+      revoked ? { ...DEVICE, version: 2, revokedAt: '2026-10-11T00:00:00.000Z' } : DEVICE,
+    ]
+    return route.fulfill({
+      json: { branchId: SUWON.id, devices } satisfies { branchId: string; devices: KioskDevice[] },
+    })
+  })
+  await page.route(`**/api/admin/dojos/rouge-suwon/kiosk-devices/${DEVICE.id}`, (route) => {
+    expect(route.request().method()).toBe('DELETE')
+    writes += 1
+    revoked = true
+    return route.fulfill({
+      json: { branchId: SUWON.id, targetId: DEVICE.id, version: 2 } satisfies MutationReceipt,
+    })
+  })
+  await page.goto('/admin/suwon/settings')
+  await page.getByRole('tab', { name: '출석 태블릿', exact: true }).click()
+  await page.getByRole('button', { name: `${DEVICE.name} 해제`, exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: `${DEVICE.name} 해제`, exact: true })
+  await dialog.getByRole('checkbox').check()
+  await dialog.getByRole('button', { name: '해제 확정', exact: true }).click()
+  const notice = page.getByText('태블릿 변경이 저장되었습니다.', { exact: true })
+  await expect(notice).toBeVisible()
+  await expect(page.getByRole('alert').locator('p')).toHaveText(
+    '기기 목록을 불러오지 못했습니다. 다시 확인해주세요.',
+  )
+  expect(writes).toBe(1)
+  failRefresh = false
+  await page.getByRole('button', { name: '목록 다시 조회', exact: true }).click()
+  await expect(page.getByRole('cell', { name: '해제됨', exact: true })).toBeVisible()
+  await expect(notice).toBeFocused()
+  expect(writes).toBe(1)
+})
+
+test('상품 조회 권한이 바뀌면 이전 저장 안내를 표시하지 않는다', async ({ page }) => {
+  await mockSettingsSession(page)
+  await mockSettingsLists(page)
+  let saved = false
+  let revokedAccess = false
+  await page.route('**/api/admin/dojos/rouge-suwon/products', (route) => {
+    if (revokedAccess) return route.fulfill({ status: 403, json: { code: 'FORBIDDEN' } })
+    if (saved) return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+    const products: ManagedProduct[] = [PRODUCT]
+    return route.fulfill({
+      json: { branchId: SUWON.id, products } satisfies {
+        branchId: string
+        products: ManagedProduct[]
+      },
+    })
+  })
+  await page.route(`**/api/admin/dojos/rouge-suwon/products/${PRODUCT.id}`, (route) => {
+    saved = true
+    return route.fulfill({
+      json: { branchId: SUWON.id, targetId: PRODUCT.id, version: 2 } satisfies MutationReceipt,
+    })
+  })
+  await page.goto('/admin/suwon/settings')
+  await page.getByRole('button', { name: `${PRODUCT.name} 수정`, exact: true }).click()
+  await page
+    .getByRole('dialog', { name: '상품 수정' })
+    .getByRole('button', { name: '상품 저장' })
+    .click()
+  await expect(page.getByText('상품 저장이 완료되었습니다.', { exact: true })).toBeVisible()
+  await expect(page.getByRole('alert').locator('p')).toHaveText(
+    '상품 목록을 불러오지 못했습니다. 다시 확인해주세요.',
+  )
+  revokedAccess = true
+  await page.getByRole('button', { name: '목록 다시 조회', exact: true }).click()
+  await expect(page.getByText('상품 저장이 완료되었습니다.', { exact: true })).toHaveCount(0)
 })

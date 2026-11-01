@@ -1,6 +1,5 @@
 import { addDays, daysUntil, dashboardExpiryThrough } from './membership.ts'
 
-export const DASHBOARD_PAGE_SIZE = 20
 const MAX_DASHBOARD_PAGE = 10000
 export type ExpiringMember = { id: string; name: string; endDate: string }
 export type AdminDashboard = {
@@ -11,10 +10,9 @@ export type AdminDashboard = {
   activeCount: number
   expiringCount: number
   members: ExpiringMember[]
-  pagination: { page: number; pageSize: number; hasMore: boolean }
 }
 
-/** 서버 날짜만 사용하도록 홈 조회에는 만료 목록 페이지만 허용한다. */
+/** 서버 날짜만 사용하며 기존 페이지 조건은 검증 후 무시한다. */
 export function parseDashboardSearch(query: URLSearchParams) {
   if ([...query.keys()].some((key) => key !== 'page' || query.getAll(key).length !== 1))
     throw new RangeError('홈 조회 조건을 확인해주세요.')
@@ -38,14 +36,9 @@ function count(value: unknown) {
   return value
 }
 
-/** 지점·서버 날짜·포함 경계·전체 수와 페이지를 검증한 실제 집계만 반환한다. */
-export function parseAdminDashboard(
-  value: unknown,
-  branchId: string,
-  page: number,
-): AdminDashboard {
-  const result = record(value),
-    pagination = record(result.pagination)
+/** 지점·서버 날짜·포함 경계와 전체 집계를 검증한다. */
+export function parseAdminDashboard(value: unknown, branchId: string): AdminDashboard {
+  const result = record(value)
   const today = addDays(text(result.today), 0)
   const expiryThrough = addDays(text(result.expiryThrough), 0)
   const attendanceCount = count(result.attendanceCount),
@@ -56,9 +49,7 @@ export function parseAdminDashboard(
     expiryThrough !== dashboardExpiryThrough(today) ||
     expiringCount > activeCount ||
     !Array.isArray(result.members) ||
-    pagination.page !== page ||
-    pagination.pageSize !== DASHBOARD_PAGE_SIZE ||
-    typeof pagination.hasMore !== 'boolean'
+    ['pagination', 'page', 'pageSize', 'hasMore'].some((key) => key in result)
   )
     throw new RangeError('홈 조회 범위를 확인해주세요.')
   const entries: unknown[] = result.members
@@ -69,10 +60,8 @@ export function parseAdminDashboard(
       throw new RangeError('만료 예정 날짜를 확인해주세요.')
     return { id: text(member.id), name: text(member.name), endDate }
   })
-  const offset = (page - 1) * DASHBOARD_PAGE_SIZE
   if (
-    members.length !== Math.min(DASHBOARD_PAGE_SIZE, Math.max(0, expiringCount - offset)) ||
-    pagination.hasMore !== expiringCount > offset + DASHBOARD_PAGE_SIZE ||
+    members.length !== expiringCount ||
     new Set(members.map((member) => member.id)).size !== members.length
   )
     throw new RangeError('만료 목록 집계를 확인해주세요.')
@@ -84,6 +73,5 @@ export function parseAdminDashboard(
     activeCount,
     expiringCount,
     members,
-    pagination: { page, pageSize: DASHBOARD_PAGE_SIZE, hasMore: pagination.hasMore },
   }
 }

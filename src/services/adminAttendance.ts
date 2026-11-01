@@ -1,6 +1,6 @@
 import { requestApi } from './apiRequest'
 import {
-  parseAttendancePage,
+  parseAttendanceList,
   parseAttendanceCorrection,
   parseManualAttendance,
   parseAttendanceReceipt,
@@ -102,15 +102,14 @@ export async function loadAdminAttendance(
   branchId: string,
   memberId: string | null,
   date: string | null,
-  page: number,
   version: number,
   signal?: AbortSignal,
 ) {
   const scope = memberId ? `members/${encodeURIComponent(memberId)}/` : ''
-  const query = new URLSearchParams({ page: String(page) })
+  const query = new URLSearchParams()
   if (date) query.set('date', date)
   const { response, body } = await requestApi(
-    `/api/admin/dojos/${encodeURIComponent(branchId)}/${scope}attendances?${query}`,
+    `/api/admin/dojos/${encodeURIComponent(branchId)}/${scope}attendances${query.size ? `?${query}` : ''}`,
     {
       signal,
       credentials: 'same-origin',
@@ -125,7 +124,7 @@ export async function loadAdminAttendance(
       '출석 기록을 불러오지 못했습니다.',
       response.status,
     )
-  return parseAttendancePage(body, branchId, memberId, date, page)
+  return parseAttendanceList(body, branchId, memberId, date)
 }
 
 /** 사유 필수 출석·정정을 같은 키로 재확인하며 확인된 저장 결과만 반환한다. */
@@ -183,12 +182,11 @@ export async function saveAdminAttendance(
 export async function loadAttendanceChanges(
   branchId: string,
   memberId: string,
-  page: number,
   version: number,
   signal?: AbortSignal,
 ) {
   const { response, body } = await requestApi(
-    `/api/admin/dojos/${encodeURIComponent(branchId)}/members/${encodeURIComponent(memberId)}/attendances/changes?page=${page}`,
+    `/api/admin/dojos/${encodeURIComponent(branchId)}/members/${encodeURIComponent(memberId)}/attendances/changes`,
     {
       signal,
       credentials: 'same-origin',
@@ -203,7 +201,7 @@ export async function loadAttendanceChanges(
       '출석 변경 이력을 불러오지 못했습니다.',
       response.status,
     )
-  return parseAttendanceChanges(body, branchId, memberId, page)
+  return parseAttendanceChanges(body, branchId, memberId)
 }
 
 function confirmedAttendance(body: unknown, branchId: string) {

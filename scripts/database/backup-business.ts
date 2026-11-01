@@ -227,16 +227,11 @@ export async function readBackupBusinessViews(database: D1Database, actor: Membe
     )
     assert(profile)
     assert(history)
-    assert.equal(
-      history.pagination.hasMore,
-      false,
-      '가상 백업 이력은 모든 종류가 한 페이지에 있어야 합니다.',
-    )
     views.push(profile, history)
   }
   const dojos = await database.prepare('SELECT id FROM dojos ORDER BY id').all<{ id: string }>()
   for (const dojo of dojos.results)
-    views.push(await readAdminDashboard(database, actor, dojo.id, 1, TODAY, ATTENDANCE_NOW))
+    views.push(await readAdminDashboard(database, actor, dojo.id, TODAY, ATTENDANCE_NOW))
   return createHash('sha256').update(JSON.stringify(views)).digest('hex')
 }
 
@@ -417,7 +412,7 @@ export async function verifyRestoredBusiness(database: D1Database, fixture: Back
     .bind(actor.adminId, DOJO, ATTENDANCE_NOW)
     .run()
   await assert.rejects(
-    () => readAdminDashboard(database, actor, 'rouge-gwangju', 1, TODAY, ATTENDANCE_NOW),
+    () => readAdminDashboard(database, actor, 'rouge-gwangju', TODAY, ATTENDANCE_NOW),
     (error: unknown) => error instanceof AuthError && error.code === 'FORBIDDEN',
   )
   assert(await createMemberQueryStore(database).find(actor, DOJO, MEMBER_ID, TODAY, ATTENDANCE_NOW))

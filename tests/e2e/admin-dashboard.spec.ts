@@ -11,18 +11,16 @@ const empty: AdminDashboard = {
   activeCount: 0,
   expiringCount: 0,
   members: [],
-  pagination: { page: 1, pageSize: 20, hasMore: false },
 }
-const firstExpiryPage: AdminDashboard = {
+const allExpiryMembers: AdminDashboard = {
   ...empty,
   activeCount: 21,
   expiringCount: 21,
-  members: Array.from({ length: 20 }, (_, index) => ({
+  members: Array.from({ length: 21 }, (_, index) => ({
     id: `synthetic-expiring-${index}`,
     name: `가상 만료 회원 ${index}`,
     endDate: today,
   })),
-  pagination: { page: 1, pageSize: 20, hasMore: true },
 }
 async function session(page: Page, twoBranches = false) {
   await page.clock.install({ time: new Date('2026-10-07T00:00:00.000Z') })
@@ -53,7 +51,7 @@ async function session(page: Page, twoBranches = false) {
 }
 test('서버 한국 날짜·집계·포함 경계와 상세/연장 경로를 표시한다', async ({ page }, testInfo) => {
   await session(page)
-  await page.route('**/dashboard?*', (route) =>
+  await page.route('**/dashboard', (route) =>
     route.fulfill({
       json: {
         ...empty,
@@ -133,95 +131,53 @@ test('서버 한국 날짜·집계·포함 경계와 상세/연장 경로를 표
     await expect(attendanceRule).toBeHidden()
   }
 })
-test('전체 만료 수는 페이지에 따라 줄지 않고 이전 페이지로 돌아갈 수 있다', async ({ page }) => {
-  await session(page)
-  const requested: string[] = []
-  await page.route('**/dashboard?*', (route) => {
-    const selected = Number(new URL(route.request().url()).searchParams.get('page'))
-    requested.push(String(selected))
-    const members = Array.from({ length: selected === 1 ? 20 : 1 }, (_, index) => ({
-      id: `${selected}-${index}`,
-      name: `만료회원${selected}-${index}`,
-      endDate: today,
-    }))
-    return route.fulfill({
-      json: {
-        ...empty,
-        activeCount: 25,
-        expiringCount: 21,
-        members,
-        pagination: { page: selected, pageSize: 20, hasMore: selected === 1 },
-      },
-    })
-  })
-  await page.goto('/admin/suwon')
-  await expect(page.getByRole('link', { name: '만료회원1-0', exact: true })).toBeVisible()
-  const initialRequests = requested.length
-  await page.getByRole('button', { name: '다음 만료 페이지' }).click()
-  await expect(page.getByRole('link', { name: '만료회원2-0', exact: true })).toBeVisible()
-  await expect(page.getByLabel('만료 예정 회원 수')).toContainText('21명')
-  await page.getByRole('button', { name: '이전 만료 페이지' }).click()
-  await expect(page.getByRole('link', { name: '만료회원1-0', exact: true })).toBeVisible()
-  expect(requested.slice(initialRequests)).toEqual(['2', '1'])
-})
-
-test('만료 페이지 조회 중 현재 URL·집계를 유지하고 완료 뒤 페이지와 브라우저 기록을 함께 복원한다', async ({
+test('기존 페이지 URL과 history에서 21명 전체를 표시하고 새 요청에 page를 보내지 않는다', async ({
   page,
 }) => {
   await session(page)
-  let release: (() => void) | undefined
-  const waiting = new Promise<void>((resolve) => {
-    release = resolve
+  const requests: string[] = []
+  await page.route('**/dashboard', (route) => {
+    requests.push(new URL(route.request().url()).search)
+    return route.fulfill({ json: allExpiryMembers })
   })
-  await page.route('**/dashboard?*', async (route) => {
-    const selected = Number(new URL(route.request().url()).searchParams.get('page'))
-    if (selected === 1) return route.fulfill({ json: firstExpiryPage })
-    await waiting
-    return route.fulfill({
+  await page.goto('/admin/suwon?page=2')
+  await expect(page.getByLabel('만료 예정 회원 수')).toContainText('21명')
+  await expect(page.locator('.member-summary')).toHaveCount(21)
+  await expect(page.getByRole('link', { name: '가상 만료 회원 20', exact: true })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: '만료 예정 회원 목록 페이지' })).toHaveCount(0)
+  await page.goto('/admin/suwon?page=10000')
+  await expect(page.locator('.member-summary')).toHaveCount(21)
+  await page.goBack()
+  await expect(page).toHaveURL(/page=2$/)
+  await expect(page.locator('.member-summary')).toHaveCount(21)
+  await page.goForward()
+  await expect(page.locator('.member-summary')).toHaveCount(21)
+  expect(requests.length).toBeGreaterThan(0)
+  expect(requests.every((search) => search === '')).toBe(true)
+})
+
+test('불완전한 구 페이지 응답은 빈 목록이나 성공으로 표시하지 않는다', async ({ page }) => {
+  await session(page)
+  await page.route('**/dashboard', (route) =>
+    route.fulfill({
       json: {
-        ...firstExpiryPage,
-        members: [{ id: 'synthetic-last-member', name: '가상 마지막 만료 회원', endDate: today }],
-        pagination: { page: 2, pageSize: 20, hasMore: false },
+        ...allExpiryMembers,
+        activeCount: 20,
+        expiringCount: 20,
+        members: allExpiryMembers.members.slice(0, 20),
+        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
-    })
-  })
-  try {
-    await page.goto('/admin/suwon')
-    await expect(page.getByRole('link', { name: '가상 만료 회원 0', exact: true })).toBeVisible()
-    const request = page.waitForRequest('**/dashboard?page=2')
-    await page.getByRole('button', { name: '다음 만료 페이지' }).click()
-    await request
-    await expect(page).toHaveURL(/\/admin\/suwon$/)
-    await expect(page.getByLabel('만료 예정 회원 수')).toContainText('21명')
-    await expect(page.getByRole('link', { name: '가상 만료 회원 0', exact: true })).toBeVisible()
-    await expect(page.getByText('1 페이지', { exact: true })).toBeVisible()
-    await expect(page.getByRole('button', { name: '다음 만료 페이지' })).toBeDisabled()
-    await expect(page.getByRole('button', { name: '이전 만료 페이지' })).toBeDisabled()
-    release?.()
-    await expect(page).toHaveURL(/\/admin\/suwon\?page=2$/)
-    await expect(page.getByText('2 페이지', { exact: true })).toBeVisible()
-    await expect(
-      page.getByRole('link', { name: '가상 마지막 만료 회원', exact: true }),
-    ).toBeVisible()
-    await expect(page.getByLabel('만료 예정 회원 수')).toContainText('21명')
-    await page.goBack()
-    await expect(page).toHaveURL(/\/admin\/suwon$/)
-    await expect(page.getByText('1 페이지', { exact: true })).toBeVisible()
-    await expect(page.getByRole('link', { name: '가상 만료 회원 0', exact: true })).toBeVisible()
-    await page.goForward()
-    await expect(page).toHaveURL(/\/admin\/suwon\?page=2$/)
-    await expect(page.getByText('2 페이지', { exact: true })).toBeVisible()
-    await expect(
-      page.getByRole('link', { name: '가상 마지막 만료 회원', exact: true }),
-    ).toBeVisible()
-  } finally {
-    release?.()
-  }
+    }),
+  )
+  await page.goto('/admin/suwon')
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(page.getByLabel('만료 예정 회원 수')).toHaveCount(0)
+  await expect(page.locator('.member-summary')).toHaveCount(0)
 })
 test('DB 실패와 빈 목록을 구분하고 새로고침으로 회복한다', async ({ page }) => {
   await session(page)
   let failed = true
-  await page.route('**/dashboard?*', (route) =>
+  await page.route('**/dashboard', (route) =>
     failed
       ? route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
       : route.fulfill({ json: empty }),
@@ -267,7 +223,7 @@ test('연장 링크는 현재 회원을 다시 조회한 뒤 해당 회원 구�
       pauses: [],
     },
   }
-  await page.route('**/dashboard?*', (route) =>
+  await page.route('**/dashboard', (route) =>
     route.fulfill({
       json: {
         ...empty,
@@ -280,12 +236,11 @@ test('연장 링크는 현재 회원을 다시 조회한 뒤 해당 회원 구�
   await page.route('**/members/member', (route) =>
     route.fulfill({ json: { branchId: 'rouge-suwon', member, today, environment: 'test' } }),
   )
-  await page.route('**/products?*', (route) =>
+  await page.route('**/products', (route) =>
     route.fulfill({
       json: {
         branchId: 'rouge-suwon',
         products: [],
-        pagination: { page: 1, pageSize: 20, hasMore: false },
       },
     }),
   )
@@ -317,24 +272,27 @@ test('지점 전환 후 늦게 온 이전 지점 응답은 현재 집계에 섞�
     releaseNextBranch = resolve
   })
   let delayed = false
-  await page.route('**/api/admin/dojos/rouge-suwon/dashboard?*', async (route) => {
-    if (!delayed) return route.fulfill({ json: { ...firstExpiryPage, attendanceCount: 1 } })
+  await page.route('**/api/admin/dojos/rouge-suwon/dashboard', async (route) => {
+    if (!delayed) return route.fulfill({ json: { ...allExpiryMembers, attendanceCount: 1 } })
     await waiting
     await route.fulfill({ json: { ...empty, attendanceCount: 999 } }).catch(() => undefined)
     completed?.()
   })
-  await page.route('**/api/admin/dojos/rouge-gwangju/dashboard?*', async (route) => {
+  await page.route('**/api/admin/dojos/rouge-gwangju/dashboard', async (route) => {
     await nextBranch
     return route.fulfill({ json: { ...empty, branchId: 'rouge-gwangju', attendanceCount: 7 } })
   })
   await page.goto('/admin/suwon')
   await expect(page.getByLabel('오늘 출석 인원')).toContainText('1명')
   delayed = true
-  const oldRequest = page.waitForRequest('**/api/admin/dojos/rouge-suwon/dashboard?*')
-  await page.getByRole('button', { name: '다음 만료 페이지' }).click()
+  const oldRequest = page.waitForRequest('**/api/admin/dojos/rouge-suwon/dashboard')
+  await page.evaluate(() => {
+    history.pushState({}, '', '/admin/suwon?page=2')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  })
   await oldRequest
   await expect(page.getByLabel('오늘 출석 인원')).toContainText('1명')
-  const nextRequest = page.waitForRequest('**/api/admin/dojos/rouge-gwangju/dashboard?*')
+  const nextRequest = page.waitForRequest('**/api/admin/dojos/rouge-gwangju/dashboard')
   await page.getByLabel('관리 지점').selectOption('gwangju')
   await nextRequest
   await expect(page.getByLabel('오늘 출석 인원')).toHaveCount(0)
@@ -354,10 +312,10 @@ test('지점 전환 후 늦게 온 이전 지점 응답은 현재 집계에 섞�
 test('현재 권한 버전이 달라지면 세션을 갱신하고 이전 집계를 폐기한다', async ({ page }) => {
   await session(page)
   let denied = false
-  await page.route('**/dashboard?*', (route) =>
+  await page.route('**/dashboard', (route) =>
     denied
       ? route.fulfill({ status: 409, json: { code: 'ADMIN_ACCESS_CHANGED' } })
-      : route.fulfill({ json: { ...firstExpiryPage, attendanceCount: 9 } }),
+      : route.fulfill({ json: { ...allExpiryMembers, attendanceCount: 9 } }),
   )
   await page.goto('/admin/suwon')
   await expect(page.getByLabel('오늘 출석 인원')).toContainText('9명')
@@ -365,7 +323,10 @@ test('현재 권한 버전이 달라지면 세션을 갱신하고 이전 집계�
     route.fulfill({ status: 401, json: { code: 'UNAUTHORIZED' } }),
   )
   denied = true
-  await page.getByRole('button', { name: '다음 만료 페이지' }).click()
+  await page.evaluate(() => {
+    history.pushState({}, '', '/admin/suwon?page=2')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  })
   await expect(page.getByRole('heading', { name: '관리자 로그인' })).toBeVisible()
   await expect(page.getByLabel('오늘 출석 인원')).toHaveCount(0)
 })

@@ -38,15 +38,15 @@
 
 두 API의 기간 조건은 위 전체 조회와 같다. 요약은 현재 권한을 재검사하는 primary batch 안에서 날짜 범위에 한정한 `COUNT(*)`·`MAX(attendance_date)`를 회원 ID별로 집계한다. `totalAttendances`는 회원별 횟수 합계이며 별도 전체 건수 쿼리를 추가하지 않는다. 회원 기간 상세는 같은 batch에서 회원 존재·현재 권한과 해당 회원의 범위 전체를 확인한다. 브라우저는 응답을 `unknown`에서 검사해 지점·기간·선택 회원 불일치, 중복 회원/출석 ID, 무효 횟수·날짜, 집계 합계 불일치와 페이지 응답을 거절한다. 응답 유실·DB 오류를 0회나 출석 없는 결과로 표시하지 않는다.
 
-## 회원 상세의 기존 출석 이력
+## 회원 상세의 전체 출석 이력
 
-`GET /api/admin/dojos/:dojoId/members/:memberId/attendances?page=1`은 회원 상세의 기존 20건 페이지 조회를 유지한다. 지점 기간 조회와 같은 attendances 테이블을 읽고 탈퇴 회원의 기존 이력도 보존한다. 수동 출석·시각 정정·변경 감사의 계약은 아래를 따른다.
+`GET /api/admin/dojos/:dojoId/members/:memberId/attendances`는 회원의 기간 제한 없는 전체 출석을 반환한다. 이전 링크의 유효한 `page`(1~10000)는 검증 후 무시하며 중복·무효·지원하지 않는 조건은 거절한다. 지점 기간 조회와 같은 attendances 테이블을 읽고 탈퇴 회원의 기존 이력도 보존한다. 출석과 감사는 각각 완전한 응답만 표시하며 구 페이지 DTO를 거절한다. 조회 실패 시 해당 목록만 다시 조회하고 확정된 저장을 다시 보내지 않는다. 수동 출석·시각 정정·변경 감사의 계약은 아래를 따른다.
 
 ## 사유 필수 수동 출석·정정
 
 - `POST /api/admin/dojos/:dojoId/members/:memberId/attendances`: `{reason}`만 받는다. 날짜·회원권 예외를 입력할 수 없다. 서버 한국 날짜, 현재 회원·이용기간·실제 휴회·환불 상태를 공통 순수 규칙으로 판정한다.
 - `PATCH /api/admin/dojos/:dojoId/members/:memberId/attendances/:attendanceId`: `{version,checkedInAt,reason}`. 기존 날짜·회원·ID·등록 경로는 보존하며 기존 한국 날짜 안의 미래가 아닌 시각으로 정정한다. 날짜 이동·삭제·다른 회원 지정으로 이용 제한을 우회하지 않는다. 과거 출석의 시각 정정은 현재 회원권을 재승인하지 않으므로 환불·탈퇴 이후에도 보존 기록을 정정할 수 있다.
-- `GET /api/admin/dojos/:dojoId/members/:memberId/attendances/changes?page=1`: 생성/정정 감사·처리 관리자·시각·사유·이전/이후 원문을 20건씩 조회하며 화면에는 한국 시각의 전후 값을 표시한다.
+- `GET /api/admin/dojos/:dojoId/members/:memberId/attendances/changes`: 생성/정정 감사·처리 관리자·시각·사유·이전/이후 원문을 전량 조회하며 화면에는 한국 시각의 전후 값을 표시한다.
 
 Origin·CSRF·현재 세션·지점 권한을 검사하고 저장 batch 안에서 다시 권한과 회원/기간 또는 출석 버전을 검사한다. 수동 출석은 생성 예약·하루 한 건 출석·생성 감사·실제 저장 ID/최초 시각의 멱등 결과를 한 batch로 확정한다. 같은 날 새 유효 요청은 기존 ID/시각과 `already_checked_in`을 반환하고 생성 감사를 추가하지 않는다. 정정은 명시적 버전 증가·이전/이후 감사·멱등 결과를 원자적으로 확정하며 기존 기록을 삭제하지 않는다. SQL 실패는 모두 롤백한다.
 

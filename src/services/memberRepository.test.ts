@@ -66,7 +66,6 @@ const history: MemberHistory = {
   refunds: [],
   pauses: [],
   changes: [],
-  pagination: { page: 1, pageSize: 20, hasMore: false },
 }
 
 describe('branch configuration', () => {
@@ -303,12 +302,12 @@ describe('read-only preview API client', () => {
     )
   })
 
-  it('validates the member history and requests an explicitly scoped page', async () => {
+  it('validates the member history and requests the complete scoped history', async () => {
     const fetchMock = vi.fn().mockResolvedValue(Response.json(history))
     vi.stubGlobal('fetch', fetchMock)
     expect(await memberRepository.history('rouge-suwon', 'fixture-member')).toEqual(history)
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api/preview/branches/rouge-suwon/members/fixture-member/history?page=1',
+      '/api/preview/branches/rouge-suwon/members/fixture-member/history',
       {
         cache: 'no-store',
         credentials: 'same-origin',
@@ -316,7 +315,6 @@ describe('read-only preview API client', () => {
         signal: expect.any(AbortSignal),
       },
     )
-    await expect(memberRepository.history('rouge-suwon', 'fixture-member', 0)).rejects.toThrow()
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
@@ -327,7 +325,7 @@ describe('read-only preview API client', () => {
       .mockResolvedValueOnce(Response.json(history))
     vi.stubGlobal('fetch', fetchMock)
     await memberRepository.snapshot('rouge-suwon', undefined, 7)
-    await memberRepository.history('rouge-suwon', 'fixture-member', 1, undefined, 7)
+    await memberRepository.history('rouge-suwon', 'fixture-member', undefined, 7)
     for (const [, options] of fetchMock.mock.calls) {
       expect(options.headers.get('X-Bjj-Admin-Version')).toBe('7')
       expect(options.headers.get('X-Bjj-Request')).toBe('1')
@@ -356,8 +354,8 @@ describe('read-only preview API client', () => {
   const malformedHistories: { description: string; body: unknown }[] = [
     { description: '다른 회원', body: { ...history, memberId: 'someone-else' } },
     {
-      description: '다른 페이지',
-      body: { ...history, pagination: { ...history.pagination, page: 2 } },
+      description: '구 페이지 응답',
+      body: { ...history, pagination: { page: 1, pageSize: 20, hasMore: false } },
     },
     {
       description: '분수 결제',

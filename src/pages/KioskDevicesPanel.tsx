@@ -1,8 +1,9 @@
 import { DeviceCredentialPanel } from './DeviceCredentialPanel'
 import { AdminActionDialog } from '../components/AdminActionDialog'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { formatKoreanDateTime } from '../domain/dateTime'
 import { useBranch } from '../hooks/useBranch'
+import { useAdminAuth } from '../hooks/useAdminAuth'
 import { useAdminMutation } from '../hooks/useAdminMutation'
 import { useAdminRouteFetcher } from '../hooks/useAdminRouteFetcher'
 import { deviceManagement } from '../services/deviceManagement'
@@ -121,22 +122,26 @@ function DeviceAction({
   )
 }
 type DeviceEditor =
-  | { branchId: string; kind: 'register' }
-  | { branchId: string; kind: 'revoke' | 'credential'; device: KioskDevice }
+  | { branchId: string; epoch: number; kind: 'register' }
+  | { branchId: string; epoch: number; kind: 'revoke' | 'credential'; device: KioskDevice }
 
 /** 동일한 기기·업무·버전의 창을 다시 열 때만 입력과 요청 확인 상태를 유지한다. */
 function editorScope(editor: DeviceEditor): string {
-  if (editor.kind === 'register') return `${editor.branchId}:register`
-  return `${editor.branchId}:${editor.kind}:${editor.device.id}:${editor.device.version}`
+  if (editor.kind === 'register') return `${editor.branchId}:${editor.epoch}:register`
+  return `${editor.branchId}:${editor.epoch}:${editor.kind}:${editor.device.id}:${editor.device.version}`
 }
 /** 현재 관리자 지점의 기기 목록을 읽고 지점 전환 시 이전 요청과 편집을 정리한다. */
 export function KioskDevicesPanel() {
   const branch = useBranch()
-  const [page, setPage] = useState(1)
+  const { epoch, mode } = useAdminAuth()
   const [revision, setRevision] = useState(0)
   const [editor, setEditor] = useState<DeviceEditor>()
   const [opened, setOpened] = useState(false)
-  const queryKey = settingsRouteSearch({ resource: 'devices', page, revision })
+  const [savedEpoch, setSavedEpoch] = useState<number>()
+  const retryPending = useRef(false)
+  const retryButton = useRef<HTMLButtonElement>(null)
+  const saveNotice = useRef<HTMLParagraphElement>(null)
+  const queryKey = settingsRouteSearch({ resource: 'devices', revision })
   const state = useAdminRouteFetcher<Awaited<ReturnType<typeof deviceManagement.list>>>({
     branchId: branch.id,
     href: `/admin/${branch.slug}/settings?${queryKey}`,
@@ -144,12 +149,22 @@ export function KioskDevicesPanel() {
   })
   const result = state.result
   const error = state.error ? '기기 목록을 불러오지 못했습니다. 다시 확인해주세요.' : undefined
-  function reload() {
+  const saved = mode === 'authenticated' && savedEpoch === epoch
+  useEffect(() => {
+    if (!retryPending.current || state.loading) return
+    retryPending.current = false
+    if (document.activeElement !== document.body) return
+    if (error) retryButton.current?.focus()
+    if (result && saved) saveNotice.current?.focus()
+  }, [state.loading, error, result, saved])
+  function reload(savedAtEpoch: number) {
     setOpened(false)
     setEditor(undefined)
+    setSavedEpoch(savedAtEpoch)
     setRevision((current) => current + 1)
   }
   function openEditor(selected: DeviceEditor) {
+    setSavedEpoch(undefined)
     if (!editor || editorScope(editor) !== editorScope(selected)) setEditor(selected)
     setOpened(true)
   }
@@ -163,35 +178,57 @@ export function KioskDevicesPanel() {
           <button
             className="button button-primary"
             disabled={!result}
-            onClick={() => openEditor({ branchId: branch.id, kind: 'register' })}
+            onClick={() => openEditor({ branchId: branch.id, epoch, kind: 'register' })}
           >
             태블릿 등록
           </button>
         </div>
       </div>
-      {editor?.branchId === branch.id && editor.kind === 'credential' && (
-        <DeviceCredentialPanel
-          key={editorScope(editor)}
-          device={editor.device}
-          open={opened}
-          onClose={() => setOpened(false)}
-          onSaved={reload}
-        />
-      )}
-      {editor?.branchId === branch.id && editor.kind !== 'credential' && (
-        <DeviceAction
-          key={editorScope(editor)}
-          branchId={branch.id}
-          device={editor.kind === 'revoke' ? editor.device : undefined}
-          open={opened}
-          onClose={() => setOpened(false)}
-          onSaved={reload}
-        />
+      {editor?.branchId === branch.id &&
+        editor.epoch === epoch &&
+        mode === 'authenticated' &&
+        editor.kind === 'credential' && (
+          <DeviceCredentialPanel
+            key={editorScope(editor)}
+            device={editor.device}
+            open={opened}
+            onClose={() => setOpened(false)}
+            onSaved={() => reload(editor.epoch)}
+          />
+        )}
+      {editor?.branchId === branch.id &&
+        editor.epoch === epoch &&
+        mode === 'authenticated' &&
+        editor.kind !== 'credential' && (
+          <DeviceAction
+            key={editorScope(editor)}
+            branchId={branch.id}
+            device={editor.kind === 'revoke' ? editor.device : undefined}
+            open={opened}
+            onClose={() => setOpened(false)}
+            onSaved={() => reload(editor.epoch)}
+          />
+        )}
+      {saved && (
+        <p ref={saveNotice} role="status" tabIndex={-1}>
+          태블릿 변경이 저장되었습니다.
+        </p>
       )}
       {error && (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
+        <div className="form-error" role="alert">
+          <p>{error}</p>
+          <button
+            ref={retryButton}
+            className="button button-outline"
+            type="button"
+            onClick={() => {
+              retryPending.current = true
+              setRevision((current) => current + 1)
+            }}
+          >
+            목록 다시 조회
+          </button>
+        </div>
       )}
       {!error && !result && (
         <p className="settings-list-empty" role="status">
@@ -237,7 +274,7 @@ export function KioskDevicesPanel() {
                       className="button button-outline"
                       disabled={device.revokedAt !== null}
                       onClick={() =>
-                        openEditor({ branchId: branch.id, kind: 'credential', device })
+                        openEditor({ branchId: branch.id, epoch, kind: 'credential', device })
                       }
                       aria-label={`${device.name} 연결 코드 발급`}
                     >
@@ -246,7 +283,9 @@ export function KioskDevicesPanel() {
                     <button
                       className="button button-outline mat-button-danger"
                       disabled={device.revokedAt !== null}
-                      onClick={() => openEditor({ branchId: branch.id, kind: 'revoke', device })}
+                      onClick={() =>
+                        openEditor({ branchId: branch.id, epoch, kind: 'revoke', device })
+                      }
                       aria-label={`${device.name} 해제`}
                     >
                       해제
@@ -258,31 +297,6 @@ export function KioskDevicesPanel() {
           </tbody>
         </table>
       </div>
-      <nav className="pagination settings-list-pagination" aria-label="기기 목록 페이지">
-        <button
-          className="button button-outline"
-          disabled={!result || page === 1}
-          onClick={() => {
-            setPage(page - 1)
-          }}
-          aria-label="이전 기기 페이지"
-        >
-          이전
-        </button>
-        <span className="pagination-current" aria-current="page">
-          {page}페이지
-        </span>
-        <button
-          className="button button-outline"
-          disabled={!result?.hasMore}
-          onClick={() => {
-            setPage(page + 1)
-          }}
-          aria-label="다음 기기 페이지"
-        >
-          다음
-        </button>
-      </nav>
       {result && !result.devices.length && (
         <p className="helper-text settings-list-help">
           태블릿 등록 후 연결 코드를 발급해 해당 지점 태블릿에서 입력해주세요.

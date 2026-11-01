@@ -1,5 +1,4 @@
 import { parseMemberVersion } from './memberChanges.ts'
-export const DEVICE_PAGE_SIZE = 20
 export type KioskDevice = {
   id: string
   branchId: string

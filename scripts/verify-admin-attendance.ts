@@ -15,7 +15,7 @@ import type { D1Database } from '@cloudflare/workers-types'
 import type { MemberActor } from '../workers/members/registration.ts'
 import { AuthError, isRecord } from '../workers/auth/http.ts'
 import { readAdminAttendance } from '../workers/attendance/admin-queries.ts'
-import { parseAttendancePage } from '../src/domain/adminAttendance.ts'
+import { parseAttendanceList } from '../src/domain/adminAttendance.ts'
 import { checkInKiosk } from '../workers/attendance/store.ts'
 import { attendanceFixture, ATTENDANCE_NOW } from './verify-kiosk-attendance.ts'
 
@@ -36,7 +36,6 @@ export async function verifyAdminAttendanceQueries(database: D1Database, actor: 
     'rouge-suwon',
     fixture.memberId,
     null,
-    1,
     '2026-10-07',
     ATTENDANCE_NOW,
   )
@@ -46,7 +45,6 @@ export async function verifyAdminAttendanceQueries(database: D1Database, actor: 
     'rouge-suwon',
     null,
     '2026-10-07',
-    1,
     '2026-10-07',
     ATTENDANCE_NOW,
   )
@@ -56,7 +54,7 @@ export async function verifyAdminAttendanceQueries(database: D1Database, actor: 
     daily.entries.find((entry) => entry.id === saved.attendanceId),
     member.entries[0],
   )
-  assert.deepEqual(parseAttendancePage(member, 'rouge-suwon', fixture.memberId, null, 1), member)
+  assert.deepEqual(parseAttendanceList(member, 'rouge-suwon', fixture.memberId, null), member)
   assert.equal(
     (
       await readAdminAttendance(
@@ -65,22 +63,6 @@ export async function verifyAdminAttendanceQueries(database: D1Database, actor: 
         'rouge-suwon',
         null,
         '2026-10-08',
-        1,
-        '2026-10-07',
-        ATTENDANCE_NOW,
-      )
-    ).entries.length,
-    0,
-  )
-  assert.equal(
-    (
-      await readAdminAttendance(
-        database,
-        actor,
-        'rouge-suwon',
-        fixture.memberId,
-        null,
-        2,
         '2026-10-07',
         ATTENDANCE_NOW,
       )
@@ -95,7 +77,6 @@ export async function verifyAdminAttendanceQueries(database: D1Database, actor: 
         'rouge-suwon',
         null,
         '2026-10-07',
-        1,
         '2026-10-07',
         ATTENDANCE_NOW,
       ),
@@ -109,7 +90,6 @@ export async function verifyAdminAttendanceQueries(database: D1Database, actor: 
         'rouge-gwangju',
         fixture.memberId,
         null,
-        1,
         '2026-10-07',
         ATTENDANCE_NOW,
       ),
@@ -127,7 +107,6 @@ export async function verifyAdminAttendanceQueries(database: D1Database, actor: 
         'rouge-suwon',
         fixture.memberId,
         null,
-        1,
         '2026-10-07',
         ATTENDANCE_NOW,
       )
@@ -260,16 +239,8 @@ export async function verifyAdminAttendanceWrites(database: D1Database, actor: M
       ),
     (error: unknown) => error instanceof AuthError && error.status === 409,
   )
-  const changes = await readAttendanceChanges(
-    database,
-    actor,
-    'rouge-suwon',
-    fixture.memberId,
-    1,
-    today,
-    now,
-  )
-  const parsed = parseAttendanceChanges(changes, 'rouge-suwon', fixture.memberId, 1)
+  const changes = await readAttendanceChanges(database, actor, 'rouge-suwon', fixture.memberId, now)
+  const parsed = parseAttendanceChanges(changes, 'rouge-suwon', fixture.memberId)
   assert.equal(parsed.entries.length, 2)
   const changed = parsed.entries.find((entry) => entry.operation === 'attendance.corrected')
   assert(changed)
@@ -391,7 +362,6 @@ export async function verifyAdminAttendanceWrites(database: D1Database, actor: M
     'rouge-suwon',
     rolling.memberId,
     null,
-    1,
     today,
     now,
   )
@@ -461,7 +431,7 @@ export async function verifyAdminAttendanceBoundaries(database: D1Database, acto
       rejected.reason.status === 409,
   )
   const current = (
-    await readAdminAttendance(database, actor, dojo, fixture.memberId, null, 1, today, now)
+    await readAdminAttendance(database, actor, dojo, fixture.memberId, null, today, now)
   ).entries[0]
   const [corrected, duplicate] = await Promise.all([
     store.correct(
@@ -484,13 +454,13 @@ export async function verifyAdminAttendanceBoundaries(database: D1Database, acto
   ])
   assert.equal(corrected.version, 3)
   assert.equal(duplicate.attendanceId, current.id)
-  const audit = await readAttendanceChanges(database, actor, dojo, fixture.memberId, 1, today, now)
+  const audit = await readAttendanceChanges(database, actor, dojo, fixture.memberId, now)
   assert.equal(audit.entries.filter((entry) => entry.operation === 'attendance.created').length, 1)
   assert.equal(
     audit.entries.filter((entry) => entry.operation === 'attendance.corrected').length,
     2,
   )
-  parseAttendanceChanges(audit, dojo, fixture.memberId, 1)
+  parseAttendanceChanges(audit, dojo, fixture.memberId)
   assert.equal(
     (
       await database
@@ -570,8 +540,7 @@ export async function verifyAdminAttendanceBoundaries(database: D1Database, acto
     1,
   )
   assert.equal(
-    (await readAttendanceChanges(database, actor, dojo, sameKey.memberId, 1, today, now)).entries
-      .length,
+    (await readAttendanceChanges(database, actor, dojo, sameKey.memberId, now)).entries.length,
     1,
   )
   await database
@@ -729,13 +698,12 @@ export async function verifyAdminAttendanceBoundaries(database: D1Database, acto
     (error: unknown) => error instanceof AuthError && error.status === 409,
   )
   assert.equal(
-    (await readAdminAttendance(database, actor, dojo, stale.memberId, null, 1, today, now)).entries
+    (await readAdminAttendance(database, actor, dojo, stale.memberId, null, today, now)).entries
       .length,
     0,
   )
   assert.equal(
-    (await readAttendanceChanges(database, actor, dojo, stale.memberId, 1, today, now)).entries
-      .length,
+    (await readAttendanceChanges(database, actor, dojo, stale.memberId, now)).entries.length,
     0,
   )
   await database
@@ -841,13 +809,12 @@ export async function verifyAdminAttendanceBoundaries(database: D1Database, acto
       (error: unknown) => error instanceof AuthError && error.status === 409,
     )
     assert.equal(
-      (await readAdminAttendance(database, actor, dojo, changed.memberId, null, 1, today, now))
-        .entries.length,
+      (await readAdminAttendance(database, actor, dojo, changed.memberId, null, today, now)).entries
+        .length,
       0,
     )
     assert.equal(
-      (await readAttendanceChanges(database, actor, dojo, changed.memberId, 1, today, now)).entries
-        .length,
+      (await readAttendanceChanges(database, actor, dojo, changed.memberId, now)).entries.length,
       0,
     )
     assert.equal(
@@ -945,10 +912,13 @@ export async function verifyAdminAttendanceHttp(database: D1Database, rootActor:
   assert.equal(receipt.outcome, 'created')
   const memberResponse = await invoke('?page=1')
   assert.equal(memberResponse.status, 200)
-  assert.equal(
-    parseAttendancePage(await memberResponse.json(), dojo, fixture.memberId, null, 1).entries[0].id,
-    receipt.attendanceId,
-  )
+  const full = parseAttendanceList(await memberResponse.json(), dojo, fixture.memberId, null)
+  assert.equal(full.entries[0].id, receipt.attendanceId)
+  for (const page of [2, 10000]) {
+    const legacy = await invoke(`?page=${page}`)
+    assert.equal(legacy.status, 200)
+    assert.deepEqual(parseAttendanceList(await legacy.json(), dojo, fixture.memberId, null), full)
+  }
   const wrongDojo = new Request(
     `${origin}/api/admin/dojos/rouge-gwangju/members/${fixture.memberId}/attendances`,
     { method: 'POST', headers, body: JSON.stringify({ reason: '다른 지점' }) },

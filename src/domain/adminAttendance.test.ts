@@ -1,6 +1,7 @@
 import type {
+  AttendanceChanges,
   AttendanceEntry,
-  AttendancePage,
+  AttendanceList,
   AttendanceRange,
   AttendanceRangeSelection,
   AttendanceSummary,
@@ -8,7 +9,8 @@ import type {
 } from './adminAttendance'
 import { expect, test } from 'vitest'
 import {
-  parseAttendancePage,
+  parseAttendanceList,
+  parseAttendanceChanges,
   parseAttendanceSearch,
   parseManualAttendance,
   parseAttendanceCorrection,
@@ -28,16 +30,15 @@ const entry: AttendanceEntry = {
   source: 'kiosk',
   reason: '',
 }
-const page: AttendancePage = {
+const page: AttendanceList = {
   branchId: 'dojo',
   memberId: null,
   date: '2026-10-07',
   today: '2026-10-07',
   entries: [entry],
-  pagination: { page: 1, pageSize: 20, hasMore: false },
 }
 test('한국 자정의 기록과 요청 범위·페이지를 검증한다', () => {
-  expect(parseAttendancePage(page, 'dojo', null, '2026-10-07', 1)).toEqual(page)
+  expect(parseAttendanceList(page, 'dojo', null, '2026-10-07')).toEqual(page)
   expect(parseAttendanceSearch(new URLSearchParams('date=2026-10-07&page=2'))).toEqual({
     date: '2026-10-07',
     page: 2,
@@ -52,9 +53,9 @@ test.each([
   { ...page, entries: [{ ...entry, checkedInAt: '2026-10-06T14:59:59.999Z' }] },
   { ...page, entries: [{ ...entry, source: 'unknown' }] },
   { ...page, entries: [entry, entry] },
-  { ...page, pagination: { ...page.pagination, page: 2 } },
+  { ...page, pagination: { page: 1, pageSize: 20, hasMore: false } },
 ])('범위·한국 날짜·중복·경로·페이지 불일치를 거절한다 %#', (value: unknown) =>
-  expect(() => parseAttendancePage(value, 'dojo', null, '2026-10-07', 1)).toThrow(),
+  expect(() => parseAttendanceList(value, 'dojo', null, '2026-10-07')).toThrow(),
 )
 
 test.each([
@@ -289,12 +290,11 @@ test.each([
     }),
   ).toThrow()
   expect(() =>
-    parseAttendancePage(
+    parseAttendanceList(
       { ...page, date: attendanceDate, entries: invalidUtcCalendar.entries },
       'dojo',
       null,
       attendanceDate,
-      1,
     ),
   ).toThrow()
 })
@@ -374,3 +374,81 @@ test('수동 출석 사유와 정정의 버전·시각을 엄격하게 받는다
     }),
   ).toThrow()
 })
+
+test.each([0, 20, 21])('회원 출석과 감사의 전체 응답 %i건을 독립적으로 검증한다', (count) => {
+  const attendance: AttendanceList = {
+    branchId: 'dojo',
+    memberId: 'member',
+    date: null,
+    today: '2026-10-07',
+    entries: Array.from({ length: count }, (_, index) => ({ ...entry, id: `attendance-${index}` })),
+  }
+  const changes: AttendanceChanges = {
+    branchId: 'dojo',
+    memberId: 'member',
+    entries: Array.from({ length: count }, (_, index) => ({
+      id: `audit-${index}`,
+      attendanceId: 'saved',
+      operation: 'attendance.created',
+      beforeJson: null,
+      afterJson: JSON.stringify({
+        id: 'saved',
+        memberId: 'member',
+        checkedInAt: entry.checkedInAt,
+      }),
+      reason: '',
+      recordedById: null,
+      recordedBy: '기기',
+      recordedAt: entry.checkedInAt,
+    })),
+  }
+  expect(parseAttendanceList(attendance, 'dojo', 'member', null)).toEqual(attendance)
+  expect(parseAttendanceChanges(changes, 'dojo', 'member')).toEqual(changes)
+  for (const metadata of [
+    { pagination: { page: 1, pageSize: 20, hasMore: false } },
+    { page: 1 },
+    { pageSize: 20 },
+    { hasMore: false },
+  ]) {
+    expect(() =>
+      parseAttendanceList({ ...attendance, ...metadata }, 'dojo', 'member', null),
+    ).toThrow()
+    expect(() => parseAttendanceChanges({ ...changes, ...metadata }, 'dojo', 'member')).toThrow()
+  }
+  if (count > 0) {
+    expect(() =>
+      parseAttendanceList(
+        { ...attendance, entries: [attendance.entries[0], attendance.entries[0]] },
+        'dojo',
+        'member',
+        null,
+      ),
+    ).toThrow()
+    expect(() =>
+      parseAttendanceChanges(
+        { ...changes, entries: [changes.entries[0], changes.entries[0]] },
+        'dojo',
+        'member',
+      ),
+    ).toThrow()
+  }
+})
+
+test.each([
+  'page=',
+  'page=0',
+  'page=01',
+  'page=10001',
+  'page=1&page=2',
+  'date=2026-10-07',
+  'page=9007199254740992',
+])('회원 이력의 잘못된 기존 조건을 거절한다: %s', (query) => {
+  expect(() => parseAttendanceSearch(new URLSearchParams(query), 'member')).toThrow()
+})
+
+test.each(['page=1', 'page=2', 'page=10000'])(
+  '회원 이력의 유효 기존 조건을 검증한다: %s',
+  (query) => {
+    expect(parseAttendanceSearch(new URLSearchParams(query), 'member').date).toBeNull()
+  },
+)

@@ -8,7 +8,6 @@ import type {
   MembershipPauseHistory,
   MembershipChangeHistory,
 } from '../../src/domain/types.ts'
-import { MEMBER_PAGE_SIZE } from '../../src/domain/memberManagement.ts'
 import { AuthError, credentialHash } from '../auth/http.ts'
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from './registration.ts'
 
@@ -26,14 +25,14 @@ const RECORDING_COLUMNS = `h.created_by_admin_id AS recordedById,
   (SELECT COALESCE(NULLIF(trim(display_name), ''), id) FROM admins WHERE id = h.created_by_admin_id) AS recordedBy,
   h.created_at AS recordedAt`
 
-/** 지점·회원·현재 권한을 하나의 읽기 batch에 묶고 종류별 20건의 보존 이력을 반환한다. */
+/** 지점·회원·현재 권한을 하나의 읽기 batch에 묶고 종류별 전체 보존 이력을 반환한다. */
 export function createMemberHistoryStore(database: D1Database) {
   return {
     async read(
       actor: MemberActor,
       dojoId: string,
       memberId: string,
-      page: number,
+      _page: number,
       now: string,
     ): Promise<MemberHistory | undefined> {
       const session = database.withSession('first-primary')
@@ -49,9 +48,9 @@ export function createMemberHistoryStore(database: D1Database) {
           .prepare(
             `SELECT '${rowType}' AS rowType, ${columns}
         FROM ${table} h WHERE h.dojo_id = ? AND h.member_id = ? AND ${CURRENT_MEMBER_ACTOR}
-        ORDER BY ${order} DESC, h.id DESC LIMIT ? OFFSET ?`,
+        ORDER BY ${order} DESC, h.id DESC`,
           )
-          .bind(dojoId, memberId, ...authority, MEMBER_PAGE_SIZE + 1, (page - 1) * MEMBER_PAGE_SIZE)
+          .bind(dojoId, memberId, ...authority)
       const results = await session.batch<HistoryRow>([
         session
           .prepare(`SELECT 'access' AS rowType, ${CURRENT_MEMBER_ACTOR} AS allowed`)
@@ -114,35 +113,28 @@ export function createMemberHistoryStore(database: D1Database) {
       if (access?.rowType !== 'access' || access.allowed !== 1)
         throw new AuthError('FORBIDDEN', '현재 이력 조회 권한이 없습니다.', 403)
       if (results[1].results[0]?.rowType !== 'member') return undefined
-      const bounded = results
-        .slice(2)
-        .flatMap((result) => result.results.slice(0, MEMBER_PAGE_SIZE))
+      const rows = results.slice(2).flatMap((result) => result.results)
       return {
         branchId: dojoId,
         memberId,
-        periods: bounded
+        periods: rows
           .filter((row) => row.rowType === 'period')
           .map(({ rowType: _type, ...entry }) => entry),
-        purchases: bounded
+        purchases: rows
           .filter((row) => row.rowType === 'purchase')
           .map(({ rowType: _type, ...entry }) => entry),
-        payments: bounded
+        payments: rows
           .filter((row) => row.rowType === 'payment')
           .map(({ rowType: _type, ...entry }) => entry),
-        refunds: bounded
+        refunds: rows
           .filter((row) => row.rowType === 'refund')
           .map(({ rowType: _type, ...entry }) => entry),
-        pauses: bounded
+        pauses: rows
           .filter((row) => row.rowType === 'pause')
           .map(({ rowType: _type, ...entry }) => entry),
-        changes: bounded
+        changes: rows
           .filter((row) => row.rowType === 'change')
           .map(({ rowType: _type, ...entry }) => entry),
-        pagination: {
-          page,
-          pageSize: MEMBER_PAGE_SIZE,
-          hasMore: results.slice(2).some((result) => result.results.length > MEMBER_PAGE_SIZE),
-        },
       }
     },
   }

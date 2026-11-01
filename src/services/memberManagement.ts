@@ -4,12 +4,11 @@ import { parseMemberVersion } from '../domain/memberChanges'
 import { addDays } from '../domain/membership'
 import {
   getMemberState,
-  MEMBER_PAGE_SIZE,
   parseMemberRegistration,
   type ManagedMember,
-  type MemberPage,
+  type MemberList,
   type MemberRegistration,
-  type MemberSearch,
+  type MemberListSearch,
   type RegisteredMember,
 } from '../domain/memberManagement'
 import { AdminAuthError } from './adminAuth'
@@ -17,7 +16,7 @@ import { parseMember } from './memberRepository'
 import { parseManagedHistory } from './memberHistory'
 
 type MemberEnvironment = 'development' | 'test' | 'production'
-export type MemberDirectory = MemberPage & { environment: MemberEnvironment }
+export type MemberDirectory = MemberList & { environment: MemberEnvironment }
 export type MemberProfile = {
   branchId: string
   member: ManagedMember
@@ -118,60 +117,51 @@ async function request(path: string, version: number, options: RequestInit = {})
   return body
 }
 
-/** 인증 회원 API의 범위·현재 상태·페이지를 확인하며 가상 응답으로 대체하지 않는다. */
+/** 인증 회원 API의 범위와 현재 상태를 확인하며 가상 응답으로 대체하지 않는다. */
 export const memberManagement = {
-  async changes(
-    branchId: string,
-    memberId: string,
-    page: number,
-    version: number,
-    signal?: AbortSignal,
-  ) {
+  async changes(branchId: string, memberId: string, version: number, signal?: AbortSignal) {
     const result = record(
       await request(
-        `${collectionPath(branchId)}/${encodeURIComponent(memberId)}/changes?page=${page}`,
+        `${collectionPath(branchId)}/${encodeURIComponent(memberId)}/changes`,
         version,
         { signal },
       ),
     )
-    const pagination = record(result.pagination)
     if (
       result.branchId !== branchId ||
       result.memberId !== memberId ||
       !Array.isArray(result.entries) ||
-      result.entries.length > 20 ||
-      pagination.page !== page ||
-      pagination.pageSize !== 20 ||
-      typeof pagination.hasMore !== 'boolean'
+      ['pagination', 'page', 'pageSize', 'hasMore'].some((key) => key in result)
     )
       throw new Error(INVALID_RESPONSE)
     const entries: unknown[] = result.entries
-    return {
-      hasMore: pagination.hasMore,
-      entries: entries.map((entry) => {
-        const row = record(entry)
-        if (
-          typeof row.id !== 'string' ||
-          !['member_edit', 'member_withdraw'].includes(String(row.operation)) ||
-          typeof row.beforeJson !== 'string' ||
-          typeof row.afterJson !== 'string' ||
-          typeof row.recordedBy !== 'string' ||
-          typeof row.recordedAt !== 'string' ||
-          !Number.isFinite(Date.parse(row.recordedAt))
-        )
-          throw new Error(INVALID_RESPONSE)
-        const before = record(JSON.parse(row.beforeJson))
-        const after = record(JSON.parse(row.afterJson))
-        return {
-          id: row.id,
-          withdrawn: row.operation === 'member_withdraw',
-          recordedBy: row.recordedBy,
-          recordedAt: row.recordedAt,
-          before,
-          after,
-        }
-      }),
-    }
+    const parsed = entries.map((entry) => {
+      const row = record(entry)
+      if (
+        typeof row.id !== 'string' ||
+        !row.id.trim() ||
+        !['member_edit', 'member_withdraw'].includes(String(row.operation)) ||
+        typeof row.beforeJson !== 'string' ||
+        typeof row.afterJson !== 'string' ||
+        typeof row.recordedBy !== 'string' ||
+        typeof row.recordedAt !== 'string' ||
+        !Number.isFinite(Date.parse(row.recordedAt))
+      )
+        throw new Error(INVALID_RESPONSE)
+      const before = record(JSON.parse(row.beforeJson))
+      const after = record(JSON.parse(row.afterJson))
+      return {
+        id: row.id,
+        withdrawn: row.operation === 'member_withdraw',
+        recordedBy: row.recordedBy,
+        recordedAt: row.recordedAt,
+        before,
+        after,
+      }
+    })
+    if (new Set(parsed.map((entry) => entry.id)).size !== parsed.length)
+      throw new Error(INVALID_RESPONSE)
+    return { entries: parsed }
   },
   async change(
     branchId: string,
@@ -207,44 +197,29 @@ export const memberManagement = {
     )
       throw new Error(INVALID_RESPONSE)
   },
-  async history(
-    branchId: string,
-    memberId: string,
-    page: number,
-    version: number,
-    signal?: AbortSignal,
-  ) {
+  async history(branchId: string, memberId: string, version: number, signal?: AbortSignal) {
     const result = await request(
-      `${collectionPath(branchId)}/${encodeURIComponent(memberId)}/history?page=${page}`,
+      `${collectionPath(branchId)}/${encodeURIComponent(memberId)}/history`,
       version,
       { signal },
     )
-    return parseManagedHistory(result, branchId, memberId, page)
+    return parseManagedHistory(result, branchId, memberId)
   },
   async list(
     branchId: string,
-    search: MemberSearch,
+    search: MemberListSearch,
     version: number,
     signal?: AbortSignal,
   ): Promise<MemberDirectory> {
     const query = new URLSearchParams({
       q: search.q,
       status: search.status,
-      page: String(search.page),
     })
     const result = record(
       await request(`${collectionPath(branchId)}?${query}`, version, { signal }),
     )
     const today = date(result.today)
-    const pagination = record(result.pagination)
-    if (
-      result.branchId !== branchId ||
-      !Array.isArray(result.members) ||
-      result.members.length > MEMBER_PAGE_SIZE ||
-      pagination.page !== search.page ||
-      pagination.pageSize !== MEMBER_PAGE_SIZE ||
-      typeof pagination.hasMore !== 'boolean'
-    )
+    if (result.branchId !== branchId || !Array.isArray(result.members) || 'pagination' in result)
       throw new Error(INVALID_RESPONSE)
     const entries: unknown[] = result.members
     const members = entries.map((member) => managedMember(member, branchId, today))
@@ -258,7 +233,6 @@ export const memberManagement = {
       members,
       today,
       environment: environment(result.environment),
-      pagination: { page: search.page, pageSize: MEMBER_PAGE_SIZE, hasMore: pagination.hasMore },
     }
   },
   async find(

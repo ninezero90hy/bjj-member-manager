@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { Info, Plus } from 'lucide-react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import { PageHeading } from '../components/shared'
@@ -151,10 +151,18 @@ function ProductForm({
 /** 목록과 편집 표시를 구분해 닫기는 초안을 유지하고 저장 성공만 목록을 갱신한다. */
 function ProductCatalog() {
   const branch = useBranch()
-  const [page, setPage] = useState(1)
+  const { epoch, mode } = useAdminAuth()
   const [revision, setRevision] = useState(0)
-  const [editor, setEditor] = useState<{ product?: ManagedProduct; opened: boolean }>()
-  const queryKey = settingsRouteSearch({ resource: 'products', page, revision })
+  const [editor, setEditor] = useState<{
+    product?: ManagedProduct
+    opened: boolean
+    epoch: number
+  }>()
+  const [savedEpoch, setSavedEpoch] = useState<number>()
+  const retryPending = useRef(false)
+  const retryButton = useRef<HTMLButtonElement>(null)
+  const saveNotice = useRef<HTMLParagraphElement>(null)
+  const queryKey = settingsRouteSearch({ resource: 'products', revision })
   const state = useAdminRouteFetcher<ProductList>({
     branchId: branch.id,
     href: `/admin/${branch.slug}/settings?${queryKey}`,
@@ -162,27 +170,34 @@ function ProductCatalog() {
   })
   const result = state.result
   const error = state.error ? '상품 목록을 불러오지 못했습니다. 다시 확인해주세요.' : undefined
+  const saved = mode === 'authenticated' && savedEpoch === epoch
+  useEffect(() => {
+    if (!retryPending.current || state.loading) return
+    retryPending.current = false
+    if (document.activeElement !== document.body) return
+    if (error) retryButton.current?.focus()
+    if (result && saved) saveNotice.current?.focus()
+  }, [state.loading, error, result, saved])
   function openEditor(product?: ManagedProduct) {
+    setSavedEpoch(undefined)
     if (
       editor &&
+      editor.epoch === epoch &&
       editor.product?.id === product?.id &&
       editor.product?.version === product?.version
     ) {
       setEditor({ ...editor, opened: true })
       return
     }
-    setEditor({ product, opened: true })
+    setEditor({ product, opened: true, epoch })
   }
   function closeEditor() {
     setEditor((current) => (current ? { ...current, opened: false } : current))
   }
-  function finishSave() {
+  function finishSave(savedAtEpoch: number) {
     setEditor(undefined)
+    setSavedEpoch(savedAtEpoch)
     setRevision((current) => current + 1)
-  }
-  function changePage(nextPage: number) {
-    setEditor(undefined)
-    setPage(nextPage)
   }
   return (
     <section className="settings-list settings-products-list" aria-label="회원권 상품 관리">
@@ -192,7 +207,7 @@ function ProductCatalog() {
           <Plus size={18} aria-hidden="true" /> 상품 등록
         </button>
       </div>
-      {editor && (
+      {editor && editor.epoch === epoch && mode === 'authenticated' && (
         <ProductForm
           key={`${editor.product?.id ?? 'new'}:${editor.product?.version ?? 'new'}`}
           branchId={branch.id}
@@ -200,13 +215,29 @@ function ProductCatalog() {
           product={editor.product}
           open={editor.opened}
           onClose={closeEditor}
-          onSaved={finishSave}
+          onSaved={() => finishSave(editor.epoch)}
         />
       )}
-      {error && (
-        <p className="form-error" role="alert">
-          {error}
+      {saved && (
+        <p ref={saveNotice} role="status" tabIndex={-1}>
+          상품 저장이 완료되었습니다.
         </p>
+      )}
+      {error && (
+        <div className="form-error" role="alert">
+          <p>{error}</p>
+          <button
+            ref={retryButton}
+            className="button button-outline"
+            type="button"
+            onClick={() => {
+              retryPending.current = true
+              setRevision((current) => current + 1)
+            }}
+          >
+            목록 다시 조회
+          </button>
+        </div>
       )}
       {!error && !result && <p role="status">상품을 불러오는 중입니다.</p>}
       {result && !result.products.length && (
@@ -251,27 +282,6 @@ function ProductCatalog() {
             </tbody>
           </table>
         </div>
-        <nav className="pagination" aria-label="상품 목록 페이지">
-          <button
-            className="button button-outline"
-            disabled={!result || page === 1}
-            onClick={() => changePage(page - 1)}
-            aria-label="이전 상품 페이지"
-          >
-            이전
-          </button>
-          <span className="pagination-current" aria-current="page">
-            {page}페이지
-          </span>
-          <button
-            className="button button-outline"
-            disabled={!result?.hasMore}
-            onClick={() => changePage(page + 1)}
-            aria-label="다음 상품 페이지"
-          >
-            다음
-          </button>
-        </nav>
       </div>
       <p className="settings-list-help">
         <Info size={18} aria-hidden="true" />
@@ -281,7 +291,7 @@ function ProductCatalog() {
   )
 }
 
-/** 탭은 표시만 바꾸고 두 목록의 조회·페이지·초안은 같은 권한 범위 안에서 유지한다. */
+/** 탭은 표시만 바꾸고 두 목록의 조회·초안은 같은 권한 범위 안에서 유지한다. */
 function SettingsWorkspace() {
   const prefix = useId()
   const [selectedTab, setSelectedTab] = useState<SettingsTab>('products')

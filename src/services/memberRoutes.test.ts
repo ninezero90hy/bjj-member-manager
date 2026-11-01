@@ -23,7 +23,6 @@ const DIRECTORY: MemberDirectory = {
   members: [],
   today: '2026-10-07',
   environment: 'test',
-  pagination: { page: 1, pageSize: 20, hasMore: false },
 }
 const PROFILE: MemberProfile = {
   branchId: 'synthetic-dojo',
@@ -77,11 +76,9 @@ afterEach(() => vi.restoreAllMocks())
 
 describe('회원 목록·상세 브라우저 loader', () => {
   it('유효한 목록 URL을 기존 검색 계약으로 정규화하고 같은 API에 전달한다', async () => {
-    const secondPage = { ...DIRECTORY, pagination: { ...DIRECTORY.pagination, page: 2 } }
-    vi.mocked(memberManagement.list).mockResolvedValueOnce(secondPage)
     const result = await loadMembersRoute(args('?q=%20%EA%B9%80%20&status=none&page=2'))
-    expect(result.search).toEqual({ q: '김', status: 'none', page: 2 })
-    expect(result).toMatchObject({ epoch: 1, branchId: 'synthetic-dojo', result: secondPage })
+    expect(result.search).toEqual({ q: '김', status: 'none' })
+    expect(result).toMatchObject({ epoch: 1, branchId: 'synthetic-dojo', result: DIRECTORY })
     expect(memberManagement.list).toHaveBeenCalledWith(
       'synthetic-dojo',
       result.search,
@@ -91,7 +88,14 @@ describe('회원 목록·상세 브라우저 loader', () => {
     expect(memberManagement.find).not.toHaveBeenCalled()
   })
 
-  it.each(['?page=0', '?q=one&q=two', '?status=unknown', '?page=1001', '?unsupported=1'])(
+  it.each([
+    '?page=0',
+    '?q=one&q=two',
+    '?status=unknown',
+    '?page=1001',
+    '?page=2&page=3',
+    '?unsupported=1',
+  ])(
     '잘못된 목록 URL %s는 정상 인증 범위의 오류를 반환하고 회원 API를 호출하지 않는다',
     async (search) => {
       const result = await loadMembersRoute(args(search))
@@ -99,7 +103,7 @@ describe('회원 목록·상세 브라우저 loader', () => {
         epoch: 1,
         branchId: 'synthetic-dojo',
         error: expect.any(String),
-        search: { q: '', status: 'all', page: 1 },
+        search: { q: '', status: 'all' },
       })
       expect(result.result).toBeUndefined()
       expect(memberManagement.list).not.toHaveBeenCalled()
@@ -129,7 +133,7 @@ describe('회원 목록·상세 브라우저 loader', () => {
   it('미배정 지점 URL은 검색이 유효해도 회원 자료를 읽지 않는다', async () => {
     expect(await loadMembersRoute(args('', undefined, 'unassigned'))).toMatchObject({
       epoch: 1,
-      search: { q: '', status: 'all', page: 1 },
+      search: { q: '', status: 'all' },
     })
     expect(memberManagement.list).not.toHaveBeenCalled()
     expect(memberManagement.find).not.toHaveBeenCalled()

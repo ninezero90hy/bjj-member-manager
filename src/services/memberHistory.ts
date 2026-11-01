@@ -9,7 +9,6 @@ import type {
 import { parseHistory } from './memberRepository'
 
 const INVALID_HISTORY = '저장된 이력 응답을 확인할 수 없습니다.'
-const HISTORY_PAGE_SIZE = 20
 
 function record(value: unknown): Record<string, unknown> {
   if (value === null || typeof value !== 'object' || Array.isArray(value))
@@ -147,7 +146,7 @@ function pausePurchaseMetadata(
   }
 }
 function entries(value: unknown): unknown[] {
-  if (!Array.isArray(value) || value.length > HISTORY_PAGE_SIZE) throw new Error(INVALID_HISTORY)
+  if (!Array.isArray(value)) throw new Error(INVALID_HISTORY)
   return value
 }
 
@@ -156,10 +155,9 @@ export function parseManagedHistory(
   value: unknown,
   branchId: string,
   memberId: string,
-  page: number,
 ): MemberHistory {
   const response = record(value)
-  const history = parseHistory(value, branchId, memberId, page)
+  const history = parseHistory(value, branchId, memberId)
   entries(response.periods)
   return {
     ...history,

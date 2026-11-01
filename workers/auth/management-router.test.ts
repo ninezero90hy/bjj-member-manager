@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { sessionCsrf } from './access.ts'
 import { AuthError, type AuthEnvironment } from './http.ts'
 import { adminManagementResponse, type ManagementDependencies } from './management-router.ts'
-import type { AdminManagementPage, ManagedAdmin } from './management.ts'
+import type { AdminManagementDirectory, ManagedAdmin } from './management.ts'
 import type { AdminSession } from './sessions.ts'
 
 const ORIGIN = 'https://admin.example.com'
@@ -43,7 +43,7 @@ const APPROVAL_INPUT = {
   dojoIds: ['rouge-suwon'],
 }
 const UPDATE_INPUT = { version: 1, role: 'branch_admin', enabled: true, dojoIds: ['rouge-suwon'] }
-const LIST_PAGE: AdminManagementPage = {
+const LIST_PAGE: AdminManagementDirectory = {
   admins: [MANAGED_ADMIN],
   requests: [
     {
@@ -55,9 +55,6 @@ const LIST_PAGE: AdminManagementPage = {
     },
   ],
   dojos: SUPER_SESSION.dojos,
-  page: 1,
-  pageSize: 20,
-  hasMore: false,
 }
 
 type SessionStore = NonNullable<ManagementDependencies['sessions']>
@@ -263,9 +260,8 @@ describe('administrator management listing', () => {
     { search: '', page: 1 },
     { search: '?page=2', page: 2 },
     { search: '?page=1000', page: 1000 },
-  ])('passes verified actor and bounded page $page to the store', async ({ search, page }) => {
+  ])('validates legacy page $page and returns the entire directory', async ({ search }) => {
     const dependencies = dependenciesFixture()
-    dependencies.management.list.mockResolvedValue({ ...LIST_PAGE, page })
     const response = await adminManagementResponse(
       await managementRequest('GET', `${COLLECTION}${search}`),
       ENVIRONMENT,
@@ -276,9 +272,8 @@ describe('administrator management listing', () => {
     expect(dependencies.management.list).toHaveBeenCalledExactlyOnceWith(
       { adminId: SUPER_SESSION.admin.id, credential: SESSION_CREDENTIAL },
       NOW.toISOString(),
-      page,
     )
-    expect(await response.json()).toEqual({ ...LIST_PAGE, page })
+    expect(await response.json()).toEqual(LIST_PAGE)
     expect(response.headers.get('Cache-Control')).toBe('no-store')
   })
 

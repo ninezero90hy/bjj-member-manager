@@ -2,7 +2,7 @@ import { parseAdminDashboard } from '../src/domain/adminDashboard.ts'
 import { verifyAttendanceRangeRuntime } from './verify-attendance-range.ts'
 import { todayInSeoul, addDays } from '../src/domain/membership.ts'
 import {
-  parseAttendancePage,
+  parseAttendanceList,
   parseAttendanceReceipt,
   parseAttendanceChanges,
   parseAttendanceRange,
@@ -325,7 +325,7 @@ export async function verifyDeviceRuntime(
     assert.equal(memberAttendance.status, 200)
     assert.equal(memberAttendance.headers.get('Cache-Control'), 'no-store')
     assert.equal(
-      parseAttendancePage(await memberAttendance.json(), dojo, runtimeMember, null, 1).entries[0]
+      parseAttendanceList(await memberAttendance.json(), dojo, runtimeMember, null).entries[0]
         .version,
       2,
     )
@@ -345,7 +345,7 @@ export async function verifyDeviceRuntime(
     })
     assert.equal(changesResponse.status, 200)
     assert.equal(
-      parseAttendanceChanges(await changesResponse.json(), dojo, runtimeMember, 1).entries.length,
+      parseAttendanceChanges(await changesResponse.json(), dojo, runtimeMember).entries.length,
       2,
     )
     assert.equal(
@@ -369,12 +369,12 @@ export async function verifyDeviceRuntime(
       runtimeFetch,
     )
     const dashboard = async () => {
-      const response = await runtimeFetch(`/api/admin/dojos/${dojo}/dashboard?page=1`, {
+      const response = await runtimeFetch(`/api/admin/dojos/${dojo}/dashboard`, {
         headers: adminHeaders,
       })
       assert.equal(response.status, 200)
       assert.equal(response.headers.get('Cache-Control'), 'no-store')
-      const result = parseAdminDashboard(await response.json(), dojo, 1)
+      const result = parseAdminDashboard(await response.json(), dojo)
       assert.equal(result.today, today)
       return result
     }

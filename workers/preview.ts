@@ -18,7 +18,6 @@ import type {
 const FIXTURE_MARKER_ID = 'fixture-seed-v1'
 const FIXTURE_OPERATION = 'development_fixture_seed'
 const PREVIEW_BODY_LIMIT_BYTES = 4096
-const HISTORY_PAGE_SIZE = 20
 const MAX_HISTORY_PAGE = 1000
 const FIRST_PRINTABLE_ASCII = 32
 const ASCII_DELETE = 127
@@ -347,7 +346,7 @@ export function createD1PreviewReader(
         }
       })
     },
-    async history(branchId, memberId, page) {
+    async history(branchId, memberId) {
       const members = await queryRows<{ id: string }>(
         database
           .prepare('SELECT id FROM members WHERE dojo_id = ? AND id = ?')
@@ -359,9 +358,9 @@ export function createD1PreviewReader(
           database
             .prepare(
               `SELECT ${columns} FROM ${table} WHERE dojo_id = ? AND member_id = ?
-              ORDER BY ${order}, id DESC LIMIT ? OFFSET ?`,
+              ORDER BY ${order}, id DESC`,
             )
-            .bind(branchId, memberId, HISTORY_PAGE_SIZE + 1, (page - 1) * HISTORY_PAGE_SIZE),
+            .bind(branchId, memberId),
         )
       const [periods, purchases, payments, refunds, pauses, changes] = await Promise.all([
         historyRows<MembershipPeriodHistory>(
@@ -403,19 +402,12 @@ export function createD1PreviewReader(
       return {
         branchId,
         memberId,
-        periods: periods.slice(0, HISTORY_PAGE_SIZE),
-        purchases: purchases.slice(0, HISTORY_PAGE_SIZE),
-        payments: payments.slice(0, HISTORY_PAGE_SIZE),
-        refunds: refunds.slice(0, HISTORY_PAGE_SIZE),
-        pauses: pauses.slice(0, HISTORY_PAGE_SIZE),
-        changes: changes.slice(0, HISTORY_PAGE_SIZE),
-        pagination: {
-          page,
-          pageSize: HISTORY_PAGE_SIZE,
-          hasMore: [periods, purchases, payments, refunds, pauses, changes].some(
-            (group) => group.length > HISTORY_PAGE_SIZE,
-          ),
-        },
+        periods,
+        purchases,
+        payments,
+        refunds,
+        pauses,
+        changes,
       }
     },
   }

@@ -23,9 +23,6 @@ const DIRECTORY: AdminDirectory = {
   admins: [],
   requests: [],
   dojos: [],
-  page: 1,
-  pageSize: 20,
-  hasMore: false,
 }
 const INVALID_QUERIES: { reason: string; search: string }[] = [
   { reason: '0페이지', search: '?page=0' },
@@ -72,26 +69,24 @@ describe('계정 브라우저 loader', () => {
 
   it('배정 지점 없는 총관리자도 기본 1페이지를 한 번 조회한다', async () => {
     const result = await loadAccountsRoute(args())
-    expect(result).toEqual({ epoch: 1, page: 1, result: DIRECTORY })
+    expect(result).toEqual({ epoch: 1, search: '', result: DIRECTORY })
     expect(result).not.toHaveProperty('branchId')
-    expect(adminManagement.list).toHaveBeenCalledExactlyOnceWith(1, expect.any(AbortSignal))
+    expect(adminManagement.list).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal))
   })
 
-  it('URL의 페이지를 지점이나 권한 버전 인자 없이 기존 서비스에 전달한다', async () => {
-    const secondPage: AdminDirectory = { ...DIRECTORY, page: 2 }
-    vi.mocked(adminManagement.list).mockResolvedValueOnce(secondPage)
+  it('유효한 기존 URL은 전체 목록을 조회한다', async () => {
     expect(await loadAccountsRoute(args('?page=2'))).toEqual({
       epoch: 1,
-      page: 2,
-      result: secondPage,
+      search: '?page=2',
+      result: DIRECTORY,
     })
-    expect(adminManagement.list).toHaveBeenCalledExactlyOnceWith(2, expect.any(AbortSignal))
+    expect(adminManagement.list).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal))
   })
 
   it.each(INVALID_QUERIES)('$reason 입력은 파서와 loader에서 거절한다', async ({ search }) => {
     expect(() => parseAccountsPage(new URLSearchParams(search))).toThrow(RangeError)
     const result = await loadAccountsRoute(args(search))
-    expect(result).toEqual({ epoch: 1, page: 1, error: expect.any(String) })
+    expect(result).toEqual({ epoch: 1, search, error: expect.any(String) })
     expect(result.result).toBeUndefined()
     expect(adminManagement.list).not.toHaveBeenCalled()
   })
@@ -103,21 +98,21 @@ describe('계정 브라우저 loader', () => {
       dojos: [{ id: 'synthetic-dojo', slug: 'synthetic', name: '가상 지점' }],
     }
     vi.mocked(adminAuth.session).mockResolvedValueOnce(branchSession)
-    expect(await loadAccountsRoute(args('?page=2'))).toEqual({ epoch: 1, page: 2 })
+    expect(await loadAccountsRoute(args('?page=2'))).toEqual({ epoch: 1, search: '?page=2' })
     vi.mocked(adminAuth.configuration).mockResolvedValueOnce({
       enabled: false,
       configured: false,
       previewEnabled: true,
     })
     await adminSession.refreshSession()
-    expect(await loadAccountsRoute(args())).toEqual({ epoch: 2, page: 1 })
+    expect(await loadAccountsRoute(args())).toEqual({ epoch: 2, search: '' })
     expect(adminManagement.list).not.toHaveBeenCalled()
   })
 
   it('목록 실패는 해당 페이지의 오류로 남기며 빈 성공 목록으로 바꾸지 않는다', async () => {
     vi.mocked(adminManagement.list).mockRejectedValueOnce(new Error('계정 응답 실패'))
     const result = await loadAccountsRoute(args('?page=2'))
-    expect(result).toEqual({ epoch: 1, page: 2, error: '계정 응답 실패' })
+    expect(result).toEqual({ epoch: 1, search: '?page=2', error: '계정 응답 실패' })
     expect(result.result).toBeUndefined()
     expect(adminManagement.list).toHaveBeenCalledTimes(1)
   })

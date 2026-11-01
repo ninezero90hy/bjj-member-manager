@@ -33,9 +33,9 @@ type MemberHistoryPanelProps = {
 type HistoryRequest = {
   branchId: string
   memberId: string
-  page: number
   adminVersion?: number
   authenticated: boolean
+  revision: number
 }
 type HistoryState = HistoryRequest &
   ({ status: 'ready'; history: MemberHistory } | { status: 'error' })
@@ -185,8 +185,8 @@ const changeColumns: HistoryColumn<MembershipChangeHistory>[] = [
   { heading: '사유', value: (change) => change.reason.trim() || '-', wrap: true },
 ]
 
-/** 조회 범위가 바뀌면 이전 요청을 취소하고 지점·회원·페이지가 일치하는 이력만 반영한다. */
-function useMemberHistory(branchId: string, memberId: string, page: number) {
+/** 조회 범위가 바뀌면 이전 요청을 취소하고 지점·회원이 일치하는 이력만 반영한다. */
+function useMemberHistory(branchId: string, memberId: string, revision: number) {
   const { mode, session, refreshSession } = useAdminAuth()
   const authenticated = mode === 'authenticated'
   const adminVersion = session?.admin.version
@@ -194,21 +194,17 @@ function useMemberHistory(branchId: string, memberId: string, page: number) {
 
   useEffect(() => {
     const controller = new AbortController()
-    const scope = { branchId, memberId, page, adminVersion, authenticated }
+    const scope = { branchId, memberId, adminVersion, authenticated, revision }
     if (authenticated && adminVersion === undefined) return
 
     const operation =
       authenticated && adminVersion !== undefined
-        ? memberManagement.history(branchId, memberId, page, adminVersion, controller.signal)
-        : memberRepository.history(branchId, memberId, page, controller.signal, adminVersion)
+        ? memberManagement.history(branchId, memberId, adminVersion, controller.signal)
+        : memberRepository.history(branchId, memberId, controller.signal, adminVersion)
     operation
       .then((history) => {
         if (controller.signal.aborted) return
-        if (
-          history.branchId !== branchId ||
-          history.memberId !== memberId ||
-          history.pagination.page !== page
-        ) {
+        if (history.branchId !== branchId || history.memberId !== memberId) {
           setState({ ...scope, status: 'error' })
           return
         }
@@ -226,14 +222,14 @@ function useMemberHistory(branchId: string, memberId: string, page: number) {
       })
 
     return () => controller.abort()
-  }, [branchId, memberId, page, adminVersion, authenticated, refreshSession])
+  }, [branchId, memberId, adminVersion, authenticated, refreshSession, revision])
 
   if (
     state?.branchId !== branchId ||
     state.memberId !== memberId ||
-    state.page !== page ||
     state.adminVersion !== adminVersion ||
-    state.authenticated !== authenticated
+    state.authenticated !== authenticated ||
+    state.revision !== revision
   ) {
     return undefined
   }
@@ -253,7 +249,7 @@ function HistoryTable<Row extends { id: string }>({
     return (
       <section className="member-history-table">
         <h3>{title}</h3>
-        <p className="muted">이 페이지에 표시할 {title}이 없습니다.</p>
+        <p className="muted">표시할 {title}이 없습니다.</p>
       </section>
     )
   }
@@ -417,12 +413,11 @@ function ScopedMemberHistoryPanel({
   onSaved,
   compact = false,
 }: MemberHistoryPanelProps) {
-  const [page, setPage] = useState(1)
   const { mode } = useAdminAuth()
   const authenticated = mode === 'authenticated'
-  const state = useMemberHistory(branchId, memberId, page)
+  const [revision, setRevision] = useState(0)
+  const state = useMemberHistory(branchId, memberId, revision)
   const loading = !state
-  const hasMore = state?.status === 'ready' && state.history.pagination.hasMore
 
   function renderHistory() {
     if (!state) {
@@ -434,9 +429,12 @@ function ScopedMemberHistoryPanel({
     }
     if (state.status === 'error') {
       return (
-        <p role="alert" className="form-error">
-          회원권 이력을 불러오지 못했습니다. 새로고침 후 다시 확인해주세요.
-        </p>
+        <div role="alert" className="form-error">
+          <p>회원권 이력을 불러오지 못했습니다.</p>
+          <button type="button" onClick={() => setRevision((value) => value + 1)}>
+            이력 다시 조회
+          </button>
+        </div>
       )
     }
     return (
@@ -473,29 +471,6 @@ function ScopedMemberHistoryPanel({
         {!authenticated && <span className="preview-tag">가상 이력 · 조회 전용</span>}
       </div>
       {renderHistory()}
-      <nav className="pagination" aria-label="회원권 이력 페이지">
-        <button
-          type="button"
-          className="button button-outline"
-          disabled={loading || page === 1}
-          onClick={() => setPage(page - 1)}
-          aria-label="이전 페이지"
-        >
-          이전
-        </button>
-        <span className="pagination-current" aria-current="page" aria-live="polite">
-          {page}페이지
-        </span>
-        <button
-          type="button"
-          className="button button-outline"
-          disabled={loading || !hasMore}
-          onClick={() => setPage(page + 1)}
-          aria-label="다음 페이지"
-        >
-          다음
-        </button>
-      </nav>
     </section>
   )
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAdminAuth } from './useAdminAuth'
-import type { AttendancePage } from '../domain/adminAttendance'
+import type { AttendanceList } from '../domain/adminAttendance'
 import { loadAdminAttendance } from '../services/adminAttendance'
 import { requiresAdminSessionRefresh } from '../services/adminAuth'
 
@@ -9,17 +9,16 @@ export function useAdminAttendance(
   branchId: string,
   memberId: string | null,
   date: string | null,
-  page: number,
   revision: number,
 ) {
   const { session, refreshSession } = useAdminAuth()
   const version = session?.admin.version
-  const scope = JSON.stringify([branchId, memberId, date, page, revision, version])
-  const [state, setState] = useState<{ scope: string; result?: AttendancePage; error?: string }>()
+  const scope = JSON.stringify([branchId, memberId, date, revision, version])
+  const [state, setState] = useState<{ scope: string; result?: AttendanceList; error?: string }>()
   useEffect(() => {
     if (!version) return
     const controller = new AbortController()
-    void loadAdminAttendance(branchId, memberId, date, page, version, controller.signal)
+    void loadAdminAttendance(branchId, memberId, date, version, controller.signal)
       .then((result) => {
         if (!controller.signal.aborted) setState({ scope, result })
       })
@@ -29,7 +28,7 @@ export function useAdminAttendance(
         setState({ scope, error: '출석 기록을 불러오지 못했습니다. 다시 확인해주세요.' })
       })
     return () => controller.abort()
-  }, [branchId, memberId, date, page, revision, version, scope, refreshSession])
+  }, [branchId, memberId, date, revision, version, scope, refreshSession])
   if (state?.scope !== scope) return { loading: true }
   return { loading: false, result: state.result, error: state.error }
 }

@@ -12,7 +12,11 @@ import { createMembershipPurchaseStore } from '../memberships/purchases.ts'
 import { parsePurchaseInput } from '../../src/domain/membershipPurchase.ts'
 import { parseMemberEdit, parseMemberWithdrawal } from '../../src/domain/memberChanges.ts'
 import { createMemberChangeStore } from './changes.ts'
-import { parseMemberRegistration, parseMemberSearch } from '../../src/domain/memberManagement.ts'
+import {
+  parseMemberListSearch,
+  parseMemberRegistration,
+  parseMemberSearch,
+} from '../../src/domain/memberManagement.ts'
 import { addDays, todayInSeoul } from '../../src/domain/membership.ts'
 import { assertSessionCsrf } from '../auth/access.ts'
 import { readAdminBranchSession, type BranchAccessDependencies } from '../auth/branch-access.ts'
@@ -134,7 +138,13 @@ export async function memberManagementResponse(
         return authJson({ branchId, member, today, environment: environmentName })
       }
       return authJson({
-        ...(await queries.list(actor, branchId, parseMemberSearch(url.searchParams), today, now)),
+        ...(await queries.list(
+          actor,
+          branchId,
+          parseMemberListSearch(url.searchParams),
+          today,
+          now,
+        )),
         environment: environmentName,
       })
     }
