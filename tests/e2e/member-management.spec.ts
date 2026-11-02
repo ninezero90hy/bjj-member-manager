@@ -3403,7 +3403,10 @@ test('태블릿 지점 불일치와 해제 후 회원 확인은 회원 조회로
   )
 })
 
-test('회원권 여섯 이력과 회원정보 변경의 201건을 끝까지 표시한다', async ({ page }, testInfo) => {
+const history201PeriodDate = (id: string) =>
+  new Date(Date.UTC(2026, 0, 1 + Number(id))).toISOString().slice(0, 10)
+
+async function mockMemberHistory201(page: Page) {
   await mockMemberDetail(page)
   const recording = {
     recordedBy: '가상 처리자',
@@ -3411,15 +3414,13 @@ test('회원권 여섯 이력과 회원정보 변경의 201건을 끝까지 표�
     recordedAt: '2026-10-07T00:00:00.000Z',
   }
   const indices = Array.from({ length: 201 }, (_, index) => String(index).padStart(3, '0'))
-  const periodDate = (id: string) =>
-    new Date(Date.UTC(2026, 0, 1 + Number(id))).toISOString().slice(0, 10)
   const history: MemberHistory = {
     branchId: member.branchId,
     memberId: member.id,
     periods: indices.map((id) => ({
       id: `period-${id}`,
-      startDate: periodDate(id),
-      endDate: periodDate(id),
+      startDate: history201PeriodDate(id),
+      endDate: history201PeriodDate(id),
       status: 'active',
     })),
     purchases: indices.map((id) => ({
@@ -3509,17 +3510,26 @@ test('회원권 여섯 이력과 회원정보 변경의 201건을 끝까지 표�
   })
   await page.goto(`/admin/suwon/members/${member.id}`)
   await openMembershipHistory(page)
-  const initialHistoryRequests = historyRequests.length
-  expect(initialHistoryRequests).toBeGreaterThan(0)
-  const checks = [
-    { title: '구매 이력', value: (id: string) => `상품 ${id}` },
-    { title: '결제 이력', value: (id: string) => `메모 ${id}` },
-    { title: '이용기간 이력', value: (id: string) => `${periodDate(id)} ~ ${periodDate(id)}` },
-    { title: '휴회 이력', value: (id: string) => `휴회 ${id}` },
-    { title: '환불 이력', value: (id: string) => `환불 ${id}` },
-    { title: '기간 변경 이력', value: (id: string) => `변경 ${id}` },
-  ]
-  for (const [index, check] of checks.entries()) {
+  return { indices, queries, historyRequests }
+}
+
+const history201Checks = [
+  { title: '구매 이력', value: (id: string) => `상품 ${id}` },
+  { title: '결제 이력', value: (id: string) => `메모 ${id}` },
+  {
+    title: '이용기간 이력',
+    value: (id: string) => `${history201PeriodDate(id)} ~ ${history201PeriodDate(id)}`,
+  },
+  { title: '휴회 이력', value: (id: string) => `휴회 ${id}` },
+  { title: '환불 이력', value: (id: string) => `환불 ${id}` },
+  { title: '기간 변경 이력', value: (id: string) => `변경 ${id}` },
+]
+
+for (const [index, check] of history201Checks.entries()) {
+  test(`회원 상세 전체 이력 201건: ${check.title}을 끝까지 표시한다`, async ({
+    page,
+  }, testInfo) => {
+    const { indices } = await mockMemberHistory201(page)
     await openMembershipHistory(page, check.title)
     const rows = page.getByRole('table', { name: check.title, exact: true }).locator('tbody tr')
     await expect(rows).toHaveCount(201)
@@ -3529,9 +3539,33 @@ test('회원권 여섯 이력과 회원정보 변경의 201건을 끝까지 표�
     await last.scrollIntoViewIfNeeded()
     await expect(last).toBeInViewport()
     await page.screenshot({ path: testInfo.outputPath(`history-${index}-last.png`) })
-  }
-  expect(historyRequests).toHaveLength(initialHistoryRequests)
+  })
+}
 
+test('회원 상세 전체 이력 201건: 이력 탭 왕복은 추가 history GET을 보내지 않는다', async ({
+  page,
+}) => {
+  const { historyRequests } = await mockMemberHistory201(page)
+  const initialHistoryRequests = historyRequests.length
+  expect(initialHistoryRequests).toBeGreaterThan(0)
+  for (const check of history201Checks) {
+    await openMembershipHistory(page, check.title)
+  }
+  await openMembershipHistory(page, history201Checks[0].title)
+  expect(historyRequests).toHaveLength(initialHistoryRequests)
+})
+
+test('회원 상세 전체 이력 201건: 깊은 스크롤 뒤 가로 화면의 두 탭을 키보드로 이동한다', async ({
+  page,
+}, testInfo) => {
+  await mockMemberHistory201(page)
+  await openMembershipHistory(page, '기간 변경 이력')
+  const last = page
+    .getByRole('table', { name: '기간 변경 이력', exact: true })
+    .locator('tbody tr')
+    .last()
+  await last.scrollIntoViewIfNeeded()
+  await expect(last).toBeInViewport()
   await page.setViewportSize({ width: 844, height: 390 })
   const mainTabs = page.getByRole('tablist', { name: '회원 상세 보기', exact: true })
   const firstMain = mainTabs.getByRole('tab', { name: '회원권', exact: true })
@@ -3568,7 +3602,13 @@ test('회원권 여섯 이력과 회원정보 변경의 201건을 끝까지 표�
   await expectFocusedInsideViewport(firstHistory)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({ path: testInfo.outputPath('landscape-history-tabs-844x390.png') })
+})
 
+test('회원 상세 전체 이력 201건: 회원 정보 변경과 가로 화면 편집을 확인한다', async ({
+  page,
+}, testInfo) => {
+  const { indices, queries } = await mockMemberHistory201(page)
+  await page.setViewportSize({ width: 844, height: 390 })
   await page.getByRole('tab', { name: '회원 정보', exact: true }).click()
   const table = page.getByRole('table', { name: '회원 정보 변경 내역', exact: true })
   const tableScroll = table.locator('..')
