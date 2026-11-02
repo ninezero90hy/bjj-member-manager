@@ -1079,16 +1079,18 @@
 .member-summary-availability {
   margin: 0;
 }
+.member-current-period {
+  margin-top: var(--mat-space-5);
+}
 .member-current-period h2 {
-  margin-bottom: var(--mat-space-5);
+  margin-bottom: var(--mat-space-3);
+  font-size: var(--mat-text-label);
 }
 .member-period-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--mat-space-6);
-  padding: var(--mat-space-5);
-  border-radius: var(--mat-radius-control);
-  background: var(--mat-surface-subtle);
+  margin: 0;
 }
 .member-period-grid.detail-list > div {
   display: grid;
@@ -1099,9 +1101,10 @@
 }
 .member-period-grid.detail-list dd {
   margin: 0;
-  font-size: var(--mat-text-title);
-  line-height: var(--mat-line-title);
+  font-size: var(--mat-text-label);
+  line-height: var(--mat-line-label);
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .member-history-group {
   margin-block: var(--mat-space-5);
@@ -1232,6 +1235,17 @@
   border-bottom: 1px solid var(--mat-border);
   margin-bottom: var(--mat-space-6);
 }
+.member-history-tabs {
+  display: flex;
+  overflow-x: auto;
+  gap: var(--mat-space-2);
+  border-bottom: 1px solid var(--mat-border);
+  margin-bottom: var(--mat-space-6);
+}
+.member-history-tabs .member-detail-tab {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
 .member-detail-tab {
   display: inline-flex;
   align-items: center;
@@ -1278,7 +1292,8 @@
     width: min(220px, 100%);
   }
   .member-period-grid {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--mat-space-4);
   }
   .admin-action-dialog {
     width: calc(100vw - 24px);

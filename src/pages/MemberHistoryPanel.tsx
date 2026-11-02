@@ -1,7 +1,7 @@
 import { MembershipPauseResolutionPanel } from './MembershipPauseResolutionPanel'
 import type { ManagedMember } from '../domain/memberManagement'
-import { useEffect, useState } from 'react'
-import type { ReactNode } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 import { EmptyState } from '../components/shared'
 import type {
   MemberHistory,
@@ -40,6 +40,16 @@ type HistoryRequest = {
 type HistoryState = HistoryRequest &
   ({ status: 'ready'; history: MemberHistory } | { status: 'error' })
 type HistoryColumn<Row> = { heading: string; value: (row: Row) => ReactNode; wrap?: boolean }
+
+const historyTabs = [
+  '구매 이력',
+  '결제 이력',
+  '이용기간 이력',
+  '휴회 이력',
+  '환불 이력',
+  '기간 변경 이력',
+] as const
+export type HistoryTab = (typeof historyTabs)[number]
 
 const paymentMethodLabels: Record<PaymentHistory['method'], string> = {
   cash: '현금',
@@ -293,12 +303,30 @@ function HistoryTable<Row extends { id: string }>({
 function HistoryGroup({
   title,
   compact,
+  selectedTab,
+  prefix,
   children,
 }: {
-  title: string
+  title: HistoryTab
   compact: boolean
+  selectedTab?: HistoryTab
+  prefix: string
   children: ReactNode
 }) {
+  if (selectedTab) {
+    const index = historyTabs.indexOf(title)
+    return (
+      <div
+        role="tabpanel"
+        id={`${prefix}-panel-${index}`}
+        aria-labelledby={`${prefix}-tab-${index}`}
+        tabIndex={0}
+        hidden={selectedTab !== title}
+      >
+        {children}
+      </div>
+    )
+  }
   if (!compact) return children
   return (
     <details className="member-history-group">
@@ -314,12 +342,16 @@ function HistoryRecords({
   authenticated,
   compact,
   pauseActions,
+  selectedTab,
+  prefix,
 }: {
   history: MemberHistory
   currentPeriodId?: string
   authenticated: boolean
   compact: boolean
   pauseActions: ReactNode
+  selectedTab?: HistoryTab
+  prefix: string
 }) {
   const groups = [
     history.periods,
@@ -329,7 +361,7 @@ function HistoryRecords({
     history.refunds,
     history.changes,
   ]
-  if (groups.every((records) => !records.length)) {
+  if (!selectedTab && groups.every((records) => !records.length)) {
     return <EmptyState title="저장된 이력이 없습니다" />
   }
 
@@ -347,32 +379,41 @@ function HistoryRecords({
 
   return (
     <>
-      <HistoryGroup title="이용기간 이력" compact={compact}>
+      <HistoryGroup
+        title="이용기간 이력"
+        compact={compact}
+        selectedTab={selectedTab}
+        prefix={prefix}
+      >
         <HistoryTable title="이용기간 이력" rows={history.periods} columns={periodColumns} />
       </HistoryGroup>
-      <HistoryTable
-        title="구매 이력"
-        rows={history.purchases}
-        columns={withRecording(purchaseColumns, authenticated)}
-      />
-      <HistoryTable
-        title="결제 이력"
-        rows={history.payments}
-        columns={withRecording(
-          authenticated
-            ? [
-                ...paymentColumns,
-                {
-                  heading: '결제 메모',
-                  value: (payment: PaymentHistory) => payment.note || '-',
-                  wrap: true,
-                },
-              ]
-            : paymentColumns,
-          authenticated,
-        )}
-      />
-      <HistoryGroup title="휴회 이력" compact={compact}>
+      <HistoryGroup title="구매 이력" compact={false} selectedTab={selectedTab} prefix={prefix}>
+        <HistoryTable
+          title="구매 이력"
+          rows={history.purchases}
+          columns={withRecording(purchaseColumns, authenticated)}
+        />
+      </HistoryGroup>
+      <HistoryGroup title="결제 이력" compact={false} selectedTab={selectedTab} prefix={prefix}>
+        <HistoryTable
+          title="결제 이력"
+          rows={history.payments}
+          columns={withRecording(
+            authenticated
+              ? [
+                  ...paymentColumns,
+                  {
+                    heading: '결제 메모',
+                    value: (payment: PaymentHistory) => payment.note || '-',
+                    wrap: true,
+                  },
+                ]
+              : paymentColumns,
+            authenticated,
+          )}
+        />
+      </HistoryGroup>
+      <HistoryGroup title="휴회 이력" compact={compact} selectedTab={selectedTab} prefix={prefix}>
         <HistoryTable
           title="휴회 이력"
           rows={history.pauses}
@@ -383,14 +424,19 @@ function HistoryRecords({
         />
         {pauseActions}
       </HistoryGroup>
-      <HistoryGroup title="환불 이력" compact={compact}>
+      <HistoryGroup title="환불 이력" compact={compact} selectedTab={selectedTab} prefix={prefix}>
         <HistoryTable
           title="환불 이력"
           rows={history.refunds}
           columns={withRecording(refundColumns, authenticated)}
         />
       </HistoryGroup>
-      <HistoryGroup title="기간 변경 이력" compact={compact}>
+      <HistoryGroup
+        title="기간 변경 이력"
+        compact={compact}
+        selectedTab={selectedTab}
+        prefix={prefix}
+      >
         <HistoryTable
           title="기간 변경 이력"
           rows={history.changes}
@@ -412,12 +458,34 @@ function ScopedMemberHistoryPanel({
   today,
   onSaved,
   compact = false,
-}: MemberHistoryPanelProps) {
+  selectedTab,
+  onSelectTab,
+}: MemberHistoryPanelProps & { selectedTab: HistoryTab; onSelectTab: (tab: HistoryTab) => void }) {
   const { mode } = useAdminAuth()
   const authenticated = mode === 'authenticated'
   const [revision, setRevision] = useState(0)
   const state = useMemberHistory(branchId, memberId, revision)
   const loading = !state
+  const prefix = useId()
+  const tabButtons = useRef(new Map<HistoryTab, HTMLButtonElement>())
+  const managedTabs = authenticated && Boolean(managedMember)
+
+  function navigateTabs(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const lastIndex = historyTabs.length - 1
+    const destinations: Record<string, number> = {
+      ArrowLeft: (index + lastIndex) % historyTabs.length,
+      ArrowRight: (index + 1) % historyTabs.length,
+      Home: 0,
+      End: lastIndex,
+    }
+    const nextIndex = destinations[event.key]
+    if (nextIndex === undefined) return
+    event.preventDefault()
+    const nextTab = historyTabs[nextIndex]
+    if (!nextTab) return
+    onSelectTab(nextTab)
+    tabButtons.current.get(nextTab)?.focus()
+  }
 
   function renderHistory() {
     if (!state) {
@@ -444,6 +512,8 @@ function ScopedMemberHistoryPanel({
           currentPeriodId={currentPeriodId}
           authenticated={authenticated}
           compact={compact}
+          selectedTab={managedTabs ? selectedTab : undefined}
+          prefix={prefix}
           pauseActions={
             authenticated &&
             managedMember &&
@@ -470,12 +540,44 @@ function ScopedMemberHistoryPanel({
         <h2>회원권 이력</h2>
         {!authenticated && <span className="preview-tag">가상 이력 · 조회 전용</span>}
       </div>
+      {managedTabs && state?.status === 'ready' && (
+        <div className="member-history-tabs" role="tablist" aria-label="회원권 이력 종류">
+          {historyTabs.map((tab, index) => (
+            <button
+              key={tab}
+              ref={(button) => {
+                if (button) {
+                  tabButtons.current.set(tab, button)
+                  return
+                }
+                tabButtons.current.delete(tab)
+              }}
+              id={`${prefix}-tab-${index}`}
+              type="button"
+              role="tab"
+              className="member-detail-tab"
+              aria-controls={`${prefix}-panel-${index}`}
+              aria-selected={selectedTab === tab}
+              tabIndex={selectedTab === tab ? 0 : -1}
+              onClick={() => onSelectTab(tab)}
+              onKeyDown={(event) => navigateTabs(event, index)}
+            >
+              {tab}
+            </button>
+          ))}
+        </div>
+      )}
       {renderHistory()}
     </section>
   )
 }
 
-export function MemberHistoryPanel(props: MemberHistoryPanelProps) {
+export function MemberHistoryPanel(
+  props: MemberHistoryPanelProps & {
+    selectedTab?: HistoryTab
+    onSelectTab?: (tab: HistoryTab) => void
+  },
+) {
   return (
     <ScopedMemberHistoryPanel
       key={JSON.stringify([
@@ -485,6 +587,8 @@ export function MemberHistoryPanel(props: MemberHistoryPanelProps) {
         props.today,
       ])}
       {...props}
+      selectedTab={props.selectedTab ?? '구매 이력'}
+      onSelectTab={props.onSelectTab ?? (() => {})}
     />
   )
 }

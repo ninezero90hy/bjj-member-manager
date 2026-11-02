@@ -7,6 +7,7 @@ import { MemberChangeHistory } from './MemberChangeHistory'
 import { MemberChangePanel } from './MemberChangePanel'
 import { MemberMembershipActions, MemberMembershipWorkspace } from './MemberMembershipWorkspace'
 import { formatPhoneNumber } from '../domain/phone'
+import type { HistoryTab } from './MemberHistoryPanel'
 
 const detailTabs = [
   { id: 'membership', label: '회원권', icon: CreditCard },
@@ -36,6 +37,8 @@ export function MemberDetailWorkspace({
   onSaved,
   selectedTab,
   onTabChange,
+  selectedHistoryTab,
+  onHistoryTabChange,
 }: {
   member: ManagedMember
   today: string
@@ -43,6 +46,8 @@ export function MemberDetailWorkspace({
   onSaved: () => void
   selectedTab: MemberDetailTab
   onTabChange: (tab: MemberDetailTab) => void
+  selectedHistoryTab: HistoryTab
+  onHistoryTabChange: (tab: HistoryTab) => void
 }) {
   const prefix = useId()
   const [informationOpen, setInformationOpen] = useState(false)
@@ -113,6 +118,31 @@ export function MemberDetailWorkspace({
             </MemberMembershipActions>
           </div>
         </div>
+        {member.membership && (
+          <div className="member-current-period">
+            <h2>
+              {member.status === 'withdrawn' ||
+              member.status === 'refunded' ||
+              member.status === 'expired'
+                ? '기록된 이용기간'
+                : '현재 이용기간'}
+            </h2>
+            <dl className="detail-list member-period-grid">
+              <div>
+                <dt>시작일</dt>
+                <dd>{member.membership.startDate}</dd>
+              </div>
+              <div>
+                <dt>마지막 이용일</dt>
+                <dd>{member.membership.endDate}</dd>
+              </div>
+              <div>
+                <dt>최근 구매 상품</dt>
+                <dd>{member.membership.productName}</dd>
+              </div>
+            </dl>
+          </div>
+        )}
       </section>
       <div className="member-detail-tabs" role="tablist" aria-label="회원 상세 보기">
         {detailTabs.map((tab, index) => (
@@ -148,7 +178,13 @@ export function MemberDetailWorkspace({
         tabIndex={0}
         hidden={selectedTab !== 'membership'}
       >
-        <MemberMembershipWorkspace member={member} today={today} onSaved={onSaved} />
+        <MemberMembershipWorkspace
+          member={member}
+          today={today}
+          onSaved={onSaved}
+          selectedHistoryTab={selectedHistoryTab}
+          onHistoryTabChange={onHistoryTabChange}
+        />
       </div>
       <div
         className="member-detail-tabpanel"
