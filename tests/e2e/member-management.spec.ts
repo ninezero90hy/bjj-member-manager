@@ -3524,8 +3524,7 @@ test('회원권 여섯 이력과 회원정보 변경의 201건을 끝까지 표�
     const rows = page.getByRole('table', { name: check.title, exact: true }).locator('tbody tr')
     await expect(rows).toHaveCount(201)
     const text = await rows.allTextContents()
-    for (const [rowIndex, id] of indices.entries())
-      expect(text[rowIndex]).toContain(check.value(id))
+    expect(text).toEqual(indices.map((id) => expect.stringContaining(check.value(id))))
     const last = rows.last()
     await last.scrollIntoViewIfNeeded()
     await expect(last).toBeInViewport()
@@ -3593,10 +3592,8 @@ test('회원권 여섯 이력과 회원정보 변경의 201건을 끝까지 표�
   const entriesInTable = table.locator('tbody')
   await expect(entriesInTable).toHaveCount(201)
   const text = await entriesInTable.allTextContents()
-  for (const [index, id] of indices.entries()) {
-    expect(text[index]).toContain(`이전 ${id}`)
-    expect(text[index]).toContain(`이후 ${id}`)
-  }
+  expect(text).toEqual(indices.map((id) => expect.stringContaining(`이전 ${id}`)))
+  expect(text).toEqual(indices.map((id) => expect.stringContaining(`이후 ${id}`)))
   await entriesInTable.last().scrollIntoViewIfNeeded()
   await expect(entriesInTable.last()).toBeInViewport()
   await page.screenshot({ path: testInfo.outputPath('audit-last.png') })
