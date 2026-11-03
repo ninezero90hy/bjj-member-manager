@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import { parseDeviceCredential } from '../../src/domain/kioskDevice.ts'
 import { expect, test, type Page } from '@playwright/test'
 import type { AdminSession } from '../../src/domain/admin.ts'
@@ -376,7 +376,7 @@ test('회원권은 여섯 읽기 탭을 제공하고 등록 전 불가능한 처
   await expect(page.getByRole('button', { name: '회원권 등록', exact: true })).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByRole('region', { name: '회원권 이력', exact: true })).toBeVisible()
-  for (const name of ['휴회 등록', '이용기간 직접 조정', '보상 일수 연장', '환불 결과 기록']) {
+  for (const name of ['휴회 등록', '이용기간 직접 조정', '보상 일수 연장', '환불 처리']) {
     await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
   }
   const historyTabs = page.getByRole('tablist', { name: '회원권 이력 종류', exact: true })
@@ -483,7 +483,7 @@ test('구매 모달을 닫고 재열거나 상세 탭을 이동해도 상품·�
 
 test('구매 모달은 전후 이용기간과 결제 수단을 보여주며 키보드·작은 화면에서도 조작할 수 있다', async ({
   page,
-}) => {
+}, testInfo) => {
   const pageErrors: string[] = []
   const consoleErrors: string[] = []
   page.on('pageerror', (error) => pageErrors.push(error.message))
@@ -529,7 +529,7 @@ test('구매 모달은 전후 이용기간과 결제 수단을 보여주며 키�
             name: '1개월권',
             durationMonths: 1,
             isActive: true,
-            salesTerms: '',
+            salesTerms: '도복 대여 약정',
             version: 1,
           },
         ],
@@ -601,29 +601,41 @@ test('구매 모달은 전후 이용기간과 결제 수단을 보여주며 키�
     dialog.getByText('2026-10-01 ~ 2026-11-30 (기존 기간 연장)', { exact: true }),
   ).toBeVisible()
   await expect(dialog.getByText('이미 받은 결제 내용을 기록합니다.', { exact: true })).toBeVisible()
-  const terms = dialog.locator('.purchase-contract details')
-  const fullTerms = terms.locator('p')
-  await expect(fullTerms).toBeHidden()
-  await expect(dialog.locator('.purchase-contract')).toContainText('시작일·종료일을 포함합니다')
-  await terms.locator('summary').focus()
-  await page.keyboard.press('Enter')
-  await expect(fullTerms).toBeVisible()
-  await expect(fullTerms).toContainText('종료일이 토요일 또는 공휴일이라는 이유만으로')
-  await terms.locator('summary').click()
-  await expect(fullTerms).toBeHidden()
-  await dialog.getByRole('checkbox').check()
+  const terms = dialog.locator('.purchase-contract')
+  await expect(terms.getByRole('heading', { name: '판매 조건', exact: true })).toBeVisible()
+  await expect(terms.locator('details')).toHaveCount(0)
+  await expect(terms.getByText('판매 조건 전문', { exact: true })).toHaveCount(0)
+  await expect(
+    terms.getByText('1개월권 · 달력 기준 1개월 · 별도 약정 혜택: 도복 대여 약정'),
+  ).toBeVisible()
+  const notice = terms.getByText('시작일과 종료일을 포함해 달력 개월로 계산합니다.', {
+    exact: false,
+  })
+  await expect(notice).toBeVisible()
+  await expect(notice).toContainText('같은 날짜가 있으면 그 전날까지, 없으면 해당 월 말일까지')
+  await expect(notice).toContainText('매월 1일 시작은 마지막 이용월 말일까지')
+  await expect(notice).toContainText(
+    '종료일은 마지막 이용 가능일이며 시설 운영시간 내에 이용할 수 있습니다',
+  )
+  await expect(notice).toContainText('토요일·공휴일이라는 이유만으로 자동 연장되지는 않습니다')
+  await expect(notice).toContainText('휴회·휴관 조정은 별도 규정을 따릅니다')
+  const confirmation = dialog.getByRole('checkbox')
   const save = dialog.getByRole('button', { name: '구매 내용 저장', exact: true })
+  await expect(save).toBeDisabled()
+  await confirmation.focus()
+  await expect(confirmation).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(confirmation).toBeChecked()
+  await expect(save).toBeEnabled()
   await save.focus()
   await save.press('Tab')
   await expect(dialog.getByRole('button', { name: '닫기', exact: true })).toBeFocused()
   await dialog.getByRole('button', { name: '닫기', exact: true }).press('Shift+Tab')
   await expect(save).toBeFocused()
-  const artifactDirectory = '.wrangler/diagnostics/issue-74/purchase-modal'
-  await mkdir(artifactDirectory, { recursive: true })
   await dialog.getByRole('button', { name: '닫기', exact: true }).click()
   await trigger.click()
   expect(await dialog.evaluate((element) => element.scrollTop)).toBe(0)
-  await page.screenshot({ path: `${artifactDirectory}/implementation-desktop.png` })
+  await page.screenshot({ path: testInfo.outputPath('implementation-desktop.png') })
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 })
     await dialog.getByRole('button', { name: '닫기', exact: true }).click()
@@ -638,7 +650,7 @@ test('구매 모달은 전후 이용기간과 결제 수단을 보여주며 키�
     )
     await expect(save).toBeEnabled()
     if (width === 390) {
-      await page.screenshot({ path: `${artifactDirectory}/implementation-mobile.png` })
+      await page.screenshot({ path: testInfo.outputPath('implementation-mobile.png') })
     }
   }
   await dialog.getByRole('button', { name: '취소', exact: true }).click()
@@ -655,7 +667,7 @@ test('구매 모달은 전후 이용기간과 결제 수단을 보여주며 키�
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   }
   await writeFile(
-    `${artifactDirectory}/browser-verification.json`,
+    testInfo.outputPath('browser-verification.json'),
     JSON.stringify(
       {
         pageErrors,
@@ -2242,7 +2254,20 @@ for (const responseStatus of [503, 422]) {
       .getByRole('combobox', { name: '상품', exact: true })
       .selectOption('synthetic-product')
     await form.getByRole('textbox', { name: '메모 (선택)', exact: true }).fill('가상 구매 메모')
+    const terms = form.locator('.purchase-contract')
+    await expect(terms.getByRole('heading', { name: '판매 조건', exact: true })).toBeVisible()
+    await expect(terms).toContainText(
+      '가상 구매 상품 · 달력 기준 1개월 · 별도 약정 혜택: 도복 대여',
+    )
+    await expect(terms).toContainText('시작일과 종료일을 포함해 달력 개월로 계산합니다')
+    await expect(terms).toContainText('같은 날짜가 있으면 그 전날까지, 없으면 해당 월 말일까지')
+    await expect(terms).toContainText('매월 1일 시작은 마지막 이용월 말일까지')
+    await expect(terms).toContainText('시설 운영시간 내에 이용할 수 있습니다')
+    await expect(terms).toContainText('토요일·공휴일이라는 이유만으로 자동 연장되지는 않습니다')
+    await expect(terms).toContainText('휴회·휴관 조정은 별도 규정을 따릅니다')
+    await expect(terms.locator('details')).toHaveCount(0)
     await expect(form.getByText('2026-10-07 ~ 2026-11-06', { exact: true })).toBeVisible()
+    await expect(form.getByRole('button', { name: '구매 내용 저장' })).toBeDisabled()
     await form.getByRole('checkbox').check()
     await form.getByRole('button', { name: '구매 내용 저장' }).click()
     await expect.poll(() => requests.length).toBe(1)
@@ -2430,6 +2455,11 @@ test('환불된 현재 기간을 직접 조정해도 이용 중지 안내를 유
   await openMembershipActions(page)
   await page.getByRole('button', { name: '이용기간 직접 조정', exact: true }).click()
   const form = page.getByRole('region', { name: '이용기간 직접 조정' })
+  await expect(form.getByText('현재 이용기간', { exact: true })).toBeVisible()
+  await expect(form.getByText('보존되는 기록', { exact: true })).toHaveCount(0)
+  await expect(form.locator('.membership-action-notice')).toContainText(
+    '환불 이용 중지는 해제되지 않습니다',
+  )
   await form.getByLabel('변경 마지막 이용일').fill('2026-11-10')
   await form.getByLabel('기간 조정 사유').fill('입력 오류 정정')
   await form.getByRole('checkbox').check()
@@ -2513,6 +2543,11 @@ test('보상 일수·사유를 확인하고 불명확한 저장은 같은 입력
   await openMembershipActions(page)
   await page.getByRole('button', { name: '보상 일수 연장', exact: true }).click()
   const form = page.getByRole('region', { name: '보상 일수 연장' })
+  await expect(form.getByText('현재 이용기간', { exact: true })).toBeVisible()
+  await expect(form.getByText('보존되는 기록', { exact: true })).toHaveCount(0)
+  await expect(form.locator('.membership-action-notice')).toContainText(
+    '환불 이용 중지는 해제되지 않습니다',
+  )
   await form.getByLabel('보상 일수', { exact: true }).fill('3')
   await form.getByLabel('보상 사유', { exact: true }).fill('가상 시설 휴관 보상')
   await expect(
@@ -2608,15 +2643,22 @@ test('환불일·사유를 기록하고 불명확한 저장은 같은 입력·�
   })
   await page.goto('/admin/suwon/members/synthetic-registered-member')
   await openMembershipActions(page)
-  await page.getByRole('button', { name: '환불 결과 기록', exact: true }).click()
-  const form = page.getByRole('dialog', { name: '환불 결과 기록·회원권 이용 중지', exact: true })
+  await page.getByRole('button', { name: '환불 처리', exact: true }).click()
+  const form = page.getByRole('dialog', { name: '환불 처리', exact: true })
   await expect(form.getByLabel('실제 환불금액(원)', { exact: true })).toHaveCount(0)
+  await expect(form.getByText('현재 이용기간', { exact: true })).toBeVisible()
+  await expect(form.locator('.membership-action-notice')).toContainText('카드를 취소하지 않습니다')
+  await expect(form.locator('.membership-action-notice')).toContainText('회원권 이용이 중지됩니다')
+  await expect(form.locator('.membership-action-notice')).toContainText(
+    '기간당 한 번만 기록할 수 있습니다',
+  )
+  await expect(form.getByText('보존되는 기록', { exact: true })).toHaveCount(0)
   await expect(form.getByLabel('실제 환불일', { exact: true })).toHaveValue(directory.today)
   await form.getByRole('textbox', { name: '환불 사유', exact: true }).fill('가상 환불 기록')
   await expect(
-    form.getByText('이미 지급했거나 카드 취소한 환불 결과', { exact: false }),
+    form.getByText('이미 환불금을 지급했거나 카드 취소한 결과를 기록합니다.', { exact: false }),
   ).toBeVisible()
-  await expect(form.getByRole('button', { name: '환불 기록 저장', exact: true })).toBeDisabled()
+  await expect(form.getByRole('button', { name: '환불 결과 저장', exact: true })).toBeDisabled()
   await form.getByRole('checkbox', { name: /환불 지급 또는 카드 취소가 완료됐으며/ }).check()
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1024 })
@@ -2626,7 +2668,7 @@ test('환불일·사유를 기록하고 불명확한 저장은 같은 입력·�
     )
     await form.screenshot({ path: testInfo.outputPath(`refund-${width}.png`) })
   }
-  await form.getByRole('button', { name: '환불 기록 저장' }).click()
+  await form.getByRole('button', { name: '환불 결과 저장' }).click()
   await expect(form.getByRole('alert')).toContainText('같은 요청으로 다시 확인')
   await expect(form.getByLabel('실제 환불일', { exact: true })).toBeDisabled()
   await form.getByRole('button', { name: '저장 결과 확인' }).click()
@@ -2716,14 +2758,14 @@ test('환불 버전 충돌은 성공으로 표시하지 않고 최신 회원을 
   })
   await page.goto('/admin/suwon/members/synthetic-registered-member')
   await openMembershipActions(page)
-  await page.getByRole('button', { name: '환불 결과 기록', exact: true }).click()
-  const form = page.getByRole('region', { name: '환불 결과 기록' })
+  await page.getByRole('button', { name: '환불 처리', exact: true }).click()
+  const form = page.getByRole('region', { name: '환불 처리' })
   await expect(form.getByLabel('실제 환불금액(원)', { exact: true })).toHaveCount(0)
   await expect(form.getByLabel('실제 환불일', { exact: true })).toHaveValue(directory.today)
   await form.getByLabel('환불 사유', { exact: true }).fill('가상 환불 기록')
-  await expect(form.getByText('환불일과 사유를 기록하세요.', { exact: false })).toBeVisible()
+  await expect(form.locator('.membership-action-notice')).toContainText('카드를 취소하지 않습니다')
   await form.getByRole('checkbox').check()
-  await form.getByRole('button', { name: '환불 기록 저장' }).click()
+  await form.getByRole('button', { name: '환불 결과 저장' }).click()
   await expect(form.getByRole('alert')).toContainText('최신')
   await expect(form.getByLabel('실제 환불일', { exact: true })).toBeEnabled()
   await expect(
@@ -2733,7 +2775,7 @@ test('환불 버전 충돌은 성공으로 표시하지 않고 최신 회원을 
   ).toHaveCount(0)
   await page.reload()
   await openMembershipActions(page)
-  await expect(page.getByRole('button', { name: '환불 결과 기록', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '환불 처리', exact: true })).toBeVisible()
   expect(requests).toHaveLength(1)
 })
 
@@ -2814,6 +2856,15 @@ test('휴회 사유 없이 전체 일수를 확인하고 불명확한 저장은 
   await openMembershipActions(page)
   await page.getByRole('button', { name: '휴회 등록', exact: true }).click()
   const form = page.getByRole('region', { name: '휴회 등록' })
+  await expect(form.getByText('현재 이용기간', { exact: true })).toBeVisible()
+  await expect(form.getByText('보존되는 기록', { exact: true })).toHaveCount(0)
+  await expect(form.locator('.membership-action-notice')).toContainText('양끝 날짜를 포함')
+  await expect(form.locator('.membership-action-notice')).toContainText(
+    '휴회 중에는 이용할 수 없습니다',
+  )
+  await expect(form.locator('.membership-action-notice')).toContainText(
+    '환불 이용 중지는 휴회로 해제할 수 없습니다',
+  )
   await form.getByLabel('휴회 시작일', { exact: true }).fill('2026-10-28')
   await form.getByLabel('휴회 종료일', { exact: true }).fill('2026-10-30')
   await expect(

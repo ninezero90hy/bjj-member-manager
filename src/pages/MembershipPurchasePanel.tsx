@@ -4,11 +4,7 @@ import { SelectControl } from '../components/SelectControl'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
 import { MemberDialogDescription } from '../components/shared'
-import {
-  MEMBERSHIP_CONTRACT_NOTICE,
-  PAYMENT_METHODS,
-  type PurchaseInput,
-} from '../domain/membershipPurchase'
+import { PAYMENT_METHODS, type PurchaseInput } from '../domain/membershipPurchase'
 import { planMembershipPurchase } from '../domain/membership'
 import { productManagement } from '../services/productManagement'
 import { saveMembershipPurchase } from '../services/membershipPurchase'
@@ -238,13 +234,12 @@ function PurchaseForm({
                 </p>
               )}
               <p>
-                달력 개월로 계산하며 시작일·종료일을 포함합니다. 토요일·공휴일에도 자동 연장되지
-                않습니다. 기존 구매 당시 조건과 확정 날짜는 보존됩니다.
+                시작일과 종료일을 포함해 달력 개월로 계산합니다. 시작일에서 약정 개월 뒤 같은 날짜가
+                있으면 그 전날까지, 없으면 해당 월 말일까지입니다. 매월 1일 시작은 마지막 이용월
+                말일까지입니다. 종료일은 마지막 이용 가능일이며 시설 운영시간 내에 이용할 수
+                있습니다. 종료일이 토요일·공휴일이라는 이유만으로 자동 연장되지는 않습니다.
+                휴회·휴관 조정은 별도 규정을 따릅니다.
               </p>
-              <details>
-                <summary>판매 조건 전문</summary>
-                <p>{MEMBERSHIP_CONTRACT_NOTICE}</p>
-              </details>
             </div>
             <label>
               <input

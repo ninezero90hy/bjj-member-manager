@@ -45,7 +45,7 @@
 
 `GET /api/admin/dojos/:dojoId/members/:memberId/history`은 허용 지점과 해당 회원의 소유를 같은 읽기 batch 안에서 검사한다. 여섯 종류의 전체 기록을 반환하며 유효한 구 page 1~1000은 검증 후 무시한다. 미지원·중복 쿼리는400, 다른 지점의 회원 ID는404, 현재 권한이 없으면403이며 실패를 빈 이력으로 반환하지 않는다.
 
-현재 기간은 회원의 current_period_id로 상세에서 읽고 과거 기간은 periods로 조회한다. purchases·payments·refunds·pauses·changes는 각각 보존 행을 읽는다. 구매의 상품명·개월·판매 조건 JSON(구조화 금액 제외)·당시 계산 날짜를 현재 상품이나 현재 기간으로 다시 만들지 않는다. 화면은 시작일 포함·주말/공휴일 자동 연장·최소 일수 보장 조건을 표시한다. 금액을 제외한 추가 JSON 필드도 보존한다. 구조화 금액 삭제 범위는 [#74 안내](money-removal.md)를 따른다. 환불은 날짜·사유와 관리자/기록 시각을 표시하고 현재 기간의 refunded 상태는 이용 중지로 판정한다.
+현재 기간은 회원의 current_period_id로 상세에서 읽고 과거 기간은 periods로 조회한다. purchases·payments·refunds·pauses·changes는 각각 보존 행을 읽는다. 구매의 상품명·개월·판매 조건 JSON(구조화 금액 제외)·당시 계산 날짜를 현재 상품이나 현재 기간으로 다시 만들지 않는다. 구매 화면은 시작일·종료일 포함, 달력 개월과 월말 처리, 운영시간, 토요일·공휴일 자동 연장 제외, 휴회·휴관 별도 규정과 상품별 약정을 표시한다. 금액을 제외한 추가 JSON 필드도 보존한다. 구조화 금액 삭제 범위는 [#74 안내](money-removal.md)를 따른다. 환불은 날짜·사유와 관리자/기록 시각을 표시하고 현재 기간의 refunded 상태는 이용 중지로 판정한다.
 
 각 업무 이력은 recordedById·recordedBy·recordedAt를 제공한다. 이름은 현재 관리자 표시 이름이며 비어 있으면 저장된 관리자 ID를 표시한다. 과거 이름 snapshot을 만든 것으로 해석하지 않는다. 휴회 취소·복귀의 resolvedById/resolvedBy/resolvedAt는 처리가 없으면 모두 null이다. 기간 변경은 변경 전후 날짜·상태·daysDelta·durationMonths를 보존한다. 당시 일수 또는 개월 값이 null이면 화면에서 추측하지 않는다. 기존 가상 API는 처리자 없는 응답도 지원하므로 공통 타입의 추가 값은 선택적이지만 인증 API 클라이언트는 해당 필드를 필수로 검증한다.
 

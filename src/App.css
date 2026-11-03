@@ -1232,6 +1232,18 @@
 .purchase-contract p {
   margin: var(--mat-space-2) 0 0;
 }
+.membership-action-current,
+.membership-action-result {
+  padding: var(--mat-space-3);
+  border-radius: var(--mat-radius-control);
+  background: var(--mat-primary-soft);
+}
+.membership-action-current p {
+  margin: var(--mat-space-1) 0 0;
+}
+.membership-action-notice {
+  color: var(--mat-text-muted);
+}
 .member-detail-tabs {
   display: flex;
   gap: var(--mat-space-2);
