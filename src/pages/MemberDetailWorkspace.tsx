@@ -118,6 +118,16 @@ export function MemberDetailWorkspace({
             </MemberMembershipActions>
           </div>
         </div>
+        <dl className="detail-list member-summary-grid">
+          <div>
+            <dt>등록일</dt>
+            <dd>{member.registeredDate}</dd>
+          </div>
+          <div className="member-summary-note">
+            <dt>메모</dt>
+            <dd tabIndex={0}>{member.note || '—'}</dd>
+          </div>
+        </dl>
         {member.membership && (
           <div className="member-current-period">
             <h2>
@@ -194,25 +204,6 @@ export function MemberDetailWorkspace({
         tabIndex={0}
         hidden={selectedTab !== 'information'}
       >
-        <section className="panel" aria-label="회원 기본 정보">
-          <h2>회원 기본 정보</h2>
-          <dl className="detail-list member-summary-grid">
-            <div>
-              <dt>등록일</dt>
-              <dd>{member.registeredDate}</dd>
-            </div>
-            <div>
-              <dt>벨트·스트라이프</dt>
-              <dd>
-                {member.belt} · {member.stripes}그랄
-              </dd>
-            </div>
-            <div className="member-summary-note">
-              <dt>메모</dt>
-              <dd>{member.note || '—'}</dd>
-            </div>
-          </dl>
-        </section>
         <MemberChangePanel
           key={`edit:${scope}:${member.version}`}
           member={member}

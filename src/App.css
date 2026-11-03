@@ -1074,7 +1074,10 @@
 }
 .member-summary-grid .member-summary-note dd {
   font-weight: 400;
+  max-height: 8rem;
+  overflow: auto;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .member-summary-availability {
   margin: 0;

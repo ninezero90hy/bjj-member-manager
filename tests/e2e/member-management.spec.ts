@@ -705,6 +705,43 @@ for (const status of ['expired', 'refunded', 'withdrawn'] as const) {
   })
 }
 
+test('회원 요약은 등록일과 메모 원문을 모든 탭과 좁은 화면에서 표시한다', async ({
+  page,
+}, testInfo) => {
+  const note = `첫 줄\n<img src="synthetic" onerror="alert(1)">\n${'긴메모'.repeat(100)}\n${'여러 줄\n'.repeat(30)}끝`
+  await mockMemberDetail(page, { ...member, note })
+  await page.goto(`/admin/suwon/members/${member.id}`)
+  const summary = page.getByRole('region', { name: '회원 요약', exact: true })
+  await expect(summary.getByText(member.registeredDate, { exact: true })).toBeVisible()
+  await expect(summary.locator('.member-summary-note dd')).toHaveText(note)
+  await expect(summary.locator('.member-summary-note img')).toHaveCount(0)
+  const noteContent = summary.locator('.member-summary-note dd')
+  await noteContent.focus()
+  await expect(noteContent).toBeFocused()
+  expect(await noteContent.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(
+    true,
+  )
+  await page.keyboard.press('End')
+  await expect.poll(() => noteContent.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+  for (const width of [320, 375, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    for (const tab of ['회원권', '회원 정보', '출석']) {
+      await page.getByRole('tab', { name: tab, exact: true }).click()
+      await expect(summary.locator('.member-summary-note dd')).toBeVisible()
+    }
+    await expect(page.getByRole('region', { name: '회원 기본 정보', exact: true })).toHaveCount(0)
+    await expect(page.getByText('벨트·스트라이프', { exact: true })).toHaveCount(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await summary.screenshot({ path: testInfo.outputPath(`member-summary-${width}.png`) })
+  }
+})
+
+test('회원 요약은 빈 메모를 표시한다', async ({ page }) => {
+  await mockMemberDetail(page, { ...member, note: '' })
+  await page.goto(`/admin/suwon/members/${member.id}`)
+  await expect(page.locator('.member-summary-note dd')).toHaveText('—')
+})
+
 test('회원 정보 수정 모달은 닫기·탭 이동 후 초안과 포커스를 보존하고 저장 전 요약에 반영하지 않는다', async ({
   page,
 }, testInfo) => {
@@ -720,7 +757,7 @@ test('회원 정보 수정 모달은 닫기·탭 이동 후 초안과 포커스�
   const draft: MemberRegistration = {
     name: '저장 전 합성 이름',
     phone: '01099998888',
-    registeredDate: '2026-10-06',
+    registeredDate: member.registeredDate,
     note: '아직 저장하지 않은 합성 초안\n두 번째 줄',
   }
   await page.goto(`/admin/suwon/members/${member.id}`)
@@ -731,14 +768,12 @@ test('회원 정보 수정 모달은 닫기·탭 이동 후 초안과 포커스�
   await expect(editor).toHaveJSProperty('open', true)
   const name = editor.getByLabel('이름', { exact: true })
   const phone = editor.getByLabel('전화번호', { exact: true })
-  const registeredDate = editor.getByLabel('등록일', { exact: true })
+  await expect(editor.getByLabel('등록일', { exact: true })).toHaveCount(0)
   const note = editor.getByRole('textbox', { name: '메모', exact: true })
   await expect(name).toBeFocused()
   await expect(phone).toHaveValue(member.phone)
-  await expect(registeredDate).toHaveValue(member.registeredDate)
   await name.fill(draft.name)
   await phone.fill(draft.phone)
-  await registeredDate.fill(draft.registeredDate)
   await note.fill(draft.note)
   const close = editor.getByRole('button', { name: '닫기', exact: true })
   const withdrawalConfirmation = editor.getByRole('checkbox')
@@ -766,7 +801,6 @@ test('회원 정보 수정 모달은 닫기·탭 이동 후 초안과 포커스�
   await expect(name).toBeFocused()
   await expect(name).toHaveValue(draft.name)
   await expect(phone).toHaveValue(draft.phone)
-  await expect(registeredDate).toHaveValue(draft.registeredDate)
   await expect(note).toHaveValue(draft.note)
   await expect(withdrawalConfirmation).toBeChecked()
   await editor.getByRole('button', { name: '취소', exact: true }).click()
@@ -777,7 +811,6 @@ test('회원 정보 수정 모달은 닫기·탭 이동 후 초안과 포커스�
     await page.setViewportSize({ width, height: width === 1280 ? 900 : 844 })
     await expect(name).toHaveValue(draft.name)
     await expect(phone).toHaveValue(draft.phone)
-    await expect(registeredDate).toHaveValue(draft.registeredDate)
     await expect(note).toHaveValue(draft.note)
     await expect(withdrawalConfirmation).toBeChecked()
     const bounds = await editor.boundingBox()
@@ -815,7 +848,7 @@ test('휴회 회원의 수정 모달은 busy·미확정 닫기를 막고 같은 
   const draft: MemberRegistration = {
     name: '재확인한 합성 회원',
     phone: '01055556789',
-    registeredDate: '2026-10-06',
+    registeredDate: profile.registeredDate,
     note: '같은 요청으로 확인한 합성 메모',
   }
   await mockMemberDetail(page, profile)
@@ -876,7 +909,7 @@ test('휴회 회원의 수정 모달은 busy·미확정 닫기를 막고 같은 
   const note = editor.getByRole('textbox', { name: '메모', exact: true })
   await name.fill(draft.name)
   await phone.fill(draft.phone)
-  await editor.getByLabel('등록일', { exact: true }).fill(draft.registeredDate)
+  await expect(editor.getByLabel('등록일', { exact: true })).toHaveCount(0)
   await note.fill(draft.note)
   await editor.getByRole('button', { name: '변경 저장', exact: true }).click()
   try {
@@ -1015,7 +1048,7 @@ test('회원 정보 변경 이력 표는 처리별 전후 값·탈퇴·빈 값�
       beforeJson: JSON.stringify({
         name: member.name,
         phone: member.phone,
-        registeredDate: member.registeredDate,
+        registeredDate: '2026-09-01',
         note: null,
         withdrawnAt: null,
       }),
@@ -1124,7 +1157,7 @@ test('회원 정보 변경 이력 표는 처리별 전후 값·탈퇴·빈 값�
     '010-8888-9999',
   ])
   await expect(firstEdit.getByRole('row').nth(2).getByRole('cell')).toHaveText([
-    member.registeredDate,
+    '2026-09-01',
     member.registeredDate,
   ])
   await expect(firstEdit.getByRole('row').nth(3).getByRole('cell')).toHaveText(['—', multilineNote])
@@ -1563,9 +1596,9 @@ test('미확정 등록은 같은 키로 확인하고 성공 후 직접 상세와
   expect(requests[0].key).toBeTruthy()
   await page.reload()
   await expect(page.getByRole('heading', { name: member.name, exact: true })).toBeVisible()
-  // 승인된 시안 3의 간결한 요약에서 메모는 회원 정보 탭으로 이동했다.
-  await page.getByRole('tab', { name: '회원 정보', exact: true }).click()
-  await expect(page.getByRole('definition').filter({ hasText: member.note })).toBeVisible()
+  await expect(page.getByRole('region', { name: '회원 요약', exact: true })).toContainText(
+    member.note,
+  )
 })
 
 test('서버 검색·상태에 맞는 전체 목록과 조회 오류를 표시한다', async ({ page }) => {
@@ -1892,11 +1925,16 @@ test('수정 충돌 후 최신 조회하고 전화번호 저장·탈퇴 상태�
         })
       attempts += 1
       if (attempts === 1) {
-        current = { ...current, version: 2, name: '다른 관리자의 변경' }
+        current = {
+          ...current,
+          version: 2,
+          name: '다른 관리자의 변경',
+          registeredDate: '2026-09-01',
+        }
         return route.fulfill({ status: 409, json: { code: 'CONFLICT' } })
       }
       const body: unknown = route.request().postDataJSON()
-      expect(body).toMatchObject({ version: 2, phone: '01099991234' })
+      expect(body).toMatchObject({ version: 2, phone: '01099991234', registeredDate: '2026-09-01' })
       current = { ...current, phone: '01099991234', version: 3 }
       failAudit = true
       return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 3 } })
