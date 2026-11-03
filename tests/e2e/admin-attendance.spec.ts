@@ -337,14 +337,16 @@ test('수동 출석은 불명확한 저장의 입력·키를 보존하고 과거
       body: route.request().postData(),
     })
     if (requests.length === 1)
-      return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+      return route.fulfill({ status: 422, json: { code: 'UNEXPECTED_RESPONSE' } })
     if (requests.length === 2)
+      return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+    if (requests.length === 3)
       return route.fulfill({
         status: 403,
         contentType: 'text/html',
         body: 'private platform failure',
       })
-    if (requests.length === 3) return route.fulfill({ json: { attendanceId: 'incomplete' } })
+    if (requests.length === 4) return route.fulfill({ json: { attendanceId: 'incomplete' } })
     return route.fulfill({
       json: {
         branchId: 'rouge-suwon',
@@ -360,27 +362,30 @@ test('수동 출석은 불명확한 저장의 입력·키를 보존하고 과거
   await page.goto('/admin/suwon/members/member')
   await page.getByRole('tab', { name: '출석', exact: true }).click()
   await page.getByRole('button', { name: '관리자 수동 출석', exact: true }).click()
-  const form = page.getByRole('region', { name: '관리자 수동 출석', exact: true })
+  const form = page.getByRole('dialog', { name: '관리자 수동 출석', exact: true })
   await expect(form.getByRole('button', { name: '출석 확정 저장' })).toBeDisabled()
   await form.getByLabel('수동 출석 사유').fill('태블릿 대신 기록')
   await form.getByRole('button', { name: '출석 확정 저장' }).click()
   await expect(form.getByRole('alert')).toContainText('확정되지 않았습니다')
   await expect(form.getByLabel('수동 출석 사유')).toBeDisabled()
-  for (const attempt of [2, 3, 4]) {
+  await expect(form.getByRole('button', { name: '닫기' })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(form).toBeVisible()
+  for (const attempt of [2, 3, 4, 5]) {
     await form.getByRole('button', { name: '같은 출석 요청 다시 확인' }).click()
     await expect.poll(() => requests.length).toBe(attempt)
-    if (attempt < 4) {
+    if (attempt < 5) {
       await expect(form.getByRole('alert')).toContainText('확정되지 않았습니다')
       await expect(form.getByLabel('수동 출석 사유')).toBeDisabled()
     }
   }
   await expect(form.getByRole('status')).toContainText('현재 이용 가능 승인이 아닙니다')
-  expect(requests).toHaveLength(4)
+  expect(requests).toHaveLength(5)
   for (const request of requests) expect(request).toEqual(requests[0])
 })
 test('회원 출석 시각 정정은 같은 날짜의 한국 시각·버전·사유를 전송하고 조회를 갱신한다', async ({
   page,
-}) => {
+}, testInfo) => {
   await memberDetail(page)
   let entry = { ...storedEntry }
   await page.route('**/members/member/attendances', (route) =>
@@ -416,11 +421,19 @@ test('회원 출석 시각 정정은 같은 날짜의 한국 시각·버전·사
   })
   await page.goto('/admin/suwon/members/member')
   await page.getByRole('tab', { name: '출석', exact: true }).click()
-  await page.getByRole('button', { name: '출석 시각 정정', exact: true }).click()
-  const form = page.getByRole('region', { name: '출석 시각 정정', exact: true })
+  await page.getByRole('button', { name: `${date} 출석 시각 정정`, exact: true }).click()
+  const form = page.getByRole('dialog', { name: '출석 시각 정정', exact: true })
   await form.getByLabel('정정할 한국 시각').fill('09:05:00')
   await form.getByLabel('출석 정정 사유').fill('시각 오기')
+  for (const width of [375, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(form).toBeVisible()
+    expect(await form.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+    await form.screenshot({ path: testInfo.outputPath(`attendance-correction-${width}.png`) })
+  }
   await form.getByRole('button', { name: '출석 확정 저장' }).click()
+  await expect(form.getByRole('status')).toContainText('출석 시각을 정정했습니다.')
+  await form.getByRole('button', { name: '닫기' }).click()
   await expect(page.getByRole('cell', { name: '09:05:00', exact: true })).toBeVisible()
 })
 
@@ -435,7 +448,7 @@ test('이용 불가 수동 출석은 완료를 표시하지 않으며 이유로 
   await page.goto('/admin/suwon/members/member')
   await page.getByRole('tab', { name: '출석', exact: true }).click()
   await page.getByRole('button', { name: '관리자 수동 출석', exact: true }).click()
-  const form = page.getByRole('region', { name: '관리자 수동 출석', exact: true })
+  const form = page.getByRole('dialog', { name: '관리자 수동 출석', exact: true })
   await form.getByLabel('수동 출석 사유').fill('사유가 있어도 환불 예외 없음')
   await form.getByRole('button', { name: '출석 확정 저장' }).click()
   await expect(form.getByRole('alert')).toContainText('최신 정보를 다시 불러온 뒤')
@@ -475,18 +488,31 @@ test('회원 출석 감사는 관리자·사유·한국 시각의 변경 전후�
   )
   await page.goto('/admin/suwon/members/member')
   await page.getByRole('tab', { name: '출석', exact: true }).click()
+  await page.getByRole('tab', { name: '출석 변경 이력', exact: true }).click()
   const history = page.getByRole('region', { name: '출석 변경 이력', exact: true })
-  await history.getByText(/출석 정정 · 가상 처리자/).click()
-  await expect(history.getByText('사유: 입력 오류 정정')).toBeVisible()
-  // 공통 한국 시각 표시는 오전·오후 대신 초까지 포함한 24시간 표기를 사용한다.
-  await expect(history.getByText(/변경 전 시각:/)).toHaveText(
-    '변경 전 시각: 2026년 10월 07일 09:00:00',
+  const row = history.locator('tbody tr').first()
+  await expect(row).toContainText('출석 정정')
+  await expect(row).toContainText('입력 오류 정정')
+  await expect(row).toContainText('2026년 10월 07일 09:00:00')
+  await expect(row).toContainText('2026년 10월 07일 09:05:00')
+  await expect(row).toContainText('2026년 10월 07일 09:10:00')
+  await expect(row.getByText('가상 처리자', { exact: true })).toBeVisible()
+  const summary = row.locator('summary')
+  await expect(summary).toHaveAttribute('aria-label', /출석 정정 audit 상세/)
+  await summary.focus()
+  await summary.press('Enter')
+  await expect(row.getByText('audit', { exact: true })).toBeVisible()
+  await expect(row.getByText('saved', { exact: true })).toBeVisible()
+  await expect(row.getByText('synthetic-admin', { exact: true })).toBeVisible()
+  const before = row.locator('pre').first()
+  const after = row.locator('pre').last()
+  await expect(before).toBeVisible()
+  await expect(after).toBeVisible()
+  await expect(before).toHaveText(
+    JSON.stringify({ id: 'saved', memberId: 'member', checkedInAt: '2026-10-07T00:00:00.000Z' }),
   )
-  await expect(history.getByText(/변경 후 시각:/)).toHaveText(
-    '변경 후 시각: 2026년 10월 07일 09:05:00',
-  )
-  await expect(history.locator('summary')).toHaveText(
-    '출석 정정 · 가상 처리자 · 2026년 10월 07일 09:10:00',
+  await expect(after).toHaveText(
+    JSON.stringify({ id: 'saved', memberId: 'member', checkedInAt: '2026-10-07T00:05:00.000Z' }),
   )
 })
 test('지점 이동 후 늦은 출석 조회 응답은 새 지점의 기록을 덮어쓰지 않는다', async ({ page }) => {
@@ -589,6 +615,8 @@ for (const resource of ['attendance', 'changes'] as const) {
     })
     await page.goto('/admin/suwon/members/member')
     await page.getByRole('tab', { name: '출석', exact: true }).click()
+    if (resource === 'changes')
+      await page.getByRole('tab', { name: '출석 변경 이력', exact: true }).click()
     const region = page.getByRole('region', {
       name: resource === 'attendance' ? '회원 출석 이력' : '출석 변경 이력',
       exact: true,
@@ -604,5 +632,825 @@ for (const resource of ['attendance', 'changes'] as const) {
     await expect(region.getByRole('alert')).toHaveCount(0)
     expect(requests.every((method) => method === 'GET')).toBe(true)
     expect(requests.length).toBeGreaterThanOrEqual(2)
+  })
+}
+
+for (const failedResource of ['attendance', 'changes'] as const) {
+  test(`저장 후 ${failedResource} GET 실패는 해당 자원만 재조회한다`, async ({ page }) => {
+    await memberDetail(page)
+    let saved = false
+    let failing = true
+    let attendanceReads = 0
+    let changeReads = 0
+    let writes = 0
+    await page.route('**/members/member/attendances', (route) => {
+      if (route.request().method() !== 'GET') {
+        writes += 1
+        saved = true
+        return route.fulfill({
+          json: {
+            branchId: 'rouge-suwon',
+            attendanceId: storedEntry.id,
+            attendanceDate: date,
+            checkedInAt: storedEntry.checkedInAt,
+            version: 1,
+            outcome: 'created',
+            replayed: false,
+          },
+        })
+      }
+      attendanceReads += 1
+      if (saved && failing && failedResource === 'attendance')
+        return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+      return route.fulfill({
+        json: {
+          branchId: 'rouge-suwon',
+          memberId: 'member',
+          date: null,
+          today: date,
+          entries: saved ? [storedEntry] : [],
+        },
+      })
+    })
+    await page.route('**/members/member/attendances/changes', (route) => {
+      changeReads += 1
+      if (saved && failing && failedResource === 'changes')
+        return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+      return route.fulfill({ json: { branchId: 'rouge-suwon', memberId: 'member', entries: [] } })
+    })
+    await page.goto('/admin/suwon/members/member')
+    await page.getByRole('tab', { name: '출석', exact: true }).click()
+    await expect(page.getByText('저장된 출석이 없습니다')).toBeVisible()
+    await expect.poll(() => changeReads).toBeGreaterThan(0)
+    const beforeAttendance = attendanceReads
+    const beforeChanges = changeReads
+    await page.getByRole('button', { name: '관리자 수동 출석' }).click()
+    const dialog = page.getByRole('dialog', { name: '관리자 수동 출석' })
+    await dialog.getByLabel('수동 출석 사유').fill('수동 기록')
+    await dialog.getByRole('button', { name: '출석 확정 저장' }).click()
+    await expect(dialog.getByRole('status')).toContainText('출석을 저장했습니다')
+    await expect.poll(() => attendanceReads).toBeGreaterThan(beforeAttendance)
+    await expect.poll(() => changeReads).toBeGreaterThan(beforeChanges)
+    await dialog.getByRole('button', { name: '닫기' }).click()
+    if (failedResource === 'changes')
+      await page.getByRole('tab', { name: '출석 변경 이력' }).click()
+    const region = page.getByRole('region', {
+      name: failedResource === 'attendance' ? '회원 출석 이력' : '출석 변경 이력',
+      exact: true,
+    })
+    await expect(region.getByRole('alert')).toBeVisible()
+    await expect(
+      region.getByText(
+        failedResource === 'attendance'
+          ? '저장된 출석이 없습니다'
+          : '저장된 출석 변경 이력이 없습니다.',
+        { exact: true },
+      ),
+    ).toHaveCount(0)
+    failing = false
+    const attendanceAfterSave = attendanceReads
+    const changesAfterSave = changeReads
+    await region
+      .getByRole('button', {
+        name: failedResource === 'attendance' ? '출석 다시 조회' : '출석 변경 이력 다시 조회',
+      })
+      .click()
+    if (failedResource === 'attendance') {
+      await expect(region.getByText(storedEntry.reason, { exact: true })).toBeVisible()
+      expect(attendanceReads).toBe(attendanceAfterSave + 1)
+      expect(changeReads).toBe(changesAfterSave)
+    }
+    if (failedResource === 'changes') {
+      await expect(region.getByText('저장된 출석 변경 이력이 없습니다.')).toBeVisible()
+      expect(changeReads).toBe(changesAfterSave + 1)
+      expect(attendanceReads).toBe(attendanceAfterSave)
+    }
+    expect(writes).toBe(1)
+  })
+}
+
+test('출석 하위 탭은 키보드로 이동하고 긴 감사 원문과 전체 순서를 보존한다', async ({
+  page,
+}, testInfo) => {
+  await memberDetail(page)
+  const longReason = `원문 시작 ${'가상사유'.repeat(600)} 원문 끝`
+  const entries = Array.from({ length: 201 }, (_, index) => ({
+    id: `audit-${index}`,
+    attendanceId: `attendance-${index}`,
+    operation: 'attendance.created',
+    beforeJson: null,
+    afterJson: JSON.stringify({
+      id: `attendance-${index}`,
+      memberId: 'member',
+      checkedInAt: '2020-01-01T00:00:00.000Z',
+      note: index === 100 ? longReason : '',
+    }),
+    reason: index === 100 ? longReason : '',
+    recordedById: 'synthetic-admin',
+    recordedBy: '가상 처리자',
+    recordedAt: '2026-10-07T00:10:00.000Z',
+  }))
+  await page.route('**/members/member/attendances/changes', (route) =>
+    route.fulfill({ json: { branchId: 'rouge-suwon', memberId: 'member', entries } }),
+  )
+  await page.goto('/admin/suwon/members/member')
+  await page.getByRole('tab', { name: '출석', exact: true }).click()
+  const first = page.getByRole('tab', { name: '회원 출석 이력', exact: true })
+  const second = page.getByRole('tab', { name: '출석 변경 이력', exact: true })
+  await expect(first).toHaveAttribute('aria-selected', 'true')
+  await first.focus()
+  await page.keyboard.press('End')
+  await expect(second).toBeFocused()
+  await expect(second).toHaveAttribute('aria-selected', 'true')
+  const rows = page.getByRole('region', { name: '출석 변경 이력 표' }).locator('tbody tr')
+  await expect(rows).toHaveCount(201)
+  await expect(rows.locator('.attendance-audit-reason[tabindex]')).toHaveCount(0)
+  for (const index of [0, 100, 200]) {
+    const row = rows.nth(index)
+    const summary = row.locator('summary')
+    await expect(summary).toHaveAttribute(
+      'aria-label',
+      new RegExp(`출석 생성 audit-${index} 상세$`),
+    )
+    await summary.focus()
+    await summary.press('Enter')
+    await expect(row.getByText(`audit-${index}`, { exact: true })).toBeVisible()
+    await expect(row.getByText(`attendance-${index}`, { exact: true })).toBeVisible()
+    await expect(row.getByText('synthetic-admin', { exact: true })).toBeVisible()
+    const before = row.locator('pre').first()
+    const after = row.locator('pre').last()
+    await expect(before).toBeVisible()
+    await expect(before).toHaveText('최초 생성')
+    await expect(after).toBeVisible()
+    await expect(after).toHaveText(entries[index].afterJson)
+    if (index === 100) {
+      const preview = row.locator('.attendance-audit-reason')
+      await expect(preview).toHaveText(longReason)
+      await expect(preview).not.toHaveAttribute('tabindex')
+      const reason = row.getByRole('region', { name: /사유$/ })
+      await expect(reason).toBeVisible()
+      await expect(reason).toHaveText(longReason)
+      await summary.focus()
+      await summary.press('Tab')
+      await expect(reason).toBeFocused()
+      const reasonDimensions = await reason.evaluate((element) => ({
+        height: element.clientHeight,
+        content: element.scrollHeight,
+      }))
+      expect(reasonDimensions.content).toBeGreaterThan(reasonDimensions.height)
+      await reason.press('End')
+      await expect.poll(() => reason.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+      await reason.scrollIntoViewIfNeeded()
+      await page.screenshot({ path: testInfo.outputPath('attendance-audit-long-reason.png') })
+      await after.focus()
+      expect(await after.evaluate((element) => element.scrollWidth)).toBeGreaterThan(
+        await after.evaluate((element) => element.clientWidth),
+      )
+      await after.press('ArrowRight')
+      await expect.poll(() => after.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0)
+      await after.scrollIntoViewIfNeeded()
+      await page.screenshot({ path: testInfo.outputPath('attendance-audit-long-detail.png') })
+    }
+    await summary.focus()
+    await summary.press('Enter')
+  }
+  await expect(rows.nth(0)).toContainText('2020년 01월 01일')
+  await page.screenshot({ path: testInfo.outputPath('attendance-audit-201.png'), fullPage: true })
+  await second.focus()
+  await page.keyboard.press('Home')
+  await expect(first).toBeFocused()
+  await page.keyboard.press('ArrowLeft')
+  await expect(second).toBeFocused()
+})
+
+test('출석 작업 창은 입력에 초점을 두고 닫으면 진입점으로 돌아간다', async ({ page }, testInfo) => {
+  await memberDetail(page)
+  await page.goto('/admin/suwon/members/member')
+  const opener = page.getByRole('button', { name: '관리자 수동 출석', exact: true })
+  await opener.click()
+  const dialog = page.getByRole('dialog', { name: '관리자 수동 출석' })
+  await expect(dialog.getByLabel('수동 출석 사유')).toBeFocused()
+  await dialog.getByLabel('수동 출석 사유').fill('가상 사유')
+  for (const width of [375, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+      true,
+    )
+    await dialog.screenshot({ path: testInfo.outputPath(`attendance-manual-${width}.png`) })
+  }
+  await dialog.getByRole('button', { name: '출석 확정 저장' }).focus()
+  await page.keyboard.press('Tab')
+  await expect(dialog.getByRole('button', { name: '닫기' })).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(dialog.getByRole('button', { name: '출석 확정 저장' })).toBeFocused()
+  await dialog.getByLabel('수동 출석 사유').focus()
+  await page.keyboard.press('Shift+Tab')
+  await expect(dialog.getByRole('button', { name: '닫기' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(opener).toBeFocused()
+})
+
+test('21건 출석 감사에서 첫 행부터 마지막 행까지 대상과 순서를 표시한다', async ({
+  page,
+}, testInfo) => {
+  await memberDetail(page)
+  const entries = Array.from({ length: 21 }, (_, index) => ({
+    id: `audit-${index}`,
+    attendanceId: `attendance-${index}`,
+    operation: 'attendance.created',
+    beforeJson: null,
+    afterJson: JSON.stringify({
+      id: `attendance-${index}`,
+      checkedInAt: '2026-10-07T00:00:00.000Z',
+    }),
+    reason: '',
+    recordedById: null,
+    recordedBy: '태블릿',
+    recordedAt: '2026-10-07T00:10:00.000Z',
+  }))
+  await page.route('**/members/member/attendances/changes', (route) =>
+    route.fulfill({ json: { branchId: 'rouge-suwon', memberId: 'member', entries } }),
+  )
+  await page.goto('/admin/suwon/members/member')
+  await page.getByRole('tab', { name: '출석', exact: true }).click()
+  await page.getByRole('tab', { name: '출석 변경 이력', exact: true }).click()
+  const rows = page.getByRole('region', { name: '출석 변경 이력 표' }).locator('tbody tr')
+  await expect(rows).toHaveCount(21)
+  await expect(rows.locator('.attendance-audit-reason[tabindex]')).toHaveCount(0)
+  const firstSummary = rows.first().locator('summary')
+  await firstSummary.focus()
+  await firstSummary.press('Tab')
+  await expect(rows.nth(1).locator('summary')).toBeFocused()
+  for (const index of [0, 10, 20]) {
+    const row = rows.nth(index)
+    const summary = row.locator('summary')
+    await expect(summary).toHaveAttribute(
+      'aria-label',
+      new RegExp(`출석 생성 audit-${index} 상세$`),
+    )
+    await summary.focus()
+    await summary.press('Enter')
+    await expect(row.getByText(`audit-${index}`, { exact: true })).toBeVisible()
+    await expect(row.getByText(`attendance-${index}`, { exact: true })).toBeVisible()
+    await expect(row.locator('dd').nth(2)).toHaveText('—')
+    await expect(row.locator('dd').nth(2)).toBeVisible()
+    await expect(row.locator('pre').first()).toHaveText('최초 생성')
+    await expect(row.locator('pre').first()).toBeVisible()
+    await expect(row.locator('pre').last()).toHaveText(entries[index].afterJson)
+    await expect(row.locator('pre').last()).toBeVisible()
+    await summary.press('Enter')
+  }
+  await page.getByRole('tab', { name: '회원권', exact: true }).click()
+  await page.getByRole('tab', { name: '출석', exact: true }).click()
+  await expect(page.getByRole('tab', { name: '출석 변경 이력', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  const table = page.getByRole('region', { name: '출석 변경 이력 표' })
+  for (const width of [375, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await rows.first().scrollIntoViewIfNeeded()
+    const reason = rows.first().locator('.attendance-audit-reason')
+    const size = await reason.evaluate((element) => ({
+      width: element.clientWidth,
+      height: element.scrollHeight,
+    }))
+    expect(size.width).toBeGreaterThanOrEqual(160)
+    expect(size.height).toBeLessThanOrEqual(40)
+    const firstBox = await rows.first().boundingBox()
+    const lastBox = await rows.last().boundingBox()
+    expect(firstBox?.height).toBeLessThan(120)
+    expect(lastBox?.height).toBeLessThan(120)
+    await table.evaluate((element) => {
+      element.scrollLeft = 0
+    })
+    await page.screenshot({ path: testInfo.outputPath(`attendance-audit-first-${width}.png`) })
+    await rows.last().scrollIntoViewIfNeeded()
+    await table.evaluate((element) => {
+      element.scrollLeft = 0
+    })
+    await page.screenshot({ path: testInfo.outputPath(`attendance-audit-last-${width}.png`) })
+    if (width === 375) {
+      const scroll = await table.evaluate((element) => ({
+        width: element.scrollWidth,
+        client: element.clientWidth,
+      }))
+      expect(scroll.width).toBeGreaterThan(scroll.client)
+      await table.focus()
+      await table.press('ArrowRight')
+      await expect.poll(() => table.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0)
+      await page.screenshot({
+        path: testInfo.outputPath('attendance-audit-keyboard-scroll-375.png'),
+      })
+    }
+  }
+})
+
+test('출석 변경 조회 권한 회수는 열린 창과 이전 회원 자료를 폐기한다', async ({ page }) => {
+  await memberDetail(page)
+  let revoke = false
+  let release: (() => void) | undefined
+  let markStarted: (() => void) | undefined
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const started = new Promise<void>((resolve) => {
+    markStarted = resolve
+  })
+  await page.route('**/api/admin/me', (route) =>
+    route.fulfill({
+      json: {
+        admin: {
+          id: 'synthetic-admin',
+          name: '가상 관리자',
+          email: 'attendance@example.test',
+          role: 'branch_admin',
+          version: 1,
+        },
+        dojos: revoke ? [] : [{ id: 'rouge-suwon', slug: 'suwon', name: '수원점' }],
+        csrfToken: 'synthetic-csrf',
+        expiresAt: '2026-10-08T00:00:00.000Z',
+      },
+    }),
+  )
+  await page.route('**/members/member/attendances/changes', async (route) => {
+    markStarted?.()
+    await waiting
+    await route.fulfill({ status: 403, json: { code: 'FORBIDDEN' } }).catch(() => undefined)
+  })
+  await page.goto('/admin/suwon/members/member')
+  await started
+  await page.getByRole('button', { name: '관리자 수동 출석', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '관리자 수동 출석' })
+  await dialog.getByLabel('수동 출석 사유').fill('가상 사유')
+  revoke = true
+  release?.()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByText(profile.name, { exact: true })).toHaveCount(0)
+  await expect(page.getByText('가상 사유', { exact: true })).toHaveCount(0)
+})
+
+test('행과 조회 세대가 바뀌어도 불명확 정정은 최초 대상·본문·키를 유지한다', async ({ page }) => {
+  await memberDetail(page)
+  const last: AttendanceEntry = {
+    ...storedEntry,
+    id: 'last',
+    attendanceDate: '2026-10-05',
+    checkedInAt: '2026-10-05T00:00:00.000Z',
+    version: 3,
+  }
+  const replacement: AttendanceEntry = { ...last, id: 'replacement', version: 8 }
+  let refreshed = false
+  let reads = 0
+  let releaseMemberSave: (() => void) | undefined
+  let markMemberSave: (() => void) | undefined
+  const memberSaveStarted = new Promise<void>((resolve) => {
+    markMemberSave = resolve
+  })
+  const memberSaveWaiting = new Promise<void>((resolve) => {
+    releaseMemberSave = resolve
+  })
+  let releaseCorrection: (() => void) | undefined
+  let markCorrection: (() => void) | undefined
+  const correctionStarted = new Promise<void>((resolve) => {
+    markCorrection = resolve
+  })
+  const correctionWaiting = new Promise<void>((resolve) => {
+    releaseCorrection = resolve
+  })
+  const requests: { url: string; key: string | undefined; body: string | null }[] = []
+  const firstRequests: { url: string; body: string | null }[] = []
+  await page.route('**/api/admin/dojos/rouge-suwon/members/member', async (route) => {
+    if (route.request().method() === 'GET')
+      return route.fulfill({
+        json: {
+          branchId: profile.branchId,
+          member: refreshed ? { ...profile, version: 2 } : profile,
+          today: date,
+          environment: 'test',
+        },
+      })
+    markMemberSave?.()
+    await memberSaveWaiting
+    return route.fulfill({ json: { branchId: profile.branchId, targetId: profile.id, version: 2 } })
+  })
+  await page.route('**/members/member/attendances', (route) => {
+    reads += 1
+    return route.fulfill({
+      json: {
+        branchId: profile.branchId,
+        memberId: profile.id,
+        date: null,
+        today: date,
+        entries: refreshed ? [{ ...storedEntry, version: 2 }, replacement] : [storedEntry, last],
+      },
+    })
+  })
+  await page.route('**/members/member/attendances/saved', (route) => {
+    firstRequests.push({ url: route.request().url(), body: route.request().postData() })
+    return route.fulfill({ status: 409, json: { code: 'VERSION_CONFLICT' } })
+  })
+  await page.route('**/members/member/attendances/last', async (route) => {
+    requests.push({
+      url: route.request().url(),
+      key: route.request().headers()['idempotency-key'],
+      body: route.request().postData(),
+    })
+    if (requests.length === 1) {
+      markCorrection?.()
+      await correctionWaiting
+      return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+    }
+    return route.fulfill({
+      json: {
+        branchId: profile.branchId,
+        attendanceId: last.id,
+        attendanceDate: last.attendanceDate,
+        checkedInAt: '2026-10-05T00:05:00.000Z',
+        version: 4,
+        outcome: 'corrected',
+        replayed: true,
+      },
+    })
+  })
+  try {
+    await page.goto('/admin/suwon/members/member')
+    await page.getByRole('tab', { name: '출석', exact: true }).click()
+    const first = page.getByRole('button', { name: `${date} 출석 시각 정정` })
+    await first.click()
+    let dialog = page.getByRole('dialog', { name: '출석 시각 정정' })
+    await expect(dialog).toContainText(date)
+    await dialog.getByLabel('정정할 한국 시각').fill('09:02:00')
+    await dialog.getByLabel('출석 정정 사유').fill('첫 행 정정')
+    await dialog.getByRole('button', { name: '출석 확정 저장' }).click()
+    await expect(dialog.getByRole('alert')).toContainText('최신 정보를 다시 불러온 뒤')
+    expect(firstRequests).toHaveLength(1)
+    expect(firstRequests[0].url).toContain('/attendances/saved')
+    expect(JSON.parse(firstRequests[0].body ?? '')).toEqual({
+      version: 1,
+      checkedInAt: '2026-10-07T00:02:00.000Z',
+      reason: '첫 행 정정',
+    })
+    await dialog.press('Escape')
+    await expect(first).toBeFocused()
+    await page.getByRole('button', { name: '회원 정보 수정', exact: true }).click()
+    const editor = page.getByRole('dialog', { name: '회원 정보 수정' })
+    await editor.getByRole('button', { name: '변경 저장' }).click()
+    await memberSaveStarted
+    // Native dialog makes the other actions inert. This synthetic click sets up an
+    // overlapping in-flight member save; the resulting revision is the real app path.
+    await page
+      .locator(`button[aria-label="${last.attendanceDate} 출석 시각 정정"]`)
+      .evaluate((button: HTMLButtonElement) => button.click())
+    dialog = page.getByRole('dialog', { name: '출석 시각 정정' })
+    await expect(dialog).toContainText(last.attendanceDate)
+    await dialog.getByLabel('정정할 한국 시각').fill('09:05:00')
+    await dialog.getByLabel('출석 정정 사유').fill('가상 정정')
+    await dialog.getByRole('button', { name: '출석 확정 저장' }).click()
+    await correctionStarted
+    await expect(dialog.getByRole('button', { name: '닫기' })).toBeDisabled()
+    await expect(dialog.getByRole('button', { name: '같은 출석 요청 다시 확인' })).toBeDisabled()
+    await dialog.press('Escape')
+    await expect(dialog).toBeVisible()
+    releaseCorrection?.()
+    await expect(dialog.getByRole('alert')).toContainText('확정되지 않았습니다')
+    await expect(dialog.getByRole('button', { name: '닫기' })).toBeDisabled()
+    const parentTab = page
+      .locator('[role="tablist"][aria-label="회원 상세 보기"] [role="tab"]')
+      .first()
+    const box = await parentTab.boundingBox()
+    if (!box) throw new Error('회원 상세 탭 위치를 확인할 수 없습니다.')
+    const intercepted = await parentTab.evaluate(
+      (tab, point) => {
+        const hit = document.elementFromPoint(point.x, point.y)
+        return !hit || !tab.contains(hit)
+      },
+      { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+    )
+    expect(intercepted).toBe(true)
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    await expect(dialog).toBeVisible()
+    await expect(parentTab).toHaveAttribute('aria-selected', 'false')
+    const previousReads = reads
+    refreshed = true
+    releaseMemberSave?.()
+    await expect.poll(() => reads).toBeGreaterThan(previousReads)
+    await expect(dialog.getByLabel('출석 정정 사유')).toHaveValue('가상 정정')
+    await expect(dialog.getByLabel('출석 정정 사유')).toBeDisabled()
+    // Synthetic tab events exercise the mounted owner while the real dialog is inert.
+    await page
+      .locator('[role="tablist"][aria-label="회원 상세 보기"] [role="tab"]')
+      .last()
+      .evaluate((button: HTMLButtonElement) => button.click())
+    const changesTab = page
+      .locator('[role="tablist"][aria-label="출석 이력 종류"] [role="tab"]')
+      .last()
+    await changesTab.evaluate((button: HTMLButtonElement) => button.click())
+    await parentTab.evaluate((button: HTMLButtonElement) => button.click())
+    await page
+      .locator('[role="tablist"][aria-label="회원 상세 보기"] [role="tab"]')
+      .last()
+      .evaluate((button: HTMLButtonElement) => button.click())
+    await expect(changesTab).toHaveAttribute('aria-selected', 'true')
+    await dialog.getByRole('button', { name: '같은 출석 요청 다시 확인' }).click()
+    await expect(dialog.getByRole('status')).toContainText('현재 이용 가능 승인이 아닙니다')
+    expect(requests).toHaveLength(2)
+    expect(requests[1]).toEqual(requests[0])
+    expect(requests[0].key).toBeTruthy()
+    expect(JSON.parse(requests[0].body ?? '')).toEqual({
+      version: 3,
+      checkedInAt: '2026-10-05T00:05:00.000Z',
+      reason: '가상 정정',
+    })
+    await dialog.getByRole('button', { name: '닫기' }).click()
+    await expect(page.getByRole('button', { name: '관리자 수동 출석' })).toBeFocused()
+  } finally {
+    releaseCorrection?.()
+    releaseMemberSave?.()
+  }
+})
+
+test('회원 GET 403 뒤 늦은 출석·감사 응답과 열린 출석 초안을 배제한다', async ({ page }) => {
+  await memberDetail(page)
+  let denied = false
+  let memberDenials = 0
+  let writes = 0
+  let releaseSave: (() => void) | undefined
+  let markSave: (() => void) | undefined
+  let releaseReads: (() => void) | undefined
+  let markAttendance: (() => void) | undefined
+  let markAudit: (() => void) | undefined
+  let finishAttendance: (() => void) | undefined
+  let finishAudit: (() => void) | undefined
+  const saveStarted = new Promise<void>((resolve) => {
+    markSave = resolve
+  })
+  const saveWaiting = new Promise<void>((resolve) => {
+    releaseSave = resolve
+  })
+  const readsWaiting = new Promise<void>((resolve) => {
+    releaseReads = resolve
+  })
+  const attendanceStarted = new Promise<void>((resolve) => {
+    markAttendance = resolve
+  })
+  const auditStarted = new Promise<void>((resolve) => {
+    markAudit = resolve
+  })
+  const attendanceFinished = new Promise<void>((resolve) => {
+    finishAttendance = resolve
+  })
+  const auditFinished = new Promise<void>((resolve) => {
+    finishAudit = resolve
+  })
+  await page.route('**/api/admin/me', (route) =>
+    route.fulfill({
+      json: {
+        admin: {
+          id: 'synthetic-admin',
+          name: '가상 관리자',
+          email: 'attendance@example.test',
+          role: 'branch_admin',
+          version: 1,
+        },
+        dojos: denied ? [] : [{ id: 'rouge-suwon', slug: 'suwon', name: '수원점' }],
+        csrfToken: 'synthetic-csrf',
+        expiresAt: '2026-10-08T00:00:00.000Z',
+      },
+    }),
+  )
+  await page.route('**/api/admin/dojos/rouge-suwon/members/member', async (route) => {
+    if (route.request().method() === 'GET') {
+      if (denied) {
+        memberDenials += 1
+        return route.fulfill({ status: 403, json: { code: 'FORBIDDEN' } })
+      }
+      return route.fulfill({
+        json: { branchId: profile.branchId, member: profile, today: date, environment: 'test' },
+      })
+    }
+    markSave?.()
+    await saveWaiting
+    return route.fulfill({ json: { branchId: profile.branchId, targetId: profile.id, version: 2 } })
+  })
+  await page.route('**/members/member/attendances', async (route) => {
+    if (route.request().method() !== 'GET') {
+      writes += 1
+      return route.fulfill({ status: 503 })
+    }
+    markAttendance?.()
+    await readsWaiting
+    await route
+      .fulfill({
+        json: {
+          branchId: profile.branchId,
+          memberId: profile.id,
+          date: null,
+          today: date,
+          entries: [storedEntry],
+        },
+      })
+      .catch(() => undefined)
+    finishAttendance?.()
+  })
+  await page.route('**/members/member/attendances/changes', async (route) => {
+    markAudit?.()
+    await readsWaiting
+    await route
+      .fulfill({
+        json: {
+          branchId: profile.branchId,
+          memberId: profile.id,
+          entries: [
+            {
+              id: 'late-audit',
+              attendanceId: storedEntry.id,
+              operation: 'attendance.created',
+              beforeJson: null,
+              afterJson: JSON.stringify({
+                id: storedEntry.id,
+                checkedInAt: storedEntry.checkedInAt,
+              }),
+              reason: '늦은 감사 원문',
+              recordedById: null,
+              recordedBy: '가상 처리자',
+              recordedAt: storedEntry.checkedInAt,
+            },
+          ],
+        },
+      })
+      .catch(() => undefined)
+    finishAudit?.()
+  })
+  try {
+    await page.goto('/admin/suwon/members/member')
+    await Promise.all([attendanceStarted, auditStarted])
+    await page.getByRole('button', { name: '회원 정보 수정' }).click()
+    await page
+      .getByRole('dialog', { name: '회원 정보 수정' })
+      .getByRole('button', { name: '변경 저장' })
+      .click()
+    await saveStarted
+    // Synthetic click while the first native dialog is inert; delayed save invokes actual revalidation.
+    await page
+      .locator('button')
+      .filter({ hasText: '관리자 수동 출석' })
+      .evaluate((button: HTMLButtonElement) => button.click())
+    const dialog = page.getByRole('dialog', { name: '관리자 수동 출석' })
+    await dialog.getByLabel('수동 출석 사유').fill('폐기할 출석 초안')
+    denied = true
+    releaseSave?.()
+    await expect.poll(() => memberDenials).toBeGreaterThan(0)
+    await expect(dialog).toHaveCount(0)
+    releaseReads?.()
+    await Promise.all([attendanceFinished, auditFinished])
+    await expect(page.getByText(profile.name, { exact: true })).toHaveCount(0)
+    await expect(page.getByText('폐기할 출석 초안')).toHaveCount(0)
+    await expect(page.getByText('늦은 감사 원문')).toHaveCount(0)
+    await expect(page.getByText(storedEntry.reason, { exact: true })).toHaveCount(0)
+    expect(writes).toBe(0)
+  } finally {
+    releaseSave?.()
+    releaseReads?.()
+  }
+})
+
+for (const scope of ['member', 'branch', 'session'] as const) {
+  test(`${scope} 전환은 이전 미확정 정정과 대상을 폐기한다`, async ({ page }) => {
+    await memberDetail(page)
+    let nextSession = false
+    let oldWrites = 0
+    let newWrites = 0
+    const nextEntry: AttendanceEntry = {
+      ...storedEntry,
+      id: 'new-attendance',
+      attendanceDate: '2026-10-06',
+      checkedInAt: '2026-10-06T00:00:00.000Z',
+      version: 4,
+    }
+    await page.route('**/api/admin/me', (route) =>
+      route.fulfill({
+        json: {
+          admin: {
+            id: nextSession ? 'another-admin' : 'synthetic-admin',
+            name: '가상 관리자',
+            email: 'attendance@example.test',
+            role: 'branch_admin',
+            version: nextSession ? 2 : 1,
+          },
+          dojos: [
+            { id: 'rouge-suwon', slug: 'suwon', name: '수원점' },
+            { id: 'rouge-gwangju', slug: 'gwangju', name: '광주점' },
+          ],
+          csrfToken: 'synthetic-csrf',
+          expiresAt: '2026-10-08T00:00:00.000Z',
+        },
+      }),
+    )
+    await page.route('**/api/admin/dojos/*/members/*', (route) => {
+      const parts = new URL(route.request().url()).pathname.split('/')
+      const branchId = parts[4]
+      const memberId = parts[6]
+      const changed = branchId !== profile.branchId || memberId !== profile.id || nextSession
+      return route.fulfill({
+        json: {
+          branchId,
+          member: {
+            ...profile,
+            branchId,
+            id: memberId,
+            name: changed ? '새 범위 회원' : profile.name,
+          },
+          today: date,
+          environment: 'test',
+        },
+      })
+    })
+    await page.route('**/members/*/history', (route) => {
+      const parts = new URL(route.request().url()).pathname.split('/')
+      return route.fulfill({
+        json: {
+          branchId: parts[4],
+          memberId: parts[6],
+          periods: [],
+          purchases: [],
+          payments: [],
+          refunds: [],
+          pauses: [],
+          changes: [],
+        },
+      })
+    })
+    await page.route('**/members/*/changes', (route) => {
+      const parts = new URL(route.request().url()).pathname.split('/')
+      return route.fulfill({ json: { branchId: parts[4], memberId: parts[6], entries: [] } })
+    })
+    await page.route('**/members/*/attendances/changes', (route) => {
+      const parts = new URL(route.request().url()).pathname.split('/')
+      return route.fulfill({ json: { branchId: parts[4], memberId: parts[6], entries: [] } })
+    })
+    await page.route('**/members/*/attendances', (route) => {
+      const parts = new URL(route.request().url()).pathname.split('/')
+      const changed = parts[4] !== profile.branchId || parts[6] !== profile.id || nextSession
+      const entry = changed
+        ? { ...nextEntry, memberId: parts[6], name: '새 범위 회원' }
+        : storedEntry
+      return route.fulfill({
+        json: { branchId: parts[4], memberId: parts[6], date: null, today: date, entries: [entry] },
+      })
+    })
+    await page.route('**/attendances/saved', (route) => {
+      oldWrites += 1
+      return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+    })
+    await page.route('**/attendances/new-attendance', (route) => {
+      newWrites += 1
+      const branchId = new URL(route.request().url()).pathname.split('/')[4]
+      return route.fulfill({
+        json: {
+          branchId,
+          attendanceId: nextEntry.id,
+          attendanceDate: nextEntry.attendanceDate,
+          checkedInAt: nextEntry.checkedInAt,
+          version: 5,
+          outcome: 'corrected',
+          replayed: false,
+        },
+      })
+    })
+    await page.goto('/admin/suwon/members/member')
+    await page.getByRole('tab', { name: '출석', exact: true }).click()
+    await page.getByRole('button', { name: `${date} 출석 시각 정정` }).click()
+    const dialog = page.getByRole('dialog', { name: '출석 시각 정정' })
+    await dialog.getByLabel('출석 정정 사유').fill('이전 범위 초안')
+    await dialog.getByRole('button', { name: '출석 확정 저장' }).click()
+    await expect(dialog.getByRole('alert')).toContainText('확정되지 않았습니다')
+    if (scope === 'session') {
+      nextSession = true
+      // Synthetic focus event follows the app's real session-refresh listener.
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    }
+    if (scope !== 'session') {
+      const destination =
+        scope === 'branch' ? '/admin/gwangju/members/member' : '/admin/suwon/members/other'
+      // Native dialog blocks the UI; a synthetic history event exercises the router scope change.
+      await page.evaluate((url) => {
+        history.pushState({}, '', url)
+        window.dispatchEvent(new PopStateEvent('popstate'))
+      }, destination)
+    }
+    await expect(dialog).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: '새 범위 회원', exact: true })).toBeVisible()
+    await expect(page.getByText('이전 범위 초안')).toHaveCount(0)
+    await page.getByRole('tab', { name: '출석', exact: true }).click()
+    await page.getByRole('button', { name: `${nextEntry.attendanceDate} 출석 시각 정정` }).click()
+    const nextDialog = page.getByRole('dialog', { name: '출석 시각 정정' })
+    await expect(nextDialog.getByLabel('출석 정정 사유')).toHaveValue('')
+    await nextDialog.getByLabel('출석 정정 사유').fill('새 범위 정정')
+    await nextDialog.getByRole('button', { name: '출석 확정 저장' }).click()
+    await expect(nextDialog.getByRole('status')).toContainText('출석 시각을 정정했습니다')
+    expect(oldWrites).toBe(1)
+    expect(newWrites).toBe(1)
   })
 }

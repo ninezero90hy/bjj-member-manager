@@ -3,6 +3,8 @@ import { CalendarCheck, CreditCard, UserRound } from 'lucide-react'
 import { StatusBadge } from '../components/shared'
 import type { ManagedMember } from '../domain/memberManagement'
 import { AdminAttendancePanel } from './AdminAttendancePanel'
+import { AdminAttendanceMutation } from './AdminAttendanceMutation'
+import type { AttendanceEntry } from '../domain/adminAttendance'
 import { MemberChangeHistory } from './MemberChangeHistory'
 import { MemberChangePanel } from './MemberChangePanel'
 import { MemberMembershipActions, MemberMembershipWorkspace } from './MemberMembershipWorkspace'
@@ -51,6 +53,23 @@ export function MemberDetailWorkspace({
 }) {
   const prefix = useId()
   const [informationOpen, setInformationOpen] = useState(false)
+  const [attendanceRevision, setAttendanceRevision] = useState(0)
+  const [attendanceAction, setAttendanceAction] = useState<{
+    entry?: AttendanceEntry
+    opener: HTMLButtonElement
+  }>()
+  const attendanceFallback = useRef<HTMLButtonElement>(null)
+  function closeAttendance() {
+    const opener = attendanceAction?.opener
+    setAttendanceAction(undefined)
+    requestAnimationFrame(() => {
+      if (opener?.isConnected && opener.getClientRects().length) {
+        opener.focus()
+        return
+      }
+      attendanceFallback.current?.focus()
+    })
+  }
   const tabButtons = useRef(new Map<MemberDetailTab, HTMLButtonElement>())
   const scope = `${member.branchId}:${member.id}`
 
@@ -105,6 +124,14 @@ export function MemberDetailWorkspace({
           <div className="member-summary-actions">
             <MemberMembershipActions member={member} today={today} onSaved={onSaved}>
               <button
+                ref={attendanceFallback}
+                type="button"
+                className="button button-outline"
+                onClick={(event) => setAttendanceAction({ opener: event.currentTarget })}
+              >
+                관리자 수동 출석
+              </button>
+              <button
                 type="button"
                 className="button button-outline"
                 disabled={member.withdrawnAt !== null}
@@ -154,6 +181,15 @@ export function MemberDetailWorkspace({
           </div>
         )}
       </section>
+      {attendanceAction && (
+        <AdminAttendanceMutation
+          branchId={member.branchId}
+          memberId={member.id}
+          entry={attendanceAction.entry}
+          onClose={closeAttendance}
+          onSaved={() => setAttendanceRevision((value) => value + 1)}
+        />
+      )}
       <div className="member-detail-tabs" role="tablist" aria-label="회원 상세 보기">
         {detailTabs.map((tab, index) => (
           <button
@@ -225,7 +261,11 @@ export function MemberDetailWorkspace({
         tabIndex={0}
         hidden={selectedTab !== 'attendance'}
       >
-        <AdminAttendancePanel key={`attendance:${scope}:${revision}`} memberId={member.id} />
+        <AdminAttendancePanel
+          memberId={member.id}
+          revision={revision + attendanceRevision}
+          onCorrect={(entry, opener) => setAttendanceAction({ entry, opener })}
+        />
       </div>
     </div>
   )
