@@ -34,6 +34,7 @@ import { useBranch } from '../hooks/useBranch'
 import { useManagedMembers } from '../hooks/useManagedMembers'
 import { useMemberRegistration } from '../hooks/useMemberRegistration'
 import { MemberDetailWorkspace, type MemberDetailTab } from './MemberDetailWorkspace'
+import type { HistoryTab } from './MemberHistoryPanel'
 import { PagePlaceholder } from '../components/PagePlaceholder'
 
 const memberStateLabels = { ...statusLabels, withdrawn: '탈퇴' }
@@ -399,6 +400,7 @@ function ScopedManagedMemberDetailPage() {
   const { memberId } = useParams()
   const revalidator = useRevalidator()
   const [revision, setRevision] = useState(0)
+  const [selectedHistoryTab, setSelectedHistoryTab] = useState<HistoryTab>('구매 이력')
   const detailScope = `${branch.id}:${memberId ?? ''}`
   const [selectedView, setSelectedView] = useState<{ scope: string; tab: MemberDetailTab }>()
   const { loading, error, result } = useManagedMembers(branch.id, DEFAULT_SEARCH, memberId)
@@ -423,6 +425,8 @@ function ScopedManagedMemberDetailPage() {
         }}
         selectedTab={selectedView?.scope === detailScope ? selectedView.tab : 'membership'}
         onTabChange={(tab) => setSelectedView({ scope: detailScope, tab })}
+        selectedHistoryTab={selectedHistoryTab}
+        onHistoryTabChange={setSelectedHistoryTab}
       />
     </>
   )

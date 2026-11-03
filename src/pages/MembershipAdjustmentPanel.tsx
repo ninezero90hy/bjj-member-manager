@@ -42,14 +42,15 @@ export function MembershipAdjustmentPanel({
         onClose={() => setOpened(false)}
       >
         <section aria-label="이용기간 직접 조정">
-          <p>
-            현재 기간 {member.membership.startDate}~{member.membership.endDate}. 날짜를 바꿔도 환불
-            이용 중지는 해제되지 않습니다.
+          <div className="membership-action-current">
+            <strong>현재 이용기간</strong>
+            <p>
+              {member.membership.startDate} ~ {member.membership.endDate}
+            </p>
+          </div>
+          <p className="membership-action-notice">
+            날짜를 바꿔도 환불 이용 중지는 해제되지 않습니다.
           </p>
-          <details className="helper-text">
-            <summary>보존되는 기록</summary>
-            <p>구매·결제·휴회·환불 원문과 보관 기간은 변경하지 않습니다.</p>
-          </details>
           <form
             className="registration-form"
             onSubmit={(event) => {
@@ -124,7 +125,7 @@ export function MembershipAdjustmentPanel({
                   onChange={(event) => setInput({ ...input, reason: event.target.value })}
                 />
               </label>
-              <p>
+              <p className="membership-action-result">
                 변경 후 기간: {input.startDate} ~ {input.endDate}
               </p>
               <label>

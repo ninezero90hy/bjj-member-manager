@@ -1,5 +1,4 @@
 import { Link } from 'react-router'
-import { AdminAttendanceMutation } from './AdminAttendanceMutation'
 import { useBranch } from '../hooks/useBranch'
 import { formatKoreanTime } from '../domain/dateTime'
 import type { AttendanceEntry } from '../domain/adminAttendance'
@@ -7,13 +6,11 @@ import type { AttendanceEntry } from '../domain/adminAttendance'
 /** 전체 목록과 회원별 조회에서 같은 출석 행·정정 진입을 표시한다. */
 export function AttendanceEntries({
   entries,
-  memberId = null,
-  onSaved = () => undefined,
+  onCorrect,
   showMember = true,
 }: {
   entries: AttendanceEntry[]
-  memberId?: string | null
-  onSaved?: () => void
+  onCorrect?: (entry: AttendanceEntry, opener: HTMLButtonElement) => void
   showMember?: boolean
 }) {
   const branch = useBranch()
@@ -39,6 +36,7 @@ export function AttendanceEntries({
             <th>출석 시각</th>
             <th>등록 경로</th>
             <th>사유</th>
+            {onCorrect && <th>작업</th>}
           </tr>
         </thead>
         <tbody>
@@ -52,18 +50,19 @@ export function AttendanceEntries({
               <td>{entry.attendanceDate}</td>
               <td>{formatKoreanTime(entry.checkedInAt)}</td>
               <td>{entry.source === 'admin' ? '관리자' : '태블릿'}</td>
-              <td>
-                {entry.reason || '—'}
-                {memberId && (
-                  <AdminAttendanceMutation
-                    key={`${entry.id}:${entry.version}`}
-                    branchId={branch.id}
-                    memberId={memberId}
-                    entry={entry}
-                    onSaved={onSaved}
-                  />
-                )}
-              </td>
+              <td className="attendance-reason">{entry.reason || '—'}</td>
+              {onCorrect && (
+                <td>
+                  <button
+                    type="button"
+                    className="button button-outline"
+                    aria-label={`${entry.attendanceDate} 출석 시각 정정`}
+                    onClick={(event) => onCorrect(entry, event.currentTarget)}
+                  >
+                    출석 시각 정정
+                  </button>
+                </td>
+              )}
             </tr>
           ))}
         </tbody>

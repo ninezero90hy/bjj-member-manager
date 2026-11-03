@@ -3,10 +3,13 @@ import { CalendarCheck, CreditCard, UserRound } from 'lucide-react'
 import { StatusBadge } from '../components/shared'
 import type { ManagedMember } from '../domain/memberManagement'
 import { AdminAttendancePanel } from './AdminAttendancePanel'
+import { AdminAttendanceMutation } from './AdminAttendanceMutation'
+import type { AttendanceEntry } from '../domain/adminAttendance'
 import { MemberChangeHistory } from './MemberChangeHistory'
 import { MemberChangePanel } from './MemberChangePanel'
 import { MemberMembershipActions, MemberMembershipWorkspace } from './MemberMembershipWorkspace'
 import { formatPhoneNumber } from '../domain/phone'
+import type { HistoryTab } from './MemberHistoryPanel'
 
 const detailTabs = [
   { id: 'membership', label: '회원권', icon: CreditCard },
@@ -36,6 +39,8 @@ export function MemberDetailWorkspace({
   onSaved,
   selectedTab,
   onTabChange,
+  selectedHistoryTab,
+  onHistoryTabChange,
 }: {
   member: ManagedMember
   today: string
@@ -43,9 +48,28 @@ export function MemberDetailWorkspace({
   onSaved: () => void
   selectedTab: MemberDetailTab
   onTabChange: (tab: MemberDetailTab) => void
+  selectedHistoryTab: HistoryTab
+  onHistoryTabChange: (tab: HistoryTab) => void
 }) {
   const prefix = useId()
   const [informationOpen, setInformationOpen] = useState(false)
+  const [attendanceRevision, setAttendanceRevision] = useState(0)
+  const [attendanceAction, setAttendanceAction] = useState<{
+    entry?: AttendanceEntry
+    opener: HTMLButtonElement
+  }>()
+  const attendanceFallback = useRef<HTMLButtonElement>(null)
+  function closeAttendance() {
+    const opener = attendanceAction?.opener
+    setAttendanceAction(undefined)
+    requestAnimationFrame(() => {
+      if (opener?.isConnected && opener.getClientRects().length) {
+        opener.focus()
+        return
+      }
+      attendanceFallback.current?.focus()
+    })
+  }
   const tabButtons = useRef(new Map<MemberDetailTab, HTMLButtonElement>())
   const scope = `${member.branchId}:${member.id}`
 
@@ -100,6 +124,14 @@ export function MemberDetailWorkspace({
           <div className="member-summary-actions">
             <MemberMembershipActions member={member} today={today} onSaved={onSaved}>
               <button
+                ref={attendanceFallback}
+                type="button"
+                className="button button-outline"
+                onClick={(event) => setAttendanceAction({ opener: event.currentTarget })}
+              >
+                관리자 수동 출석
+              </button>
+              <button
                 type="button"
                 className="button button-outline"
                 disabled={member.withdrawnAt !== null}
@@ -113,7 +145,51 @@ export function MemberDetailWorkspace({
             </MemberMembershipActions>
           </div>
         </div>
+        <dl className="detail-list member-summary-grid">
+          <div>
+            <dt>등록일</dt>
+            <dd>{member.registeredDate}</dd>
+          </div>
+          <div className="member-summary-note">
+            <dt>메모</dt>
+            <dd tabIndex={0}>{member.note || '—'}</dd>
+          </div>
+        </dl>
+        {member.membership && (
+          <div className="member-current-period">
+            <h2>
+              {member.status === 'withdrawn' ||
+              member.status === 'refunded' ||
+              member.status === 'expired'
+                ? '기록된 이용기간'
+                : '현재 이용기간'}
+            </h2>
+            <dl className="detail-list member-period-grid">
+              <div>
+                <dt>시작일</dt>
+                <dd>{member.membership.startDate}</dd>
+              </div>
+              <div>
+                <dt>마지막 이용일</dt>
+                <dd>{member.membership.endDate}</dd>
+              </div>
+              <div>
+                <dt>최근 구매 상품</dt>
+                <dd>{member.membership.productName}</dd>
+              </div>
+            </dl>
+          </div>
+        )}
       </section>
+      {attendanceAction && (
+        <AdminAttendanceMutation
+          branchId={member.branchId}
+          memberId={member.id}
+          entry={attendanceAction.entry}
+          onClose={closeAttendance}
+          onSaved={() => setAttendanceRevision((value) => value + 1)}
+        />
+      )}
       <div className="member-detail-tabs" role="tablist" aria-label="회원 상세 보기">
         {detailTabs.map((tab, index) => (
           <button
@@ -148,7 +224,13 @@ export function MemberDetailWorkspace({
         tabIndex={0}
         hidden={selectedTab !== 'membership'}
       >
-        <MemberMembershipWorkspace member={member} today={today} onSaved={onSaved} />
+        <MemberMembershipWorkspace
+          member={member}
+          today={today}
+          onSaved={onSaved}
+          selectedHistoryTab={selectedHistoryTab}
+          onHistoryTabChange={onHistoryTabChange}
+        />
       </div>
       <div
         className="member-detail-tabpanel"
@@ -158,25 +240,6 @@ export function MemberDetailWorkspace({
         tabIndex={0}
         hidden={selectedTab !== 'information'}
       >
-        <section className="panel" aria-label="회원 기본 정보">
-          <h2>회원 기본 정보</h2>
-          <dl className="detail-list member-summary-grid">
-            <div>
-              <dt>등록일</dt>
-              <dd>{member.registeredDate}</dd>
-            </div>
-            <div>
-              <dt>벨트·스트라이프</dt>
-              <dd>
-                {member.belt} · {member.stripes}그랄
-              </dd>
-            </div>
-            <div className="member-summary-note">
-              <dt>메모</dt>
-              <dd>{member.note || '—'}</dd>
-            </div>
-          </dl>
-        </section>
         <MemberChangePanel
           key={`edit:${scope}:${member.version}`}
           member={member}
@@ -198,7 +261,11 @@ export function MemberDetailWorkspace({
         tabIndex={0}
         hidden={selectedTab !== 'attendance'}
       >
-        <AdminAttendancePanel key={`attendance:${scope}:${revision}`} memberId={member.id} />
+        <AdminAttendancePanel
+          memberId={member.id}
+          revision={revision + attendanceRevision}
+          onCorrect={(entry, opener) => setAttendanceAction({ entry, opener })}
+        />
       </div>
     </div>
   )

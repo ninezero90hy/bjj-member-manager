@@ -47,14 +47,13 @@ export function MembershipCompensationPanel({
         onClose={() => setOpened(false)}
       >
         <section aria-label="보상 일수 연장">
-          <p>
-            현재 기간 {member.membership.startDate}~{member.membership.endDate}. 보상해도 환불 이용
-            중지는 해제되지 않습니다.
-          </p>
-          <details className="helper-text">
-            <summary>보존되는 기록</summary>
-            <p>이전 기간·원구매·결제·휴회 원문은 보존합니다.</p>
-          </details>
+          <div className="membership-action-current">
+            <strong>현재 이용기간</strong>
+            <p>
+              {member.membership.startDate} ~ {member.membership.endDate}
+            </p>
+          </div>
+          <p className="membership-action-notice">보상해도 환불 이용 중지는 해제되지 않습니다.</p>
           <form
             className="registration-form"
             onSubmit={(event) => {
@@ -123,7 +122,7 @@ export function MembershipCompensationPanel({
                 />
               </label>
               {plan && (
-                <p>
+                <p className="membership-action-result">
                   보상 후 기간: {plan.startDate} ~ {plan.endDate} (+{plan.daysDelta}일)
                 </p>
               )}

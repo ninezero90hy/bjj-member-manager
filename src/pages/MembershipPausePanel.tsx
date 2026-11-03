@@ -72,19 +72,16 @@ export function MembershipPausePanel({
         onClose={() => setOpened(false)}
       >
         <section aria-label="휴회 등록">
-          <p>
-            현재 기간 {member.membership.startDate}~{member.membership.endDate}. 환불 이용 중지는
-            휴회로 해제할 수 없습니다.
+          <div className="membership-action-current">
+            <strong>현재 이용기간</strong>
+            <p>
+              {member.membership.startDate} ~ {member.membership.endDate}
+            </p>
+          </div>
+          <p className="membership-action-notice">
+            휴회 양끝 날짜를 포함한 일수만큼 연장되며, 휴회 중에는 이용할 수 없습니다. 환불 이용
+            중지는 휴회로 해제할 수 없습니다.
           </p>
-          <p>
-            {plan?.allowed
-              ? `휴회 양끝 날짜를 포함해 ${plan.grantedDays}일 연장되며, 휴회 중에는 이용할 수 없습니다.`
-              : '휴회 양끝 날짜를 포함한 일수만큼 연장되며, 휴회 중에는 이용할 수 없습니다.'}
-          </p>
-          <details className="helper-text">
-            <summary>보존되는 기록</summary>
-            <p>이전 기간·원구매·결제·휴회 원문은 보존합니다.</p>
-          </details>
           <form
             className="registration-form"
             onSubmit={(event) => {
@@ -168,7 +165,7 @@ export function MembershipPausePanel({
                 />
               </label>
               {plan?.allowed && (
-                <p>
+                <p className="membership-action-result">
                   휴회 후 기간: {member.membership.startDate} ~ {plan.afterEndDate} (+
                   {plan.grantedDays}
                   일)

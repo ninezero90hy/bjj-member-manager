@@ -35,28 +35,27 @@ export function MembershipRefundPanel({
   return (
     <>
       <button className="button button-outline" onClick={() => setOpened(true)}>
-        환불 결과 기록
+        환불 처리
       </button>
       <AdminActionDialog
         open={opened}
-        title="환불 결과 기록·회원권 이용 중지"
+        title="환불 처리"
         description={<MemberDialogDescription name={member.name} phone={member.phone} />}
         closeDisabled={mutation.locked}
         onClose={() => setOpened(false)}
       >
-        <section aria-label="환불 결과 기록">
-          <p>
-            대상 기간 {member.membership.startDate}~{member.membership.endDate} · 저장하면 이
-            회원권의 이용이 중지됩니다.
+        <section aria-label="환불 처리">
+          <div className="membership-action-current">
+            <strong>현재 이용기간</strong>
+            <p>
+              {member.membership.startDate} ~ {member.membership.endDate}
+            </p>
+          </div>
+          <p className="membership-action-notice">
+            이미 환불금을 지급했거나 카드 취소한 결과를 기록합니다. 이 화면은 환불금을 지급하거나
+            카드를 취소하지 않습니다. 저장하면 해당 회원권 이용이 중지됩니다. 기간당 한 번만 기록할
+            수 있습니다.
           </p>
-          <p>
-            이미 지급했거나 카드 취소한 환불 결과의 환불일과 사유를 기록하세요. 이 프로그램은 환불
-            지급·카드 취소를 실행하지 않으며, 기간당 한 번만 기록합니다.
-          </p>
-          <details className="helper-text">
-            <summary>보존되는 기록</summary>
-            <p>원구매·결제·확정 날짜·회원 정보·휴회·출석 기록을 보존합니다.</p>
-          </details>
           <form
             className="registration-form"
             onSubmit={(event) => {
@@ -121,7 +120,9 @@ export function MembershipRefundPanel({
                   }
                 />
               </label>
-              <p>환불일: {input.refundDate} · 변경 후: 환불 이용 중지</p>
+              <p className="membership-action-result">
+                환불일: {input.refundDate} · 변경 후: 환불 이용 중지
+              </p>
               <label>
                 <input
                   type="checkbox"
@@ -152,7 +153,7 @@ export function MembershipRefundPanel({
                 type="submit"
                 disabled={mutation.busy || (!mutation.locked && !input.confirmed)}
               >
-                {mutation.locked ? '저장 결과 확인' : '환불 기록 저장'}
+                {mutation.locked ? '저장 결과 확인' : '환불 결과 저장'}
               </button>
             </div>
           </form>

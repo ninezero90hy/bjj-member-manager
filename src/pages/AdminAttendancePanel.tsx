@@ -1,12 +1,12 @@
 import { Button } from '@montage-ui/core'
-import { useRef, useState, type KeyboardEvent } from 'react'
-import { AdminAttendanceMutation } from './AdminAttendanceMutation'
+import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { AttendanceChangesPanel } from './AttendanceChangesPanel'
 import { useAdminAttendance } from '../hooks/useAdminAttendance'
 import { useAttendanceRange } from '../hooks/useAttendanceRange'
 import { useBranch } from '../hooks/useBranch'
 import { AttendanceSummaryPanel } from './AttendanceSummaryPanel'
 import { AttendanceEntries } from './AttendanceEntries'
+import type { AttendanceEntry } from '../domain/adminAttendance'
 import { useAttendanceSummary } from '../hooks/useAttendanceSummary'
 import { SelectControl } from '../components/SelectControl'
 import {
@@ -257,12 +257,35 @@ function BranchAttendancePanel() {
   )
 }
 
-function MemberAttendancePanel({ memberId }: { memberId: string }) {
+function MemberAttendancePanel({
+  memberId,
+  revision,
+  onCorrect,
+}: {
+  memberId: string
+  revision: number
+  onCorrect: (entry: AttendanceEntry, opener: HTMLButtonElement) => void
+}) {
   const branch = useBranch()
-  const [revision, setRevision] = useState(0)
+  const prefix = useId()
+  const [selected, setSelected] = useState(0)
+  const buttons = useRef<(HTMLButtonElement | null)[]>([])
   const [retryRevision, setRetryRevision] = useState(0)
-  const [correctionSaved, setCorrectionSaved] = useState(false)
   const state = useAdminAttendance(branch.id, memberId, null, revision + retryRevision)
+  const tabs = ['회원 출석 이력', '출석 변경 이력']
+  function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const destinations: Record<string, number> = {
+      ArrowLeft: 1 - index,
+      ArrowRight: 1 - index,
+      Home: 0,
+      End: 1,
+    }
+    const next = destinations[event.key]
+    if (next === undefined) return
+    event.preventDefault()
+    setSelected(next)
+    buttons.current[next]?.focus()
+  }
   function renderEntries() {
     if (state.loading) return <p role="status">출석 기록을 불러오는 중입니다.</p>
     if (state.error)
@@ -278,36 +301,77 @@ function MemberAttendancePanel({ memberId }: { memberId: string }) {
           </Button>
         </>
       )
-    return (
-      <AttendanceEntries
-        entries={state.result?.entries ?? []}
-        memberId={memberId}
-        onSaved={() => {
-          setCorrectionSaved(true)
-          setRevision((value) => value + 1)
-        }}
-      />
-    )
+    return <AttendanceEntries entries={state.result?.entries ?? []} onCorrect={onCorrect} />
   }
   return (
-    <section className="panel" aria-label="회원 출석 이력" aria-busy={state.loading}>
-      <h2>회원 출석 이력</h2>
-      <AdminAttendanceMutation
-        branchId={branch.id}
-        memberId={memberId}
-        onSaved={() => setRevision((value) => value + 1)}
-      />
-      {correctionSaved && <p role="status">출석 정정 저장 결과를 확인했습니다.</p>}
-      {renderEntries()}
-      <AttendanceChangesPanel branchId={branch.id} memberId={memberId} revision={revision} />
+    <section className="panel" aria-label="출석 이력">
+      <div className="member-history-tabs" role="tablist" aria-label="출석 이력 종류">
+        {tabs.map((tab, index) => (
+          <button
+            key={tab}
+            ref={(button) => {
+              buttons.current[index] = button
+            }}
+            id={`${prefix}-tab-${index}`}
+            type="button"
+            role="tab"
+            className="member-detail-tab"
+            aria-controls={`${prefix}-panel-${index}`}
+            aria-selected={selected === index}
+            tabIndex={selected === index ? 0 : -1}
+            onClick={() => setSelected(index)}
+            onKeyDown={(event) => navigate(event, index)}
+          >
+            {tab}
+          </button>
+        ))}
+      </div>
+      <div
+        id={`${prefix}-panel-0`}
+        role="tabpanel"
+        aria-labelledby={`${prefix}-tab-0`}
+        tabIndex={0}
+        hidden={selected !== 0}
+      >
+        <section aria-label="회원 출석 이력" aria-busy={state.loading}>
+          <h2>회원 출석 이력</h2>
+          {renderEntries()}
+        </section>
+      </div>
+      <div
+        id={`${prefix}-panel-1`}
+        role="tabpanel"
+        aria-labelledby={`${prefix}-tab-1`}
+        tabIndex={0}
+        hidden={selected !== 1}
+      >
+        <AttendanceChangesPanel branchId={branch.id} memberId={memberId} revision={revision} />
+      </div>
     </section>
   )
 }
 
-export function AdminAttendancePanel({ memberId = null }: { memberId?: string | null }) {
+export function AdminAttendancePanel({
+  memberId = null,
+  revision = 0,
+  onCorrect,
+}:
+  | {
+      memberId: string
+      revision?: number
+      onCorrect: (entry: AttendanceEntry, opener: HTMLButtonElement) => void
+    }
+  | { memberId?: null; revision?: never; onCorrect?: never }) {
   const branch = useBranch()
-  if (memberId)
-    return <MemberAttendancePanel key={`${branch.id}:${memberId}`} memberId={memberId} />
+  if (memberId && onCorrect)
+    return (
+      <MemberAttendancePanel
+        key={`${branch.id}:${memberId}`}
+        memberId={memberId}
+        revision={revision}
+        onCorrect={onCorrect}
+      />
+    )
   return <BranchAttendancePanel key={branch.id} />
 }
 

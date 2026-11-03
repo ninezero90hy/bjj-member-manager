@@ -1074,21 +1074,26 @@
 }
 .member-summary-grid .member-summary-note dd {
   font-weight: 400;
+  max-height: 8rem;
+  overflow: auto;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .member-summary-availability {
   margin: 0;
 }
+.member-current-period {
+  margin-top: var(--mat-space-5);
+}
 .member-current-period h2 {
-  margin-bottom: var(--mat-space-5);
+  margin-bottom: var(--mat-space-3);
+  font-size: var(--mat-text-label);
 }
 .member-period-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--mat-space-6);
-  padding: var(--mat-space-5);
-  border-radius: var(--mat-radius-control);
-  background: var(--mat-surface-subtle);
+  margin: 0;
 }
 .member-period-grid.detail-list > div {
   display: grid;
@@ -1099,9 +1104,10 @@
 }
 .member-period-grid.detail-list dd {
   margin: 0;
-  font-size: var(--mat-text-title);
-  line-height: var(--mat-line-title);
+  font-size: var(--mat-text-label);
+  line-height: var(--mat-line-label);
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .member-history-group {
   margin-block: var(--mat-space-5);
@@ -1226,11 +1232,34 @@
 .purchase-contract p {
   margin: var(--mat-space-2) 0 0;
 }
+.membership-action-current,
+.membership-action-result {
+  padding: var(--mat-space-3);
+  border-radius: var(--mat-radius-control);
+  background: var(--mat-primary-soft);
+}
+.membership-action-current p {
+  margin: var(--mat-space-1) 0 0;
+}
+.membership-action-notice {
+  color: var(--mat-text-muted);
+}
 .member-detail-tabs {
   display: flex;
   gap: var(--mat-space-2);
   border-bottom: 1px solid var(--mat-border);
   margin-bottom: var(--mat-space-6);
+}
+.member-history-tabs {
+  display: flex;
+  overflow-x: auto;
+  gap: var(--mat-space-2);
+  border-bottom: 1px solid var(--mat-border);
+  margin-bottom: var(--mat-space-6);
+}
+.member-history-tabs .member-detail-tab {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 .member-detail-tab {
   display: inline-flex;
@@ -1278,7 +1307,8 @@
     width: min(220px, 100%);
   }
   .member-period-grid {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--mat-space-4);
   }
   .admin-action-dialog {
     width: calc(100vw - 24px);
@@ -2405,7 +2435,8 @@ body .select-control select[aria-invalid='true'] {
   min-width: var(--mat-control-height);
   min-height: var(--mat-control-height);
 }
-.attendance-entries td:last-child {
+.attendance-entries td:last-child,
+.attendance-entries .attendance-reason {
   min-width: 10rem;
   max-width: 24rem;
   white-space: pre-wrap;
@@ -2488,4 +2519,58 @@ body .select-control select[aria-invalid='true'] {
     font-size: var(--mat-text-body);
     line-height: var(--mat-line-body);
   }
+}
+
+.attendance-audit-table {
+  min-width: 1100px;
+  table-layout: auto;
+}
+.attendance-audit-table th,
+.attendance-audit-table td {
+  vertical-align: top;
+}
+.attendance-audit-table td:nth-child(1),
+.attendance-audit-table td:nth-child(2),
+.attendance-audit-table td:nth-child(3),
+.attendance-audit-table td:nth-child(6) {
+  white-space: nowrap;
+}
+.attendance-audit-table td:nth-child(5) {
+  min-width: 7rem;
+  max-width: 12rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.attendance-audit-reason {
+  min-width: 11rem;
+  max-width: 18rem;
+  max-height: 5rem;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.attendance-audit-reason-full {
+  max-height: 12rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.attendance-audit-details[open] {
+  width: 24rem;
+}
+.attendance-audit-details dl {
+  margin: var(--mat-space-3) 0;
+}
+.attendance-audit-details dd {
+  margin: 0 0 var(--mat-space-2);
+  overflow-wrap: anywhere;
+}
+.attendance-audit-details pre {
+  max-height: 12rem;
+  max-width: 100%;
+  margin: var(--mat-space-2) 0;
+  padding: var(--mat-space-2);
+  overflow: auto;
+  white-space: pre;
+  overflow-wrap: normal;
 }

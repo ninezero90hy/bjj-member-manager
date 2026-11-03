@@ -101,18 +101,6 @@ export function MemberChangePanel({
               />
             </label>
             <label>
-              등록일
-              <TextField
-                data-montage-input
-                disabled={mutation.locked}
-                size="large"
-                required
-                type="date"
-                value={input.registeredDate}
-                onChange={(event) => setInput({ ...input, registeredDate: event.target.value })}
-              />
-            </label>
-            <label>
               메모
               <TextArea
                 data-montage-input

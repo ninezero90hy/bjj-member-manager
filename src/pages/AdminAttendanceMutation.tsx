@@ -1,3 +1,4 @@
+import { AdminActionDialog } from '../components/AdminActionDialog'
 import { formatKoreanTime } from '../domain/dateTime'
 import { attendanceTimeInput, attendanceCorrectionInstant } from '../domain/adminAttendance'
 import { useState } from 'react'
@@ -11,23 +12,18 @@ export function AdminAttendanceMutation({
   memberId,
   entry,
   onSaved,
+  onClose,
 }: {
   branchId: string
   memberId: string
   entry?: AttendanceEntry
   onSaved: () => void
+  onClose: () => void
 }) {
-  const [opened, setOpened] = useState(false)
   const [reason, setReason] = useState('')
   const [time, setTime] = useState(entry ? attendanceTimeInput(entry.checkedInAt) : '')
   const [receipt, setReceipt] = useState<AttendanceReceipt>()
   const mutation = useAdminMutation()
-  if (!opened)
-    return (
-      <button type="button" className="button button-outline" onClick={() => setOpened(true)}>
-        {entry ? '출석 시각 정정' : '관리자 수동 출석'}
-      </button>
-    )
   function resultMessage() {
     if (!receipt) return null
     if (receipt.replayed)
@@ -50,13 +46,17 @@ export function AdminAttendanceMutation({
     )
   }
   return (
-    <section className="panel" aria-label={entry ? '출석 시각 정정' : '관리자 수동 출석'}>
-      <h3>{entry ? '출석 시각 정정' : '관리자 수동 출석'}</h3>
-      <p>
-        {entry
+    <AdminActionDialog
+      open
+      title={entry ? '출석 시각 정정' : '관리자 수동 출석'}
+      description={
+        entry
           ? `${entry.attendanceDate} · 출석일·회원은 유지하고 시각만 정정합니다.`
-          : '오늘(한국 시간) 출석을 기록합니다. 이용 제한 회원은 출석할 수 없습니다.'}
-      </p>
+          : '오늘(한국 시간) 출석을 기록합니다. 이용 제한 회원은 출석할 수 없습니다.'
+      }
+      closeDisabled={mutation.busy || mutation.locked}
+      onClose={onClose}
+    >
       <form
         className="registration-form"
         onSubmit={(event) => {
@@ -136,9 +136,7 @@ export function AdminAttendanceMutation({
               type="button"
               className="button button-outline"
               onClick={() => {
-                setReceipt(undefined)
-                setReason('')
-                setOpened(false)
+                onClose()
               }}
             >
               새 출석 요청 준비
@@ -146,6 +144,6 @@ export function AdminAttendanceMutation({
           )}
         </div>
       </form>
-    </section>
+    </AdminActionDialog>
   )
 }
