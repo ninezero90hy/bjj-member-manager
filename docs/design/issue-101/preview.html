@@ -1,0 +1,1330 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>기간 내 회원 출석 확인 · COD-35 디자인 검토용</title>
+    <style>
+      :root {
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR',
+          sans-serif;
+        color: #172b4d;
+        background: #f6f7f9;
+        font-size: 14px;
+        line-height: 20px;
+        --blue: #175cd3;
+        --border: #d8dee8;
+        --muted: #56657a;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+      }
+      button,
+      input,
+      select,
+      a {
+        touch-action: manipulation;
+      }
+      button {
+        cursor: pointer;
+      }
+      button,
+      input,
+      select {
+        min-height: 44px;
+      }
+      button {
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: white;
+        color: #243b53;
+        padding: 10px 14px;
+      }
+      button:hover {
+        background: #edf4ff;
+      }
+      button:disabled {
+        cursor: wait;
+        opacity: 0.6;
+      }
+      :focus-visible {
+        outline: 3px solid #175cd3;
+        outline-offset: 3px;
+      }
+      input,
+      select {
+        width: 100%;
+        border: 1px solid #9aa8ba;
+        border-radius: 6px;
+        background: white;
+        color: #172b4d;
+        padding: 10px 12px;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin-top: 0;
+      }
+      h1 {
+        font-size: 24px;
+        line-height: 32px;
+        margin-bottom: 8px;
+      }
+      h2 {
+        font-size: 18px;
+        line-height: 26px;
+      }
+      h3 {
+        font-size: 16px;
+        line-height: 24px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .review-bar {
+        background: #eef0ff;
+        border-bottom: 1px solid #c7ceee;
+        padding: 10px 24px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+      }
+      .review-copy {
+        font-size: 12px;
+        line-height: 18px;
+        color: #37436d;
+      }
+      .review-copy strong {
+        display: block;
+        font-size: 14px;
+        line-height: 20px;
+      }
+      .scenario-buttons {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .scenario-buttons button {
+        font-size: 12px;
+        line-height: 18px;
+        padding: 6px 10px;
+        min-height: 44px;
+      }
+      .scenario-buttons button[aria-pressed='true'] {
+        color: #24317a;
+        background: #dce2ff;
+        border-color: #7786ce;
+        font-weight: 700;
+      }
+      .console-header {
+        min-height: 60px;
+        padding: 12px 24px;
+        background: #232f3e;
+        color: white;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      .console-header strong {
+        font-size: 16px;
+        letter-spacing: 0.04em;
+      }
+      .console-header span {
+        color: #d5dce5;
+        font-size: 12px;
+        line-height: 18px;
+      }
+      .shell {
+        display: grid;
+        grid-template-columns: 180px minmax(0, 1fr);
+        min-height: calc(100vh - 130px);
+      }
+      .sidebar {
+        background: white;
+        border-right: 1px solid var(--border);
+        padding: 24px 12px;
+      }
+      .branch {
+        font-weight: 700;
+        padding: 0 12px 18px;
+      }
+      .nav-item {
+        padding: 12px;
+        color: var(--muted);
+        margin-bottom: 4px;
+        border-radius: 6px;
+      }
+      .nav-item.current {
+        background: #eaf2ff;
+        color: var(--blue);
+        font-weight: 700;
+      }
+      main {
+        padding: 28px 32px 48px;
+        min-width: 0;
+        max-width: 1600px;
+        width: 100%;
+      }
+      .breadcrumb {
+        font-size: 12px;
+        line-height: 18px;
+        color: var(--muted);
+        margin-bottom: 14px;
+      }
+      .intro {
+        color: var(--muted);
+        margin-bottom: 22px;
+      }
+      .panel {
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: white;
+        padding: 24px;
+        min-width: 0;
+      }
+      .period-form {
+        display: grid;
+        grid-template-columns:
+          minmax(160px, 180px) minmax(150px, 180px) minmax(150px, 180px)
+          auto;
+        align-items: end;
+        gap: 14px;
+        width: fit-content;
+        max-width: 100%;
+      }
+      label {
+        display: block;
+        font-weight: 600;
+      }
+      label input,
+      label select {
+        display: block;
+        margin-top: 6px;
+        font-weight: 400;
+      }
+      .primary {
+        color: white;
+        background: var(--blue);
+        border-color: var(--blue);
+        font-weight: 700;
+      }
+      .primary:hover {
+        background: #124ba9;
+      }
+      .date-note {
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 18px;
+        margin: 10px 0 0;
+      }
+      .dirty {
+        background: #fff7e4;
+        border-left: 3px solid #c38300;
+        padding: 10px 12px;
+        margin: 16px 0 0;
+        color: #744d00;
+      }
+      .form-error {
+        color: #b42318;
+        margin: 12px 0 0;
+      }
+      .tabs {
+        display: flex;
+        gap: 24px;
+        border-bottom: 1px solid var(--border);
+        margin: 24px 0 20px;
+      }
+      .tabs button {
+        border: 0;
+        border-bottom: 3px solid transparent;
+        border-radius: 0;
+        padding: 12px 2px;
+        background: transparent;
+        color: var(--muted);
+      }
+      .tabs button[aria-selected='true'] {
+        border-bottom-color: var(--blue);
+        color: var(--blue);
+        font-weight: 700;
+      }
+      .result-context {
+        margin: 0 0 18px;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 6px 18px;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 18px;
+      }
+      .result-context strong {
+        font-weight: 600;
+        color: #344b65;
+      }
+      .summary-layout {
+        display: grid;
+        grid-template-columns: minmax(280px, 0.85fr) minmax(493px, 1.5fr);
+        gap: 24px;
+        align-items: start;
+      }
+      .picker {
+        min-width: 0;
+      }
+      .picker h2 {
+        margin-bottom: 12px;
+      }
+      .search-note {
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 18px;
+        margin: 7px 0 16px;
+      }
+      .search-note:empty {
+        display: none;
+      }
+      .list-caption {
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 18px;
+        margin-bottom: 8px;
+      }
+      .member-list {
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        overflow: hidden;
+      }
+      .member-option {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        text-align: left;
+        width: 100%;
+        min-height: 78px;
+        border: 0;
+        border-bottom: 1px solid var(--border);
+        border-radius: 0;
+        gap: 6px 12px;
+        align-items: start;
+        padding: 12px;
+      }
+      .member-option:last-child {
+        border-bottom: 0;
+      }
+      .member-option[aria-pressed='true'] {
+        background: #eaf2ff;
+        box-shadow: inset 3px 0 var(--blue);
+      }
+      .member-option-name {
+        font-weight: 600;
+        overflow-wrap: anywhere;
+      }
+      .member-id {
+        grid-column: 1 / -1;
+        display: block;
+        font-size: 12px;
+        line-height: 18px;
+        color: var(--muted);
+        font-weight: 400;
+        overflow-wrap: anywhere;
+      }
+      .member-option-count {
+        color: var(--blue);
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .selected-mark {
+        font-size: 12px;
+        line-height: 18px;
+        color: var(--blue);
+      }
+      .search-empty {
+        border: 1px dashed #acb7c6;
+        padding: 20px 14px;
+        border-radius: 6px;
+      }
+      .search-empty p {
+        margin: 6px 0 0;
+        color: var(--muted);
+      }
+      .detail {
+        min-width: 0;
+        border-left: 1px solid var(--border);
+        padding-left: 24px;
+      }
+      .detail-heading-row {
+        display: flex;
+        gap: 12px;
+        justify-content: space-between;
+        align-items: start;
+      }
+      #detail-heading {
+        margin-bottom: 4px;
+        overflow-wrap: anywhere;
+      }
+      #detail-heading:focus {
+        outline-offset: 5px;
+      }
+      .detail-identity {
+        margin: 0 0 14px;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 18px;
+        overflow-wrap: anywhere;
+      }
+      .detail-period {
+        color: var(--muted);
+        margin: 0 0 4px;
+        font-size: 12px;
+        line-height: 18px;
+      }
+      .total {
+        margin: 0 0 22px;
+        font-size: 20px;
+        line-height: 28px;
+        font-weight: 700;
+      }
+      .total strong {
+        color: var(--blue);
+      }
+      .mobile-picker-toggle {
+        display: none;
+        flex-shrink: 0;
+      }
+      .month-group {
+        margin-bottom: 24px;
+      }
+      .month-group > h3 {
+        min-height: 44px;
+        padding: 10px 0;
+        font-weight: 700;
+      }
+      .month-count {
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 400;
+        margin-left: 8px;
+      }
+      .record-table {
+        min-width: 468px;
+        border-collapse: collapse;
+        width: 100%;
+        table-layout: fixed;
+      }
+      .record-table th {
+        background: #f6f8fb;
+        font-size: 12px;
+        line-height: 18px;
+        font-weight: 600;
+        text-align: left;
+        padding: 10px 8px;
+        border-block: 1px solid var(--border);
+      }
+      .record-table td {
+        padding: 12px 8px;
+        border-bottom: 1px solid #e7ebf1;
+        vertical-align: top;
+        overflow-wrap: anywhere;
+      }
+      .record-table th:nth-child(1) {
+        width: 136px;
+      }
+      .record-table th:nth-child(2) {
+        width: 92px;
+      }
+      .record-table th:nth-child(3) {
+        width: 80px;
+      }
+      .record-table th:nth-child(4) {
+        width: 160px;
+      }
+      .record-date {
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .record-time {
+        font-variant-numeric: tabular-nums;
+      }
+      .record-reason {
+        white-space: pre-wrap;
+      }
+      .mobile-label {
+        display: none;
+      }
+      .empty-state,
+      .error-state,
+      .loading-state {
+        border: 1px solid var(--border);
+        padding: 24px 18px;
+        border-radius: 6px;
+      }
+      .empty-state {
+        background: #f8fafc;
+      }
+      .empty-state h3,
+      .error-state h3 {
+        margin-bottom: 8px;
+      }
+      .empty-state p,
+      .error-state p {
+        margin-bottom: 0;
+        color: var(--muted);
+      }
+      .error-state {
+        border-color: #f0b4ae;
+        background: #fff6f5;
+      }
+      .error-state h3 {
+        color: #b42318;
+      }
+      .error-state button {
+        margin-top: 16px;
+      }
+      .loading-state {
+        color: var(--muted);
+      }
+      .implementation-note {
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 18px;
+        margin: 18px 0 0;
+      }
+      .all-preview {
+        border: 1px dashed #a6b1c0;
+        border-radius: 6px;
+        padding: 24px;
+      }
+      .all-preview p {
+        color: var(--muted);
+        margin-bottom: 0;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      .review-state {
+        font-size: 12px;
+        line-height: 18px;
+        color: #53607a;
+        padding: 12px 24px;
+        border-top: 1px solid #c7ceee;
+        background: #f1f3ff;
+        overflow-wrap: anywhere;
+      }
+      @media (min-width: 1101px) {
+        .picker-collapse {
+          display: block !important;
+        }
+      }
+      @media (max-width: 1100px) {
+        .shell {
+          grid-template-columns: 150px minmax(0, 1fr);
+        }
+        main {
+          padding: 24px 20px 36px;
+        }
+        .panel {
+          padding: 20px;
+        }
+        .period-form {
+          grid-template-columns: minmax(130px, 1fr) minmax(130px, 1fr);
+          width: 100%;
+        }
+        .summary-layout {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 22px;
+        }
+        .detail {
+          border-left: 0;
+          padding-left: 0;
+          border-top: 1px solid var(--border);
+          padding-top: 22px;
+        }
+        .mobile-picker-toggle {
+          display: inline-block;
+        }
+        .picker[data-collapsed='true'] h2 {
+          margin: 0;
+        }
+        .picker[data-collapsed='true'] .picker-collapse {
+          display: none;
+        }
+      }
+      @media (max-width: 600px) {
+        .review-bar {
+          padding: 12px 16px;
+          display: block;
+        }
+        .scenario-buttons {
+          margin-top: 10px;
+        }
+        .console-header {
+          padding: 12px 16px;
+          min-height: 56px;
+        }
+        .console-header strong {
+          font-size: 14px;
+        }
+        .console-header span {
+          display: none;
+        }
+        .shell {
+          display: block;
+        }
+        .sidebar {
+          display: none;
+        }
+        main {
+          padding: 20px 12px 28px;
+        }
+        h1 {
+          font-size: 22px;
+          line-height: 30px;
+        }
+        .intro {
+          margin-bottom: 18px;
+        }
+        .panel {
+          padding: 16px;
+        }
+        .period-form {
+          gap: 12px;
+        }
+        .period-form label:first-child,
+        .period-form .primary {
+          grid-column: 1 / -1;
+        }
+        input,
+        select {
+          font-size: 16px;
+          padding: 10px;
+          min-width: 0;
+        }
+        .tabs {
+          gap: 20px;
+          margin-top: 20px;
+        }
+        .result-context {
+          display: block;
+        }
+        .result-context span {
+          display: block;
+          margin-top: 4px;
+        }
+        .detail-heading-row {
+          flex-direction: column-reverse;
+          gap: 14px;
+        }
+        .mobile-picker-toggle {
+          align-self: start;
+        }
+        .total {
+          margin-bottom: 16px;
+        }
+        .record-table {
+          min-width: 0;
+        }
+        .record-table,
+        .record-table tbody {
+          display: block;
+          width: 100%;
+        }
+        .record-table thead {
+          display: none;
+        }
+        .record-table tbody tr {
+          display: block;
+          padding: 14px 0;
+          border-bottom: 1px solid var(--border);
+        }
+        .record-table td {
+          display: grid;
+          grid-template-columns: 78px minmax(0, 1fr);
+          gap: 10px;
+          width: 100%;
+          border: 0;
+          padding: 3px 0;
+        }
+        .record-table td:first-child {
+          font-weight: 600;
+          margin-bottom: 3px;
+        }
+        .mobile-label {
+          display: inline;
+          color: var(--muted);
+          font-weight: 400;
+          font-size: 12px;
+          line-height: 20px;
+          white-space: nowrap;
+        }
+        .record-table th:nth-child(4) {
+          width: 160px;
+        }
+        .record-date {
+          white-space: normal;
+        }
+        .record-reason {
+          white-space: normal;
+        }
+        .record-reason .record-value {
+          white-space: pre-wrap;
+        }
+        .month-group > h3 {
+          border-bottom: 1px solid var(--border);
+        }
+        .review-state {
+          padding: 12px 16px;
+        }
+      }
+
+      .month-group {
+        display: grid;
+        grid-template-columns: 150px minmax(0, 1fr);
+        gap: 12px;
+        border-bottom: 1px solid var(--border);
+        padding: 14px 0;
+        margin: 0;
+      }
+      .month-group > h3 {
+        margin: 0;
+        padding: 0;
+        min-height: 0;
+        font-size: 14px;
+        line-height: 24px;
+      }
+      .month-days {
+        margin: 0;
+        line-height: 24px;
+        overflow-wrap: anywhere;
+      }
+      .day-token {
+        white-space: nowrap;
+      }
+      details {
+        margin-top: 20px;
+      }
+      summary {
+        cursor: pointer;
+        min-height: 44px;
+        padding: 12px 0;
+        color: var(--blue);
+      }
+      .summary-layout {
+        grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.5fr);
+      }
+      .member-row + .member-row {
+        border-top: 1px solid var(--border);
+      }
+      .member-option {
+        border-bottom: 0;
+      }
+      .detail {
+        scroll-margin-top: 16px;
+      }
+      .record-table {
+        min-width: 0;
+        table-layout: auto;
+      }
+      .record-table th:nth-child(n) {
+        width: auto;
+      }
+      @media (max-width: 1100px) {
+        .summary-layout {
+          display: block;
+        }
+        .detail {
+          border-top: 0;
+          padding: 16px 12px;
+          background: #f8fbff;
+        }
+        .month-group {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 4px;
+        }
+        .month-group > h3 {
+          border-bottom: 0;
+        }
+        .picker-collapse {
+          display: block !important;
+        }
+        .mobile-picker-toggle {
+          display: none;
+        }
+        .record-table,
+        .record-table tbody {
+          display: block;
+          width: 100%;
+        }
+        .record-table thead {
+          display: none;
+        }
+        .record-table tbody tr {
+          display: block;
+          padding: 12px 0;
+          border-bottom: 1px solid var(--border);
+        }
+        .record-table td {
+          display: grid;
+          grid-template-columns: 78px minmax(0, 1fr);
+          gap: 8px;
+          border: 0;
+          padding: 3px 0;
+        }
+        .record-date {
+          white-space: normal;
+        }
+        .mobile-label {
+          display: inline;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- COD-35: 기간 적용·회원 식별·0회·긴 기간의 읽기 흐름을 검토하는 일회성 시안. 제품 코드와 독립적이며 모든 값은 가상 데이터다. -->
+    <aside class="review-bar" aria-label="시안 검토 도구">
+      <div class="review-copy">가상 데이터 시안</div>
+      <div class="scenario-buttons" role="group" aria-label="검토 시나리오">
+        <button type="button" data-scenario="normal" aria-pressed="true">기본 · 직접 선택</button>
+        <button type="button" data-scenario="single" aria-pressed="false">한 달 · 2회</button>
+        <button type="button" data-scenario="long" aria-pressed="false">장기 출석 예시</button>
+        <button type="button" data-scenario="zero" aria-pressed="false">회원 출석 0회</button>
+        <button type="button" data-scenario="searcherror" aria-pressed="false">검색 실패</button>
+        <button type="button" data-scenario="error" aria-pressed="false">조회 오류</button>
+      </div>
+    </aside>
+    <header class="console-header">
+      <strong>BJJ MEMBER MANAGER</strong><span>관리자 콘솔</span>
+    </header>
+    <div class="shell">
+      <aside class="sidebar" aria-label="현재 화면 위치">
+        <div class="branch">수원점</div>
+        <div class="nav-item">대시보드</div>
+        <div class="nav-item">회원 관리</div>
+        <div class="nav-item current" aria-current="page">출석 기록</div>
+        <div class="nav-item">상품 관리</div>
+      </aside>
+      <main>
+        <p class="breadcrumb">수원점 / 출석 기록</p>
+        <h1>출석 기록</h1>
+        <section class="panel" aria-label="기간별 출석 기록">
+          <form class="period-form" id="period-form" novalidate>
+            <label
+              >조회 기간<select id="period" aria-label="조회 기간">
+                <option value="today">오늘</option>
+                <option value="1m" selected>최근 1개월</option>
+                <option value="3m">최근 3개월</option>
+                <option value="6m">최근 6개월</option>
+                <option value="12m">최근 12개월</option>
+                <option value="custom">직접 지정</option>
+              </select></label
+            >
+            <label
+              >시작일<input
+                type="date"
+                id="start-date"
+                aria-label="시작일"
+                required
+                value="2026-10-25"
+            /></label>
+            <label
+              >종료일<input
+                type="date"
+                id="end-date"
+                aria-label="종료일"
+                required
+                value="2026-11-25"
+            /></label>
+            <button class="primary" type="submit" id="apply-period">조회</button>
+          </form>
+          <p id="dirty-note" class="dirty" role="status" hidden></p>
+          <p id="input-error" class="form-error" role="alert" hidden></p>
+          <div class="tabs" role="tablist" aria-label="출석 보기">
+            <button
+              type="button"
+              id="tab-summary"
+              role="tab"
+              aria-selected="true"
+              aria-controls="summary-panel"
+              tabindex="0"
+            >
+              회원별 출석
+            </button>
+            <button
+              type="button"
+              id="tab-all"
+              role="tab"
+              aria-selected="false"
+              aria-controls="all-panel"
+              tabindex="-1"
+            >
+              전체 출석 기록
+            </button>
+          </div>
+          <div id="all-panel" role="tabpanel" aria-labelledby="tab-all" tabindex="0" hidden>
+            <div class="all-preview">
+              <h2>전체 출석 기록</h2>
+              <button type="button" id="open-summary" style="margin-top: 16px">
+                회원별 출석 보기
+              </button>
+            </div>
+          </div>
+          <div id="summary-panel" role="tabpanel" aria-labelledby="tab-summary" tabindex="0">
+            <p class="result-context">
+              <span id="summary-meta"></span>
+            </p>
+            <div class="summary-layout" id="summary-layout">
+              <section class="picker" id="member-picker" aria-label="회원 선택">
+                <h2 id="picker-heading">회원 선택</h2>
+                <div class="picker-collapse" id="picker-content">
+                  <label for="member-search">회원 이름 검색</label>
+                  <input
+                    id="member-search"
+                    type="search"
+                    aria-label="회원 이름 검색"
+                    placeholder="이름으로 검색"
+                    autocomplete="off"
+                  />
+                  <p class="list-caption" id="list-caption"></p>
+                  <div id="search-detail-host"></div>
+                  <div id="member-results" aria-live="polite"></div>
+                </div>
+              </section>
+              <section
+                class="detail"
+                id="member-detail"
+                aria-label="선택 회원 출석 기록"
+                aria-busy="false"
+              >
+                <div class="detail-heading-row">
+                  <div>
+                    <h2 id="detail-heading" tabindex="-1"></h2>
+                    <p class="detail-identity" id="detail-id"></p>
+                  </div>
+                </div>
+                <p class="total" id="detail-total"></p>
+                <div id="detail-content"></div>
+              </section>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+    <script>
+      const TODAY = '2026-11-25'
+      const NORMAL_RANGE = { start: '2026-10-01', end: '2026-11-15' }
+      const LONG_RANGE = { start: '2024-12-01', end: TODAY }
+      const LONG_ID =
+        'sample-member-024'
+      const MEMBERS = [
+        { id: 'sample-member-a', name: '김민준', phoneLast4: '1234' },
+        { id: 'sample-member-b', name: '김민준', phoneLast4: '1234' },
+        { id: 'sample-member-c', name: '이서연', phoneLast4: '5678' },
+        { id: 'sample-member-zero', name: '박지우', phoneLast4: '9876' },
+        {
+          id: LONG_ID,
+          name: '이하늘',
+        },
+      ]
+      const MEMBER_DATES = {
+        'sample-member-a': ['2026-11-12', '2026-11-03', '2026-10-27', '2026-10-13', '2026-10-01'],
+        'sample-member-b': ['2026-11-10', '2026-10-29', '2026-10-20', '2026-10-02'],
+        'sample-member-c': ['2026-11-09', '2026-10-30'],
+        'sample-member-zero': [],
+      }
+      const toDate = (value) => new Date(`${value}T00:00:00Z`)
+      const toISO = (value) => value.toISOString().slice(0, 10)
+      const makeRecords = (memberId, dates) =>
+        dates.map((date, index) => ({
+          id: `${memberId}-${date}`,
+          memberId,
+          date,
+          time: index % 3 === 1 ? '20:05:00' : '19:30:00',
+          source: index % 3 === 1 ? '관리자' : '태블릿',
+          reason: index % 3 === 1 ? '태블릿 이용이 어려워 관리자 등록' : '—',
+        }))
+      const BASE_RECORDS = MEMBERS.flatMap((member) =>
+        makeRecords(member.id, MEMBER_DATES[member.id] ?? []),
+      )
+      const LONG_DATES = ["2026-11-24", "2026-11-23", "2026-11-21", "2026-11-19", "2026-11-17", "2026-11-16", "2026-11-12", "2026-11-10", "2026-11-09", "2026-11-07", "2026-11-05", "2026-11-03", "2026-11-02", "2026-10-31", "2026-10-29", "2026-10-27", "2026-10-26", "2026-10-24", "2026-10-20", "2026-10-19", "2026-10-17", "2026-10-15", "2026-10-13", "2026-10-12", "2026-10-10", "2026-10-08", "2026-10-06", "2026-10-05", "2026-10-03", "2026-10-01", "2026-09-28", "2026-09-26", "2026-09-24", "2026-09-22", "2026-09-21", "2026-09-19", "2026-09-17", "2026-09-15", "2026-09-14", "2026-09-12", "2026-09-10", "2026-09-08", "2026-09-07", "2026-09-05", "2026-09-03", "2026-09-01", "2026-08-31", "2026-08-29", "2026-08-27", "2026-08-25", "2026-08-24", "2026-08-22", "2026-08-20", "2026-08-18", "2026-08-17", "2026-08-15", "2026-08-13", "2026-08-11", "2026-08-10", "2026-08-08", "2026-08-06", "2026-08-04", "2026-08-03", "2026-08-01", "2026-07-30", "2026-07-28", "2026-07-27", "2026-07-25", "2026-07-23", "2026-07-21", "2026-07-20", "2026-07-18", "2026-07-16", "2026-07-14", "2026-07-13", "2026-07-11", "2026-07-09", "2026-07-07", "2026-07-06", "2026-07-04", "2026-07-02", "2026-06-30", "2026-06-27", "2026-06-25", "2026-06-23", "2026-06-22", "2026-06-20", "2026-06-18", "2026-06-16", "2026-06-15", "2026-06-13", "2026-06-11", "2026-06-09", "2026-06-08", "2026-06-04", "2026-06-02", "2026-06-01", "2026-05-30", "2026-05-28", "2026-05-26", "2026-05-25", "2026-05-23", "2026-05-21", "2026-05-19", "2026-05-18", "2026-05-16", "2026-05-12", "2026-05-11", "2026-05-09", "2026-05-07", "2026-05-05", "2026-05-04", "2026-05-02", "2026-04-30", "2026-04-28", "2026-04-27", "2026-04-25", "2026-04-23", "2026-04-20", "2026-04-18", "2026-04-16", "2026-04-14", "2026-04-13", "2026-04-11", "2026-04-09", "2026-04-07", "2026-04-06", "2026-04-04", "2026-04-02", "2026-03-31", "2026-03-30", "2026-03-28", "2026-03-26", "2026-03-24", "2026-03-23", "2026-03-21", "2026-03-19", "2026-03-17", "2026-03-16", "2026-03-14", "2026-03-12", "2026-03-10", "2026-03-09", "2026-03-07", "2026-03-05", "2026-03-03", "2026-03-02", "2026-02-28", "2026-02-26", "2026-02-24", "2026-02-23", "2026-02-21", "2026-02-19", "2026-02-17", "2026-02-16", "2026-02-14", "2026-02-12", "2026-02-10", "2026-02-09", "2026-02-07", "2026-02-05", "2026-02-03", "2026-02-02", "2026-01-31", "2026-01-29", "2026-01-27", "2026-01-26", "2026-01-24", "2026-01-22", "2026-01-20", "2026-01-17", "2026-01-15", "2026-01-13", "2026-01-12", "2026-01-10", "2026-01-08", "2026-01-06", "2026-01-05", "2026-01-03", "2026-01-01", "2025-12-30", "2025-12-29", "2025-12-25", "2025-12-23", "2025-12-22", "2025-12-20", "2025-12-18", "2025-12-16", "2025-12-15", "2025-12-13", "2025-12-11", "2025-12-09", "2025-12-08", "2025-12-06", "2025-12-02", "2025-12-01", "2025-11-29", "2025-11-27", "2025-11-25", "2025-11-24", "2025-11-22", "2025-11-20", "2025-11-18", "2025-11-17", "2025-11-15", "2025-11-13", "2025-11-10", "2025-11-08", "2025-11-06", "2025-11-04", "2025-11-03", "2025-11-01", "2025-10-30", "2025-10-28", "2025-10-27", "2025-10-25", "2025-10-23", "2025-10-21", "2025-10-20", "2025-10-18", "2025-10-16", "2025-10-14", "2025-10-13", "2025-10-11", "2025-10-09", "2025-10-07", "2025-10-06", "2025-10-04", "2025-10-02", "2025-09-30", "2025-09-29", "2025-09-27", "2025-09-25", "2025-09-23", "2025-09-22", "2025-09-20", "2025-09-18", "2025-09-16", "2025-09-15", "2025-09-13", "2025-09-11", "2025-09-09", "2025-09-08", "2025-09-06", "2025-09-04", "2025-09-02", "2025-09-01", "2025-08-30", "2025-08-28", "2025-08-26", "2025-08-25", "2025-08-23", "2025-08-21", "2025-08-19", "2025-08-18", "2025-08-16", "2025-08-14", "2025-08-12", "2025-08-09", "2025-08-07", "2025-08-05", "2025-08-04", "2025-08-02", "2025-07-31", "2025-07-29", "2025-07-28", "2025-07-26", "2025-07-24", "2025-07-22", "2025-07-21", "2025-07-17", "2025-07-15", "2025-07-14", "2025-07-12", "2025-07-10", "2025-07-08", "2025-07-07", "2025-07-05", "2025-07-03", "2025-07-01", "2025-06-30", "2025-06-28", "2025-06-24", "2025-06-23", "2025-06-21", "2025-06-19", "2025-06-17", "2025-06-16", "2025-06-14", "2025-06-12", "2025-06-10", "2025-06-09", "2025-06-07", "2025-06-05", "2025-06-02", "2025-05-31", "2025-05-29", "2025-05-27", "2025-05-26", "2025-05-24", "2025-05-22", "2025-05-20", "2025-05-19", "2025-05-17", "2025-05-15", "2025-05-13", "2025-05-12", "2025-05-10", "2025-05-08", "2025-05-06", "2025-05-05", "2025-05-03", "2025-05-01", "2025-04-29", "2025-04-28", "2025-04-26", "2025-04-24", "2025-04-22", "2025-04-21", "2025-04-19", "2025-04-17", "2025-04-15", "2025-04-14", "2025-04-12", "2025-04-10", "2025-04-08", "2025-04-07", "2025-04-05", "2025-04-03", "2025-04-01", "2025-03-31", "2025-03-29", "2025-03-27", "2025-03-25", "2025-03-24", "2025-03-22", "2025-03-20", "2025-03-18", "2025-03-17", "2025-03-15", "2025-03-13", "2025-03-11", "2025-03-10", "2025-03-08", "2025-03-06", "2025-03-04", "2025-03-01", "2025-02-27", "2025-02-25", "2025-02-24", "2025-02-22", "2025-02-20", "2025-02-18", "2025-02-17", "2025-02-15", "2025-02-13", "2025-02-11", "2025-02-10", "2025-02-06", "2025-02-04", "2025-02-03", "2025-02-01", "2025-01-30", "2025-01-28", "2025-01-27", "2025-01-25", "2025-01-23", "2025-01-21", "2025-01-20", "2025-01-18", "2025-01-14", "2025-01-13", "2025-01-11", "2025-01-09", "2025-01-07", "2025-01-06", "2025-01-04", "2025-01-02", "2024-12-31", "2024-12-30", "2024-12-28", "2024-12-26", "2024-12-23", "2024-12-21", "2024-12-19", "2024-12-17", "2024-12-16", "2024-12-14", "2024-12-12", "2024-12-10", "2024-12-09", "2024-12-07", "2024-12-05", "2024-12-03", "2024-12-02"]
+      const LONG_RECORDS = makeRecords(LONG_ID, LONG_DATES)
+      const state = {
+        scenario: 'normal',
+        applied: { ...NORMAL_RANGE },
+        selectedId: null,
+        query: '',
+        error: false,
+        loading: false,
+        requestVersion: 0,
+        tab: 'summary',
+      }
+      const byId = (id) => document.getElementById(id)
+      const escapeHTML = (value) =>
+        String(value).replace(
+          /[&<>"']/g,
+          (character) =>
+            ({
+              '&': '&amp;',
+              '<': '&lt;',
+              '>': '&gt;',
+              '"': '&quot;',
+              "'": '&#39;',
+            })[character],
+        )
+      const selectedMember = () => MEMBERS.find((member) => member.id === state.selectedId)
+      const recordsFor = (memberId) => {
+        const allRecords =
+          state.scenario === 'long' ? [...BASE_RECORDS, ...LONG_RECORDS] : BASE_RECORDS
+        return allRecords
+          .filter(
+            (record) =>
+              record.memberId === memberId &&
+              record.date >= state.applied.start &&
+              record.date <= state.applied.end,
+          )
+          .toSorted((left, right) => right.date.localeCompare(left.date))
+      }
+      const periodText = () => `${state.applied.start} ~ ${state.applied.end}`
+      function monthBefore(months) {
+        const today = toDate(TODAY)
+        const firstOfTarget = new Date(
+          Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - months, 1),
+        )
+        const lastDay = new Date(
+          Date.UTC(firstOfTarget.getUTCFullYear(), firstOfTarget.getUTCMonth() + 1, 0),
+        ).getUTCDate()
+        return toISO(
+          new Date(
+            Date.UTC(
+              firstOfTarget.getUTCFullYear(),
+              firstOfTarget.getUTCMonth(),
+              Math.min(today.getUTCDate(), lastDay),
+            ),
+          ),
+        )
+      }
+      function renderDirty() {
+        const dirty =
+          byId('start-date').value !== state.applied.start ||
+          byId('end-date').value !== state.applied.end
+        byId('dirty-note').hidden = !dirty
+        byId('dirty-note').textContent =
+          `입력한 기간은 아직 적용되지 않았습니다. 현재 결과: ${periodText()}`
+      }
+      function trailingLabel(member, showCounts) {
+        if (showCounts) return `${recordsFor(member.id).length}회`
+        return '—'
+      }
+      function renderPicker() {
+        byId('summary-layout').append(byId('member-detail'))
+        if (state.scenario === 'searcherror') {
+          byId('list-caption').textContent = ''
+          byId('member-results').innerHTML =
+            '<div class="error-state" role="alert">회원 검색을 완료하지 못했습니다.<button type="button" id="retry-search">회원 다시 찾기</button></div>'
+          mountDetail()
+          return
+        }
+        const query = state.query.trim().toLocaleLowerCase('ko')
+        const matching = MEMBERS.filter((member) =>
+          member.name.toLocaleLowerCase('ko').includes(query),
+        )
+        const attending = MEMBERS.filter((member) => recordsFor(member.id).length > 0).toSorted(
+          (left, right) =>
+            recordsFor(right.id).length - recordsFor(left.id).length ||
+            left.name.localeCompare(right.name, 'ko') ||
+            left.id.localeCompare(right.id),
+        )
+        const members = query ? matching : attending
+        byId('list-caption').textContent = query
+          ? `이름 검색 결과 ${members.length}명`
+          : `출석 회원 ${members.length}명`
+        if (state.error || state.loading)
+          byId('list-caption').textContent = query
+            ? `이름 검색 결과 ${members.length}명`
+            : '회원 선택'
+        const showCounts = !state.error && !state.loading
+        const visibleMembers = state.error || state.loading ? matching : members
+        if (!visibleMembers.length) {
+          byId('member-results').innerHTML =
+            '<div class="search-empty"><strong>이 기간에 출석한 회원이 없습니다.</strong></div>'
+          if (query)
+            byId('member-results').innerHTML =
+              '<div class="search-empty"><strong>검색한 이름의 회원이 없습니다.</strong></div>'
+          mountDetail()
+          return
+        }
+        byId('member-results').innerHTML = `<div class="member-list">${visibleMembers
+          .map((member) => {
+            const isSelected = member.id === state.selectedId
+            const trailing = trailingLabel(member, showCounts)
+            return `<div class="member-row"><button type="button" class="member-option" data-member-id="${escapeHTML(member.id)}" aria-label="${escapeHTML(member.name)} · 전화 끝번호 ${member.phoneLast4 ?? '미등록'} · 회원 ID ${escapeHTML(member.id)} · ${trailing}${isSelected ? ' · 선택됨' : ''}" aria-pressed="${isSelected}" aria-controls="member-detail"><span class="member-option-name">${escapeHTML(member.name)}</span><span class="member-option-count">${isSelected ? '✓ ' : ''}${trailing}</span><span class="member-id">전화 끝번호 ${member.phoneLast4 ?? '미등록'} · ID ${escapeHTML(member.id)}</span></button>${isSelected ? '<div id="selected-inline-host"></div>' : ''}</div>`
+          })
+          .join('')}</div>`
+        mountDetail()
+      }
+      function recordRow(record) {
+        return `<tr><td class="record-date"><span class="mobile-label">출석일</span><span class="record-value">${record.date}</span></td><td class="record-time"><span class="mobile-label">출석 시각</span><span class="record-value">${record.time}</span></td><td><span class="mobile-label">등록 경로</span><span class="record-value">${record.source}</span></td><td class="record-reason"><span class="mobile-label">사유</span><span class="record-value">${escapeHTML(record.reason)}</span></td></tr>`
+      }
+      function mountDetail() {
+        const detail = byId('member-detail')
+        if (!matchMedia('(max-width: 1100px)').matches) {
+          byId('summary-layout').append(detail)
+          return
+        }
+        const host = byId('selected-inline-host') ?? byId('search-detail-host')
+        host.append(detail)
+      }
+      function renderDetails() {
+        const member = selectedMember()
+        byId('member-detail').setAttribute('aria-busy', String(state.loading))
+        byId('detail-total').hidden = true
+        byId('detail-total').textContent = ''
+        byId('detail-total').innerHTML = ''
+        byId('detail-id').textContent = ''
+        if (!member) {
+          byId('detail-heading').textContent = '회원을 선택해주세요'
+          byId('detail-content').innerHTML =
+            ''
+          return
+        }
+        byId('detail-heading').textContent = member.name
+        byId('detail-id').textContent =
+          `전화 끝번호 ${member.phoneLast4 ?? '미등록'} · 회원 ID ${member.id}`
+        if (state.loading) {
+          byId('detail-content').innerHTML =
+            '<div class="loading-state" role="status">선택한 회원의 기간 내 출석을 불러오는 중입니다.</div>'
+          return
+        }
+        if (state.error) {
+          byId('detail-content').innerHTML =
+            '<div class="error-state" role="alert"><h3>출석 기록을 불러오지 못했습니다.</h3><button type="button" id="retry-detail">다시 조회</button></div>'
+          return
+        }
+        const records = recordsFor(member.id)
+        byId('detail-heading').textContent = `${member.name} · 총 ${records.length}회`
+        const range = `<p class="detail-period">${periodText()}</p>`
+        if (!records.length) {
+          byId('detail-content').innerHTML =
+            `${range}<div class="empty-state" role="status">이 기간에 출석이 없습니다.</div>`
+          return
+        }
+        const months = [...new Set(records.map((record) => record.date.slice(0, 7)))]
+        const monthSummary = months
+          .map((month) => {
+            const monthRecords = records.filter((record) => record.date.startsWith(month))
+            const [year, monthNumber] = month.split('-')
+            const dates = monthRecords
+              .map((record) => {
+                const weekday = ['일', '월', '화', '수', '목', '금', '토'][
+                  toDate(record.date).getUTCDay()
+                ]
+                return `<span class="day-token">${Number(record.date.slice(8))}일(${weekday})</span>`
+              })
+              .join(', ')
+            return `<section class="month-group"><h3>${year}년 ${Number(monthNumber)}월 · ${monthRecords.length}회</h3><p class="month-days">${dates}</p></section>`
+          })
+          .join('')
+        byId('detail-content').innerHTML =
+          `${range}${monthSummary}<details><summary>상세 기록 펼치기 · ${records.length}건</summary><table class="record-table"><caption class="sr-only">${escapeHTML(member.name)}의 적용 기간 상세 출석 기록</caption><thead><tr><th scope="col">출석일</th><th scope="col">출석 시각</th><th scope="col">경로</th><th scope="col">사유</th></tr></thead><tbody>${records.map(recordRow).join('')}</tbody></table></details>`
+      }
+      function render() {
+        byId('summary-meta').textContent = ''
+        if (state.error) byId('summary-meta').textContent = ''
+        if (state.loading) byId('summary-meta').textContent = '조회 중'
+        byId('summary-meta').parentElement.hidden = !byId('summary-meta').textContent
+        byId('apply-period').disabled = state.loading
+        byId('summary-panel').setAttribute('aria-busy', String(state.loading))
+        renderPicker()
+        renderDetails()
+        renderDirty()
+      }
+      function setTab(tab) {
+        state.tab = tab
+        for (const key of ['all', 'summary']) {
+          const active = key === tab
+          byId(`tab-${key}`).setAttribute('aria-selected', String(active))
+          byId(`tab-${key}`).tabIndex = active ? 0 : -1
+          byId(`${key}-panel`).hidden = !active
+        }
+      }
+      function focusDetails() {
+        mountDetail()
+        byId('detail-heading').focus({ preventScroll: true })
+        byId('detail-heading').scrollIntoView({
+          block: 'start',
+          behavior: 'auto',
+        })
+      }
+      function simulateQuery(shouldFail, moveFocus) {
+        state.requestVersion += 1
+        const version = state.requestVersion
+        state.loading = true
+        state.error = false
+        render()
+        if (moveFocus) focusDetails()
+        setTimeout(() => {
+          if (version !== state.requestVersion) return
+          state.loading = false
+          state.error = shouldFail
+          render()
+          if (moveFocus) focusDetails()
+        }, 220)
+      }
+      function loadScenario(scenario, updateURL = true) {
+        if (!['normal', 'single', 'long', 'zero', 'searcherror', 'error'].includes(scenario)) return
+        state.requestVersion += 1
+        state.scenario = scenario
+        state.applied = { ...NORMAL_RANGE }
+        state.selectedId = null
+        state.query = ''
+        state.error = scenario === 'error'
+        state.loading = false
+        if (scenario === 'single') {
+          state.applied = { start: '2026-11-01', end: '2026-11-15' }
+          state.selectedId = 'sample-member-a'
+        }
+        if (scenario === 'searcherror') state.selectedId = 'sample-member-a'
+        if (scenario === 'error') state.selectedId = 'sample-member-a'
+        if (scenario === 'long') {
+          state.applied = { ...LONG_RANGE }
+          state.selectedId = LONG_ID
+        }
+        if (scenario === 'zero') {
+          state.selectedId = 'sample-member-zero'
+          state.query = '박지우'
+        }
+        byId('period').value = 'custom'
+        byId('start-date').value = state.applied.start
+        byId('end-date').value = state.applied.end
+        byId('member-search').value = state.query
+        byId('input-error').hidden = true
+        for (const button of document.querySelectorAll('[data-scenario]'))
+          button.setAttribute('aria-pressed', String(button.dataset.scenario === scenario))
+        if (updateURL) {
+          const url = new URL(location.href)
+          url.searchParams.set('scenario', scenario)
+          try {
+            history.replaceState({}, '', url)
+          } catch {
+            /* file://에서도 현재 화면 조작은 유지한다. */
+          }
+        }
+        setTab('summary')
+        render()
+      }
+      byId('period').addEventListener('change', () => {
+        const preset = byId('period').value
+        if (preset === 'custom') {
+          renderDirty()
+          return
+        }
+        const months = { today: 0, '1m': 1, '3m': 3, '6m': 6, '12m': 12 }[preset]
+        byId('start-date').value = monthBefore(months)
+        byId('end-date').value = TODAY
+        byId('input-error').hidden = true
+        renderDirty()
+      })
+      for (const id of ['start-date', 'end-date'])
+        byId(id).addEventListener('input', () => {
+          byId('period').value = 'custom'
+          byId('input-error').hidden = true
+          renderDirty()
+        })
+      byId('period-form').addEventListener('submit', (event) => {
+        event.preventDefault()
+        const start = byId('start-date').value
+        const end = byId('end-date').value
+        if (
+          !start ||
+          !end ||
+          !Number.isFinite(toDate(start).getTime()) ||
+          !Number.isFinite(toDate(end).getTime()) ||
+          start > end
+        ) {
+          byId('input-error').textContent =
+            '시작일과 종료일을 확인해주세요. 시작일은 종료일보다 늦을 수 없습니다.'
+          byId('input-error').hidden = false
+          return
+        }
+        state.applied = { start, end }
+        setTab('summary')
+        byId('input-error').hidden = true
+        simulateQuery(state.scenario === 'error', false)
+      })
+      byId('member-search').addEventListener('input', () => {
+        state.query = byId('member-search').value
+        renderPicker()
+      })
+      byId('member-results').addEventListener('click', (event) => {
+        if (event.target.closest('#retry-search')) {
+          state.scenario = 'normal'
+          render()
+          return
+        }
+        const button = event.target.closest('[data-member-id]')
+        if (!button) return
+        state.selectedId = button.dataset.memberId
+        simulateQuery(state.scenario === 'error', true)
+      })
+      byId('detail-content').addEventListener('click', (event) => {
+        if (event.target.closest('#retry-detail')) simulateQuery(false, false)
+      })
+      byId('tab-all').addEventListener('click', () => setTab('all'))
+      byId('tab-summary').addEventListener('click', () => setTab('summary'))
+      byId('open-summary').addEventListener('click', () => {
+        setTab('summary')
+        byId('tab-summary').focus()
+      })
+      for (const key of ['all', 'summary'])
+        byId(`tab-${key}`).addEventListener('keydown', (event) => {
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+          event.preventDefault()
+          const nextTab = () => {
+            if (event.key === 'Home') return 'summary'
+            if (event.key === 'End') return 'all'
+            return key === 'all' ? 'summary' : 'all'
+          }
+          const next = nextTab()
+          setTab(next)
+          byId(`tab-${next}`).focus()
+        })
+      for (const button of document.querySelectorAll('[data-scenario]'))
+        button.addEventListener('click', () => loadScenario(button.dataset.scenario))
+      matchMedia('(max-width: 1100px)').addEventListener('change', mountDetail)
+      window.cod35Design = {
+        state,
+        members: MEMBERS,
+        recordsFor,
+        loadScenario,
+        render,
+        simulateQuery,
+        setTab,
+        monthBefore,
+      }
+      const initialScenario = new URLSearchParams(location.search).get('scenario') ?? 'long'
+      loadScenario(
+        ['normal', 'single', 'long', 'zero', 'searcherror', 'error'].includes(initialScenario)
+          ? initialScenario
+          : 'normal',
+        false,
+      )
+    </script>
+  </body>
+</html>
