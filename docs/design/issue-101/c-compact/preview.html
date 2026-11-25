@@ -235,13 +235,13 @@
         color: #9a3412;
       }
       .month-card {
-        border: 1px solid #cdd7e3;
-        border-radius: 14px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
         overflow: hidden;
-        background: white;
+        background: #fff;
       }
       .month-top {
-        padding: 14px 18px;
+        padding: 12px 16px;
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -249,25 +249,17 @@
       }
       .month-top h3 {
         margin: 0;
-        color: #182a40;
-        font-size: 18px;
+        color: inherit;
+        font-size: 16px;
         line-height: 24px;
-        letter-spacing: -.035em;
-        font-weight: 700;
+        font-weight: 600;
       }
       .month-tally {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        color: #31465f;
-        font-size: 13px;
-      }
-      .month-tally::before {
-        content: '';
-        width: 9px;
-        height: 9px;
-        border-radius: 50%;
-        background: #245ac0;
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 20px;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
       }
       .calendar {
         table-layout: fixed;
@@ -276,22 +268,25 @@
         border-spacing: 0;
         font-variant-numeric: tabular-nums;
       }
-      .calendar th, .calendar td {
+      .calendar th,
+      .calendar td {
         text-align: center;
         padding: 0;
-        border-inline-end: 1px solid #d6dfe9;
-        border-top: 1px solid #d6dfe9;
+        border-inline-end: 1px solid var(--border);
+        border-top: 1px solid var(--border);
       }
-      .calendar tr > :last-child { border-inline-end: 0; }
+      .calendar tr > :last-child {
+        border-inline-end: 0;
+      }
       .calendar th {
-        background: #f0f4f9;
+        background: #f7f9fc;
         height: 32px;
-        color: #47586d;
+        color: var(--muted);
         font-weight: 600;
         font-size: 12px;
       }
       .calendar td {
-        height: 46px;
+        height: 44px;
         vertical-align: middle;
         color: #34445a;
         font-size: 14px;
@@ -299,19 +294,26 @@
       .calendar td > span {
         display: inline-grid;
         place-items: center;
-        width: 29px;
-        height: 29px;
+        width: 28px;
+        height: 28px;
         line-height: 1;
       }
       .calendar .attended > span {
         border-radius: 50%;
-        background: #245ac0;
-        color: white;
-        font-weight: 650;
+        background: var(--blue);
+        color: #fff;
+        font-weight: 600;
       }
-      .calendar .outside { background: #f1f4f7; color: #65758a; }
-      .calendar .blank { background: #fafbfd; }
-      .month-card + .caption { margin-top: 6px; }
+      .calendar .outside {
+        background: #f1f4f7;
+        color: #65758a;
+      }
+      .calendar .blank {
+        background: #fafbfd;
+      }
+      .month-card + .caption {
+        margin-top: 6px;
+      }
       summary {
         min-height: 44px;
         line-height: 24px;
