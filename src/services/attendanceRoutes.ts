@@ -43,7 +43,7 @@ export function attendanceRouteSearch({
 function parseRouteQuery(search: URLSearchParams): AttendanceRouteQuery {
   if (['resource', 'revision', 'memberId'].some((key) => search.getAll(key).length > 1))
     throw new RangeError('출석 조회 조건을 확인해주세요.')
-  const resource = search.get('resource') ?? 'full'
+  const resource = search.get('resource') ?? 'summary'
   if (resource !== 'full' && resource !== 'summary' && resource !== 'member')
     throw new RangeError('출석 조회 조건을 확인해주세요.')
   const revision = search.get('revision') ?? '0'
@@ -66,13 +66,13 @@ function parseRouteQuery(search: URLSearchParams): AttendanceRouteQuery {
   }
 }
 
-/** 초기 전체 기록은 준비 후 전환하고 후속 조회는 자원별 fetcher로 독립 실행한다. */
+/** 초기 회원별 출석은 준비 후 전환하고 후속 조회는 자원별 fetcher로 독립 실행한다. */
 export async function loadAttendanceRoute({
   request,
   params,
 }: LoaderFunctionArgs): Promise<AttendanceRouteData> {
   let query: AttendanceRouteQuery = {
-    resource: 'full',
+    resource: 'summary',
     selection: { period: 'today' },
     revision: 0,
   }
@@ -92,8 +92,10 @@ export async function loadAttendanceRoute({
   if (query.resource === 'summary') {
     const data = await loadAdminRouteQuery({
       ...options,
-      load: ({ branchId, version, signal }) =>
-        loadAttendanceSummary(branchId, query.selection, version, signal),
+      load: ({ branchId, version, signal }) => {
+        if (inputError) throw new RangeError(inputError)
+        return loadAttendanceSummary(branchId, query.selection, version, signal)
+      },
     })
     return { ...data, ...metadata, resource: 'summary' }
   }

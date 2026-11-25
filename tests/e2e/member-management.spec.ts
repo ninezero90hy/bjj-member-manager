@@ -66,7 +66,7 @@ async function mockSession(page: Page) {
     },
     dojos: [{ id: member.branchId, slug: 'suwon', name: '수원점' }],
     csrfToken: 'synthetic-member-csrf',
-    expiresAt: new Date(Date.now() + 3600000).toISOString(),
+    expiresAt: await page.evaluate(() => new Date(Date.now() + 3_600_000).toISOString()),
   }
   await page.route('**/api/admin/auth/config', (route) =>
     route.fulfill({

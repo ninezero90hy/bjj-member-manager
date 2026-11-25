@@ -792,17 +792,21 @@
 }
 .attendance-range-filter {
   display: grid;
-  grid-template-columns: minmax(140px, 180px) repeat(2, minmax(140px, 180px)) auto;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 180px));
   align-items: end;
   gap: var(--mat-space-4);
   margin: var(--mat-space-4) 0;
-  width: fit-content;
-  max-width: 100%;
+  width: 100%;
+  max-width: 760px;
 }
 .attendance-range-filter .date-filter-field {
   width: 100%;
   margin: 0;
   min-width: 0;
+}
+.attendance-range-filter input[type='date'] {
+  min-width: 0;
+  max-width: 100%;
 }
 .attendance-range-filter .montage-button {
   min-height: var(--mat-control-height);
@@ -813,7 +817,7 @@
 }
 @media (max-width: 760px) {
   .attendance-range-filter {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     width: 100%;
   }
 }

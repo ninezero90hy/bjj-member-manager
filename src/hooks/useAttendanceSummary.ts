@@ -1,3 +1,5 @@
+import { useLoaderData } from 'react-router'
+import type { AttendanceRouteData } from '../services/attendanceRoutes'
 import type { AttendanceRangeSelection, AttendanceSummary } from '../domain/adminAttendance'
 import { useAttendancePeriodQuery } from './useAttendancePeriodQuery'
 
@@ -8,11 +10,21 @@ export function useAttendanceSummary(
   revision: number,
   enabled = true,
 ) {
+  const loaded = useLoaderData<AttendanceRouteData>()
+  const initial =
+    loaded.resource === 'summary' &&
+    loaded.revision === 0 &&
+    'period' in loaded.selection &&
+    loaded.selection.period === 'today'
+      ? loaded
+      : undefined
   return useAttendancePeriodQuery<AttendanceSummary>(
     branchId,
     selection,
     revision,
     enabled,
     'summary',
+    undefined,
+    initial,
   )
 }

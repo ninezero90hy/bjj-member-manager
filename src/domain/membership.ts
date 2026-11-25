@@ -232,6 +232,31 @@ export function maskName(name: string): string {
   return `${characters[0]}${'*'.repeat(characters.length - 2)}${characters.at(-1)}`
 }
 
+/** 검증한 포함 기간에 걸친 월을 최근 순으로 반환한다. */
+export function calendarMonthsInRange(startDate: string, endDate: string): string[] {
+  const start = parseDate(startDate)
+  const end = parseDate(endDate)
+  if (start > end) throw new RangeError('시작일은 종료일보다 늦을 수 없습니다.')
+  const startMonth = start.getUTCFullYear() * 12 + start.getUTCMonth()
+  const endMonth = end.getUTCFullYear() * 12 + end.getUTCMonth()
+  return Array.from({ length: endMonth - startMonth + 1 }, (_, index) => {
+    const month = endMonth - index
+    return `${String(Math.floor(month / 12)).padStart(4, '0')}-${String((month % 12) + 1).padStart(2, '0')}`
+  })
+}
+
+/** 월의 일요일 기준 첫 요일과 전체 날짜를 UTC 날짜 규칙으로 계산한다. */
+export function calendarMonthDates(month: string): { firstWeekday: number; dates: string[] } {
+  const first = parseDate(`${month}-01`)
+  const last = new Date(first)
+  last.setUTCMonth(last.getUTCMonth() + 1, 0)
+  const firstDate = formatDate(first)
+  return {
+    firstWeekday: first.getUTCDay(),
+    dates: Array.from({ length: last.getUTCDate() }, (_, index) => addDays(firstDate, index)),
+  }
+}
+
 /** 구매 기준일에 전체 개월 수를 한 번 더하며 같은 일자가 없으면 그 달의 마지막 날까지 계산한다. */
 export function calculateMembershipEndDate(startDate: string, durationMonths: number): string {
   const start = parseDate(startDate)

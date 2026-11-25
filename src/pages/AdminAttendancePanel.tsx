@@ -6,7 +6,7 @@ import { useAttendanceRange } from '../hooks/useAttendanceRange'
 import { useBranch } from '../hooks/useBranch'
 import { AttendanceSummaryPanel } from './AttendanceSummaryPanel'
 import { AttendanceEntries } from './AttendanceEntries'
-import type { AttendanceEntry } from '../domain/adminAttendance'
+import type { AttendanceEntry, AttendanceSummary } from '../domain/adminAttendance'
 import { useAttendanceSummary } from '../hooks/useAttendanceSummary'
 import { SelectControl } from '../components/SelectControl'
 import {
@@ -32,7 +32,7 @@ type AttendanceRangeDraft = {
 
 function BranchAttendancePanel() {
   const branch = useBranch()
-  const [view, setView] = useState<'all' | 'summary'>('all')
+  const [view, setView] = useState<'all' | 'summary'>('summary')
   const tabButtons = useRef<(HTMLButtonElement | null)[]>([])
   const [resolvedRange, setResolvedRange] = useState<{
     revision: number
@@ -53,6 +53,7 @@ function BranchAttendancePanel() {
     revision: number
   }>({ selection: { period: 'today' }, draftRevision: 0, revision: 0 })
   const [inputError, setInputError] = useState('')
+  const [lastSummary, setLastSummary] = useState<AttendanceSummary>()
   const full = useAttendanceRange(branch.id, applied.selection, applied.revision, view === 'all')
   const summary = useAttendanceSummary(
     branch.id,
@@ -60,6 +61,8 @@ function BranchAttendancePanel() {
     applied.revision,
     view === 'summary',
   )
+  if (summary.result && summary.result !== lastSummary) setLastSummary(summary.result)
+  const summaryResult = summary.result ?? lastSummary
   const current = view === 'all' ? full : summary
   const range = current.result
   const serverToday = range?.today ?? resolvedRange?.today
@@ -103,17 +106,35 @@ function BranchAttendancePanel() {
     event.preventDefault()
     const nextIndex = event.key === 'Home' ? 0 : 1 - index
     const targetIndex = event.key === 'End' ? 1 : nextIndex
-    selectView(targetIndex === 0 ? 'all' : 'summary')
+    selectView(targetIndex === 0 ? 'summary' : 'all')
     tabButtons.current[targetIndex]?.focus()
   }
 
-  function renderResult() {
+  function retry() {
+    setApplied((currentApplied) => ({ ...currentApplied, revision: currentApplied.revision + 1 }))
+  }
+
+  function refreshSummary() {
+    if (!summaryResult) return
+    setApplied((currentApplied) => ({
+      ...currentApplied,
+      selection: { startDate: summaryResult.startDate, endDate: summaryResult.endDate },
+      revision: currentApplied.revision + 1,
+    }))
+  }
+
+  function renderQueryStatus() {
     if (current.loading) return <p role="status">출석 기록을 불러오는 중입니다.</p>
-    if (current.error) return <p role="alert">{current.error}</p>
-    if (view === 'summary' && summary.result)
-      return <AttendanceSummaryPanel result={summary.result} revision={applied.revision} />
-    if (!full.result) return null
-    return <AttendanceEntries entries={full.result.entries} />
+    if (current.error)
+      return (
+        <>
+          <p role="alert">{current.error}</p>
+          <Button className="montage-button" type="button" onClick={retry}>
+            출석 다시 조회
+          </Button>
+        </>
+      )
+    return null
   }
 
   return (
@@ -218,8 +239,8 @@ function BranchAttendancePanel() {
       </form>
       <div className="member-detail-tabs attendance-tabs" role="tablist" aria-label="출석 보기">
         {[
+          { id: 'summary', label: '회원별 출석' },
           { id: 'all', label: '전체 출석 기록' },
-          { id: 'summary', label: '회원별 요약' },
         ].map((tab, index) => (
           <button
             key={tab.id}
@@ -241,7 +262,7 @@ function BranchAttendancePanel() {
           </button>
         ))}
       </div>
-      {['all', 'summary'].map((tab) => (
+      {['summary', 'all'].map((tab) => (
         <div
           key={tab}
           id={`attendance-panel-${tab}`}
@@ -250,7 +271,18 @@ function BranchAttendancePanel() {
           tabIndex={0}
           hidden={view !== tab}
         >
-          {view === tab && renderResult()}
+          {view === tab && renderQueryStatus()}
+          {tab === 'summary' && summaryResult && (
+            <AttendanceSummaryPanel
+              result={summaryResult}
+              revision={applied.revision}
+              enabled={view === 'summary' && !summary.loading && !summary.error}
+              onRefreshSummary={refreshSummary}
+            />
+          )}
+          {tab === 'all' && view === 'all' && !full.loading && !full.error && full.result && (
+            <AttendanceEntries entries={full.result.entries} />
+          )}
         </div>
       ))}
     </section>
