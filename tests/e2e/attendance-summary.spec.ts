@@ -265,9 +265,9 @@ test('긴 기간 395회와 2025년 11월 16일을 월 직접 선택으로 읽고
     await attended.evaluateAll((cells) => cells.map((cell) => cell.getAttribute('aria-label'))),
   ).toEqual(NOVEMBER_2025_DAYS.map((day) => `2025-11-${String(day).padStart(2, '0')}, 출석`))
   await page.screenshot({ path: testInfo.outputPath('calendar-395-desktop.png'), fullPage: true })
-  await month.press('ArrowUp')
-  await expect(month).toHaveValue('2025-12')
-  await expect(detail.locator('.attendance-calendar-month-heading')).toContainText('16회')
+  await month.pressSequentially('2024')
+  await expect(month).toHaveValue('2024-12')
+  await expect(detail.locator('.attendance-calendar-month-heading')).toContainText('17회')
   await expect(detail).toContainText('기간 전체 총 395회')
   expect(requests.members).toHaveLength(requestCount)
 })
