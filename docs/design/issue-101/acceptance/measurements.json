@@ -1,0 +1,455 @@
+{
+  "baseline": "f0b7c8878f05f60a6e7509d193a3967f8f4fbf8e",
+  "integrated": "5b343f1badb65235f8bbbf64e4eb5dfa08fb47bf",
+  "browser": "153.0.8010.12",
+  "environment": "Headless Chromium, en-US native controls, Asia/Seoul, localhost Vite SPA with synthetic session and intercepted API responses from scripts/attendance-calendar-fixtures.ts",
+  "screens": [
+    {
+      "version": "before",
+      "width": 320,
+      "height": 844,
+      "widths": {
+        "root": {
+          "clientWidth": 320,
+          "scrollWidth": 320
+        },
+        "filter": {
+          "clientWidth": 242,
+          "scrollWidth": 242
+        },
+        "controls": [
+          {
+            "label": "조회 기간",
+            "x": 39,
+            "y": 207,
+            "width": 242,
+            "height": 46,
+            "right": 281
+          },
+          {
+            "label": "시작일",
+            "x": 39,
+            "y": 297,
+            "width": 242,
+            "height": 50,
+            "right": 281
+          },
+          {
+            "label": "종료일",
+            "x": 39,
+            "y": 391,
+            "width": 242,
+            "height": 50,
+            "right": 281
+          },
+          {
+            "label": "조회",
+            "x": 39,
+            "y": 457,
+            "width": 64.46875,
+            "height": 46,
+            "right": 103.46875
+          }
+        ]
+      }
+    },
+    {
+      "version": "after",
+      "width": 320,
+      "height": 844,
+      "presets": [
+        "오늘",
+        "최근 1개월",
+        "최근 3개월",
+        "최근 6개월",
+        "최근 12개월",
+        "직접 지정"
+      ],
+      "duplicateAndZero": {
+        "sameName": "김민준",
+        "sameLast4": "5678",
+        "five": {
+          "id": "calendar-kim-five",
+          "november": [
+            3,
+            12
+          ],
+          "october": [
+            1,
+            13,
+            27
+          ]
+        },
+        "four": {
+          "id": "calendar-kim-four",
+          "november": [
+            5,
+            14
+          ]
+        },
+        "zero": "calendar-zero",
+        "noMatchShowsZero": false
+      },
+      "widths": {
+        "root": {
+          "clientWidth": 320,
+          "scrollWidth": 320
+        },
+        "filter": {
+          "clientWidth": 242,
+          "scrollWidth": 242
+        },
+        "controls": [
+          {
+            "label": "조회 기간",
+            "x": 39,
+            "y": 207,
+            "width": 242,
+            "height": 46,
+            "right": 281
+          },
+          {
+            "label": "시작일",
+            "x": 39,
+            "y": 297,
+            "width": 242,
+            "height": 50,
+            "right": 281
+          },
+          {
+            "label": "종료일",
+            "x": 39,
+            "y": 391,
+            "width": 242,
+            "height": 50,
+            "right": 281
+          },
+          {
+            "label": "조회",
+            "x": 39,
+            "y": 457,
+            "width": 64.46875,
+            "height": 46,
+            "right": 103.46875
+          }
+        ]
+      },
+      "memberLink": {
+        "width": 44,
+        "height": 44
+      },
+      "rowHeight": 44,
+      "detailPosition": "선택 행 바로 아래",
+      "keyboardRange": {
+        "draftKeptPriorResult": true,
+        "submittedBy": "Enter",
+        "startDate": "2026-11-01",
+        "endDate": "2026-11-14",
+        "member": "calendar-kim-five",
+        "total": 2,
+        "november": [
+          3,
+          12
+        ],
+        "allRows": 11
+      },
+      "longRange": {
+        "member": "calendar-long",
+        "total": 395,
+        "selectedMonth": "2025-11",
+        "november": [
+          1,
+          3,
+          4,
+          6,
+          8,
+          10,
+          13,
+          15,
+          17,
+          18,
+          20,
+          22,
+          24,
+          25,
+          27,
+          29
+        ],
+        "monthOptions": 24
+      },
+      "headerRight": 280.5,
+      "monthChangeRequests": 0,
+      "pageErrors": []
+    },
+    {
+      "version": "after",
+      "width": 390,
+      "height": 844,
+      "presets": [
+        "오늘",
+        "최근 1개월",
+        "최근 3개월",
+        "최근 6개월",
+        "최근 12개월",
+        "직접 지정"
+      ],
+      "duplicateAndZero": {
+        "sameName": "김민준",
+        "sameLast4": "5678",
+        "five": {
+          "id": "calendar-kim-five",
+          "november": [
+            3,
+            12
+          ],
+          "october": [
+            1,
+            13,
+            27
+          ]
+        },
+        "four": {
+          "id": "calendar-kim-four",
+          "november": [
+            5,
+            14
+          ]
+        },
+        "zero": "calendar-zero",
+        "noMatchShowsZero": false
+      },
+      "widths": {
+        "root": {
+          "clientWidth": 390,
+          "scrollWidth": 390
+        },
+        "filter": {
+          "clientWidth": 312,
+          "scrollWidth": 312
+        },
+        "controls": [
+          {
+            "label": "조회 기간",
+            "x": 39,
+            "y": 207,
+            "width": 312,
+            "height": 46,
+            "right": 351
+          },
+          {
+            "label": "시작일",
+            "x": 39,
+            "y": 297,
+            "width": 312,
+            "height": 50,
+            "right": 351
+          },
+          {
+            "label": "종료일",
+            "x": 39,
+            "y": 391,
+            "width": 312,
+            "height": 50,
+            "right": 351
+          },
+          {
+            "label": "조회",
+            "x": 39,
+            "y": 457,
+            "width": 64.46875,
+            "height": 46,
+            "right": 103.46875
+          }
+        ]
+      },
+      "memberLink": {
+        "width": 44,
+        "height": 44
+      },
+      "rowHeight": 44,
+      "detailPosition": "선택 행 바로 아래",
+      "keyboardRange": {
+        "draftKeptPriorResult": true,
+        "submittedBy": "Enter",
+        "startDate": "2026-11-01",
+        "endDate": "2026-11-14",
+        "member": "calendar-kim-five",
+        "total": 2,
+        "november": [
+          3,
+          12
+        ],
+        "allRows": 11
+      },
+      "longRange": {
+        "member": "calendar-long",
+        "total": 395,
+        "selectedMonth": "2025-11",
+        "november": [
+          1,
+          3,
+          4,
+          6,
+          8,
+          10,
+          13,
+          15,
+          17,
+          18,
+          20,
+          22,
+          24,
+          25,
+          27,
+          29
+        ],
+        "monthOptions": 24
+      },
+      "headerRight": 350.5,
+      "monthChangeRequests": 0,
+      "pageErrors": []
+    },
+    {
+      "version": "after",
+      "width": 1280,
+      "height": 900,
+      "presets": [
+        "오늘",
+        "최근 1개월",
+        "최근 3개월",
+        "최근 6개월",
+        "최근 12개월",
+        "직접 지정"
+      ],
+      "duplicateAndZero": {
+        "sameName": "김민준",
+        "sameLast4": "5678",
+        "five": {
+          "id": "calendar-kim-five",
+          "november": [
+            3,
+            12
+          ],
+          "october": [
+            1,
+            13,
+            27
+          ]
+        },
+        "four": {
+          "id": "calendar-kim-four",
+          "november": [
+            5,
+            14
+          ]
+        },
+        "zero": "calendar-zero",
+        "noMatchShowsZero": false
+      },
+      "widths": {
+        "root": {
+          "clientWidth": 1280,
+          "scrollWidth": 1280
+        },
+        "filter": {
+          "clientWidth": 760,
+          "scrollWidth": 760
+        },
+        "controls": [
+          {
+            "label": "조회 기간",
+            "x": 286,
+            "y": 219,
+            "width": 180,
+            "height": 44,
+            "right": 466
+          },
+          {
+            "label": "시작일",
+            "x": 482,
+            "y": 217,
+            "width": 180,
+            "height": 46,
+            "right": 662
+          },
+          {
+            "label": "종료일",
+            "x": 678,
+            "y": 217,
+            "width": 180,
+            "height": 46,
+            "right": 858
+          },
+          {
+            "label": "조회",
+            "x": 286,
+            "y": 279,
+            "width": 64.46875,
+            "height": 46,
+            "right": 350.46875
+          }
+        ]
+      },
+      "memberLink": {
+        "width": 44,
+        "height": 44
+      },
+      "rowHeight": 44,
+      "detailPosition": "오른쪽",
+      "keyboardRange": {
+        "draftKeptPriorResult": true,
+        "submittedBy": "Enter",
+        "startDate": "2026-11-01",
+        "endDate": "2026-11-14",
+        "member": "calendar-kim-five",
+        "total": 2,
+        "november": [
+          3,
+          12
+        ],
+        "allRows": 11
+      },
+      "longRange": {
+        "member": "calendar-long",
+        "total": 395,
+        "selectedMonth": "2025-11",
+        "november": [
+          1,
+          3,
+          4,
+          6,
+          8,
+          10,
+          13,
+          15,
+          17,
+          18,
+          20,
+          22,
+          24,
+          25,
+          27,
+          29
+        ],
+        "monthOptions": 24
+      },
+      "headerRight": 1225.5,
+      "monthChangeRequests": 0,
+      "pageErrors": []
+    }
+  ],
+  "designBefore320": {
+    "sourceAttachment": "96553de9-05d5-4a4d-8aff-8ccd92eb8a47",
+    "sourceSha256": "c55505d7d44d767a16e7ab7b6cc234ae40e395be5717fc77246278205c5bd96b",
+    "candidate": "C",
+    "root": [
+      320,
+      369
+    ],
+    "filter": [
+      294,
+      356
+    ],
+    "rightmostControl": 369
+  }
+}
