@@ -364,6 +364,8 @@ for (const width of [320, 390, 1280, 1440]) {
       panel.getByRole('checkbox', { name: '만료 회원 포함', exact: true }),
     ).toHaveAccessibleDescription('현재 회원권 상태 기준')
     const choice = panel.getByRole('button', { name: '김민준 출석 기록 보기', exact: true }).first()
+    await expect(choice).toHaveCSS('font-size', '14px')
+    await expect(choice).toHaveCSS('line-height', '20px')
     await choice.click()
     const detail = panel.getByRole('region', { name: '선택 회원 출석 기록', exact: true })
     await expect(detail).toContainText('기간 전체 총 5회')

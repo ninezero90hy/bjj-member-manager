@@ -43,6 +43,7 @@
   color: var(--mat-text);
   font: inherit;
   font-size: var(--mat-text-label);
+  line-height: var(--mat-line-label);
   text-align: left;
   cursor: pointer;
 }
