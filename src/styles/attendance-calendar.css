@@ -89,6 +89,11 @@
 }
 
 .attendance-calendar-selection h3 a {
+  display: inline-flex;
+  align-items: center;
+  min-width: var(--mat-control-height);
+  min-height: var(--mat-control-height);
+  max-width: 100%;
   color: inherit;
 }
 

@@ -172,6 +172,8 @@ test('회원별 출석이 기본이며 직접 선택한 동명이인의 5·4회�
   const choices = panel.getByRole('button', { name: '김민준 출석 기록 보기', exact: true })
   await panel.getByLabel('회원 이름 검색', { exact: true }).fill('김민준')
   await expect(choices).toHaveCount(2)
+  await expect(choices.first()).toHaveAccessibleDescription('5회')
+  await expect(choices.nth(1)).toHaveAccessibleDescription('4회')
   await choices.first().focus()
   await choices.first().press('Enter')
   const detail = panel.getByRole('region', { name: '선택 회원 출석 기록', exact: true })
@@ -183,7 +185,7 @@ test('회원별 출석이 기본이며 직접 선택한 동명이인의 5·4회�
   await expect(detail).toContainText('calendar-kim-five')
   await expect(detail).toContainText('5678')
   await expect(detail).toContainText('2026-10-01 ~ 2026-11-15')
-  const month = detail.getByLabel('출석 월', { exact: true })
+  const month = detail.getByRole('combobox', { name: '출석 월', exact: true })
   await expect(month).toHaveValue('2026-11')
   const november = detail.getByRole('table', { name: '2026년 11월 출석 달력', exact: true })
   await expect(november.getByRole('columnheader')).toHaveText([
@@ -238,7 +240,7 @@ test('긴 기간 395회와 2025년 11월 16일을 월 직접 선택으로 읽고
   await panel.getByRole('button', { name: '이하늘 출석 기록 보기', exact: true }).click()
   const detail = panel.getByRole('region', { name: '선택 회원 출석 기록', exact: true })
   await expect(detail).toContainText('기간 전체 총 395회')
-  const month = detail.getByLabel('출석 월', { exact: true })
+  const month = detail.getByRole('combobox', { name: '출석 월', exact: true })
   await expect(month).toHaveValue('2026-11')
   await expect(month.locator('option')).toHaveCount(24)
   await expect(month.locator('option').first()).toHaveAttribute('value', '2026-11')
@@ -283,6 +285,9 @@ for (const width of [320, 390, 1280]) {
     await expect(detail).toContainText('기간 전체 총 5회')
     const rowBox = await choice.boundingBox()
     expect(rowBox?.height).toBe(44)
+    const memberLink = await detail.getByRole('link', { name: '김민준', exact: true }).boundingBox()
+    expect(memberLink?.width).toBeGreaterThanOrEqual(44)
+    expect(memberLink?.height).toBeGreaterThanOrEqual(44)
     const detailBox = await detail.boundingBox()
     if (width <= 390) {
       const rowBottom = (rowBox?.y ?? 0) + (rowBox?.height ?? 0)
@@ -606,3 +611,60 @@ for (const change of ['branch', 'permission'] as const) {
     ).toHaveCount(0)
   })
 }
+
+test('기간 조회 중 탭 이동을 막고 서버 자정 이후에도 확정된 기간을 공유한다', async ({ page }) => {
+  const requests = emptyRequests()
+  const panel = await openCalendar(page, requests)
+  const gate = responseGate()
+  const started = responseGate()
+  await page.route('**/attendances/summary?period=1m', async (route) => {
+    started.resolve()
+    await gate.promise
+    return route.fulfill({ json: summaryResponse(new URL(route.request().url()), '2026-11-26') })
+  })
+  await panel.getByRole('combobox', { name: '조회 기간', exact: true }).selectOption('1m')
+  const apply = panel.getByRole('button', { name: '조회', exact: true })
+  await apply.click()
+  await started.promise
+  const members = panel.getByRole('tab', { name: '회원별 출석' })
+  const all = panel.getByRole('tab', { name: '전체 출석 기록' })
+  await expect(apply).toBeDisabled()
+  await expect(all).toBeDisabled()
+  await members.focus()
+  await members.press('ArrowRight')
+  await expect(members).toBeFocused()
+  await expect(members).toHaveAttribute('aria-selected', 'true')
+  expect(requests.all).toHaveLength(0)
+  gate.resolve()
+  await expect(panel.getByLabel('종료일', { exact: true })).toHaveValue('2026-11-26')
+  await members.press('ArrowRight')
+  await expect(all).toBeFocused()
+  await expect(panel).toHaveAttribute('aria-busy', 'false')
+  expect(requests.all.at(-1)).toBe('?startDate=2026-10-26&endDate=2026-11-26')
+})
+
+test('재조회 실패 뒤 탭을 왕복해도 마지막 성공 기간과 새 날짜 초안을 구분한다', async ({
+  page,
+}) => {
+  const requests = emptyRequests()
+  const panel = await openCalendar(page, requests)
+  await page.route('**/attendances/summary?period=3m', (route) =>
+    route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } }),
+  )
+  await panel.getByRole('combobox', { name: '조회 기간', exact: true }).selectOption('3m')
+  await panel.getByRole('button', { name: '조회', exact: true }).click()
+  await expect(panel.getByRole('alert')).toContainText('불러오지 못했습니다')
+  const start = panel.getByLabel('시작일', { exact: true })
+  const end = panel.getByLabel('종료일', { exact: true })
+  await start.fill('2026-09-20')
+  await end.fill('2026-09-30')
+  const expected = `?startDate=${CALENDAR_RANGE.startDate}&endDate=${CALENDAR_RANGE.endDate}`
+  await panel.getByRole('tab', { name: '전체 출석 기록' }).click()
+  await expect(panel).toHaveAttribute('aria-busy', 'false')
+  expect(requests.all.at(-1)).toBe(expected)
+  await panel.getByRole('tab', { name: '회원별 출석' }).click()
+  await expect(panel).toHaveAttribute('aria-busy', 'false')
+  expect(requests.summary.at(-1)).toBe(expected)
+  await expect(start).toHaveValue('2026-09-20')
+  await expect(end).toHaveValue('2026-09-30')
+})

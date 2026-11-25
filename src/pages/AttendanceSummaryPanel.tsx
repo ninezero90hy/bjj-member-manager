@@ -179,11 +179,17 @@ export function AttendanceSummaryPanel({
                   type="button"
                   className="attendance-calendar-member-choice"
                   aria-label={`${member.name} 출석 기록 보기`}
+                  aria-describedby={`attendance-count-${member.memberId}`}
                   aria-pressed={selected}
                   onClick={() => setSelectedId(member.memberId)}
                 >
                   <span>{member.name}</span>
-                  <span className="attendance-calendar-member-count">{member.count}회</span>
+                  <span
+                    id={`attendance-count-${member.memberId}`}
+                    className="attendance-calendar-member-count"
+                  >
+                    {member.count}회
+                  </span>
                 </button>
                 {selected && (
                   <SelectedMemberAttendance

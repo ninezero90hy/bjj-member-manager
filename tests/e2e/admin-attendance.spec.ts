@@ -150,11 +150,11 @@ test('직접 범위의 역전·빈 날짜는 요청하지 않고 실패한 재�
 }) => {
   await session(page)
   const queries: string[] = []
+  let failRefresh = false
   await page.route('**/api/admin/dojos/rouge-suwon/attendances?*', (route) => {
     const url = new URL(route.request().url())
     queries.push(url.search)
-    if (url.searchParams.has('startDate'))
-      return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+    if (failRefresh) return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
     return route.fulfill({ json: attendanceRange(url, date, [storedEntry]) })
   })
   await page.goto('/admin/suwon/attendance')
@@ -177,6 +177,7 @@ test('직접 범위의 역전·빈 날짜는 요청하지 않고 실패한 재�
   await apply.click()
   await expect(panel.getByRole('alert')).toContainText('시작일과 종료일을 확인')
   expect(queries).toHaveLength(initialRequests)
+  failRefresh = true
   await panel.getByLabel('시작일', { exact: true }).fill(date)
   await apply.click()
   await expect(panel.getByRole('alert')).toContainText('출석 기록을 불러오지 못했습니다')
@@ -207,7 +208,7 @@ test('프리셋 재조회는 서버 자정을 반영하고 지연 응답은 새 
       await delayed
     }
     return route.fulfill({
-      json: attendanceRange(url, url.searchParams.get('period') === '3m' ? '2026-10-08' : date),
+      json: attendanceRange(url, url.searchParams.has('period') ? '2026-10-08' : date),
     })
   })
   await page.goto('/admin/suwon/attendance')
