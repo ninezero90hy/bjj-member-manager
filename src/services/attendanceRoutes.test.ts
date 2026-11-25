@@ -58,6 +58,42 @@ const MEMBERS_RESULT: AttendanceMembersResult = {
   members: [],
 }
 const DEFAULT_QUERY_KEY = 'resource=members&revision=0&period=today&q=&includeExpired=true'
+const SELECTED_MEMBERS_RESULT: AttendanceMembersResult = {
+  ...MEMBERS_RESULT,
+  startDate: '2026-07-07',
+  excludedSelectedMemberId: null,
+  members: [
+    {
+      memberId: 'synthetic-member',
+      name: '가상 회원',
+      phoneLast4: '1234',
+      count: 0,
+      expired: false,
+    },
+  ],
+}
+const SELECTED_MEMBER_RESULT: AttendanceMemberRange = {
+  ...MEMBER_RESULT,
+  startDate: SELECTED_MEMBERS_RESULT.startDate,
+  endDate: SELECTED_MEMBERS_RESULT.endDate,
+}
+const SELECTED_MEMBERS_SEARCH =
+  '?resource=members&revision=3&period=3m&q=&includeExpired=true&selectedMemberId=synthetic-member'
+const DETAIL_WITH_ATTENDANCE: AttendanceMemberRange = {
+  ...SELECTED_MEMBER_RESULT,
+  entries: [
+    {
+      id: 'synthetic-attendance',
+      memberId: 'synthetic-member',
+      name: '가상 회원',
+      attendanceDate: '2026-10-07',
+      checkedInAt: '2026-10-07T00:00:00.000Z',
+      source: 'kiosk',
+      reason: '',
+      version: 1,
+    },
+  ],
+}
 const INVALID_QUERIES: { reason: string; search: string }[] = [
   { reason: '중복 이름', search: '?resource=members&q=가상&q=다른' },
   { reason: '무효 만료조건', search: '?resource=members&includeExpired=0' },
@@ -72,6 +108,14 @@ const INVALID_QUERIES: { reason: string; search: string }[] = [
     search: '?resource=member&revision=2&startDate=2026-09-07&endDate=2026-10-07',
   },
 ]
+
+function deferred<Value>() {
+  let resolve: (value: Value) => void = () => undefined
+  const promise = new Promise<Value>((complete) => {
+    resolve = complete
+  })
+  return { promise, resolve }
+}
 
 function args(search = '', branchSlug = 'synthetic'): LoaderFunctionArgs {
   const url = new URL(`https://mat.example.test/admin/${branchSlug}/attendance${search}`)
@@ -156,6 +200,170 @@ describe('출석 브라우저 loader', () => {
     )
     expect(attendance.loadAttendanceSummary).not.toHaveBeenCalled()
     expect(attendance.loadAttendanceRange).not.toHaveBeenCalled()
+  })
+
+  it('새 명단에 남은 선택 회원의 확정 기간 상세가 끝나기 전에 목록 성공을 반환하지 않는다', async () => {
+    vi.mocked(attendanceMembers.loadAttendanceMembers).mockResolvedValueOnce(
+      SELECTED_MEMBERS_RESULT,
+    )
+    const detail = deferred<AttendanceMemberRange>()
+    const detailRequested = deferred<void>()
+    vi.mocked(attendance.loadMemberAttendanceRange).mockImplementationOnce(() => {
+      detailRequested.resolve()
+      return detail.promise
+    })
+    const published = vi.fn()
+    const loading = loadAttendanceRoute(args(SELECTED_MEMBERS_SEARCH))
+    void loading.then(published)
+    await Promise.race([detailRequested.promise, loading])
+
+    expect(published).not.toHaveBeenCalled()
+    expect(attendance.loadMemberAttendanceRange).toHaveBeenCalledExactlyOnceWith(
+      'synthetic-dojo',
+      'synthetic-member',
+      { startDate: '2026-07-07', endDate: '2026-10-07' },
+      2,
+      expect.any(AbortSignal),
+    )
+    detail.resolve(SELECTED_MEMBER_RESULT)
+    const result = await loading
+    expect(result.error).toBeUndefined()
+    expect(result.result).toMatchObject(SELECTED_MEMBERS_RESULT)
+    if (result.resource !== 'members') throw new Error('회원 목록 응답이 아닙니다.')
+    expect(result.result?.selectedAttendance).toBe(SELECTED_MEMBER_RESULT)
+    expect(published).toHaveBeenCalledTimes(1)
+  })
+
+  it('새 명단에 남은 선택 회원의 상세 실패를 목록의 성공으로 공표하지 않는다', async () => {
+    vi.mocked(attendanceMembers.loadAttendanceMembers).mockResolvedValueOnce(
+      SELECTED_MEMBERS_RESULT,
+    )
+    vi.mocked(attendance.loadMemberAttendanceRange).mockRejectedValueOnce(
+      new Error('선택 상세 실패'),
+    )
+
+    const result = await loadAttendanceRoute(args(SELECTED_MEMBERS_SEARCH))
+
+    expect(result.result).toBeUndefined()
+    expect(result.error).toEqual(expect.any(String))
+    expect(attendance.loadMemberAttendanceRange).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    {
+      reason: '횟수',
+      detail: DETAIL_WITH_ATTENDANCE,
+      confirmed: {
+        ...SELECTED_MEMBERS_RESULT,
+        members: SELECTED_MEMBERS_RESULT.members.map((member) => ({ ...member, count: 1 })),
+      },
+    },
+    {
+      reason: '한국 기준일',
+      detail: { ...SELECTED_MEMBER_RESULT, today: '2026-10-08' },
+      confirmed: { ...SELECTED_MEMBERS_RESULT, today: '2026-10-08' },
+    },
+  ])(
+    '$reason 불일치는 확정 기간으로 명단·상세를 한 번 재확인한 뒤 함께 성공한다',
+    async ({ detail, confirmed }) => {
+      vi.mocked(attendanceMembers.loadAttendanceMembers)
+        .mockResolvedValueOnce(SELECTED_MEMBERS_RESULT)
+        .mockResolvedValueOnce(confirmed)
+      vi.mocked(attendance.loadMemberAttendanceRange).mockResolvedValue(detail)
+
+      const result = await loadAttendanceRoute(args(SELECTED_MEMBERS_SEARCH))
+
+      expect(attendanceMembers.loadAttendanceMembers).toHaveBeenCalledTimes(2)
+      expect(attendanceMembers.loadAttendanceMembers).toHaveBeenNthCalledWith(
+        2,
+        'synthetic-dojo',
+        { startDate: '2026-07-07', endDate: '2026-10-07' },
+        { q: '', includeExpired: true },
+        2,
+        expect.any(AbortSignal),
+        'synthetic-member',
+      )
+      expect(attendance.loadMemberAttendanceRange).toHaveBeenCalledTimes(2)
+      expect(attendance.loadMemberAttendanceRange).toHaveBeenNthCalledWith(
+        2,
+        'synthetic-dojo',
+        'synthetic-member',
+        { startDate: '2026-07-07', endDate: '2026-10-07' },
+        2,
+        expect.any(AbortSignal),
+      )
+      expect(result.error).toBeUndefined()
+      expect(result.result).toMatchObject(confirmed)
+      if (result.resource !== 'members') throw new Error('회원 목록 응답이 아닙니다.')
+      expect(result.result?.selectedAttendance).toBe(detail)
+    },
+  )
+
+  it('재확인 뒤에도 불일치하면 두 번 조회 상한에서 전체 오류를 반환한다', async () => {
+    vi.mocked(attendanceMembers.loadAttendanceMembers).mockResolvedValue(SELECTED_MEMBERS_RESULT)
+    vi.mocked(attendance.loadMemberAttendanceRange).mockResolvedValue(DETAIL_WITH_ATTENDANCE)
+
+    const result = await loadAttendanceRoute(args(SELECTED_MEMBERS_SEARCH))
+
+    expect(result.result).toBeUndefined()
+    expect(result.error).toEqual(expect.any(String))
+    expect(attendanceMembers.loadAttendanceMembers).toHaveBeenCalledTimes(2)
+    expect(attendance.loadMemberAttendanceRange).toHaveBeenCalledTimes(2)
+  })
+
+  it('선택 상세 대기 중 요청이 취소되면 늦은 상세가 도착해도 성공을 반환하지 않는다', async () => {
+    vi.mocked(attendanceMembers.loadAttendanceMembers).mockResolvedValueOnce(
+      SELECTED_MEMBERS_RESULT,
+    )
+    const detail = deferred<AttendanceMemberRange>()
+    const detailRequested = deferred<void>()
+    vi.mocked(attendance.loadMemberAttendanceRange).mockImplementationOnce(() => {
+      detailRequested.resolve()
+      return detail.promise
+    })
+    const controller = new AbortController()
+    const input = args(SELECTED_MEMBERS_SEARCH)
+    input.request = new Request(input.request, { signal: controller.signal })
+    const published = vi.fn()
+    const loading = loadAttendanceRoute(input)
+    const rejected = expect(loading).rejects.toMatchObject({ name: 'AbortError' })
+    void loading.then(published, () => undefined)
+    await detailRequested.promise
+
+    controller.abort()
+    const signal = vi.mocked(attendance.loadMemberAttendanceRange).mock.calls[0]?.[4]
+    expect(signal?.aborted).toBe(true)
+    detail.resolve(SELECTED_MEMBER_RESULT)
+
+    await rejected
+    expect(published).not.toHaveBeenCalled()
+    expect(attendanceMembers.loadAttendanceMembers).toHaveBeenCalledTimes(1)
+    expect(attendance.loadMemberAttendanceRange).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    { reason: '선택 없음', search: '?resource=members&period=3m', result: MEMBERS_RESULT },
+    {
+      reason: '이름 검색에 숨은 선택',
+      search: SELECTED_MEMBERS_SEARCH,
+      result: { ...MEMBERS_RESULT, excludedSelectedMemberId: null },
+    },
+    {
+      reason: '현재 만료로 제외된 선택',
+      search: SELECTED_MEMBERS_SEARCH.replace('includeExpired=true', 'includeExpired=false'),
+      result: {
+        ...MEMBERS_RESULT,
+        includeExpired: false,
+        excludedSelectedMemberId: 'synthetic-member',
+      },
+    },
+  ])('$reason이면 선택 상세를 추가 요청하지 않는다', async ({ search, result }) => {
+    vi.mocked(attendanceMembers.loadAttendanceMembers).mockResolvedValueOnce(result)
+
+    const loaded = await loadAttendanceRoute(args(search))
+
+    expect(loaded.result).toMatchObject(result)
+    expect(attendance.loadMemberAttendanceRange).not.toHaveBeenCalled()
   })
 
   it('전체 탭의 명시 조회는 확정 기간의 전체 기록 서비스를 유지한다', async () => {

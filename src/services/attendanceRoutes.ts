@@ -6,9 +6,10 @@ import {
   type AttendanceRangeSelection,
   type AttendanceSummary,
 } from '../domain/adminAttendance'
-import type {
-  AttendanceMemberFilters,
-  AttendanceMembersQueryResult,
+import {
+  matchesAttendanceMemberRange,
+  type AttendanceMemberFilters,
+  type AttendanceMembersQueryResult,
 } from '../domain/attendanceMembers'
 import {
   loadAttendanceRange,
@@ -107,6 +108,44 @@ function parseRouteQuery(search: URLSearchParams): AttendanceRouteQuery {
   }
 }
 
+const ATTENDANCE_SYNC_ATTEMPTS = 2
+
+/** 선택이 결과에 남으면 같은 기간 상세까지 확인한 뒤 목록과 함께 성공으로 반환한다. */
+async function loadMembersWithSelection(
+  query: AttendanceRouteQuery,
+  branchId: string,
+  version: number,
+  signal: AbortSignal,
+): Promise<AttendanceMembersQueryResult> {
+  let selection = query.selection
+  for (let attempt = 0; attempt < ATTENDANCE_SYNC_ATTEMPTS; attempt += 1) {
+    const result = await loadAttendanceMembers(
+      branchId,
+      selection,
+      query.filters ?? { q: '', includeExpired: true },
+      version,
+      signal,
+      query.selectedMemberId,
+    )
+    signal.throwIfAborted()
+    const selected = result.members.find((member) => member.memberId === query.selectedMemberId)
+    if (!selected) return result
+    const range = { startDate: result.startDate, endDate: result.endDate }
+    const selectedAttendance = await loadMemberAttendanceRange(
+      branchId,
+      selected.memberId,
+      range,
+      version,
+      signal,
+    )
+    signal.throwIfAborted()
+    if (matchesAttendanceMemberRange(selected, result, selectedAttendance))
+      return { ...result, selectedAttendance }
+    selection = range
+  }
+  throw new RangeError('출석 기준일 또는 횟수가 변경되었습니다. 다시 불러와 확인해주세요.')
+}
+
 /** 초기 회원별 출석은 준비 후 전환하고 후속 조회는 자원별 fetcher로 독립 실행한다. */
 export async function loadAttendanceRoute({
   request,
@@ -136,14 +175,7 @@ export async function loadAttendanceRoute({
       ...options,
       load: ({ branchId, version, signal }) => {
         if (inputError) throw new RangeError(inputError)
-        return loadAttendanceMembers(
-          branchId,
-          query.selection,
-          filters,
-          version,
-          signal,
-          query.selectedMemberId,
-        )
+        return loadMembersWithSelection(query, branchId, version, signal)
       },
     })
     return { ...data, ...metadata, filters, resource: 'members' }

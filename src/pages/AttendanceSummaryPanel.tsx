@@ -4,11 +4,13 @@ import { AttendanceCalendar } from './AttendanceCalendar'
 import { AttendanceEntries } from './AttendanceEntries'
 import { useBranch } from '../hooks/useBranch'
 import { useMemberAttendanceRange } from '../hooks/useMemberAttendanceRange'
-import type {
-  AttendanceMember,
-  AttendanceMembersQueryResult,
-  AttendanceMembersResult,
+import {
+  matchesAttendanceMemberRange,
+  type AttendanceMember,
+  type AttendanceMembersQueryResult,
+  type AttendanceMembersResult,
 } from '../domain/attendanceMembers'
+import type { AttendanceMemberRange } from '../domain/adminAttendance'
 import '../styles/attendance-calendar.css'
 
 function SelectedMemberAttendance({
@@ -16,6 +18,7 @@ function SelectedMemberAttendance({
   summary,
   revision,
   synchronizingAttempted,
+  preparedDetails,
   onSynchronize,
   onSynchronized,
   onRetry,
@@ -24,21 +27,25 @@ function SelectedMemberAttendance({
   summary: AttendanceMembersResult
   revision: number
   synchronizingAttempted: boolean
+  preparedDetails?: AttendanceMemberRange
   onSynchronize: () => void
   onSynchronized: () => void
   onRetry: () => void
 }) {
   const branch = useBranch()
   const [retryRevision, setRetryRevision] = useState(0)
-  const details = useMemberAttendanceRange(
+  const fetchedDetails = useMemberAttendanceRange(
     branch.id,
     member.memberId,
     { startDate: summary.startDate, endDate: summary.endDate },
     revision + retryRevision,
+    !preparedDetails,
   )
+  const details = preparedDetails
+    ? { loading: false, result: preparedDetails, error: undefined }
+    : fetchedDetails
   const mismatch = Boolean(
-    details.result &&
-    (details.result.entries.length !== member.count || details.result.today !== summary.today),
+    details.result && !matchesAttendanceMemberRange(member, summary, details.result),
   )
 
   useEffect(() => {
@@ -134,6 +141,7 @@ export function AttendanceSummaryPanel({
   onRefreshSummary: () => void
 }) {
   const [attemptedKeys, setAttemptedKeys] = useState<string[]>([])
+  const [manuallySelectedResult, setManuallySelectedResult] = useState<AttendanceMembersResult>()
   const synchronizationAttempts = useRef(new Set<string>())
   const members = result.members
   const selectedId = selectedMember?.memberId
@@ -181,7 +189,10 @@ export function AttendanceSummaryPanel({
                   aria-label={`${member.name} 출석 기록 보기`}
                   aria-describedby={`attendance-count-${member.memberId}${member.expired ? ` attendance-expired-${member.memberId}` : ''}`}
                   aria-pressed={selected}
-                  onClick={() => onSelect(member)}
+                  onClick={() => {
+                    setManuallySelectedResult(result)
+                    onSelect(member)
+                  }}
                 >
                   <span className="attendance-calendar-member-name">
                     <span>{member.name}</span>
@@ -208,6 +219,12 @@ export function AttendanceSummaryPanel({
                     summary={result}
                     revision={revision}
                     synchronizingAttempted={attemptedKeys.includes(selectionKey)}
+                    preparedDetails={
+                      manuallySelectedResult !== result &&
+                      result.selectedAttendance?.memberId === member.memberId
+                        ? result.selectedAttendance
+                        : undefined
+                    }
                     onSynchronize={synchronizeCounts}
                     onSynchronized={clearSynchronizationAttempt}
                     onRetry={retryCounts}
