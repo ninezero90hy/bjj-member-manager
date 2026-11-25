@@ -4,18 +4,16 @@ import type { D1Database } from '@cloudflare/workers-types'
 import {
   parseAttendanceMemberRange,
   parseAttendanceSummary,
+  parseAttendanceMembers,
   type AttendanceEntry,
   type AttendanceMemberRange,
 } from '../src/domain/adminAttendance.ts'
-import { attendanceMembers } from '../src/domain/attendanceMembers.ts'
 import { isRecord } from '../workers/auth/http.ts'
-import { createMemberQueryStore } from '../workers/members/queries.ts'
 import type { MemberActor } from '../workers/members/registration.ts'
 import {
   CALENDAR_ENTRIES,
   CALENDAR_MEMBERS,
   CALENDAR_RANGE,
-  CALENDAR_TODAY,
   LONG_CALENDAR_RANGE,
   NOVEMBER_2025_DAYS,
 } from './attendance-calendar-fixtures.ts'
@@ -135,14 +133,17 @@ export async function verifyAttendanceCalendarRuntime(
     2,
   )
   assert(!summary.members.some((member) => member.memberId === memberId('calendar-zero')))
-  const directory = await createMemberQueryStore(database).list(
-    actor,
+  const rosterResponse = await runtimeFetch(`${base}/attendances/members${query(CALENDAR_RANGE)}`, {
+    headers,
+  })
+  assert.equal(rosterResponse.status, 200)
+  const roster = parseAttendanceMembers(
+    await rosterResponse.json(),
     dojo,
-    { q: '', status: 'all' },
-    CALENDAR_TODAY,
-    now,
-  )
-  const roster = attendanceMembers(summary, directory)
+    CALENDAR_RANGE,
+    '',
+    true,
+  ).members
   for (const [id, count] of [
     ['calendar-kim-five', 5],
     ['calendar-kim-four', 4],

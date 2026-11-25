@@ -1,71 +1,54 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AttendanceSummary } from '../domain/adminAttendance'
-import type { MemberDirectory } from './memberManagement'
+import type { AttendanceMembersResult } from '../domain/attendanceMembers'
 import { loadAttendanceMembers } from './attendanceMembers'
 
-const SUMMARY: AttendanceSummary = {
+const SELECTION = { startDate: '2026-10-01', endDate: '2026-10-31' }
+const FILTERS = { q: ' 가상 ', includeExpired: false }
+const RESULT: AttendanceMembersResult = {
   branchId: 'synthetic-dojo',
   today: '2026-11-25',
-  startDate: '2026-10-01',
-  endDate: '2026-11-15',
-  members: [],
-  totalAttendances: 0,
-}
-const DIRECTORY: MemberDirectory = {
-  branchId: SUMMARY.branchId,
-  today: SUMMARY.today,
-  environment: 'test',
+  ...SELECTION,
+  q: '가상',
+  includeExpired: false,
   members: [
-    {
-      id: 'synthetic-zero',
-      branchId: SUMMARY.branchId,
-      name: '가상 0회 회원',
-      phone: '01000001234',
-      belt: 'white',
-      stripes: 0,
-      note: '',
-      registeredDate: '2024-01-01',
-      withdrawnAt: null,
-      version: 1,
-      status: 'none',
-    },
+    { memberId: 'synthetic-zero', name: '가상 0회', phoneLast4: '1234', count: 0, expired: false },
   ],
 }
+function load(signal?: AbortSignal) {
+  return loadAttendanceMembers(RESULT.branchId, SELECTION, FILTERS, 7, signal)
+}
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
-afterEach(() => vi.unstubAllGlobals())
-
-describe('출석용 인증 회원 조회', () => {
-  it('같은 지점 전체 회원의 인증 응답을 검증한 뒤에만 0회 회원을 반환한다', async () => {
-    const fetch = vi.fn().mockResolvedValue(Response.json(DIRECTORY))
+describe('출석 회원 단일 조회', () => {
+  it('이름·기간·만료 포함을 한 요청으로 보내고 별도 명단이나 요약으로 보충하지 않는다', async () => {
+    const fetch = vi.fn().mockResolvedValue(Response.json(RESULT))
     vi.stubGlobal('fetch', fetch)
-    expect(await loadAttendanceMembers(SUMMARY, 7)).toEqual([
-      {
-        memberId: 'synthetic-zero',
-        name: '가상 0회 회원',
-        phoneLast4: '1234',
-        count: 0,
-      },
-    ])
+    expect(await load()).toEqual(RESULT)
     expect(fetch).toHaveBeenCalledOnce()
-    expect(fetch.mock.calls[0]?.[0]).toBe('/api/admin/dojos/synthetic-dojo/members?q=&status=all')
+    expect(fetch.mock.calls[0]?.[0]).toBe(
+      '/api/admin/dojos/synthetic-dojo/attendances/members?startDate=2026-10-01&endDate=2026-10-31&q=%EA%B0%80%EC%83%81&includeExpired=false',
+    )
     const options: RequestInit = fetch.mock.calls[0]?.[1]
     expect(new Headers(options.headers).get('X-Bjj-Admin-Version')).toBe('7')
     expect(options.cache).toBe('no-store')
     expect(options.credentials).toBe('same-origin')
   })
 
-  it.each([403, 500])('회원 조회 실패 %s를 0회 성공으로 대체하지 않는다', async (status) => {
+  it.each([401, 403, 500])('조회 실패 %s를 0회 성공으로 대체하지 않는다', async (status) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ code: 'FAILED' }, { status })))
-    await expect(loadAttendanceMembers(SUMMARY, 7)).rejects.toMatchObject({ status })
+    await expect(load()).rejects.toMatchObject({ status })
   })
 
-  it('부분 목록이나 다른 지점 응답은 0회 목록으로 연결하지 않는다', async () => {
+  it('다른 이름 조건이나 다른 지점 응답을 표시하지 않는다', async () => {
     for (const body of [
-      { ...DIRECTORY, branchId: 'other-dojo' },
-      { ...DIRECTORY, pagination: { hasMore: false } },
+      { ...RESULT, branchId: 'other-dojo' },
+      { ...RESULT, q: '' },
     ]) {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(body)))
-      await expect(loadAttendanceMembers(SUMMARY, 7)).rejects.toThrow()
+      await expect(load()).rejects.toThrow()
     }
   })
 
@@ -75,11 +58,54 @@ describe('출석용 인증 회원 조회', () => {
       'fetch',
       vi.fn().mockImplementation(async () => {
         controller.abort()
-        return Response.json(DIRECTORY)
+        return Response.json(RESULT)
       }),
     )
-    await expect(loadAttendanceMembers(SUMMARY, 7, controller.signal)).rejects.toMatchObject({
-      name: 'AbortError',
-    })
+    await expect(load(controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
+  })
+})
+
+describe('선택 회원 만료 판정', () => {
+  it('선택 ID를 같은 요청에 보내고 서버의 제외 판정을 사용한다', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValue(Response.json({ ...RESULT, excludedSelectedMemberId: 'selected' }))
+    vi.stubGlobal('fetch', fetch)
+    const result = await loadAttendanceMembers(
+      RESULT.branchId,
+      SELECTION,
+      FILTERS,
+      7,
+      undefined,
+      'selected',
+    )
+    expect(result.excludedSelectedMemberId).toBe('selected')
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(String(fetch.mock.calls[0]?.[0])).toContain('selectedMemberId=selected')
+  })
+
+  it('검색 결과 밖의 이용 중인 선택은 해제하지 않는다', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(Response.json({ ...RESULT, excludedSelectedMemberId: null })),
+    )
+    const result = await loadAttendanceMembers(
+      RESULT.branchId,
+      SELECTION,
+      FILTERS,
+      7,
+      undefined,
+      'selected',
+    )
+    expect(result.excludedSelectedMemberId).toBeNull()
+  })
+
+  it('선택 판정이 누락되거나 다른 회원이면 전체 조회를 거절한다', async () => {
+    for (const response of [RESULT, { ...RESULT, excludedSelectedMemberId: 'other' }]) {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(response)))
+      await expect(
+        loadAttendanceMembers(RESULT.branchId, SELECTION, FILTERS, 7, undefined, 'selected'),
+      ).rejects.toThrow()
+    }
   })
 })

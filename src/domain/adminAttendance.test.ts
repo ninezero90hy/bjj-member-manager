@@ -6,6 +6,7 @@ import type {
   AttendanceRangeSelection,
   AttendanceSummary,
   AttendanceMemberRange,
+  AttendanceMembers,
 } from './adminAttendance'
 import { expect, test } from 'vitest'
 import {
@@ -19,6 +20,7 @@ import {
   parseAttendanceRange,
   parseAttendanceSummary,
   parseAttendanceMemberRange,
+  parseAttendanceMembers,
 } from './adminAttendance'
 const entry: AttendanceEntry = {
   id: 'saved',
@@ -137,6 +139,67 @@ const summary: AttendanceSummary = {
   ],
   totalAttendances: 3,
 }
+
+const attendanceMembersResult: AttendanceMembers = {
+  branchId: range.branchId,
+  today: range.today,
+  startDate: range.startDate,
+  endDate: range.endDate,
+  q: '동명',
+  includeExpired: true,
+  members: [
+    { memberId: 'one', name: '동명이인', phoneLast4: '0001', count: 0, expired: true },
+    { memberId: 'two', name: '동명이인', phoneLast4: '0001', count: 2, expired: false },
+  ],
+}
+
+test('출석 회원 응답은 조건·동명이인·0회와 빈 결과를 보존한다', () => {
+  expect(
+    parseAttendanceMembers(attendanceMembersResult, 'dojo', { period: '1m' }, ' 동명 ', true),
+  ).toEqual(attendanceMembersResult)
+  const empty = { ...attendanceMembersResult, members: [] }
+  expect(parseAttendanceMembers(empty, 'dojo', { period: '1m' }, '동명', true)).toEqual(empty)
+})
+
+test.each([
+  null,
+  { ...attendanceMembersResult, branchId: 'other' },
+  { ...attendanceMembersResult, today: '2026-02-30' },
+  { ...attendanceMembersResult, endDate: '2026-10-11' },
+  { ...attendanceMembersResult, q: 'other' },
+  { ...attendanceMembersResult, includeExpired: false },
+  { ...attendanceMembersResult, pagination: {} },
+  { ...attendanceMembersResult, members: {} },
+  {
+    ...attendanceMembersResult,
+    members: [attendanceMembersResult.members[0], attendanceMembersResult.members[0]],
+  },
+  { ...attendanceMembersResult, members: [{ ...attendanceMembersResult.members[0], count: -1 }] },
+  { ...attendanceMembersResult, members: [{ ...attendanceMembersResult.members[0], count: 0.5 }] },
+  {
+    ...attendanceMembersResult,
+    members: [{ ...attendanceMembersResult.members[0], phoneLast4: '12' }],
+  },
+  { ...attendanceMembersResult, members: [{ ...attendanceMembersResult.members[0], expired: 1 }] },
+  {
+    ...attendanceMembersResult,
+    members: [{ ...attendanceMembersResult.members[0], memberId: ' ' }],
+  },
+])('출석 회원 응답의 조건 불일치·중복·잘못된 행을 거절한다 %#', (value: unknown) => {
+  expect(() => parseAttendanceMembers(value, 'dojo', { period: '1m' }, '동명', true)).toThrow()
+})
+
+test('만료 제외 요청에서 만료 행을 거절한다', () => {
+  expect(() =>
+    parseAttendanceMembers(
+      { ...attendanceMembersResult, includeExpired: false },
+      'dojo',
+      { period: '1m' },
+      '동명',
+      false,
+    ),
+  ).toThrow()
+})
 
 test('출석 집계는 동명이인을 ID로 구분하고 20명 이상의 전체 회원을 검증한다', () => {
   expect(parseAttendanceSummary(summary, 'dojo', { period: '1m' })).toEqual(summary)

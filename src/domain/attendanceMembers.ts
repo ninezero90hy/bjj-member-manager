@@ -1,44 +1,25 @@
-import type { AttendanceSummary } from './adminAttendance.ts'
-import type { MemberList } from './memberManagement.ts'
+import type { AttendanceMemberRange, AttendanceMembers } from './adminAttendance.ts'
 
-export type AttendanceMember = {
-  memberId: string
-  name: string
-  phoneLast4: string | null
-  count: number
+export type AttendanceMemberFilters = { q: string; includeExpired: boolean }
+export type AttendanceMember = AttendanceMembers['members'][number]
+export type AttendanceMembersResult = AttendanceMembers
+/** 브라우저 loader가 같은 조건으로 확인한 선택 상세이며 목록 API의 DTO와 구분한다. */
+export type AttendanceMembersQueryResult = AttendanceMembers & {
+  selectedAttendance?: AttendanceMemberRange
 }
 
-function compareMembers(left: AttendanceMember, right: AttendanceMember) {
-  if (left.count !== right.count) return right.count - left.count
-  if (left.name !== right.name) return left.name < right.name ? -1 : 1
-  if (left.memberId === right.memberId) return 0
-  return left.memberId < right.memberId ? -1 : 1
-}
-
-/** 성공한 같은 지점 회원 조회와 집계만 합쳐 등록 회원의 0회와 탈퇴 보존 기록을 구분한다. */
-export function attendanceMembers(summary: AttendanceSummary, directory: MemberList) {
-  if (summary.branchId !== directory.branchId)
-    throw new RangeError('출석 회원의 지점을 확인해주세요.')
-  const counts = new Map(summary.members.map((member) => [member.memberId, member]))
-  const members = new Map<string, AttendanceMember>()
-  for (const member of directory.members) {
-    const count = counts.get(member.id)?.count ?? 0
-    if (member.withdrawnAt !== null && count === 0) continue
-    members.set(member.id, {
-      memberId: member.id,
-      name: member.name,
-      phoneLast4: member.phone.slice(-4),
-      count,
-    })
-  }
-  for (const member of summary.members) {
-    if (members.has(member.memberId)) continue
-    members.set(member.memberId, {
-      memberId: member.memberId,
-      name: member.name,
-      phoneLast4: null,
-      count: member.count,
-    })
-  }
-  return [...members.values()].sort(compareMembers)
+/** 같은 조회로 표시할 목록과 상세의 대상·기간·기준일·횟수가 모두 일치하는지 확인한다. */
+export function matchesAttendanceMemberRange(
+  member: AttendanceMember,
+  summary: AttendanceMembersResult,
+  details: AttendanceMemberRange,
+) {
+  return (
+    details.branchId === summary.branchId &&
+    details.memberId === member.memberId &&
+    details.startDate === summary.startDate &&
+    details.endDate === summary.endDate &&
+    details.today === summary.today &&
+    details.entries.length === member.count
+  )
 }

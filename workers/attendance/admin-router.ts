@@ -8,6 +8,7 @@ import {
   resolveAttendanceRange,
 } from '../../src/domain/adminAttendance.ts'
 import { addDays, todayInSeoul } from '../../src/domain/membership.ts'
+import { parseMemberListSearch } from '../../src/domain/memberManagement.ts'
 import { readAdminBranchSession, type BranchAccessDependencies } from '../auth/branch-access.ts'
 import { AuthError, authJson, readAuthBody, type AuthEnvironment } from '../auth/http.ts'
 import {
@@ -15,11 +16,18 @@ import {
   readAdminAttendanceRange,
   readAdminAttendanceSummary,
   readAdminAttendanceMemberRange,
+  readAdminAttendanceMembers,
   readAttendanceChanges,
 } from './admin-queries.ts'
 
 function attendanceMethods(memberId: string | undefined, target: string | undefined) {
-  if (target === 'changes' || target === 'summary' || target === 'range') return ['GET']
+  if (
+    target === 'changes' ||
+    target === 'summary' ||
+    target === 'range' ||
+    (target === 'members' && !memberId)
+  )
+    return ['GET']
   if (target) return ['PATCH']
   if (memberId) return ['GET', 'POST']
   return ['GET']
@@ -42,7 +50,10 @@ export async function adminAttendanceResponse(
     if (!match) return authJson({ code: 'NOT_FOUND', message: '경로를 찾을 수 없습니다.' }, 404)
     const memberId = match[2]
     const target = match[3]
-    if ((target && !memberId && target !== 'summary') || (target === 'summary' && memberId))
+    if (
+      (target && !memberId && target !== 'summary' && target !== 'members') ||
+      (target === 'summary' && memberId)
+    )
       return authJson({ code: 'NOT_FOUND', message: '경로를 찾을 수 없습니다.' }, 404)
     const methods = attendanceMethods(memberId, target)
     if (!methods.includes(request.method))
@@ -63,6 +74,48 @@ export async function adminAttendanceResponse(
       adminId: current.session.admin.id,
       version: current.session.admin.version,
       credential: current.credential,
+    }
+    if (target === 'members' && !memberId) {
+      const supported = [
+        'period',
+        'startDate',
+        'endDate',
+        'date',
+        'q',
+        'includeExpired',
+        'selectedMemberId',
+      ]
+      if (
+        [...url.searchParams.keys()].some(
+          (key) => !supported.includes(key) || url.searchParams.getAll(key).length !== 1,
+        )
+      )
+        throw new RangeError('출석 조회 조건을 확인해주세요.')
+      const parameters = new URLSearchParams(url.searchParams)
+      const q = parseMemberListSearch(new URLSearchParams({ q: parameters.get('q') ?? '' })).q
+      const rawIncludeExpired = parameters.get('includeExpired') ?? 'true'
+      if (rawIncludeExpired !== 'true' && rawIncludeExpired !== 'false')
+        throw new RangeError('출석 조회 조건을 확인해주세요.')
+      const selectedMemberId = parameters.get('selectedMemberId')
+      if (selectedMemberId !== null && !/^[A-Za-z0-9_-]{1,100}$/.test(selectedMemberId))
+        throw new RangeError('출석 조회 조건을 확인해주세요.')
+      parameters.delete('q')
+      parameters.delete('includeExpired')
+      parameters.delete('selectedMemberId')
+      const range = resolveAttendanceRange(parseAttendanceRangeSearch(parameters, today), today)
+      return authJson(
+        await readAdminAttendanceMembers(
+          environment.DB,
+          actor,
+          match[1],
+          range,
+          q,
+          rawIncludeExpired === 'true',
+          today,
+          now,
+          selectedMemberId,
+        ),
+      )
     }
     if (target === 'summary' || target === 'range') {
       const selection = parseAttendanceRangeSearch(url.searchParams, today)

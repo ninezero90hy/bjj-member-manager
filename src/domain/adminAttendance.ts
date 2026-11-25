@@ -42,6 +42,16 @@ export type AttendanceSummary = {
   members: AttendanceSummaryMember[]
   totalAttendances: number
 }
+export type AttendanceMembers = {
+  branchId: string
+  today: string
+  startDate: string
+  endDate: string
+  q: string
+  includeExpired: boolean
+  excludedSelectedMemberId?: string | null
+  members: { memberId: string; name: string; phoneLast4: string; count: number; expired: boolean }[]
+}
 export type AttendanceMemberRange = AttendanceRange & { memberId: string }
 const ATTENDANCE_PRESET_MONTHS = { today: 0, '1m': 1, '3m': 3, '6m': 6, '12m': 12 }
 
@@ -247,6 +257,72 @@ export function parseAttendanceSummary(
   )
     throw new RangeError('출석 집계 합계를 확인해주세요.')
   return { branchId, today, startDate, endDate, members, totalAttendances }
+}
+
+/** 조회 조건과 일치하는 회원별 집계 응답을 외부 입력에서 검증한다. */
+export function parseAttendanceMembers(
+  value: unknown,
+  branchId: string,
+  selection: AttendanceRangeSelection,
+  q: string,
+  includeExpired: boolean,
+  selectedMemberId?: string,
+): AttendanceMembers {
+  const result = record(value)
+  const today = addDays(text(result.today), 0)
+  const { startDate, endDate } = resolveAttendanceRange(selection, today)
+  if (
+    result.branchId !== branchId ||
+    result.startDate !== startDate ||
+    result.endDate !== endDate ||
+    result.q !== q.trim() ||
+    result.includeExpired !== includeExpired ||
+    ['pagination', 'page', 'pageSize', 'hasMore'].some((key) => key in result) ||
+    !Array.isArray(result.members)
+  )
+    throw new RangeError('출석 회원 조회 범위를 확인해주세요.')
+  const rows: unknown[] = result.members
+  const members = rows.map((value) => {
+    const row = record(value)
+    const memberId = text(row.memberId)
+    const name = text(row.name)
+    const phoneLast4 = text(row.phoneLast4)
+    if (
+      !memberId.trim() ||
+      !name.trim() ||
+      !/^\d{4}$/.test(phoneLast4) ||
+      typeof row.count !== 'number' ||
+      !Number.isSafeInteger(row.count) ||
+      row.count < 0 ||
+      typeof row.expired !== 'boolean' ||
+      (!includeExpired && row.expired)
+    )
+      throw new RangeError('출석 회원 집계를 확인해주세요.')
+    return { memberId, name, phoneLast4, count: row.count, expired: row.expired }
+  })
+  if (new Set(members.map((member) => member.memberId)).size !== members.length)
+    throw new RangeError('출석 회원이 중복됐습니다.')
+  const excluded = result.excludedSelectedMemberId
+  if (
+    (selectedMemberId === undefined && 'excludedSelectedMemberId' in result) ||
+    (selectedMemberId !== undefined && excluded !== null && excluded !== selectedMemberId) ||
+    (excluded !== null &&
+      excluded !== undefined &&
+      (includeExpired || members.some((member) => member.memberId === excluded)))
+  )
+    throw new RangeError('선택 회원의 만료 제외 상태를 확인해주세요.')
+  return {
+    branchId,
+    today,
+    startDate,
+    endDate,
+    q: q.trim(),
+    includeExpired,
+    members,
+    ...(selectedMemberId !== undefined
+      ? { excludedSelectedMemberId: excluded === null ? null : selectedMemberId }
+      : {}),
+  }
 }
 
 /** 선택한 회원의 같은 기간 전체 출석을 확인하고 다른 회원·페이지 응답을 거절한다. */
