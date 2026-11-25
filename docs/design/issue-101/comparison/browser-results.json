@@ -1,0 +1,1037 @@
+[
+  {
+    "candidate": "A",
+    "device": "pc",
+    "scenario": "normal",
+    "task": "T1",
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 0,
+    "evidence": "screenshots/actual/A-pc-normal-T1.png",
+    "clicks": 1,
+    "inputs": 0,
+    "keyboard": "none",
+    "observation": "김민준 · 총 5회\n\n전화 끝번호 1234 · 회원 ID sample-member-a\n\n2026-10-01 ~ 2026-11-15"
+  },
+  {
+    "candidate": "A",
+    "device": "pc",
+    "scenario": "normal",
+    "task": "T2",
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 0,
+    "evidence": "screenshots/actual/A-pc-normal-T2.png",
+    "clicks": 0,
+    "inputs": 0,
+    "keyboard": "none",
+    "observation": "2026-11-12"
+  },
+  {
+    "candidate": "A",
+    "device": "pc",
+    "scenario": "normal",
+    "task": "T4",
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 0,
+    "evidence": "screenshots/actual/A-pc-normal-T4.png",
+    "clicks": 1,
+    "inputs": 1,
+    "keyboard": "fill automation; keystrokes not measured",
+    "observation": "김민준 · 총 4회\n\n전화 끝번호 1234 · 회원 ID sample-member-b\n\n2026-10-01 ~ 2026-11-15"
+  },
+  {
+    "candidate": "A",
+    "device": "pc",
+    "scenario": "normal",
+    "task": "T5",
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 0,
+    "evidence": "screenshots/actual/A-pc-normal-T5.png",
+    "clicks": 1,
+    "inputs": 1,
+    "keyboard": "fill automation; keystrokes not measured",
+    "observation": "박지우 · 총 0회\n\n전화 끝번호 9876 · 회원 ID sample-member-zero\n\n2026-10-01 ~ 2026-11-15\n\n이 기간에 출석이 없습니다."
+  },
+  {
+    "candidate": "A",
+    "device": "pc",
+    "scenario": "normal",
+    "task": "preservation",
+    "status": "pass",
+    "evidence": "screenshots/actual/A-pc-normal-preservation.png"
+  },
+  {
+    "candidate": "A",
+    "device": "pc",
+    "scenario": "long",
+    "task": "T1",
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 2,
+    "evidence": "screenshots/actual/A-pc-long-T1.png",
+    "clicks": 1,
+    "inputs": 0,
+    "keyboard": "none",
+    "observation": "이하늘 · 총 395회\n\n전화 미등록 · 회원 ID sample-member-024\n\n2024-12-01 ~ 2026-11-25"
+  },
+  {
+    "candidate": "A",
+    "device": "pc",
+    "scenario": "long",
+    "task": "T2",
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 0,
+    "evidence": "screenshots/actual/A-pc-long-T2.png",
+    "clicks": 0,
+    "inputs": 0,
+    "keyboard": "none",
+    "observation": "2026-11-24"
+  },
+  {
+    "candidate": "A",
+    "device": "pc",
+    "scenario": "long",
+    "task": "T3",
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 1200,
+    "evidence": "screenshots/actual/A-pc-long-T3.png",
+    "clicks": 0,
+    "inputs": 0,
+    "keyboard": "automation selectOption; human keyboard count not measured",
+    "wheel": [
+      400,
+      400,
+      400
+    ],
+    "wheelRequestedPx": 1200,
+    "observation": "2025년 11월 · 16회\n\n29일(토), 27일(목), 25일(화), 24일(월), 22일(토), 20일(목), 18일(화), 17일(월), 15일(토), 13일(목), 10일(월), 8일(토), 6일(목), 4일(화), 3일(월), 1일(토)"
+  },
+  {
+    "candidate": "A",
+    "device": "pc",
+    "scenario": "long",
+    "task": "T4",
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": -1202,
+    "evidence": "screenshots/actual/A-pc-long-T4.png",
+    "clicks": 1,
+    "inputs": 1,
+    "keyboard": "fill automation; keystrokes not measured",
+    "observation": "김민준 · 총 4회\n\n전화 끝번호 1234 · 회원 ID sample-member-b\n\n2024-12-01 ~ 2026-11-25"
+  },
+  {
+    "candidate": "A",
+    "device": "pc",
+    "scenario": "long",
+    "task": "T5",
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 0,
+    "evidence": "screenshots/actual/A-pc-long-T5.png",
+    "clicks": 1,
+    "inputs": 1,
+    "keyboard": "fill automation; keystrokes not measured",
+    "observation": "박지우 · 총 0회\n\n전화 끝번호 9876 · 회원 ID sample-member-zero\n\n2024-12-01 ~ 2026-11-25\n\n이 기간에 출석이 없습니다."
+  },
+  {
+    "candidate": "A",
+    "device": "pc",
+    "scenario": "long",
+    "task": "preservation",
+    "status": "pass",
+    "evidence": "screenshots/actual/A-pc-long-preservation.png"
+  },
+  {
+    "candidate": "B",
+    "device": "pc",
+    "scenario": "normal",
+    "task": "T1",
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 0,
+    "evidence": "screenshots/actual/B-pc-normal-T1.png",
+    "clicks": 1,
+    "inputs": 0,
+    "keyboard": "none",
+    "observation": "김민준 · 총 5회\n\n전화 끝번호 1234 · 회원 ID sample-member-a\n\n2026-10-01 ~ 2026-11-15"
+  },
+  {
+    "candidate": "B",
+    "device": "pc",
+    "scenario": "normal",
+    "task": "T2",
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 0,
+    "evidence": "screenshots/actual/B-pc-normal-T2.png",
+    "clicks": 0,
+    "inputs": 0,
+    "keyboard": "none",
+    "observation": "2026-11-12"
+  },
+  {
+    "candidate": "B",
+    "device": "pc",
+    "scenario": "normal",
+    "task": "T4",
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 0,
+    "evidence": "screenshots/actual/B-pc-normal-T4.png",
+    "clicks": 1,
+    "inputs": 1,
+    "keyboard": "fill automation; keystrokes not measured",
+    "observation": "김민준 · 총 4회\n\n전화 끝번호 1234 · 회원 ID sample-member-b\n\n2026-10-01 ~ 2026-11-15"
+  },
+  {
+    "candidate": "B",
+    "device": "pc",
+    "scenario": "normal",
+    "task": "T5",
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 0,
+    "evidence": "screenshots/actual/B-pc-normal-T5.png",
+    "clicks": 1,
+    "inputs": 1,
+    "keyboard": "fill automation; keystrokes not measured",
+    "observation": "박지우 · 총 0회\n\n전화 끝번호 9876 · 회원 ID sample-member-zero\n\n2026-10-01 ~ 2026-11-15\n\n이 기간에 출석이 없습니다."
+  },
+  {
+    "candidate": "B",
+    "device": "pc",
+    "scenario": "normal",
+    "task": "preservation",
+    "status": "pass",
+    "evidence": "screenshots/actual/B-pc-normal-preservation.png"
+  },
+  {
+    "candidate": "B",
+    "device": "pc",
+    "scenario": "long",
+    "task": "T1",
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 2,
+    "evidence": "screenshots/actual/B-pc-long-T1.png",
+    "clicks": 1,
+    "inputs": 0,
+    "keyboard": "none",
+    "observation": "이하늘 · 총 395회\n\n전화 미등록 · 회원 ID sample-member-024\n\n2024-12-01 ~ 2026-11-25"
+  },
+  {
+    "candidate": "B",
+    "device": "pc",
+    "scenario": "long",
+    "task": "T2",
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 0,
+    "evidence": "screenshots/actual/B-pc-long-T2.png",
+    "clicks": 0,
+    "inputs": 0,
+    "keyboard": "none",
+    "observation": "2026-11-24"
+  },
+  {
+    "candidate": "B",
+    "device": "pc",
+    "scenario": "long",
+    "task": "T3",
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 0,
+    "evidence": "screenshots/actual/B-pc-long-T3.png",
+    "clicks": 1,
+    "inputs": 0,
+    "keyboard": "automation selectOption; human keyboard count not measured",
+    "wheel": [],
+    "wheelRequestedPx": 0,
+    "observation": "2025년 11월 · 16회\n\n29일(토), 27일(목), 25일(화), 24일(월), 22일(토), 20일(목), 18일(화), 17일(월), 15일(토), 13일(목), 10일(월), 8일(토), 6일(목), 4일(화), 3일(월), 1일(토)"
+  },
+  {
+    "candidate": "B",
+    "device": "pc",
+    "scenario": "long",
+    "task": "T4",
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": -2,
+    "evidence": "screenshots/actual/B-pc-long-T4.png",
+    "clicks": 1,
+    "inputs": 1,
+    "keyboard": "fill automation; keystrokes not measured",
+    "observation": "김민준 · 총 4회\n\n전화 끝번호 1234 · 회원 ID sample-member-b\n\n2024-12-01 ~ 2026-11-25"
+  },
+  {
+    "candidate": "B",
+    "device": "pc",
+    "scenario": "long",
+    "task": "T5",
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 0,
+    "evidence": "screenshots/actual/B-pc-long-T5.png",
+    "clicks": 1,
+    "inputs": 1,
+    "keyboard": "fill automation; keystrokes not measured",
+    "observation": "박지우 · 총 0회\n\n전화 끝번호 9876 · 회원 ID sample-member-zero\n\n2024-12-01 ~ 2026-11-25\n\n이 기간에 출석이 없습니다."
+  },
+  {
+    "candidate": "B",
+    "device": "pc",
+    "scenario": "long",
+    "task": "preservation",
+    "status": "pass",
+    "evidence": "screenshots/actual/B-pc-long-preservation.png"
+  },
+  {
+    "candidate": "C",
+    "device": "pc",
+    "scenario": "normal",
+    "task": "T1",
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 0,
+    "evidence": "screenshots/actual/C-pc-normal-T1.png",
+    "clicks": 1,
+    "inputs": 0,
+    "keyboard": "none",
+    "observation": "김민준 · 총 5회\n\n전화 끝번호 1234 · 회원 ID sample-member-a\n\n2026-10-01 ~ 2026-11-15"
+  },
+  {
+    "candidate": "C",
+    "device": "pc",
+    "scenario": "normal",
+    "task": "T2",
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 0,
+    "evidence": "screenshots/actual/C-pc-normal-T2.png",
+    "clicks": 0,
+    "inputs": 0,
+    "keyboard": "none",
+    "observation": "2026-11-12"
+  },
+  {
+    "candidate": "C",
+    "device": "pc",
+    "scenario": "normal",
+    "task": "T4",
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 0,
+    "evidence": "screenshots/actual/C-pc-normal-T4.png",
+    "clicks": 1,
+    "inputs": 1,
+    "keyboard": "fill automation; keystrokes not measured",
+    "observation": "김민준 · 총 4회\n\n전화 끝번호 1234 · 회원 ID sample-member-b\n\n2026-10-01 ~ 2026-11-15"
+  },
+  {
+    "candidate": "C",
+    "device": "pc",
+    "scenario": "normal",
+    "task": "T5",
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 0,
+    "evidence": "screenshots/actual/C-pc-normal-T5.png",
+    "clicks": 1,
+    "inputs": 1,
+    "keyboard": "fill automation; keystrokes not measured",
+    "observation": "박지우 · 총 0회\n\n전화 끝번호 9876 · 회원 ID sample-member-zero\n\n2026-10-01 ~ 2026-11-15\n\n이 기간에 출석이 없습니다."
+  },
+  {
+    "candidate": "C",
+    "device": "pc",
+    "scenario": "normal",
+    "task": "preservation",
+    "status": "pass",
+    "evidence": "screenshots/actual/C-pc-normal-preservation.png"
+  },
+  {
+    "candidate": "C",
+    "device": "pc",
+    "scenario": "long",
+    "task": "T1",
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 2,
+    "evidence": "screenshots/actual/C-pc-long-T1.png",
+    "clicks": 1,
+    "inputs": 0,
+    "keyboard": "none",
+    "observation": "이하늘 · 총 395회\n\n전화 미등록 · 회원 ID sample-member-024\n\n2024-12-01 ~ 2026-11-25"
+  },
+  {
+    "candidate": "C",
+    "device": "pc",
+    "scenario": "long",
+    "task": "T2",
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 19,
+    "evidence": "screenshots/actual/C-pc-long-T2.png",
+    "clicks": 0,
+    "inputs": 0,
+    "keyboard": "none",
+    "observation": "2026-11-24"
+  },
+  {
+    "candidate": "C",
+    "device": "pc",
+    "scenario": "long",
+    "task": "T3",
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 146,
+    "evidence": "screenshots/actual/C-pc-long-T3.png",
+    "clicks": 1,
+    "inputs": 0,
+    "keyboard": "automation selectOption; human keyboard count not measured",
+    "wheel": [],
+    "wheelRequestedPx": 0,
+    "observation": "2025년 11월 · 16회\n2025년 11월 출석 달력\n일\t월\t화\t수\t목\t금\t토\n\t\t\t\t\t\t1\n출석\n\n2\t3\n출석\n\t4\n출석\n\t5\t6\n출석\n\t7\t8\n출석\n\n9\t10\n출석\n\t11\t12\t13\n출석\n\t14\t15\n출석\n\n16\t17\n출석\n\t18\n출석\n\t19\t20\n출석\n\t21\t22\n출석\n\n23\t24\n출석\n\t25\n출석\n\t26\t27\n출석\n\t28\t29\n출석\n\n30\n\n● 출석 · 회색 날짜는 적용 기간 밖"
+  },
+  {
+    "candidate": "C",
+    "device": "pc",
+    "scenario": "long",
+    "task": "T4",
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 0,
+    "evidence": "screenshots/actual/C-pc-long-T4.png",
+    "clicks": 1,
+    "inputs": 1,
+    "keyboard": "fill automation; keystrokes not measured",
+    "observation": "김민준 · 총 4회\n\n전화 끝번호 1234 · 회원 ID sample-member-b\n\n2024-12-01 ~ 2026-11-25"
+  },
+  {
+    "candidate": "C",
+    "device": "pc",
+    "scenario": "long",
+    "task": "T5",
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": -167,
+    "evidence": "screenshots/actual/C-pc-long-T5.png",
+    "clicks": 1,
+    "inputs": 1,
+    "keyboard": "fill automation; keystrokes not measured",
+    "observation": "박지우 · 총 0회\n\n전화 끝번호 9876 · 회원 ID sample-member-zero\n\n2024-12-01 ~ 2026-11-25\n\n이 기간에 출석이 없습니다."
+  },
+  {
+    "candidate": "C",
+    "device": "pc",
+    "scenario": "long",
+    "task": "preservation",
+    "status": "pass",
+    "evidence": "screenshots/actual/C-pc-long-preservation.png"
+  },
+  {
+    "candidate": "A",
+    "device": "mobile",
+    "scenario": "normal",
+    "task": "T1",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 0,
+    "evidence": "screenshots/actual/A-mobile-normal-T1.png",
+    "clicks": 1,
+    "inputs": 0,
+    "keyboard": "none",
+    "observation": "김민준 · 총 5회\n\n전화 끝번호 1234 · 회원 ID sample-member-a\n\n2026-10-01 ~ 2026-11-15"
+  },
+  {
+    "candidate": "A",
+    "device": "mobile",
+    "scenario": "normal",
+    "task": "T2",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 463,
+    "evidence": "screenshots/actual/A-mobile-normal-T2.png",
+    "clicks": 0,
+    "inputs": 0,
+    "keyboard": "none",
+    "observation": "2026-11-12"
+  },
+  {
+    "candidate": "A",
+    "device": "mobile",
+    "scenario": "normal",
+    "task": "T4",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": -128,
+    "evidence": "screenshots/actual/A-mobile-normal-T4.png",
+    "clicks": 1,
+    "inputs": 1,
+    "keyboard": "fill automation; keystrokes not measured",
+    "observation": "김민준 · 총 4회\n\n전화 끝번호 1234 · 회원 ID sample-member-b\n\n2026-10-01 ~ 2026-11-15"
+  },
+  {
+    "candidate": "A",
+    "device": "mobile",
+    "scenario": "normal",
+    "task": "T5",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": -216,
+    "evidence": "screenshots/actual/A-mobile-normal-T5.png",
+    "clicks": 1,
+    "inputs": 1,
+    "keyboard": "fill automation; keystrokes not measured",
+    "observation": "박지우 · 총 0회\n\n전화 끝번호 9876 · 회원 ID sample-member-zero\n\n2026-10-01 ~ 2026-11-15\n\n이 기간에 출석이 없습니다."
+  },
+  {
+    "candidate": "A",
+    "device": "mobile",
+    "scenario": "normal",
+    "task": "preservation",
+    "status": "pass",
+    "evidence": "screenshots/actual/A-mobile-normal-preservation.png"
+  },
+  {
+    "candidate": "A",
+    "device": "mobile",
+    "scenario": "long",
+    "task": "T1",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 254,
+    "evidence": "screenshots/actual/A-mobile-long-T1.png",
+    "clicks": 1,
+    "inputs": 0,
+    "keyboard": "none",
+    "observation": "이하늘 · 총 395회\n\n전화 미등록 · 회원 ID sample-member-024\n\n2024-12-01 ~ 2026-11-25"
+  },
+  {
+    "candidate": "A",
+    "device": "mobile",
+    "scenario": "long",
+    "task": "T2",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 479,
+    "evidence": "screenshots/actual/A-mobile-long-T2.png",
+    "clicks": 0,
+    "inputs": 0,
+    "keyboard": "none",
+    "observation": "2026-11-24"
+  },
+  {
+    "candidate": "A",
+    "device": "mobile",
+    "scenario": "long",
+    "task": "T3",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 1600,
+    "evidence": "screenshots/actual/A-mobile-long-T3.png",
+    "clicks": 0,
+    "inputs": 0,
+    "keyboard": "automation selectOption; human keyboard count not measured",
+    "wheel": [
+      400,
+      400,
+      400,
+      400
+    ],
+    "wheelRequestedPx": 1600,
+    "observation": "2025년 11월 · 16회\n\n29일(토), 27일(목), 25일(화), 24일(월), 22일(토), 20일(목), 18일(화), 17일(월), 15일(토), 13일(목), 10일(월), 8일(토), 6일(목), 4일(화), 3일(월), 1일(토)"
+  },
+  {
+    "candidate": "A",
+    "device": "mobile",
+    "scenario": "long",
+    "task": "T4",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": -1988,
+    "evidence": "screenshots/actual/A-mobile-long-T4.png",
+    "clicks": 1,
+    "inputs": 1,
+    "keyboard": "fill automation; keystrokes not measured",
+    "observation": "김민준 · 총 4회\n\n전화 끝번호 1234 · 회원 ID sample-member-b\n\n2024-12-01 ~ 2026-11-25"
+  },
+  {
+    "candidate": "A",
+    "device": "mobile",
+    "scenario": "long",
+    "task": "T5",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": -226,
+    "evidence": "screenshots/actual/A-mobile-long-T5.png",
+    "clicks": 1,
+    "inputs": 1,
+    "keyboard": "fill automation; keystrokes not measured",
+    "observation": "박지우 · 총 0회\n\n전화 끝번호 9876 · 회원 ID sample-member-zero\n\n2024-12-01 ~ 2026-11-25\n\n이 기간에 출석이 없습니다."
+  },
+  {
+    "candidate": "A",
+    "device": "mobile",
+    "scenario": "long",
+    "task": "preservation",
+    "status": "pass",
+    "evidence": "screenshots/actual/A-mobile-long-preservation.png"
+  },
+  {
+    "candidate": "B",
+    "device": "mobile",
+    "scenario": "normal",
+    "task": "T1",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 0,
+    "evidence": "screenshots/actual/B-mobile-normal-T1.png",
+    "clicks": 1,
+    "inputs": 0,
+    "keyboard": "none",
+    "observation": "김민준 · 총 5회\n\n전화 끝번호 1234 · 회원 ID sample-member-a\n\n2026-10-01 ~ 2026-11-15"
+  },
+  {
+    "candidate": "B",
+    "device": "mobile",
+    "scenario": "normal",
+    "task": "T2",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 541,
+    "evidence": "screenshots/actual/B-mobile-normal-T2.png",
+    "clicks": 0,
+    "inputs": 0,
+    "keyboard": "none",
+    "observation": "2026-11-12"
+  },
+  {
+    "candidate": "B",
+    "device": "mobile",
+    "scenario": "normal",
+    "task": "T4",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": -190,
+    "evidence": "screenshots/actual/B-mobile-normal-T4.png",
+    "clicks": 1,
+    "inputs": 1,
+    "keyboard": "fill automation; keystrokes not measured",
+    "observation": "김민준 · 총 4회\n\n전화 끝번호 1234 · 회원 ID sample-member-b\n\n2026-10-01 ~ 2026-11-15"
+  },
+  {
+    "candidate": "B",
+    "device": "mobile",
+    "scenario": "normal",
+    "task": "T5",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": -232,
+    "evidence": "screenshots/actual/B-mobile-normal-T5.png",
+    "clicks": 1,
+    "inputs": 1,
+    "keyboard": "fill automation; keystrokes not measured",
+    "observation": "박지우 · 총 0회\n\n전화 끝번호 9876 · 회원 ID sample-member-zero\n\n2026-10-01 ~ 2026-11-15\n\n이 기간에 출석이 없습니다."
+  },
+  {
+    "candidate": "B",
+    "device": "mobile",
+    "scenario": "normal",
+    "task": "preservation",
+    "status": "pass",
+    "evidence": "screenshots/actual/B-mobile-normal-preservation.png"
+  },
+  {
+    "candidate": "B",
+    "device": "mobile",
+    "scenario": "long",
+    "task": "T1",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 254,
+    "evidence": "screenshots/actual/B-mobile-long-T1.png",
+    "clicks": 1,
+    "inputs": 0,
+    "keyboard": "none",
+    "observation": "이하늘 · 총 395회\n\n전화 미등록 · 회원 ID sample-member-024\n\n2024-12-01 ~ 2026-11-25"
+  },
+  {
+    "candidate": "B",
+    "device": "mobile",
+    "scenario": "long",
+    "task": "T2",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 339,
+    "evidence": "screenshots/actual/B-mobile-long-T2.png",
+    "clicks": 0,
+    "inputs": 0,
+    "keyboard": "none",
+    "observation": "2026-11-24"
+  },
+  {
+    "candidate": "B",
+    "device": "mobile",
+    "scenario": "long",
+    "task": "T3",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 0,
+    "evidence": "screenshots/actual/B-mobile-long-T3.png",
+    "clicks": 1,
+    "inputs": 0,
+    "keyboard": "automation selectOption; human keyboard count not measured",
+    "wheel": [],
+    "wheelRequestedPx": 0,
+    "observation": "2025년 11월 · 16회\n\n29일(토), 27일(목), 25일(화), 24일(월), 22일(토), 20일(목), 18일(화), 17일(월), 15일(토), 13일(목), 10일(월), 8일(토), 6일(목), 4일(화), 3일(월), 1일(토)"
+  },
+  {
+    "candidate": "B",
+    "device": "mobile",
+    "scenario": "long",
+    "task": "T4",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": -232,
+    "evidence": "screenshots/actual/B-mobile-long-T4.png",
+    "clicks": 1,
+    "inputs": 1,
+    "keyboard": "fill automation; keystrokes not measured",
+    "observation": "김민준 · 총 4회\n\n전화 끝번호 1234 · 회원 ID sample-member-b\n\n2024-12-01 ~ 2026-11-25"
+  },
+  {
+    "candidate": "B",
+    "device": "mobile",
+    "scenario": "long",
+    "task": "T5",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": -242,
+    "evidence": "screenshots/actual/B-mobile-long-T5.png",
+    "clicks": 1,
+    "inputs": 1,
+    "keyboard": "fill automation; keystrokes not measured",
+    "observation": "박지우 · 총 0회\n\n전화 끝번호 9876 · 회원 ID sample-member-zero\n\n2024-12-01 ~ 2026-11-25\n\n이 기간에 출석이 없습니다."
+  },
+  {
+    "candidate": "B",
+    "device": "mobile",
+    "scenario": "long",
+    "task": "preservation",
+    "status": "pass",
+    "evidence": "screenshots/actual/B-mobile-long-preservation.png"
+  },
+  {
+    "candidate": "C",
+    "device": "mobile",
+    "scenario": "normal",
+    "task": "T1",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 0,
+    "evidence": "screenshots/actual/C-mobile-normal-T1.png",
+    "clicks": 1,
+    "inputs": 0,
+    "keyboard": "none",
+    "observation": "김민준 · 총 5회\n\n전화 끝번호 1234 · 회원 ID sample-member-a\n\n2026-10-01 ~ 2026-11-15"
+  },
+  {
+    "candidate": "C",
+    "device": "mobile",
+    "scenario": "normal",
+    "task": "T2",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 653,
+    "evidence": "screenshots/actual/C-mobile-normal-T2.png",
+    "clicks": 0,
+    "inputs": 0,
+    "keyboard": "none",
+    "observation": "2026-11-12"
+  },
+  {
+    "candidate": "C",
+    "device": "mobile",
+    "scenario": "normal",
+    "task": "T4",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": -44,
+    "evidence": "screenshots/actual/C-mobile-normal-T4.png",
+    "clicks": 1,
+    "inputs": 1,
+    "keyboard": "fill automation; keystrokes not measured",
+    "observation": "김민준 · 총 4회\n\n전화 끝번호 1234 · 회원 ID sample-member-b\n\n2026-10-01 ~ 2026-11-15"
+  },
+  {
+    "candidate": "C",
+    "device": "mobile",
+    "scenario": "normal",
+    "task": "T5",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": -490,
+    "evidence": "screenshots/actual/C-mobile-normal-T5.png",
+    "clicks": 1,
+    "inputs": 1,
+    "keyboard": "fill automation; keystrokes not measured",
+    "observation": "박지우 · 총 0회\n\n전화 끝번호 9876 · 회원 ID sample-member-zero\n\n2026-10-01 ~ 2026-11-15\n\n이 기간에 출석이 없습니다."
+  },
+  {
+    "candidate": "C",
+    "device": "mobile",
+    "scenario": "normal",
+    "task": "preservation",
+    "status": "pass",
+    "evidence": "screenshots/actual/C-mobile-normal-preservation.png"
+  },
+  {
+    "candidate": "C",
+    "device": "mobile",
+    "scenario": "long",
+    "task": "T1",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 254,
+    "evidence": "screenshots/actual/C-mobile-long-T1.png",
+    "clicks": 1,
+    "inputs": 0,
+    "keyboard": "none",
+    "observation": "이하늘 · 총 395회\n\n전화 미등록 · 회원 ID sample-member-024\n\n2024-12-01 ~ 2026-11-25"
+  },
+  {
+    "candidate": "C",
+    "device": "mobile",
+    "scenario": "long",
+    "task": "T2",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 572,
+    "evidence": "screenshots/actual/C-mobile-long-T2.png",
+    "clicks": 0,
+    "inputs": 0,
+    "keyboard": "none",
+    "observation": "2026-11-24"
+  },
+  {
+    "candidate": "C",
+    "device": "mobile",
+    "scenario": "long",
+    "task": "T3",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": 0,
+    "evidence": "screenshots/actual/C-mobile-long-T3.png",
+    "clicks": 1,
+    "inputs": 0,
+    "keyboard": "automation selectOption; human keyboard count not measured",
+    "wheel": [],
+    "wheelRequestedPx": 0,
+    "observation": "2025년 11월 · 16회\n2025년 11월 출석 달력\n일\t월\t화\t수\t목\t금\t토\n\t\t\t\t\t\t1\n출석\n\n2\t3\n출석\n\t4\n출석\n\t5\t6\n출석\n\t7\t8\n출석\n\n9\t10\n출석\n\t11\t12\t13\n출석\n\t14\t15\n출석\n\n16\t17\n출석\n\t18\n출석\n\t19\t20\n출석\n\t21\t22\n출석\n\n23\t24\n출석\n\t25\n출석\n\t26\t27\n출석\n\t28\t29\n출석\n\n30\n\n● 출석 · 회색 날짜는 적용 기간 밖"
+  },
+  {
+    "candidate": "C",
+    "device": "mobile",
+    "scenario": "long",
+    "task": "T4",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": -230,
+    "evidence": "screenshots/actual/C-mobile-long-T4.png",
+    "clicks": 1,
+    "inputs": 1,
+    "keyboard": "fill automation; keystrokes not measured",
+    "observation": "김민준 · 총 4회\n\n전화 끝번호 1234 · 회원 ID sample-member-b\n\n2024-12-01 ~ 2026-11-25"
+  },
+  {
+    "candidate": "C",
+    "device": "mobile",
+    "scenario": "long",
+    "task": "T5",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 1,
+    "scrollDeltaPx": -477,
+    "evidence": "screenshots/actual/C-mobile-long-T5.png",
+    "clicks": 1,
+    "inputs": 1,
+    "keyboard": "fill automation; keystrokes not measured",
+    "observation": "박지우 · 총 0회\n\n전화 끝번호 9876 · 회원 ID sample-member-zero\n\n2024-12-01 ~ 2026-11-25\n\n이 기간에 출석이 없습니다."
+  },
+  {
+    "candidate": "C",
+    "device": "mobile",
+    "scenario": "long",
+    "task": "preservation",
+    "status": "pass",
+    "evidence": "screenshots/actual/C-mobile-long-preservation.png"
+  }
+]
