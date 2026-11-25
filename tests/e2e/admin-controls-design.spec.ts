@@ -97,6 +97,18 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
     }
     return route.fulfill({ json: dashboard })
   })
+  await page.route('**/api/admin/dojos/*/attendances/summary?*', (route) => {
+    const url = new URL(route.request().url())
+    return route.fulfill({
+      json: {
+        branchId: url.pathname.split('/')[4],
+        today: TODAY,
+        ...resolveAttendanceRange(parseAttendanceRangeSearch(url.searchParams, TODAY), TODAY),
+        members: [],
+        totalAttendances: 0,
+      },
+    })
+  })
   await page.route('**/api/admin/dojos/*/attendances?*', (route) => {
     const url = new URL(route.request().url())
     attendanceQueries.push(url.search)
@@ -168,6 +180,7 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
   await expect(page.getByLabel('오늘 출석 인원')).toContainText('0명')
   await page.getByRole('link', { name: '출석 기록 확인', exact: true }).click()
   await expect(page).toHaveURL(/\/admin\/gwangju\/attendance$/)
+  await page.getByRole('tab', { name: '전체 출석 기록', exact: true }).click()
   await expect(page.getByRole('link', { name: '가상 출석 0', exact: true })).toBeVisible()
   const date = page.getByLabel('시작일', { exact: true })
   const dateAppearance = await date.evaluate((element) => {
@@ -200,7 +213,7 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
   await expect(attendance.locator('tbody tr')).toHaveCount(21)
   const initialAttendanceRequests = attendanceQueries.length
   expect(initialAttendanceRequests).toBeGreaterThan(0)
-  for (const query of attendanceQueries) expect(query).toBe('?period=today')
+  for (const query of attendanceQueries) expect(query).toBe(`?startDate=${TODAY}&endDate=${TODAY}`)
   await expect(attendance.getByRole('navigation')).toHaveCount(0)
   await period.focus()
   await page.keyboard.press('Tab')

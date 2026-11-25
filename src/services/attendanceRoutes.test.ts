@@ -46,7 +46,7 @@ const MEMBER_RESULT: AttendanceMemberRange = {
   endDate: '2026-10-07',
   entries: [],
 }
-const DEFAULT_QUERY_KEY = 'resource=full&revision=0&period=today'
+const DEFAULT_QUERY_KEY = 'resource=summary&revision=0&period=today'
 const INVALID_QUERIES: { reason: string; search: string }[] = [
   { reason: '미지원 자원', search: '?resource=changes&period=today' },
   { reason: '중복 자원', search: '?resource=summary&resource=full&period=1m' },
@@ -95,19 +95,35 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe('출석 브라우저 loader', () => {
-  it('빈 URL은 오늘 전체 기록만 한 번 조회하고 기본 조회 키와 인증 범위를 반환한다', async () => {
+  it('빈 URL은 오늘 회원별 출석만 한 번 조회하고 기본 조회 키와 인증 범위를 반환한다', async () => {
     expect(await loadAttendanceRoute(args())).toEqual({
       epoch: 1,
       branchId: 'synthetic-dojo',
-      resource: 'full',
+      resource: 'summary',
       selection: { period: 'today' },
       revision: 0,
       queryKey: DEFAULT_QUERY_KEY,
-      result: FULL_RESULT,
+      result: SUMMARY_RESULT,
     })
-    expect(attendance.loadAttendanceRange).toHaveBeenCalledExactlyOnceWith(
+    expect(attendance.loadAttendanceSummary).toHaveBeenCalledExactlyOnceWith(
       'synthetic-dojo',
       { period: 'today' },
+      2,
+      expect.any(AbortSignal),
+    )
+    expect(attendance.loadAttendanceRange).not.toHaveBeenCalled()
+    expect(attendance.loadMemberAttendanceRange).not.toHaveBeenCalled()
+  })
+
+  it('전체 탭의 명시 조회는 확정 기간의 전체 기록 서비스를 유지한다', async () => {
+    const selection = { startDate: '2026-10-07', endDate: '2026-10-07' }
+    const result = await loadAttendanceRoute(
+      args('?resource=full&revision=1&startDate=2026-10-07&endDate=2026-10-07'),
+    )
+    expect(result).toMatchObject({ resource: 'full', selection, result: FULL_RESULT })
+    expect(attendance.loadAttendanceRange).toHaveBeenCalledExactlyOnceWith(
+      'synthetic-dojo',
+      selection,
       2,
       expect.any(AbortSignal),
     )
@@ -168,7 +184,7 @@ describe('출석 브라우저 loader', () => {
     expect(result).toMatchObject({
       epoch: 1,
       branchId: 'synthetic-dojo',
-      resource: 'full',
+      resource: 'summary',
       selection: { period: 'today' },
       revision: 0,
       queryKey: DEFAULT_QUERY_KEY,
@@ -178,28 +194,28 @@ describe('출석 브라우저 loader', () => {
     expectNoAttendanceQueries()
   })
 
-  it('초기 전체 조회 실패는 같은 기본 조회 키의 오류로 남기고 빈 성공 결과로 바꾸지 않는다', async () => {
-    vi.mocked(attendance.loadAttendanceRange).mockRejectedValueOnce(new Error('출석 응답 실패'))
+  it('초기 회원별 조회 실패는 같은 기본 조회 키의 오류로 남기고 빈 성공 결과로 바꾸지 않는다', async () => {
+    vi.mocked(attendance.loadAttendanceSummary).mockRejectedValueOnce(new Error('출석 응답 실패'))
     const result = await loadAttendanceRoute(args())
     expect(result).toEqual({
       epoch: 1,
       branchId: 'synthetic-dojo',
-      resource: 'full',
+      resource: 'summary',
       selection: { period: 'today' },
       revision: 0,
       queryKey: DEFAULT_QUERY_KEY,
       error: '출석 응답 실패',
     })
     expect(result.result).toBeUndefined()
-    expect(attendance.loadAttendanceRange).toHaveBeenCalledTimes(1)
-    expect(attendance.loadAttendanceSummary).not.toHaveBeenCalled()
+    expect(attendance.loadAttendanceSummary).toHaveBeenCalledTimes(1)
+    expect(attendance.loadAttendanceRange).not.toHaveBeenCalled()
     expect(attendance.loadMemberAttendanceRange).not.toHaveBeenCalled()
   })
 
   it('미배정 지점과 미리보기는 실제 출석 API를 호출하지 않는다', async () => {
     expect(await loadAttendanceRoute(args('', 'unassigned'))).toEqual({
       epoch: 1,
-      resource: 'full',
+      resource: 'summary',
       selection: { period: 'today' },
       revision: 0,
       queryKey: DEFAULT_QUERY_KEY,

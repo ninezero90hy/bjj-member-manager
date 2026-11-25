@@ -27,6 +27,7 @@ import { createAdminManagementStore } from '../workers/auth/management.ts'
 import { createAdminSessionStore } from '../workers/auth/sessions.ts'
 import { AuthError, credentialHash, isRecord } from '../workers/auth/http.ts'
 import type { MemberActor } from '../workers/members/registration.ts'
+import { verifyAttendanceCalendarRuntime } from './verify-attendance-calendar.ts'
 
 const RANGE_MEMBER_COUNT = 100
 
@@ -604,6 +605,7 @@ export async function verifyAttendanceRangeRuntime(
           !('members' in failure),
       )
     }
+    await verifyAttendanceCalendarRuntime(database, actor, dojo, now, headers, runtimeFetch)
     await database
       .prepare('DELETE FROM admin_dojo_permissions WHERE admin_id=? AND dojo_id=?')
       .bind(actor.adminId, dojo)

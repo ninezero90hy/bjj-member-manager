@@ -34,6 +34,28 @@ async function session(page: Page) {
     expiresAt: '2026-10-08T00:00:00.000Z',
   }
   await page.route('**/api/admin/me', (route) => route.fulfill({ json: currentSession }))
+  await page.route('**/api/admin/dojos/*/attendances/summary?*', (route) => {
+    const url = new URL(route.request().url())
+    return route.fulfill({
+      json: {
+        branchId: url.pathname.split('/')[4],
+        today: date,
+        ...resolveAttendanceRange(parseAttendanceRangeSearch(url.searchParams, date), date),
+        members: [],
+        totalAttendances: 0,
+      },
+    })
+  })
+  await page.route('**/api/admin/dojos/*/members?*', (route) =>
+    route.fulfill({
+      json: {
+        branchId: new URL(route.request().url()).pathname.split('/')[4],
+        today: date,
+        environment: 'test',
+        members: [],
+      },
+    }),
+  )
 }
 /** 실제 범위 계약을 제공하는 가상 API이며 목록의 페이지 제한은 적용하지 않는다. */
 function attendanceRange(url: URL, today = date, entries: AttendanceEntry[] = []): AttendanceRange {
@@ -69,6 +91,7 @@ test('기간별 조회는 프리셋과 직접 날짜를 명시 적용하고 25�
     return route.fulfill({ json: attendanceRange(url, date, entries) })
   })
   await page.goto('/admin/suwon/attendance')
+  await page.getByRole('tab', { name: '전체 출석 기록', exact: true }).click()
   const panel = page.getByRole('region', { name: '기간별 출석 기록', exact: true })
   const period = panel.getByRole('combobox', { name: '조회 기간', exact: true })
   const start = panel.getByLabel('시작일', { exact: true })
@@ -84,7 +107,7 @@ test('기간별 조회는 프리셋과 직접 날짜를 명시 적용하고 25�
   await expect(panel.getByRole('navigation')).toHaveCount(0)
   // 개발 StrictMode의 취소된 초기 요청 수와 별개로 모든 초기 조건은 오늘이어야 한다.
   expect(queries.length).toBeGreaterThan(0)
-  for (const query of queries) expect(query).toBe('?period=today')
+  for (const query of queries) expect(query).toBe(`?startDate=${date}&endDate=${date}`)
   for (const [preset, firstDate] of [
     ['1m', '2026-09-07'],
     ['3m', '2026-07-07'],
@@ -135,6 +158,7 @@ test('직접 범위의 역전·빈 날짜는 요청하지 않고 실패한 재�
     return route.fulfill({ json: attendanceRange(url, date, [storedEntry]) })
   })
   await page.goto('/admin/suwon/attendance')
+  await page.getByRole('tab', { name: '전체 출석 기록', exact: true }).click()
   const panel = page.getByRole('region', { name: '기간별 출석 기록', exact: true })
   const apply = panel.getByRole('button', { name: '조회', exact: true })
   await expect(panel.locator('tbody tr')).toHaveCount(1)
@@ -183,10 +207,11 @@ test('프리셋 재조회는 서버 자정을 반영하고 지연 응답은 새 
       await delayed
     }
     return route.fulfill({
-      json: attendanceRange(url, url.searchParams.get('period') === 'today' ? date : '2026-10-08'),
+      json: attendanceRange(url, url.searchParams.get('period') === '3m' ? '2026-10-08' : date),
     })
   })
   await page.goto('/admin/suwon/attendance')
+  await page.getByRole('tab', { name: '전체 출석 기록', exact: true }).click()
   const panel = page.getByRole('region', { name: '기간별 출석 기록', exact: true })
   const period = panel.getByRole('combobox', { name: '조회 기간', exact: true })
   const start = panel.getByLabel('시작일', { exact: true })
@@ -214,7 +239,7 @@ test('프리셋 재조회는 서버 자정을 반영하고 지연 응답은 새 
   await expect(end).toHaveValue('2026-09-30')
   expect(queries.at(-1)).toBe('?period=3m')
 })
-test('초기 출석 조회 실패는 자동 재시도나 빈 출석으로 표시하지 않고 명시 조회로 회복한다', async ({
+test('전체 출석 탭의 최초 조회 실패는 자동 재시도나 빈 출석으로 표시하지 않고 명시 조회로 회복한다', async ({
   page,
 }) => {
   await session(page)
@@ -227,15 +252,16 @@ test('초기 출석 조회 실패는 자동 재시도나 빈 출석으로 표시
     return route.fulfill({ json: attendanceRange(url, date, [storedEntry]) })
   })
   await page.goto('/admin/suwon/attendance')
+  await page.getByRole('tab', { name: '전체 출석 기록', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('출석 기록을 불러오지 못했습니다')
   await expect(page.getByText('저장된 출석이 없습니다', { exact: true })).toHaveCount(0)
   await page.clock.runFor(30_000)
-  expect(queries).toEqual(['?period=today'])
+  expect(queries).toEqual([`?startDate=${date}&endDate=${date}`])
   failed = false
   await page.getByRole('button', { name: '조회', exact: true }).click()
   await expect(page.getByRole('cell', { name: storedEntry.name, exact: true })).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(0)
-  expect(queries).toEqual(['?period=today', '?period=today'])
+  expect(queries).toEqual([`?startDate=${date}&endDate=${date}`, '?period=today'])
   await expect(page).toHaveURL(/\/admin\/suwon\/attendance$/)
 })
 
@@ -588,9 +614,11 @@ test('지점 이동 후 늦은 출석 조회 응답은 새 지점의 기록을 �
     route.fulfill({ json: nextDashboard }),
   )
   await page.goto('/admin/suwon/attendance')
+  await page.getByRole('tab', { name: '전체 출석 기록', exact: true }).click()
   await started
   await page.getByLabel('관리 지점').selectOption('gwangju')
   await page.getByRole('link', { name: '출석 기록', exact: true }).click()
+  await page.getByRole('tab', { name: '전체 출석 기록', exact: true }).click()
   await expect(page.getByText('저장된 출석이 없습니다', { exact: true })).toBeVisible()
   release?.()
   await completed
