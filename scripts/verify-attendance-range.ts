@@ -975,6 +975,10 @@ export async function verifyAttendanceRangeRuntime(
       (error: unknown) => error instanceof AuthError && error.status === 403,
     )
     await assert.rejects(
+      () => readAdminAttendanceMembers(database, actor, dojo, range, '', true, today, now),
+      (error: unknown) => error instanceof AuthError && error.status === 403,
+    )
+    await assert.rejects(
       () =>
         readAdminAttendanceMemberRange(
           database,

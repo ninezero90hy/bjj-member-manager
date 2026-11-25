@@ -1,5 +1,4 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
-import type { ManagedMember } from '../../src/domain/memberManagement.ts'
 import type { AttendanceMembersResult } from '../../src/domain/attendanceMembers.ts'
 import type { AdminSession } from '../../src/domain/admin.ts'
 import {
@@ -16,15 +15,20 @@ import {
   NOVEMBER_2025_DAYS,
 } from '../../scripts/attendance-calendar-fixtures.ts'
 
-type MemberProfileFixture = {
-  branchId: string
-  member: ManagedMember
-  today: string
-  environment: 'test'
+type Requests = {
+  all: string[]
+  list: string[]
+  members: string[]
+  directory: string[]
+  profiles: string[]
 }
-
-type Requests = { all: string[]; list: string[]; members: string[]; directory: string[] }
-const emptyRequests = (): Requests => ({ all: [], list: [], members: [], directory: [] })
+const emptyRequests = (): Requests => ({
+  all: [],
+  list: [],
+  members: [],
+  directory: [],
+  profiles: [],
+})
 
 function responseGate() {
   let release: (() => void) | undefined
@@ -77,7 +81,11 @@ function rangeResponse(url: URL, today = CALENDAR_TODAY): AttendanceRange {
   }
 }
 
-function membersResponse(url: URL, today = CALENDAR_TODAY): AttendanceMembersResult {
+function membersResponse(
+  url: URL,
+  today = CALENDAR_TODAY,
+  firstExpiry = '2026-11-24',
+): AttendanceMembersResult {
   const rangeUrl = new URL(url)
   rangeUrl.searchParams.delete('q')
   rangeUrl.searchParams.delete('includeExpired')
@@ -85,8 +93,10 @@ function membersResponse(url: URL, today = CALENDAR_TODAY): AttendanceMembersRes
   const range = rangeResponse(rangeUrl, today)
   const q = url.searchParams.get('q') ?? ''
   const includeExpired = url.searchParams.get('includeExpired') !== 'false'
+  const selectedMemberId = url.searchParams.get('selectedMemberId')
+  const firstExpired = today > firstExpiry
   const members = CALENDAR_MEMBERS.flatMap((member) => {
-    const expired = member.id === 'calendar-kim-five'
+    const expired = member.id === 'calendar-kim-five' && firstExpired
     if (!member.name.includes(q) || (!includeExpired && expired)) return []
     return [
       {
@@ -105,42 +115,16 @@ function membersResponse(url: URL, today = CALENDAR_TODAY): AttendanceMembersRes
     endDate: range.endDate,
     q,
     includeExpired,
-    ...(url.searchParams.has('selectedMemberId')
-      ? {
+    ...(selectedMemberId === null
+      ? {}
+      : {
           excludedSelectedMemberId:
-            !includeExpired && url.searchParams.get('selectedMemberId') === 'calendar-kim-five'
-              ? 'calendar-kim-five'
+            !includeExpired && selectedMemberId === 'calendar-kim-five' && firstExpired
+              ? selectedMemberId
               : null,
-        }
-      : {}),
+        }),
     members,
   }
-}
-
-function calendarProfile(
-  memberId: string,
-  today = CALENDAR_TODAY,
-  firstExpiry = '2026-11-24',
-): MemberProfileFixture {
-  const source = CALENDAR_MEMBERS.find((member) => member.id === memberId)
-  if (!source) throw new Error('가상 출석 회원을 찾을 수 없습니다.')
-  if (memberId === 'calendar-zero')
-    return { branchId: source.branchId, today, environment: 'test', member: source }
-  const endDate = memberId === 'calendar-kim-five' ? firstExpiry : '2026-12-31'
-  const member: ManagedMember = {
-    ...source,
-    currentPeriodVersion: 1,
-    status: today > endDate ? 'expired' : 'active',
-    membership: {
-      id: `period-${memberId}`,
-      productName: null,
-      startDate: '2024-12-01',
-      endDate,
-      status: 'active',
-      pauses: [],
-    },
-  }
-  return { branchId: source.branchId, today, environment: 'test', member }
 }
 
 function queryConditions(search: string) {
@@ -148,9 +132,10 @@ function queryConditions(search: string) {
 }
 
 async function attendanceRoutes(page: Page, requests: Requests) {
-  await page.route('**/api/admin/dojos/rouge-suwon/members/*', (route) => {
-    const memberId = new URL(route.request().url()).pathname.split('/')[6]
-    return route.fulfill({ json: calendarProfile(memberId) })
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (/^\/api\/admin\/dojos\/rouge-suwon\/members\/[^/]+$/.test(url.pathname))
+      requests.profiles.push(url.pathname)
   })
   await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) => {
     requests.directory.push(new URL(route.request().url()).search)
@@ -838,6 +823,7 @@ test('만료 제외로 사라진 선택과 상세를 초기화하고 재포함�
   await expired.click()
   const detail = panel.getByRole('region', { name: '선택 회원 출석 기록', exact: true })
   await expect(detail).toContainText('calendar-kim-five')
+  const previousListRequests = requests.list.length
   await panel.getByRole('checkbox', { name: '만료 회원 포함', exact: true }).uncheck()
   await expect(detail).toContainText('calendar-kim-five')
   await panel.getByRole('button', { name: '조회', exact: true }).click()
@@ -846,6 +832,12 @@ test('만료 제외로 사라진 선택과 상세를 초기화하고 재포함�
   ).toHaveCount(1)
   await expect(detail).toHaveCount(0)
   await expect(panel.getByRole('status')).toContainText('만료 회원 제외 조건')
+  expect(requests.list).toHaveLength(previousListRequests + 1)
+  expect(queryConditions(requests.list.at(-1) ?? '')).toMatchObject({
+    selectedMemberId: 'calendar-kim-five',
+    includeExpired: 'false',
+  })
+  expect(requests.profiles).toHaveLength(0)
   await panel.getByRole('checkbox', { name: '만료 회원 포함', exact: true }).check()
   await panel.getByRole('button', { name: '조회', exact: true }).click()
   const restored = panel.getByRole('button', { name: '김민준 출석 기록 보기', exact: true })
@@ -855,6 +847,9 @@ test('만료 제외로 사라진 선택과 상세를 초기화하고 재포함�
   await expect(
     panel.getByText('출석 기록을 확인할 회원을 선택해주세요.', { exact: true }),
   ).toBeVisible()
+  expect(requests.list).toHaveLength(previousListRequests + 2)
+  expect(queryConditions(requests.list.at(-1) ?? '')).not.toHaveProperty('selectedMemberId')
+  expect(requests.profiles).toHaveLength(0)
   expect(requests.directory).toHaveLength(0)
 })
 
@@ -862,7 +857,8 @@ test('만료 제외로 사라진 선택과 상세를 초기화하고 재포함�
 test('확정 이름 조건 밖 선택은 숨기고 이름 조건을 지워 조회하면 기존 선택을 복원한다', async ({
   page,
 }) => {
-  const panel = await openCalendar(page)
+  const requests = emptyRequests()
+  const panel = await openCalendar(page, requests)
   const zero = panel.getByRole('button', { name: '박서연 출석 기록 보기', exact: true })
   await zero.click()
   const detail = panel.getByRole('region', { name: '선택 회원 출석 기록', exact: true })
@@ -872,11 +868,19 @@ test('확정 이름 조건 밖 선택은 숨기고 이름 조건을 지워 조�
   await panel.getByRole('button', { name: '조회', exact: true }).click()
   await expect(zero).toHaveCount(0)
   await expect(detail).toHaveCount(0)
+  expect(queryConditions(requests.list.at(-1) ?? '')).toMatchObject({
+    selectedMemberId: 'calendar-zero',
+  })
+  expect(requests.profiles).toHaveLength(0)
   await panel.getByLabel('이름', { exact: true }).fill('')
   await panel.getByRole('button', { name: '조회', exact: true }).click()
   await expect(zero).toHaveAttribute('aria-pressed', 'true')
   await expect(detail).toContainText('calendar-zero')
   await expect(detail).toContainText('기간 전체 총 0회')
+  expect(queryConditions(requests.list.at(-1) ?? '')).toMatchObject({
+    selectedMemberId: 'calendar-zero',
+  })
+  expect(requests.profiles).toHaveLength(0)
 })
 
 test('서버 자정 뒤 이름과 만료 제외를 함께 적용해 사라진 만료 선택은 재포함해도 복원하지 않는다', async ({
@@ -887,26 +891,10 @@ test('서버 자정 뒤 이름과 만료 제외를 함께 적용해 사라진 �
   await attendanceRoutes(page, requests)
   let today = CALENDAR_TODAY
   await page.route('**/api/admin/dojos/rouge-suwon/attendances/members?*', (route) => {
-    const response = membersResponse(new URL(route.request().url()), today)
-    const result: AttendanceMembersResult = {
-      ...response,
-      ...(response.excludedSelectedMemberId !== undefined
-        ? {
-            excludedSelectedMemberId:
-              today > CALENDAR_TODAY ? response.excludedSelectedMemberId : null,
-          }
-        : {}),
-      members: response.members.map((member) =>
-        member.memberId === 'calendar-kim-five'
-          ? { ...member, expired: today > CALENDAR_TODAY }
-          : member,
-      ),
-    }
-    return route.fulfill({ json: result })
+    const url = new URL(route.request().url())
+    requests.list.push(url.search)
+    return route.fulfill({ json: membersResponse(url, today, CALENDAR_TODAY) })
   })
-  await page.route('**/api/admin/dojos/rouge-suwon/members/calendar-kim-five', (route) =>
-    route.fulfill({ json: calendarProfile('calendar-kim-five', today, CALENDAR_TODAY) }),
-  )
   await page.goto('/admin/suwon/attendance')
   const panel = attendancePanel(page)
   await expect(panel.getByLabel('시작일', { exact: true })).toHaveValue(CALENDAR_TODAY)
@@ -914,6 +902,7 @@ test('서버 자정 뒤 이름과 만료 제외를 함께 적용해 사라진 �
   await panel.getByRole('button', { name: '김민준 출석 기록 보기', exact: true }).first().click()
   const detail = panel.getByRole('region', { name: '선택 회원 출석 기록', exact: true })
   await expect(detail).toContainText('calendar-kim-five')
+  const previousListRequests = requests.list.length
   today = '2026-11-26'
   await panel.getByLabel('이름', { exact: true }).fill('박서연')
   await panel.getByRole('checkbox', { name: '만료 회원 포함', exact: true }).uncheck()
@@ -923,6 +912,13 @@ test('서버 자정 뒤 이름과 만료 제외를 함께 적용해 사라진 �
   ).toBeVisible()
   await expect(detail).toHaveCount(0)
   await expect(panel.getByRole('status')).toContainText('만료 회원 제외 조건')
+  expect(requests.list).toHaveLength(previousListRequests + 1)
+  expect(queryConditions(requests.list.at(-1) ?? '')).toMatchObject({
+    q: '박서연',
+    includeExpired: 'false',
+    selectedMemberId: 'calendar-kim-five',
+  })
+  expect(requests.profiles).toHaveLength(0)
   await expect(
     panel.getByText('회원권 상태 기준일 2026-11-26 (한국 시간)', { exact: true }),
   ).toBeVisible()
@@ -933,4 +929,7 @@ test('서버 자정 뒤 이름과 만료 제외를 함께 적용해 사라진 �
   await expect(restored).toHaveAttribute('aria-pressed', 'false')
   await expect(restored.getByText('만료', { exact: true })).toBeVisible()
   await expect(detail).toHaveCount(0)
+  expect(requests.list).toHaveLength(previousListRequests + 2)
+  expect(queryConditions(requests.list.at(-1) ?? '')).not.toHaveProperty('selectedMemberId')
+  expect(requests.profiles).toHaveLength(0)
 })

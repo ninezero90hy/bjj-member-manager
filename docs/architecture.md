@@ -70,7 +70,7 @@ flowchart LR
 
 도장 현황도 같은 조회 경계의 browser loader로 서버 집계를 준비한다. 만료 목록 전체와 집계가 일치하는 응답만 표시한다. 기존 URL의 유효한 `page`는 검증 후 무시하며 새 요청에는 보내지 않는다. 조회 실패에는 집계나 빈 결과를 표시하지 않으며 한국 날짜·만료 포함 경계와 기존 상세/연장 경로는 서버 응답 계약을 유지한다.
 
-출석의 첫 회원별 요약 조회는 loader에서 준비하며 초기 오류도 한 번의 조회 결과로 소비해 자동 재시도하지 않는다. 이후 명시 조회·탭·선택 회원은 같은 SPA 라우트의 loader를 독립 fetcher로 호출하고 기존 API 서비스를 사용한다. 날짜 초안과 적용 조건은 구분하며 프리셋 재조회는 서버 한국 날짜, 탭 복귀·선택 상세는 마지막 성공의 확정 기간을 따른다. 탭 복귀도 새 조회로 식별해 과거 결과를 캐시처럼 다시 표시하지 않는다. fetcher의 과거 data는 현재 요청·인증 epoch와 일치할 때만 사용하고 새 조회·화면 해제에는 이전 요청을 취소한다. 등록 회원 0회와 탈퇴 보존 기록은 기존 인증 회원 전체 목록과 서버 요약을 ID로 연결한다. 선택 상세의 전체 출석 응답에서 월 횟수·달력 날짜를 계산하고 월 전환에는 요청하지 않는다. 상세와 요약이 다르면 같은 확정 기간으로 요약을 재조회한다. 새 HTTP endpoint나 업무 API 조건은 추가하지 않는다.
+출석의 첫 회원 목록 조회는 loader에서 준비하며 초기 오류도 한 번의 조회 결과로 소비해 자동 재시도하지 않는다. 이후 명시 조회와 선택 회원 상세는 같은 SPA 라우트의 loader를 독립 fetcher로 호출한다. 이름·날짜·만료 포함 초안과 적용 조건은 구분하며 프리셋 재조회는 서버 한국 날짜, 선택 상세는 마지막 성공의 확정 기간을 따른다. fetcher의 과거 data는 현재 요청·인증 epoch와 일치할 때만 사용하고 새 조회·화면 해제에는 이전 요청을 취소한다. 출석 회원 API가 등록 회원 0회와 탈퇴 보존 기록을 포함한 조건별 목록·ID별 횟수·선택 회원의 현재 만료 제외 여부를 같은 D1 batch에서 확정한다. 브라우저에서 별도 명단이나 요약을 연결하지 않는다. 선택 상세의 같은 기간 전체 출석에서 월 횟수·달력 날짜를 계산하고 월 전환에는 요청하지 않는다. 상세와 목록의 횟수 또는 기준일이 다르면 같은 확정 기간·이름·만료 조건으로 목록을 재조회한다. 세부 API 계약은 [관리자 출석 안내](admin-attendance.md)를 따른다.
 
 설정은 상품·기기의 독립 완료를 보존하기 위해 인증·지점 확인 후 프레임을 열고 두 목록의 fetcher를 병렬 실행한다. 한 목록이 먼저 완료되면 사용할 수 있으며 공통 막대는 마지막 진행 요청까지 유지한다. 탭과 편집기는 그대로 유지하고 확정 저장은 해당 전체 목록만 다시 읽는다. 조회 실패는 해당 목록을 명시적으로 다시 조회할 수 있다. 다른 탭의 초안은 초기화하지 않으며 연결 코드 원문은 전달 완료 전까지 유지한다. 조회 실패는 기존 안내로 표시하고 미확정 저장의 입력·키·잠금은 조회 성공과 구분한다.
 
@@ -278,7 +278,7 @@ interface ApiError {
 | `POST /api/admin/dojos/:dojoId/members/:id/refunds`                    | 단일 환불 기록·현재 회원권 이용 중지             | 관리자      |
 | `GET /api/admin/dojos/:dojoId/attendances?period=1m`                   | 기간별 전체 출석 · 직접 startDate/endDate도 허용 | 관리자      |
 | `GET /api/admin/dojos/:dojoId/attendances/summary?period=1m`           | 기간의 회원별 횟수·마지막 출석·총 횟수           | 관리자      |
-| `GET /api/admin/dojos/:dojoId/attendances/members?period=1m`           | 이름·만료 조건과 기간별 회원 출석 횟수           | 관리자      |
+| `GET /api/admin/dojos/:dojoId/attendances/members?period=1m`           | 이름·현재 만료 조건과 기간별 회원 출석 횟수      | 관리자      |
 | `GET /api/admin/dojos/:dojoId/members/:id/attendances/range?period=1m` | 선택 회원의 같은 기간 전체 출석                  | 관리자      |
 | `GET /api/admin/dojos/:dojoId/members/:id/attendances`                 | 회원별 출석                                      | 관리자      |
 | `POST /api/admin/dojos/:dojoId/members/:id/attendances`                | 사유를 남기는 수동 출석                          | 관리자      |
@@ -294,11 +294,13 @@ interface ApiError {
 
 홈 API는 클라이언트 날짜를 받지 않으며 서버 한국 날짜의 오늘 출석·이용 중 회원·오늘부터 7일 뒤까지 양끝 포함 만료 목록을 한 primary 배치로 반환한다. 실제 휴회·환불·탈퇴와 저장된 하루 한 건 출석을 구분한다. [홈 집계 계약](admin-dashboard.md)을 따른다.
 
-출석 기간의 전체·요약·회원 상세 API는 오늘/최근 개월 프리셋 또는 포함 범위 `startDate/endDate`를 받는다. 전체 응답은 `{branchId,today,startDate,endDate,entries}`, 회원 기간 상세는 같은 필드에 `memberId`, 요약은 `{branchId,today,startDate,endDate,members:[{memberId,name,count,lastAttendanceDate}],totalAttendances}`다. 요약은 현재 권한을 재검사하는 primary batch에서 날짜 범위의 저장된 출석을 회원 ID별 `COUNT(*)`·`MAX(attendance_date)`로 집계한다. 이름/전화번호 중복과 태블릿/관리자 경로를 구분해 회원을 합치거나 제외하지 않는다. 0회 회원은 반환하지 않으며 정정·동일 키 재확인은 출석 행을 추가하지 않아 횟수도 유지한다.
+기존 출석 기간의 전체·요약·회원 상세 API는 오늘/최근 개월 프리셋 또는 포함 범위 `startDate/endDate`를 받는다. 전체 응답은 `{branchId,today,startDate,endDate,entries}`, 회원 기간 상세는 같은 필드에 `memberId`, 요약은 `{branchId,today,startDate,endDate,members:[{memberId,name,count,lastAttendanceDate}],totalAttendances}`다. 요약은 현재 권한을 재검사하는 primary batch에서 날짜 범위의 저장된 출석을 회원 ID별 `COUNT(*)`·`MAX(attendance_date)`로 집계한다. 이름/전화번호 중복과 태블릿/관리자 경로를 구분해 회원을 합치거나 제외하지 않는다. 이 요약 API는 0회 회원을 반환하지 않으며 정정·동일 키 재확인은 출석 행을 추가하지 않아 횟수도 유지한다.
 
-출석 회원 API는 같은 기간 조건에 이름 부분 일치 `q`와 `includeExpired=true|false`를 함께 받는다. 기본값은 빈 이름과 만료 포함이며, `{branchId,today,startDate,endDate,q,includeExpired,members:[{memberId,name,phoneLast4,count,expired}]}`를 반환한다. 현재 지점 권한과 서버 한국 날짜의 회원 상태를 같은 primary batch에서 확인한다. 회원별 0회를 포함하고 탈퇴 회원은 해당 기간 출석이 있을 때만 보존하며 탈퇴 상태는 만료보다 우선한다. 이 서버 계약의 기존 화면 연결은 별도 작업이다.
+출석 회원 API는 같은 기간 조건에 이름 부분 일치 `q`, `includeExpired=true|false`와 선택적 `selectedMemberId`를 함께 받는다. 기본값은 빈 이름과 만료 포함이며 이름의 앞뒤 공백을 제거하고 최대 100자를 허용한다. SQL 검색 특수문자는 글자 그대로 처리하고 전화번호는 검색하지 않는다. 응답은 `{branchId,today,startDate,endDate,q,includeExpired,members:[{memberId,name,phoneLast4,count,expired}]}`다. 선택 ID를 요청하면 `excludedSelectedMemberId`가 `null` 또는 같은 요청 ID로 포함되고 요청하지 않으면 응답 필드가 없다. 현재 지점 권한·서버 한국 날짜의 현재 회원 상태·이름·만료 조건·ID별 기간 집계와 선택 회원의 제외 판정을 같은 primary D1 batch에서 원자적으로 확인한다. 등록 회원의 0회를 포함하고 탈퇴 회원은 해당 기간 출석이 있을 때만 보존하며 탈퇴 상태는 만료보다 우선한다.
 
-화면은 회원별 출석을 기본 첫 탭으로 두고 두 탭의 확정된 절대 기간을 공유한다. 요약과 선택 회원 상세는 별도 조회하므로 전체 출석 행을 받아 브라우저에서 집계하지 않는다. 인증된 지점 명단을 ID로 연결해 등록 회원 0회도 검색하고, 받은 상세에서 월별 달력을 계산한다. 브라우저의 `unknown` 응답 검증·지점/회원/기간 일치·취소·권한 갱신·`no-store`는 기존 읽기 경계를 재사용한다. 회원 상세의 출석·감사는 각각 전체 조회하며 수동 입력/정정을 유지한다. 로컬 가상 규모의 검증을 원격 Free CPU·실기기·운영 검증으로 표시하지 않는다. 상세 조건과 오류 계약은 [관리자 출석 안내](admin-attendance.md)를 따른다.
+출석 화면은 보기 탭·전체 기록 링크 없이 상단 기간·시작일·종료일·이름·만료 포함·조회 조건과 회원 목록을 표시한다. 최초 loader와 명시적 조회는 출석 회원 API를 사용하며 입력 초안만 바꿔서는 성공 목록·선택 상세를 바꾸지 않는다. 서버가 선별한 목록에 별도 명단이나 조건 없는 요약을 합치지 않고 선택 회원의 같은 기간 상세에서 월별 달력을 계산한다. 조회 시 선택 ID를 함께 보내 목록과 같은 서버 기준일·D1 batch의 `excludedSelectedMemberId`로만 만료 제외에 따른 선택 해제를 확정한다. 별도 회원 GET으로 현재 상태를 재확인하거나 목록을 보충하지 않는다. 이름 조건으로만 숨은 선택은 유지·복원하고 만료 제외로 해제한 선택은 재포함 시 자동 복원하지 않는다.
+
+브라우저의 `unknown` 응답 검증·지점/회원/기간·적용 조건 일치·취소·권한 갱신·`no-store`는 기존 읽기 경계를 재사용한다. 출석 적용 기간과 현재 회원 상태 기준일을 따로 표시하며 실패를 0회나 빈 성공으로 바꾸지 않는다. 회원 상세의 출석·감사는 각각 전체 조회하며 기존 전체·요약 API와 수동 입력/정정을 유지한다. #103은 단일 D1 후보를 통합 기준으로 삼으며 최종 Git SHA·통합 검사·Chromium E2E·독립 리뷰는 확인 대기다. 로컬 가상 규모의 검증을 원격 Free CPU·실기기·운영 검증으로 표시하지 않는다. 상세 조건과 오류 계약은 [관리자 출석 안내](admin-attendance.md)를 따른다.
 
 태블릿 조회의 요청 본문은 `{ "lastFour": "1234" }`, 출석 본문은 `{ "selectionToken": "..." }`처럼 최소화한다. 출석에는 `Idempotency-Key` 헤더를 보낸다. 기기 자격 증명에서 도장과 기기를 결정하며 본문에서 임의의 `dojoId`나 `deviceId`를 받지 않는다.
 

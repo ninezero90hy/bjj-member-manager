@@ -844,6 +844,11 @@
   grid-column: 1 / -1;
   margin: 0;
 }
+@media (min-width: 761px) {
+  .attendance-range-filter input:not([type='checkbox']) {
+    height: var(--mat-control-height);
+  }
+}
 @media (max-width: 760px) {
   .attendance-range-filter {
     grid-template-columns: repeat(2, minmax(0, 1fr));

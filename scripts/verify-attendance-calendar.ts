@@ -3,8 +3,8 @@ import { writeFile } from 'node:fs/promises'
 import type { D1Database } from '@cloudflare/workers-types'
 import {
   parseAttendanceMemberRange,
-  parseAttendanceMembers,
   parseAttendanceSummary,
+  parseAttendanceMembers,
   type AttendanceEntry,
   type AttendanceMemberRange,
 } from '../src/domain/adminAttendance.ts'

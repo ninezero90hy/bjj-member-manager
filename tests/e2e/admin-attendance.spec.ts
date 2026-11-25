@@ -234,13 +234,13 @@ test('프리셋 재조회는 서버 자정을 반영하고 지연 응답은 새 
   await page.route('**/api/admin/dojos/rouge-suwon/attendances/members?*', async (route) => {
     const url = new URL(route.request().url())
     queries.push(url.search)
-    if (url.searchParams.get('period') === '3m') {
+    const requestedPeriod = url.searchParams.get('period')
+    if (requestedPeriod === '3m') {
       markStarted?.()
       await delayed
     }
-    return route.fulfill({
-      json: attendanceMembers(url, url.searchParams.has('period') ? '2026-10-08' : date),
-    })
+    const responseToday = requestedPeriod === '1m' || requestedPeriod === '3m' ? '2026-10-08' : date
+    return route.fulfill({ json: attendanceMembers(url, responseToday) })
   })
   await page.goto('/admin/suwon/attendance')
   const panel = page.getByRole('region', { name: '기간별 출석 기록', exact: true })

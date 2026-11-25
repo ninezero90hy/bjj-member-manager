@@ -91,6 +91,7 @@ function memberFromRow(row: MemberRow, today: string): ManagedMember {
   return { ...registered, status: getMemberState(registered, today) }
 }
 
+/** 이름 부분 검색에서 SQL 와일드카드를 일반 문자로 처리하는 조건을 만든다. */
 export function literalSearch(value: string) {
   return `%${value.replace(/[\\%_]/g, '\\$&')}%`
 }
