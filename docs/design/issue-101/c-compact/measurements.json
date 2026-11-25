@@ -1,0 +1,30 @@
+[
+  {
+    "width": 1280,
+    "file": "before",
+    "height": 82,
+    "pitch": 90,
+    "visible": 5
+  },
+  {
+    "width": 1280,
+    "file": "preview",
+    "height": 44,
+    "pitch": 44,
+    "visible": 11
+  },
+  {
+    "width": 390,
+    "file": "before",
+    "height": 82,
+    "pitch": 90,
+    "visible": 1
+  },
+  {
+    "width": 390,
+    "file": "preview",
+    "height": 44,
+    "pitch": 44,
+    "visible": 3
+  }
+]

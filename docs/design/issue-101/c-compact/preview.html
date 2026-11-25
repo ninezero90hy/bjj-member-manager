@@ -1,0 +1,754 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>출석 화면 3안 · 가상 비교</title>
+    <style>
+      :root {
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+        color: #172b4d;
+        background: #fff;
+        font-size: 14px;
+        line-height: 20px;
+        --border: #d8dee8;
+        --blue: #175cd3;
+        --muted: #56657a;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+        min-height: 44px;
+        border: 1px solid #9aa8ba;
+        border-radius: 6px;
+        background: #fff;
+        color: inherit;
+        padding: 10px 12px;
+      }
+      button,
+      summary {
+        cursor: pointer;
+      }
+      button {
+        min-width: 44px;
+      }
+      input,
+      select {
+        width: 100%;
+      }
+      button:hover {
+        background: #edf4ff;
+      }
+      :focus-visible {
+        outline: 3px solid var(--blue);
+        outline-offset: 2px;
+      }
+      h1 {
+        font-size: 24px;
+        line-height: 30px;
+        margin: 0 0 20px;
+      }
+      h2 {
+        font-size: 20px;
+        line-height: 28px;
+        margin: 0 0 4px;
+      }
+      h3 {
+        font-size: 14px;
+        line-height: 20px;
+        margin: 0 0 8px;
+      }
+      h3 span {
+        font-weight: 400;
+      }
+      p {
+        margin: 0;
+      }
+      label {
+        display: grid;
+        gap: 6px;
+      }
+      .review {
+        padding: 12px 24px;
+        background: #f2f6fc;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: end;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .review p {
+        margin-right: auto;
+      }
+      .review strong {
+        display: block;
+      }
+      .review label {
+        font-size: 14px;
+        line-height: 20px;
+      }
+      .review select {
+        width: auto;
+      }
+      .caption,
+      .identity,
+      .breadcrumb,
+      small {
+        font-size: 12px;
+        line-height: 18px;
+        color: var(--muted);
+      }
+      .console {
+        background: #232f3e;
+        color: white;
+        padding: 18px 24px;
+      }
+      .shell {
+        display: grid;
+        grid-template-columns: 176px minmax(0, 1fr);
+      }
+      nav {
+        border-right: 1px solid var(--border);
+        padding: 24px 12px;
+        line-height: 44px;
+      }
+      nav p {
+        padding: 0 12px;
+      }
+      nav .current {
+        background: #edf4ff;
+        color: var(--blue);
+        border-radius: 6px;
+      }
+      main {
+        padding: 24px 28px;
+        min-width: 0;
+      }
+      .breadcrumb {
+        margin-bottom: 10px;
+      }
+      .panel {
+        border: 1px solid var(--border);
+        border-radius: 6px;
+      }
+      form {
+        display: grid;
+        grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr) 80px;
+        gap: 12px;
+        padding: 20px;
+        align-items: end;
+        border-bottom: 1px solid var(--border);
+      }
+      .primary {
+        background: var(--blue);
+        color: white;
+        border-color: var(--blue);
+      }
+      .tabs {
+        padding: 14px 20px;
+        border-bottom: 1px solid var(--border);
+        font-weight: 600;
+        color: var(--blue);
+      }
+      .layout {
+        display: grid;
+        grid-template-columns: 290px minmax(0, 1fr);
+      }
+      .picker {
+        padding: 20px;
+        border-right: 1px solid var(--border);
+        min-width: 0;
+      }
+      .picker h2 {
+        font-size: 16px;
+        line-height: 24px;
+        margin-bottom: 14px;
+      }
+      .member {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 4px;
+        text-align: left;
+        width: 100%;
+        margin-top: 8px;
+        border-color: var(--border);
+      }
+      .member small {
+        grid-column: 1/-1;
+        overflow-wrap: anywhere;
+      }
+      .member[aria-pressed='true'] {
+        background: #edf4ff;
+        border-color: var(--blue);
+        box-shadow: inset 3px 0 var(--blue);
+      }
+      .member[aria-pressed='true'] strong:before {
+        content: '✓ ';
+      }
+      .detail {
+        padding: 20px;
+        min-width: 0;
+      }
+      .detail-context {
+        background: #fff;
+        padding-bottom: 16px;
+      }
+      .identity {
+        overflow-wrap: anywhere;
+      }
+      .period {
+        margin-top: 10px;
+        font-size: 14px;
+        line-height: 20px;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .month-control {
+        max-width: 240px;
+        margin-bottom: 20px;
+      }
+      .month-group {
+        margin-bottom: 20px;
+      }
+      .month-days {
+        line-height: 26px;
+      }
+      .day-token {
+        white-space: nowrap;
+      }
+      .empty {
+        padding: 20px 0;
+        color: var(--muted);
+        line-height: 21px;
+      }
+      .error {
+        color: #b42318;
+      }
+      .dirty,
+      .form-error {
+        padding: 8px 20px;
+        color: #9a3412;
+      }
+      .calendar {
+        width: 100%;
+        table-layout: fixed;
+        border-collapse: collapse;
+        margin: 12px 0;
+      }
+      .calendar th {
+        font-size: 12px;
+        line-height: 18px;
+        font-weight: 500;
+        height: 36px;
+      }
+      .calendar td {
+        height: 58px;
+        text-align: center;
+        border: 1px solid #e6eaf0;
+        vertical-align: middle;
+        font-variant-numeric: tabular-nums;
+      }
+      .calendar small {
+        display: block;
+        font-size: 12px;
+        line-height: 18px;
+      }
+      .calendar .attended {
+        background: #edf4ff;
+        color: #124ca7;
+        font-weight: 600;
+      }
+      .calendar .attended small {
+        color: #124ca7;
+      }
+      .calendar .outside {
+        background: #f3f4f6;
+        color: #8e98a7;
+      }
+      .calendar .blank {
+        border: 0;
+      }
+      summary {
+        min-height: 44px;
+        line-height: 24px;
+        padding: 10px 0;
+        color: var(--blue);
+      }
+      details {
+        border-top: 1px solid var(--border);
+        margin-top: 24px;
+      }
+      .table-scroll {
+        overflow: auto;
+      }
+      .records {
+        border-collapse: collapse;
+        min-width: 468px;
+        width: 468px;
+        table-layout: fixed;
+      }
+      .records .record-date {
+        width: 136px;
+      }
+      .records .record-time {
+        width: 92px;
+      }
+      .records .record-source {
+        width: 80px;
+      }
+      .records .record-reason {
+        width: 160px;
+      }
+      .records td,
+      .records th {
+        padding: 12px 16px;
+        text-align: left;
+        border-bottom: 1px solid var(--border);
+        font-size: 14px;
+        line-height: 20px;
+      }
+      .records th {
+        font-size: 12px;
+        line-height: 18px;
+      }
+      .records td:first-child,
+      .records td:nth-child(2) {
+        white-space: nowrap;
+      }
+      .records td:last-child {
+        min-width: 160px;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        clip-path: inset(50%);
+        overflow: hidden;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 1100px) {
+        .shell {
+          display: block;
+        }
+        nav {
+          display: none;
+        }
+        .layout {
+          display: block;
+        }
+        .picker {
+          border: 0;
+        }
+        .detail {
+          padding: 20px 0;
+          border-bottom: 1px solid var(--border);
+        }
+        .layout > .detail {
+          padding: 20px;
+        }
+        .member-row .detail {
+          margin: 0 4px;
+        }
+        .calendar td {
+          height: 52px;
+        }
+      }
+      @media (max-width: 760px) {
+        .review {
+          padding: 12px;
+          gap: 8px;
+        }
+        .review p {
+          width: 100%;
+        }
+        .review label {
+          flex: 1;
+        }
+        .review select {
+          width: 100%;
+        }
+        .console {
+          padding: 16px;
+          font-size: 12px;
+        }
+        .console span {
+          display: none;
+        }
+        main {
+          padding: 20px 12px;
+        }
+        .panel {
+          border-radius: 6px;
+        }
+        form {
+          grid-template-columns: 1fr 1fr;
+          padding: 16px;
+          gap: 12px;
+        }
+        form button {
+          grid-column: 1/-1;
+        }
+        input,
+        select {
+          font-size: 16px;
+          line-height: 24px;
+        }
+        h1 {
+          margin-bottom: 16px;
+        }
+        .picker {
+          padding: 16px;
+        }
+        .tabs {
+          padding: 14px 16px;
+        }
+        .month-control {
+          max-width: none;
+        }
+        .calendar td {
+          height: 48px;
+        }
+        .identity {
+          max-width: 100%;
+        }
+        .detail-context h2 {
+          font-size: 20px;
+          line-height: 28px;
+        }
+      }
+    
+      #members { margin-top: 8px; }
+      .member { display: grid; grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center; gap: 8px; height: 44px; min-height: 44px; padding: 0 10px;
+        margin: 0; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; }
+      .member strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .member span { white-space: nowrap; }
+      .member:focus-visible { outline-offset: -3px; }
+
+    </style>
+  </head>
+  <body>
+    <aside class="review" aria-label="가상 비교 설정">
+      <p>
+        <strong>가상 데이터 · 제품과 분리된 비교 시안</strong><span id="candidate-title"></span>
+      </p>
+      <label
+        >후보<select id="candidate">
+          <option value="A">A 월별 목록</option>
+          <option value="B">B 월 선택 목록</option>
+          <option value="C">C 월 선택 달력</option>
+        </select></label
+      ><label
+        >데이터 설정<select id="scenario">
+          <option value="normal">짧은 기간</option>
+          <option value="long">장기 24개월</option>
+        </select></label
+      ><button type="button" id="reset">선택 초기화</button
+      ><button type="button" id="simulate-error">조회 실패 재현</button>
+    </aside>
+    <header class="console"><strong>BJJ MEMBER MANAGER</strong><span>　관리자 콘솔</span></header>
+    <div class="shell">
+      <nav aria-label="현재 화면 위치">
+        <p>수원점</p>
+        <p>대시보드</p>
+        <p>회원 관리</p>
+        <p class="current" aria-current="page">출석 기록</p>
+        <p>상품 관리</p>
+      </nav>
+      <main>
+        <p class="breadcrumb">수원점 / 출석 기록</p>
+        <h1>출석 기록</h1>
+        <section class="panel">
+          <form id="period-form" novalidate>
+            <label>시작일<input id="start" type="date" aria-label="시작일" required /></label
+            ><label>종료일<input id="end" type="date" aria-label="종료일" required /></label
+            ><button class="primary" type="submit">조회</button>
+          </form>
+          <p id="dirty" class="dirty" role="status" hidden>
+            입력한 기간은 조회를 누르면 적용됩니다.
+          </p>
+          <p id="input-error" class="form-error" role="alert" hidden>
+            유효한 시작일·종료일을 입력해주세요. 시작일은 종료일보다 늦을 수 없습니다.
+          </p>
+          <div class="tabs">회원별 출석</div>
+          <div class="layout" id="layout">
+            <section class="picker">
+              <h2>회원 선택</h2>
+              <label
+                >회원 이름 검색<input
+                  id="search"
+                  type="search"
+                  placeholder="이름 또는 회원 ID"
+                  autocomplete="off"
+              /></label>
+              <div id="members" aria-live="polite"></div>
+            </section>
+            <section id="detail" class="detail" aria-label="선택 회원 출석 기록"></section>
+          </div>
+        </section>
+      </main>
+    </div>
+    <script type="module">
+      const fixture = {"source": {"head": "f0b7c8878f05f60a6e7509d193a3967f8f4fbf8e", "path": ".wrangler/diagnostics/attendance-dense-example/preview.html", "bytes": 47459, "sha256": "80076a2f42d6a0da241adfc750994faf1565d5ea3e0dc99686752f48e32bb752"}, "ranges": {"normal": {"start": "2026-10-01", "end": "2026-11-15"}, "long": {"start": "2024-12-01", "end": "2026-11-25"}}, "members": [{"id": "sample-member-a", "name": "김민준", "phoneLast4": "1234"}, {"id": "sample-member-b", "name": "김민준", "phoneLast4": "1234"}, {"id": "sample-member-c", "name": "이서연", "phoneLast4": "5678"}, {"id": "sample-member-zero", "name": "박지우", "phoneLast4": "9876"}, {"id": "sample-member-024", "name": "이하늘", "phoneLast4": null}, {"id": "demo-compact-01", "name": "강하준", "phoneLast4": null}, {"id": "demo-compact-02", "name": "고예린", "phoneLast4": null}, {"id": "demo-compact-03", "name": "권유찬", "phoneLast4": null}, {"id": "demo-compact-04", "name": "김서율", "phoneLast4": null}, {"id": "demo-compact-05", "name": "김시우", "phoneLast4": null}, {"id": "demo-compact-06", "name": "남지호", "phoneLast4": null}, {"id": "demo-compact-07", "name": "류지안", "phoneLast4": null}, {"id": "demo-compact-08", "name": "박가온", "phoneLast4": null}, {"id": "demo-compact-09", "name": "박도윤", "phoneLast4": null}, {"id": "demo-compact-10", "name": "서다은", "phoneLast4": null}, {"id": "demo-compact-11", "name": "신예준", "phoneLast4": null}, {"id": "demo-compact-12", "name": "오하린", "phoneLast4": null}, {"id": "demo-compact-13", "name": "윤다인", "phoneLast4": null}, {"id": "demo-compact-14", "name": "이서우", "phoneLast4": null}, {"id": "demo-compact-15", "name": "임채민", "phoneLast4": null}, {"id": "demo-compact-16", "name": "정우진", "phoneLast4": null}, {"id": "demo-compact-17", "name": "조하연", "phoneLast4": null}, {"id": "demo-compact-18", "name": "한도현", "phoneLast4": null}], "dates": {"sample-member-a": ["2026-11-12", "2026-11-03", "2026-10-27", "2026-10-13", "2026-10-01"], "sample-member-b": ["2026-11-10", "2026-10-29", "2026-10-20", "2026-10-02"], "sample-member-c": ["2026-11-09", "2026-10-30"], "sample-member-zero": [], "sample-member-024": ["2026-11-24", "2026-11-23", "2026-11-21", "2026-11-19", "2026-11-17", "2026-11-16", "2026-11-12", "2026-11-10", "2026-11-09", "2026-11-07", "2026-11-05", "2026-11-03", "2026-11-02", "2026-10-31", "2026-10-29", "2026-10-27", "2026-10-26", "2026-10-24", "2026-10-20", "2026-10-19", "2026-10-17", "2026-10-15", "2026-10-13", "2026-10-12", "2026-10-10", "2026-10-08", "2026-10-06", "2026-10-05", "2026-10-03", "2026-10-01", "2026-09-28", "2026-09-26", "2026-09-24", "2026-09-22", "2026-09-21", "2026-09-19", "2026-09-17", "2026-09-15", "2026-09-14", "2026-09-12", "2026-09-10", "2026-09-08", "2026-09-07", "2026-09-05", "2026-09-03", "2026-09-01", "2026-08-31", "2026-08-29", "2026-08-27", "2026-08-25", "2026-08-24", "2026-08-22", "2026-08-20", "2026-08-18", "2026-08-17", "2026-08-15", "2026-08-13", "2026-08-11", "2026-08-10", "2026-08-08", "2026-08-06", "2026-08-04", "2026-08-03", "2026-08-01", "2026-07-30", "2026-07-28", "2026-07-27", "2026-07-25", "2026-07-23", "2026-07-21", "2026-07-20", "2026-07-18", "2026-07-16", "2026-07-14", "2026-07-13", "2026-07-11", "2026-07-09", "2026-07-07", "2026-07-06", "2026-07-04", "2026-07-02", "2026-06-30", "2026-06-27", "2026-06-25", "2026-06-23", "2026-06-22", "2026-06-20", "2026-06-18", "2026-06-16", "2026-06-15", "2026-06-13", "2026-06-11", "2026-06-09", "2026-06-08", "2026-06-04", "2026-06-02", "2026-06-01", "2026-05-30", "2026-05-28", "2026-05-26", "2026-05-25", "2026-05-23", "2026-05-21", "2026-05-19", "2026-05-18", "2026-05-16", "2026-05-12", "2026-05-11", "2026-05-09", "2026-05-07", "2026-05-05", "2026-05-04", "2026-05-02", "2026-04-30", "2026-04-28", "2026-04-27", "2026-04-25", "2026-04-23", "2026-04-20", "2026-04-18", "2026-04-16", "2026-04-14", "2026-04-13", "2026-04-11", "2026-04-09", "2026-04-07", "2026-04-06", "2026-04-04", "2026-04-02", "2026-03-31", "2026-03-30", "2026-03-28", "2026-03-26", "2026-03-24", "2026-03-23", "2026-03-21", "2026-03-19", "2026-03-17", "2026-03-16", "2026-03-14", "2026-03-12", "2026-03-10", "2026-03-09", "2026-03-07", "2026-03-05", "2026-03-03", "2026-03-02", "2026-02-28", "2026-02-26", "2026-02-24", "2026-02-23", "2026-02-21", "2026-02-19", "2026-02-17", "2026-02-16", "2026-02-14", "2026-02-12", "2026-02-10", "2026-02-09", "2026-02-07", "2026-02-05", "2026-02-03", "2026-02-02", "2026-01-31", "2026-01-29", "2026-01-27", "2026-01-26", "2026-01-24", "2026-01-22", "2026-01-20", "2026-01-17", "2026-01-15", "2026-01-13", "2026-01-12", "2026-01-10", "2026-01-08", "2026-01-06", "2026-01-05", "2026-01-03", "2026-01-01", "2025-12-30", "2025-12-29", "2025-12-25", "2025-12-23", "2025-12-22", "2025-12-20", "2025-12-18", "2025-12-16", "2025-12-15", "2025-12-13", "2025-12-11", "2025-12-09", "2025-12-08", "2025-12-06", "2025-12-02", "2025-12-01", "2025-11-29", "2025-11-27", "2025-11-25", "2025-11-24", "2025-11-22", "2025-11-20", "2025-11-18", "2025-11-17", "2025-11-15", "2025-11-13", "2025-11-10", "2025-11-08", "2025-11-06", "2025-11-04", "2025-11-03", "2025-11-01", "2025-10-30", "2025-10-28", "2025-10-27", "2025-10-25", "2025-10-23", "2025-10-21", "2025-10-20", "2025-10-18", "2025-10-16", "2025-10-14", "2025-10-13", "2025-10-11", "2025-10-09", "2025-10-07", "2025-10-06", "2025-10-04", "2025-10-02", "2025-09-30", "2025-09-29", "2025-09-27", "2025-09-25", "2025-09-23", "2025-09-22", "2025-09-20", "2025-09-18", "2025-09-16", "2025-09-15", "2025-09-13", "2025-09-11", "2025-09-09", "2025-09-08", "2025-09-06", "2025-09-04", "2025-09-02", "2025-09-01", "2025-08-30", "2025-08-28", "2025-08-26", "2025-08-25", "2025-08-23", "2025-08-21", "2025-08-19", "2025-08-18", "2025-08-16", "2025-08-14", "2025-08-12", "2025-08-09", "2025-08-07", "2025-08-05", "2025-08-04", "2025-08-02", "2025-07-31", "2025-07-29", "2025-07-28", "2025-07-26", "2025-07-24", "2025-07-22", "2025-07-21", "2025-07-17", "2025-07-15", "2025-07-14", "2025-07-12", "2025-07-10", "2025-07-08", "2025-07-07", "2025-07-05", "2025-07-03", "2025-07-01", "2025-06-30", "2025-06-28", "2025-06-24", "2025-06-23", "2025-06-21", "2025-06-19", "2025-06-17", "2025-06-16", "2025-06-14", "2025-06-12", "2025-06-10", "2025-06-09", "2025-06-07", "2025-06-05", "2025-06-02", "2025-05-31", "2025-05-29", "2025-05-27", "2025-05-26", "2025-05-24", "2025-05-22", "2025-05-20", "2025-05-19", "2025-05-17", "2025-05-15", "2025-05-13", "2025-05-12", "2025-05-10", "2025-05-08", "2025-05-06", "2025-05-05", "2025-05-03", "2025-05-01", "2025-04-29", "2025-04-28", "2025-04-26", "2025-04-24", "2025-04-22", "2025-04-21", "2025-04-19", "2025-04-17", "2025-04-15", "2025-04-14", "2025-04-12", "2025-04-10", "2025-04-08", "2025-04-07", "2025-04-05", "2025-04-03", "2025-04-01", "2025-03-31", "2025-03-29", "2025-03-27", "2025-03-25", "2025-03-24", "2025-03-22", "2025-03-20", "2025-03-18", "2025-03-17", "2025-03-15", "2025-03-13", "2025-03-11", "2025-03-10", "2025-03-08", "2025-03-06", "2025-03-04", "2025-03-01", "2025-02-27", "2025-02-25", "2025-02-24", "2025-02-22", "2025-02-20", "2025-02-18", "2025-02-17", "2025-02-15", "2025-02-13", "2025-02-11", "2025-02-10", "2025-02-06", "2025-02-04", "2025-02-03", "2025-02-01", "2025-01-30", "2025-01-28", "2025-01-27", "2025-01-25", "2025-01-23", "2025-01-21", "2025-01-20", "2025-01-18", "2025-01-14", "2025-01-13", "2025-01-11", "2025-01-09", "2025-01-07", "2025-01-06", "2025-01-04", "2025-01-02", "2024-12-31", "2024-12-30", "2024-12-28", "2024-12-26", "2024-12-23", "2024-12-21", "2024-12-19", "2024-12-17", "2024-12-16", "2024-12-14", "2024-12-12", "2024-12-10", "2024-12-09", "2024-12-07", "2024-12-05", "2024-12-03", "2024-12-02"], "demo-compact-01": ["2026-11-24"], "demo-compact-02": ["2026-11-10", "2026-11-12", "2026-11-16", "2026-11-17", "2026-11-19", "2026-11-21", "2026-11-23", "2026-11-24"], "demo-compact-03": ["2026-10-29", "2026-10-31", "2026-11-02", "2026-11-03", "2026-11-05", "2026-11-07", "2026-11-09", "2026-11-10", "2026-11-12", "2026-11-16", "2026-11-17", "2026-11-19", "2026-11-21", "2026-11-23", "2026-11-24"], "demo-compact-04": ["2026-10-15", "2026-10-17", "2026-10-19", "2026-10-20", "2026-10-24", "2026-10-26", "2026-10-27", "2026-10-29", "2026-10-31", "2026-11-02", "2026-11-03", "2026-11-05", "2026-11-07", "2026-11-09", "2026-11-10", "2026-11-12", "2026-11-16", "2026-11-17", "2026-11-19", "2026-11-21", "2026-11-23", "2026-11-24"], "demo-compact-05": ["2026-11-23", "2026-11-24"], "demo-compact-06": ["2026-11-09", "2026-11-10", "2026-11-12", "2026-11-16", "2026-11-17", "2026-11-19", "2026-11-21", "2026-11-23", "2026-11-24"], "demo-compact-07": ["2026-10-27", "2026-10-29", "2026-10-31", "2026-11-02", "2026-11-03", "2026-11-05", "2026-11-07", "2026-11-09", "2026-11-10", "2026-11-12", "2026-11-16", "2026-11-17", "2026-11-19", "2026-11-21", "2026-11-23", "2026-11-24"], "demo-compact-08": ["2026-10-13", "2026-10-15", "2026-10-17", "2026-10-19", "2026-10-20", "2026-10-24", "2026-10-26", "2026-10-27", "2026-10-29", "2026-10-31", "2026-11-02", "2026-11-03", "2026-11-05", "2026-11-07", "2026-11-09", "2026-11-10", "2026-11-12", "2026-11-16", "2026-11-17", "2026-11-19", "2026-11-21", "2026-11-23", "2026-11-24"], "demo-compact-09": ["2026-11-21", "2026-11-23", "2026-11-24"], "demo-compact-10": ["2026-11-07", "2026-11-09", "2026-11-10", "2026-11-12", "2026-11-16", "2026-11-17", "2026-11-19", "2026-11-21", "2026-11-23", "2026-11-24"], "demo-compact-11": ["2026-10-26", "2026-10-27", "2026-10-29", "2026-10-31", "2026-11-02", "2026-11-03", "2026-11-05", "2026-11-07", "2026-11-09", "2026-11-10", "2026-11-12", "2026-11-16", "2026-11-17", "2026-11-19", "2026-11-21", "2026-11-23", "2026-11-24"], "demo-compact-12": ["2026-10-12", "2026-10-13", "2026-10-15", "2026-10-17", "2026-10-19", "2026-10-20", "2026-10-24", "2026-10-26", "2026-10-27", "2026-10-29", "2026-10-31", "2026-11-02", "2026-11-03", "2026-11-05", "2026-11-07", "2026-11-09", "2026-11-10", "2026-11-12", "2026-11-16", "2026-11-17", "2026-11-19", "2026-11-21", "2026-11-23", "2026-11-24"], "demo-compact-13": ["2026-11-19", "2026-11-21", "2026-11-23", "2026-11-24"], "demo-compact-14": ["2026-11-05", "2026-11-07", "2026-11-09", "2026-11-10", "2026-11-12", "2026-11-16", "2026-11-17", "2026-11-19", "2026-11-21", "2026-11-23", "2026-11-24"], "demo-compact-15": ["2026-10-24", "2026-10-26", "2026-10-27", "2026-10-29", "2026-10-31", "2026-11-02", "2026-11-03", "2026-11-05", "2026-11-07", "2026-11-09", "2026-11-10", "2026-11-12", "2026-11-16", "2026-11-17", "2026-11-19", "2026-11-21", "2026-11-23", "2026-11-24"], "demo-compact-16": ["2026-10-10", "2026-10-12", "2026-10-13", "2026-10-15", "2026-10-17", "2026-10-19", "2026-10-20", "2026-10-24", "2026-10-26", "2026-10-27", "2026-10-29", "2026-10-31", "2026-11-02", "2026-11-03", "2026-11-05", "2026-11-07", "2026-11-09", "2026-11-10", "2026-11-12", "2026-11-16", "2026-11-17", "2026-11-19", "2026-11-21", "2026-11-23", "2026-11-24"], "demo-compact-17": ["2026-11-17", "2026-11-19", "2026-11-21", "2026-11-23", "2026-11-24"], "demo-compact-18": ["2026-11-03", "2026-11-05", "2026-11-07", "2026-11-09", "2026-11-10", "2026-11-12", "2026-11-16", "2026-11-17", "2026-11-19", "2026-11-21", "2026-11-23", "2026-11-24"]}, "LONG_DATES": ["2026-11-24", "2026-11-23", "2026-11-21", "2026-11-19", "2026-11-17", "2026-11-16", "2026-11-12", "2026-11-10", "2026-11-09", "2026-11-07", "2026-11-05", "2026-11-03", "2026-11-02", "2026-10-31", "2026-10-29", "2026-10-27", "2026-10-26", "2026-10-24", "2026-10-20", "2026-10-19", "2026-10-17", "2026-10-15", "2026-10-13", "2026-10-12", "2026-10-10", "2026-10-08", "2026-10-06", "2026-10-05", "2026-10-03", "2026-10-01", "2026-09-28", "2026-09-26", "2026-09-24", "2026-09-22", "2026-09-21", "2026-09-19", "2026-09-17", "2026-09-15", "2026-09-14", "2026-09-12", "2026-09-10", "2026-09-08", "2026-09-07", "2026-09-05", "2026-09-03", "2026-09-01", "2026-08-31", "2026-08-29", "2026-08-27", "2026-08-25", "2026-08-24", "2026-08-22", "2026-08-20", "2026-08-18", "2026-08-17", "2026-08-15", "2026-08-13", "2026-08-11", "2026-08-10", "2026-08-08", "2026-08-06", "2026-08-04", "2026-08-03", "2026-08-01", "2026-07-30", "2026-07-28", "2026-07-27", "2026-07-25", "2026-07-23", "2026-07-21", "2026-07-20", "2026-07-18", "2026-07-16", "2026-07-14", "2026-07-13", "2026-07-11", "2026-07-09", "2026-07-07", "2026-07-06", "2026-07-04", "2026-07-02", "2026-06-30", "2026-06-27", "2026-06-25", "2026-06-23", "2026-06-22", "2026-06-20", "2026-06-18", "2026-06-16", "2026-06-15", "2026-06-13", "2026-06-11", "2026-06-09", "2026-06-08", "2026-06-04", "2026-06-02", "2026-06-01", "2026-05-30", "2026-05-28", "2026-05-26", "2026-05-25", "2026-05-23", "2026-05-21", "2026-05-19", "2026-05-18", "2026-05-16", "2026-05-12", "2026-05-11", "2026-05-09", "2026-05-07", "2026-05-05", "2026-05-04", "2026-05-02", "2026-04-30", "2026-04-28", "2026-04-27", "2026-04-25", "2026-04-23", "2026-04-20", "2026-04-18", "2026-04-16", "2026-04-14", "2026-04-13", "2026-04-11", "2026-04-09", "2026-04-07", "2026-04-06", "2026-04-04", "2026-04-02", "2026-03-31", "2026-03-30", "2026-03-28", "2026-03-26", "2026-03-24", "2026-03-23", "2026-03-21", "2026-03-19", "2026-03-17", "2026-03-16", "2026-03-14", "2026-03-12", "2026-03-10", "2026-03-09", "2026-03-07", "2026-03-05", "2026-03-03", "2026-03-02", "2026-02-28", "2026-02-26", "2026-02-24", "2026-02-23", "2026-02-21", "2026-02-19", "2026-02-17", "2026-02-16", "2026-02-14", "2026-02-12", "2026-02-10", "2026-02-09", "2026-02-07", "2026-02-05", "2026-02-03", "2026-02-02", "2026-01-31", "2026-01-29", "2026-01-27", "2026-01-26", "2026-01-24", "2026-01-22", "2026-01-20", "2026-01-17", "2026-01-15", "2026-01-13", "2026-01-12", "2026-01-10", "2026-01-08", "2026-01-06", "2026-01-05", "2026-01-03", "2026-01-01", "2025-12-30", "2025-12-29", "2025-12-25", "2025-12-23", "2025-12-22", "2025-12-20", "2025-12-18", "2025-12-16", "2025-12-15", "2025-12-13", "2025-12-11", "2025-12-09", "2025-12-08", "2025-12-06", "2025-12-02", "2025-12-01", "2025-11-29", "2025-11-27", "2025-11-25", "2025-11-24", "2025-11-22", "2025-11-20", "2025-11-18", "2025-11-17", "2025-11-15", "2025-11-13", "2025-11-10", "2025-11-08", "2025-11-06", "2025-11-04", "2025-11-03", "2025-11-01", "2025-10-30", "2025-10-28", "2025-10-27", "2025-10-25", "2025-10-23", "2025-10-21", "2025-10-20", "2025-10-18", "2025-10-16", "2025-10-14", "2025-10-13", "2025-10-11", "2025-10-09", "2025-10-07", "2025-10-06", "2025-10-04", "2025-10-02", "2025-09-30", "2025-09-29", "2025-09-27", "2025-09-25", "2025-09-23", "2025-09-22", "2025-09-20", "2025-09-18", "2025-09-16", "2025-09-15", "2025-09-13", "2025-09-11", "2025-09-09", "2025-09-08", "2025-09-06", "2025-09-04", "2025-09-02", "2025-09-01", "2025-08-30", "2025-08-28", "2025-08-26", "2025-08-25", "2025-08-23", "2025-08-21", "2025-08-19", "2025-08-18", "2025-08-16", "2025-08-14", "2025-08-12", "2025-08-09", "2025-08-07", "2025-08-05", "2025-08-04", "2025-08-02", "2025-07-31", "2025-07-29", "2025-07-28", "2025-07-26", "2025-07-24", "2025-07-22", "2025-07-21", "2025-07-17", "2025-07-15", "2025-07-14", "2025-07-12", "2025-07-10", "2025-07-08", "2025-07-07", "2025-07-05", "2025-07-03", "2025-07-01", "2025-06-30", "2025-06-28", "2025-06-24", "2025-06-23", "2025-06-21", "2025-06-19", "2025-06-17", "2025-06-16", "2025-06-14", "2025-06-12", "2025-06-10", "2025-06-09", "2025-06-07", "2025-06-05", "2025-06-02", "2025-05-31", "2025-05-29", "2025-05-27", "2025-05-26", "2025-05-24", "2025-05-22", "2025-05-20", "2025-05-19", "2025-05-17", "2025-05-15", "2025-05-13", "2025-05-12", "2025-05-10", "2025-05-08", "2025-05-06", "2025-05-05", "2025-05-03", "2025-05-01", "2025-04-29", "2025-04-28", "2025-04-26", "2025-04-24", "2025-04-22", "2025-04-21", "2025-04-19", "2025-04-17", "2025-04-15", "2025-04-14", "2025-04-12", "2025-04-10", "2025-04-08", "2025-04-07", "2025-04-05", "2025-04-03", "2025-04-01", "2025-03-31", "2025-03-29", "2025-03-27", "2025-03-25", "2025-03-24", "2025-03-22", "2025-03-20", "2025-03-18", "2025-03-17", "2025-03-15", "2025-03-13", "2025-03-11", "2025-03-10", "2025-03-08", "2025-03-06", "2025-03-04", "2025-03-01", "2025-02-27", "2025-02-25", "2025-02-24", "2025-02-22", "2025-02-20", "2025-02-18", "2025-02-17", "2025-02-15", "2025-02-13", "2025-02-11", "2025-02-10", "2025-02-06", "2025-02-04", "2025-02-03", "2025-02-01", "2025-01-30", "2025-01-28", "2025-01-27", "2025-01-25", "2025-01-23", "2025-01-21", "2025-01-20", "2025-01-18", "2025-01-14", "2025-01-13", "2025-01-11", "2025-01-09", "2025-01-07", "2025-01-06", "2025-01-04", "2025-01-02", "2024-12-31", "2024-12-30", "2024-12-28", "2024-12-26", "2024-12-23", "2024-12-21", "2024-12-19", "2024-12-17", "2024-12-16", "2024-12-14", "2024-12-12", "2024-12-10", "2024-12-09", "2024-12-07", "2024-12-05", "2024-12-03", "2024-12-02"], "answers": {"normal": {"id": "sample-member-a", "total": 5, "latest": "2026-11-12"}, "long": {"id": "sample-member-024", "total": 395, "latest": "2026-11-24", "months": 24}, "targetMonth": {"month": "2025-11", "days": [1, 3, 4, 6, 8, 10, 13, 15, 17, 18, 20, 22, 24, 25, 27, 29]}}};
+const candidateNames = { A: '월별 연속 목록', B: '월 선택 · 날짜 목록', C: '월 선택 · 달력' }
+const weekdays = ['일', '월', '화', '수', '목', '금', '토']
+const escapeHTML = (value) =>
+  String(value).replace(
+    /[&<>"']/g,
+    (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char],
+  )
+const monthLabel = (month) => `${month.slice(0, 4)}년 ${Number(month.slice(5))}월`
+const weekday = (date) => weekdays[new Date(`${date}T00:00:00Z`).getUTCDay()]
+const datesFor = (fixture, id, range) =>
+  (fixture.dates[id] ?? [])
+    .filter((date) => date >= range.start && date <= range.end)
+    .sort()
+    .reverse()
+/** 같은 출석일의 합성 시각·경로를 기간 변경 후에도 유지한다. */
+function detailRecordsFor(fixture, memberId, range) {
+  const originalDates = fixture.dates[memberId] ?? []
+  return datesFor(fixture, memberId, range).map((date) => {
+    const isAdmin = originalDates.indexOf(date) % 3 === 1
+    return {
+      date,
+      time: isAdmin ? '20:05:00' : '19:30:00',
+      source: isAdmin ? '관리자' : '태블릿',
+      reason: isAdmin ? '태블릿 이용이 어려워 관리자 등록' : '—',
+    }
+  })
+}
+/** 적용 기간의 모든 월을 최근 월부터 제공한다. */
+function monthsFor(range) {
+  const start = Number(range.start.slice(0, 4)) * 12 + Number(range.start.slice(5, 7)) - 1
+  const end = Number(range.end.slice(0, 4)) * 12 + Number(range.end.slice(5, 7)) - 1
+  return Array.from({ length: end - start + 1 }, (_, offset) => {
+    const index = end - offset
+    return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`
+  })
+}
+/** 연·월 맥락과 요일을 유지한 한 달의 읽기 목록이다. */
+function renderMonth(month, dates) {
+  return `<section class="month-group" data-month="${month}"><h3>${monthLabel(month)} <span>· ${dates.length}회</span></h3><p class="month-days">${dates.map((date) => `<time datetime="${date}" class="day-token">${Number(date.slice(8))}일(${weekday(date)})</time>`).join(', ') || '이 달에 출석이 없습니다.'}</p></section>`
+}
+/** 날짜 집합을 달력에 배치하며 적용 기간 밖 날짜를 구분한다. */
+function renderCalendar(month, dates, range) {
+  const [year, number] = month.split('-').map(Number)
+  const offset = new Date(Date.UTC(year, number - 1, 1)).getUTCDay()
+  const length = new Date(Date.UTC(year, number, 0)).getUTCDate()
+  const blanks = Array.from({ length: offset }, () => '<td class="blank"></td>')
+  const days = Array.from({ length }, (_, index) => {
+    const day = index + 1
+    const date = `${month}-${String(day).padStart(2, '0')}`
+    const attended = dates.includes(date)
+    const outside = date < range.start || date > range.end
+    const status = attended ? '출석' : '출석 없음'
+    const label = outside ? '적용 기간 밖' : status
+    return `<td class="${attended ? 'attended' : ''} ${outside ? 'outside' : ''}" data-date="${date}" data-attended="${attended}" aria-label="${date} ${weekday(date)}요일 ${label}"><span>${day}</span>${attended ? '<small>출석</small>' : ''}</td>`
+  })
+  const cells = [...blanks, ...days]
+  const rows = Array.from(
+    { length: Math.ceil(cells.length / 7) },
+    (_, index) => `<tr>${cells.slice(index * 7, index * 7 + 7).join('')}</tr>`,
+  ).join('')
+  return `<section data-month="${month}"><h3>${monthLabel(month)} <span>· ${dates.length}회</span></h3><table class="calendar"><caption class="sr-only">${monthLabel(month)} 출석 달력</caption><thead><tr>${weekdays.map((day) => `<th scope="col">${day}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table><p class="caption">● 출석 · 회색 날짜는 적용 기간 밖</p></section>`
+}
+/** 공통 날짜 집합에 후보별 탐색 표현만 적용한다. */
+function renderAttendance(candidate, month, dates, range) {
+  if (!dates.length) return '<div class="empty" role="status">이 기간에 출석이 없습니다.</div>'
+  if (candidate === 'A')
+    return [...new Set(dates.map((date) => date.slice(0, 7)))]
+      .map((key) =>
+        renderMonth(
+          key,
+          dates.filter((date) => date.startsWith(key)),
+        ),
+      )
+      .join('')
+  const monthDates = dates.filter((date) => date.startsWith(month))
+  if (candidate === 'B') return renderMonth(month, monthDates)
+  return renderCalendar(month, monthDates, range)
+}
+/** 서버와 분리된 가상 시안의 입력·선택·조회 동작을 연결한다. */
+function startPrototype(fixture) {
+  const byId = (id) => document.getElementById(id)
+  const params = new URLSearchParams(location.search)
+  const candidate = Object.hasOwn(candidateNames, params.get('candidate'))
+    ? params.get('candidate')
+    : 'C'
+  const scenario = params.get('scenario') === 'normal' ? 'normal' : 'long'
+  const state = {
+    candidate,
+    range: { ...fixture.ranges[scenario] },
+    selectedId: null,
+    month: '',
+    search: '',
+    error: false,
+  }
+  const selected = () => fixture.members.find((member) => member.id === state.selectedId)
+  const records = (id) => datesFor(fixture, id, state.range)
+  const phoneLabel = (member) =>
+    member.phoneLast4 ? `전화 끝번호 ${member.phoneLast4}` : '전화 미등록'
+  function renderPicker() {
+    byId('layout').append(byId('detail'))
+    const query = state.search.trim()
+    const members = fixture.members.filter((member) =>
+      query
+        ? member.name.includes(query) || member.id.includes(query)
+        : records(member.id).length > 0,
+    )
+    byId('members').innerHTML =
+      members
+        .map((member) => {
+          const dates = records(member.id)
+          return `<div class="member-row"><button class="member" type="button" data-member-id="${member.id}" aria-pressed="${state.selectedId === member.id}" aria-controls="detail"><strong title="${escapeHTML(member.name)}">${escapeHTML(member.name)}</strong><span>${dates.length}회</span>${fixture.members.some((other) => other.id !== member.id && other.name === member.name) ? `<span class="sr-only">회원 ID ${escapeHTML(member.id)}</span>` : ''}</button><div data-host="${member.id}"></div></div>`
+        })
+        .join('') || '<p class="empty" role="status">검색 결과가 없습니다.</p>'
+  }
+  function mountDetail() {
+    const host = document.querySelector(`[data-host="${state.selectedId}"]`)
+    if (matchMedia('(max-width: 1100px)').matches && host) {
+      host.append(byId('detail'))
+      return
+    }
+    byId('layout').append(byId('detail'))
+  }
+  function renderDetails() {
+    const member = selected()
+    if (!member) {
+      byId('detail').innerHTML = '<h2>회원을 선택해주세요</h2>'
+      mountDetail()
+      return
+    }
+    const dates = records(member.id)
+    const months = monthsFor(state.range)
+    if (!months.includes(state.month)) state.month = dates[0]?.slice(0, 7) ?? months[0]
+    const period = `${state.range.start} ~ ${state.range.end}`
+    const monthControl =
+      state.candidate !== 'A' && dates.length
+        ? `<label class="month-control">출석 월<select id="month">${months.map((month) => `<option value="${month}" ${month === state.month ? 'selected' : ''}>${monthLabel(month)}</option>`).join('')}</select></label>`
+        : ''
+    const content = state.error
+      ? '<div class="empty error" role="alert">출석 기록을 불러오지 못했습니다.<br><button type="button" id="retry">다시 조회</button></div>'
+      : renderAttendance(state.candidate, state.month, dates, state.range)
+    const total = state.error ? '' : ` · 총 ${dates.length}회`
+    byId('detail').innerHTML =
+      `<div class="detail-context"><h2 id="detail-heading" tabindex="-1">${member.name}${total}</h2><p class="identity">${phoneLabel(member)} · 회원 ID ${member.id}</p><p class="period">${period}</p></div>${monthControl}<div id="attendance">${content}</div>${
+        state.error || !dates.length
+          ? ''
+          : `<details><summary>상세 기록 펼치기 · ${dates.length}건</summary><div class="table-scroll"><table class="records"><caption class="sr-only">${member.name}의 적용 기간 전체 상세 출석</caption><colgroup><col class="record-date"><col class="record-time"><col class="record-source"><col class="record-reason"></colgroup><thead><tr><th scope="col">출석일</th><th scope="col">시각</th><th scope="col">경로</th><th scope="col">사유</th></tr></thead><tbody>${detailRecordsFor(
+              fixture,
+              member.id,
+              state.range,
+            )
+              .map(
+                (record) =>
+                  `<tr><td>${record.date}</td><td>${record.time}</td><td>${record.source}</td><td>${record.reason}</td></tr>`,
+              )
+              .join('')}</tbody></table></div></details>`
+      }`
+    mountDetail()
+  }
+  function render() {
+    renderPicker()
+    renderDetails()
+  }
+  function setRangeInputs() {
+    byId('start').value = state.range.start
+    byId('end').value = state.range.end
+  }
+  byId('candidate').value = state.candidate
+  byId('scenario').value = scenario
+  byId('candidate-title').textContent = `${state.candidate} · ${candidateNames[state.candidate]}`
+  setRangeInputs()
+  render()
+  byId('candidate').addEventListener('change', (event) => {
+    state.candidate = event.target.value
+    state.selectedId = null
+    state.search = ''
+    byId('search').value = ''
+    byId('candidate-title').textContent = `${state.candidate} · ${candidateNames[state.candidate]}`
+    render()
+  })
+  byId('scenario').addEventListener('change', (event) => {
+    state.range = { ...fixture.ranges[event.target.value] }
+    state.selectedId = null
+    state.month = ''
+    state.search = ''
+    state.error = false
+    byId('search').value = ''
+    setRangeInputs()
+    byId('dirty').hidden = true
+    byId('input-error').hidden = true
+    render()
+  })
+  byId('reset').addEventListener('click', () => {
+    state.selectedId = null
+    state.search = ''
+    state.month = ''
+    state.error = false
+    byId('search').value = ''
+    render()
+  })
+  byId('search').addEventListener('input', (event) => {
+    state.search = event.target.value
+    render()
+  })
+  byId('layout').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-member-id]')
+    if (!button) return
+    state.selectedId = button.dataset.memberId
+    state.month = ''
+    state.error = false
+    render()
+    byId('detail-heading').focus({ preventScroll: true })
+  })
+  byId('detail').addEventListener('change', (event) => {
+    if (event.target.id !== 'month') return
+    state.month = event.target.value
+    renderDetails()
+    byId('month').focus({ preventScroll: true })
+  })
+  byId('period-form').addEventListener('input', () => {
+    byId('dirty').hidden = false
+  })
+  byId('period-form').addEventListener('submit', (event) => {
+    event.preventDefault()
+    const start = byId('start').value
+    const end = byId('end').value
+    if (!start || !end || start > end || start < '0001-01-01' || end > '9999-12-31') {
+      byId('input-error').hidden = false
+      return
+    }
+    state.range = { start, end }
+    state.month = ''
+    state.error = false
+    byId('dirty').hidden = true
+    byId('input-error').hidden = true
+    render()
+  })
+  byId('simulate-error').addEventListener('click', () => {
+    state.error = true
+    renderDetails()
+  })
+  byId('detail').addEventListener('click', (event) => {
+    if (event.target.id !== 'retry') return
+    state.error = false
+    renderDetails()
+  })
+  matchMedia('(max-width: 1100px)').addEventListener('change', mountDetail)
+}
+
+startPrototype(fixture)
+    </script>
+  </body>
+</html>
