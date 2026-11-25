@@ -35,7 +35,7 @@ const CURRENT_MEMBER_COLUMNS = `m.id, m.dojo_id AS branchId, m.name, m.phone,
 const CURRENT_MEMBER_JOIN = `LEFT JOIN membership_periods p
   ON p.id = m.current_period_id AND p.dojo_id = m.dojo_id AND p.member_id = m.id`
 // membership.ts와 같은 포함 경계이며 이력 재생 없이 현재 기간만 검색한다.
-const CURRENT_MEMBER_STATUS = `CASE
+export const CURRENT_MEMBER_STATUS = `CASE
   WHEN m.withdrawn_at IS NOT NULL THEN 'withdrawn'
   WHEN p.id IS NULL THEN 'none'
   WHEN p.status = 'refunded' THEN 'refunded'
@@ -91,7 +91,7 @@ function memberFromRow(row: MemberRow, today: string): ManagedMember {
   return { ...registered, status: getMemberState(registered, today) }
 }
 
-function literalSearch(value: string) {
+export function literalSearch(value: string) {
   return `%${value.replace(/[\\%_]/g, '\\$&')}%`
 }
 

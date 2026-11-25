@@ -6,9 +6,83 @@ import {
   type AttendanceSummary,
   type AttendanceSummaryMember,
   type AttendanceMemberRange,
+  type AttendanceMembers,
 } from '../../src/domain/adminAttendance.ts'
 import { AuthError, credentialHash } from '../auth/http.ts'
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from '../members/registration.ts'
+import { CURRENT_MEMBER_STATUS, literalSearch } from '../members/queries.ts'
+
+type AttendanceDirectoryRow = {
+  memberId: string
+  name: string
+  phoneLast4: string
+  count: number
+  expired: number
+}
+
+/** 현재 권한과 조건에 맞는 회원만 선택하고 해당 기간 출석을 ID별로 집계한다. */
+export async function readAdminAttendanceMembers(
+  database: D1Database,
+  actor: MemberActor,
+  dojoId: string,
+  range: { startDate: string; endDate: string },
+  q: string,
+  includeExpired: boolean,
+  today: string,
+  now: string,
+): Promise<AttendanceMembers> {
+  const session = database.withSession('first-primary')
+  const authority = [
+    dojoId,
+    actor.adminId,
+    actor.version,
+    await credentialHash(actor.credential),
+    now,
+  ]
+  const results = await session.batch<AttendanceDirectoryRow | { allowed: number }>([
+    session.prepare(`SELECT ${CURRENT_MEMBER_ACTOR} AS allowed`).bind(...authority),
+    session
+      .prepare(
+        `WITH selected AS (
+          SELECT m.id,m.dojo_id,m.name,m.phone_last4,m.withdrawn_at,
+            CASE WHEN (${CURRENT_MEMBER_STATUS})='expired' THEN 1 ELSE 0 END AS expired
+          FROM members m LEFT JOIN membership_periods p
+            ON p.id=m.current_period_id AND p.dojo_id=m.dojo_id AND p.member_id=m.id
+          WHERE m.dojo_id=? AND m.name LIKE ? ESCAPE '\\' AND ${CURRENT_MEMBER_ACTOR}
+        )
+        SELECT m.id AS memberId,m.name,m.phone_last4 AS phoneLast4,
+          COUNT(a.id) AS count,m.expired
+        FROM selected m LEFT JOIN attendances a
+          ON a.dojo_id=m.dojo_id AND a.member_id=m.id AND a.attendance_date>=? AND a.attendance_date<=?
+        WHERE (?=1 OR m.expired=0)
+        GROUP BY m.id,m.name,m.phone_last4,m.withdrawn_at,m.expired
+        HAVING m.withdrawn_at IS NULL OR COUNT(a.id)>0
+        ORDER BY count DESC,m.name COLLATE BINARY,m.id COLLATE BINARY`,
+      )
+      .bind(
+        today,
+        today,
+        today,
+        today,
+        dojoId,
+        literalSearch(q),
+        ...authority,
+        range.startDate,
+        range.endDate,
+        includeExpired ? 1 : 0,
+      ),
+  ])
+  if (results.some((result) => !result.success)) throw new Error('출석 회원 조회 실패')
+  const access = results[0].results[0]
+  if (!access || !('allowed' in access) || access.allowed !== 1)
+    throw new AuthError('FORBIDDEN', '현재 출석 조회 권한이 없습니다.', 403)
+  const members = results[1].results.map((row) => {
+    if ('allowed' in row || (row.expired !== 0 && row.expired !== 1))
+      throw new Error('출석 회원 조회 형식 오류')
+    return { ...row, expired: row.expired === 1 }
+  })
+  return { branchId: dojoId, today, ...range, q, includeExpired, members }
+}
 
 /** 같은 primary batch의 권한과 출석 행을 기준으로 회원 ID별 횟수를 집계한다. */
 export async function readAdminAttendanceSummary(

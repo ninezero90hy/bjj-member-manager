@@ -278,6 +278,7 @@ interface ApiError {
 | `POST /api/admin/dojos/:dojoId/members/:id/refunds`                    | 단일 환불 기록·현재 회원권 이용 중지             | 관리자      |
 | `GET /api/admin/dojos/:dojoId/attendances?period=1m`                   | 기간별 전체 출석 · 직접 startDate/endDate도 허용 | 관리자      |
 | `GET /api/admin/dojos/:dojoId/attendances/summary?period=1m`           | 기간의 회원별 횟수·마지막 출석·총 횟수           | 관리자      |
+| `GET /api/admin/dojos/:dojoId/attendances/members?period=1m`           | 이름·만료 조건과 기간별 회원 출석 횟수           | 관리자      |
 | `GET /api/admin/dojos/:dojoId/members/:id/attendances/range?period=1m` | 선택 회원의 같은 기간 전체 출석                  | 관리자      |
 | `GET /api/admin/dojos/:dojoId/members/:id/attendances`                 | 회원별 출석                                      | 관리자      |
 | `POST /api/admin/dojos/:dojoId/members/:id/attendances`                | 사유를 남기는 수동 출석                          | 관리자      |
@@ -294,6 +295,8 @@ interface ApiError {
 홈 API는 클라이언트 날짜를 받지 않으며 서버 한국 날짜의 오늘 출석·이용 중 회원·오늘부터 7일 뒤까지 양끝 포함 만료 목록을 한 primary 배치로 반환한다. 실제 휴회·환불·탈퇴와 저장된 하루 한 건 출석을 구분한다. [홈 집계 계약](admin-dashboard.md)을 따른다.
 
 출석 기간의 전체·요약·회원 상세 API는 오늘/최근 개월 프리셋 또는 포함 범위 `startDate/endDate`를 받는다. 전체 응답은 `{branchId,today,startDate,endDate,entries}`, 회원 기간 상세는 같은 필드에 `memberId`, 요약은 `{branchId,today,startDate,endDate,members:[{memberId,name,count,lastAttendanceDate}],totalAttendances}`다. 요약은 현재 권한을 재검사하는 primary batch에서 날짜 범위의 저장된 출석을 회원 ID별 `COUNT(*)`·`MAX(attendance_date)`로 집계한다. 이름/전화번호 중복과 태블릿/관리자 경로를 구분해 회원을 합치거나 제외하지 않는다. 0회 회원은 반환하지 않으며 정정·동일 키 재확인은 출석 행을 추가하지 않아 횟수도 유지한다.
+
+출석 회원 API는 같은 기간 조건에 이름 부분 일치 `q`와 `includeExpired=true|false`를 함께 받는다. 기본값은 빈 이름과 만료 포함이며, `{branchId,today,startDate,endDate,q,includeExpired,members:[{memberId,name,phoneLast4,count,expired}]}`를 반환한다. 현재 지점 권한과 서버 한국 날짜의 회원 상태를 같은 primary batch에서 확인한다. 회원별 0회를 포함하고 탈퇴 회원은 해당 기간 출석이 있을 때만 보존하며 탈퇴 상태는 만료보다 우선한다. 이 서버 계약의 기존 화면 연결은 별도 작업이다.
 
 화면은 회원별 출석을 기본 첫 탭으로 두고 두 탭의 확정된 절대 기간을 공유한다. 요약과 선택 회원 상세는 별도 조회하므로 전체 출석 행을 받아 브라우저에서 집계하지 않는다. 인증된 지점 명단을 ID로 연결해 등록 회원 0회도 검색하고, 받은 상세에서 월별 달력을 계산한다. 브라우저의 `unknown` 응답 검증·지점/회원/기간 일치·취소·권한 갱신·`no-store`는 기존 읽기 경계를 재사용한다. 회원 상세의 출석·감사는 각각 전체 조회하며 수동 입력/정정을 유지한다. 로컬 가상 규모의 검증을 원격 Free CPU·실기기·운영 검증으로 표시하지 않는다. 상세 조건과 오류 계약은 [관리자 출석 안내](admin-attendance.md)를 따른다.
 
