@@ -268,8 +268,15 @@ async function verifyAttendanceSummaryRuntime(
   const deviceId = `${dojo}-device`
   await database.batch([
     database
-      .prepare('UPDATE members SET name=? WHERE dojo_id=? AND id IN (?,?,?)')
-      .bind('동명이인', dojo, memberId, `${dojo}-member-1`, `${dojo}-member-2`),
+      .prepare('UPDATE members SET name=? WHERE dojo_id=? AND id IN (?,?,?,?)')
+      .bind(
+        '동명이인',
+        dojo,
+        memberId,
+        `${dojo}-member-1`,
+        `${dojo}-member-2`,
+        `${dojo}-member-99`,
+      ),
     database
       .prepare('UPDATE members SET withdrawn_at=? WHERE dojo_id=? AND id=?')
       .bind(now, dojo, `${dojo}-member-1`),
@@ -316,6 +323,64 @@ async function verifyAttendanceSummaryRuntime(
   assert.equal(before.members.filter((member) => member.name === '동명이인').length, 3)
   assert(before.members.some((member) => member.memberId === `${dojo}-member-1`))
   assert(!before.members.some((member) => member.memberId === `${dojo}-member-99`))
+  const searchPath = `/api/admin/dojos/${dojo}/members?status=all&q=${encodeURIComponent('동명이인')}`
+  const searchResponse = await runtimeFetch(searchPath, { headers })
+  assert.equal(searchResponse.status, 200)
+  assert.equal(searchResponse.headers.get('Cache-Control'), 'no-store')
+  const search: unknown = await searchResponse.json()
+  assert(isRecord(search) && Array.isArray(search.members))
+  assert.equal(search.branchId, dojo)
+  assert.equal(search.today, range.endDate)
+  assert.equal(search.environment, 'test')
+  assert(['pagination', 'page', 'pageSize', 'hasMore'].every((key) => !(key in search)))
+  const matchedMembers: unknown[] = search.members
+  assert.equal(matchedMembers.length, 4)
+  const expectedCounts = new Map([
+    [memberId, 27],
+    [`${dojo}-member-1`, 1],
+    [`${dojo}-member-2`, 1],
+    [`${dojo}-member-99`, 0],
+  ])
+  for (const candidate of matchedMembers) {
+    assert(isRecord(candidate) && typeof candidate.id === 'string')
+    assert.equal(candidate.name, '동명이인')
+    assert.equal(candidate.phone, '01088883333')
+    assert.equal(candidate.status === 'withdrawn', candidate.id === `${dojo}-member-1`)
+    const expected = expectedCounts.get(candidate.id)
+    assert.notEqual(expected, undefined)
+    assert.equal(
+      before.members.find((entry) => entry.memberId === candidate.id)?.count ?? 0,
+      expected,
+    )
+    const detailResponse = await runtimeFetch(memberPath.replace(memberId, candidate.id) + query, {
+      headers,
+    })
+    assert.equal(detailResponse.status, 200)
+    const detail = parseAttendanceMemberRange(
+      await detailResponse.json(),
+      dojo,
+      candidate.id,
+      range,
+    )
+    assert.equal(detail.entries.length, expected)
+    if (candidate.id === `${dojo}-member-1`)
+      assert.deepEqual(
+        detail.entries.map((entry) => entry.attendanceDate),
+        [range.startDate],
+      )
+    if (candidate.id === `${dojo}-member-2`)
+      assert.deepEqual(
+        detail.entries.map((entry) => entry.attendanceDate),
+        [range.endDate],
+      )
+    assert(
+      detail.entries.every(
+        (entry) => entry.attendanceDate >= range.startDate && entry.attendanceDate <= range.endDate,
+      ),
+    )
+    expectedCounts.delete(candidate.id)
+  }
+  assert.equal(expectedCounts.size, 0)
   for (let index = 1; index < before.members.length; index += 1) {
     const previous = before.members[index - 1],
       current = before.members[index]
@@ -434,6 +499,10 @@ export async function verifyAttendanceRangeRuntime(
   try {
     await rangeMembers(database, dojo, range.startDate, now)
     await rangeMembers(database, otherDojo, range.startDate, now)
+    await database
+      .prepare('UPDATE members SET name=? WHERE dojo_id=? AND id=?')
+      .bind('동명이인', otherDojo, `${otherDojo}-member-0`)
+      .run()
     const approvalId = await createAdminAccountStore(database).requestApproval(
       {
         sub: 'synthetic-attendance-range-admin',
@@ -464,7 +533,7 @@ export async function verifyAttendanceRangeRuntime(
         addDays(range.endDate, 1),
         range.startDate,
       ]
-      const date = index < 25 ? range.startDate : dates[index - 25]
+      const date = index === 2 ? range.endDate : (dates[index - 25] ?? range.startDate)
       return database
         .prepare(
           "INSERT INTO attendances(id,dojo_id,member_id,attendance_date,checked_in_at,source,created_by_admin_id,reason,created_at) VALUES(?,?,?,?,?,'admin',?,?,?)",
@@ -509,7 +578,7 @@ export async function verifyAttendanceRangeRuntime(
       const daily = await runtimeFetch(`${path}${suffix}`, { headers })
       assert.equal(daily.status, 200)
       const selected = parseAttendanceRange(await daily.json(), dojo, { period: 'today' })
-      assert.equal(selected.entries.length, 1)
+      assert.equal(selected.entries.length, 2)
       assert.equal(selected.startDate, today)
       assert.equal(selected.endDate, today)
     }
@@ -523,6 +592,11 @@ export async function verifyAttendanceRangeRuntime(
       runtimeFetch,
     )
     const readPaths = [path, ...newPaths]
+    const memberSearchPath = `/api/admin/dojos/${dojo}/members?status=all&q=${encodeURIComponent('동명이인')}`
+    assert.equal(
+      (await runtimeFetch(memberSearchPath.replace(dojo, otherDojo), { headers })).status,
+      403,
+    )
     for (const suffix of [
       '?page=1',
       '?period=2m',
@@ -610,6 +684,10 @@ export async function verifyAttendanceRangeRuntime(
       .prepare('DELETE FROM admin_dojo_permissions WHERE admin_id=? AND dojo_id=?')
       .bind(actor.adminId, dojo)
       .run()
+    const revokedSearch = await runtimeFetch(memberSearchPath, { headers })
+    assert.equal(revokedSearch.status, 403)
+    const deniedSearch: unknown = await revokedSearch.json()
+    assert(isRecord(deniedSearch) && !('members' in deniedSearch))
     for (const readPath of readPaths) {
       const revoked = await runtimeFetch(`${readPath}${query}`, { headers })
       assert.equal(revoked.status, 403)
@@ -638,7 +716,7 @@ export async function verifyAttendanceRangeRuntime(
       (error: unknown) => error instanceof AuthError && error.status === 403,
     )
     console.log(
-      '실제 인증 HTTP 기간 전체·회원 집계 26명/52회·회원 상세 27건·동명이인·탈퇴 이력·admin+kiosk·정정/재확인 횟수 불변·양끝 포함·기존 페이지 유지·무효/중복/혼합 조건·세션/버전/권한 해제·DB 503 검증 통과.',
+      '실제 인증 HTTP 기간 전체·회원 집계 26명/52회·회원 상세 27건·동명이인 검색과 ID 결합·0회·탈퇴 이력·admin+kiosk·정정/재확인 횟수 불변·양끝 포함·기존 페이지 유지·무효/중복/혼합 조건·세션/버전/권한 해제·DB 503 검증 통과.',
     )
   } finally {
     await removeRangeDojo(database, dojo)
