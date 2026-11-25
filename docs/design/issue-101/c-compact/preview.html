@@ -237,42 +237,57 @@
       .calendar {
         width: 100%;
         table-layout: fixed;
-        border-collapse: collapse;
-        margin: 12px 0;
-      }
-      .calendar th {
-        font-size: 12px;
-        line-height: 18px;
-        font-weight: 500;
-        height: 36px;
-      }
-      .calendar td {
-        height: 58px;
-        text-align: center;
-        border: 1px solid #e6eaf0;
-        vertical-align: middle;
+        border-collapse: separate;
+        border-spacing: 0;
+        margin: 10px 0;
+        border: 1px solid #8397af;
+        border-radius: 6px;
+        overflow: hidden;
         font-variant-numeric: tabular-nums;
       }
-      .calendar small {
-        display: block;
-        font-size: 12px;
-        line-height: 18px;
+      .calendar th, .calendar td {
+        text-align: center;
+        border-right: 1px solid #aebdce;
       }
+      .calendar tr > :last-child { border-right: 0; }
+      .calendar th {
+        height: 32px;
+        padding: 0;
+        background: #e5ecf4;
+        border-bottom: 2px solid #8d9fb5;
+        color: #263e59;
+        font-size: 13px;
+        font-weight: 700;
+      }
+      .calendar th:first-child { color: #94383d; }
+      .calendar th:last-child { color: #1e5294; }
+      .calendar td {
+        height: 54px;
+        padding: 5px 0 3px;
+        vertical-align: top;
+        border-bottom: 1px solid #aebdce;
+        background: #fff;
+        color: #26384d;
+        line-height: 20px;
+      }
+      .calendar tbody tr:last-child td { border-bottom: 0; }
       .calendar .attended {
-        background: #edf4ff;
-        color: #124ca7;
-        font-weight: 600;
+        background: #eaf2ff;
+        font-weight: 700;
       }
       .calendar .attended small {
-        color: #124ca7;
+        display: block;
+        width: fit-content;
+        margin: 1px auto 0;
+        padding: 0 5px;
+        border-radius: 4px;
+        background: #cbdffb;
+        color: #174579;
+        font-size: 11px;
+        line-height: 16px;
       }
-      .calendar .outside {
-        background: #f3f4f6;
-        color: #8e98a7;
-      }
-      .calendar .blank {
-        border: 0;
-      }
+      .calendar .outside { background: #f1f3f6; color: #546177; }
+      .calendar .blank { background: #f6f8fb; }
       summary {
         min-height: 44px;
         line-height: 24px;
@@ -542,7 +557,8 @@ function renderCalendar(month, dates, range) {
   const [year, number] = month.split('-').map(Number)
   const offset = new Date(Date.UTC(year, number - 1, 1)).getUTCDay()
   const length = new Date(Date.UTC(year, number, 0)).getUTCDate()
-  const blanks = Array.from({ length: offset }, () => '<td class="blank"></td>')
+  const blank = '<td class="blank"></td>'
+  const blanks = Array(offset).fill(blank)
   const days = Array.from({ length }, (_, index) => {
     const day = index + 1
     const date = `${month}-${String(day).padStart(2, '0')}`
@@ -552,12 +568,13 @@ function renderCalendar(month, dates, range) {
     const label = outside ? '적용 기간 밖' : status
     return `<td class="${attended ? 'attended' : ''} ${outside ? 'outside' : ''}" data-date="${date}" data-attended="${attended}" aria-label="${date} ${weekday(date)}요일 ${label}"><span>${day}</span>${attended ? '<small>출석</small>' : ''}</td>`
   })
-  const cells = [...blanks, ...days]
+  const trailing = (7 - ((offset + length) % 7)) % 7
+  const cells = [...blanks, ...days, ...Array(trailing).fill(blank)]
   const rows = Array.from(
     { length: Math.ceil(cells.length / 7) },
     (_, index) => `<tr>${cells.slice(index * 7, index * 7 + 7).join('')}</tr>`,
   ).join('')
-  return `<section data-month="${month}"><h3>${monthLabel(month)} <span>· ${dates.length}회</span></h3><table class="calendar"><caption class="sr-only">${monthLabel(month)} 출석 달력</caption><thead><tr>${weekdays.map((day) => `<th scope="col">${day}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table><p class="caption">● 출석 · 회색 날짜는 적용 기간 밖</p></section>`
+  return `<section data-month="${month}"><h3>${monthLabel(month)} <span>· ${dates.length}회</span></h3><table class="calendar"><caption class="sr-only">${monthLabel(month)} 출석 달력</caption><thead><tr>${weekdays.map((day) => `<th scope="col">${day}요일</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>${month === range.start.slice(0, 7) && range.start.slice(8) !== '01' || month === range.end.slice(0, 7) && Number(range.end.slice(8)) < length ? '<p class="caption">회색 날짜는 조회 기간 밖입니다.</p>' : ''}</section>`
 }
 /** 공통 날짜 집합에 후보별 탐색 표현만 적용한다. */
 function renderAttendance(candidate, month, dates, range) {
