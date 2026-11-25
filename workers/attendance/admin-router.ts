@@ -76,7 +76,15 @@ export async function adminAttendanceResponse(
       credential: current.credential,
     }
     if (target === 'members' && !memberId) {
-      const supported = ['period', 'startDate', 'endDate', 'date', 'q', 'includeExpired']
+      const supported = [
+        'period',
+        'startDate',
+        'endDate',
+        'date',
+        'q',
+        'includeExpired',
+        'selectedMemberId',
+      ]
       if (
         [...url.searchParams.keys()].some(
           (key) => !supported.includes(key) || url.searchParams.getAll(key).length !== 1,
@@ -88,8 +96,12 @@ export async function adminAttendanceResponse(
       const rawIncludeExpired = parameters.get('includeExpired') ?? 'true'
       if (rawIncludeExpired !== 'true' && rawIncludeExpired !== 'false')
         throw new RangeError('출석 조회 조건을 확인해주세요.')
+      const selectedMemberId = parameters.get('selectedMemberId')
+      if (selectedMemberId !== null && !/^[A-Za-z0-9_-]{1,100}$/.test(selectedMemberId))
+        throw new RangeError('출석 조회 조건을 확인해주세요.')
       parameters.delete('q')
       parameters.delete('includeExpired')
+      parameters.delete('selectedMemberId')
       const range = resolveAttendanceRange(parseAttendanceRangeSearch(parameters, today), today)
       return authJson(
         await readAdminAttendanceMembers(
@@ -101,6 +113,7 @@ export async function adminAttendanceResponse(
           rawIncludeExpired === 'true',
           today,
           now,
+          selectedMemberId,
         ),
       )
     }

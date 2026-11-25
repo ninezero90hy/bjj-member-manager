@@ -1,12 +1,12 @@
 import { expect, test, type Locator } from '@playwright/test'
 import { contrastRatio } from './colorContrast.js'
+import type { AttendanceMembersResult } from '../../src/domain/attendanceMembers.ts'
 import type { AdminAuthConfiguration, AdminSession } from '../../src/domain/admin.ts'
 import { type AdminDashboard } from '../../src/domain/adminDashboard.ts'
 import { type MemberList } from '../../src/domain/memberManagement.ts'
 import {
   parseAttendanceRangeSearch,
   resolveAttendanceRange,
-  type AttendanceRange,
 } from '../../src/domain/adminAttendance.ts'
 
 const TODAY = '2026-10-07'
@@ -97,42 +97,28 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
     }
     return route.fulfill({ json: dashboard })
   })
-  await page.route('**/api/admin/dojos/*/attendances/summary?*', (route) => {
-    const url = new URL(route.request().url())
-    return route.fulfill({
-      json: {
-        branchId: url.pathname.split('/')[4],
-        today: TODAY,
-        ...resolveAttendanceRange(parseAttendanceRangeSearch(url.searchParams, TODAY), TODAY),
-        members: [],
-        totalAttendances: 0,
-      },
-    })
-  })
-  await page.route('**/api/admin/dojos/*/attendances?*', (route) => {
+  await page.route('**/api/admin/dojos/*/attendances/members?*', (route) => {
     const url = new URL(route.request().url())
     attendanceQueries.push(url.search)
-    const requested = resolveAttendanceRange(
-      parseAttendanceRangeSearch(url.searchParams, TODAY),
-      TODAY,
-    )
-    const result: AttendanceRange = {
+    const rangeSearch = new URLSearchParams(url.searchParams)
+    rangeSearch.delete('q')
+    rangeSearch.delete('includeExpired')
+    rangeSearch.delete('selectedMemberId')
+    const requested = resolveAttendanceRange(parseAttendanceRangeSearch(rangeSearch, TODAY), TODAY)
+    const result: AttendanceMembersResult = {
       branchId: url.pathname.split('/')[4],
       ...requested,
       today: TODAY,
-      entries: [],
-    }
-    if (requested.startDate <= TODAY && TODAY <= requested.endDate) {
-      result.entries = Array.from({ length: 21 }, (_, index) => ({
-        id: `synthetic-attendance-${index}`,
+      q: url.searchParams.get('q') ?? '',
+      includeExpired: url.searchParams.get('includeExpired') !== 'false',
+      ...(url.searchParams.has('selectedMemberId') ? { excludedSelectedMemberId: null } : {}),
+      members: Array.from({ length: 21 }, (_, index) => ({
         memberId: `synthetic-member-${index}`,
         name: `가상 출석 ${index}`,
-        attendanceDate: TODAY,
-        checkedInAt: `${TODAY}T03:00:00.000Z`,
-        source: 'kiosk',
-        reason: '',
-        version: 1,
-      }))
+        phoneLast4: '1234',
+        count: requested.startDate <= TODAY && TODAY <= requested.endDate ? 1 : 0,
+        expired: false,
+      })),
     }
     return route.fulfill({ json: result })
   })
@@ -180,8 +166,9 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
   await expect(page.getByLabel('오늘 출석 인원')).toContainText('0명')
   await page.getByRole('link', { name: '출석 기록 확인', exact: true }).click()
   await expect(page).toHaveURL(/\/admin\/gwangju\/attendance$/)
-  await page.getByRole('tab', { name: '전체 출석 기록', exact: true }).click()
-  await expect(page.getByRole('link', { name: '가상 출석 0', exact: true })).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: '가상 출석 0 출석 기록 보기', exact: true }),
+  ).toBeVisible()
   const date = page.getByLabel('시작일', { exact: true })
   const dateAppearance = await date.evaluate((element) => {
     if (!(element instanceof HTMLInputElement)) throw new Error('날짜 입력 관측 실패')
@@ -210,17 +197,21 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
   const endDate = attendance.getByLabel('종료일', { exact: true })
   const apply = attendance.getByRole('button', { name: '조회', exact: true })
   await expectSelectAppearance(period, '16px')
-  await expect(attendance.locator('tbody tr')).toHaveCount(21)
+  await expect(attendance.getByRole('button', { name: /출석 기록 보기$/ })).toHaveCount(21)
   const initialAttendanceRequests = attendanceQueries.length
   expect(initialAttendanceRequests).toBeGreaterThan(0)
-  for (const query of attendanceQueries) expect(query).toBe(`?startDate=${TODAY}&endDate=${TODAY}`)
+  for (const query of attendanceQueries)
+    expect(Object.fromEntries(new URLSearchParams(query))).toMatchObject({
+      period: 'today',
+      includeExpired: 'true',
+    })
   await expect(attendance.getByRole('navigation')).toHaveCount(0)
   await period.focus()
   await page.keyboard.press('Tab')
   await expect(date).toBeFocused()
   await endDate.focus()
   // native date의 월·일·연도 세그먼트와 달력 버튼도 키보드 탐색에 포함한다.
-  for (let remainingSegments = 4; remainingSegments > 0; remainingSegments -= 1) {
+  for (let remainingSegments = 7; remainingSegments > 0; remainingSegments -= 1) {
     if (await apply.evaluate((element) => element === document.activeElement)) break
     await page.keyboard.press('Tab')
   }
@@ -231,20 +222,22 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
   await expect(endDate).toHaveValue(TODAY)
   expect(attendanceQueries).toHaveLength(initialAttendanceRequests)
   await apply.click()
-  await expect.poll(() => attendanceQueries.at(-1)).toBe('?period=1m')
+  await expect
+    .poll(() => Object.fromEntries(new URLSearchParams(attendanceQueries.at(-1) ?? '')))
+    .toMatchObject({ period: '1m', includeExpired: 'true' })
   expect(attendanceQueries).toHaveLength(initialAttendanceRequests + 1)
   await expect(attendance).toHaveAttribute('aria-busy', 'false')
-  await expect(attendance.locator('tbody tr')).toHaveCount(21)
+  await expect(attendance.getByRole('button', { name: /출석 기록 보기$/ })).toHaveCount(21)
   await expect(attendance.getByText(/조회 기간: /)).toHaveCount(0)
   await date.fill('2026-10-08')
   await endDate.fill('2026-10-08')
   await expect(period).toHaveValue('custom')
-  await expect(attendance.locator('tbody tr')).toHaveCount(21)
+  await expect(attendance.getByRole('button', { name: /출석 기록 보기$/ })).toHaveCount(21)
   await apply.click()
-  await expect(
-    page.getByRole('heading', { name: '저장된 출석이 없습니다', exact: true }),
-  ).toBeVisible()
-  await expect.poll(() => attendanceQueries.at(-1)).toBe('?startDate=2026-10-08&endDate=2026-10-08')
+  await expect(attendance.getByText('0회', { exact: true })).toHaveCount(21)
+  await expect
+    .poll(() => Object.fromEntries(new URLSearchParams(attendanceQueries.at(-1) ?? '')))
+    .toMatchObject({ startDate: '2026-10-08', endDate: '2026-10-08', includeExpired: 'true' })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({
     path: testInfo.outputPath('mat-admin-date-range-mobile.png'),

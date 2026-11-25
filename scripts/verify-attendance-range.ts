@@ -19,6 +19,7 @@ import {
   readAdminAttendanceRange,
   readAdminAttendanceSummary,
   readAdminAttendanceMemberRange,
+  readAdminAttendanceMembers,
 } from '../workers/attendance/admin-queries.ts'
 import { adminAttendanceResponse } from '../workers/attendance/admin-router.ts'
 import { createAdminAttendanceStore } from '../workers/attendance/admin-store.ts'
@@ -485,6 +486,7 @@ async function verifyAttendanceSummaryRuntime(
 /** 이름·현재 상태·포함 기간을 실제 인증 HTTP와 격리 D1에서 함께 검증한다. */
 async function verifyAttendanceMembersRuntime(
   database: D1Database,
+  actor: MemberActor,
   dojo: string,
   otherDojo: string,
   range: { startDate: string; endDate: string },
@@ -572,6 +574,40 @@ async function verifyAttendanceMembersRuntime(
     assert.equal(excluded.body.includeExpired, false)
     assert(!excluded.members.some((member) => member.memberId === `${dojo}-member-0`))
     assert.equal(excluded.members.length, 3)
+    assert(!('excludedSelectedMemberId' in excluded.body))
+    const selectedExpired = await read(
+      `${query}&q=${encodeURIComponent('동명이인')}&includeExpired=false&selectedMemberId=${dojo}-member-0`,
+    )
+    assert.equal(selectedExpired.body.excludedSelectedMemberId, `${dojo}-member-0`)
+    assert.deepEqual(selectedExpired.members, excluded.members)
+    for (const selectedMemberId of [
+      `${dojo}-member-1`, // 출석 이력이 보존된 탈퇴 회원
+      `${dojo}-member-2`, // 종료일 당일은 유효
+      `${dojo}-member-99`, // 환불 상태
+      `${dojo}-member-98`, // 탈퇴, 선택 기간에 출석 없음
+      `${otherDojo}-member-0`,
+      'missing-member',
+    ]) {
+      const selected = await read(
+        `${query}&includeExpired=false&selectedMemberId=${selectedMemberId}`,
+      )
+      assert.equal(selected.body.excludedSelectedMemberId, null)
+    }
+    const mismatch = await read(
+      `${query}&q=${encodeURIComponent('불일치')}&includeExpired=false&selectedMemberId=${dojo}-member-0`,
+    )
+    assert.equal(mismatch.body.excludedSelectedMemberId, `${dojo}-member-0`)
+    assert.equal(mismatch.members.length, 0)
+    const nameOnlyMismatch = await read(
+      `${query}&q=${encodeURIComponent('불일치')}&includeExpired=false&selectedMemberId=${dojo}-member-2`,
+    )
+    assert.equal(nameOnlyMismatch.body.excludedSelectedMemberId, null)
+    assert.equal(nameOnlyMismatch.members.length, 0)
+    const selectedIncluded = await read(
+      `${query}&includeExpired=true&selectedMemberId=${dojo}-member-0`,
+    )
+    assert.equal(selectedIncluded.body.excludedSelectedMemberId, null)
+    assert(selectedIncluded.members.some((member) => member.memberId === `${dojo}-member-0`))
     const all = await read(query)
     assert.equal(all.body.q, '')
     assert.equal(all.body.includeExpired, true)
@@ -592,6 +628,11 @@ async function verifyAttendanceMembersRuntime(
       `${query}&q=${encodeURIComponent('만료0회')}&includeExpired=false`,
     )
     assert.equal(hiddenZero.members.length, 0)
+    const selectedZero = await read(
+      `${query}&q=${encodeURIComponent('만료0회')}&includeExpired=false&selectedMemberId=${dojo}-member-96`,
+    )
+    assert.equal(selectedZero.body.excludedSelectedMemberId, `${dojo}-member-96`)
+    assert.equal(selectedZero.members.length, 0)
     const pastEnd = addDays(today, -1)
     const pastQuery = `?startDate=${range.startDate}&endDate=${pastEnd}&q=${encodeURIComponent('동명이인')}`
     const pastResponse = await runtimeFetch(`${path}${pastQuery}`, { headers })
@@ -604,24 +645,74 @@ async function verifyAttendanceMembersRuntime(
       (item: unknown) => isRecord(item) && item.memberId === `${dojo}-member-0`,
     )
     assert(isRecord(pastMember) && pastMember.expired === true && pastMember.count === 26)
-    await database.batch([
-      database
-        .prepare(
-          'INSERT INTO membership_periods(id,dojo_id,member_id,start_date,end_date,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)',
-        )
-        .bind(`${dojo}-period-new`, dojo, `${dojo}-member-0`, today, today, 'active', now, now),
-      database
-        .prepare('UPDATE members SET current_period_id=? WHERE dojo_id=? AND id=?')
-        .bind(`${dojo}-period-new`, dojo, `${dojo}-member-0`),
-    ])
+    const concurrentDatabase = new Proxy(database, {
+      get(target, property, receiver) {
+        if (property !== 'withSession') return Reflect.get(target, property, receiver)
+        return (constraint: D1SessionConstraint) => {
+          assert.equal(constraint, 'first-primary')
+          const session = target.withSession(constraint)
+          return new Proxy(session, {
+            get(current, name, currentReceiver) {
+              if (name !== 'batch') return Reflect.get(current, name, currentReceiver)
+              return async (statements: D1PreparedStatement[]) => {
+                assert.equal(statements.length, 2)
+                const result = await current.batch(statements)
+                await database.batch([
+                  database
+                    .prepare(
+                      'INSERT INTO membership_periods(id,dojo_id,member_id,start_date,end_date,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)',
+                    )
+                    .bind(
+                      `${dojo}-period-new`,
+                      dojo,
+                      `${dojo}-member-0`,
+                      today,
+                      today,
+                      'active',
+                      now,
+                      now,
+                    ),
+                  database
+                    .prepare('UPDATE members SET current_period_id=? WHERE dojo_id=? AND id=?')
+                    .bind(`${dojo}-period-new`, dojo, `${dojo}-member-0`),
+                ])
+                return result
+              }
+            },
+          })
+        }
+      },
+    })
+    const beforeRenewal = await readAdminAttendanceMembers(
+      concurrentDatabase,
+      actor,
+      dojo,
+      range,
+      '동명이인',
+      false,
+      today,
+      now,
+      `${dojo}-member-0`,
+    )
+    assert.equal(beforeRenewal.excludedSelectedMemberId, `${dojo}-member-0`)
+    assert(!beforeRenewal.members.some((member) => member.memberId === `${dojo}-member-0`))
     const renewed = await read(`${query}&q=${encodeURIComponent('동명이인')}&includeExpired=false`)
     const renewedMember = renewed.members.find((member) => member.memberId === `${dojo}-member-0`)
     assert(renewedMember && renewedMember.expired === false && renewedMember.count === 27)
+    const selectedRenewed = await read(
+      `${query}&q=${encodeURIComponent('동명이인')}&includeExpired=false&selectedMemberId=${dojo}-member-0`,
+    )
+    assert.equal(selectedRenewed.body.excludedSelectedMemberId, null)
+    assert(selectedRenewed.members.some((member) => member.memberId === `${dojo}-member-0`))
     for (const suffix of [
       '?includeExpired=yes',
       '?includeExpired=true&includeExpired=false',
       '?q=a&q=b',
       `?q=${'a'.repeat(101)}`,
+      '?selectedMemberId=',
+      '?selectedMemberId=one&selectedMemberId=two',
+      '?selectedMemberId=invalid%20id',
+      `?selectedMemberId=${'a'.repeat(101)}`,
     ]) {
       const invalid = await runtimeFetch(`${path}${suffix}`, { headers })
       assert.equal(invalid.status, 400)
@@ -754,6 +845,7 @@ export async function verifyAttendanceRangeRuntime(
     )
     const membersPath = await verifyAttendanceMembersRuntime(
       database,
+      actor,
       dojo,
       otherDojo,
       range,
@@ -794,6 +886,8 @@ export async function verifyAttendanceRangeRuntime(
       }
     }
     for (const readPath of readPaths) {
+      const readQuery =
+        readPath === membersPath ? `${query}&selectedMemberId=${dojo}-member-0` : query
       assert.equal(
         (await runtimeFetch(readPath, { headers: { ...headers, Cookie: '' } })).status,
         401,
@@ -815,12 +909,12 @@ export async function verifyAttendanceRangeRuntime(
         409,
       )
       assert.equal(
-        (await runtimeFetch(readPath.replace(dojo, otherDojo) + query, { headers })).status,
+        (await runtimeFetch(readPath.replace(dojo, otherDojo) + readQuery, { headers })).status,
         403,
       )
       assert.equal((await runtimeFetch(readPath, { method: 'POST', headers })).status, 405)
       const unavailable = await adminAttendanceResponse(
-        new Request(`${origin}${readPath}${query}`, { headers }),
+        new Request(`${origin}${readPath}${readQuery}`, { headers }),
         {
           APP_ENV: 'test',
           TEST_TODAY: today,
@@ -846,7 +940,8 @@ export async function verifyAttendanceRangeRuntime(
         isRecord(failure) &&
           failure.code === 'DATABASE_UNAVAILABLE' &&
           !('entries' in failure) &&
-          !('members' in failure),
+          !('members' in failure) &&
+          !('excludedSelectedMemberId' in failure),
       )
     }
     await verifyAttendanceCalendarRuntime(database, actor, dojo, now, headers, runtimeFetch)
@@ -859,10 +954,17 @@ export async function verifyAttendanceRangeRuntime(
     const deniedSearch: unknown = await revokedSearch.json()
     assert(isRecord(deniedSearch) && !('members' in deniedSearch))
     for (const readPath of readPaths) {
-      const revoked = await runtimeFetch(`${readPath}${query}`, { headers })
+      const readQuery =
+        readPath === membersPath ? `${query}&selectedMemberId=${dojo}-member-0` : query
+      const revoked = await runtimeFetch(`${readPath}${readQuery}`, { headers })
       assert.equal(revoked.status, 403)
       const denied: unknown = await revoked.json()
-      assert(isRecord(denied) && !('entries' in denied) && !('members' in denied))
+      assert(
+        isRecord(denied) &&
+          !('entries' in denied) &&
+          !('members' in denied) &&
+          !('excludedSelectedMemberId' in denied),
+      )
     }
     await assert.rejects(
       () => readAdminAttendanceRange(database, actor, dojo, range, today, now),

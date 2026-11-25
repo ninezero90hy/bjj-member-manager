@@ -3,10 +3,12 @@ import { Link } from 'react-router'
 import { AttendanceCalendar } from './AttendanceCalendar'
 import { AttendanceEntries } from './AttendanceEntries'
 import { useBranch } from '../hooks/useBranch'
-import { useAttendanceMembers } from '../hooks/useAttendanceMembers'
 import { useMemberAttendanceRange } from '../hooks/useMemberAttendanceRange'
-import type { AttendanceSummary } from '../domain/adminAttendance'
-import type { AttendanceMember } from '../domain/attendanceMembers'
+import type {
+  AttendanceMember,
+  AttendanceMembersQueryResult,
+  AttendanceMembersResult,
+} from '../domain/attendanceMembers'
 import '../styles/attendance-calendar.css'
 
 function SelectedMemberAttendance({
@@ -19,7 +21,7 @@ function SelectedMemberAttendance({
   onRetry,
 }: {
   member: AttendanceMember
-  summary: AttendanceSummary
+  summary: AttendanceMembersResult
   revision: number
   synchronizingAttempted: boolean
   onSynchronize: () => void
@@ -34,7 +36,10 @@ function SelectedMemberAttendance({
     { startDate: summary.startDate, endDate: summary.endDate },
     revision + retryRevision,
   )
-  const mismatch = Boolean(details.result && details.result.entries.length !== member.count)
+  const mismatch = Boolean(
+    details.result &&
+    (details.result.entries.length !== member.count || details.result.today !== summary.today),
+  )
 
   useEffect(() => {
     if (!mismatch || synchronizingAttempted) return
@@ -63,11 +68,11 @@ function SelectedMemberAttendance({
       )
     if (!details.result) return null
     if (mismatch && !synchronizingAttempted)
-      return <p role="status">변경된 출석 횟수를 확인하고 있습니다.</p>
+      return <p role="status">출석 기준일과 횟수를 다시 확인하고 있습니다.</p>
     if (mismatch)
       return (
         <div className="attendance-calendar-error">
-          <p role="alert">출석 횟수가 변경되었습니다. 다시 불러와 확인해주세요.</p>
+          <p role="alert">출석 기준일 또는 횟수가 변경되었습니다. 다시 불러와 확인해주세요.</p>
           <button type="button" className="button button-outline" onClick={onRetry}>
             출석 기록 다시 불러오기
           </button>
@@ -104,7 +109,7 @@ function SelectedMemberAttendance({
         {summary.startDate} ~ {summary.endDate}
       </p>
       <p className="attendance-calendar-identity">
-        {member.phoneLast4 === null ? '연락처 확인 불가' : `전화 끝번호 ${member.phoneLast4}`}
+        전화 끝번호 {member.phoneLast4}
         <span>ID {member.memberId}</span>
       </p>
       {renderResult()}
@@ -112,47 +117,42 @@ function SelectedMemberAttendance({
   )
 }
 
-/** 권한 확인을 마친 지점 회원을 검색하고 선택한 한 명의 같은 기간 달력을 표시한다. */
+/** 서버가 조회 조건으로 확정한 회원 목록과 선택한 한 명의 같은 기간 달력을 표시한다. */
 export function AttendanceSummaryPanel({
   result,
   revision,
   enabled = true,
+  selectedMember,
+  onSelect,
   onRefreshSummary,
 }: {
-  result: AttendanceSummary
+  result: AttendanceMembersQueryResult
   revision: number
   enabled?: boolean
+  selectedMember: AttendanceMember | null
+  onSelect: (member: AttendanceMember | null) => void
   onRefreshSummary: () => void
 }) {
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [search, setSearch] = useState('')
   const [attemptedKeys, setAttemptedKeys] = useState<string[]>([])
   const synchronizationAttempts = useRef(new Set<string>())
-  const members = useAttendanceMembers(result, revision, enabled)
-  const filtered = members.members.filter((member) => member.name.includes(search.trim()))
+  const members = result.members
+  const selectedId = selectedMember?.memberId
+  const showSelectionNotice = Boolean(result.excludedSelectedMemberId && !selectedMember)
 
   if (!enabled) return null
 
   function renderMembers() {
-    if (members.loading) return <p role="status">회원 목록을 불러오는 중입니다.</p>
-    if (members.error)
-      return (
-        <div className="attendance-calendar-error">
-          <p role="alert">{members.error}</p>
-          <button type="button" className="button button-outline" onClick={members.retry}>
-            회원 목록 다시 불러오기
-          </button>
-        </div>
-      )
-    if (filtered.length === 0) return <p>검색 결과가 없습니다.</p>
+    if (members.length === 0 && !result.q && result.includeExpired)
+      return <p>등록된 회원과 출석 기록이 없습니다.</p>
+    if (members.length === 0) return <p>검색 결과가 없습니다.</p>
 
     return (
       <div
         className="attendance-calendar-workspace"
-        style={{ gridTemplateRows: `repeat(${filtered.length}, 44px) auto` }}
+        style={{ gridTemplateRows: `repeat(${members.length}, 44px) auto` }}
       >
         <div className="attendance-calendar-members" role="group" aria-label="회원별 출석 목록">
-          {filtered.map((member) => {
+          {members.map((member) => {
             const selected = member.memberId === selectedId
             const selectionKey = `${result.branchId}:${member.memberId}:${result.startDate}:${result.endDate}`
 
@@ -179,11 +179,21 @@ export function AttendanceSummaryPanel({
                   type="button"
                   className="attendance-calendar-member-choice"
                   aria-label={`${member.name} 출석 기록 보기`}
-                  aria-describedby={`attendance-count-${member.memberId}`}
+                  aria-describedby={`attendance-count-${member.memberId}${member.expired ? ` attendance-expired-${member.memberId}` : ''}`}
                   aria-pressed={selected}
-                  onClick={() => setSelectedId(member.memberId)}
+                  onClick={() => onSelect(member)}
                 >
-                  <span>{member.name}</span>
+                  <span className="attendance-calendar-member-name">
+                    <span>{member.name}</span>
+                    {member.expired && (
+                      <span
+                        id={`attendance-expired-${member.memberId}`}
+                        className="attendance-calendar-expired"
+                      >
+                        만료
+                      </span>
+                    )}
+                  </span>
                   <span
                     id={`attendance-count-${member.memberId}`}
                     className="attendance-calendar-member-count"
@@ -207,7 +217,7 @@ export function AttendanceSummaryPanel({
             )
           })}
         </div>
-        {!filtered.some((member) => member.memberId === selectedId) && (
+        {!members.some((member) => member.memberId === selectedId) && (
           <p className="attendance-calendar-selection-prompt">
             출석 기록을 확인할 회원을 선택해주세요.
           </p>
@@ -218,16 +228,18 @@ export function AttendanceSummaryPanel({
 
   return (
     <div className="attendance-calendar-panel">
-      <label className="attendance-calendar-search">
-        <span>회원 이름 검색</span>
-        <input
-          type="search"
-          value={search}
-          onChange={(event) => setSearch(event.currentTarget.value)}
-          placeholder="이름 검색"
-          autoComplete="off"
-        />
-      </label>
+      <div className="attendance-query-reference">
+        <p>
+          출석 조회 기간 {result.startDate} ~ {result.endDate}
+        </p>
+        <p>회원권 상태 기준일 {result.today} (한국 시간)</p>
+      </div>
+      {showSelectionNotice && (
+        <p className="attendance-calendar-selection-notice" role="status">
+          선택한 회원이 만료 회원 제외 조건으로 목록에서 제외되었습니다. 만료 회원을 포함해 다시
+          조회한 뒤 회원을 선택해주세요.
+        </p>
+      )}
       {renderMembers()}
     </div>
   )

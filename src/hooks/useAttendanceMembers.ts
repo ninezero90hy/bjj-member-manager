@@ -1,72 +1,40 @@
-import { useEffect, useState } from 'react'
-import type { AttendanceSummary } from '../domain/adminAttendance'
-import type { AttendanceMember } from '../domain/attendanceMembers'
-import { loadAttendanceMembers } from '../services/attendanceMembers'
-import { loadAdminRouteQuery, type AdminRouteData } from '../services/adminRouteData'
-import { useAdminAuth } from './useAdminAuth'
+import { useLoaderData } from 'react-router'
+import type { AttendanceRangeSelection } from '../domain/adminAttendance'
+import type {
+  AttendanceMemberFilters,
+  AttendanceMembersQueryResult,
+} from '../domain/attendanceMembers'
+import { attendanceRouteSearch, type AttendanceRouteData } from '../services/attendanceRoutes'
+import { useAdminRouteFetcher } from './useAdminRouteFetcher'
 import { useBranch } from './useBranch'
 
-type AttendanceMembersResult = AdminRouteData<AttendanceMember[]> & {
-  summary: AttendanceSummary
-  revision: number
-  attempt: number
-  signal: AbortSignal
-}
-
-/** 기간·지점·권한·재조회 세대가 일치하는 성공 목록만 표시하고 취소된 응답은 버린다. */
-export function useAttendanceMembers(summary: AttendanceSummary, revision: number, enabled = true) {
+/** 초안과 분리한 적용 조건·지점·권한·조회 세대에 일치하는 서버 목록만 표시한다. */
+export function useAttendanceMembers(
+  branchId: string,
+  selection: AttendanceRangeSelection,
+  filters: AttendanceMemberFilters,
+  revision: number,
+  enabled = true,
+  selectedMemberId?: string,
+) {
   const branch = useBranch()
-  const { mode, epoch } = useAdminAuth()
-  const [attempt, setAttempt] = useState(0)
-  const [result, setResult] = useState<AttendanceMembersResult>()
-  const active = enabled && mode === 'authenticated' && summary.branchId === branch.id
-  useEffect(() => {
-    if (!active) return
-    const controller = new AbortController()
-    const request = new Request(
-      new URL(`/admin/${branch.slug}/attendance`, window.location.origin),
-      { signal: controller.signal },
-    )
-    void loadAdminRouteQuery({
-      request,
-      branchSlug: branch.slug,
-      resource: 'attendance-members',
-      errorMessage: '회원 목록을 불러오지 못했습니다. 다시 시도해주세요.',
-      load: ({ version, signal }) => loadAttendanceMembers(summary, version, signal),
-    }).then(
-      (data) => {
-        if (controller.signal.aborted) return
-        setResult({ ...data, summary, revision, attempt, signal: controller.signal })
-      },
-      () => {
-        if (controller.signal.aborted) return
-        setResult({
-          epoch,
-          branchId: branch.id,
-          error: '회원 목록을 불러오지 못했습니다. 다시 시도해주세요.',
-          summary,
-          revision,
-          attempt,
-          signal: controller.signal,
-        })
-      },
-    )
-    return () => controller.abort()
-  }, [active, branch.id, branch.slug, epoch, summary, revision, attempt])
-  const current =
-    active &&
-    result?.epoch === epoch &&
-    result.branchId === branch.id &&
-    result.summary === summary &&
-    result.revision === revision &&
-    result.attempt === attempt &&
-    !result.signal.aborted
-      ? result
-      : undefined
-  return {
-    members: current?.result ?? [],
-    loading: active && !current,
-    error: current?.error ? '회원 목록을 불러오지 못했습니다. 다시 시도해주세요.' : '',
-    retry: () => setAttempt((value) => value + 1),
-  }
+  const loaded = useLoaderData<AttendanceRouteData>()
+  const queryKey = attendanceRouteSearch({
+    resource: 'members',
+    selection,
+    filters,
+    revision,
+    selectedMemberId,
+  })
+  const initial = loaded.resource === 'members' && loaded.revision === 0 ? loaded : undefined
+  const state = useAdminRouteFetcher<AttendanceMembersQueryResult>({
+    branchId,
+    href: `/admin/${branch.slug}/attendance?${queryKey}`,
+    queryKey,
+    enabled,
+    initial,
+  })
+  if (state.error)
+    return { ...state, error: '출석 기록을 불러오지 못했습니다. 조회를 다시 눌러주세요.' }
+  return state
 }

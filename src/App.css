@@ -792,24 +792,53 @@
 }
 .attendance-range-filter {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 180px));
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.4fr) auto auto;
   align-items: end;
-  gap: var(--mat-space-4);
-  margin: var(--mat-space-4) 0;
+  gap: var(--mat-space-3);
+  margin: var(--mat-space-4) 0 var(--mat-space-6);
   width: 100%;
-  max-width: 760px;
 }
 .attendance-range-filter .date-filter-field {
   width: 100%;
   margin: 0;
   min-width: 0;
 }
-.attendance-range-filter input[type='date'] {
+.attendance-range-filter input:not([type='checkbox']) {
   min-width: 0;
   max-width: 100%;
 }
+.attendance-expired-option {
+  display: grid;
+  align-content: center;
+  min-height: var(--mat-control-height);
+}
+.attendance-expired-field {
+  display: flex;
+  align-items: center;
+  gap: var(--mat-space-2);
+  color: var(--mat-text-secondary);
+  font-size: var(--mat-text-label);
+  line-height: var(--mat-line-label);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.attendance-expired-reference {
+  color: var(--mat-text-muted);
+  font-size: var(--mat-text-caption);
+  line-height: var(--mat-line-caption);
+  white-space: nowrap;
+}
+.attendance-expired-field input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--mat-primary);
+}
 .attendance-range-filter .montage-button {
   min-height: var(--mat-control-height);
+}
+.attendance-query-button {
+  min-width: 64px;
 }
 .attendance-range-error {
   grid-column: 1 / -1;
@@ -817,8 +846,21 @@
 }
 @media (max-width: 760px) {
   .attendance-range-filter {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--mat-space-3);
     width: 100%;
+  }
+  .attendance-period-field,
+  .attendance-name-field {
+    grid-column: 1 / -1;
+  }
+  .attendance-query-button {
+    justify-self: end;
+  }
+}
+@media (max-width: 380px) {
+  .attendance-range-filter .date-filter-field {
+    grid-column: 1 / -1;
   }
 }
 .dashboard-reference-date {

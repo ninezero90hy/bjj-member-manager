@@ -2,12 +2,16 @@ import { Button } from '@montage-ui/core'
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { AttendanceChangesPanel } from './AttendanceChangesPanel'
 import { useAdminAttendance } from '../hooks/useAdminAttendance'
-import { useAttendanceRange } from '../hooks/useAttendanceRange'
 import { useBranch } from '../hooks/useBranch'
 import { AttendanceSummaryPanel } from './AttendanceSummaryPanel'
 import { AttendanceEntries } from './AttendanceEntries'
-import type { AttendanceEntry, AttendanceSummary } from '../domain/adminAttendance'
-import { useAttendanceSummary } from '../hooks/useAttendanceSummary'
+import type { AttendanceEntry } from '../domain/adminAttendance'
+import type {
+  AttendanceMember,
+  AttendanceMemberFilters,
+  AttendanceMembersQueryResult,
+} from '../domain/attendanceMembers'
+import { useAttendanceMembers } from '../hooks/useAttendanceMembers'
 import { SelectControl } from '../components/SelectControl'
 import {
   resolveAttendanceRange,
@@ -27,13 +31,14 @@ type AttendanceRangeDraft = {
   period: AttendanceRangePreset | 'custom'
   startDate: string
   endDate: string
+  q: string
+  includeExpired: boolean
   revision: number
 }
 
 function BranchAttendancePanel() {
   const branch = useBranch()
-  const [view, setView] = useState<'all' | 'summary'>('summary')
-  const tabButtons = useRef<(HTMLButtonElement | null)[]>([])
+  const [selectedMember, setSelectedMember] = useState<AttendanceMember | null>(null)
   const [resolvedRange, setResolvedRange] = useState<{
     revision: number
     draftRevision: number
@@ -45,25 +50,42 @@ function BranchAttendancePanel() {
     period: 'today',
     startDate: '',
     endDate: '',
+    q: '',
+    includeExpired: true,
     revision: 0,
   })
   const [applied, setApplied] = useState<{
     selection: AttendanceRangeSelection
+    filters: AttendanceMemberFilters
+    selectedMemberId?: string
     draftRevision: number
     revision: number
-  }>({ selection: { period: 'today' }, draftRevision: 0, revision: 0 })
+  }>({
+    selection: { period: 'today' },
+    filters: { q: '', includeExpired: true },
+    draftRevision: 0,
+    revision: 0,
+  })
   const [inputError, setInputError] = useState('')
-  const [lastSummary, setLastSummary] = useState<AttendanceSummary>()
-  const full = useAttendanceRange(branch.id, applied.selection, applied.revision, view === 'all')
-  const summary = useAttendanceSummary(
+  const [lastResult, setLastResult] = useState<AttendanceMembersQueryResult>()
+  const current = useAttendanceMembers(
     branch.id,
     applied.selection,
+    applied.filters,
     applied.revision,
-    view === 'summary',
+    true,
+    applied.selectedMemberId,
   )
-  if (summary.result && summary.result !== lastSummary) setLastSummary(summary.result)
-  const summaryResult = summary.result ?? lastSummary
-  const current = view === 'all' ? full : summary
+  if (current.result && current.result !== lastResult) setLastResult(current.result)
+  if (current.result && selectedMember) {
+    const currentSelectedMember = current.result.members.find(
+      (member) => member.memberId === selectedMember.memberId,
+    )
+    if (current.result.excludedSelectedMemberId === selectedMember.memberId) setSelectedMember(null)
+    if (currentSelectedMember && currentSelectedMember !== selectedMember)
+      setSelectedMember(currentSelectedMember)
+  }
+  const summaryResult = current.result ?? lastResult
   const range = current.result
   const serverToday = range?.today ?? resolvedRange?.today
   if (
@@ -87,29 +109,6 @@ function BranchAttendancePanel() {
       ? { ...draft, startDate: resolvedRange.startDate, endDate: resolvedRange.endDate }
       : draft
 
-  function selectView(next: 'all' | 'summary') {
-    if (next === view || current.loading) return
-    setApplied({
-      ...applied,
-      revision: applied.revision + 1,
-      draftRevision: resolvedRange?.draftRevision ?? applied.draftRevision,
-      selection: resolvedRange
-        ? { startDate: resolvedRange.startDate, endDate: resolvedRange.endDate }
-        : applied.selection,
-    })
-    setView(next)
-  }
-
-  function navigateTabs(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
-    if (current.loading || !keys.includes(event.key)) return
-    event.preventDefault()
-    const nextIndex = event.key === 'Home' ? 0 : 1 - index
-    const targetIndex = event.key === 'End' ? 1 : nextIndex
-    selectView(targetIndex === 0 ? 'summary' : 'all')
-    tabButtons.current[targetIndex]?.focus()
-  }
-
   function retry() {
     setApplied((currentApplied) => ({ ...currentApplied, revision: currentApplied.revision + 1 }))
   }
@@ -119,6 +118,7 @@ function BranchAttendancePanel() {
     setApplied((currentApplied) => ({
       ...currentApplied,
       selection: { startDate: summaryResult.startDate, endDate: summaryResult.endDate },
+      selectedMemberId: selectedMember?.memberId,
       revision: currentApplied.revision + 1,
     }))
   }
@@ -160,12 +160,14 @@ function BranchAttendancePanel() {
           setDraft(displayedDraft)
           setApplied({
             selection,
+            filters: { q: displayedDraft.q.trim(), includeExpired: displayedDraft.includeExpired },
+            selectedMemberId: selectedMember?.memberId,
             draftRevision: displayedDraft.revision,
             revision: applied.revision + 1,
           })
         }}
       >
-        <label className="date-filter-field">
+        <label className="date-filter-field attendance-period-field">
           조회 기간
           <SelectControl
             value={displayedDraft.period}
@@ -177,7 +179,12 @@ function BranchAttendancePanel() {
                 selected.value === 'custom'
                   ? { startDate: displayedDraft.startDate, endDate: displayedDraft.endDate }
                   : resolveAttendanceRange({ period: selected.value }, serverToday)
-              setDraft({ ...dates, period: selected.value, revision: displayedDraft.revision + 1 })
+              setDraft({
+                ...displayedDraft,
+                ...dates,
+                period: selected.value,
+                revision: displayedDraft.revision + 1,
+              })
               setInputError('')
             }}
           >
@@ -228,7 +235,38 @@ function BranchAttendancePanel() {
             }}
           />
         </label>
-        <Button className="montage-button" size="large" type="submit" disabled={current.loading}>
+        <label className="date-filter-field attendance-name-field">
+          이름
+          <input
+            type="search"
+            value={displayedDraft.q}
+            onChange={(event) => setDraft({ ...displayedDraft, q: event.currentTarget.value })}
+            placeholder="이름 검색"
+            autoComplete="off"
+          />
+        </label>
+        <div className="attendance-expired-option">
+          <label className="attendance-expired-field">
+            <input
+              type="checkbox"
+              checked={displayedDraft.includeExpired}
+              aria-describedby="attendance-expired-reference"
+              onChange={(event) =>
+                setDraft({ ...displayedDraft, includeExpired: event.currentTarget.checked })
+              }
+            />
+            만료 회원 포함
+          </label>
+          <span className="attendance-expired-reference" id="attendance-expired-reference">
+            현재 회원권 상태 기준
+          </span>
+        </div>
+        <Button
+          className="montage-button attendance-query-button"
+          size="large"
+          type="submit"
+          disabled={current.loading}
+        >
           조회
         </Button>
         {inputError && (
@@ -237,54 +275,17 @@ function BranchAttendancePanel() {
           </p>
         )}
       </form>
-      <div className="member-detail-tabs attendance-tabs" role="tablist" aria-label="출석 보기">
-        {[
-          { id: 'summary', label: '회원별 출석' },
-          { id: 'all', label: '전체 출석 기록' },
-        ].map((tab, index) => (
-          <button
-            key={tab.id}
-            ref={(button) => {
-              tabButtons.current[index] = button
-            }}
-            id={`attendance-tab-${tab.id}`}
-            className="member-detail-tab"
-            type="button"
-            role="tab"
-            aria-disabled={current.loading}
-            aria-controls={`attendance-panel-${tab.id}`}
-            aria-selected={view === tab.id}
-            tabIndex={view === tab.id ? 0 : -1}
-            onClick={() => selectView(tab.id === 'all' ? 'all' : 'summary')}
-            onKeyDown={(event) => navigateTabs(event, index)}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-      {['summary', 'all'].map((tab) => (
-        <div
-          key={tab}
-          id={`attendance-panel-${tab}`}
-          role="tabpanel"
-          aria-labelledby={`attendance-tab-${tab}`}
-          tabIndex={0}
-          hidden={view !== tab}
-        >
-          {view === tab && renderQueryStatus()}
-          {tab === 'summary' && summaryResult && (
-            <AttendanceSummaryPanel
-              result={summaryResult}
-              revision={applied.revision}
-              enabled={view === 'summary' && !summary.loading && !summary.error}
-              onRefreshSummary={refreshSummary}
-            />
-          )}
-          {tab === 'all' && view === 'all' && !full.loading && !full.error && full.result && (
-            <AttendanceEntries entries={full.result.entries} />
-          )}
-        </div>
-      ))}
+      {renderQueryStatus()}
+      {summaryResult && (
+        <AttendanceSummaryPanel
+          result={summaryResult}
+          revision={applied.revision}
+          enabled={!current.loading && !current.error}
+          selectedMember={selectedMember}
+          onSelect={setSelectedMember}
+          onRefreshSummary={refreshSummary}
+        />
+      )}
     </section>
   )
 }

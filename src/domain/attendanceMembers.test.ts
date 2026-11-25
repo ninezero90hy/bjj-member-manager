@@ -1,87 +1,119 @@
 import { describe, expect, it } from 'vitest'
-import type { AttendanceSummary } from './adminAttendance'
-import { attendanceMembers } from './attendanceMembers'
-import type { ManagedMember, MemberList } from './memberManagement'
+import { parseAttendanceMembers } from './adminAttendance'
+import type { AttendanceMembersResult } from './attendanceMembers'
 
-const SUMMARY: AttendanceSummary = {
+const FILTERS = { q: '가상', includeExpired: true }
+const SELECTION = { startDate: '2026-10-01', endDate: '2026-10-31' }
+const RESULT: AttendanceMembersResult = {
   branchId: 'synthetic-dojo',
   today: '2026-11-25',
-  startDate: '2026-10-01',
-  endDate: '2026-11-15',
+  ...SELECTION,
+  ...FILTERS,
   members: [
-    { memberId: 'first', name: '김민준', count: 5, lastAttendanceDate: '2026-11-12' },
-    { memberId: 'second', name: '김민준', count: 4, lastAttendanceDate: '2026-11-10' },
+    { memberId: 'expired', name: '가상 동명', phoneLast4: '1234', count: 5, expired: true },
+    { memberId: 'zero', name: '가상 동명', phoneLast4: '1234', count: 0, expired: false },
   ],
-  totalAttendances: 9,
+}
+function parse(value: unknown, filters = FILTERS) {
+  return parseAttendanceMembers(
+    value,
+    RESULT.branchId,
+    SELECTION,
+    filters.q,
+    filters.includeExpired,
+  )
 }
 
-function member(id: string, withdrawnAt: string | null = null): ManagedMember {
-  return {
-    id,
-    branchId: SUMMARY.branchId,
-    name: '김민준',
-    phone: '01000001234',
-    belt: 'white',
-    stripes: 0,
-    note: '',
-    registeredDate: '2024-01-01',
-    withdrawnAt,
-    version: 1,
-    status: withdrawnAt ? 'withdrawn' : 'none',
-  }
-}
-
-const DIRECTORY: MemberList = {
-  branchId: SUMMARY.branchId,
-  today: SUMMARY.today,
-  members: [member('zero'), member('second'), member('first')],
-}
-
-describe('기간 출석 회원 목록', () => {
-  it('같은 이름·전화 끝번호라도 회원 ID별 횟수와 정상 조회한 0회를 구분한다', () => {
-    expect(attendanceMembers(SUMMARY, DIRECTORY)).toEqual([
-      { memberId: 'first', name: '김민준', phoneLast4: '1234', count: 5 },
-      { memberId: 'second', name: '김민준', phoneLast4: '1234', count: 4 },
-      { memberId: 'zero', name: '김민준', phoneLast4: '1234', count: 0 },
-    ])
+describe('서버 출석 회원 목록 검증', () => {
+  it('서버 확정 기간·기준일·조건과 ID별 0회·만료를 그대로 유지한다', () => {
+    expect(parse(RESULT)).toEqual(RESULT)
+    expect(parse(RESULT, { ...FILTERS, q: '  가상  ' })).toEqual(RESULT)
+    expect(parse({ ...RESULT, members: [] }).members).toEqual([])
   })
 
-  it('탈퇴 회원은 기간 내 보존 기록이 있으면 포함하고 기록 없는 탈퇴 회원은 제외한다', () => {
-    const directory: MemberList = {
-      ...DIRECTORY,
-      members: [
-        member('first', '2026-11-20T00:00:00.000Z'),
-        member('withdrawn-zero', '2026-11-20T00:00:00.000Z'),
-      ],
-    }
-    expect(attendanceMembers(SUMMARY, directory)).toEqual([
-      { memberId: 'first', name: '김민준', phoneLast4: '1234', count: 5 },
-      { memberId: 'second', name: '김민준', phoneLast4: null, count: 4 },
-    ])
+  it.each([
+    { branchId: 'other-dojo' },
+    { today: '2026-02-30' },
+    { startDate: '2026-09-01' },
+    { endDate: '2026-11-01' },
+    { q: '' },
+    { includeExpired: false },
+    { pagination: { hasMore: false } },
+    { members: null },
+    { members: [...RESULT.members, RESULT.members[0]] },
+  ])('잘못된 조회 범위·조건·부분 응답을 0회나 빈 성공으로 바꾸지 않는다: %j', (patch) => {
+    expect(() => parse({ ...RESULT, ...patch })).toThrow()
   })
 
-  it('현재 회원 명단에 없는 집계의 보존 기록도 이름·ID·횟수를 유지한다', () => {
-    expect(attendanceMembers(SUMMARY, { ...DIRECTORY, members: [] })).toEqual([
-      { memberId: 'first', name: '김민준', phoneLast4: null, count: 5 },
-      { memberId: 'second', name: '김민준', phoneLast4: null, count: 4 },
-    ])
+  it.each([
+    { count: -1 },
+    { count: 0.5 },
+    { count: Number.MAX_SAFE_INTEGER + 1 },
+    { expired: 'false' },
+    { phoneLast4: '12345' },
+    { phoneLast4: undefined },
+    { memberId: '' },
+    { name: '' },
+  ])('잘못된 회원 행을 거절한다: %j', (patch) => {
+    expect(() => parse({ ...RESULT, members: [{ ...RESULT.members[0], ...patch }] })).toThrow()
   })
 
-  it('정상 조회한 빈 집계에서 등록 회원 전체를 0회로 표시하고 원본은 바꾸지 않는다', () => {
-    const summary: AttendanceSummary = { ...SUMMARY, members: [], totalAttendances: 0 }
-    const rows = attendanceMembers(summary, DIRECTORY)
-    expect(rows.map((row) => [row.memberId, row.count])).toEqual([
-      ['first', 0],
-      ['second', 0],
-      ['zero', 0],
-    ])
-    expect(DIRECTORY.members.map((row) => row.id)).toEqual(['zero', 'second', 'first'])
-    expect(SUMMARY.members.map((row) => row.count)).toEqual([5, 4])
+  it('제외 조건에 만료 행이 섞인 응답을 거절하고 별도 집계에서 보충하지 않는다', () => {
+    expect(() =>
+      parse({ ...RESULT, includeExpired: false }, { ...FILTERS, includeExpired: false }),
+    ).toThrow()
+    expect(
+      parse(
+        { ...RESULT, includeExpired: false, members: [RESULT.members[1]] },
+        { ...FILTERS, includeExpired: false },
+      ).members,
+    ).toEqual([RESULT.members[1]])
   })
 
-  it('서로 다른 지점의 성공 목록도 출석 집계와 합치지 않는다', () => {
-    expect(() => attendanceMembers(SUMMARY, { ...DIRECTORY, branchId: 'other-dojo' })).toThrow(
-      '지점',
-    )
+  it('프리셋은 브라우저 날짜 대신 응답의 한국 날짜로 대조한다', () => {
+    const value = { ...RESULT, startDate: RESULT.today, endDate: RESULT.today }
+    expect(
+      parseAttendanceMembers(
+        value,
+        RESULT.branchId,
+        { period: 'today' },
+        FILTERS.q,
+        FILTERS.includeExpired,
+      ),
+    ).toEqual(value)
+  })
+})
+
+describe('같은 조회의 선택 회원 만료 제외 판정', () => {
+  const filters = { ...FILTERS, includeExpired: false }
+  const result = { ...RESULT, includeExpired: false, members: [RESULT.members[1]] }
+  const parseSelected = (value: unknown, includeExpired = false) =>
+    parseAttendanceMembers(value, RESULT.branchId, SELECTION, filters.q, includeExpired, 'selected')
+
+  it('요청한 선택의 제외와 미제외 결과를 보존한다', () => {
+    expect(
+      parseSelected({ ...result, excludedSelectedMemberId: 'selected' }).excludedSelectedMemberId,
+    ).toBe('selected')
+    expect(
+      parseSelected({ ...result, excludedSelectedMemberId: null }).excludedSelectedMemberId,
+    ).toBeNull()
+  })
+  it('누락·다른 ID·목록과 모순된 응답 또는 포함 조회의 제외를 거절한다', () => {
+    expect(() => parseSelected(result)).toThrow()
+    expect(() => parseSelected({ ...result, excludedSelectedMemberId: 'other' })).toThrow()
+    expect(() =>
+      parseSelected({
+        ...result,
+        excludedSelectedMemberId: 'selected',
+        members: [{ ...RESULT.members[1], memberId: 'selected' }],
+      }),
+    ).toThrow()
+    expect(() =>
+      parseSelected(
+        { ...result, includeExpired: true, excludedSelectedMemberId: 'selected' },
+        true,
+      ),
+    ).toThrow()
+    expect(() => parse({ ...RESULT, excludedSelectedMemberId: null })).toThrow()
   })
 })

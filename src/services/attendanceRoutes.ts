@@ -6,19 +6,26 @@ import {
   type AttendanceRangeSelection,
   type AttendanceSummary,
 } from '../domain/adminAttendance'
+import type {
+  AttendanceMemberFilters,
+  AttendanceMembersQueryResult,
+} from '../domain/attendanceMembers'
 import {
   loadAttendanceRange,
   loadAttendanceSummary,
   loadMemberAttendanceRange,
 } from './adminAttendance'
 import { loadAdminRouteQuery, type AdminRouteData } from './adminRouteData'
+import { loadAttendanceMembers } from './attendanceMembers'
 
-export type AttendanceRouteResource = 'full' | 'summary' | 'member'
+export type AttendanceRouteResource = 'full' | 'summary' | 'member' | 'members'
 type AttendanceRouteQuery = {
   resource: AttendanceRouteResource
   selection: AttendanceRangeSelection
   revision: number
   memberId?: string
+  filters?: AttendanceMemberFilters
+  selectedMemberId?: string
 }
 type AttendanceRouteMetadata = AttendanceRouteQuery & { queryKey: string }
 export type AttendanceRouteData = AttendanceRouteMetadata &
@@ -26,6 +33,7 @@ export type AttendanceRouteData = AttendanceRouteMetadata &
     | (AdminRouteData<AttendanceRange> & { resource: 'full' })
     | (AdminRouteData<AttendanceSummary> & { resource: 'summary' })
     | (AdminRouteData<AttendanceMemberRange> & { resource: 'member' })
+    | (AdminRouteData<AttendanceMembersQueryResult> & { resource: 'members' })
   )
 
 /** 내부 조회 세대는 SPA loader의 결과 대조에만 사용하고 업무 API에는 전달하지 않는다. */
@@ -34,17 +42,33 @@ export function attendanceRouteSearch({
   selection,
   revision,
   memberId,
+  filters,
+  selectedMemberId,
 }: AttendanceRouteQuery): string {
   const query = new URLSearchParams({ resource, revision: String(revision), ...selection })
   if (memberId) query.set('memberId', memberId)
+  if (resource === 'members') {
+    query.set('q', filters?.q.trim() ?? '')
+    query.set('includeExpired', String(filters?.includeExpired ?? true))
+    if (selectedMemberId) query.set('selectedMemberId', selectedMemberId)
+  }
   return query.toString()
 }
 
 function parseRouteQuery(search: URLSearchParams): AttendanceRouteQuery {
-  if (['resource', 'revision', 'memberId'].some((key) => search.getAll(key).length > 1))
+  if (
+    ['resource', 'revision', 'memberId', 'q', 'includeExpired', 'selectedMemberId'].some(
+      (key) => search.getAll(key).length > 1,
+    )
+  )
     throw new RangeError('출석 조회 조건을 확인해주세요.')
-  const resource = search.get('resource') ?? 'summary'
-  if (resource !== 'full' && resource !== 'summary' && resource !== 'member')
+  const resource = search.get('resource') ?? 'members'
+  if (
+    resource !== 'full' &&
+    resource !== 'summary' &&
+    resource !== 'member' &&
+    resource !== 'members'
+  )
     throw new RangeError('출석 조회 조건을 확인해주세요.')
   const revision = search.get('revision') ?? '0'
   if (!/^(0|[1-9]\d*)$/.test(revision) || !Number.isSafeInteger(Number(revision)))
@@ -54,14 +78,31 @@ function parseRouteQuery(search: URLSearchParams): AttendanceRouteQuery {
     throw new RangeError('출석 조회 회원을 확인해주세요.')
   if (resource !== 'member' && memberId !== undefined)
     throw new RangeError('출석 조회 조건을 확인해주세요.')
+  if (resource !== 'members' && (search.has('q') || search.has('includeExpired')))
+    throw new RangeError('출석 조회 조건을 확인해주세요.')
+  const selectedMemberId = search.get('selectedMemberId') ?? undefined
+  if (selectedMemberId !== undefined && (resource !== 'members' || !selectedMemberId.trim()))
+    throw new RangeError('출석 조회 회원을 확인해주세요.')
+  const includeExpired = search.get('includeExpired') ?? 'true'
+  if (includeExpired !== 'true' && includeExpired !== 'false')
+    throw new RangeError('만료 회원 포함 조건을 확인해주세요.')
   const selection = new URLSearchParams(search)
   selection.delete('resource')
   selection.delete('revision')
   selection.delete('memberId')
+  selection.delete('q')
+  selection.delete('includeExpired')
+  selection.delete('selectedMemberId')
   return {
     resource,
     revision: Number(revision),
     memberId,
+    ...(selectedMemberId ? { selectedMemberId } : {}),
+    ...(resource === 'members'
+      ? {
+          filters: { q: (search.get('q') ?? '').trim(), includeExpired: includeExpired === 'true' },
+        }
+      : {}),
     selection: parseAttendanceRangeSearch(selection),
   }
 }
@@ -72,7 +113,7 @@ export async function loadAttendanceRoute({
   params,
 }: LoaderFunctionArgs): Promise<AttendanceRouteData> {
   let query: AttendanceRouteQuery = {
-    resource: 'summary',
+    resource: 'members',
     selection: { period: 'today' },
     revision: 0,
   }
@@ -89,6 +130,24 @@ export async function loadAttendanceRoute({
     resource: `attendance-${query.resource}`,
     errorMessage: '출석 기록을 불러오지 못했습니다. 조회를 다시 눌러주세요.',
   }
+  if (query.resource === 'members') {
+    const filters = query.filters ?? { q: '', includeExpired: true }
+    const data = await loadAdminRouteQuery({
+      ...options,
+      load: ({ branchId, version, signal }) => {
+        if (inputError) throw new RangeError(inputError)
+        return loadAttendanceMembers(
+          branchId,
+          query.selection,
+          filters,
+          version,
+          signal,
+          query.selectedMemberId,
+        )
+      },
+    })
+    return { ...data, ...metadata, filters, resource: 'members' }
+  }
   if (query.resource === 'summary') {
     const data = await loadAdminRouteQuery({
       ...options,
@@ -104,6 +163,7 @@ export async function loadAttendanceRoute({
     const data = await loadAdminRouteQuery({
       ...options,
       load: ({ branchId, version, signal }) => {
+        if (inputError) throw new RangeError(inputError)
         if (!memberId) throw new RangeError('출석 조회 회원을 확인해주세요.')
         return loadMemberAttendanceRange(branchId, memberId, query.selection, version, signal)
       },

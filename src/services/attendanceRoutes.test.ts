@@ -8,6 +8,8 @@ import type {
 } from '../domain/adminAttendance'
 import { adminAuth } from './adminAuth'
 import * as attendance from './adminAttendance'
+import * as attendanceMembers from './attendanceMembers'
+import type { AttendanceMembersResult } from '../domain/attendanceMembers'
 import { adminSession, createAdminSession } from './adminSession'
 import { loadAttendanceRoute } from './attendanceRoutes'
 
@@ -46,8 +48,21 @@ const MEMBER_RESULT: AttendanceMemberRange = {
   endDate: '2026-10-07',
   entries: [],
 }
-const DEFAULT_QUERY_KEY = 'resource=summary&revision=0&period=today'
+const MEMBERS_RESULT: AttendanceMembersResult = {
+  branchId: 'synthetic-dojo',
+  today: '2026-10-07',
+  startDate: '2026-10-07',
+  endDate: '2026-10-07',
+  q: '',
+  includeExpired: true,
+  members: [],
+}
+const DEFAULT_QUERY_KEY = 'resource=members&revision=0&period=today&q=&includeExpired=true'
 const INVALID_QUERIES: { reason: string; search: string }[] = [
+  { reason: '중복 이름', search: '?resource=members&q=가상&q=다른' },
+  { reason: '무효 만료조건', search: '?resource=members&includeExpired=0' },
+  { reason: '중복 선택 ID', search: '?resource=members&selectedMemberId=a&selectedMemberId=b' },
+  { reason: '회원 상세의 무효 조건', search: '?resource=member&memberId=a&q=이름' },
   { reason: '미지원 자원', search: '?resource=changes&period=today' },
   { reason: '중복 자원', search: '?resource=summary&resource=full&period=1m' },
   { reason: '안전한 정수 범위를 넘는 세대', search: '?resource=summary&revision=9007199254740992' },
@@ -70,6 +85,7 @@ function args(search = '', branchSlug = 'synthetic'): LoaderFunctionArgs {
 }
 
 function expectNoAttendanceQueries() {
+  expect(attendanceMembers.loadAttendanceMembers).not.toHaveBeenCalled()
   expect(attendance.loadAttendanceRange).not.toHaveBeenCalled()
   expect(attendance.loadAttendanceSummary).not.toHaveBeenCalled()
   expect(attendance.loadMemberAttendanceRange).not.toHaveBeenCalled()
@@ -88,6 +104,7 @@ beforeEach(() => {
     previewEnabled: false,
   })
   vi.spyOn(adminAuth, 'session').mockResolvedValue(SESSION)
+  vi.spyOn(attendanceMembers, 'loadAttendanceMembers').mockResolvedValue(MEMBERS_RESULT)
   vi.spyOn(attendance, 'loadAttendanceRange').mockResolvedValue(FULL_RESULT)
   vi.spyOn(attendance, 'loadAttendanceSummary').mockResolvedValue(SUMMARY_RESULT)
   vi.spyOn(attendance, 'loadMemberAttendanceRange').mockResolvedValue(MEMBER_RESULT)
@@ -99,20 +116,46 @@ describe('출석 브라우저 loader', () => {
     expect(await loadAttendanceRoute(args())).toEqual({
       epoch: 1,
       branchId: 'synthetic-dojo',
-      resource: 'summary',
+      resource: 'members',
+      filters: { q: '', includeExpired: true },
       selection: { period: 'today' },
       revision: 0,
       queryKey: DEFAULT_QUERY_KEY,
-      result: SUMMARY_RESULT,
+      result: MEMBERS_RESULT,
     })
-    expect(attendance.loadAttendanceSummary).toHaveBeenCalledExactlyOnceWith(
+    expect(attendanceMembers.loadAttendanceMembers).toHaveBeenCalledExactlyOnceWith(
       'synthetic-dojo',
       { period: 'today' },
+      { q: '', includeExpired: true },
       2,
       expect.any(AbortSignal),
+      undefined,
     )
     expect(attendance.loadAttendanceRange).not.toHaveBeenCalled()
     expect(attendance.loadMemberAttendanceRange).not.toHaveBeenCalled()
+  })
+
+  it('이름·기간·만료 초안과 선택 ID를 한 loader에서 고정하고 내부 정보는 서비스 경계로만 전달한다', async () => {
+    const result = await loadAttendanceRoute(
+      args(
+        '?resource=members&revision=3&period=3m&q=%20가상%20&includeExpired=false&selectedMemberId=synthetic-member',
+      ),
+    )
+    expect(result).toMatchObject({
+      resource: 'members',
+      filters: { q: '가상', includeExpired: false },
+      selectedMemberId: 'synthetic-member',
+    })
+    expect(attendanceMembers.loadAttendanceMembers).toHaveBeenCalledExactlyOnceWith(
+      'synthetic-dojo',
+      { period: '3m' },
+      { q: '가상', includeExpired: false },
+      2,
+      expect.any(AbortSignal),
+      'synthetic-member',
+    )
+    expect(attendance.loadAttendanceSummary).not.toHaveBeenCalled()
+    expect(attendance.loadAttendanceRange).not.toHaveBeenCalled()
   })
 
   it('전체 탭의 명시 조회는 확정 기간의 전체 기록 서비스를 유지한다', async () => {
@@ -184,7 +227,8 @@ describe('출석 브라우저 loader', () => {
     expect(result).toMatchObject({
       epoch: 1,
       branchId: 'synthetic-dojo',
-      resource: 'summary',
+      resource: 'members',
+      filters: { q: '', includeExpired: true },
       selection: { period: 'today' },
       revision: 0,
       queryKey: DEFAULT_QUERY_KEY,
@@ -195,19 +239,22 @@ describe('출석 브라우저 loader', () => {
   })
 
   it('초기 회원별 조회 실패는 같은 기본 조회 키의 오류로 남기고 빈 성공 결과로 바꾸지 않는다', async () => {
-    vi.mocked(attendance.loadAttendanceSummary).mockRejectedValueOnce(new Error('출석 응답 실패'))
+    vi.mocked(attendanceMembers.loadAttendanceMembers).mockRejectedValueOnce(
+      new Error('출석 응답 실패'),
+    )
     const result = await loadAttendanceRoute(args())
     expect(result).toEqual({
       epoch: 1,
       branchId: 'synthetic-dojo',
-      resource: 'summary',
+      resource: 'members',
+      filters: { q: '', includeExpired: true },
       selection: { period: 'today' },
       revision: 0,
       queryKey: DEFAULT_QUERY_KEY,
       error: '출석 응답 실패',
     })
     expect(result.result).toBeUndefined()
-    expect(attendance.loadAttendanceSummary).toHaveBeenCalledTimes(1)
+    expect(attendanceMembers.loadAttendanceMembers).toHaveBeenCalledTimes(1)
     expect(attendance.loadAttendanceRange).not.toHaveBeenCalled()
     expect(attendance.loadMemberAttendanceRange).not.toHaveBeenCalled()
   })
@@ -215,7 +262,8 @@ describe('출석 브라우저 loader', () => {
   it('미배정 지점과 미리보기는 실제 출석 API를 호출하지 않는다', async () => {
     expect(await loadAttendanceRoute(args('', 'unassigned'))).toEqual({
       epoch: 1,
-      resource: 'summary',
+      resource: 'members',
+      filters: { q: '', includeExpired: true },
       selection: { period: 'today' },
       revision: 0,
       queryKey: DEFAULT_QUERY_KEY,

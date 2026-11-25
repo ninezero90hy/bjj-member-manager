@@ -49,6 +49,7 @@ export type AttendanceMembers = {
   endDate: string
   q: string
   includeExpired: boolean
+  excludedSelectedMemberId?: string | null
   members: { memberId: string; name: string; phoneLast4: string; count: number; expired: boolean }[]
 }
 export type AttendanceMemberRange = AttendanceRange & { memberId: string }
@@ -265,6 +266,7 @@ export function parseAttendanceMembers(
   selection: AttendanceRangeSelection,
   q: string,
   includeExpired: boolean,
+  selectedMemberId?: string,
 ): AttendanceMembers {
   const result = record(value)
   const today = addDays(text(result.today), 0)
@@ -300,7 +302,27 @@ export function parseAttendanceMembers(
   })
   if (new Set(members.map((member) => member.memberId)).size !== members.length)
     throw new RangeError('출석 회원이 중복됐습니다.')
-  return { branchId, today, startDate, endDate, q: q.trim(), includeExpired, members }
+  const excluded = result.excludedSelectedMemberId
+  if (
+    (selectedMemberId === undefined && 'excludedSelectedMemberId' in result) ||
+    (selectedMemberId !== undefined && excluded !== null && excluded !== selectedMemberId) ||
+    (excluded !== null &&
+      excluded !== undefined &&
+      (includeExpired || members.some((member) => member.memberId === excluded)))
+  )
+    throw new RangeError('선택 회원의 만료 제외 상태를 확인해주세요.')
+  return {
+    branchId,
+    today,
+    startDate,
+    endDate,
+    q: q.trim(),
+    includeExpired,
+    members,
+    ...(selectedMemberId !== undefined
+      ? { excludedSelectedMemberId: excluded === null ? null : selectedMemberId }
+      : {}),
+  }
 }
 
 /** 선택한 회원의 같은 기간 전체 출석을 확인하고 다른 회원·페이지 응답을 거절한다. */
