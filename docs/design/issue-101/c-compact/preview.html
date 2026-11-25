@@ -234,60 +234,84 @@
         padding: 8px 20px;
         color: #9a3412;
       }
+      .month-card {
+        border: 1px solid #cdd7e3;
+        border-radius: 14px;
+        overflow: hidden;
+        background: white;
+      }
+      .month-top {
+        padding: 14px 18px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .month-top h3 {
+        margin: 0;
+        color: #182a40;
+        font-size: 18px;
+        line-height: 24px;
+        letter-spacing: -.035em;
+        font-weight: 700;
+      }
+      .month-tally {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: #31465f;
+        font-size: 13px;
+      }
+      .month-tally::before {
+        content: '';
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: #245ac0;
+      }
       .calendar {
-        width: 100%;
         table-layout: fixed;
+        width: 100%;
         border-collapse: separate;
         border-spacing: 0;
-        margin: 10px 0;
-        border: 1px solid #8397af;
-        border-radius: 6px;
-        overflow: hidden;
         font-variant-numeric: tabular-nums;
       }
       .calendar th, .calendar td {
         text-align: center;
-        border-right: 1px solid #aebdce;
-      }
-      .calendar tr > :last-child { border-right: 0; }
-      .calendar th {
-        height: 32px;
         padding: 0;
-        background: #e5ecf4;
-        border-bottom: 2px solid #8d9fb5;
-        color: #263e59;
-        font-size: 13px;
-        font-weight: 700;
+        border-inline-end: 1px solid #d6dfe9;
+        border-top: 1px solid #d6dfe9;
       }
-      .calendar th:first-child { color: #94383d; }
-      .calendar th:last-child { color: #1e5294; }
+      .calendar tr > :last-child { border-inline-end: 0; }
+      .calendar th {
+        background: #f0f4f9;
+        height: 32px;
+        color: #47586d;
+        font-weight: 600;
+        font-size: 12px;
+      }
       .calendar td {
-        height: 54px;
-        padding: 5px 0 3px;
-        vertical-align: top;
-        border-bottom: 1px solid #aebdce;
-        background: #fff;
-        color: #26384d;
-        line-height: 20px;
+        height: 46px;
+        vertical-align: middle;
+        color: #34445a;
+        font-size: 14px;
       }
-      .calendar tbody tr:last-child td { border-bottom: 0; }
-      .calendar .attended {
-        background: #eaf2ff;
-        font-weight: 700;
+      .calendar td > span {
+        display: inline-grid;
+        place-items: center;
+        width: 29px;
+        height: 29px;
+        line-height: 1;
       }
-      .calendar .attended small {
-        display: block;
-        width: fit-content;
-        margin: 1px auto 0;
-        padding: 0 5px;
-        border-radius: 4px;
-        background: #cbdffb;
-        color: #174579;
-        font-size: 11px;
-        line-height: 16px;
+      .calendar .attended > span {
+        border-radius: 50%;
+        background: #245ac0;
+        color: white;
+        font-weight: 650;
       }
-      .calendar .outside { background: #f1f3f6; color: #546177; }
-      .calendar .blank { background: #f6f8fb; }
+      .calendar .outside { background: #f1f4f7; color: #65758a; }
+      .calendar .blank { background: #fafbfd; }
+      .month-card + .caption { margin-top: 6px; }
       summary {
         min-height: 44px;
         line-height: 24px;
@@ -372,7 +396,7 @@
           margin: 0 4px;
         }
         .calendar td {
-          height: 52px;
+          height: 44px;
         }
       }
       @media (max-width: 760px) {
@@ -428,7 +452,7 @@
           max-width: none;
         }
         .calendar td {
-          height: 48px;
+          height: 42px;
         }
         .identity {
           max-width: 100%;
@@ -566,7 +590,7 @@ function renderCalendar(month, dates, range) {
     const outside = date < range.start || date > range.end
     const status = attended ? '출석' : '출석 없음'
     const label = outside ? '적용 기간 밖' : status
-    return `<td class="${attended ? 'attended' : ''} ${outside ? 'outside' : ''}" data-date="${date}" data-attended="${attended}" aria-label="${date} ${weekday(date)}요일 ${label}"><span>${day}</span>${attended ? '<small>출석</small>' : ''}</td>`
+    return `<td class="${attended ? 'attended' : ''} ${outside ? 'outside' : ''}" data-date="${date}" data-attended="${attended}" aria-label="${date} ${weekday(date)}요일 ${label}"><span>${day}</span></td>`
   })
   const trailing = (7 - ((offset + length) % 7)) % 7
   const cells = [...blanks, ...days, ...Array(trailing).fill(blank)]
@@ -574,7 +598,7 @@ function renderCalendar(month, dates, range) {
     { length: Math.ceil(cells.length / 7) },
     (_, index) => `<tr>${cells.slice(index * 7, index * 7 + 7).join('')}</tr>`,
   ).join('')
-  return `<section data-month="${month}"><h3>${monthLabel(month)} <span>· ${dates.length}회</span></h3><table class="calendar"><caption class="sr-only">${monthLabel(month)} 출석 달력</caption><thead><tr>${weekdays.map((day) => `<th scope="col">${day}요일</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>${month === range.start.slice(0, 7) && range.start.slice(8) !== '01' || month === range.end.slice(0, 7) && Number(range.end.slice(8)) < length ? '<p class="caption">회색 날짜는 조회 기간 밖입니다.</p>' : ''}</section>`
+  return `<section data-month="${month}"><div class="month-card"><div class="month-top"><h3>${monthLabel(month)}</h3><span class="month-tally">출석 ${dates.length}회</span></div><table class="calendar"><caption class="sr-only">${monthLabel(month)} 출석 달력</caption><thead><tr>${weekdays.map((day) => `<th scope="col">${day}요일</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>${month === range.start.slice(0, 7) && range.start.slice(8) !== '01' || month === range.end.slice(0, 7) && Number(range.end.slice(8)) < length ? '<p class="caption">회색 날짜는 조회 기간 밖입니다.</p>' : ''}</section>`
 }
 /** 공통 날짜 집합에 후보별 탐색 표현만 적용한다. */
 function renderAttendance(candidate, month, dates, range) {
