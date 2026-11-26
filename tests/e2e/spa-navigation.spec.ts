@@ -2,6 +2,9 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { AdminSession } from '../../src/domain/admin.ts'
 import type { AdminDashboard } from '../../src/domain/adminDashboard.ts'
 import type { MemberList } from '../../src/domain/memberManagement.ts'
+import type { ManagedProduct } from '../../src/domain/productManagement.ts'
+import type { KioskDevice } from '../../src/domain/kioskDevice.ts'
+import { API_RESPONSE_TIMEOUT_MS } from '../../src/services/apiRequest.ts'
 
 const BRANCH = { id: 'rouge-suwon', slug: 'suwon', name: '수원점' }
 const TODAY = '2026-10-07'
@@ -68,7 +71,7 @@ async function authentication(page: Page) {
     csrfToken: 'synthetic-navigation-csrf',
     expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
   }
-  const state = { checks: 0, hold: false, status: 200, session }
+  const state = { checks: 0, completed: 0, hold: false, abort: false, status: 200, session }
   await page.route('**/api/admin/auth/config', (route) =>
     route.fulfill({
       json: {
@@ -82,11 +85,38 @@ async function authentication(page: Page) {
   await page.route('**/api/admin/me', async (route) => {
     state.checks += 1
     if (state.hold) await pending.waiting
+    if (state.abort) {
+      await route.abort('internetdisconnected').catch(() => undefined)
+      state.completed += 1
+      return
+    }
     const json: AdminSession | { code: string; message: string } =
       state.status === 200 ? state.session : { code: 'AUTH_FAILURE', message: '가상 인증 실패' }
     await route.fulfill({ status: state.status, json }).catch(() => undefined)
+    state.completed += 1
   })
   return { state, release: pending.release }
+}
+
+async function settingsFixtures(page: Page) {
+  const requests = { count: 0 }
+  const products: { branchId: string; products: ManagedProduct[] } = {
+    branchId: BRANCH.id,
+    products: [],
+  }
+  const devices: { branchId: string; devices: KioskDevice[] } = {
+    branchId: BRANCH.id,
+    devices: [],
+  }
+  await page.route('**/api/admin/dojos/rouge-suwon/products', (route) => {
+    requests.count += 1
+    return route.fulfill({ json: products })
+  })
+  await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices', (route) => {
+    requests.count += 1
+    return route.fulfill({ json: devices })
+  })
+  return requests
 }
 
 test('메뉴와 뒤로·앞으로 이동은 문서·인증 확인을 반복하지 않고 공통 프레임을 유지한다', async ({
@@ -498,8 +528,114 @@ test.describe('총관리자 복귀 포커스', () => {
   }
 })
 
+test('스크롤된 긴 PC 목록의 첫 입력은 복귀 중 같은 좌표에서 완료된다', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 180 })
+  const auth = await authentication(page)
+  auth.state.session.admin.role = 'super_admin'
+  const settings = await settingsFixtures(page)
+  await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) => {
+    const result = directory('가상 스크롤 회원')
+    const first = result.members[0]
+    const members = Array.from({ length: 20 }, (_, index) => ({
+      ...first,
+      id: `synthetic-scroll-${index}`,
+      name: `가상 스크롤 회원 ${index}`,
+    }))
+    const response: MemberList & { environment: 'test' } = { ...result, members }
+    return route.fulfill({ json: response })
+  })
+  try {
+    await page.goto('/admin/suwon/members')
+    await expect(page.getByRole('cell', { name: '가상 스크롤 회원 0', exact: true })).toBeVisible()
+    const link = page.getByRole('link', { name: '기본 설정', exact: true })
+    const initial = await link.boundingBox()
+    if (!initial) throw new Error('설정 메뉴 위치를 찾지 못했습니다.')
+    await page.evaluate((y) => window.scrollTo(0, y), initial.y + initial.height / 2 - 90)
+    const scroll = await page.evaluate(() => window.scrollY)
+    expect(scroll).toBeGreaterThan(180)
+    const bounds = await link.boundingBox()
+    if (!bounds) throw new Error('스크롤된 설정 메뉴 위치를 찾지 못했습니다.')
+    expect(bounds.y).toBeGreaterThanOrEqual(0)
+    expect(bounds.y + bounds.height).toBeLessThanOrEqual(180)
+    await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
+    await page.mouse.down()
+    auth.state.hold = true
+    const checks = auth.state.checks
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect.poll(() => auth.state.checks).toBeGreaterThan(checks)
+    await expect(page.getByText('가상 스크롤 회원 0', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: '관리자 계정', exact: true })).toHaveCount(0)
+    expect(await page.evaluate(() => window.scrollY)).toBe(scroll)
+    expect(await link.boundingBox()).toEqual(bounds)
+    await page.mouse.up()
+    await expect(page.locator('.admin-return-status')).toBeInViewport({ ratio: 1 })
+    expect(settings.count).toBe(0)
+    await expect(page).toHaveURL(/\/admin\/suwon\/members$/)
+    auth.release()
+    await expect(page).toHaveURL(/\/admin\/suwon\/settings$/)
+    await expect(page.getByRole('heading', { name: '기본 설정' })).toBeVisible()
+    await expect(link).toHaveAttribute('aria-current', 'page')
+  } finally {
+    auth.release()
+  }
+})
+
 test.describe('복귀 중 모바일 일반 메뉴', () => {
   test.use({ hasTouch: true })
+
+  test('낮은 화면의 스크롤된 열린 서랍은 첫 터치 위치를 유지한다', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 250 })
+    const auth = await authentication(page)
+    auth.state.session.admin.role = 'super_admin'
+    const settings = await settingsFixtures(page)
+    await page.route('**/api/admin/dojos/rouge-suwon/dashboard', (route) =>
+      route.fulfill({ json: dashboard }),
+    )
+    const cdp = await page.context().newCDPSession(page)
+    try {
+      await page.goto('/admin/suwon')
+      await page.getByRole('button', { name: '관리자 메뉴 열기' }).tap()
+      const dialog = page.getByRole('dialog', { name: '관리자 메뉴' })
+      const panel = dialog.getByRole('navigation', { name: '관리자 메뉴' })
+      const panelBox = await panel.boundingBox()
+      if (!panelBox) throw new Error('모바일 메뉴 위치를 찾지 못했습니다.')
+      await page.mouse.move(panelBox.x + 100, panelBox.y + panelBox.height / 2)
+      await page.mouse.wheel(0, 1000)
+      await expect.poll(() => panel.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+      const scroll = await panel.evaluate((element) => element.scrollTop)
+      const link = panel.getByRole('link', { name: '기본 설정', exact: true })
+      const original = await link.elementHandle()
+      const bounds = await link.boundingBox()
+      if (!bounds) throw new Error('스크롤된 모바일 설정 메뉴 위치를 찾지 못했습니다.')
+      expect(bounds.y).toBeGreaterThanOrEqual(panelBox.y)
+      expect(bounds.y + bounds.height).toBeLessThanOrEqual(panelBox.y + panelBox.height)
+      const point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+      auth.state.hold = true
+      const checks = auth.state.checks
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect.poll(() => auth.state.checks).toBeGreaterThan(checks)
+      await expect(dialog.getByRole('link', { name: '관리자 계정', exact: true })).toHaveCount(0)
+      await expect(dialog.getByRole('link', { name: '태블릿 화면', exact: true })).toHaveCount(0)
+      expect(await original?.evaluate((element) => element.isConnected)).toBe(true)
+      expect(await panel.evaluate((element) => element.scrollTop)).toBe(scroll)
+      expect(await link.boundingBox()).toEqual(bounds)
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      expect(settings.count).toBe(0)
+      await expect(page).toHaveURL(/\/admin\/suwon$/)
+      auth.release()
+      await expect(page).toHaveURL(/\/admin\/suwon\/settings$/)
+      await expect(page.getByRole('heading', { name: '기본 설정' })).toBeVisible()
+      await page.getByRole('button', { name: '관리자 메뉴 열기' }).tap()
+      await expect(page.getByRole('link', { name: '기본 설정', exact: true })).toHaveAttribute(
+        'aria-current',
+        'page',
+      )
+    } finally {
+      auth.release()
+      await cdp.detach()
+    }
+  })
 
   for (const width of [320, 390]) {
     test(`총관리자 열린 메뉴의 터치 좌표를 복귀 중 유지한다 ${width}`, async ({ page }) => {
@@ -820,6 +956,48 @@ test.describe('복귀 중 모바일 포커스', () => {
     }
   })
 })
+
+for (const outcome of ['offline', 'timeout'] as const) {
+  test(`복귀 중 세션 ${outcome}은 보류 목적지를 폐기하고 재시도하지 않는다`, async ({ page }) => {
+    if (outcome === 'timeout') await page.clock.install()
+    const auth = await authentication(page)
+    let memberRequests = 0
+    await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) => {
+      memberRequests += 1
+      return route.fulfill({ json: directory('가상 폐기된 오프라인 목적지') })
+    })
+    try {
+      await focusDashboard(page)
+      const checks = auth.state.checks
+      const completed = auth.state.completed
+      auth.state.hold = true
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect.poll(() => auth.state.checks).toBe(checks + 1)
+      await page.getByRole('link', { name: '회원 관리', exact: true }).click()
+      await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toHaveCount(0)
+      expect(memberRequests).toBe(0)
+      if (outcome === 'offline') {
+        auth.state.abort = true
+        auth.release()
+      }
+      if (outcome === 'timeout') await page.clock.runFor(API_RESPONSE_TIMEOUT_MS + 1)
+      await expect(page).toHaveURL(/\/login$/)
+      await expect(page.getByRole('alert')).toBeVisible()
+      await expect(page.getByText('가상 폐기된 오프라인 목적지')).toHaveCount(0)
+      expect(memberRequests).toBe(0)
+      expect(auth.state.checks).toBe(checks + 1)
+      auth.release()
+      await expect.poll(() => auth.state.completed).toBeGreaterThan(completed)
+      await expect(page).toHaveURL(/\/login$/)
+      await expect(page.getByRole('alert')).toBeVisible()
+      expect(memberRequests).toBe(0)
+      if (outcome === 'timeout') await page.clock.runFor(30_000)
+      expect(auth.state.checks).toBe(checks + 1)
+    } finally {
+      auth.release()
+    }
+  })
+}
 
 for (const outcome of ['version', 'branch', 'expired', 'failure'] as const) {
   test(`복귀 중 ${outcome}은 보류 목적지를 폐기한다`, async ({ page }) => {

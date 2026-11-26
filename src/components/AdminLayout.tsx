@@ -106,6 +106,11 @@ export function AdminLayout({
   const compactHeader = useCompactAdminHeader()
   const shell = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
+    const scrollY = returnCycle?.layout?.windowScrollY
+    if (!returning || scrollY === undefined) return
+    window.scrollTo(window.scrollX, scrollY)
+  }, [returning, returnCycle?.epoch, returnCycle?.layout?.windowScrollY])
+  useLayoutEffect(() => {
     if (!returning || !returnCycle?.restoreFocus) return
     const active = document.activeElement
     if (
@@ -116,7 +121,7 @@ export function AdminLayout({
       active.tagName !== 'DIALOG'
     )
       return
-    shell.current?.querySelector<HTMLElement>('[data-return-focus]')?.focus()
+    shell.current?.querySelector<HTMLElement>('[data-return-focus]')?.focus({ preventScroll: true })
   }, [returning, returnCycle?.epoch, returnCycle?.restoreFocus])
   const availableBranches = mode === 'preview' ? branches : (session?.dojos ?? [])
   const branch =
@@ -203,7 +208,11 @@ export function AdminLayout({
   )
   return (
     <BranchContext.Provider value={branch}>
-      <div className="admin-shell" ref={shell}>
+      <div
+        className="admin-shell"
+        ref={shell}
+        style={returning ? { minHeight: returnCycle?.layout?.shellMinHeight } : undefined}
+      >
         {compactHeader && (
           <AdminMobileHeader
             key={location.key}
@@ -211,6 +220,8 @@ export function AdminLayout({
             availableBranches={availableBranches}
             returning={returning}
             pending={Boolean(returning && returnCycle?.destination)}
+            menuScrollTop={returnCycle?.layout?.menuScrollTop}
+            utilityHeight={returnCycle?.layout?.utilityHeight}
           >
             {navigationLinks}
           </AdminMobileHeader>

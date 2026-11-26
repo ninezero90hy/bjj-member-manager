@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUpRight, Menu, Tablet, UserRound, X } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
 import type { Branch } from '../config/branches'
@@ -14,12 +14,16 @@ export function AdminMobileHeader({
   availableBranches,
   returning,
   pending,
+  menuScrollTop,
+  utilityHeight,
   children,
 }: {
   branch: Branch
   availableBranches: readonly Branch[]
   returning: boolean
   pending: boolean
+  menuScrollTop?: number
+  utilityHeight?: number
   children: ReactNode
 }) {
   const { epoch, session, logout } = useAdminAuth()
@@ -28,6 +32,7 @@ export function AdminMobileHeader({
   const menu =
     selection?.kind === 'account' && selection.epoch !== epoch ? null : (selection?.kind ?? null)
   const dialog = useRef<HTMLDialogElement>(null)
+  const navigationPanel = useRef<HTMLElement>(null)
   const navigationButton = useRef<HTMLButtonElement>(null)
   const accountButton = useRef<HTMLButtonElement>(null)
   const logoutButton = useRef<HTMLButtonElement>(null)
@@ -35,6 +40,11 @@ export function AdminMobileHeader({
   const hasOpened = useRef(false)
   const dialogId = useId()
   const open = menu !== null && !(returning && menu === 'account')
+
+  useLayoutEffect(() => {
+    if (!returning || menuScrollTop === undefined || !navigationPanel.current) return
+    navigationPanel.current.scrollTop = menuScrollTop
+  }, [returning, epoch, menuScrollTop])
 
   useEffect(() => {
     const element = dialog.current
@@ -146,6 +156,7 @@ export function AdminMobileHeader({
           />
           {menu === 'navigation' && (
             <nav
+              ref={navigationPanel}
               className="mobile-navigation-panel"
               aria-label="관리자 메뉴"
               onClick={(event) => {
@@ -175,6 +186,13 @@ export function AdminMobileHeader({
                     <ArrowUpRight size={18} aria-hidden="true" />
                   </Link>
                 </div>
+              )}
+              {returning && menuScrollTop !== undefined && utilityHeight !== undefined && (
+                <div
+                  className="mobile-navigation-utilities admin-return-placeholder"
+                  style={{ height: utilityHeight }}
+                  aria-hidden="true"
+                />
               )}
             </nav>
           )}
