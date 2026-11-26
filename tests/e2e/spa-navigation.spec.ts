@@ -361,52 +361,64 @@ test('동일 권한 복귀에서 최신 POP은 이전 GET과 보류 메뉴보다
   }
 })
 
-test('총관리자 PC 첫 입력에서 보호 링크는 사라지고 일반 메뉴 좌표가 유지된다', async ({ page }) => {
-  const auth = await authentication(page)
-  auth.state.session.admin.role = 'super_admin'
-  let memberRequests = 0
-  await page.route('**/api/admin/dojos/rouge-suwon/dashboard', (route) =>
-    route.fulfill({ json: dashboard }),
-  )
-  await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) => {
-    memberRequests += 1
-    return route.fulfill({ json: directory('가상 총관리자 회원') })
-  })
-  try {
-    await page.goto('/admin/suwon')
-    await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toBeVisible()
-    await expect(page.getByRole('link', { name: '관리자 계정', exact: true })).toBeVisible()
-    const menu = page.getByRole('navigation', { name: '관리자 메뉴' })
-    const menuBoxes = await generalMenuBoxes(menu)
-    expect(menuBoxes.every(Boolean)).toBe(true)
-    const link = menu.getByRole('link', { name: '회원 관리', exact: true })
-    const original = await link.elementHandle()
-    const bounds = await link.boundingBox()
-    if (!bounds) throw new Error('회원 메뉴 위치를 찾지 못했습니다.')
-    await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
-    await page.mouse.down()
-    auth.state.hold = true
-    const checks = auth.state.checks
-    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await expect.poll(() => auth.state.checks).toBeGreaterThan(checks)
-    await expect(page.getByRole('link', { name: '관리자 계정', exact: true })).toHaveCount(0)
-    await expect(page.getByText('가상 전환 관리자', { exact: true })).toHaveCount(0)
-    expect(await original?.evaluate((element) => element.isConnected)).toBe(true)
-    expect(await generalMenuBoxes(menu)).toEqual(menuBoxes)
-    await page.mouse.up()
-    await expect(page.locator('.admin-return-status')).toBeVisible()
-    await expect(page).toHaveURL(/\/admin\/suwon$/)
-    expect(memberRequests).toBe(0)
-    auth.release()
-    await expect(page.getByRole('cell', { name: '가상 총관리자 회원', exact: true })).toBeVisible()
-    await expect(page.getByRole('link', { name: '회원 관리', exact: true })).toHaveAttribute(
-      'aria-current',
-      'page',
+for (const width of [1280, 1024, 761]) {
+  test(`총관리자 PC 첫 입력에서 보호 링크는 사라지고 일반 메뉴 좌표가 유지된다 ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const auth = await authentication(page)
+    auth.state.session.admin.role = 'super_admin'
+    if (width === 761)
+      auth.state.session.admin.name = '가상 총관리자 이름이 긴 경우의 줄바꿈을 위한 관리자'
+    let memberRequests = 0
+    await page.route('**/api/admin/dojos/rouge-suwon/dashboard', (route) =>
+      route.fulfill({ json: dashboard }),
     )
-  } finally {
-    auth.release()
-  }
-})
+    await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) => {
+      memberRequests += 1
+      return route.fulfill({ json: directory('가상 총관리자 회원') })
+    })
+    try {
+      await page.goto('/admin/suwon')
+      await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toBeVisible()
+      await expect(page.getByRole('link', { name: '관리자 계정', exact: true })).toBeVisible()
+      const topbar = page.locator('.admin-shell > .topbar')
+      const headerBox = await topbar.boundingBox()
+      const menu = page.getByRole('navigation', { name: '관리자 메뉴' })
+      const menuBoxes = await generalMenuBoxes(menu)
+      expect(menuBoxes.every(Boolean)).toBe(true)
+      const link = menu.getByRole('link', { name: '회원 관리', exact: true })
+      const original = await link.elementHandle()
+      const bounds = await link.boundingBox()
+      if (!bounds) throw new Error('회원 메뉴 위치를 찾지 못했습니다.')
+      await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
+      await page.mouse.down()
+      auth.state.hold = true
+      const checks = auth.state.checks
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect.poll(() => auth.state.checks).toBeGreaterThan(checks)
+      await expect(page.getByRole('link', { name: '관리자 계정', exact: true })).toHaveCount(0)
+      await expect(page.getByText(auth.state.session.admin.name, { exact: true })).toHaveCount(0)
+      expect(await topbar.boundingBox()).toEqual(headerBox)
+      expect(await original?.evaluate((element) => element.isConnected)).toBe(true)
+      expect(await generalMenuBoxes(menu)).toEqual(menuBoxes)
+      await page.mouse.up()
+      await expect(page.locator('.admin-return-status')).toBeVisible()
+      await expect(page).toHaveURL(/\/admin\/suwon$/)
+      expect(memberRequests).toBe(0)
+      auth.release()
+      await expect(
+        page.getByRole('cell', { name: '가상 총관리자 회원', exact: true }),
+      ).toBeVisible()
+      await expect(page.getByRole('link', { name: '회원 관리', exact: true })).toHaveAttribute(
+        'aria-current',
+        'page',
+      )
+    } finally {
+      auth.release()
+    }
+  })
+}
 
 test('복귀 확인 중 수정키 선택은 새 탭의 기본 링크 동작을 유지한다', async ({ page }) => {
   const auth = await authentication(page)
@@ -430,10 +442,24 @@ test('복귀 확인 중 수정키 선택은 새 탭의 기본 링크 동작을 �
     const checks = auth.state.checks
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await expect.poll(() => auth.state.checks).toBeGreaterThan(checks)
-    const opened = page.waitForEvent('popup')
-    await page.getByRole('link', { name: '회원 관리', exact: true }).click({
+    const link = page.getByRole('link', { name: '회원 관리', exact: true })
+    await link.evaluate((element) => {
+      document.addEventListener(
+        'click',
+        (event) => {
+          if (!(event.target instanceof Node) || !element.contains(event.target)) return
+          element.setAttribute('data-test-modifier', String(event.ctrlKey || event.metaKey))
+          element.setAttribute('data-test-prevented', String(event.defaultPrevented))
+        },
+        { once: true },
+      )
+    })
+    const opened = page.context().waitForEvent('page')
+    await link.click({
       modifiers: [process.platform === 'darwin' ? 'Meta' : 'Control'],
     })
+    await expect(link).toHaveAttribute('data-test-modifier', 'true')
+    await expect(link).toHaveAttribute('data-test-prevented', 'false')
     const popup = await opened
     await expect(popup).toHaveURL(/\/admin\/suwon\/members$/)
     await expect(page).toHaveURL(/\/admin\/suwon$/)

@@ -14,6 +14,7 @@ type ReturnCycle = {
   approved: boolean
   restoreFocus: boolean
   accountMenuSpace: boolean
+  layout?: { headerHeight: number; accountWidth?: number; accountHeight?: number }
 }
 
 type ReturnAccess = { adminId: string; version: number; role: string }
@@ -34,7 +35,10 @@ function setCycle(next: ReturnCycle | undefined) {
 }
 
 /** 복귀 확인의 권한 비교 정보와 일반 메뉴 의도를 메모리에 보관한다. */
-export function beginAdminReturn(restoreFocus = false) {
+export function beginAdminReturn(
+  restoreFocus = false,
+  layout?: { headerHeight: number; accountWidth?: number; accountHeight?: number },
+) {
   const state = adminSession.getSnapshot()
   if (!router || state.mode !== 'authenticated' || !state.session) return
   const match = /^\/admin\/([^/]+)(?:\/|$)/u.exec(router.state.location.pathname)
@@ -54,6 +58,7 @@ export function beginAdminReturn(restoreFocus = false) {
     approved: false,
     restoreFocus,
     accountMenuSpace: state.session.admin.role === 'super_admin',
+    layout,
   })
 }
 

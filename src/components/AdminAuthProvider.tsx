@@ -31,8 +31,17 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       if (refreshing || document.visibilityState !== 'visible') return
       refreshing = true
       const active = document.activeElement
+      const header = document.querySelector('.admin-shell > .topbar')
+      const account = document.querySelector('.admin-shell > .sidebar [data-return-account]')
       beginAdminReturn(
         active instanceof Element && Boolean(active.closest('[data-return-protected]')),
+        header
+          ? {
+              headerHeight: header.getBoundingClientRect().height,
+              accountWidth: account?.getBoundingClientRect().width,
+              accountHeight: account?.getBoundingClientRect().height,
+            }
+          : undefined,
       )
       void refreshSession()
     }

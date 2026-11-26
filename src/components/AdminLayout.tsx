@@ -157,13 +157,29 @@ export function AdminLayout({
   const navigationLinks = (
     <>
       {!returning && session?.admin.role === 'super_admin' && (
-        <NavLink to="/admin/accounts" className="nav-link" data-return-protected>
+        <NavLink
+          to="/admin/accounts"
+          className="nav-link"
+          data-return-protected
+          data-return-account
+        >
           <Users size={19} aria-hidden="true" />
           관리자 계정
         </NavLink>
       )}
       {returning && returnCycle?.accountMenuSpace && (
-        <span className="nav-link admin-return-placeholder" aria-hidden="true">
+        <span
+          className="nav-link admin-return-placeholder"
+          aria-hidden="true"
+          style={
+            !compactHeader && returnCycle?.layout?.accountWidth
+              ? {
+                  width: returnCycle.layout.accountWidth,
+                  minHeight: returnCycle.layout.accountHeight,
+                }
+              : undefined
+          }
+        >
           <Users size={19} aria-hidden="true" />
           {'\u00a0'}
         </span>
@@ -200,7 +216,10 @@ export function AdminLayout({
           </AdminMobileHeader>
         )}
         {!compactHeader && (
-          <header className="topbar">
+          <header
+            className="topbar"
+            style={returning ? { minHeight: returnCycle?.layout?.headerHeight } : undefined}
+          >
             {!returning && (
               <Link to={adminPath} className="brand" data-return-protected>
                 <span className="brand-symbol">M</span>
