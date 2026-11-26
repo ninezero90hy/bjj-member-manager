@@ -41,9 +41,12 @@ export const test = base.extend<{ nativeBrowser: Browser }>({
         const exited = once(child, 'exit')
         child.kill('SIGTERM')
         await Promise.race([exited, delay(3000)])
-        if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
+        if (child.exitCode === null && child.signalCode === null) {
+          child.kill('SIGKILL')
+          await Promise.race([exited, delay(2000)])
+        }
       }
-      await rm(profile, { recursive: true, force: true })
+      await rm(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 })
     }
   },
 })
