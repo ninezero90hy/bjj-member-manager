@@ -6,6 +6,8 @@ Vite + React + TypeScript SPA로 만드는 다지점 주짓수 도장 회원 관
 
 [#74 금액 제거](docs/money-removal.md)는 기존 개월권 선택·등록/연장·결제 수단·메모·결제 이력을 유지하며 상품·구매·결제·환불의 금액 입력·표시·응답과 과거 구조화 금액만 제거한다. 원격 DB 전환·과거 백업 정화·배포는 별도 운영 범위다.
 
+관리자 화면에 복귀한 직후 메뉴를 다시 선택해야 하는 문제를 수정했습니다. 복귀 재확인 중에도 같은 지점의 일반 메뉴를 선택할 수 있고, 권한이 확인된 뒤 마지막 선택이 열립니다. 이 문제를 계기로 검토한 링형 표시 변경은 취소했습니다. [탭 복귀 수정 PR #109](https://github.com/ninezero90hy/bjj-member-manager/pull/109) · [#67 결정 기록](https://github.com/ninezero90hy/bjj-member-manager/issues/67) · [공통 로딩바 안내](docs/architecture.md#브라우저-공통-로딩-표시)
+
 ## 운영 구성과 현재 상태
 
 운영 API는 **Cloudflare Workers Free**, 영구 데이터 원본은 **Cloudflare D1 Free**로 결정했습니다. Vite + React + TypeScript SPA를 유지하며 월 서비스 비용 0원을 목표로 합니다. 관리자 저장 완료 후 별도 태블릿의 다음 조회에서 최신 정보를 확인하는 방식입니다.
