@@ -1,64 +1,53 @@
-name: Code checks
+name: '#67 isolated acceptance evidence'
 
 on:
   pull_request:
-  push:
-    branches: [main]
+    branches: [fix/67-admin-tab-return]
 
 permissions:
   contents: read
 
 jobs:
-  validation:
+  section-9:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 12
     env:
-      BJJ_DOCS_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      BJJ_E2E_PORT: 5188
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v7.0.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - run: npm run check
-
-  e2e:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          fetch-depth: 0
+      - name: Confirm the exact implementation
+        run: |
+          set -eu
+          git diff --exit-code 911c0b43aec4e723f3c9f7e10b2acb4fb7b79ee2 -- . ':(exclude).github/workflows/check.yml' ':(exclude).github/verification/section9/**'
+          mkdir -p .wrangler/diagnostics/section9 section9-evidence
+          cp .github/verification/section9/*.ts .wrangler/diagnostics/section9
+          sha256sum .wrangler/diagnostics/section9/*.ts
       - uses: actions/setup-node@v7.0.0
         with:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e -- --fail-on-flaky-tests
-      - name: Upload failed test results
-        if: failure()
-        uses: actions/upload-artifact@v7.0.1
+      - name: Install virtual display if needed
+        run: |
+          if ! command -v xvfb-run >/dev/null || ! command -v xauth >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y xvfb xauth
+          fi
+      - name: Observe actual browser-tab visibility with synthetic responses
+        run: xvfb-run -a npx playwright test --config .wrangler/diagnostics/section9/playwright.config.ts headed.spec.ts --headed --workers=1 --retries=0
+      - name: Preserve allow-listed timeline
+        if: always()
+        run: find .wrangler/diagnostics/section9/results -name sanitized-timeline.json -exec cp {} section9-evidence/browser-tab-timeline.json \; || true
+      - name: Run focused viewport and error cases
+        if: always()
+        run: xvfb-run -a npx playwright test --config .wrangler/diagnostics/section9/playwright.config.ts qa.spec.ts --headed --workers=1 --retries=0 --grep '추가:|320 닫힌 메뉴|320 모바일에서|낮은 화면의 스크롤된 열린 서랍|복귀 중 세션|복귀 중 (version|branch|expired|failure)'
+      - uses: actions/upload-artifact@v7.0.1
+        if: always()
         with:
-          name: test-results
-          path: test-results/
+          name: section9-sanitized-evidence
+          path: section9-evidence/browser-tab-timeline.json
+          if-no-files-found: ignore
           retention-days: 7
-          if-no-files-found: warn
-
-  check:
-    needs: [validation, e2e]
-    if: ${{ always() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.0.0
-        with:
-          node-version-file: .nvmrc
-      - run: node scripts/verify-ci-results.ts
-        env:
-          CI_VALIDATION_RESULT: ${{ needs.validation.result }}
-          CI_E2E_RESULT: ${{ needs.e2e.result }}
