@@ -32,9 +32,9 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Install virtual display if needed
         run: |
-          if ! command -v xvfb-run >/dev/null || ! command -v xdotool >/dev/null || ! command -v openbox >/dev/null || ! command -v xauth >/dev/null; then
+          if ! command -v xvfb-run >/dev/null || ! command -v xdotool >/dev/null || ! command -v openbox >/dev/null || ! command -v xauth >/dev/null || ! command -v xprop >/dev/null; then
             sudo apt-get update
-            sudo apt-get install -y --no-install-recommends xvfb xauth xdotool openbox
+            sudo apt-get install -y --no-install-recommends xvfb xauth xdotool openbox x11-utils
           fi
       - name: Observe actual browser-tab visibility with synthetic responses
         run: xvfb-run -a bash .github/verification/section9/with-window-manager.sh npx playwright test --config .wrangler/diagnostics/section9/playwright.config.ts headed.spec.ts --headed --workers=1 --retries=0
@@ -49,6 +49,11 @@ jobs:
         env:
           SECTION9_PORT: 5189
         run: xvfb-run -a node .wrangler/diagnostics/section9/real-boundary.ts --headed
+      - name: Observe the pending real write and inspect its isolated D1 result
+        if: always()
+        env:
+          SECTION9_PORT: 5190
+        run: xvfb-run -a node .wrangler/diagnostics/section9/real-write.ts --headed
       - uses: actions/upload-artifact@v7.0.1
         if: always()
         with:

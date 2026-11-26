@@ -78,7 +78,11 @@ try {
     phase = 'browser-launch'
     browser = await chromium.launch({ headless: !process.argv.includes('--headed') })
     for (const scenario of ['logout', 'expired'] as const) {
-      phase = `browser-${scenario}`
+      const step = (name: string) => {
+        phase = `browser-${scenario}-${name}`
+        console.log(`단계 ${phase}`)
+      }
+      step('context')
       const context = await browser.newContext({ viewport: { width: 1280, height: 900 } })
       const page = await context.newPage()
       const other = await context.newPage()
@@ -91,6 +95,18 @@ try {
         let memberRequests = 0
         let businessWrites = 0
         let responseStatus = 0
+        const responseStatuses: Record<string, number> = {}
+        page.on('response', (response) => {
+          const path = new URL(response.url()).pathname
+          const kind = path === '/api/admin/auth/config' ? 'config'
+            : path === '/api/admin/me' ? 'me'
+            : path === '/api/admin/dojos/rouge-suwon/dashboard' ? 'dashboard'
+            : path === '/api/admin/dojos/rouge-suwon/members' ? 'members'
+            : undefined
+          if (!kind) return
+          responseStatuses[kind] = response.status()
+          console.log(`응답 ${scenario} ${kind} ${response.status()}`)
+        })
         page.on('request', (request) => {
           const path = new URL(request.url()).pathname
           if (path === '/api/admin/dojos/rouge-suwon/members' && request.method() === 'GET') memberRequests++
@@ -103,34 +119,59 @@ try {
           if (delayed) responseStatus = response.status()
           await route.fulfill({ response }).catch(() => undefined)
         })
-        await page.goto(`${origin}/admin/suwon`)
+        step('dashboard-navigation')
+        const documentResponse = await page.goto(`${origin}/admin/suwon`)
+        console.log(`문서 ${scenario} ${documentResponse?.status() ?? 0}`)
+        step('dashboard-visible')
         await page.getByRole('article', { name: '오늘 출석 인원' }).waitFor()
+        step('csrf-session-read')
         const session = await page.evaluate(async () => {
           const response = await fetch('/api/admin/me', { headers: { 'X-Bjj-Request': '1' } })
           if (!response.ok) throw new Error('session read failed')
           const value: { csrfToken: string } = await response.json()
           return value.csrfToken
         })
-        await other.goto(`${origin}/kiosk`)
+        step('other-tab-navigation')
+        const otherResponse = await other.goto(`${origin}/kiosk`)
+        console.log(`다른탭 문서 ${scenario} ${otherResponse?.status() ?? 0}`)
         if (scenario === 'logout') {
+          step('other-tab-logout')
           const status = await other.evaluate(async (csrf) => (await fetch('/api/admin/auth/logout', { method: 'POST', headers: { 'X-CSRF-Token': csrf } })).status, session)
+          console.log(`로그아웃 ${scenario} ${status}`)
           check(status === 204, 'other tab logout')
         }
+        if (scenario === 'expired') step('expiry-wait')
         if (scenario === 'expired') await wait(Math.max(0, expiry - Date.now()) + 500)
+        step('return-recheck-request')
+        const beforeVisibility = await page.evaluate(() => document.visibilityState)
+        console.log(`복귀 전 ${scenario} visibility=${beforeVisibility === 'visible' ? 'visible' : 'hidden'} meRequests=${meRequests}`)
         const before = meRequests
         delayed = true
         // Explicitly synthetic: server/D1 boundary is real, OS tab focus is not asserted here.
         await page.evaluate(() => window.dispatchEvent(new Event('focus')))
         for (let i = 0; i < 100 && meRequests === before; i++) await wait(50)
+        console.log(`복귀 요청 ${scenario} before=${before} after=${meRequests}`)
         check(meRequests > before, 'return session request missing')
+        step('pending-menu')
         await page.getByRole('link', { name: '회원 관리', exact: true }).click()
         check(new URL(page.url()).pathname === '/admin/suwon', 'premature navigation')
         check(memberRequests === 0 && businessWrites === 0, 'premature business request')
+        step('login-url')
         resolveGate()
         await page.waitForURL('**/login')
+        step('status-and-no-business')
         check(responseStatus === 401, 'server recheck status')
         check(memberRequests === 0 && businessWrites === 0, 'discarded intent requests')
         console.log(`격리 브라우저 ${scenario}: 서버 /me 401, 보류 GET/POST 0`)
+      } catch (error) {
+        const safe = await page.evaluate(() => ({
+          path: location.pathname === '/login' ? 'login' : location.pathname === '/admin/suwon' ? 'dashboard' : 'other',
+          loading: Boolean(document.querySelector('.auth-loading-frame')),
+          alert: Boolean(document.querySelector('[role=alert]')),
+          visible: document.visibilityState,
+        })).catch(() => ({ path: 'unavailable', loading: false, alert: false, visible: 'unavailable' }))
+        console.error('소독상태', JSON.stringify({ scenario, phase, ...safe, meRequests, memberRequests, businessWrites, responseStatus, responseStatuses }))
+        throw error
       } finally { await context.close() }
     }
   }
