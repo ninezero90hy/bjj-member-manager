@@ -177,6 +177,22 @@ describe('인증된 브라우저 route 조회', () => {
     expect(adminAuth.configuration).toHaveBeenCalledTimes(2)
   })
 
+  it('재확인 전 조회의 늦은 권한 오류는 새 범위에 적용하지 않는다', async () => {
+    const auth = createAdminSession()
+    const query = createAdminRouteQuery(auth)
+    const waiting = deferred<Error>()
+    const load = vi.fn(async () => {
+      throw await waiting.promise
+    })
+    const result = query({ ...OPTIONS, request: request(), load })
+    await vi.waitFor(() => expect(load).toHaveBeenCalledOnce())
+    await auth.refreshSession()
+    waiting.resolve(new AdminAuthError('FORBIDDEN', '오래된 권한 오류', 403))
+    expect(await result).toEqual({ epoch: 2 })
+    expect(auth.getSnapshot().mode).toBe('authenticated')
+    expect(adminAuth.configuration).toHaveBeenCalledTimes(2)
+  })
+
   it('복귀 확인으로 취소된 이동 조회는 인증 확정 전 완료하지 않는다', async () => {
     const auth = createAdminSession()
     const query = createAdminRouteQuery(auth)

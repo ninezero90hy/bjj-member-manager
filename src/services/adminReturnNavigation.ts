@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
-import type { createBrowserRouter } from 'react-router'
+import { createPath, parsePath, type createBrowserRouter } from 'react-router'
 import { adminSession, type AuthState } from './adminSession'
+import { GENERAL_ADMIN_PATHS } from '../config/adminNavigation'
 
 type Router = ReturnType<typeof createBrowserRouter>
 type ReturnCycle = {
@@ -11,6 +12,7 @@ type ReturnCycle = {
   navigationKey?: string
   destination?: string
   approved: boolean
+  restoreFocus: boolean
 }
 
 type ReturnAccess = { adminId: string; version: number; role: string }
@@ -31,7 +33,7 @@ function setCycle(next: ReturnCycle | undefined) {
 }
 
 /** 복귀 확인의 권한 비교 정보와 일반 메뉴 의도를 메모리에 보관한다. */
-export function beginAdminReturn() {
+export function beginAdminReturn(restoreFocus = false) {
   const state = adminSession.getSnapshot()
   if (!router || state.mode !== 'authenticated' || !state.session) return
   const match = /^\/admin\/([^/]+)(?:\/|$)/u.exec(router.state.location.pathname)
@@ -49,9 +51,11 @@ export function beginAdminReturn() {
     locationKey: router.state.location.key,
     navigationKey: router.state.navigation.location?.key,
     approved: false,
+    restoreFocus,
   })
 }
 
+/** 관리자 화면이 복귀 확인과 보류 메뉴 상태를 구독할 때 사용한다. */
 export function useAdminReturn() {
   return useSyncExternalStore(
     (listener) => {
@@ -65,7 +69,7 @@ export function useAdminReturn() {
 /** 클릭 시점에 인증 상태를 확인해 같은 지점의 일반 메뉴만 보류한다. */
 export function deferAdminMenu(destination: string): boolean {
   if (!cycle || cycle.approved || adminSession.getSnapshot().epoch !== cycle.epoch) return false
-  const allowed = ['', '/members', '/attendance', '/settings'].map(
+  const allowed = Object.values(GENERAL_ADMIN_PATHS).map(
     (suffix) => `/admin/${cycle?.branchSlug}${suffix}`,
   )
   if (!allowed.includes(destination)) return false
@@ -93,6 +97,7 @@ export function confirmAdminReturn(state: AuthState) {
   if (!access || !sameAccess(state, current, access)) {
     setCycle(undefined)
     if (router.state.navigation.location) {
+      if (state.mode === 'authenticated' && router.state.navigation.historyAction === 'POP') return
       const location =
         router.state.navigation.historyAction === 'POP'
           ? router.state.navigation.location
@@ -103,9 +108,13 @@ export function confirmAdminReturn(state: AuthState) {
     return
   }
   setCycle({ ...current, approved: true, destination: undefined })
-  if (current.destination) void router.navigate(current.destination)
+  if (current.destination) {
+    const replace = createPath(router.state.location) === createPath(parsePath(current.destination))
+    void router.navigate(current.destination, { replace })
+  }
 }
 
+/** Router 생성 직후 복귀 탐색을 구독하고 앱 정리 시 구독 해제 함수를 호출한다. */
 export function connectAdminReturn(nextRouter: Router) {
   router = nextRouter
   const unsubscribe = nextRouter.subscribe((state) => {

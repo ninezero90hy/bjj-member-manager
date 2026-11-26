@@ -6,8 +6,9 @@ import {
   Settings2,
   Users,
 } from 'lucide-react'
-import type { MouseEvent, ReactNode } from 'react'
+import { useLayoutEffect, useRef, type MouseEvent, type ReactNode } from 'react'
 import { branches, defaultBranch } from '../config/branches'
+import { GENERAL_ADMIN_PATHS } from '../config/adminNavigation'
 import { BranchContext } from '../hooks/useBranch'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { useCompactAdminHeader } from '../hooks/useCompactAdminHeader'
@@ -29,10 +30,15 @@ import {
 } from 'react-router'
 
 const navigation = [
-  { to: '/admin', label: '도장 현황', icon: LayoutDashboard, end: true },
-  { to: '/admin/members', label: '회원 관리', icon: Users },
-  { to: '/admin/attendance', label: '출석 기록', icon: CalendarCheck },
-  { to: '/admin/settings', label: '기본 설정', icon: Settings2 },
+  {
+    to: `/admin${GENERAL_ADMIN_PATHS.dashboard}`,
+    label: '도장 현황',
+    icon: LayoutDashboard,
+    end: true,
+  },
+  { to: `/admin${GENERAL_ADMIN_PATHS.members}`, label: '회원 관리', icon: Users },
+  { to: `/admin${GENERAL_ADMIN_PATHS.attendance}`, label: '출석 기록', icon: CalendarCheck },
+  { to: `/admin${GENERAL_ADMIN_PATHS.settings}`, label: '기본 설정', icon: Settings2 },
   { to: '/admin/development', label: '개발 기능', icon: ListChecks },
 ]
 
@@ -98,6 +104,20 @@ export function AdminLayout({
   const location = useLocation()
   const transition = useNavigation()
   const compactHeader = useCompactAdminHeader()
+  const shell = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (!returning || !returnCycle?.restoreFocus) return
+    const active = document.activeElement
+    if (
+      active instanceof HTMLElement &&
+      active.isConnected &&
+      active !== document.body &&
+      active !== document.documentElement &&
+      active.tagName !== 'DIALOG'
+    )
+      return
+    shell.current?.querySelector<HTMLElement>('[data-return-focus]')?.focus()
+  }, [returning, returnCycle?.epoch, returnCycle?.restoreFocus])
   const availableBranches = mode === 'preview' ? branches : (session?.dojos ?? [])
   const branch =
     returning && returnCycle && returnCycle.branchSlug === branchSlug
@@ -148,6 +168,7 @@ export function AdminLayout({
           to={to.replace('/admin', adminPath)}
           end={end}
           onClick={(event) => deferMenu(event, to.replace('/admin', adminPath))}
+          data-return-focus={to === `/admin${GENERAL_ADMIN_PATHS.dashboard}` ? '' : undefined}
           className={({ isActive, isPending }) =>
             `nav-link${isActive ? ' active' : ''}${isPending ? ' pending' : ''}`
           }
@@ -160,13 +181,14 @@ export function AdminLayout({
   )
   return (
     <BranchContext.Provider value={branch}>
-      <div className="admin-shell">
+      <div className="admin-shell" ref={shell}>
         {compactHeader && (
           <AdminMobileHeader
             key={location.key}
             branch={branch}
             availableBranches={availableBranches}
             returning={returning}
+            pending={Boolean(returning && returnCycle?.destination)}
           >
             {navigationLinks}
           </AdminMobileHeader>
@@ -174,7 +196,7 @@ export function AdminLayout({
         {!compactHeader && (
           <header className="topbar">
             {!returning && (
-              <Link to={adminPath} className="brand">
+              <Link to={adminPath} className="brand" data-return-protected>
                 <span className="brand-symbol">M</span>
                 <span>
                   MAT<span className="brand-caption">주짓수 도장 관리</span>
@@ -182,7 +204,7 @@ export function AdminLayout({
               </Link>
             )}
             {!returning && (
-              <label className="branch-selector">
+              <label className="branch-selector" data-return-protected>
                 <span className="branch-selector-label">관리 지점</span>
                 <SelectControl
                   aria-label="관리 지점"
@@ -198,13 +220,17 @@ export function AdminLayout({
               </label>
             )}
             {!returning && (
-              <Link className="button button-outline" to={`/kiosk/${branch.slug}`}>
+              <Link
+                className="button button-outline"
+                to={`/kiosk/${branch.slug}`}
+                data-return-protected
+              >
                 태블릿 화면
                 <ArrowUpRight size={16} aria-hidden="true" />
               </Link>
             )}
             {!returning && session && (
-              <div className="admin-session-control">
+              <div className="admin-session-control" data-return-protected>
                 <span>{session.admin.name}</span>
                 <button className="button button-outline" onClick={() => void logout()}>
                   로그아웃
@@ -231,10 +257,12 @@ export function AdminLayout({
             )}
             {returning ? (
               <>
-                <SessionLoadingPage allowKiosk={false} embedded />
                 {returnCycle?.destination && (
-                  <p role="status">권한 확인 후 선택한 화면으로 이동합니다.</p>
+                  <p className="admin-return-status" role="status">
+                    권한 확인 후 선택한 화면으로 이동합니다.
+                  </p>
                 )}
+                <SessionLoadingPage allowKiosk={false} embedded />
               </>
             ) : (
               <div key={accessKey}>{children ?? <Outlet />}</div>

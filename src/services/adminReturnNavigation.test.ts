@@ -32,6 +32,8 @@ it('복귀 중 최신 메뉴를 먼저 승인해 이미 진행 중인 이전 조
     expiresAt: '2099-01-01T00:00:00.000Z',
   }
   const nextSession = deferred<AdminSession>()
+  const sameUrlSession = deferred<AdminSession>()
+  const querySession = deferred<AdminSession>()
   const previous = deferred<void>()
   const nextMember = deferred<void>()
   const changedSession = deferred<AdminSession>()
@@ -107,6 +109,33 @@ it('복귀 중 최신 메뉴를 먼저 승인해 이미 진행 중인 이전 조
     await vi.waitFor(() => expect(router.state.navigation.state).toBe('idle'))
     expect(router.state.location.pathname).toBe('/admin/suwon/settings')
 
+    vi.mocked(adminAuth.session).mockReturnValue(sameUrlSession.promise)
+    beginAdminReturn()
+    const sameUrlRefresh = adminSession.refreshSession()
+    expect(deferAdminMenu('/admin/suwon/settings')).toBe(true)
+    sameUrlSession.resolve(session)
+    await sameUrlRefresh
+    await vi.waitFor(() => expect(router.state.navigation.state).toBe('idle'))
+    expect(router.state.historyAction).toBe('REPLACE')
+    await router.navigate(-1)
+    expect(router.state.location.pathname).toBe('/admin/suwon')
+    await router.navigate(1)
+    expect(router.state.location.pathname).toBe('/admin/suwon/settings')
+
+    await router.navigate('/admin/suwon/settings?view=all#details', { replace: true })
+    vi.mocked(adminAuth.session).mockReturnValue(querySession.promise)
+    beginAdminReturn()
+    const queryRefresh = adminSession.refreshSession()
+    expect(deferAdminMenu('/admin/suwon/settings')).toBe(true)
+    querySession.resolve(session)
+    await queryRefresh
+    await vi.waitFor(() => expect(router.state.navigation.state).toBe('idle'))
+    expect(router.state.historyAction).toBe('PUSH')
+    await router.navigate(-1)
+    expect(router.state.location.search).toBe('?view=all')
+    expect(router.state.location.hash).toBe('#details')
+    await router.navigate(1)
+
     await router.navigate('/admin/suwon/settings', { replace: true, state: { source: 'test' } })
     memberResponse = nextMember
     void router.navigate('/admin/suwon/members')
@@ -123,6 +152,7 @@ it('복귀 중 최신 메뉴를 먼저 승인해 이미 진행 중인 이전 조
     nextMember.resolve()
     expect(router.state.location.pathname).toBe('/admin/suwon/settings')
 
+    const originalPopKey = router.state.location.key
     await router.navigate('/admin/suwon')
     vi.mocked(adminAuth.session).mockReturnValue(popSession.promise)
     beginAdminReturn()
@@ -137,6 +167,9 @@ it('복귀 중 최신 메뉴를 먼저 승인해 이미 진행 중인 이전 조
     popSession.resolve({ ...session, admin: { ...session.admin, version: 3 } })
     await popRefresh
     await vi.waitFor(() => expect(router.state.location.pathname).toBe('/admin/suwon/settings'))
+    expect(router.state.historyAction).toBe('POP')
+    expect(router.state.location.key).toBe(originalPopKey)
+    expect(router.state.location.state).toEqual({ source: 'test' })
     expect(requests.filter((item) => item === 'members')).toHaveLength(2)
     await router.navigate(1)
     expect(router.state.location.pathname).toBe('/admin/suwon')
@@ -180,6 +213,8 @@ it('복귀 중 최신 메뉴를 먼저 승인해 이미 진행 중인 이전 조
     exitSession.resolve(session)
     earlierPop.resolve()
     nextSession.resolve(session)
+    sameUrlSession.resolve(session)
+    querySession.resolve(session)
     unsubscribe()
     disconnect()
     router.dispose()

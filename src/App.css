@@ -507,6 +507,15 @@
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+.admin-return-status,
+.mobile-return-status {
+  margin: 0 0 var(--mat-space-3);
+  color: var(--mat-primary);
+  font-size: var(--mat-text-caption);
+}
+.admin-shell:has(.mobile-header-dialog[open]) .admin-return-status {
+  display: none;
+}
 .mobile-navigation-status {
   position: absolute;
   top: 0;

@@ -30,7 +30,10 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     const recheckAccess = () => {
       if (refreshing || document.visibilityState !== 'visible') return
       refreshing = true
-      beginAdminReturn()
+      const active = document.activeElement
+      beginAdminReturn(
+        active instanceof Element && Boolean(active.closest('[data-return-protected]')),
+      )
       void refreshSession()
     }
     window.addEventListener('focus', recheckAccess)

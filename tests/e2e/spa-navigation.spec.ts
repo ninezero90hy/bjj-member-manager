@@ -37,7 +37,6 @@ function gate() {
 }
 
 async function authentication(page: Page) {
-  const state = { checks: 0, hold: false }
   const pending = gate()
   const session: AdminSession = {
     admin: {
@@ -51,6 +50,7 @@ async function authentication(page: Page) {
     csrfToken: 'synthetic-navigation-csrf',
     expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
   }
+  const state = { checks: 0, hold: false, status: 200, session }
   await page.route('**/api/admin/auth/config', (route) =>
     route.fulfill({
       json: {
@@ -64,7 +64,9 @@ async function authentication(page: Page) {
   await page.route('**/api/admin/me', async (route) => {
     state.checks += 1
     if (state.hold) await pending.waiting
-    await route.fulfill({ json: session }).catch(() => undefined)
+    const json =
+      state.status === 200 ? state.session : { code: 'AUTH_FAILURE', message: '가상 인증 실패' }
+    await route.fulfill({ status: state.status, json }).catch(() => undefined)
   })
   return { state, release: pending.release }
 }
@@ -149,6 +151,9 @@ test('복귀 재확인 중 첫 메뉴 활성화는 보호 화면을 숨기고 �
     await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toHaveCount(0)
     expect(await original?.evaluate((element) => element.isConnected)).toBe(true)
     await page.mouse.up()
+    await expect(page.getByText('권한 확인 후 선택한 화면으로 이동합니다.')).toBeInViewport({
+      ratio: 1,
+    })
     expect(memberRequests).toBe(0)
     await expect(page).toHaveURL(/\/admin\/suwon$/)
     auth.release()
@@ -258,55 +263,238 @@ test('복귀 전에 시작한 이동보다 확인 중 최신 메뉴가 우선한
 })
 
 test.describe('복귀 중 모바일 일반 메뉴', () => {
-  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+  test.use({ hasTouch: true })
 
-  test('열린 메뉴의 터치 한 번으로 확인 뒤 선택한 화면에 도달한다', async ({ page }) => {
-    const auth = await authentication(page)
-    let memberRequests = 0
-    await page.route('**/api/admin/dojos/rouge-suwon/dashboard', (route) =>
-      route.fulfill({
-        json: {
-          branchId: BRANCH.id,
-          today: TODAY,
-          expiryThrough: '2026-10-14',
-          attendanceCount: 7,
-          activeCount: 11,
-          expiringCount: 0,
-          members: [],
-        },
-      }),
-    )
-    await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) => {
-      memberRequests += 1
-      return route.fulfill({ json: directory('가상 모바일 회원') })
+  for (const width of [320, 390])
+    test(`열린 메뉴의 터치 한 번으로 확인 뒤 선택한 화면에 도달한다 ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 })
+      const auth = await authentication(page)
+      let memberRequests = 0
+      await page.route('**/api/admin/dojos/rouge-suwon/dashboard', (route) =>
+        route.fulfill({
+          json: {
+            branchId: BRANCH.id,
+            today: TODAY,
+            expiryThrough: '2026-10-14',
+            attendanceCount: 7,
+            activeCount: 11,
+            expiringCount: 0,
+            members: [],
+          },
+        }),
+      )
+      await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) => {
+        memberRequests += 1
+        return route.fulfill({ json: directory('가상 모바일 회원') })
+      })
+      try {
+        await page.goto('/admin/suwon')
+        await page.getByRole('button', { name: '관리자 메뉴 열기' }).click()
+        const link = page.getByRole('link', { name: '회원 관리', exact: true })
+        await link.evaluate((element) => {
+          element.addEventListener('pointerdown', () => window.dispatchEvent(new Event('focus')), {
+            once: true,
+          })
+        })
+        const checks = auth.state.checks
+        auth.state.hold = true
+        await link.tap()
+        await expect.poll(() => auth.state.checks).toBeGreaterThan(checks)
+        await expect(page.getByRole('combobox', { name: '관리 지점' })).toHaveCount(0)
+        await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toHaveCount(0)
+        const notice = page.getByRole('status').filter({ hasText: '권한 확인 후 선택한 화면' })
+        await expect(notice).toBeInViewport({ ratio: 1 })
+        await page.getByRole('button', { name: '관리자 메뉴 열기' }).click()
+        const dialog = page.getByRole('dialog', { name: '관리자 메뉴' })
+        await expect(dialog.getByRole('status')).toBeInViewport({ ratio: 1 })
+        await expect(page.locator('.admin-return-status')).toBeHidden()
+        await page.keyboard.press('Escape')
+        await expect(dialog).not.toBeVisible()
+        await expect(page.getByRole('button', { name: '관리자 메뉴 열기' })).toBeFocused()
+        await expect(notice).toBeInViewport({ ratio: 1 })
+        expect(await page.evaluate(() => document.body.style.overflow)).not.toBe('hidden')
+        expect(memberRequests).toBe(0)
+        await expect(page).toHaveURL(/\/admin\/suwon$/)
+        auth.release()
+        await expect(page).toHaveURL(/\/admin\/suwon\/members$/)
+        await expect(
+          page.getByRole('cell', { name: '가상 모바일 회원', exact: true }),
+        ).toBeVisible()
+        expect(memberRequests).toBe(1)
+      } finally {
+        auth.release()
+      }
     })
+})
+
+async function focusDashboard(page: Page) {
+  await page.route('**/api/admin/dojos/rouge-suwon/dashboard', (route) =>
+    route.fulfill({
+      json: {
+        branchId: BRANCH.id,
+        today: TODAY,
+        expiryThrough: '2026-10-14',
+        attendanceCount: 7,
+        activeCount: 11,
+        expiringCount: 0,
+        members: [],
+      },
+    }),
+  )
+  await page.goto('/admin/suwon')
+  await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toBeVisible()
+}
+
+for (const name of ['관리 지점', '로그아웃']) {
+  test(`PC 복귀는 제거된 ${name} 포커스를 안전한 메뉴로 옮긴다`, async ({ page }) => {
+    const auth = await authentication(page)
     try {
-      await page.goto('/admin/suwon')
+      await focusDashboard(page)
+      const control =
+        name === '관리 지점'
+          ? page.getByRole('combobox', { name })
+          : page.getByRole('button', { name })
+      await control.focus()
+      await expect(control).toBeFocused()
+      auth.state.hold = true
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect(control).toHaveCount(0)
+      await expect(page.getByRole('link', { name: '도장 현황', exact: true })).toBeFocused()
+    } finally {
+      auth.release()
+    }
+  })
+}
+
+test('복귀 전 이미 포커스를 잃은 보호 컨트롤은 메뉴 포커스를 빼앗지 않는다', async ({ page }) => {
+  const auth = await authentication(page)
+  try {
+    await focusDashboard(page)
+    const control = page.getByRole('combobox', { name: '관리 지점' })
+    await control.focus()
+    await control.blur()
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
+    auth.state.hold = true
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(control).toHaveCount(0)
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
+  } finally {
+    auth.release()
+  }
+})
+
+test.describe('복귀 중 모바일 포커스', () => {
+  test.use({ hasTouch: true })
+  for (const width of [320, 390]) {
+    for (const name of ['관리 지점', '계정 메뉴 열기']) {
+      test(`열린 일반 메뉴의 제거된 ${name} 포커스를 복원한다 ${width}`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 844 })
+        const auth = await authentication(page)
+        try {
+          await focusDashboard(page)
+          await page.getByRole('button', { name: '관리자 메뉴 열기' }).click()
+          const dialog = page.getByRole('dialog', { name: '관리자 메뉴' })
+          const control =
+            name === '관리 지점'
+              ? dialog.getByRole('combobox', { name })
+              : dialog.getByRole('button', { name })
+          await control.focus()
+          await expect(control).toBeFocused()
+          auth.state.hold = true
+          await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+          await expect(control).toHaveCount(0)
+          await expect(dialog).toBeVisible()
+          await expect(dialog.getByRole('button', { name: '관리자 메뉴 닫기' })).toBeFocused()
+          await page.keyboard.press('Tab')
+          await expect(dialog.getByRole('link', { name: '도장 현황', exact: true })).toBeFocused()
+          await page.keyboard.press('Escape')
+          await expect(page.getByRole('button', { name: '관리자 메뉴 열기' })).toBeFocused()
+          expect(await page.evaluate(() => document.body.style.overflow)).not.toBe('hidden')
+        } finally {
+          auth.release()
+        }
+      })
+    }
+  }
+  test('일반 메뉴 링크의 포커스와 DOM은 복귀 중 유지된다', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const auth = await authentication(page)
+    try {
+      await focusDashboard(page)
       await page.getByRole('button', { name: '관리자 메뉴 열기' }).click()
       const link = page.getByRole('link', { name: '회원 관리', exact: true })
-      await link.evaluate((element) => {
-        element.addEventListener('pointerdown', () => window.dispatchEvent(new Event('focus')), {
-          once: true,
-        })
-      })
-      const checks = auth.state.checks
+      await link.focus()
+      const original = await link.elementHandle()
       auth.state.hold = true
-      await link.tap()
-      await expect.poll(() => auth.state.checks).toBeGreaterThan(checks)
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
       await expect(page.getByRole('combobox', { name: '관리 지점' })).toHaveCount(0)
-      await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toHaveCount(0)
-      await expect(page.getByText('권한 확인 후 선택한 화면으로 이동합니다.')).toBeVisible()
-      expect(memberRequests).toBe(0)
-      await expect(page).toHaveURL(/\/admin\/suwon$/)
+      expect(await original?.evaluate((element) => element.isConnected)).toBe(true)
+      await expect(link).toBeFocused()
+    } finally {
       auth.release()
-      await expect(page).toHaveURL(/\/admin\/suwon\/members$/)
-      await expect(page.getByRole('cell', { name: '가상 모바일 회원', exact: true })).toBeVisible()
-      expect(memberRequests).toBe(1)
+    }
+  })
+  test('열린 계정 서랍은 정보를 제거하고 안전한 버튼에 포커스를 둔다', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const auth = await authentication(page)
+    try {
+      await focusDashboard(page)
+      await page.getByRole('button', { name: '계정 메뉴 열기' }).click()
+      await expect(page.getByText('가상 전환 관리자', { exact: true })).toBeVisible()
+      auth.state.hold = true
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect(page.getByText('가상 전환 관리자', { exact: true })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: '관리자 메뉴 열기' })).toBeFocused()
+      expect(await page.evaluate(() => document.body.style.overflow)).not.toBe('hidden')
     } finally {
       auth.release()
     }
   })
 })
+
+for (const outcome of ['version', 'branch', 'expired', 'failure'] as const) {
+  test(`복귀 중 ${outcome}은 보류 목적지를 폐기한다`, async ({ page }) => {
+    const auth = await authentication(page)
+    let memberRequests = 0
+    await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) => {
+      memberRequests += 1
+      return route.fulfill({ json: directory('가상 폐기 목적지') })
+    })
+    try {
+      await focusDashboard(page)
+      auth.state.hold = true
+      const checks = auth.state.checks
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect.poll(() => auth.state.checks).toBeGreaterThan(checks)
+      await page.getByRole('link', { name: '회원 관리', exact: true }).click()
+      await expect(page.getByText('권한 확인 후 선택한 화면으로 이동합니다.')).toBeInViewport({
+        ratio: 1,
+      })
+      await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toHaveCount(0)
+      expect(memberRequests).toBe(0)
+      if (outcome === 'version')
+        auth.state.session = {
+          ...auth.state.session,
+          admin: { ...auth.state.session.admin, version: 2 },
+        }
+      if (outcome === 'branch') auth.state.session = { ...auth.state.session, dojos: [] }
+      if (outcome === 'expired') auth.state.status = 401
+      if (outcome === 'failure') auth.state.status = 500
+      auth.release()
+      if (outcome === 'expired' || outcome === 'failure') await expect(page).toHaveURL(/\/login$/)
+      if (outcome === 'branch')
+        await expect(
+          page.getByRole('heading', { name: '이 지점에 접근할 수 없습니다' }),
+        ).toBeVisible()
+      if (outcome === 'version')
+        await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toBeVisible()
+      expect(memberRequests).toBe(0)
+      await expect(page.getByText('가상 폐기 목적지')).toHaveCount(0)
+    } finally {
+      auth.release()
+    }
+  })
+}
 
 test('동일 권한 버전의 재확인도 이전 조회와 개인정보를 폐기하고 새 응답만 표시한다', async ({
   page,

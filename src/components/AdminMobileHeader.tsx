@@ -13,11 +13,13 @@ export function AdminMobileHeader({
   branch,
   availableBranches,
   returning,
+  pending,
   children,
 }: {
   branch: Branch
   availableBranches: readonly Branch[]
   returning: boolean
+  pending: boolean
   children: ReactNode
 }) {
   const { epoch, session, logout } = useAdminAuth()
@@ -72,6 +74,7 @@ export function AdminMobileHeader({
       <header className="topbar mobile-admin-header">
         <button
           ref={navigationButton}
+          data-return-focus
           type="button"
           className="button button-outline mobile-header-icon"
           aria-label={menu === 'navigation' ? '관리자 메뉴 닫기' : '관리자 메뉴 열기'}
@@ -82,13 +85,14 @@ export function AdminMobileHeader({
           {menu === 'navigation' ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
         </button>
         {!returning && (
-          <Link to={`/admin/${branch.slug}`} className="brand">
+          <Link to={`/admin/${branch.slug}`} className="brand" data-return-protected>
             MAT
           </Link>
         )}
         {!returning && (
           <SelectControl
             aria-label="관리 지점"
+            data-return-protected
             value={branch.slug}
             onChange={(event) => navigate(`/admin/${event.target.value}`)}
           >
@@ -102,6 +106,7 @@ export function AdminMobileHeader({
         {!returning && session && (
           <button
             ref={accountButton}
+            data-return-protected
             type="button"
             className="button button-outline mobile-header-icon"
             aria-label={menu === 'account' ? '계정 메뉴 닫기' : '계정 메뉴 열기'}
@@ -156,10 +161,15 @@ export function AdminMobileHeader({
                   setMenu(null)
               }}
             >
+              {pending && (
+                <p className="mobile-return-status" role="status">
+                  권한 확인 후 선택한 화면으로 이동합니다.
+                </p>
+              )}
               {children}
               {!returning && (
                 <div className="mobile-navigation-utilities">
-                  <Link className="nav-link" to={`/kiosk/${branch.slug}`}>
+                  <Link className="nav-link" to={`/kiosk/${branch.slug}`} data-return-protected>
                     <Tablet size={20} aria-hidden="true" />
                     태블릿 화면
                     <ArrowUpRight size={18} aria-hidden="true" />
