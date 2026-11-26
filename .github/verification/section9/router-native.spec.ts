@@ -249,31 +249,32 @@ test('실제 탭 전환 중 최신 메뉴 반복 입력은 한 번 처리된다'
     const routerExposed = await installRouterProbe(page).catch(() => false)
     log({ event: 'router-probe', source: routerExposed ? 'react-fiber-checkpoint' : 'not-exposed' })
     await page.evaluate(() => { document.title = 'SECTION9_NATIVE_TAB_PROOF' })
-    let windowId: string
-    let windowSource = 'title'
-    try {
-      const found = await xdotool('xdotool', ['search', '--sync', '--limit', '1', '--onlyvisible', '--name', 'SECTION9_NATIVE_TAB_PROOF'], { timeout: 3000 })
-      windowId = found.stdout.trim()
-    } catch {
-      const active = await xdotool('xdotool', ['getactivewindow'], { timeout: 5000 })
-      windowId = active.stdout.trim()
-      windowSource = 'active-class'
+    const managedChromiumWindows = async () => {
+      const property = await xdotool('xprop', ['-root', '_NET_CLIENT_LIST'], { timeout: 5000 })
+      const ids = [...new Set(property.stdout.match(/0x[0-9a-f]+/gi) ?? [])]
+      const matches: string[] = []
+      for (const id of ids) {
+        const windowId = String(Number.parseInt(id, 16))
+        try {
+          const result = await xdotool('xdotool', ['getwindowpid', windowId], { timeout: 5000 })
+          const pid = result.stdout.trim()
+          if (!/^\d+$/.test(pid)) continue
+          const executable = await fs.readlink(`/proc/${pid}/exe`)
+          if (/\/chrome-linux64\/chrome$/.test(executable)) matches.push(windowId)
+        } catch {
+          // X11 may list a transient window before publishing its process identity.
+        }
+      }
+      return matches
     }
+    let windowId = ''
+    await expect.poll(async () => {
+      const matches = await managedChromiumWindows()
+      windowId = matches.length === 1 ? matches[0] : ''
+      return matches.length
+    }, { timeout: 7000 }).toBe(1)
     expect(windowId).toMatch(/^\d+$/)
-    const knownChromiumClass = async (id: string) => {
-      if (!/^\d+$/.test(id)) return false
-      const result = await xdotool('xprop', ['-id', id, 'WM_CLASS'], { timeout: 5000 })
-      const property = /^WM_CLASS\(STRING\) = "[a-z0-9-]{1,64}", "([a-z0-9-]{1,64})"\s*$/i.exec(result.stdout)
-      return /^(?:chromium(?:-browser)?|(?:google-)?chrome(?:-stable|-for-testing)?)$/i.test(property?.[1] ?? '')
-    }
-    expect(await knownChromiumClass(windowId)).toBe(true)
-    const matching = await xdotool('xdotool', ['search', '--onlyvisible', '--class', '[Cc]hrom'], { timeout: 5000 })
-    const ids = [...new Set(matching.stdout.trim().split(/\s+/).filter(Boolean))]
-    const classes = await Promise.all(ids.map(async (id) => ({ id, allowed: await knownChromiumClass(id) })))
-    const windows = classes.filter((entry) => entry.allowed).map((entry) => entry.id)
-    expect(windows).toHaveLength(1)
-    expect(windows[0]).toBe(windowId)
-    log({ event: 'native-window', source: windowSource, singleChromiumWindow: true })
+    log({ event: 'native-window', source: 'x11-managed-playwright-chrome-process', singleChromiumWindow: true })
     await native('windowactivate', '--sync', windowId)
     const initialActive = await xdotool('xdotool', ['getactivewindow'], { timeout: 5000 })
     expect(initialActive.stdout.trim()).toBe(windowId)

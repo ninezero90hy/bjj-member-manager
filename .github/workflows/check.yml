@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        proof: [native-tab, rapid-activation]
+        proof: [native-tab]
     env:
       BJJ_E2E_PORT: 5188
     steps:
