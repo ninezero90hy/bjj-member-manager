@@ -43,10 +43,10 @@ jobs:
           fi
       - name: Observe actual browser-tab visibility with synthetic API responses
         if: matrix.proof == 'native-tab'
-        run: xvfb-run -a bash .github/verification/section9/with-window-manager.sh npx playwright test --config .wrangler/diagnostics/section9/playwright.config.ts headed.spec.ts --headed --workers=1 --retries=0
+        run: xvfb-run -a bash .github/verification/section9/with-window-manager.sh npx playwright test --config .wrangler/diagnostics/section9/playwright.config.ts router-native.spec.ts --headed --workers=1 --retries=0
       - name: Verify rapid selections with a controlled focus event
         if: matrix.proof == 'rapid-activation'
-        run: npx playwright test --config .wrangler/diagnostics/section9/playwright.config.ts synthetic.spec.ts --workers=1 --retries=0
+        run: npx playwright test --config .wrangler/diagnostics/section9/playwright.config.ts router-synthetic.spec.ts --workers=1 --retries=0
       - name: Preserve only the allow-listed timeline
         if: always()
         run: find .wrangler/diagnostics/section9/results -name sanitized-timeline.json -exec cp {} section9-evidence/browser-tab-timeline.json \; || true
