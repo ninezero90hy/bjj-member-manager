@@ -1307,6 +1307,8 @@ test('회원 GET 403 뒤 늦은 출석·감사 응답과 열린 정정 초안을
   let markAudit: (() => void) | undefined
   let finishAttendance: (() => void) | undefined
   let finishAudit: (() => void) | undefined
+  let failAttendance: ((error: unknown) => void) | undefined
+  let failAudit: ((error: unknown) => void) | undefined
   const saveStarted = new Promise<void>((resolve) => {
     markSave = resolve
   })
@@ -1325,11 +1327,13 @@ test('회원 GET 403 뒤 늦은 출석·감사 응답과 열린 정정 초안을
   const auditStarted = new Promise<void>((resolve) => {
     markAudit = resolve
   })
-  const attendanceFinished = new Promise<void>((resolve) => {
+  const attendanceFinished = new Promise<void>((resolve, reject) => {
     finishAttendance = resolve
+    failAttendance = reject
   })
-  const auditFinished = new Promise<void>((resolve) => {
+  const auditFinished = new Promise<void>((resolve, reject) => {
     finishAudit = resolve
+    failAudit = reject
   })
   await page.route('**/api/admin/me', (route) =>
     route.fulfill({
@@ -1358,7 +1362,7 @@ test('회원 GET 403 뒤 늦은 출석·감사 응답과 열린 정정 초안을
     }
     if (refreshStarted) {
       await denialWaiting
-      return route.fulfill({ status: 403, json: { code: 'FORBIDDEN' } }).catch(() => undefined)
+      return route.fulfill({ status: 403, json: { code: 'FORBIDDEN' } })
     }
     return route.fulfill({
       json: { branchId: profile.branchId, member: profile, today: date, environment: 'test' },
@@ -1369,20 +1373,26 @@ test('회원 GET 403 뒤 늦은 출석·감사 응답과 열린 정정 초안을
     return route.fulfill({ status: 503 })
   })
   await page.route('**/members/member/attendances', async (route) => {
-    if (refreshStarted) {
+    const isRefresh = refreshStarted
+    if (isRefresh) {
       markAttendance?.()
       await readsWaiting
     }
-    await route.fulfill({
-      json: {
-        branchId: profile.branchId,
-        memberId: profile.id,
-        date: null,
-        today: date,
-        entries: [refreshStarted ? lateEntry : storedEntry],
-      },
-    })
-    if (refreshStarted) finishAttendance?.()
+    try {
+      await route.fulfill({
+        json: {
+          branchId: profile.branchId,
+          memberId: profile.id,
+          date: null,
+          today: date,
+          entries: [isRefresh ? lateEntry : storedEntry],
+        },
+      })
+      if (isRefresh) finishAttendance?.()
+    } catch (error) {
+      if (isRefresh) failAttendance?.(error)
+      throw error
+    }
   })
   await page.route('**/members/member/attendances/changes', async (route) => {
     if (!refreshStarted)
@@ -1391,10 +1401,15 @@ test('회원 GET 403 뒤 늦은 출석·감사 응답과 열린 정정 초안을
       })
     markAudit?.()
     await readsWaiting
-    await route.fulfill({
-      json: { branchId: profile.branchId, memberId: profile.id, entries: [lateAudit] },
-    })
-    finishAudit?.()
+    try {
+      await route.fulfill({
+        json: { branchId: profile.branchId, memberId: profile.id, entries: [lateAudit] },
+      })
+      finishAudit?.()
+    } catch (error) {
+      failAudit?.(error)
+      throw error
+    }
   })
   try {
     await page.goto('/admin/suwon/members/member')
@@ -1416,7 +1431,14 @@ test('회원 GET 403 뒤 늦은 출석·감사 응답과 열린 정정 초안을
     releaseSave?.()
     await Promise.all([attendanceStarted, auditStarted])
     denied = true
+    const deniedResponse = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === '/api/admin/dojos/rouge-suwon/members/member' &&
+        response.request().method() === 'GET' &&
+        response.status() === 403,
+    )
     releaseDenial?.()
+    await deniedResponse
     await expect(dialog).toHaveCount(0)
     releaseReads?.()
     await Promise.all([attendanceFinished, auditFinished])
@@ -1444,6 +1466,12 @@ test('회원 GET 403 뒤 늦은 출석·감사 응답과 열린 정정 초안을
           },
         ]),
       )
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    )
     await expect(page.getByText(profile.name, { exact: true })).toHaveCount(0)
     await expect(page.getByText('폐기할 출석 초안')).toHaveCount(0)
     await expect(page.getByText('늦은 출석 원문')).toHaveCount(0)
