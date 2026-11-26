@@ -1260,6 +1260,42 @@ test('행과 조회 세대가 바뀌어도 불명확 정정은 최초 대상·�
 
 test('회원 GET 403 뒤 늦은 출석·감사 응답과 열린 정정 초안을 배제한다', async ({ page }) => {
   await memberDetail(page)
+  await page.addInitScript(() => {
+    const reads: { path: string; status: number; aborted: boolean; body: unknown }[] = []
+    Object.defineProperty(window, '__attendanceReads', { value: reads })
+    const originalFetch = window.fetch.bind(window)
+    window.fetch = async (input, init) => {
+      if (typeof input !== 'string' || (init?.method ?? 'GET').toUpperCase() !== 'GET')
+        return originalFetch(input, init)
+      const path = new URL(input, window.location.origin).pathname
+      if (
+        path !== '/api/admin/dojos/rouge-suwon/members/member/attendances' &&
+        path !== '/api/admin/dojos/rouge-suwon/members/member/attendances/changes'
+      )
+        return originalFetch(input, init)
+      const signal = init?.signal
+      const response = await originalFetch(input, { ...init, signal: undefined })
+      const readJson = response.json.bind(response)
+      response.json = async () => {
+        const body: unknown = await readJson()
+        reads.push({ path, status: response.status, aborted: signal?.aborted ?? false, body })
+        return body
+      }
+      return response
+    }
+  })
+  const lateEntry = { ...storedEntry, reason: '늦은 출석 원문' }
+  const lateAudit = {
+    id: 'late-audit',
+    attendanceId: storedEntry.id,
+    operation: 'attendance.created',
+    beforeJson: null,
+    afterJson: JSON.stringify({ id: storedEntry.id, checkedInAt: storedEntry.checkedInAt }),
+    reason: '늦은 감사 원문',
+    recordedById: null,
+    recordedBy: '가상 처리자',
+    recordedAt: storedEntry.checkedInAt,
+  }
   let denied = false
   let refreshStarted = false
   let writes = 0
@@ -1337,17 +1373,15 @@ test('회원 GET 403 뒤 늦은 출석·감사 응답과 열린 정정 초안을
       markAttendance?.()
       await readsWaiting
     }
-    await route
-      .fulfill({
-        json: {
-          branchId: profile.branchId,
-          memberId: profile.id,
-          date: null,
-          today: date,
-          entries: [storedEntry],
-        },
-      })
-      .catch(() => undefined)
+    await route.fulfill({
+      json: {
+        branchId: profile.branchId,
+        memberId: profile.id,
+        date: null,
+        today: date,
+        entries: [refreshStarted ? lateEntry : storedEntry],
+      },
+    })
     if (refreshStarted) finishAttendance?.()
   })
   await page.route('**/members/member/attendances/changes', async (route) => {
@@ -1357,30 +1391,9 @@ test('회원 GET 403 뒤 늦은 출석·감사 응답과 열린 정정 초안을
       })
     markAudit?.()
     await readsWaiting
-    await route
-      .fulfill({
-        json: {
-          branchId: profile.branchId,
-          memberId: profile.id,
-          entries: [
-            {
-              id: 'late-audit',
-              attendanceId: storedEntry.id,
-              operation: 'attendance.created',
-              beforeJson: null,
-              afterJson: JSON.stringify({
-                id: storedEntry.id,
-                checkedInAt: storedEntry.checkedInAt,
-              }),
-              reason: '늦은 감사 원문',
-              recordedById: null,
-              recordedBy: '가상 처리자',
-              recordedAt: storedEntry.checkedInAt,
-            },
-          ],
-        },
-      })
-      .catch(() => undefined)
+    await route.fulfill({
+      json: { branchId: profile.branchId, memberId: profile.id, entries: [lateAudit] },
+    })
     finishAudit?.()
   })
   try {
@@ -1407,8 +1420,33 @@ test('회원 GET 403 뒤 늦은 출석·감사 응답과 열린 정정 초안을
     await expect(dialog).toHaveCount(0)
     releaseReads?.()
     await Promise.all([attendanceFinished, auditFinished])
+    await expect
+      .poll(() => page.evaluate(() => Reflect.get(window, '__attendanceReads')))
+      .toEqual(
+        expect.arrayContaining([
+          {
+            path: '/api/admin/dojos/rouge-suwon/members/member/attendances',
+            status: 200,
+            aborted: true,
+            body: {
+              branchId: profile.branchId,
+              memberId: profile.id,
+              date: null,
+              today: date,
+              entries: [lateEntry],
+            },
+          },
+          {
+            path: '/api/admin/dojos/rouge-suwon/members/member/attendances/changes',
+            status: 200,
+            aborted: true,
+            body: { branchId: profile.branchId, memberId: profile.id, entries: [lateAudit] },
+          },
+        ]),
+      )
     await expect(page.getByText(profile.name, { exact: true })).toHaveCount(0)
     await expect(page.getByText('폐기할 출석 초안')).toHaveCount(0)
+    await expect(page.getByText('늦은 출석 원문')).toHaveCount(0)
     await expect(page.getByText('늦은 감사 원문')).toHaveCount(0)
     await expect(page.getByText(storedEntry.reason, { exact: true })).toHaveCount(0)
     expect(writes).toBe(0)
