@@ -152,7 +152,8 @@ test('실제 탭 전환 중 최신 메뉴 반복 입력은 한 번 처리된다'
   })
   await page.addInitScript(() => {
     const events: Array<Record<string, unknown>> = []
-    Object.assign(window, { __section9Events: events })
+    const pending: Promise<void>[] = []
+    Object.assign(window, { __section9Events: events, __section9Pending: pending })
     const alias = (node: EventTarget | null) => {
       if (!(node instanceof Element)) return 'other'
       const anchor = node.closest('a')
@@ -179,7 +180,14 @@ test('실제 탭 전환 중 최신 메뉴 반복 입력은 한 번 처리된다'
           visible: document.visibilityState, historyLength: history.length,
         }
         events.push(item)
-        queueMicrotask(() => { item.defaultPrevented = event.defaultPrevented; item.connectedAfter = target?.isConnected ?? null })
+        // Record at a later task, after synchronous propagation; later changes may also be included.
+        pending.push(new Promise<void>((resolve) => setTimeout(() => {
+          item.postTaskObserved = true
+          item.postTaskAt = Date.now()
+          item.defaultPreventedAfterDispatch = event.defaultPrevented
+          item.connectedAtPostTask = target?.isConnected ?? null
+          resolve()
+        }, 0)))
       }, true)
     }
   })
@@ -197,24 +205,71 @@ test('실제 탭 전환 중 최신 메뉴 반복 입력은 한 번 처리된다'
   })
   const snapshot = async (stage: string) => {
     const state = await page.evaluate(async () => {
+      let mode = 'unavailable'
+      let epoch: number | null = null
+      let combinedActivity: boolean | null = null
       try {
-        const modulePath = '/src/services/adminSession.ts'
-        const module = await import(/* @vite-ignore */ modulePath)
-        const { mode, epoch } = module.adminSession.getSnapshot()
-        return { mode, epoch }
-      } catch { return { mode: 'unavailable', epoch: null } }
+        const sessionPath = '/src/services/adminSession.ts'
+        const session = await import(/* @vite-ignore */ sessionPath)
+        const auth = session.adminSession.getSnapshot()
+        mode = auth.mode
+        epoch = auth.epoch
+        const activityPath = '/src/services/requestActivity.ts'
+        const activity = await import(/* @vite-ignore */ activityPath)
+        combinedActivity = activity.requestActivity.getSnapshot()
+      } catch { /* diagnostic availability is explicit */ }
+      const known: Record<string, string> = {
+        '/admin/suwon': 'dashboard', '/admin/suwon/members': 'members',
+        '/admin/suwon/attendance': 'attendance', '/admin/suwon/settings': 'settings',
+      }
+      const path = known[location.pathname] ?? 'other'
+      const selected = document.querySelector('nav[aria-label="관리자 메뉴"] a[aria-current="page"]')
+      const activeMenu = selected instanceof HTMLAnchorElement ? (known[selected.pathname] ?? 'other') : 'none'
+      const visible = (element: Element | null) => Boolean(element && element.getClientRects().length && getComputedStyle(element).visibility !== 'hidden')
+      const memberCell = Array.from(document.querySelectorAll('td')).find((cell) => cell.textContent?.trim() === '가상 복귀 회원') ?? null
+      return {
+        mode, epoch, path, activeMenu,
+        dashboardVisible: visible(document.querySelector('article[aria-label="오늘 출석 인원"]')),
+        memberBodyVisible: visible(memberCell),
+        pendingLink: Boolean(document.querySelector('nav[aria-label="관리자 메뉴"] a.pending')),
+        returnStatus: Boolean(document.querySelector('.admin-return-status')),
+        loadingBar: Boolean(document.querySelector('.page-loading-bar[role="progressbar"]')),
+        combinedActivity,
+        routerNavigation: 'not-exposed', routerRevalidation: 'not-exposed',
+        historyLength: history.length,
+      }
     })
-    log({ event: 'snapshot', stage, ...state, historyLength: await page.evaluate(() => history.length) })
+    log({ event: 'snapshot', stage, ...state })
   }
   try {
     await page.goto('/admin/suwon')
     await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toBeVisible()
     await page.evaluate(() => { document.title = 'SECTION9_NATIVE_TAB_PROOF' })
-    const found = await xdotool('xdotool', ['search', '--onlyvisible', '--name', 'SECTION9_NATIVE_TAB_PROOF'], { timeout: 5000 })
-    const windows = found.stdout.trim().split(/\s+/).filter(Boolean)
-    expect(windows).toHaveLength(1)
-    const windowId = windows[0]
+    let windowId: string
+    let windowSource = 'title'
+    try {
+      const found = await xdotool('xdotool', ['search', '--sync', '--limit', '1', '--onlyvisible', '--name', 'SECTION9_NATIVE_TAB_PROOF'], { timeout: 3000 })
+      windowId = found.stdout.trim()
+    } catch {
+      const active = await xdotool('xdotool', ['getactivewindow'], { timeout: 5000 })
+      windowId = active.stdout.trim()
+      windowSource = 'active-class'
+    }
     expect(windowId).toMatch(/^\d+$/)
+    const knownChromiumClass = async (id: string) => {
+      if (!/^\d+$/.test(id)) return false
+      const result = await xdotool('xprop', ['-id', id, 'WM_CLASS'], { timeout: 5000 })
+      const property = /^WM_CLASS\(STRING\) = "[a-z0-9-]{1,64}", "([a-z0-9-]{1,64})"\s*$/i.exec(result.stdout)
+      return /^(?:chromium(?:-browser)?|google-chrome(?:-stable)?|chrome)$/i.test(property?.[1] ?? '')
+    }
+    expect(await knownChromiumClass(windowId)).toBe(true)
+    const matching = await xdotool('xdotool', ['search', '--onlyvisible', '--class', '[Cc]hrom'], { timeout: 5000 })
+    const ids = [...new Set(matching.stdout.trim().split(/\s+/).filter(Boolean))]
+    const classes = await Promise.all(ids.map(async (id) => ({ id, allowed: await knownChromiumClass(id) })))
+    const windows = classes.filter((entry) => entry.allowed).map((entry) => entry.id)
+    expect(windows).toHaveLength(1)
+    expect(windows[0]).toBe(windowId)
+    log({ event: 'native-window', source: windowSource, singleChromiumWindow: true })
     await native('windowactivate', '--sync', windowId)
     const initialActive = await xdotool('xdotool', ['getactivewindow'], { timeout: 5000 })
     expect(initialActive.stdout.trim()).toBe(windowId)
@@ -226,8 +281,16 @@ test('실제 탭 전환 중 최신 메뉴 반복 입력은 한 번 처리된다'
     await snapshot('initial')
     const checks = auth.state.checks
     auth.state.hold = true
+    await context.route('**/section9-other', (route) => route.fulfill({ contentType: 'text/html', body: '<title>isolated tab</title>' }))
     const created = context.waitForEvent('page', { timeout: 10000 })
-    ;[other] = await Promise.all([created, native('key', '--clearmodifiers', 'ctrl+t')])
+    const openTab = async () => {
+      await native('key', '--clearmodifiers', 'ctrl+t')
+      await native('key', '--clearmodifiers', 'ctrl+l')
+      await native('type', '--clearmodifiers', '--delay', '0', new URL('/section9-other', page.url()).href)
+      await native('key', '--clearmodifiers', 'Return')
+    }
+    ;[other] = await Promise.all([created, openTab()])
+    await other.waitForURL('**/section9-other')
     const otherSession = await context.newCDPSession(other)
     const otherWindow = await otherSession.send('Browser.getWindowForTarget')
     await otherSession.detach()
@@ -243,13 +306,15 @@ test('실제 탭 전환 중 최신 메뉴 반복 입력은 한 번 처리된다'
     const events = await page.evaluate(() => (window as unknown as { __section9Events: Array<Record<string, unknown>> }).__section9Events)
     expect(events.some((event) => event.event === 'visibilitychange' && event.visible === 'hidden' && event.trusted)).toBe(true)
     expect(events.some((event) => event.event === 'visibilitychange' && event.visible === 'visible' && event.trusted)).toBe(true)
-    for (const name of ['회원 관리', '출석 기록', '회원 관리', '회원 관리']) {
+    for (const [index, name] of ['회원 관리', '출석 기록', '회원 관리', '회원 관리'].entries()) {
       await page.getByRole('link', { name, exact: true }).click()
+      await snapshot(`selected-${index + 1}`)
     }
     await expect(page).toHaveURL(/\/admin\/suwon$/)
     expect(memberRequests).toBe(0)
     expect(attendanceRequests).toBe(0)
     await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toHaveCount(0)
+    await snapshot('before-approval')
     auth.release()
     await expect(page).toHaveURL(/\/admin\/suwon\/members$/)
     await expect(page.getByRole('cell', { name: '가상 복귀 회원', exact: true })).toBeVisible()
@@ -260,7 +325,11 @@ test('실제 탭 전환 중 최신 메뉴 반복 입력은 한 번 처리된다'
   } finally {
     auth.release()
     try {
-      const events = await page.evaluate(() => (window as unknown as { __section9Events: Array<Record<string, unknown>> }).__section9Events ?? [])
+      const events = await page.evaluate(async () => {
+        const evidence = window as unknown as { __section9Events?: Array<Record<string, unknown>>; __section9Pending?: Promise<void>[] }
+        await Promise.all(evidence.__section9Pending ?? [])
+        return evidence.__section9Events ?? []
+      })
       await fs.writeFile(testInfo.outputPath('sanitized-timeline.json'), JSON.stringify({ records, events }, null, 2))
     } finally { if (other) await other.close() }
   }

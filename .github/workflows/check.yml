@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        proof: [worker-session, pending-write]
+        proof: [native-tab, rapid-activation]
     env:
       BJJ_E2E_PORT: 5188
     steps:
@@ -34,13 +34,26 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - name: Check browser return against a real isolated Worker and D1 session
-        if: matrix.proof == 'worker-session'
-        env:
-          SECTION9_PORT: 5189
-        run: xvfb-run -a node .wrangler/diagnostics/section9/real-boundary.ts --headed
-      - name: Observe the pending real write and inspect its isolated D1 result
-        if: matrix.proof == 'pending-write'
-        env:
-          SECTION9_PORT: 5190
-        run: xvfb-run -a node .wrangler/diagnostics/section9/real-write.ts --headed
+      - name: Install virtual display and native input utilities
+        if: matrix.proof == 'native-tab'
+        run: |
+          if ! command -v xvfb-run >/dev/null || ! command -v xdotool >/dev/null || ! command -v openbox >/dev/null || ! command -v xauth >/dev/null || ! command -v xprop >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends xvfb xauth xdotool openbox x11-utils
+          fi
+      - name: Observe actual browser-tab visibility with synthetic API responses
+        if: matrix.proof == 'native-tab'
+        run: xvfb-run -a bash .github/verification/section9/with-window-manager.sh npx playwright test --config .wrangler/diagnostics/section9/playwright.config.ts headed.spec.ts --headed --workers=1 --retries=0
+      - name: Verify rapid selections with a controlled focus event
+        if: matrix.proof == 'rapid-activation'
+        run: npx playwright test --config .wrangler/diagnostics/section9/playwright.config.ts synthetic.spec.ts --workers=1 --retries=0
+      - name: Preserve only the allow-listed timeline
+        if: always()
+        run: find .wrangler/diagnostics/section9/results -name sanitized-timeline.json -exec cp {} section9-evidence/browser-tab-timeline.json \; || true
+      - uses: actions/upload-artifact@v7.0.1
+        if: always()
+        with:
+          name: section9-${{ matrix.proof }}-sanitized-evidence
+          path: section9-evidence/browser-tab-timeline.json
+          if-no-files-found: ignore
+          retention-days: 7
