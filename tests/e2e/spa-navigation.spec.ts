@@ -4,10 +4,10 @@ import type { AdminDashboard } from '../../src/domain/adminDashboard.ts'
 import type { MemberList } from '../../src/domain/memberManagement.ts'
 import type { ManagedProduct } from '../../src/domain/productManagement.ts'
 import type { KioskDevice } from '../../src/domain/kioskDevice.ts'
-import { API_RESPONSE_TIMEOUT_MS } from '../../src/services/apiRequest.ts'
 
 const BRANCH = { id: 'rouge-suwon', slug: 'suwon', name: '수원점' }
 const TODAY = '2026-10-07'
+const SESSION_TIMEOUT_MS = 15_000
 
 const dashboard: AdminDashboard = {
   branchId: BRANCH.id,
@@ -601,8 +601,15 @@ test.describe('복귀 중 모바일 일반 메뉴', () => {
       if (!panelBox) throw new Error('모바일 메뉴 위치를 찾지 못했습니다.')
       await page.mouse.move(panelBox.x + 100, panelBox.y + panelBox.height / 2)
       await page.mouse.wheel(0, 1000)
-      await expect.poll(() => panel.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+      await expect
+        .poll(() =>
+          panel.evaluate(
+            (element) => element.scrollHeight - element.clientHeight - element.scrollTop,
+          ),
+        )
+        .toBe(0)
       const scroll = await panel.evaluate((element) => element.scrollTop)
+      expect(scroll).toBeGreaterThan(0)
       const link = panel.getByRole('link', { name: '기본 설정', exact: true })
       const original = await link.elementHandle()
       const bounds = await link.boundingBox()
@@ -959,7 +966,7 @@ test.describe('복귀 중 모바일 포커스', () => {
 
 for (const outcome of ['offline', 'timeout'] as const) {
   test(`복귀 중 세션 ${outcome}은 보류 목적지를 폐기하고 재시도하지 않는다`, async ({ page }) => {
-    if (outcome === 'timeout') await page.clock.install()
+    await page.clock.install()
     const auth = await authentication(page)
     let memberRequests = 0
     await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) => {
@@ -980,7 +987,7 @@ for (const outcome of ['offline', 'timeout'] as const) {
         auth.state.abort = true
         auth.release()
       }
-      if (outcome === 'timeout') await page.clock.runFor(API_RESPONSE_TIMEOUT_MS + 1)
+      if (outcome === 'timeout') await page.clock.runFor(SESSION_TIMEOUT_MS + 1)
       await expect(page).toHaveURL(/\/login$/)
       await expect(page.getByRole('alert')).toBeVisible()
       await expect(page.getByText('가상 폐기된 오프라인 목적지')).toHaveCount(0)
@@ -991,7 +998,7 @@ for (const outcome of ['offline', 'timeout'] as const) {
       await expect(page).toHaveURL(/\/login$/)
       await expect(page.getByRole('alert')).toBeVisible()
       expect(memberRequests).toBe(0)
-      if (outcome === 'timeout') await page.clock.runFor(30_000)
+      await page.clock.runFor(30_000)
       expect(auth.state.checks).toBe(checks + 1)
     } finally {
       auth.release()
