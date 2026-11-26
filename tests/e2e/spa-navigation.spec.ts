@@ -82,7 +82,7 @@ async function authentication(page: Page) {
   await page.route('**/api/admin/me', async (route) => {
     state.checks += 1
     if (state.hold) await pending.waiting
-    const json =
+    const json: AdminSession | { code: string; message: string } =
       state.status === 200 ? state.session : { code: 'AUTH_FAILURE', message: '가상 인증 실패' }
     await route.fulfill({ status: state.status, json }).catch(() => undefined)
   })
