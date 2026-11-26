@@ -1388,15 +1388,18 @@ test('회원 GET 403 뒤 늦은 출석·감사 응답과 열린 정정 초안을
     await page.getByRole('tab', { name: '출석', exact: true }).click()
     const opener = page.getByRole('button', { name: `${date} 출석 시각 정정` })
     await expect(opener).toBeVisible()
+    const openerElement = await opener.elementHandle()
+    if (!openerElement) throw new Error('출석 시각 정정 버튼을 찾지 못했습니다.')
     await page.getByRole('button', { name: '회원 정보 수정' }).click()
     await page
       .getByRole('dialog', { name: '회원 정보 수정' })
       .getByRole('button', { name: '변경 저장' })
       .click()
     await saveStarted
-    await opener.evaluate((button: HTMLButtonElement) => button.click())
+    await openerElement.evaluate((button: HTMLButtonElement) => button.click())
     const dialog = page.getByRole('dialog', { name: '출석 시각 정정' })
     await dialog.getByLabel('출석 정정 사유').fill('폐기할 출석 초안')
+    await expect(dialog.getByLabel('출석 정정 사유')).toHaveValue('폐기할 출석 초안')
     releaseSave?.()
     await Promise.all([attendanceStarted, auditStarted])
     denied = true
