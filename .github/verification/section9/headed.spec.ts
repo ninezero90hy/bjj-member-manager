@@ -122,6 +122,11 @@ async function settingsFixtures(page: Page) {
 
 test('실제 탭 전환 중 최신 메뉴 반복 입력은 한 번 처리된다', async ({ page, context }, testInfo) => {
   const fs = await import('node:fs/promises')
+  const { execFile } = await import('node:child_process')
+  const { promisify } = await import('node:util')
+  const xdotool = promisify(execFile)
+  const native = async (...args: string[]) => { await xdotool('xdotool', args, { timeout: 5000 }) }
+  let other: Page | undefined
   const records: Array<Record<string, unknown>> = []
   const log = (event: Record<string, unknown>) => records.push({ at: Date.now(), ...event })
   const kind = (url: string) => {
@@ -201,19 +206,37 @@ test('실제 탭 전환 중 최신 메뉴 반복 입력은 한 번 처리된다'
     })
     log({ event: 'snapshot', stage, ...state, historyLength: await page.evaluate(() => history.length) })
   }
-  const other = await context.newPage()
   try {
-    await other.route('**/section9-other', (route) => route.fulfill({ contentType: 'text/html', body: '<title>isolated tab</title>' }))
-    await other.goto('/section9-other')
     await page.goto('/admin/suwon')
-    await page.bringToFront()
+    await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toBeVisible()
+    await page.evaluate(() => { document.title = 'SECTION9_NATIVE_TAB_PROOF' })
+    const found = await xdotool('xdotool', ['search', '--onlyvisible', '--name', 'SECTION9_NATIVE_TAB_PROOF'], { timeout: 5000 })
+    const windows = found.stdout.trim().split(/\s+/).filter(Boolean)
+    expect(windows).toHaveLength(1)
+    const windowId = windows[0]
+    expect(windowId).toMatch(/^\d+$/)
+    await native('windowactivate', '--sync', windowId)
+    const initialActive = await xdotool('xdotool', ['getactivewindow'], { timeout: 5000 })
+    expect(initialActive.stdout.trim()).toBe(windowId)
+    const originalSession = await context.newCDPSession(page)
+    const originalWindow = await originalSession.send('Browser.getWindowForTarget')
+    await originalSession.detach()
+    await expect.poll(() => auth.state.completed).toBe(auth.state.checks)
     await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toBeVisible()
     await snapshot('initial')
     const checks = auth.state.checks
     auth.state.hold = true
-    await other.bringToFront()
+    const created = context.waitForEvent('page', { timeout: 10000 })
+    ;[other] = await Promise.all([created, native('key', '--clearmodifiers', 'ctrl+t')])
+    const otherSession = await context.newCDPSession(other)
+    const otherWindow = await otherSession.send('Browser.getWindowForTarget')
+    await otherSession.detach()
+    expect(otherWindow.windowId).toBe(originalWindow.windowId)
+    log({ event: 'native-tab-same-window', confirmed: true })
     await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe('hidden')
-    await page.bringToFront()
+    await native('key', '--clearmodifiers', 'ctrl+Page_Up')
+    const returningActive = await xdotool('xdotool', ['getactivewindow'], { timeout: 5000 })
+    expect(returningActive.stdout.trim()).toBe(windowId)
     await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe('visible')
     await expect.poll(() => auth.state.checks).toBe(checks + 1)
     await snapshot('waiting')
@@ -239,6 +262,6 @@ test('실제 탭 전환 중 최신 메뉴 반복 입력은 한 번 처리된다'
     try {
       const events = await page.evaluate(() => (window as unknown as { __section9Events: Array<Record<string, unknown>> }).__section9Events ?? [])
       await fs.writeFile(testInfo.outputPath('sanitized-timeline.json'), JSON.stringify({ records, events }, null, 2))
-    } finally { await other.close() }
+    } finally { if (other) await other.close() }
   }
 })

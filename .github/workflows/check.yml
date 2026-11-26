@@ -32,18 +32,23 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Install virtual display if needed
         run: |
-          if ! command -v xvfb-run >/dev/null || ! command -v xauth >/dev/null; then
+          if ! command -v xvfb-run >/dev/null || ! command -v xdotool >/dev/null || ! command -v openbox >/dev/null || ! command -v xauth >/dev/null; then
             sudo apt-get update
-            sudo apt-get install -y xvfb xauth
+            sudo apt-get install -y --no-install-recommends xvfb xauth xdotool openbox
           fi
       - name: Observe actual browser-tab visibility with synthetic responses
-        run: xvfb-run -a npx playwright test --config .wrangler/diagnostics/section9/playwright.config.ts headed.spec.ts --headed --workers=1 --retries=0
+        run: xvfb-run -a bash .github/verification/section9/with-window-manager.sh npx playwright test --config .wrangler/diagnostics/section9/playwright.config.ts headed.spec.ts --headed --workers=1 --retries=0
       - name: Preserve allow-listed timeline
         if: always()
         run: find .wrangler/diagnostics/section9/results -name sanitized-timeline.json -exec cp {} section9-evidence/browser-tab-timeline.json \; || true
       - name: Run focused viewport and error cases
         if: always()
         run: xvfb-run -a npx playwright test --config .wrangler/diagnostics/section9/playwright.config.ts qa.spec.ts --headed --workers=1 --retries=0 --grep '추가:|320 닫힌 메뉴|320 모바일에서|낮은 화면의 스크롤된 열린 서랍|복귀 중 세션|복귀 중 (version|branch|expired|failure)'
+      - name: Check browser return against a real isolated Worker and D1 session
+        if: always()
+        env:
+          SECTION9_PORT: 5189
+        run: xvfb-run -a node .wrangler/diagnostics/section9/real-boundary.ts --headed
       - uses: actions/upload-artifact@v7.0.1
         if: always()
         with:

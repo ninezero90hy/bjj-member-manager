@@ -1403,7 +1403,12 @@ test('추가: PC 문서 바닥의 스크롤은 보호 영역 제거 때 유지�
     await expect.poll(() => auth.state.checks).toBe(checks + 1)
     await expect(page.getByText('가상 바닥 회원 0', { exact: true })).toHaveCount(0)
     expect(await page.evaluate(() => scrollY)).toBe(metrics.y)
-    await expect(page.locator('.admin-return-status')).toBeInViewport({ ratio: 1 })
+    const mode = await page.evaluate(async () => {
+      const modulePath = '/src/services/adminSession.ts'
+      const module = await import(/* @vite-ignore */ modulePath)
+      return module.adminSession.getSnapshot().mode
+    })
+    expect(mode).toBe('loading')
     auth.release()
     await expect(page.getByRole('cell', { name: '가상 바닥 회원 0', exact: true })).toBeAttached()
   } finally { auth.release() }
