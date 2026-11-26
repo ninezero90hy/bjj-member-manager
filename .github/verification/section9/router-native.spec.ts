@@ -1,5 +1,6 @@
 import { installRouterProbe } from './router-probe.ts'
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
+import { test } from './native-browser.ts'
 import type { AdminSession } from '../../../src/domain/admin.ts'
 import type { AdminDashboard } from '../../../src/domain/adminDashboard.ts'
 import type { MemberList } from '../../../src/domain/memberManagement.ts'
@@ -121,7 +122,11 @@ async function settingsFixtures(page: Page) {
 }
 
 
-test('실제 탭 전환 중 최신 메뉴 반복 입력은 한 번 처리된다', async ({ page, context }, testInfo) => {
+test('실제 탭 전환 중 최신 메뉴 반복 입력은 한 번 처리된다', async ({ nativeBrowser, baseURL }, testInfo) => {
+  test.setTimeout(55_000)
+  if (!baseURL) throw new Error('Isolated base URL unavailable')
+  const context = nativeBrowser.contexts()[0]
+  const page = context.pages()[0] ?? await context.newPage()
   const fs = await import('node:fs/promises')
   const { execFile } = await import('node:child_process')
   const { promisify } = await import('node:util')
@@ -244,7 +249,7 @@ test('실제 탭 전환 중 최신 메뉴 반복 입력은 한 번 처리된다'
     log({ event: 'snapshot', stage, ...state })
   }
   try {
-    await page.goto('/admin/suwon')
+    await page.goto(new URL('/admin/suwon', baseURL).href)
     await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toBeVisible()
     const routerExposed = await installRouterProbe(page).catch(() => false)
     log({ event: 'router-probe', source: routerExposed ? 'react-fiber-checkpoint' : 'not-exposed' })
