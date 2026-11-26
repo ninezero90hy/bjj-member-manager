@@ -110,6 +110,53 @@ test('메뉴와 뒤로·앞으로 이동은 문서·인증 확인을 반복하�
   expect(documents).toBe(1)
 })
 
+test('복귀 재확인 중 첫 메뉴 활성화는 보호 화면을 숨기고 승인 후 한 번 이동한다', async ({ page }) => {
+  const auth = await authentication(page)
+  let memberRequests = 0
+  await page.route('**/api/admin/dojos/rouge-suwon/dashboard', (route) =>
+    route.fulfill({
+      json: {
+        branchId: BRANCH.id,
+        today: TODAY,
+        expiryThrough: '2026-10-14',
+        attendanceCount: 7,
+        activeCount: 11,
+        expiringCount: 0,
+        members: [],
+      },
+    }),
+  )
+  await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) => {
+    memberRequests += 1
+    return route.fulfill({ json: directory('가상 복귀 회원') })
+  })
+  try {
+    await page.goto('/admin/suwon')
+    await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toBeVisible()
+    const link = page.getByRole('link', { name: '회원 관리', exact: true })
+    const original = await link.elementHandle()
+    const bounds = await link.boundingBox()
+    if (!bounds) throw new Error('회원 메뉴 위치를 찾지 못했습니다.')
+    await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
+    await page.mouse.down()
+    auth.state.hold = true
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect.poll(() => auth.state.checks).toBe(2)
+    await expect(page.getByText('가상 전환 관리자', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toHaveCount(0)
+    expect(await original?.evaluate((element) => element.isConnected)).toBe(true)
+    await page.mouse.up()
+    expect(memberRequests).toBe(0)
+    await expect(page).toHaveURL(/\/admin\/suwon$/)
+    auth.release()
+    await expect(page).toHaveURL(/\/admin\/suwon\/members$/)
+    await expect(page.getByRole('cell', { name: '가상 복귀 회원', exact: true })).toBeVisible()
+    expect(memberRequests).toBe(1)
+  } finally {
+    auth.release()
+  }
+})
+
 test('동일 권한 버전의 재확인도 이전 조회와 개인정보를 폐기하고 새 응답만 표시한다', async ({
   page,
 }) => {
