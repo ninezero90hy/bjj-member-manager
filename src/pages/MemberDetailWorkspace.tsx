@@ -55,10 +55,9 @@ export function MemberDetailWorkspace({
   const [informationOpen, setInformationOpen] = useState(false)
   const [attendanceRevision, setAttendanceRevision] = useState(0)
   const [attendanceAction, setAttendanceAction] = useState<{
-    entry?: AttendanceEntry
+    entry: AttendanceEntry
     opener: HTMLButtonElement
   }>()
-  const attendanceFallback = useRef<HTMLButtonElement>(null)
   function closeAttendance() {
     const opener = attendanceAction?.opener
     setAttendanceAction(undefined)
@@ -67,7 +66,7 @@ export function MemberDetailWorkspace({
         opener.focus()
         return
       }
-      attendanceFallback.current?.focus()
+      tabButtons.current.get('attendance')?.focus()
     })
   }
   const tabButtons = useRef(new Map<MemberDetailTab, HTMLButtonElement>())
@@ -123,14 +122,6 @@ export function MemberDetailWorkspace({
           </div>
           <div className="member-summary-actions">
             <MemberMembershipActions member={member} today={today} onSaved={onSaved}>
-              <button
-                ref={attendanceFallback}
-                type="button"
-                className="button button-outline"
-                onClick={(event) => setAttendanceAction({ opener: event.currentTarget })}
-              >
-                관리자 수동 출석
-              </button>
               <button
                 type="button"
                 className="button button-outline"

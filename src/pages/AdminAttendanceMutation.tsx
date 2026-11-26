@@ -1,5 +1,4 @@
 import { AdminActionDialog } from '../components/AdminActionDialog'
-import { formatKoreanTime } from '../domain/dateTime'
 import { attendanceTimeInput, attendanceCorrectionInstant } from '../domain/adminAttendance'
 import { useState } from 'react'
 import type { AttendanceEntry, AttendanceReceipt } from '../domain/adminAttendance'
@@ -16,12 +15,12 @@ export function AdminAttendanceMutation({
 }: {
   branchId: string
   memberId: string
-  entry?: AttendanceEntry
+  entry: AttendanceEntry
   onSaved: () => void
   onClose: () => void
 }) {
   const [reason, setReason] = useState('')
-  const [time, setTime] = useState(entry ? attendanceTimeInput(entry.checkedInAt) : '')
+  const [time, setTime] = useState(attendanceTimeInput(entry.checkedInAt))
   const [receipt, setReceipt] = useState<AttendanceReceipt>()
   const mutation = useAdminMutation()
   function resultMessage() {
@@ -33,27 +32,13 @@ export function AdminAttendanceMutation({
           {receipt.attendanceId}
         </p>
       )
-    if (receipt.outcome === 'already_checked_in')
-      return (
-        <p role="status">
-          이미 출석했습니다. 최초 출석 시각: {formatKoreanTime(receipt.checkedInAt)}
-        </p>
-      )
-    return (
-      <p role="status">
-        {receipt.outcome === 'corrected' ? '출석 시각을 정정했습니다.' : '출석을 저장했습니다.'}
-      </p>
-    )
+    return <p role="status">출석 시각을 정정했습니다.</p>
   }
   return (
     <AdminActionDialog
       open
-      title={entry ? '출석 시각 정정' : '관리자 수동 출석'}
-      description={
-        entry
-          ? `${entry.attendanceDate} · 출석일·회원은 유지하고 시각만 정정합니다.`
-          : '오늘(한국 시간) 출석을 기록합니다. 이용 제한 회원은 출석할 수 없습니다.'
-      }
+      title="출석 시각 정정"
+      description={`${entry.attendanceDate} · 출석일·회원은 유지하고 시각만 정정합니다.`}
       closeDisabled={mutation.busy || mutation.locked}
       onClose={onClose}
     >
@@ -68,20 +53,18 @@ export function AdminAttendanceMutation({
             return
           }
           if (!reason.trim()) return
-          const input = entry
-            ? {
-                version: entry.version,
-                checkedInAt: attendanceCorrectionInstant(entry.attendanceDate, time),
-                reason,
-              }
-            : { reason }
+          const input = {
+            version: entry.version,
+            checkedInAt: attendanceCorrectionInstant(entry.attendanceDate, time),
+            reason,
+          }
           void mutation
             .submit(async (key, csrf, version, signal) => {
               const confirmed = await saveAdminAttendance(
                 branchId,
                 memberId,
                 input,
-                entry?.id ?? null,
+                entry.id,
                 key,
                 csrf,
                 version,
@@ -95,20 +78,18 @@ export function AdminAttendanceMutation({
         }}
       >
         <fieldset disabled={mutation.locked || Boolean(receipt)} className="registration-fields">
-          {entry && (
-            <label>
-              정정할 한국 시각
-              <input
-                type="time"
-                step="1"
-                required
-                value={time}
-                onChange={(event) => setTime(event.target.value)}
-              />
-            </label>
-          )}
           <label>
-            {entry ? '출석 정정 사유' : '수동 출석 사유'}
+            정정할 한국 시각
+            <input
+              type="time"
+              step="1"
+              required
+              value={time}
+              onChange={(event) => setTime(event.target.value)}
+            />
+          </label>
+          <label>
+            출석 정정 사유
             <textarea
               required
               maxLength={2000}
@@ -139,7 +120,7 @@ export function AdminAttendanceMutation({
                 onClose()
               }}
             >
-              새 출석 요청 준비
+              닫기
             </button>
           )}
         </div>
