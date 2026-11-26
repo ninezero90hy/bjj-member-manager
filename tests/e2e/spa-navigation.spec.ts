@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { AdminSession } from '../../src/domain/admin.ts'
 import type { AdminDashboard } from '../../src/domain/adminDashboard.ts'
 import type { MemberList } from '../../src/domain/memberManagement.ts'
@@ -37,6 +37,13 @@ function directory(name: string): MemberList & { environment: 'test' } {
       },
     ],
   }
+}
+
+async function generalMenuBoxes(menu: Locator) {
+  const names = ['도장 현황', '회원 관리', '출석 기록', '기본 설정']
+  return Promise.all(
+    names.map((name) => menu.getByRole('link', { name, exact: true }).boundingBox()),
+  )
 }
 
 function gate() {
@@ -369,7 +376,10 @@ test('총관리자 PC 첫 입력에서 보호 링크는 사라지고 일반 메�
     await page.goto('/admin/suwon')
     await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toBeVisible()
     await expect(page.getByRole('link', { name: '관리자 계정', exact: true })).toBeVisible()
-    const link = page.getByRole('link', { name: '회원 관리', exact: true })
+    const menu = page.getByRole('navigation', { name: '관리자 메뉴' })
+    const menuBoxes = await generalMenuBoxes(menu)
+    expect(menuBoxes.every(Boolean)).toBe(true)
+    const link = menu.getByRole('link', { name: '회원 관리', exact: true })
     const original = await link.elementHandle()
     const bounds = await link.boundingBox()
     if (!bounds) throw new Error('회원 메뉴 위치를 찾지 못했습니다.')
@@ -382,7 +392,7 @@ test('총관리자 PC 첫 입력에서 보호 링크는 사라지고 일반 메�
     await expect(page.getByRole('link', { name: '관리자 계정', exact: true })).toHaveCount(0)
     await expect(page.getByText('가상 전환 관리자', { exact: true })).toHaveCount(0)
     expect(await original?.evaluate((element) => element.isConnected)).toBe(true)
-    expect(await link.boundingBox()).toEqual(bounds)
+    expect(await generalMenuBoxes(menu)).toEqual(menuBoxes)
     await page.mouse.up()
     await expect(page.locator('.admin-return-status')).toBeVisible()
     await expect(page).toHaveURL(/\/admin\/suwon$/)
@@ -484,7 +494,10 @@ test.describe('복귀 중 모바일 일반 메뉴', () => {
         await page.getByRole('button', { name: '관리자 메뉴 열기' }).tap()
         const dialog = page.getByRole('dialog', { name: '관리자 메뉴' })
         await expect(dialog.getByRole('link', { name: '관리자 계정', exact: true })).toBeVisible()
-        const link = dialog.getByRole('link', { name: '회원 관리', exact: true })
+        const menu = dialog.getByRole('navigation', { name: '관리자 메뉴' })
+        const menuBoxes = await generalMenuBoxes(menu)
+        expect(menuBoxes.every(Boolean)).toBe(true)
+        const link = menu.getByRole('link', { name: '회원 관리', exact: true })
         const original = await link.elementHandle()
         const bounds = await link.boundingBox()
         if (!bounds) throw new Error('회원 메뉴 위치를 찾지 못했습니다.')
@@ -496,7 +509,7 @@ test.describe('복귀 중 모바일 일반 메뉴', () => {
         await expect.poll(() => auth.state.checks).toBeGreaterThan(checks)
         await expect(dialog.getByRole('link', { name: '관리자 계정', exact: true })).toHaveCount(0)
         expect(await original?.evaluate((element) => element.isConnected)).toBe(true)
-        expect(await link.boundingBox()).toEqual(bounds)
+        expect(await generalMenuBoxes(menu)).toEqual(menuBoxes)
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
         await expect(page.locator('.admin-return-status')).toBeVisible()
         await expect(page).toHaveURL(/\/admin\/suwon$/)
