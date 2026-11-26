@@ -1932,6 +1932,11 @@ test('수정 충돌 후 최신 조회하고 전화번호 저장·탈퇴 상태�
   let current: ManagedMember = { ...member }
   let attempts = 0
   let failAudit = false
+  const withdrawals: { url: string; method: string; body: unknown; key: string | undefined }[] = []
+  let releaseWithdrawal: (() => void) | undefined
+  const waitingForWithdrawal = new Promise<void>((resolve) => {
+    releaseWithdrawal = resolve
+  })
   await page.route(
     '**/api/admin/dojos/rouge-suwon/members/synthetic-registered-member',
     async (route) => {
@@ -1997,8 +2002,22 @@ test('수정 충돌 후 최신 조회하고 전화번호 저장·탈퇴 상태�
       },
     }),
   )
-  await page.route('**/members/synthetic-registered-member/withdraw', (route) => {
-    expect(route.request().postDataJSON()).toEqual({ version: 3 })
+  await page.route('**/members/synthetic-registered-member/withdraw', async (route) => {
+    const request = route.request()
+    expect(request.method()).toBe('POST')
+    expect(request.postDataJSON()).toEqual({ version: 3 })
+    expect(request.headers()['x-csrf-token']).toBe('synthetic-member-csrf')
+    expect(request.headers()['x-bjj-admin-version']).toBe('2')
+    withdrawals.push({
+      url: request.url(),
+      method: request.method(),
+      body: request.postDataJSON(),
+      key: request.headers()['idempotency-key'],
+    })
+    if (withdrawals.length === 1) {
+      await waitingForWithdrawal
+      return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+    }
     current = {
       ...current,
       version: 4,
@@ -2043,7 +2062,33 @@ test('수정 충돌 후 최신 조회하고 전화번호 저장·탈퇴 상태�
   await expect(panel.getByRole('button', { name: '탈퇴 처리', exact: true })).toBeDisabled()
   await panel.getByRole('checkbox').check()
   await panel.getByRole('button', { name: '탈퇴 처리', exact: true }).click()
+  try {
+    await expect.poll(() => withdrawals.length).toBe(1)
+    await expect(panel.getByLabel('전화번호', { exact: true })).toBeDisabled()
+    await expect(panel.getByRole('button', { name: '탈퇴 처리', exact: true })).toBeDisabled()
+    await expect(
+      panel.getByRole('button', { name: '같은 요청 다시 확인', exact: true }),
+    ).toBeDisabled()
+    await expect(panel.getByRole('button', { name: '취소', exact: true })).toBeDisabled()
+    await expect(panel.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
+    await panel.press('Escape')
+    await expect(panel).toBeVisible()
+  } finally {
+    releaseWithdrawal?.()
+  }
+  await expect(panel.getByRole('alert')).toContainText('저장 결과가 확정되지 않았습니다')
+  await expect(panel.getByLabel('전화번호', { exact: true })).toHaveValue('01099991234')
+  await expect(panel.getByRole('checkbox')).toBeChecked()
+  await expect(panel.getByRole('button', { name: '취소', exact: true })).toBeDisabled()
+  await expect(panel.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
+  await panel.press('Escape')
+  await expect(panel).toBeVisible()
+  await panel.getByRole('button', { name: '같은 요청 다시 확인', exact: true }).click()
   await expect(panel).not.toBeVisible()
+  expect(withdrawals).toHaveLength(2)
+  expect(withdrawals[0].key).toBeTruthy()
+  expect(withdrawals[1]).toEqual(withdrawals[0])
+  expect(attempts).toBe(2)
   await page.getByRole('tab', { name: '회원 정보', exact: true }).click()
   await expect(page.getByRole('heading', { name: '탈퇴 회원', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '회원 정보 수정', exact: true })).toBeDisabled()
