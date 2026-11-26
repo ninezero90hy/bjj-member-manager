@@ -211,7 +211,7 @@ function MemberRegistrationForm({
               disabled={registration.busy}
               type="submit"
             >
-              {registration.locked ? '같은 요청 다시 확인' : '회원 저장'}
+              {registration.locked ? '같은 요청 다시 확인' : '저장'}
             </Button>
           </div>
           {registration.locked && (

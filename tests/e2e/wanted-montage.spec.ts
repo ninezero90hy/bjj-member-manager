@@ -188,7 +188,7 @@ for (const width of [1280, 820, 390]) {
         route.fulfill({ status: 400, json: { code: 'INVALID_INPUT' } }),
       )
       const save = dialog.getByRole('button', {
-        name: editing ? '변경 저장' : '회원 저장',
+        name: '저장',
         exact: true,
       })
       await save.click()
@@ -322,7 +322,7 @@ for (const width of [1280, 390]) {
     await expect(memo).toHaveValue(longNote)
     await memo.fill(`${longNote}\n가상 입력 추가`)
     await expect(memo).toHaveValue(`${longNote}\n가상 입력 추가`)
-    const save = dialog.getByRole('button', { name: '변경 저장', exact: true })
+    const save = dialog.getByRole('button', { name: '저장', exact: true })
     await save.scrollIntoViewIfNeeded()
     await expect(save).toBeInViewport()
     await expect(save).toBeEnabled()

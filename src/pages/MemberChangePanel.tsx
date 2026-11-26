@@ -131,7 +131,7 @@ export function MemberChangePanel({
               취소
             </Button>
             <Button className="montage-button" size="large" type="submit" disabled={mutation.busy}>
-              {mutation.locked ? '같은 요청 다시 확인' : '변경 저장'}
+              {mutation.locked ? '같은 요청 다시 확인' : '저장'}
             </Button>
           </div>
           {mutation.locked && (

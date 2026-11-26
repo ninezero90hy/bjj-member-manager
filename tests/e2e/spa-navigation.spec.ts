@@ -163,9 +163,10 @@ test('인증 재확인은 열린 등록 초안과 업무 조작을 즉시 숨긴
     await page.getByRole('textbox', { name: '이름', exact: true }).fill('가상 비공개 초안')
     auth.state.hold = true
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await expect(page.getByRole('dialog')).toHaveCount(0)
+    const dialog = page.getByRole('dialog', { name: '회원 등록', exact: true })
+    await expect(dialog).toHaveCount(0)
     await expect(page.getByRole('textbox')).toHaveCount(0)
-    await expect(page.getByRole('button', { name: '회원 저장', exact: true })).toHaveCount(0)
+    await expect(dialog.getByRole('button', { name: '저장', exact: true })).toHaveCount(0)
     await expect(page.getByRole('heading', { name: '로그인 상태 확인' })).toBeVisible()
     auth.release()
     await expect(page.getByRole('cell', { name: '가상 전환 회원', exact: true })).toBeVisible()

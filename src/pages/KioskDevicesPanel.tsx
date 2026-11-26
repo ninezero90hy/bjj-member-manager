@@ -28,7 +28,7 @@ function DeviceAction({
   function actionLabel() {
     if (mutation.locked) return '저장 결과 확인'
     if (device) return '해제 확정'
-    return '기기 등록 저장'
+    return '저장'
   }
   return (
     <AdminActionDialog

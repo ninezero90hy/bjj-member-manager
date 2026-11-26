@@ -242,8 +242,8 @@ test('저장 성공 본문이 불명확하면 입력 거절로 오인하여 키�
   const failure = await saveAdminAttendance(
     'dojo',
     'member',
-    { reason: '기록' },
-    null,
+    { version: 1, checkedInAt: receipt.checkedInAt, reason: '기록' },
+    'saved',
     'same-request-key',
     'csrf',
     2,
@@ -263,33 +263,35 @@ test('권한 버전 변경 응답 코드를 보존하여 현재 세션을 다시
   )
   expect(requiresAdminSessionRefresh(failure)).toBe(true)
 })
-test('수동 출석은 동일 출처 쿠키·CSRF·버전·재시도 키·취소를 사용하고 날짜 예외를 전송하지 않는다', async () => {
-  const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(receipt))
+test('정정은 동일 출처 쿠키·CSRF·버전·재시도 키·취소와 정규화 본문을 사용한다', async () => {
+  const corrected = { ...receipt, outcome: 'corrected', version: 2 }
+  const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(corrected))
   vi.stubGlobal('fetch', fetchMock)
   const controller = new AbortController()
   expect(
     await saveAdminAttendance(
       'dojo',
       'member',
-      { reason: ' 대체 기록 ' },
-      null,
+      { version: 1, checkedInAt: receipt.checkedInAt, reason: ' 시각 정정 ' },
+      'saved',
       'same-request-key',
       'csrf',
       2,
       controller.signal,
     ),
-  ).toEqual(receipt)
+  ).toEqual(corrected)
   const [path, options] = fetchMock.mock.calls[0]
-  expect(path).toBe('/api/admin/dojos/dojo/members/member/attendances')
+  expect(path).toBe('/api/admin/dojos/dojo/members/member/attendances/saved')
   expect(options).toMatchObject({
-    method: 'POST',
+    method: 'PATCH',
     signal: controller.signal,
     credentials: 'same-origin',
     cache: 'no-store',
-    body: JSON.stringify({ reason: '대체 기록' }),
+    body: JSON.stringify({ version: 1, checkedInAt: receipt.checkedInAt, reason: '시각 정정' }),
   })
   expect(new Headers(options?.headers).get('Idempotency-Key')).toBe('same-request-key')
   expect(new Headers(options?.headers).get('X-CSRF-Token')).toBe('csrf')
+  expect(new Headers(options?.headers).get('X-Bjj-Admin-Version')).toBe('2')
 })
 test('다른 정정 대상·버전의 성공 응답은 확정하지 않는다', async () => {
   vi.stubGlobal(

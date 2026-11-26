@@ -2,7 +2,6 @@ import { requestApi } from './apiRequest'
 import {
   parseAttendanceList,
   parseAttendanceCorrection,
-  parseManualAttendance,
   parseAttendanceReceipt,
   parseAttendanceChanges,
   parseAttendanceRange,
@@ -127,24 +126,22 @@ export async function loadAdminAttendance(
   return parseAttendanceList(body, branchId, memberId, date)
 }
 
-/** 사유 필수 출석·정정을 같은 키로 재확인하며 확인된 저장 결과만 반환한다. */
+/** 출석 정정을 같은 키로 재확인하며 확인된 저장 결과만 반환한다. */
 export async function saveAdminAttendance(
   branchId: string,
   memberId: string,
-  input:
-    | import('../domain/adminAttendance').ManualAttendance
-    | import('../domain/adminAttendance').AttendanceCorrection,
-  attendanceId: string | null,
+  input: import('../domain/adminAttendance').AttendanceCorrection,
+  attendanceId: string,
   key: string,
   csrf: string,
   version: number,
   signal?: AbortSignal,
 ) {
-  const validated = attendanceId ? parseAttendanceCorrection(input) : parseManualAttendance(input)
+  const validated = parseAttendanceCorrection(input)
   const { response, body } = await requestApi(
-    `/api/admin/dojos/${encodeURIComponent(branchId)}/members/${encodeURIComponent(memberId)}/attendances${attendanceId ? `/${encodeURIComponent(attendanceId)}` : ''}`,
+    `/api/admin/dojos/${encodeURIComponent(branchId)}/members/${encodeURIComponent(memberId)}/attendances/${encodeURIComponent(attendanceId)}`,
     {
-      method: attendanceId ? 'PATCH' : 'POST',
+      method: 'PATCH',
       signal,
       credentials: 'same-origin',
       cache: 'no-store',
@@ -167,12 +164,9 @@ export async function saveAdminAttendance(
     )
   const receipt = confirmedAttendance(body, branchId)
   if (
-    attendanceId &&
-    (receipt.attendanceId !== attendanceId ||
-      receipt.outcome !== 'corrected' ||
-      !('version' in validated) ||
-      typeof validated.version !== 'number' ||
-      receipt.version !== validated.version + 1)
+    receipt.attendanceId !== attendanceId ||
+    receipt.outcome !== 'corrected' ||
+    receipt.version !== validated.version + 1
   )
     throw new Error('출석 정정 결과를 확인하지 못했습니다.')
   return receipt

@@ -541,7 +541,7 @@ test('두 전체 목록에서 기기 저장은 상품 조회와 닫힌 모달 �
   const registration = page.getByRole('dialog', { name: '태블릿 등록', exact: true })
   await registration.getByLabel('기기 이름', { exact: true }).fill('추가 태블릿')
   await registration.getByRole('checkbox').check()
-  await registration.getByRole('button', { name: '기기 등록 저장', exact: true }).click()
+  await registration.getByRole('button', { name: '저장', exact: true }).click()
   await expect(registration).toHaveCount(0)
   const deviceNotice = devices
     .getByRole('status')
@@ -620,7 +620,7 @@ test('상품 수정 모달은 저장 중·미확정에 닫기를 막고 같은 �
     const listsBeforeSave = listRequests
     const dialog = page.getByRole('dialog', { name: '상품 수정', exact: true })
     await dialog.getByLabel('상품명', { exact: true }).fill('수정 확정 상품')
-    await dialog.getByRole('button', { name: '상품 저장', exact: true }).click()
+    await dialog.getByRole('button', { name: '저장', exact: true }).click()
     await expect.poll(() => saves.length).toBe(1)
     const close = dialog.getByRole('button', { name: '닫기', exact: true })
     const cancel = dialog.getByRole('button', { name: '취소', exact: true })
@@ -781,9 +781,9 @@ test('전체 상품과 태블릿의 마지막 행까지 표시하고 관리할 �
   const productsTable = page.getByRole('table', { name: '회원권 상품 목록' })
   await expect(productsTable.locator('tbody tr')).toHaveCount(21)
   await page.getByRole('button', { name: '상품 20 수정' }).click()
-  await expect(page.getByRole('dialog', { name: '상품 수정' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: '상품 수정', exact: true })).toBeVisible()
   await page
-    .getByRole('dialog', { name: '상품 수정' })
+    .getByRole('dialog', { name: '상품 수정', exact: true })
     .getByRole('button', { name: '닫기' })
     .click()
   await page.getByRole('tab', { name: '출석 태블릿' }).click()
@@ -822,9 +822,9 @@ test('확정된 상품 저장 뒤 조회 실패는 저장을 재전송하지 않
   })
   await page.goto('/admin/suwon/settings')
   await page.getByRole('button', { name: `${PRODUCT.name} 수정` }).click()
-  const dialog = page.getByRole('dialog', { name: '상품 수정' })
+  const dialog = page.getByRole('dialog', { name: '상품 수정', exact: true })
   await dialog.getByLabel('상품명').fill('저장된 상품')
-  await dialog.getByRole('button', { name: '상품 저장' }).click()
+  await dialog.getByRole('button', { name: '저장', exact: true }).click()
   const productNotice = page.getByText('상품 저장이 완료되었습니다.', { exact: true })
   await expect(productNotice).toBeVisible()
   await expect(page.getByRole('alert').locator('p')).toHaveText(
@@ -875,7 +875,7 @@ test('확정된 상품 등록 뒤 목록 재조회는 등록을 반복하지 않
   await page.getByRole('button', { name: '상품 등록', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '상품 등록', exact: true })
   await dialog.getByLabel('상품명').fill('등록 상품')
-  await dialog.getByRole('button', { name: '상품 저장', exact: true }).click()
+  await dialog.getByRole('button', { name: '저장', exact: true }).click()
   const notice = page.getByText('상품 저장이 완료되었습니다.', { exact: true })
   await expect(notice).toBeVisible()
   await expect(page.getByRole('alert').locator('p')).toHaveText(
@@ -957,8 +957,8 @@ test('상품 조회 권한이 바뀌면 이전 저장 안내를 표시하지 않
   await page.goto('/admin/suwon/settings')
   await page.getByRole('button', { name: `${PRODUCT.name} 수정`, exact: true }).click()
   await page
-    .getByRole('dialog', { name: '상품 수정' })
-    .getByRole('button', { name: '상품 저장' })
+    .getByRole('dialog', { name: '상품 수정', exact: true })
+    .getByRole('button', { name: '저장', exact: true })
     .click()
   await expect(page.getByText('상품 저장이 완료되었습니다.', { exact: true })).toBeVisible()
   await expect(page.getByRole('alert').locator('p')).toHaveText(
