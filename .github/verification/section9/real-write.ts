@@ -51,6 +51,7 @@ const stopServer = async () => {
 try {
   await writeFile(configPath, JSON.stringify({
     name: 'section9-isolated-test', main: join(root, 'workers/index.ts'), compatibility_date: '2026-10-04', workers_dev: false, preview_urls: false,
+    assets: { directory: join(root, 'dist', 'client'), not_found_handling: 'single-page-application', run_worker_first: ['/api', '/api/*'] },
     vars: { APP_ENV: 'test', PREVIEW_ENABLED: 'false', AUTH_ENABLED: 'true', GOOGLE_CLIENT_ID: 'synthetic-test.apps.googleusercontent.com', AUTH_ORIGIN: origin, TEST_TODAY: '2026-10-05' },
     d1_databases: [{ binding: 'DB', database_name: 'section9-isolated-test', database_id: randomUUID(), migrations_dir: join(root, 'migrations'), remote: false }],
   }))
@@ -78,6 +79,22 @@ try {
     if (attempt === 119) throw new Error('vite timeout')
     await wait(500)
   }
+  phase = 'document-probe'
+  const documentResponse = await fetch(`${origin}/admin/suwon`, { headers: { Accept: 'text/html' } })
+  const documentType = documentResponse.headers.get('content-type') ?? ''
+  const documentBody = await documentResponse.text()
+  const documentHtml = documentType.toLowerCase().includes('text/html')
+  const documentRoot = /<div\s+id=["']root["']/.test(documentBody)
+  const documentScript = /<script\b[^>]*\bsrc=/.test(documentBody)
+  console.log(`문서 probe status=${documentResponse.status} html=${documentHtml} root=${documentRoot} script=${documentScript}`)
+  check(documentResponse.status === 200 && documentHtml && documentRoot && documentScript, 'SPA document unavailable')
+  const apiProbe = await fetch(`${origin}/api/admin/auth/config`)
+  const apiType = (apiProbe.headers.get('content-type') ?? '').toLowerCase().includes('application/json')
+  const apiBody = apiType ? await apiProbe.json() as { enabled?: unknown; configured?: unknown } : undefined
+  const apiReady = apiProbe.status === 200 && apiType && apiBody?.enabled === true && apiBody.configured === true
+  console.log(`API probe status=${apiProbe.status} json=${apiType} configured=${apiReady}`)
+  check(apiReady, 'worker auth configuration unavailable')
+  if (!process.argv.includes('--document-only')) {
   const getMe = (credential: string) => fetch(`${origin}/api/admin/me`, { headers: { Cookie: `bjj_admin=${credential}`, 'X-Bjj-Request': '1' } })
   phase = 'server-session'
   const config = await (await fetch(`${origin}/api/admin/auth/config`)).json() as { enabled?: boolean; configured?: boolean }
@@ -198,6 +215,7 @@ try {
     check(after.every((value, index) => value - beforeCounts[index] === 1), 'member/audit/idempotency counts')
     console.log('격리 D1: 회원·등록 감사·멱등 기록 및 감사/회원 연결 각각 +1')
   } finally { await finalPlatform.dispose() }
+  }
 } catch {
   console.error(`격리 쓰기 증거 실행 실패: ${phase}; 상세 출력은 비활성화됨`)
   process.exitCode = 1

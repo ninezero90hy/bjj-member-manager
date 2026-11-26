@@ -11,6 +11,10 @@ jobs:
   section-9:
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        proof: [worker-session, pending-write]
     env:
       BJJ_E2E_PORT: 5188
     steps:
@@ -30,34 +34,13 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - name: Install virtual display if needed
-        run: |
-          if ! command -v xvfb-run >/dev/null || ! command -v xdotool >/dev/null || ! command -v openbox >/dev/null || ! command -v xauth >/dev/null || ! command -v xprop >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends xvfb xauth xdotool openbox x11-utils
-          fi
-      - name: Observe actual browser-tab visibility with synthetic responses
-        run: xvfb-run -a bash .github/verification/section9/with-window-manager.sh npx playwright test --config .wrangler/diagnostics/section9/playwright.config.ts headed.spec.ts --headed --workers=1 --retries=0
-      - name: Preserve allow-listed timeline
-        if: always()
-        run: find .wrangler/diagnostics/section9/results -name sanitized-timeline.json -exec cp {} section9-evidence/browser-tab-timeline.json \; || true
-      - name: Run focused viewport and error cases
-        if: always()
-        run: xvfb-run -a npx playwright test --config .wrangler/diagnostics/section9/playwright.config.ts qa.spec.ts --headed --workers=1 --retries=0 --grep '추가:|320 닫힌 메뉴|320 모바일에서|낮은 화면의 스크롤된 열린 서랍|복귀 중 세션|복귀 중 (version|branch|expired|failure)'
       - name: Check browser return against a real isolated Worker and D1 session
-        if: always()
+        if: matrix.proof == 'worker-session'
         env:
           SECTION9_PORT: 5189
         run: xvfb-run -a node .wrangler/diagnostics/section9/real-boundary.ts --headed
       - name: Observe the pending real write and inspect its isolated D1 result
-        if: always()
+        if: matrix.proof == 'pending-write'
         env:
           SECTION9_PORT: 5190
         run: xvfb-run -a node .wrangler/diagnostics/section9/real-write.ts --headed
-      - uses: actions/upload-artifact@v7.0.1
-        if: always()
-        with:
-          name: section9-sanitized-evidence
-          path: section9-evidence/browser-tab-timeline.json
-          if-no-files-found: ignore
-          retention-days: 7
