@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react'
 import { AuthContext } from '../hooks/useAdminAuth'
 import { adminSession } from '../services/adminSession'
+import { beginAdminReturn } from '../services/adminReturnNavigation'
 
 const MIN_SESSION_RECHECK_MS = 60_000
 
@@ -29,6 +30,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     const recheckAccess = () => {
       if (refreshing || document.visibilityState !== 'visible') return
       refreshing = true
+      beginAdminReturn()
       void refreshSession()
     }
     window.addEventListener('focus', recheckAccess)

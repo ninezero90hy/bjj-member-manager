@@ -177,6 +177,33 @@ describe('인증된 브라우저 route 조회', () => {
     expect(adminAuth.configuration).toHaveBeenCalledTimes(2)
   })
 
+  it('복귀 확인으로 취소된 이동 조회는 인증 확정 전 완료하지 않는다', async () => {
+    const auth = createAdminSession()
+    const query = createAdminRouteQuery(auth)
+    const session = deferred<AdminSession>()
+    const load = vi.fn(
+      ({ signal }: { signal: AbortSignal }) =>
+        new Promise<string>((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(new DOMException('취소', 'AbortError')), {
+            once: true,
+          })
+        }),
+    )
+    const result = query({ ...OPTIONS, request: request(), load })
+    await vi.waitFor(() => expect(load).toHaveBeenCalledOnce())
+    vi.mocked(adminAuth.session).mockReturnValue(session.promise)
+    const refresh = auth.refreshSession()
+    let finished = false
+    void result.then(() => {
+      finished = true
+    })
+    await vi.waitFor(() => expect(adminAuth.session).toHaveBeenCalledTimes(2))
+    expect(finished).toBe(false)
+    session.resolve(SESSION)
+    await refresh
+    expect(await result).toEqual({ epoch: 2 })
+  })
+
   it('복구 epoch에서 반복된 권한 거절은 자동 재확인을 멈추고 개인정보 없는 오류로 끝난다', async () => {
     const auth = createAdminSession()
     const query = createAdminRouteQuery(auth)

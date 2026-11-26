@@ -12,15 +12,19 @@ type HeaderMenu = 'navigation' | 'account'
 export function AdminMobileHeader({
   branch,
   availableBranches,
+  returning,
   children,
 }: {
   branch: Branch
   availableBranches: readonly Branch[]
+  returning: boolean
   children: ReactNode
 }) {
-  const { session, logout } = useAdminAuth()
+  const { epoch, session, logout } = useAdminAuth()
   const navigate = useNavigate()
-  const [menu, setMenu] = useState<HeaderMenu | null>(null)
+  const [selection, setMenu] = useState<{ kind: HeaderMenu; epoch: number } | null>(null)
+  const menu =
+    selection?.kind === 'account' && selection.epoch !== epoch ? null : (selection?.kind ?? null)
   const dialog = useRef<HTMLDialogElement>(null)
   const navigationButton = useRef<HTMLButtonElement>(null)
   const accountButton = useRef<HTMLButtonElement>(null)
@@ -28,7 +32,7 @@ export function AdminMobileHeader({
   const lastMenu = useRef<HeaderMenu>('navigation')
   const hasOpened = useRef(false)
   const dialogId = useId()
-  const open = menu !== null
+  const open = menu !== null && !(returning && menu === 'account')
 
   useEffect(() => {
     const element = dialog.current
@@ -38,7 +42,8 @@ export function AdminMobileHeader({
       if (!hasOpened.current) return
       hasOpened.current = false
       const trigger = lastMenu.current === 'navigation' ? navigationButton : accountButton
-      trigger.current?.focus()
+      const focusTarget = trigger.current ?? navigationButton.current
+      focusTarget?.focus()
       return
     }
     hasOpened.current = true
@@ -59,7 +64,7 @@ export function AdminMobileHeader({
   }, [menu])
 
   function toggleMenu(nextMenu: HeaderMenu) {
-    setMenu((current) => (current === nextMenu ? null : nextMenu))
+    setMenu(menu === nextMenu ? null : { kind: nextMenu, epoch })
   }
 
   function renderHeader() {
@@ -76,21 +81,25 @@ export function AdminMobileHeader({
         >
           {menu === 'navigation' ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
         </button>
-        <Link to={`/admin/${branch.slug}`} className="brand">
-          MAT
-        </Link>
-        <SelectControl
-          aria-label="관리 지점"
-          value={branch.slug}
-          onChange={(event) => navigate(`/admin/${event.target.value}`)}
-        >
-          {availableBranches.map((item) => (
-            <option key={item.id} value={item.slug}>
-              {item.name}
-            </option>
-          ))}
-        </SelectControl>
-        {session && (
+        {!returning && (
+          <Link to={`/admin/${branch.slug}`} className="brand">
+            MAT
+          </Link>
+        )}
+        {!returning && (
+          <SelectControl
+            aria-label="관리 지점"
+            value={branch.slug}
+            onChange={(event) => navigate(`/admin/${event.target.value}`)}
+          >
+            {availableBranches.map((item) => (
+              <option key={item.id} value={item.slug}>
+                {item.name}
+              </option>
+            ))}
+          </SelectControl>
+        )}
+        {!returning && session && (
           <button
             ref={accountButton}
             type="button"
@@ -148,16 +157,18 @@ export function AdminMobileHeader({
               }}
             >
               {children}
-              <div className="mobile-navigation-utilities">
-                <Link className="nav-link" to={`/kiosk/${branch.slug}`}>
-                  <Tablet size={20} aria-hidden="true" />
-                  태블릿 화면
-                  <ArrowUpRight size={18} aria-hidden="true" />
-                </Link>
-              </div>
+              {!returning && (
+                <div className="mobile-navigation-utilities">
+                  <Link className="nav-link" to={`/kiosk/${branch.slug}`}>
+                    <Tablet size={20} aria-hidden="true" />
+                    태블릿 화면
+                    <ArrowUpRight size={18} aria-hidden="true" />
+                  </Link>
+                </div>
+              )}
             </nav>
           )}
-          {menu === 'account' && session && (
+          {!returning && menu === 'account' && session && (
             <section className="mobile-account-panel" aria-label="현재 계정">
               <p>{session.admin.name}</p>
               <button

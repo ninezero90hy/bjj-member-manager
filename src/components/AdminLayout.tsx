@@ -6,7 +6,7 @@ import {
   Settings2,
   Users,
 } from 'lucide-react'
-import type { ReactNode } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import { branches, defaultBranch } from '../config/branches'
 import { BranchContext } from '../hooks/useBranch'
 import { useAdminAuth } from '../hooks/useAdminAuth'
@@ -15,6 +15,7 @@ import { SelectControl } from './SelectControl'
 import { AdminMobileHeader } from './AdminMobileHeader'
 import { NotFoundPage } from '../pages/ProjectPages'
 import { SessionLoadingPage } from './SessionLoadingPage'
+import { deferAdminMenu, useAdminReturn } from '../services/adminReturnNavigation'
 import {
   Link,
   Navigate,
@@ -24,6 +25,7 @@ import {
   useNavigate,
   useNavigation,
   useParams,
+  useRouteLoaderData,
 } from 'react-router'
 
 const navigation = [
@@ -82,7 +84,14 @@ export function AdminLayout({
   pendingBranchSlug?: string
   children?: ReactNode
 } = {}) {
-  const { mode, session, logout } = useAdminAuth()
+  const { mode, epoch, session, logout } = useAdminAuth()
+  const returnCycle = useAdminReturn()
+  const confirmed = useRouteLoaderData<{ epoch: number }>('admin-auth')
+  const returning = Boolean(
+    returnCycle &&
+    returnCycle.epoch === epoch &&
+    (mode === 'loading' || confirmed?.epoch !== epoch),
+  )
   const { branchSlug: routeBranchSlug } = useParams()
   const branchSlug = pendingBranchSlug ?? routeBranchSlug
   const navigate = useNavigate()
@@ -90,7 +99,10 @@ export function AdminLayout({
   const transition = useNavigation()
   const compactHeader = useCompactAdminHeader()
   const availableBranches = mode === 'preview' ? branches : (session?.dojos ?? [])
-  const branch = availableBranches.find((candidate) => candidate.slug === branchSlug)
+  const branch =
+    returning && returnCycle && returnCycle.branchSlug === branchSlug
+      ? { id: returnCycle.branchId, slug: returnCycle.branchSlug, name: '' }
+      : availableBranches.find((candidate) => candidate.slug === branchSlug)
   if (!branch && mode === 'preview') return <NotFoundPage />
   if (!branch) return <AdminBranchAccessNotice unavailable />
   const adminPath = `/admin/${branch.slug}`
@@ -110,9 +122,21 @@ export function AdminLayout({
     pendingPath === '/admin/accounts'
       ? '관리자 계정'
       : visibleNavigation.find(({ to }) => to.replace('/admin', adminPath) === pendingPath)?.label
+  function deferMenu(event: MouseEvent<HTMLAnchorElement>, destination: string) {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return
+    if (deferAdminMenu(destination)) event.preventDefault()
+  }
   const navigationLinks = (
     <>
-      {session?.admin.role === 'super_admin' && (
+      {!returning && session?.admin.role === 'super_admin' && (
         <NavLink to="/admin/accounts" className="nav-link">
           <Users size={19} aria-hidden="true" />
           관리자 계정
@@ -123,6 +147,7 @@ export function AdminLayout({
           key={to}
           to={to.replace('/admin', adminPath)}
           end={end}
+          onClick={(event) => deferMenu(event, to.replace('/admin', adminPath))}
           className={({ isActive, isPending }) =>
             `nav-link${isActive ? ' active' : ''}${isPending ? ' pending' : ''}`
           }
@@ -141,37 +166,44 @@ export function AdminLayout({
             key={location.key}
             branch={branch}
             availableBranches={availableBranches}
+            returning={returning}
           >
             {navigationLinks}
           </AdminMobileHeader>
         )}
         {!compactHeader && (
           <header className="topbar">
-            <Link to={adminPath} className="brand">
-              <span className="brand-symbol">M</span>
-              <span>
-                MAT<span className="brand-caption">주짓수 도장 관리</span>
-              </span>
-            </Link>
-            <label className="branch-selector">
-              <span className="branch-selector-label">관리 지점</span>
-              <SelectControl
-                aria-label="관리 지점"
-                value={branch.slug}
-                onChange={(event) => navigate(`/admin/${event.target.value}`)}
-              >
-                {availableBranches.map((item) => (
-                  <option key={item.id} value={item.slug}>
-                    {item.name}
-                  </option>
-                ))}
-              </SelectControl>
-            </label>
-            <Link className="button button-outline" to={`/kiosk/${branch.slug}`}>
-              태블릿 화면
-              <ArrowUpRight size={16} aria-hidden="true" />
-            </Link>
-            {session && (
+            {!returning && (
+              <Link to={adminPath} className="brand">
+                <span className="brand-symbol">M</span>
+                <span>
+                  MAT<span className="brand-caption">주짓수 도장 관리</span>
+                </span>
+              </Link>
+            )}
+            {!returning && (
+              <label className="branch-selector">
+                <span className="branch-selector-label">관리 지점</span>
+                <SelectControl
+                  aria-label="관리 지점"
+                  value={branch.slug}
+                  onChange={(event) => navigate(`/admin/${event.target.value}`)}
+                >
+                  {availableBranches.map((item) => (
+                    <option key={item.id} value={item.slug}>
+                      {item.name}
+                    </option>
+                  ))}
+                </SelectControl>
+              </label>
+            )}
+            {!returning && (
+              <Link className="button button-outline" to={`/kiosk/${branch.slug}`}>
+                태블릿 화면
+                <ArrowUpRight size={16} aria-hidden="true" />
+              </Link>
+            )}
+            {!returning && session && (
               <div className="admin-session-control">
                 <span>{session.admin.name}</span>
                 <button className="button button-outline" onClick={() => void logout()}>
@@ -197,7 +229,16 @@ export function AdminLayout({
             {mode === 'preview' && (
               <div className="preview-notice">가상 미리보기 · 변경 내용은 저장되지 않습니다.</div>
             )}
-            <div key={accessKey}>{children ?? <Outlet />}</div>
+            {returning ? (
+              <>
+                <SessionLoadingPage allowKiosk={false} embedded />
+                {returnCycle?.destination && (
+                  <p role="status">권한 확인 후 선택한 화면으로 이동합니다.</p>
+                )}
+              </>
+            ) : (
+              <div key={accessKey}>{children ?? <Outlet />}</div>
+            )}
           </main>
           <footer className="footer">MAT · 도장 회원 관리</footer>
         </div>

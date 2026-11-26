@@ -1,6 +1,7 @@
+import { useAdminReturn } from '../services/adminReturnNavigation'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Link, Navigate, Outlet, useRouteLoaderData } from 'react-router'
+import { Link, Navigate, Outlet, useLocation, useRouteLoaderData } from 'react-router'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { adminAuth } from '../services/adminAuth'
 import { renderGoogleSignIn } from '../services/googleIdentity'
@@ -154,9 +155,18 @@ export function LoginPage() {
 /** 인증이 켜진 관리자 경로는 서버 세션 확인 후에만 화면을 연다. */
 export function AdminAuthGate() {
   const { mode, epoch } = useAdminAuth()
+  const returnCycle = useAdminReturn()
+  const location = useLocation()
+  const branchPath = `/admin/${returnCycle?.branchSlug}`
+  const sameBranch = Boolean(
+    returnCycle &&
+    (location.pathname === branchPath || location.pathname.startsWith(`${branchPath}/`)),
+  )
   const confirmed = useRouteLoaderData<{ epoch: number }>('admin-auth')
+  if (mode === 'loading' && sameBranch && returnCycle?.epoch === epoch) return <Outlet />
   if (mode === 'loading') return <SessionLoadingPage />
   if (mode === 'preview' || mode === 'authenticated') {
+    if (confirmed?.epoch !== epoch && sameBranch && returnCycle?.epoch === epoch) return <Outlet />
     if (confirmed?.epoch !== epoch) return <SessionLoadingPage />
     return <Outlet />
   }
