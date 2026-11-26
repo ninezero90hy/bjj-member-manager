@@ -13,6 +13,7 @@ type ReturnCycle = {
   destination?: string
   approved: boolean
   restoreFocus: boolean
+  accountMenuSpace: boolean
 }
 
 type ReturnAccess = { adminId: string; version: number; role: string }
@@ -52,6 +53,7 @@ export function beginAdminReturn(restoreFocus = false) {
     navigationKey: router.state.navigation.location?.key,
     approved: false,
     restoreFocus,
+    accountMenuSpace: state.session.admin.role === 'super_admin',
   })
 }
 

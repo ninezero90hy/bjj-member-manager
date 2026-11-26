@@ -157,10 +157,16 @@ export function AdminLayout({
   const navigationLinks = (
     <>
       {!returning && session?.admin.role === 'super_admin' && (
-        <NavLink to="/admin/accounts" className="nav-link">
+        <NavLink to="/admin/accounts" className="nav-link" data-return-protected>
           <Users size={19} aria-hidden="true" />
           관리자 계정
         </NavLink>
+      )}
+      {returning && returnCycle?.accountMenuSpace && (
+        <span className="nav-link admin-return-placeholder" aria-hidden="true">
+          <Users size={19} aria-hidden="true" />
+          {'\u00a0'}
+        </span>
       )}
       {visibleNavigation.map(({ to, label, icon: Icon, end }) => (
         <NavLink
