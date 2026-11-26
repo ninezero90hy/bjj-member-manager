@@ -22,6 +22,7 @@ import { RouterActivity } from './components/RouterActivity'
 import { SessionLoadingPage } from './components/SessionLoadingPage'
 import { RouteErrorPage } from './components/RouteErrorPage'
 import { adminSession } from './services/adminSession'
+import { confirmAdminReturn, connectAdminReturn } from './services/adminReturnNavigation'
 import { loadMembersRoute } from './services/memberRoutes'
 import { loadDashboardRoute } from './services/dashboardRoutes'
 import { loadAttendanceRoute } from './services/attendanceRoutes'
@@ -108,16 +109,19 @@ const router = createBrowserRouter(
   ),
 )
 
+const disconnectAdminReturn = connectAdminReturn(router)
 let confirmedEpoch = adminSession.getSnapshot().epoch
 const unsubscribe = adminSession.subscribe(() => {
   const state = adminSession.getSnapshot()
   if (state.mode === 'loading' || state.epoch === confirmedEpoch) return
   confirmedEpoch = state.epoch
+  confirmAdminReturn(state)
   void router.revalidate()
 })
 if (import.meta.hot)
   import.meta.hot.dispose(() => {
     unsubscribe()
+    disconnectAdminReturn()
     router.dispose()
   })
 

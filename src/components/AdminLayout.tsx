@@ -6,8 +6,9 @@ import {
   Settings2,
   Users,
 } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, type MouseEvent, type ReactNode } from 'react'
 import { branches, defaultBranch } from '../config/branches'
+import { GENERAL_ADMIN_PATHS } from '../config/adminNavigation'
 import { BranchContext } from '../hooks/useBranch'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { useCompactAdminHeader } from '../hooks/useCompactAdminHeader'
@@ -15,6 +16,7 @@ import { SelectControl } from './SelectControl'
 import { AdminMobileHeader } from './AdminMobileHeader'
 import { NotFoundPage } from '../pages/ProjectPages'
 import { SessionLoadingPage } from './SessionLoadingPage'
+import { deferAdminMenu, useAdminReturn } from '../services/adminReturnNavigation'
 import {
   Link,
   Navigate,
@@ -24,13 +26,19 @@ import {
   useNavigate,
   useNavigation,
   useParams,
+  useRouteLoaderData,
 } from 'react-router'
 
 const navigation = [
-  { to: '/admin', label: '도장 현황', icon: LayoutDashboard, end: true },
-  { to: '/admin/members', label: '회원 관리', icon: Users },
-  { to: '/admin/attendance', label: '출석 기록', icon: CalendarCheck },
-  { to: '/admin/settings', label: '기본 설정', icon: Settings2 },
+  {
+    to: `/admin${GENERAL_ADMIN_PATHS.dashboard}`,
+    label: '도장 현황',
+    icon: LayoutDashboard,
+    end: true,
+  },
+  { to: `/admin${GENERAL_ADMIN_PATHS.members}`, label: '회원 관리', icon: Users },
+  { to: `/admin${GENERAL_ADMIN_PATHS.attendance}`, label: '출석 기록', icon: CalendarCheck },
+  { to: `/admin${GENERAL_ADMIN_PATHS.settings}`, label: '기본 설정', icon: Settings2 },
   { to: '/admin/development', label: '개발 기능', icon: ListChecks },
 ]
 
@@ -82,15 +90,44 @@ export function AdminLayout({
   pendingBranchSlug?: string
   children?: ReactNode
 } = {}) {
-  const { mode, session, logout } = useAdminAuth()
+  const { mode, epoch, session, logout } = useAdminAuth()
+  const returnCycle = useAdminReturn()
+  const confirmed = useRouteLoaderData<{ epoch: number }>('admin-auth')
+  const returning = Boolean(
+    returnCycle &&
+    returnCycle.epoch === epoch &&
+    (mode === 'loading' || confirmed?.epoch !== epoch),
+  )
   const { branchSlug: routeBranchSlug } = useParams()
   const branchSlug = pendingBranchSlug ?? routeBranchSlug
   const navigate = useNavigate()
   const location = useLocation()
   const transition = useNavigation()
   const compactHeader = useCompactAdminHeader()
+  const shell = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const scrollY = returnCycle?.layout?.windowScrollY
+    if (!returning || scrollY === undefined) return
+    window.scrollTo(window.scrollX, scrollY)
+  }, [returning, returnCycle?.epoch, returnCycle?.layout?.windowScrollY])
+  useLayoutEffect(() => {
+    if (!returning || !returnCycle?.restoreFocus) return
+    const active = document.activeElement
+    if (
+      active instanceof HTMLElement &&
+      active.isConnected &&
+      active !== document.body &&
+      active !== document.documentElement &&
+      active.tagName !== 'DIALOG'
+    )
+      return
+    shell.current?.querySelector<HTMLElement>('[data-return-focus]')?.focus({ preventScroll: true })
+  }, [returning, returnCycle?.epoch, returnCycle?.restoreFocus])
   const availableBranches = mode === 'preview' ? branches : (session?.dojos ?? [])
-  const branch = availableBranches.find((candidate) => candidate.slug === branchSlug)
+  const branch =
+    returning && returnCycle && returnCycle.branchSlug === branchSlug
+      ? { id: returnCycle.branchId, slug: returnCycle.branchSlug, name: '' }
+      : availableBranches.find((candidate) => candidate.slug === branchSlug)
   if (!branch && mode === 'preview') return <NotFoundPage />
   if (!branch) return <AdminBranchAccessNotice unavailable />
   const adminPath = `/admin/${branch.slug}`
@@ -110,19 +147,55 @@ export function AdminLayout({
     pendingPath === '/admin/accounts'
       ? '관리자 계정'
       : visibleNavigation.find(({ to }) => to.replace('/admin', adminPath) === pendingPath)?.label
+  function deferMenu(event: MouseEvent<HTMLAnchorElement>, destination: string) {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return
+    if (deferAdminMenu(destination)) event.preventDefault()
+  }
   const navigationLinks = (
     <>
-      {session?.admin.role === 'super_admin' && (
-        <NavLink to="/admin/accounts" className="nav-link">
+      {!returning && session?.admin.role === 'super_admin' && (
+        <NavLink
+          to="/admin/accounts"
+          className="nav-link"
+          data-return-protected
+          data-return-account
+        >
           <Users size={19} aria-hidden="true" />
           관리자 계정
         </NavLink>
+      )}
+      {returning && returnCycle?.accountMenuSpace && (
+        <span
+          className="nav-link admin-return-placeholder"
+          aria-hidden="true"
+          style={
+            !compactHeader && returnCycle?.layout?.accountWidth
+              ? {
+                  width: returnCycle.layout.accountWidth,
+                  minHeight: returnCycle.layout.accountHeight,
+                }
+              : undefined
+          }
+        >
+          <Users size={19} aria-hidden="true" />
+          {'\u00a0'}
+        </span>
       )}
       {visibleNavigation.map(({ to, label, icon: Icon, end }) => (
         <NavLink
           key={to}
           to={to.replace('/admin', adminPath)}
           end={end}
+          onClick={(event) => deferMenu(event, to.replace('/admin', adminPath))}
+          data-return-focus={to === `/admin${GENERAL_ADMIN_PATHS.dashboard}` ? '' : undefined}
           className={({ isActive, isPending }) =>
             `nav-link${isActive ? ' active' : ''}${isPending ? ' pending' : ''}`
           }
@@ -135,44 +208,65 @@ export function AdminLayout({
   )
   return (
     <BranchContext.Provider value={branch}>
-      <div className="admin-shell">
+      <div
+        className="admin-shell"
+        ref={shell}
+        style={returning ? { minHeight: returnCycle?.layout?.shellMinHeight } : undefined}
+      >
         {compactHeader && (
           <AdminMobileHeader
             key={location.key}
             branch={branch}
             availableBranches={availableBranches}
+            returning={returning}
+            pending={Boolean(returning && returnCycle?.destination)}
+            menuScrollTop={returnCycle?.layout?.menuScrollTop}
+            utilityHeight={returnCycle?.layout?.utilityHeight}
           >
             {navigationLinks}
           </AdminMobileHeader>
         )}
         {!compactHeader && (
-          <header className="topbar">
-            <Link to={adminPath} className="brand">
-              <span className="brand-symbol">M</span>
-              <span>
-                MAT<span className="brand-caption">주짓수 도장 관리</span>
-              </span>
-            </Link>
-            <label className="branch-selector">
-              <span className="branch-selector-label">관리 지점</span>
-              <SelectControl
-                aria-label="관리 지점"
-                value={branch.slug}
-                onChange={(event) => navigate(`/admin/${event.target.value}`)}
+          <header
+            className="topbar"
+            style={returning ? { minHeight: returnCycle?.layout?.headerHeight } : undefined}
+          >
+            {!returning && (
+              <Link to={adminPath} className="brand" data-return-protected>
+                <span className="brand-symbol">M</span>
+                <span>
+                  MAT<span className="brand-caption">주짓수 도장 관리</span>
+                </span>
+              </Link>
+            )}
+            {!returning && (
+              <label className="branch-selector" data-return-protected>
+                <span className="branch-selector-label">관리 지점</span>
+                <SelectControl
+                  aria-label="관리 지점"
+                  value={branch.slug}
+                  onChange={(event) => navigate(`/admin/${event.target.value}`)}
+                >
+                  {availableBranches.map((item) => (
+                    <option key={item.id} value={item.slug}>
+                      {item.name}
+                    </option>
+                  ))}
+                </SelectControl>
+              </label>
+            )}
+            {!returning && (
+              <Link
+                className="button button-outline"
+                to={`/kiosk/${branch.slug}`}
+                data-return-protected
               >
-                {availableBranches.map((item) => (
-                  <option key={item.id} value={item.slug}>
-                    {item.name}
-                  </option>
-                ))}
-              </SelectControl>
-            </label>
-            <Link className="button button-outline" to={`/kiosk/${branch.slug}`}>
-              태블릿 화면
-              <ArrowUpRight size={16} aria-hidden="true" />
-            </Link>
-            {session && (
-              <div className="admin-session-control">
+                태블릿 화면
+                <ArrowUpRight size={16} aria-hidden="true" />
+              </Link>
+            )}
+            {!returning && session && (
+              <div className="admin-session-control" data-return-protected>
                 <span>{session.admin.name}</span>
                 <button className="button button-outline" onClick={() => void logout()}>
                   로그아웃
@@ -197,7 +291,18 @@ export function AdminLayout({
             {mode === 'preview' && (
               <div className="preview-notice">가상 미리보기 · 변경 내용은 저장되지 않습니다.</div>
             )}
-            <div key={accessKey}>{children ?? <Outlet />}</div>
+            {returning ? (
+              <>
+                {returnCycle?.destination && (
+                  <p className="admin-return-status" role="status">
+                    권한 확인 후 선택한 화면으로 이동합니다.
+                  </p>
+                )}
+                <SessionLoadingPage allowKiosk={false} embedded />
+              </>
+            ) : (
+              <div key={accessKey}>{children ?? <Outlet />}</div>
+            )}
           </main>
           <footer className="footer">MAT · 도장 회원 관리</footer>
         </div>

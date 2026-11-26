@@ -79,13 +79,13 @@ export function createAdminRouteQuery(auth: typeof adminSession) {
       const result = await access.load(signal)
       request.signal.throwIfAborted()
       if (signal.aborted || !sameAccess(state, auth.getSnapshot()))
-        return { epoch: auth.getSnapshot().epoch }
+        return { epoch: (await auth.ready(request.signal)).epoch }
       if (recovering.get(key) === state.epoch) recovering.delete(key)
       return { ...metadata, result }
     } catch (error) {
       request.signal.throwIfAborted()
       if (signal.aborted || !sameAccess(state, auth.getSnapshot()))
-        return { epoch: auth.getSnapshot().epoch }
+        return { epoch: (await auth.ready(request.signal)).epoch }
       if (requiresAdminSessionRefresh(error)) {
         if (recovering.get(key) === state.epoch) {
           auth.invalidateAccess(state.epoch, ACCESS_FAILURE)

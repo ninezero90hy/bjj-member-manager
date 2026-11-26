@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react'
 import { AuthContext } from '../hooks/useAdminAuth'
 import { adminSession } from '../services/adminSession'
+import { beginAdminReturn } from '../services/adminReturnNavigation'
 
 const MIN_SESSION_RECHECK_MS = 60_000
 
@@ -29,6 +30,32 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     const recheckAccess = () => {
       if (refreshing || document.visibilityState !== 'visible') return
       refreshing = true
+      const active = document.activeElement
+      const shell = document.querySelector('.admin-shell')
+      const header = document.querySelector('.admin-shell > .topbar')
+      const account = document.querySelector('.admin-shell > .sidebar [data-return-account]')
+      const menu = document.querySelector('.mobile-header-dialog[open] .mobile-navigation-panel')
+      const utility = menu?.querySelector('.mobile-navigation-utilities')
+      const scrollY = header && shell && window.scrollY > 0 ? window.scrollY : undefined
+      const menuScrollTop = menu && menu.scrollTop > 0 ? menu.scrollTop : undefined
+      beginAdminReturn(
+        active instanceof Element && Boolean(active.closest('[data-return-protected]')),
+        shell
+          ? {
+              headerHeight: header?.getBoundingClientRect().height,
+              accountWidth: account?.getBoundingClientRect().width,
+              accountHeight: account?.getBoundingClientRect().height,
+              shellMinHeight:
+                scrollY === undefined
+                  ? undefined
+                  : Math.ceil(window.innerHeight - shell.getBoundingClientRect().top),
+              windowScrollY: scrollY,
+              menuScrollTop,
+              utilityHeight:
+                menuScrollTop === undefined ? undefined : utility?.getBoundingClientRect().height,
+            }
+          : undefined,
+      )
       void refreshSession()
     }
     window.addEventListener('focus', recheckAccess)

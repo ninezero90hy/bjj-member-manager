@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUpRight, Menu, Tablet, UserRound, X } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
 import type { Branch } from '../config/branches'
@@ -12,23 +12,39 @@ type HeaderMenu = 'navigation' | 'account'
 export function AdminMobileHeader({
   branch,
   availableBranches,
+  returning,
+  pending,
+  menuScrollTop,
+  utilityHeight,
   children,
 }: {
   branch: Branch
   availableBranches: readonly Branch[]
+  returning: boolean
+  pending: boolean
+  menuScrollTop?: number
+  utilityHeight?: number
   children: ReactNode
 }) {
-  const { session, logout } = useAdminAuth()
+  const { epoch, session, logout } = useAdminAuth()
   const navigate = useNavigate()
-  const [menu, setMenu] = useState<HeaderMenu | null>(null)
+  const [selection, setMenu] = useState<{ kind: HeaderMenu; epoch: number } | null>(null)
+  const menu =
+    selection?.kind === 'account' && selection.epoch !== epoch ? null : (selection?.kind ?? null)
   const dialog = useRef<HTMLDialogElement>(null)
+  const navigationPanel = useRef<HTMLElement>(null)
   const navigationButton = useRef<HTMLButtonElement>(null)
   const accountButton = useRef<HTMLButtonElement>(null)
   const logoutButton = useRef<HTMLButtonElement>(null)
   const lastMenu = useRef<HeaderMenu>('navigation')
   const hasOpened = useRef(false)
   const dialogId = useId()
-  const open = menu !== null
+  const open = menu !== null && !(returning && menu === 'account')
+
+  useLayoutEffect(() => {
+    if (!returning || menuScrollTop === undefined || !navigationPanel.current) return
+    navigationPanel.current.scrollTop = menuScrollTop
+  }, [returning, epoch, menuScrollTop])
 
   useEffect(() => {
     const element = dialog.current
@@ -38,7 +54,8 @@ export function AdminMobileHeader({
       if (!hasOpened.current) return
       hasOpened.current = false
       const trigger = lastMenu.current === 'navigation' ? navigationButton : accountButton
-      trigger.current?.focus()
+      const focusTarget = trigger.current ?? navigationButton.current
+      focusTarget?.focus()
       return
     }
     hasOpened.current = true
@@ -59,7 +76,7 @@ export function AdminMobileHeader({
   }, [menu])
 
   function toggleMenu(nextMenu: HeaderMenu) {
-    setMenu((current) => (current === nextMenu ? null : nextMenu))
+    setMenu(menu === nextMenu ? null : { kind: nextMenu, epoch })
   }
 
   function renderHeader() {
@@ -67,6 +84,7 @@ export function AdminMobileHeader({
       <header className="topbar mobile-admin-header">
         <button
           ref={navigationButton}
+          data-return-focus
           type="button"
           className="button button-outline mobile-header-icon"
           aria-label={menu === 'navigation' ? '관리자 메뉴 닫기' : '관리자 메뉴 열기'}
@@ -76,23 +94,29 @@ export function AdminMobileHeader({
         >
           {menu === 'navigation' ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
         </button>
-        <Link to={`/admin/${branch.slug}`} className="brand">
-          MAT
-        </Link>
-        <SelectControl
-          aria-label="관리 지점"
-          value={branch.slug}
-          onChange={(event) => navigate(`/admin/${event.target.value}`)}
-        >
-          {availableBranches.map((item) => (
-            <option key={item.id} value={item.slug}>
-              {item.name}
-            </option>
-          ))}
-        </SelectControl>
-        {session && (
+        {!returning && (
+          <Link to={`/admin/${branch.slug}`} className="brand" data-return-protected>
+            MAT
+          </Link>
+        )}
+        {!returning && (
+          <SelectControl
+            aria-label="관리 지점"
+            data-return-protected
+            value={branch.slug}
+            onChange={(event) => navigate(`/admin/${event.target.value}`)}
+          >
+            {availableBranches.map((item) => (
+              <option key={item.id} value={item.slug}>
+                {item.name}
+              </option>
+            ))}
+          </SelectControl>
+        )}
+        {!returning && session && (
           <button
             ref={accountButton}
+            data-return-protected
             type="button"
             className="button button-outline mobile-header-icon"
             aria-label={menu === 'account' ? '계정 메뉴 닫기' : '계정 메뉴 열기'}
@@ -132,6 +156,7 @@ export function AdminMobileHeader({
           />
           {menu === 'navigation' && (
             <nav
+              ref={navigationPanel}
               className="mobile-navigation-panel"
               aria-label="관리자 메뉴"
               onClick={(event) => {
@@ -147,17 +172,31 @@ export function AdminMobileHeader({
                   setMenu(null)
               }}
             >
+              {pending && (
+                <p className="mobile-return-status" role="status">
+                  권한 확인 후 선택한 화면으로 이동합니다.
+                </p>
+              )}
               {children}
-              <div className="mobile-navigation-utilities">
-                <Link className="nav-link" to={`/kiosk/${branch.slug}`}>
-                  <Tablet size={20} aria-hidden="true" />
-                  태블릿 화면
-                  <ArrowUpRight size={18} aria-hidden="true" />
-                </Link>
-              </div>
+              {!returning && (
+                <div className="mobile-navigation-utilities">
+                  <Link className="nav-link" to={`/kiosk/${branch.slug}`} data-return-protected>
+                    <Tablet size={20} aria-hidden="true" />
+                    태블릿 화면
+                    <ArrowUpRight size={18} aria-hidden="true" />
+                  </Link>
+                </div>
+              )}
+              {returning && menuScrollTop !== undefined && utilityHeight !== undefined && (
+                <div
+                  className="mobile-navigation-utilities admin-return-placeholder"
+                  style={{ height: utilityHeight }}
+                  aria-hidden="true"
+                />
+              )}
             </nav>
           )}
-          {menu === 'account' && session && (
+          {!returning && menu === 'account' && session && (
             <section className="mobile-account-panel" aria-label="현재 계정">
               <p>{session.admin.name}</p>
               <button
