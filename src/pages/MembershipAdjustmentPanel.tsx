@@ -157,7 +157,7 @@ export function MembershipAdjustmentPanel({
                 className="button button-primary"
                 disabled={mutation.busy || (!mutation.locked && !input.confirmed)}
               >
-                {mutation.locked ? '저장 결과 확인' : '기간 조정 저장'}
+                {mutation.locked ? '저장 결과 확인' : '저장'}
               </button>
             </div>
           </form>

@@ -202,7 +202,7 @@ export function MembershipPausePanel({
                   mutation.busy || (!mutation.locked && (!plan?.allowed || !input.confirmed))
                 }
               >
-                {mutation.locked ? '저장 결과 확인' : '휴회 등록 저장'}
+                {mutation.locked ? '저장 결과 확인' : '저장'}
               </button>
             </div>
           </form>

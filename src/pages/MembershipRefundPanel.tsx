@@ -153,7 +153,7 @@ export function MembershipRefundPanel({
                 type="submit"
                 disabled={mutation.busy || (!mutation.locked && !input.confirmed)}
               >
-                {mutation.locked ? '저장 결과 확인' : '환불 결과 저장'}
+                {mutation.locked ? '저장 결과 확인' : '저장'}
               </button>
             </div>
           </form>

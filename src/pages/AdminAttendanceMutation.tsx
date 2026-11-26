@@ -105,12 +105,22 @@ export function AdminAttendanceMutation({
         )}
         {resultMessage()}
         <div className="form-actions">
+          {!receipt && (
+            <button
+              type="button"
+              className="button button-outline"
+              disabled={mutation.busy || mutation.locked}
+              onClick={onClose}
+            >
+              취소
+            </button>
+          )}
           <button
             type="submit"
             className="button button-primary"
             disabled={mutation.busy || Boolean(receipt) || (!mutation.locked && !reason.trim())}
           >
-            {mutation.locked ? '같은 출석 요청 다시 확인' : '출석 확정 저장'}
+            {mutation.locked ? '같은 출석 요청 다시 확인' : '저장'}
           </button>
           {receipt && (
             <button

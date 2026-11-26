@@ -1,3 +1,4 @@
+import { expectDialogActions } from './dialog-actions.ts'
 import type { AttendanceMembersResult } from '../../src/domain/attendanceMembers.ts'
 import type { ManagedMember } from '../../src/domain/memberManagement.ts'
 import {
@@ -444,12 +445,14 @@ test('정정은 불명확한 저장의 입력·키를 보존하고 과거 확인
   await page.getByRole('tab', { name: '출석', exact: true }).click()
   await page.getByRole('button', { name: `${date} 출석 시각 정정`, exact: true }).click()
   const form = page.getByRole('dialog', { name: '출석 시각 정정', exact: true })
-  await expect(form.getByRole('button', { name: '출석 확정 저장' })).toBeDisabled()
+  await expectDialogActions(page, form, false)
+  await expect(form.getByRole('button', { name: '저장', exact: true })).toBeDisabled()
   await form.getByLabel('출석 정정 사유').fill('시각 정정')
-  await form.getByRole('button', { name: '출석 확정 저장' }).click()
+  await form.getByRole('button', { name: '저장', exact: true }).click()
   await expect(form.getByRole('alert')).toContainText('확정되지 않았습니다')
   await expect(form.getByLabel('출석 정정 사유')).toBeDisabled()
-  await expect(form.getByRole('button', { name: '닫기' })).toBeDisabled()
+  await expect(form.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
+  await expect(form.getByRole('button', { name: '취소', exact: true })).toBeDisabled()
   await page.keyboard.press('Escape')
   await expect(form).toBeVisible()
   for (const attempt of [2, 3, 4, 5]) {
@@ -515,13 +518,13 @@ test('회원 출석 시각 정정은 같은 날짜의 한국 시각·버전·사
   const form = page.getByRole('dialog', { name: '출석 시각 정정', exact: true })
   await form.getByLabel('정정할 한국 시각').fill('09:05:00')
   await form.getByLabel('출석 정정 사유').fill('시각 오기')
-  for (const width of [375, 768, 1440]) {
+  for (const width of [320, 390, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     await expect(form).toBeVisible()
     expect(await form.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
     await form.screenshot({ path: testInfo.outputPath(`attendance-correction-${width}.png`) })
   }
-  await form.getByRole('button', { name: '출석 확정 저장' }).click()
+  await form.getByRole('button', { name: '저장', exact: true }).click()
   await expect(form.getByRole('status')).toContainText('출석 시각을 정정했습니다.')
   expect(corrections).toBe(1)
   await form.getByRole('button', { name: '닫기' }).last().click()
@@ -745,9 +748,9 @@ for (const failedResource of ['attendance', 'changes'] as const) {
     const beforeAttendance = attendanceReads
     const beforeChanges = changeReads
     await page.getByRole('button', { name: `${date} 출석 시각 정정` }).click()
-    const dialog = page.getByRole('dialog', { name: '출석 시각 정정' })
+    const dialog = page.getByRole('dialog', { name: '출석 시각 정정', exact: true })
     await dialog.getByLabel('출석 정정 사유').fill('수동 기록')
-    await dialog.getByRole('button', { name: '출석 확정 저장' }).click()
+    await dialog.getByRole('button', { name: '저장', exact: true }).click()
     await expect(dialog.getByRole('status')).toContainText('출석 시각을 정정했습니다')
     await expect.poll(() => attendanceReads).toBeGreaterThan(beforeAttendance)
     await expect.poll(() => changeReads).toBeGreaterThan(beforeChanges)
@@ -899,22 +902,26 @@ test('출석 작업 창은 입력에 초점을 두고 닫으면 진입점으로 
   await page.goto('/admin/suwon/members/member')
   await page.getByRole('tab', { name: '출석', exact: true }).click()
   const opener = page.getByRole('button', { name: `${date} 출석 시각 정정`, exact: true })
+  const writes: string[] = []
+  page.on('request', (request) => {
+    if (request.method() !== 'GET') writes.push(request.method())
+  })
   await opener.click()
-  const dialog = page.getByRole('dialog', { name: '출석 시각 정정' })
+  const dialog = page.getByRole('dialog', { name: '출석 시각 정정', exact: true })
   await expect(dialog.getByLabel('정정할 한국 시각')).toBeFocused()
   await dialog.getByLabel('출석 정정 사유').fill('가상 사유')
-  for (const width of [375, 768, 1440]) {
+  for (const width of [320, 390, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
       true,
     )
     await dialog.screenshot({ path: testInfo.outputPath(`attendance-correction-${width}.png`) })
   }
-  await dialog.getByRole('button', { name: '출석 확정 저장' }).focus()
+  await dialog.getByRole('button', { name: '저장', exact: true }).focus()
   await page.keyboard.press('Tab')
   await expect(dialog.getByRole('button', { name: '닫기' })).toBeFocused()
   await page.keyboard.press('Shift+Tab')
-  await expect(dialog.getByRole('button', { name: '출석 확정 저장' })).toBeFocused()
+  await expect(dialog.getByRole('button', { name: '저장', exact: true })).toBeFocused()
   await dialog.getByLabel('정정할 한국 시각').focus()
   await page.keyboard.press('Shift+Tab')
   await expect(dialog.getByRole('button', { name: '닫기' })).toBeFocused()
@@ -922,8 +929,9 @@ test('출석 작업 창은 입력에 초점을 두고 닫으면 진입점으로 
   await expect(dialog).toHaveCount(0)
   await expect(opener).toBeFocused()
   await opener.click()
-  await dialog.getByRole('button', { name: '닫기' }).click()
+  await dialog.getByRole('button', { name: '취소', exact: true }).click()
   await expect(opener).toBeFocused()
+  expect(writes).toEqual([])
 })
 
 test('21건 출석 감사에서 첫 행부터 마지막 행까지 대상과 순서를 표시한다', async ({
@@ -1069,7 +1077,7 @@ test('출석 변경 조회 권한 회수는 열린 창과 이전 회원 자료�
   await page.getByRole('tab', { name: '출석', exact: true }).click()
   await started
   await page.getByRole('button', { name: `${date} 출석 시각 정정`, exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: '출석 시각 정정' })
+  const dialog = page.getByRole('dialog', { name: '출석 시각 정정', exact: true })
   await dialog.getByLabel('출석 정정 사유').fill('가상 사유')
   revoke = true
   release?.()
@@ -1166,11 +1174,11 @@ test('행과 조회 세대가 바뀌어도 불명확 정정은 최초 대상·�
     await page.getByRole('tab', { name: '출석', exact: true }).click()
     const first = page.getByRole('button', { name: `${date} 출석 시각 정정` })
     await first.click()
-    let dialog = page.getByRole('dialog', { name: '출석 시각 정정' })
+    let dialog = page.getByRole('dialog', { name: '출석 시각 정정', exact: true })
     await expect(dialog).toContainText(date)
     await dialog.getByLabel('정정할 한국 시각').fill('09:02:00')
     await dialog.getByLabel('출석 정정 사유').fill('첫 행 정정')
-    await dialog.getByRole('button', { name: '출석 확정 저장' }).click()
+    await dialog.getByRole('button', { name: '저장', exact: true }).click()
     await expect(dialog.getByRole('alert')).toContainText('최신 정보를 다시 불러온 뒤')
     expect(firstRequests).toHaveLength(1)
     expect(firstRequests[0].url).toContain('/attendances/saved')
@@ -1182,21 +1190,22 @@ test('행과 조회 세대가 바뀌어도 불명확 정정은 최초 대상·�
     await dialog.press('Escape')
     await expect(first).toBeFocused()
     await page.getByRole('button', { name: '회원 정보 수정', exact: true }).click()
-    const editor = page.getByRole('dialog', { name: '회원 정보 수정' })
-    await editor.getByRole('button', { name: '변경 저장' }).click()
+    const editor = page.getByRole('dialog', { name: '회원 정보 수정', exact: true })
+    await editor.getByRole('button', { name: '저장', exact: true }).click()
     await memberSaveStarted
     // Native dialog makes the other actions inert. This synthetic click sets up an
     // overlapping in-flight member save; the resulting revision is the real app path.
     await page
       .locator(`button[aria-label="${last.attendanceDate} 출석 시각 정정"]`)
       .evaluate((button: HTMLButtonElement) => button.click())
-    dialog = page.getByRole('dialog', { name: '출석 시각 정정' })
+    dialog = page.getByRole('dialog', { name: '출석 시각 정정', exact: true })
     await expect(dialog).toContainText(last.attendanceDate)
     await dialog.getByLabel('정정할 한국 시각').fill('09:05:00')
     await dialog.getByLabel('출석 정정 사유').fill('가상 정정')
-    await dialog.getByRole('button', { name: '출석 확정 저장' }).click()
+    await dialog.getByRole('button', { name: '저장', exact: true }).click()
     await correctionStarted
-    await expect(dialog.getByRole('button', { name: '닫기' })).toBeDisabled()
+    await expect(dialog.getByRole('button', { name: '취소', exact: true })).toBeDisabled()
+    await expect(dialog.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
     await expect(dialog.getByRole('button', { name: '같은 출석 요청 다시 확인' })).toBeDisabled()
     await dialog.press('Escape')
     await expect(dialog).toBeVisible()
@@ -1418,14 +1427,14 @@ test('회원 GET 403 뒤 늦은 출석·감사 응답과 열린 정정 초안을
     await expect(opener).toBeVisible()
     const openerElement = await opener.elementHandle()
     if (!openerElement) throw new Error('출석 시각 정정 버튼을 찾지 못했습니다.')
-    await page.getByRole('button', { name: '회원 정보 수정' }).click()
+    await page.getByRole('button', { name: '회원 정보 수정', exact: true }).click()
     await page
-      .getByRole('dialog', { name: '회원 정보 수정' })
-      .getByRole('button', { name: '변경 저장' })
+      .getByRole('dialog', { name: '회원 정보 수정', exact: true })
+      .getByRole('button', { name: '저장', exact: true })
       .click()
     await saveStarted
     await openerElement.evaluate((button: HTMLButtonElement) => button.click())
-    const dialog = page.getByRole('dialog', { name: '출석 시각 정정' })
+    const dialog = page.getByRole('dialog', { name: '출석 시각 정정', exact: true })
     await dialog.getByLabel('출석 정정 사유').fill('폐기할 출석 초안')
     await expect(dialog.getByLabel('출석 정정 사유')).toHaveValue('폐기할 출석 초안')
     releaseSave?.()
@@ -1592,9 +1601,9 @@ for (const scope of ['member', 'branch', 'session'] as const) {
     await page.getByRole('tab', { name: '출석', exact: true }).click()
     const oldOpener = page.getByRole('button', { name: `${date} 출석 시각 정정` })
     await oldOpener.click()
-    const dialog = page.getByRole('dialog', { name: '출석 시각 정정' })
+    const dialog = page.getByRole('dialog', { name: '출석 시각 정정', exact: true })
     await dialog.getByLabel('출석 정정 사유').fill('이전 범위 초안')
-    await dialog.getByRole('button', { name: '출석 확정 저장' }).click()
+    await dialog.getByRole('button', { name: '저장', exact: true }).click()
     await expect(dialog.getByRole('alert')).toContainText('확정되지 않았습니다')
     await oldOpener.evaluate((button) => {
       document.documentElement.dataset.oldFocusCount = '0'
@@ -1630,10 +1639,10 @@ for (const scope of ['member', 'branch', 'session'] as const) {
     await expect(page.getByText('이전 범위 초안')).toHaveCount(0)
     await page.getByRole('tab', { name: '출석', exact: true }).click()
     await page.getByRole('button', { name: `${nextEntry.attendanceDate} 출석 시각 정정` }).click()
-    const nextDialog = page.getByRole('dialog', { name: '출석 시각 정정' })
+    const nextDialog = page.getByRole('dialog', { name: '출석 시각 정정', exact: true })
     await expect(nextDialog.getByLabel('출석 정정 사유')).toHaveValue('')
     await nextDialog.getByLabel('출석 정정 사유').fill('새 범위 정정')
-    await nextDialog.getByRole('button', { name: '출석 확정 저장' }).click()
+    await nextDialog.getByRole('button', { name: '저장', exact: true }).click()
     await expect(nextDialog.getByRole('status')).toContainText('출석 시각을 정정했습니다')
     expect(oldWrites).toBe(1)
     expect(newWrites).toBe(1)

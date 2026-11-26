@@ -275,7 +275,7 @@ function PurchaseForm({
                 mutation.busy || (!mutation.locked && (!selected || !plan || !selection.confirmed))
               }
             >
-              {mutation.locked ? '저장 결과 확인' : '구매 내용 저장'}
+              {mutation.locked ? '저장 결과 확인' : '저장'}
             </button>
           </div>
         </form>

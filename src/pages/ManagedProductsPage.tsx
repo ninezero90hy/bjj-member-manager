@@ -139,7 +139,7 @@ function ProductForm({
               취소
             </button>
             <button className="button button-primary" disabled={mutation.busy} type="submit">
-              {mutation.locked ? '저장 결과 확인' : '상품 저장'}
+              {mutation.locked ? '저장 결과 확인' : '저장'}
             </button>
           </div>
         </form>

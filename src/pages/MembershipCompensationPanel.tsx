@@ -155,7 +155,7 @@ export function MembershipCompensationPanel({
                 type="submit"
                 disabled={mutation.busy || (!mutation.locked && (!plan || !input.confirmed))}
               >
-                {mutation.locked ? '저장 결과 확인' : '보상 연장 저장'}
+                {mutation.locked ? '저장 결과 확인' : '저장'}
               </button>
             </div>
           </form>

@@ -603,7 +603,7 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
         }
       }
       const saveBounds = await productEditor
-        .getByRole('button', { name: '상품 저장', exact: true })
+        .getByRole('button', { name: '저장', exact: true })
         .boundingBox()
       const closeBounds = await productEditor
         .getByRole('button', { name: '취소', exact: true })
@@ -686,7 +686,9 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
     const confirmationText = '등록할 지점과 기기 이름을 확인했습니다'
     const confirmation = devicesPanel.getByRole('checkbox', { name: confirmationText })
     const deviceName = devicesPanel.getByRole('textbox', { name: '기기 이름', exact: true })
-    const save = devicesPanel.getByRole('button', { name: '기기 등록 저장', exact: true })
+    const save = page
+      .getByRole('dialog', { name: '태블릿 등록', exact: true })
+      .getByRole('button', { name: '저장', exact: true })
     await deviceName.fill('가상 확인 태블릿')
     await expectSettingsOutlines(1280)
     expect(
