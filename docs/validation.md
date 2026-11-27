@@ -154,9 +154,9 @@ Google CPU의 최신 실제 회차는 [CPU 개선·전체 대조](google-auth-cp
 
 ## GitHub CI와 실패 증거
 
-[check.yml](../.github/workflows/check.yml)의 워크플로 이름은 `Code checks`, 필수 최종 검사 이름은 `check`다. `pull_request`와 `main` push에서 `validation`이 `npm ci` → `npm run check`(변경 문서 링크 검사 포함), `e2e` matrix의 두 병렬 job이 각각 `npm ci` → Chromium 설치 → `npm run test:e2e -- --fail-on-flaky-tests --shard=N/2`를 실행한다. `N`은 1 또는 2다. `fail-fast: false`로 한 shard가 실패해도 나머지 shard는 계속 실행한다. 각 job의 제한은 기존 15분이며 테스트별 timeout·대상·workers·재시도는 유지한다. 원격 Cloudflare 검증은 이 CI에 포함되지 않는다.
+[check.yml](../.github/workflows/check.yml)의 워크플로 이름은 `Code checks`, 필수 최종 검사 이름은 `check`다. `pull_request`와 `main` push에서 `validation`이 `npm ci` → `npm run check`(변경 문서 링크 검사 포함), 독립적인 두 병렬 job `e2e (1/2)`와 `e2e (2/2)`가 각각 `npm ci` → Chromium 설치 → `npm run test:e2e -- --fail-on-flaky-tests --shard=N/2`를 실행한다. `N`은 1 또는 2다. 한 shard가 실패해도 나머지 shard는 계속 실행한다. 각 job의 제한은 기존 15분이며 테스트별 timeout·대상·workers·재시도는 유지한다. 원격 Cloudflare 검증은 이 CI에 포함되지 않는다.
 
-종합 `check`는 `needs`로 `validation`과 `e2e` matrix의 두 shard를 기다리고 `always()`로 실행한다. [결과 집계 도구](../scripts/verify-ci-results.ts)는 `validation`과 matrix의 집계 결과, 두 shard가 각자 출력한 결과가 모두 `success`일 때 통과한다. 각 shard는 테스트 단계와 job 상태가 모두 성공일 때만 자신의 결과를 출력한다. 실패·취소·skip·누락은 실패 처리한다. [실행 fixture](../scripts/verify-ci-results.test.ts)에서 각 상태의 우회를 확인한다. 도구는 외부 명령·API를 실행하지 않는다. workflow 전체가 취소되면 종합 검사가 실행되지 않을 수도 있으며 성공으로 해석하지 않는다.
+종합 `check`는 `needs`로 `validation`과 두 E2E job을 기다리고 `always()`로 실행한다. [결과 집계 도구](../scripts/verify-ci-results.ts)는 세 job의 `needs.<job>.result`를 각각 받아 모두 `success`일 때 통과한다. 실패·취소·skip·누락은 실패 처리한다. [집계 테스트](../scripts/verify-ci-results.test.ts)에서 각 상태의 종료 코드를 확인한다. 도구는 외부 명령·API를 실행하지 않는다. workflow 전체가 취소되면 종합 검사가 실행되지 않을 수도 있으며 성공으로 해석하지 않는다.
 
 2026-10-14 [PR #59의 최초 실행](https://github.com/ninezero90hy/bjj-member-manager/actions/runs/38543499268)은 전체 check 4분 25초와 Chromium 설치가 성공한 뒤 E2E 157개가 통과하던 중 단일 job의 15분 제한으로 취소됐다. 로그상 assertion 실패·재시도는 없고 전체 E2E 통과는 미확인이다. 두 검사를 분리해 합산 시간 제한 문제를 해소하며 제한 증가·검사 축소로 실패를 숨기지 않는다. 이 최초 취소와 수정본 CI 결과를 구분한다.
 

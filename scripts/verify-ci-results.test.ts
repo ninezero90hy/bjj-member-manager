@@ -5,13 +5,12 @@ import { describe, expect, it } from 'vitest'
 const scriptPath = fileURLToPath(new URL('./verify-ci-results.ts', import.meta.url))
 const successfulResults = {
   CI_VALIDATION_RESULT: 'success',
-  CI_E2E_RESULT: 'success',
   CI_E2E_SHARD_1_RESULT: 'success',
   CI_E2E_SHARD_2_RESULT: 'success',
 }
 
 describe('필수 CI 결과 집계', () => {
-  it('전체 검증, E2E 집계와 두 shard가 모두 성공해야 통과한다', () => {
+  it('전체 검증과 두 E2E shard가 모두 성공해야 통과한다', () => {
     const result = runResults(successfulResults)
     expect(result.status).toBe(0)
     expect(result.stdout).toContain('전체 검증과 E2E 두 shard 통과')
@@ -19,7 +18,6 @@ describe('필수 CI 결과 집계', () => {
 
   describe.each([
     ['CI_VALIDATION_RESULT', 'validation'],
-    ['CI_E2E_RESULT', 'e2e'],
     ['CI_E2E_SHARD_1_RESULT', 'e2e (1/2)'],
     ['CI_E2E_SHARD_2_RESULT', 'e2e (2/2)'],
   ])('%s', (key, label) => {
