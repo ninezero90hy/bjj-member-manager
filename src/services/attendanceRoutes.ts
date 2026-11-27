@@ -149,6 +149,7 @@ async function loadMembersWithSelection(
 /** 초기 회원별 출석은 준비 후 전환하고 후속 조회는 자원별 fetcher로 독립 실행한다. */
 export async function loadAttendanceRoute({
   request,
+  context,
   params,
 }: LoaderFunctionArgs): Promise<AttendanceRouteData> {
   let query: AttendanceRouteQuery = {
@@ -165,6 +166,7 @@ export async function loadAttendanceRoute({
   const metadata = { ...query, queryKey: attendanceRouteSearch(query) }
   const options = {
     request,
+    context,
     branchSlug: params.branchSlug,
     resource: `attendance-${query.resource}`,
     errorMessage: '출석 기록을 불러오지 못했습니다. 조회를 다시 눌러주세요.',

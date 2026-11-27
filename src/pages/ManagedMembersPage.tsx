@@ -1,3 +1,4 @@
+import { beginMemberFilterNavigation } from '../services/adminInPageNavigation'
 import {
   Button,
   TextField,
@@ -238,7 +239,10 @@ export function ManagedMembersPage() {
   if (draft.key !== location.key) setDraft({ key: location.key, search })
   function setSearch(next: MemberListSearch, replace = false) {
     setDraft({ key: location.key, search: next })
-    void navigate({ search: searchParameters(next) }, { replace, preventScrollReset: true })
+    const target = searchParameters(next)
+    const search = target ? `?${target}` : ''
+    const state = beginMemberFilterNavigation(location.pathname, search)
+    void navigate({ search }, { replace, preventScrollReset: true, state })
   }
   const [registration, setRegistration] = useState<{ today: string; opened: boolean }>()
   const { loading, error, result } = useManagedMembers(branch.id, search)

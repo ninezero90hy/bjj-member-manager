@@ -1,5 +1,6 @@
 import { requiresAdminSessionRefresh } from './adminAuth'
-import { adminSession, type AuthState } from './adminSession'
+import { adminSession } from './adminSession'
+import { readyForAdminRoute } from './adminNavigationCheck'
 import type { AdminSession } from '../domain/admin'
 
 export type AdminRouteData<Value> = {
@@ -11,6 +12,7 @@ export type AdminRouteData<Value> = {
 
 type AdminRouteQuery<Value> = {
   request: Request
+  context?: object
   resource: string
   errorMessage: string
 } & (
@@ -48,15 +50,6 @@ function queryAccess<Value>(query: AdminRouteQuery<Value>, session: AdminSession
   }
 }
 
-function sameAccess(state: AuthState, current: AuthState) {
-  return (
-    current.mode === 'authenticated' &&
-    current.epoch === state.epoch &&
-    current.session?.admin.id === state.session?.admin.id &&
-    current.session?.admin.version === state.session?.admin.version
-  )
-}
-
 /** 자원·지점별 재확인 한 번을 공유하고 오래된 범위의 조회 결과는 표시하지 않는다. */
 export function createAdminRouteQuery(auth: typeof adminSession) {
   const recovering = new Map<string, number>()
@@ -65,7 +58,10 @@ export function createAdminRouteQuery(auth: typeof adminSession) {
     query: AdminRouteQuery<Value>,
   ): Promise<AdminRouteData<Value>> {
     const { request, errorMessage } = query
-    const state = await auth.ready(request.signal)
+    const state =
+      auth === adminSession
+        ? await readyForAdminRoute(request, query.context)
+        : await auth.ready(request.signal)
     if (state.mode !== 'authenticated' || !state.session) return { epoch: state.epoch }
     const access = queryAccess(query, state.session, state.epoch)
     if (!access) return { epoch: state.epoch }
@@ -74,17 +70,18 @@ export function createAdminRouteQuery(auth: typeof adminSession) {
       if (epoch !== state.epoch) recovering.delete(resourceKey)
     }
     const signal = AbortSignal.any([request.signal, auth.getScopeSignal()])
+    auth.registerRouteSignal(state, signal)
     try {
       signal.throwIfAborted()
       const result = await access.load(signal)
       request.signal.throwIfAborted()
-      if (signal.aborted || !sameAccess(state, auth.getSnapshot()))
+      if (signal.aborted || !auth.isCurrentApproval(state))
         return { epoch: (await auth.ready(request.signal)).epoch }
       if (recovering.get(key) === state.epoch) recovering.delete(key)
       return { ...metadata, result }
     } catch (error) {
       request.signal.throwIfAborted()
-      if (signal.aborted || !sameAccess(state, auth.getSnapshot()))
+      if (signal.aborted || !auth.isCurrentApproval(state))
         return { epoch: (await auth.ready(request.signal)).epoch }
       if (requiresAdminSessionRefresh(error)) {
         if (recovering.get(key) === state.epoch) {

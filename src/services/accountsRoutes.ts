@@ -20,6 +20,7 @@ export function parseAccountsPage(search: URLSearchParams): number {
 /** 배정 지점 유무와 관계없이 총관리자 역할을 확인하고 전체 목록을 준비한다. */
 export async function loadAccountsRoute({
   request,
+  context,
 }: LoaderFunctionArgs): Promise<AccountsRouteData> {
   const search = new URL(request.url).search
   let inputError: string | undefined
@@ -30,6 +31,7 @@ export async function loadAccountsRoute({
   }
   const data = await loadAdminRouteQuery({
     request,
+    context,
     scope: 'super_admin',
     resource: 'accounts',
     load: ({ signal }) => {

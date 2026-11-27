@@ -868,10 +868,17 @@ for (const change of ['branch', 'permission'] as const) {
         }),
       )
       await panel.getByRole('button', { name: '조회', exact: true }).click()
+      await expect(page).toHaveURL(/\/login$/)
+      await expect(page.getByRole('alert')).toContainText('관리 권한을 확인하지 못했습니다')
+      gate.resolve()
+      await finished.promise
       await expect(
-        page.getByRole('heading', { name: '이 지점에 접근할 수 없습니다', exact: true }),
-      ).toBeVisible()
-      await page.getByRole('link', { name: '광주점 열기', exact: true }).click()
+        page.getByRole('button', { name: '김민준 출석 기록 보기', exact: true }),
+      ).toHaveCount(0)
+      await expect(
+        page.getByRole('region', { name: '선택 회원 출석 기록', exact: true }),
+      ).toHaveCount(0)
+      return
     }
     await expect(page).toHaveURL(/\/admin\/gwangju/)
     await page.getByRole('link', { name: '출석 기록', exact: true }).click()

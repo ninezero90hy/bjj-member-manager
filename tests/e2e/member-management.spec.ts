@@ -1525,7 +1525,7 @@ test('등록 확정 뒤 상세 조회를 기다리는 동안 다시 등록할 �
     await dialog.getByRole('button', { name: '저장', exact: true }).click()
     await expect.poll(() => profileRequested).toBe(true)
     await expect(dialog).toHaveCount(0)
-    await expect(trigger).toBeDisabled()
+    await expect(trigger).toHaveCount(0)
     await expect(page.getByRole('button', { name: '저장', exact: true })).toHaveCount(0)
     expect(saves).toBe(1)
     release()
@@ -1847,7 +1847,7 @@ test('인증 상세에서 현재·이전 기간과 원구매·환불·휴회·�
   }
 })
 
-test('상세 이력의 권한 회수는 이전 회원과 이력을 지우고 지점 안내로 이동한다', async ({ page }) => {
+test('상세 이력의 권한 회수는 이전 회원과 이력을 지우고 권한 오류를 표시한다', async ({ page }) => {
   await mockSession(page)
   let denied = false
   let rejectHistory = false
@@ -1918,9 +1918,8 @@ test('상세 이력의 권한 회수는 이전 회원과 이력을 지우고 지
   await expect(page.getByText('2026-08-01 ~ 2026-08-31', { exact: true })).toBeVisible()
   rejectHistory = true
   await page.reload()
-  await expect(
-    page.getByRole('heading', { name: '이 지점에 접근할 수 없습니다', exact: true }),
-  ).toBeVisible()
+  await expect(page).toHaveURL(/\/login$/)
+  await expect(page.getByRole('alert')).toContainText('관리 권한을 확인하지 못했습니다')
   await expect(page.getByText(member.name, { exact: true })).toHaveCount(0)
   await expect(page.getByText('2026-08-01 ~ 2026-08-31', { exact: true })).toHaveCount(0)
 })

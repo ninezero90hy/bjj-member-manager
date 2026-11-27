@@ -64,6 +64,196 @@ describe('브라우저 공유 인증 경계', () => {
     expect(adminAuth.session).toHaveBeenCalledTimes(1)
   })
 
+  it('현재 세션을 로컬에서 폐기하고 오래된 확인 결과를 차단한다', async () => {
+    const auth = createAdminSession()
+    await auth.ready()
+    const previousScope = auth.getScopeSignal()
+    const response = deferred<AdminSession>()
+    vi.mocked(adminAuth.session).mockReturnValueOnce(response.promise)
+    const pending = auth.verifyNavigation(new AbortController().signal)
+    await vi.waitFor(() => expect(adminAuth.session).toHaveBeenCalledTimes(2))
+    auth.endSession(1)
+    expect(previousScope.aborted).toBe(true)
+    expect(auth.getSnapshot()).toEqual({ mode: 'anonymous', epoch: 2 })
+    response.resolve(SESSION)
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    auth.endSession(1)
+    expect(auth.getSnapshot()).toEqual({ mode: 'anonymous', epoch: 2 })
+    expect(adminAuth.configuration).toHaveBeenCalledOnce()
+  })
+
+  it('최초 보호 이동은 초기 설정과 세션 확인을 중복하지 않는다', async () => {
+    const auth = createAdminSession()
+    const result = await auth.verifyNavigation(new AbortController().signal)
+    expect(result).toEqual({ mode: 'authenticated', epoch: 1, session: SESSION })
+    expect(adminAuth.configuration).toHaveBeenCalledOnce()
+    expect(adminAuth.session).toHaveBeenCalledOnce()
+  })
+
+  it('최초 확인 응답이 이미 만료된 경우에도 보호 이동에 인증을 반환하지 않는다', async () => {
+    vi.mocked(adminAuth.session).mockResolvedValueOnce({
+      ...SESSION,
+      expiresAt: '2000-01-01T00:00:00.000Z',
+    })
+    const auth = createAdminSession()
+    expect(await auth.verifyNavigation(new AbortController().signal)).toMatchObject({
+      mode: 'anonymous',
+    })
+    expect(adminAuth.session).toHaveBeenCalledOnce()
+  })
+
+  it('이미 알려진 만료는 이동에서 추가 네트워크 확인 없이 세션을 닫는다', async () => {
+    const auth = createAdminSession()
+    vi.mocked(adminAuth.session).mockResolvedValueOnce({
+      ...SESSION,
+      expiresAt: '2000-01-01T00:00:00.000Z',
+    })
+    await auth.ready()
+    expect(await auth.verifyNavigation(new AbortController().signal)).toEqual({
+      mode: 'anonymous',
+      epoch: 2,
+    })
+    expect(adminAuth.session).toHaveBeenCalledOnce()
+    expect(adminAuth.configuration).toHaveBeenCalledOnce()
+  })
+
+  it('보호 이동은 설정을 다시 읽지 않고 세션 응답 후 새 epoch를 확정한다', async () => {
+    const auth = createAdminSession()
+    await auth.ready()
+    const previousScope = auth.getScopeSignal()
+    const response = deferred<AdminSession>()
+    vi.mocked(adminAuth.session).mockReturnValueOnce(response.promise)
+    const controller = new AbortController()
+    const checking = auth.verifyNavigation(controller.signal)
+    await vi.waitFor(() => expect(adminAuth.session).toHaveBeenCalledTimes(2))
+    expect(previousScope.aborted).toBe(true)
+    expect(auth.getSnapshot().epoch).toBe(1)
+    expect(adminAuth.configuration).toHaveBeenCalledOnce()
+    response.resolve(SESSION)
+    expect(await checking).toEqual({ mode: 'authenticated', epoch: 2, session: SESSION })
+  })
+
+  it('취소된 이전 이동의 늦은 응답은 새 이동을 덮지 않는다', async () => {
+    const auth = createAdminSession()
+    await auth.ready()
+    const previous = deferred<AdminSession>()
+    vi.mocked(adminAuth.session).mockReturnValueOnce(previous.promise)
+    const first = new AbortController()
+    const oldCheck = auth.verifyNavigation(first.signal)
+    await vi.waitFor(() => expect(adminAuth.session).toHaveBeenCalledTimes(2))
+    first.abort()
+    const updated = { ...SESSION, admin: { ...SESSION.admin, name: '가상 새 이름' } }
+    vi.mocked(adminAuth.session).mockResolvedValueOnce(updated)
+    const result = await auth.verifyNavigation(new AbortController().signal)
+    expect(result).toEqual({ mode: 'authenticated', epoch: 2, session: updated })
+    auth.commitNavigation(result.epoch)
+    previous.resolve(SESSION)
+    await expect(oldCheck).rejects.toMatchObject({ name: 'AbortError' })
+    expect(auth.getSnapshot()).toBe(result)
+  })
+
+  it('더 최신 이동의 성공 뒤 이전 이동의 지연된 401은 세션을 폐기하지 않는다', async () => {
+    const auth = createAdminSession()
+    await auth.ready()
+    let reject: (reason: unknown) => void = () => undefined
+    const previous = new Promise<AdminSession>((_, fail) => {
+      reject = fail
+    })
+    vi.mocked(adminAuth.session).mockReturnValueOnce(previous)
+    const oldCheck = auth.verifyNavigation(new AbortController().signal)
+    await vi.waitFor(() => expect(adminAuth.session).toHaveBeenCalledTimes(2))
+    const current = await auth.verifyNavigation(new AbortController().signal)
+    auth.commitNavigation(current.epoch)
+    reject(new AdminAuthError('AUTH_REQUIRED', '로그인 필요', 401))
+    await expect(oldCheck).rejects.toMatchObject({ name: 'AbortError' })
+    expect(auth.getSnapshot()).toBe(current)
+    expect(current.mode).toBe('authenticated')
+  })
+
+  it('확인 후 취소된 이동은 결과를 게시하지 않고 범위를 폐기한다', async () => {
+    const auth = createAdminSession()
+    const original = await auth.ready()
+    const controller = new AbortController()
+    const approved = await auth.verifyNavigation(controller.signal)
+    const candidateScope = auth.getScopeSignal()
+    const targetSignal = AbortSignal.any([candidateScope, controller.signal])
+    auth.registerRouteSignal(approved, targetSignal)
+    expect(auth.isApprovedRouteSignal(targetSignal)).toBe(true)
+    expect(auth.stateForSignal(targetSignal)).toBe(approved)
+    expect(auth.getSnapshot()).toBe(original)
+    expect(auth.isCurrentApproval(approved)).toBe(true)
+    const waiting = auth.waitForCommitted(approved, new AbortController().signal)
+    controller.abort()
+    await expect(waiting).resolves.toBe(original)
+    expect(candidateScope.aborted).toBe(true)
+    expect(auth.isApprovedRouteSignal(targetSignal)).toBe(false)
+    expect(auth.getSnapshot()).toBe(original)
+    auth.commitNavigation(approved.epoch)
+    expect(auth.getSnapshot()).toBe(original)
+  })
+
+  it('독립 대기는 이동 승인이 폐기되고 세션이 종료되면 최신 종료 상태를 확인한다', async () => {
+    const auth = createAdminSession()
+    const original = await auth.ready()
+    const approved = await auth.verifyNavigation(new AbortController().signal)
+    const waiting = auth.waitForCommitted(approved, new AbortController().signal)
+    auth.endSession(original.epoch)
+    await expect(waiting).resolves.toMatchObject({ mode: 'anonymous' })
+  })
+
+  it('라우터 커밋 뒤에는 해당 승인만 게시하고 이전 신호 취소로 되돌리지 않는다', async () => {
+    const auth = createAdminSession()
+    await auth.ready()
+    const controller = new AbortController()
+    const approved = await auth.verifyNavigation(controller.signal)
+    const waiting = auth.waitForCommitted(approved, new AbortController().signal)
+    auth.commitNavigation(approved.epoch)
+    await expect(waiting).resolves.toBe(approved)
+    controller.abort()
+    expect(auth.getSnapshot()).toBe(approved)
+  })
+
+  it('보호 이동 중 관리자 또는 권한 버전 변경은 이전 선택을 열지 않는다', async () => {
+    const auth = createAdminSession()
+    await auth.ready()
+    vi.mocked(adminAuth.session).mockResolvedValueOnce({
+      ...SESSION,
+      admin: { ...SESSION.admin, version: 2 },
+    })
+    expect(await auth.verifyNavigation(new AbortController().signal)).toMatchObject({
+      mode: 'error',
+      epoch: 2,
+    })
+    expect(auth.getSnapshot().session).toBeUndefined()
+  })
+
+  it('보호 이동의 신뢰된 세션 401은 재확인 없이 익명 상태가 된다', async () => {
+    const auth = createAdminSession()
+    await auth.ready()
+    vi.mocked(adminAuth.session).mockRejectedValueOnce(
+      new AdminAuthError('SESSION_EXPIRED', '로그인 필요', 401),
+    )
+    expect(await auth.verifyNavigation(new AbortController().signal)).toEqual({
+      mode: 'anonymous',
+      epoch: 2,
+    })
+    expect(adminAuth.session).toHaveBeenCalledTimes(2)
+    expect(adminAuth.configuration).toHaveBeenCalledOnce()
+  })
+
+  it('보호 이동의 다른 401은 세션 만료로 단정하지 않는다', async () => {
+    const auth = createAdminSession()
+    await auth.ready()
+    vi.mocked(adminAuth.session).mockRejectedValueOnce(
+      new AdminAuthError('UNEXPECTED_FAILURE', '응답 오류', 401),
+    )
+    expect(await auth.verifyNavigation(new AbortController().signal)).toEqual({
+      mode: 'error',
+      epoch: 2,
+      error: '응답 오류',
+    })
+  })
+
   it('한 loader의 취소는 다른 대기자와 공유 인증 요청을 취소하지 않는다', async () => {
     const configuration = deferred<AdminAuthConfiguration>()
     vi.mocked(adminAuth.configuration).mockReturnValue(configuration.promise)

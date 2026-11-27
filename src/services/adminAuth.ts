@@ -23,11 +23,7 @@ export class AdminAuthError extends Error {
 /** 조회에서 계정·지점 권한이 달라졌으면 기존 화면을 버리고 서버 세션을 다시 확인한다. */
 export function requiresAdminSessionRefresh(error: unknown): boolean {
   if (!(error instanceof AdminAuthError)) return false
-  return (
-    error.status === 401 ||
-    error.status === 403 ||
-    (error.status === 409 && error.code === 'ADMIN_ACCESS_CHANGED')
-  )
+  return error.status === 403 || (error.status === 409 && error.code === 'ADMIN_ACCESS_CHANGED')
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -88,15 +84,20 @@ function parseSession(value: unknown): AdminSession {
   }
 }
 
-async function request(path: string, options: RequestInit = {}): Promise<unknown> {
+async function request(path: string, options: RequestInit = {}, activity = true): Promise<unknown> {
   const headers = new Headers(options.headers)
   headers.set('X-Bjj-Request', '1')
-  const { response, body } = await requestApi(path, {
-    ...options,
-    headers,
-    cache: 'no-store',
-    credentials: 'same-origin',
-  })
+  const { response, body } = await requestApi(
+    path,
+    {
+      ...options,
+      headers,
+      cache: 'no-store',
+      credentials: 'same-origin',
+      redirect: 'error',
+    },
+    activity,
+  )
   if (response.status === 204) return undefined
 
   if (!response.ok) {
@@ -126,8 +127,8 @@ export const adminAuth = {
     const challenge = record(await request(`${AUTH_PATH}/challenge`, { signal }))
     return { nonce: text(challenge.nonce), clientId: text(challenge.clientId) }
   },
-  async session(signal?: AbortSignal): Promise<AdminSession> {
-    return parseSession(await request('/api/admin/me', { signal }))
+  async session(signal?: AbortSignal, quiet = false): Promise<AdminSession> {
+    return parseSession(await request('/api/admin/me', { signal }, !quiet))
   },
   async login(credential: string, nonce: string, signal?: AbortSignal): Promise<AdminSession> {
     return parseSession(

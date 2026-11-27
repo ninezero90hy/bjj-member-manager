@@ -26,7 +26,7 @@ it('쿠키·현재 버전·취소 신호·no-store로 조회하고 서버 날짜
     }),
   )
 })
-it.each([401, 403, 409])('권한 오류 %s를 세션 갱신 대상으로 보존한다', async (status) => {
+it.each([403, 409])('권한 오류 %s를 세션 갱신 대상으로 보존한다', async (status) => {
   vi.stubGlobal(
     'fetch',
     vi
@@ -39,6 +39,14 @@ it.each([401, 403, 409])('권한 오류 %s를 세션 갱신 대상으로 보존�
   } catch (error) {
     expect(requiresAdminSessionRefresh(error)).toBe(true)
   }
+})
+it('확인되지 않은 401은 세션 재확인을 시작하지 않는다', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(Response.json({ code: 'OTHER' }, { status: 401 })),
+  )
+  const error = await loadAdminDashboard('rouge-suwon', 3).catch((failure: unknown) => failure)
+  expect(requiresAdminSessionRefresh(error)).toBe(false)
 })
 it.each([
   Response.json({ ...empty, branchId: 'rouge-gwangju' }),

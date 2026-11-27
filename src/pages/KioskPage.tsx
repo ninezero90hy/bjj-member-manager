@@ -1,4 +1,4 @@
-import { useAdminAuth } from '../hooks/useAdminAuth'
+import { adminAuth } from '../services/adminAuth'
 import { KioskConnection } from './KioskConnection'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Delete, RotateCcw } from 'lucide-react'
@@ -18,7 +18,20 @@ const KIOSK_SAMPLE_HINTS: Readonly<Record<string, string>> = {
 }
 
 export function KioskPage() {
-  const { mode } = useAdminAuth()
+  const [mode, setMode] = useState<'loading' | 'preview' | 'device'>('loading')
+  useEffect(() => {
+    const controller = new AbortController()
+    void adminAuth.configuration(controller.signal).then(
+      (configuration) => {
+        if (!controller.signal.aborted)
+          setMode(!configuration.enabled && configuration.previewEnabled ? 'preview' : 'device')
+      },
+      () => {
+        if (!controller.signal.aborted) setMode('device')
+      },
+    )
+    return () => controller.abort()
+  }, [])
   const { branchSlug } = useParams()
   const branch = findBranch(branchSlug)
   if (!branch) return <NotFoundPage />

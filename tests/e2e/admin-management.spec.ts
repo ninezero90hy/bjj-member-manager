@@ -150,6 +150,26 @@ test('버전 충돌은 저장 성공으로 표시하지 않고 새로고침 후 
   await expect(page.getByRole('button', { name: '가상 지점 관리자 권한 설정' })).toBeVisible()
 })
 
+test('계정 저장의 분류되지 않은 401은 세션을 재확인하지 않는다', async ({ page }) => {
+  let checks = 0
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/admin/me') checks += 1
+  })
+  await mockSession(page)
+  await page.route('**/api/admin/admins', (route) => route.fulfill({ json: initialDirectory() }))
+  await page.route('**/api/admin/admins/synthetic-branch', (route) =>
+    route.fulfill({ status: 401, json: { code: 'UNAUTHORIZED', message: '가상 요청 거절' } }),
+  )
+  await page.goto('/admin/accounts')
+  await page.getByRole('button', { name: '가상 지점 관리자 권한 설정' }).click()
+  const before = checks
+  await page.getByRole('button', { name: '권한 변경 저장', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('가상 요청 거절')
+  await expect(page).toHaveURL(/\/admin\/accounts$/)
+  await expect(page.getByText('관리자 권한을 저장했습니다.')).toHaveCount(0)
+  expect(checks).toBe(before)
+})
+
 test('자신을 지점 관리자로 변경하면 계정 관리 목록을 즉시 제거한다', async ({ page }) => {
   let currentAdmin = superAdmin
   await mockSession(page, () => currentAdmin)
@@ -211,7 +231,8 @@ test('목록 재조회에서 권한 거부를 받으면 이전 정보를 제거�
   })
   await page.getByRole('button', { name: '가상 지점 관리자 권한 설정' }).click()
   await page.getByRole('button', { name: '권한 변경 저장', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '총관리자 권한이 필요합니다' })).toBeVisible()
+  await expect(page).toHaveURL(/\/login$/)
+  await expect(page.getByRole('alert')).toContainText('관리 권한을 확인하지 못했습니다')
   await expect(page.getByText('request@example.test', { exact: true })).toHaveCount(0)
 })
 

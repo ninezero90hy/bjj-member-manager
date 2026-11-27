@@ -128,12 +128,19 @@ test('Google UI 대역: 승인 대기 신청 번호를 보여주고 관리자 �
 
 test('Google UI 대역: 승인 세션 표시·CSRF 로그아웃·브라우저 영구 저장 없음', async ({ page }) => {
   await mockGoogleLogin(page)
-  await page.route('**/api/admin/auth/google', (route) =>
-    route.fulfill({ json: syntheticSession() }),
-  )
+  let signedIn = false
+  await page.route('**/api/admin/me', (route) => {
+    if (signedIn) return route.fulfill({ json: syntheticSession() })
+    return route.fulfill({ status: 401, json: { code: 'AUTH_REQUIRED' } })
+  })
+  await page.route('**/api/admin/auth/google', (route) => {
+    signedIn = true
+    return route.fulfill({ json: syntheticSession() })
+  })
   await page.route('**/api/admin/auth/logout', async (route) => {
     expect(route.request().method()).toBe('POST')
     expect(route.request().headers()['x-csrf-token']).toBe('synthetic-ui-csrf')
+    signedIn = false
     await route.fulfill({ status: 204 })
   })
   await page.goto('/login')
@@ -164,7 +171,7 @@ test('로그아웃 요청이 실패해도 현재 관리자 정보를 화면에�
   await expect(page.getByText('가상 승인 관리자', { exact: true })).toHaveCount(0)
 })
 
-test('브라우저 시계가 앞서도 세션 재확인이 즉시 반복되지 않는다', async ({ page }) => {
+test('브라우저가 이미 만료로 판단한 세션은 네트워크 재확인 없이 닫는다', async ({ page }) => {
   const serverSession = syntheticSession()
   const clientClock = new Date(Date.parse(serverSession.expiresAt) + 60 * 60 * 1_000)
   await page.clock.install({ time: clientClock })
@@ -176,15 +183,11 @@ test('브라우저 시계가 앞서도 세션 재확인이 즉시 반복되지 �
     return route.fulfill({ json: serverSession })
   })
   await page.goto('/admin/suwon')
-  await expect(page.getByText('가상 승인 관리자', { exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/\/login$/)
+  await expect(page.getByText('가상 승인 관리자', { exact: true })).toHaveCount(0)
   expect(sessionChecks).toBe(1)
-  await page.clock.fastForward(59_000)
+  await page.clock.fastForward(120_000)
   expect(sessionChecks).toBe(1)
-  await page.clock.fastForward(1_000)
-  await expect.poll(() => sessionChecks).toBe(2)
-  await expect(page.getByText('가상 승인 관리자', { exact: true })).toBeVisible()
-  await page.clock.fastForward(59_000)
-  expect(sessionChecks).toBe(2)
 })
 
 for (const entryPath of ['/login', '/admin/suwon']) {
@@ -224,12 +227,17 @@ for (const entryPath of ['/login', '/admin/suwon']) {
   })
 }
 
-test('포커스 복귀의 세션 확인은 이전 관리자 정보를 숨기고 로딩바 완료 후 화면을 복원한다', async ({
+test('포커스 복귀는 화면을 유지하고 보호 이동에서만 세션을 확인한다', async ({
   page,
 }, testInfo) => {
   await mockGoogleLogin(page)
   const serverSession = syntheticSession()
   let sessionChecks = 0
+  let memberRequests = 0
+  const apiRequests: string[] = []
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url())
+  })
   let releaseSession: () => void = () => undefined
   const sessionWait = new Promise<void>((resolve) => {
     releaseSession = resolve
@@ -239,24 +247,56 @@ test('포커스 복귀의 세션 확인은 이전 관리자 정보를 숨기고 
     if (sessionChecks > 1) await sessionWait
     await route.fulfill({ json: serverSession }).catch(() => undefined)
   })
+  await page.route('**/api/admin/dojos/rouge-suwon/dashboard', (route) =>
+    route.fulfill({
+      json: {
+        branchId: 'rouge-suwon',
+        today: '2026-10-07',
+        expiryThrough: '2026-10-14',
+        attendanceCount: 0,
+        activeCount: 0,
+        expiringCount: 0,
+        members: [],
+      },
+    }),
+  )
+  await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) => {
+    memberRequests += 1
+    return route.fulfill({
+      json: { branchId: 'rouge-suwon', today: '2026-10-07', environment: 'test', members: [] },
+    })
+  })
   try {
     await page.goto('/admin/suwon')
     const administrator = page.getByText(serverSession.admin.name, { exact: true })
     await expect(administrator).toBeVisible()
+    await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toBeVisible()
+    const beforeSignals = apiRequests.length
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    const progress = page.getByRole('progressbar', { name: '페이지 로딩' })
-    await expect(progress).toBeVisible()
-    expect(await progress.getAttribute('aria-valuenow')).toBeNull()
+    await page.waitForTimeout(500)
+    expect(apiRequests).toHaveLength(beforeSignals)
+    expect(sessionChecks).toBe(1)
+    await expect(administrator).toBeVisible()
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await page.waitForTimeout(500)
+    expect(apiRequests).toHaveLength(beforeSignals)
+    expect(sessionChecks).toBe(1)
+    expect(memberRequests).toBe(0)
+    await expect(administrator).toBeVisible()
+    await page.getByRole('link', { name: '회원 관리', exact: true }).click()
+    await expect.poll(() => sessionChecks).toBe(2)
+    expect(memberRequests).toBe(0)
     await expect(administrator).toHaveCount(0)
     await expect(page.getByRole('combobox', { name: '관리 지점' })).toHaveCount(0)
-    await page.screenshot({
-      path: testInfo.outputPath('auth-focus-loading.png'),
-    })
+    await expect(page.locator('main .page-skeleton[aria-hidden="true"]')).toBeAttached()
+    await page.waitForTimeout(250)
+    await expect(page.getByRole('progressbar', { name: '페이지 로딩' })).toHaveCount(0)
+    await page.screenshot({ path: testInfo.outputPath('auth-navigation-loading.png') })
     releaseSession()
-    await expect(progress).toHaveCount(0)
+    await expect(page).toHaveURL(/\/admin\/suwon\/members$/)
     await expect(administrator).toBeVisible()
-    await expect(page.getByRole('combobox', { name: '관리 지점' })).toBeVisible()
     expect(sessionChecks).toBe(2)
+    expect(memberRequests).toBe(1)
   } finally {
     releaseSession()
   }

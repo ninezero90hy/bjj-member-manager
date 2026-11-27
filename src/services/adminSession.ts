@@ -1,6 +1,7 @@
 import type { AdminSession } from '../domain/admin'
 import { AdminAuthError, adminAuth } from './adminAuth'
 import { disableGoogleAutoSelect } from './googleIdentity'
+import { connectProtectedRequests } from './apiRequest'
 
 export type AuthState = {
   mode: 'loading' | 'preview' | 'unconfigured' | 'anonymous' | 'authenticated' | 'error'
@@ -18,6 +19,27 @@ function errorMessage(error: unknown): string {
   return AUTH_FAILURE
 }
 
+function navigationFailure(error: unknown): ResolvedAuthState {
+  if (
+    error instanceof AdminAuthError &&
+    error.status === 401 &&
+    (error.code === 'AUTH_REQUIRED' || error.code === 'SESSION_EXPIRED')
+  )
+    return { mode: 'anonymous' }
+  return { mode: 'error', error: errorMessage(error) }
+}
+
+function navigationSession(current: AuthState, session: AdminSession): ResolvedAuthState {
+  if (
+    current.session &&
+    (session.admin.id !== current.session.admin.id ||
+      session.admin.role !== current.session.admin.role ||
+      session.admin.version !== current.session.admin.version)
+  )
+    return { mode: 'error', error: '관리 권한이 변경되었습니다. 다시 확인해주세요.' }
+  return { mode: 'authenticated', session }
+}
+
 async function resolveSession(signal: AbortSignal): Promise<ResolvedAuthState> {
   try {
     signal.throwIfAborted()
@@ -28,8 +50,7 @@ async function resolveSession(signal: AbortSignal): Promise<ResolvedAuthState> {
     const session = await adminAuth.session(signal)
     return { mode: 'authenticated', session }
   } catch (error) {
-    if (error instanceof AdminAuthError && error.status === 401) return { mode: 'anonymous' }
-    return { mode: 'error', error: errorMessage(error) }
+    return navigationFailure(error)
   }
 }
 
@@ -60,7 +81,19 @@ function waitForCaller<Value>(ready: Promise<Value>, signal?: AbortSignal): Prom
 export function createAdminSession() {
   let snapshot: AuthState = { mode: 'loading', epoch: 0 }
   let initialized = false
+  let navigationRevision = 0
+  let publishingNavigation = false
   let scope = new AbortController()
+  let candidate:
+    | {
+        state: AuthState
+        signal: AbortSignal
+        cancel: () => void
+        settled: Promise<void>
+        settle: () => void
+      }
+    | undefined
+  const routeSignals = new WeakMap<AbortSignal, AuthState>()
   let pending:
     | {
         controller: AbortController
@@ -74,10 +107,21 @@ export function createAdminSession() {
     for (const subscriber of subscribers) subscriber()
   }
 
+  function discardCandidate() {
+    const previous = candidate
+    if (!previous) return
+    candidate = undefined
+    previous.signal.removeEventListener('abort', previous.cancel)
+    previous.settle()
+    scope.abort()
+    scope = new AbortController()
+  }
+
   function start(
     mode: AuthState['mode'],
     execute: (signal: AbortSignal) => Promise<ResolvedAuthState>,
   ): Promise<void> {
+    discardCandidate()
     const csrfToken = snapshot.session?.csrfToken ?? pending?.csrfToken
     pending?.controller.abort()
     initialized = true
@@ -126,6 +170,88 @@ export function createAdminSession() {
     return waitForCaller(resolveReady(), signal)
   }
 
+  /** 보호 이동의 확인 결과를 해당 요청이 유효한 동안에만 반영한다. */
+  async function verifyNavigation(signal: AbortSignal): Promise<AuthState> {
+    signal.throwIfAborted()
+    const initializedBeforeMove = initialized && !pending
+    const current = await ready(signal)
+    if (current.mode !== 'authenticated') return current
+    if (current.session && Date.parse(current.session.expiresAt) <= Date.now()) {
+      endSession(current.epoch)
+      return snapshot
+    }
+    if (!initializedBeforeMove) return current
+    discardCandidate()
+    const revision = ++navigationRevision
+    const previousScope = scope
+    scope = new AbortController()
+    previousScope.abort()
+    let next: ResolvedAuthState
+    try {
+      const session = await adminAuth.session(signal, true)
+      next = navigationSession(current, session)
+    } catch (error) {
+      signal.throwIfAborted()
+      next = navigationFailure(error)
+    }
+    signal.throwIfAborted()
+    if (revision !== navigationRevision || snapshot.epoch !== current.epoch)
+      throw new DOMException('이전 이동의 인증 결과입니다.', 'AbortError')
+    const result = { ...next, epoch: current.epoch + 1 }
+    if (result.mode === 'authenticated') {
+      let settle: () => void = () => undefined
+      const settled = new Promise<void>((resolve) => {
+        settle = resolve
+      })
+      const cancel = () => discardCandidate()
+      candidate = { state: result, signal, cancel, settled, settle }
+      signal.addEventListener('abort', cancel, { once: true })
+      if (signal.aborted) cancel()
+      signal.throwIfAborted()
+      return result
+    }
+    snapshot = result
+    publishingNavigation = true
+    try {
+      publish()
+    } finally {
+      publishingNavigation = false
+    }
+    return snapshot
+  }
+
+  function commitNavigation(epoch: number) {
+    if (!candidate || candidate.state.epoch !== epoch || candidate.signal.aborted) return
+    const accepted = candidate
+    candidate = undefined
+    accepted.signal.removeEventListener('abort', accepted.cancel)
+    snapshot = accepted.state
+    accepted.settle()
+    publishingNavigation = true
+    try {
+      publish()
+    } finally {
+      publishingNavigation = false
+    }
+  }
+
+  async function waitForCommitted(state: AuthState, signal: AbortSignal) {
+    const approval = candidate
+    if (!approval || approval.state !== state) return ready(signal)
+    await waitForCaller(approval.settled, signal)
+    signal.throwIfAborted()
+    if (snapshot !== state) return ready(signal)
+    return snapshot
+  }
+
+  function isCurrentApproval(state: AuthState) {
+    return (snapshot === state || candidate?.state === state) && !scope.signal.aborted
+  }
+
+  function registerRouteSignal(state: AuthState, signal: AbortSignal) {
+    if (candidate?.state === state) routeSignals.set(signal, state)
+  }
+
   function loginGoogle(credential: string, nonce: string): Promise<void> {
     return start('anonymous', async (signal) => {
       try {
@@ -158,8 +284,25 @@ export function createAdminSession() {
     })
   }
 
+  /** 이미 만료되었거나 거절된 현재 세션만 네트워크 없이 폐기한다. */
+  function endSession(expectedEpoch: number): void {
+    if (snapshot.epoch !== expectedEpoch && candidate?.state.epoch !== expectedEpoch) return
+    discardCandidate()
+    const previous = pending
+    const previousScope = scope
+    navigationRevision += 1
+    pending = undefined
+    initialized = true
+    scope = new AbortController()
+    snapshot = { mode: 'anonymous', epoch: expectedEpoch + 1 }
+    previous?.controller.abort()
+    previousScope.abort()
+    publish()
+  }
+
   function invalidateAccess(expectedEpoch: number, message: string): void {
-    if (snapshot.epoch !== expectedEpoch) return
+    if (snapshot.epoch !== expectedEpoch && candidate?.state.epoch !== expectedEpoch) return
+    discardCandidate()
     const previous = pending
     const previousScope = scope
     pending = undefined
@@ -173,6 +316,7 @@ export function createAdminSession() {
 
   return {
     getSnapshot: () => snapshot,
+    isPublishingNavigation: () => publishingNavigation,
     subscribe(listener: () => void) {
       subscribers.add(listener)
       return () => {
@@ -180,12 +324,37 @@ export function createAdminSession() {
       }
     },
     getScopeSignal: () => scope.signal,
+    isCurrentApproval,
+    registerRouteSignal,
+    isApprovedRouteSignal: (signal?: AbortSignal | null) =>
+      Boolean(signal && candidate && routeSignals.get(signal) === candidate.state),
+    hasUncommittedNavigation: () => Boolean(candidate),
+    stateForSignal: (signal?: AbortSignal | null) =>
+      (signal && routeSignals.get(signal)) || snapshot,
+    commitNavigation,
+    waitForCommitted,
     ready,
+    verifyNavigation,
     refreshSession,
     loginGoogle,
     logout,
+    endSession,
     invalidateAccess,
   }
 }
 
 export const adminSession = createAdminSession()
+connectProtectedRequests((signal) => {
+  const state = adminSession.stateForSignal(signal)
+  if (state.mode !== 'authenticated') return
+  const scope = adminSession.getScopeSignal()
+  return {
+    active: () => !scope.aborted && adminSession.isCurrentApproval(state),
+    reject: () => adminSession.endSession(state.epoch),
+    deny: () =>
+      adminSession.invalidateAccess(
+        state.epoch,
+        '관리 권한을 확인하지 못했습니다. 다시 확인해주세요.',
+      ),
+  }
+})

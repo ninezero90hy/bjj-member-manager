@@ -61,6 +61,8 @@ beforeEach(() => {
   vi.spyOn(adminSession, 'getSnapshot').mockImplementation(auth.getSnapshot)
   vi.spyOn(adminSession, 'ready').mockImplementation(auth.ready)
   vi.spyOn(adminSession, 'getScopeSignal').mockImplementation(auth.getScopeSignal)
+  vi.spyOn(adminSession, 'isCurrentApproval').mockImplementation(auth.isCurrentApproval)
+  vi.spyOn(adminSession, 'registerRouteSignal').mockImplementation(auth.registerRouteSignal)
   vi.spyOn(adminSession, 'refreshSession').mockImplementation(auth.refreshSession)
   vi.spyOn(adminSession, 'invalidateAccess').mockImplementation(auth.invalidateAccess)
   vi.spyOn(adminAuth, 'configuration').mockResolvedValue({

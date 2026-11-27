@@ -334,7 +334,7 @@ describe('read-only preview API client', () => {
   })
 
   it.each([
-    { status: 401, code: 'SESSION_EXPIRED', refresh: true },
+    { status: 401, code: 'SESSION_EXPIRED', refresh: false },
     { status: 403, code: 'FORBIDDEN', refresh: true },
     { status: 409, code: 'ADMIN_ACCESS_CHANGED', refresh: true },
     { status: 409, code: 'UNRELATED_CONFLICT', refresh: false },
