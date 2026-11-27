@@ -3472,6 +3472,7 @@ test('연결 코드 발급의 미확정 응답은 같은 원문·키로 확인�
   await form.getByRole('button', { name: '연결 코드 발급 확정' }).click()
   await expect(form.getByRole('checkbox')).toBeDisabled()
   await expect(form.getByRole('alert')).toContainText('저장 결과가 확정되지 않았습니다')
+  await expectStorageUnchanged(page, storageBeforeIssue, issued, firstKey)
   const probeBeforeFocus = await page.evaluate(() =>
     localStorage.getItem('bjj.admin.logout.storage-probe'),
   )
@@ -3479,7 +3480,6 @@ test('연결 코드 발급의 미확정 응답은 같은 원문·키로 확인�
   await expect
     .poll(() => page.evaluate(() => localStorage.getItem('bjj.admin.logout.storage-probe')))
     .not.toBe(probeBeforeFocus)
-  await expectStorageUnchanged(page, storageBeforeIssue, issued, firstKey)
   await expect(form.getByRole('button', { name: '저장 결과 확인' })).toBeEnabled()
   await expectStorageUnchanged(page, storageBeforeIssue, issued, firstKey)
   await form.getByRole('button', { name: '저장 결과 확인' }).click()
