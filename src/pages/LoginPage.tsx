@@ -28,10 +28,13 @@ function LoginPanel({
   preserveActiveFocus?: boolean
 }) {
   const heading = useRef<HTMLHeadingElement>(null)
+  const wasPreservingFocus = useRef(false)
   useEffect(() => {
+    const shouldPreserveFocus = preserveActiveFocus || wasPreservingFocus.current
+    wasPreservingFocus.current = preserveActiveFocus
     const active = document.activeElement
     if (
-      preserveActiveFocus &&
+      shouldPreserveFocus &&
       active &&
       active !== document.body &&
       active !== document.documentElement &&
