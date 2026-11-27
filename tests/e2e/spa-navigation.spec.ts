@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import type { AdminSession } from '../../src/domain/admin.ts'
+import type { AdminAuthConfiguration, AdminSession } from '../../src/domain/admin.ts'
 import type { AdminDashboard } from '../../src/domain/adminDashboard.ts'
 import type { MemberList } from '../../src/domain/memberManagement.ts'
 import type { ManagedProduct } from '../../src/domain/productManagement.ts'
@@ -8,6 +8,62 @@ import type { KioskDevice } from '../../src/domain/kioskDevice.ts'
 const BRANCH = { id: 'rouge-suwon', slug: 'suwon', name: '수원점' }
 const TODAY = '2026-10-07'
 const SESSION_TIMEOUT_MS = 15_000
+
+test('로그인에서 보호 이동을 Back으로 취소해도 빈 화면에 남지 않는다', async ({ page }) => {
+  const initial = gate()
+  const navigation = gate()
+  let checks = 0
+  const configuration: AdminAuthConfiguration = {
+    enabled: true,
+    configured: true,
+    previewEnabled: false,
+    clientId: 'synthetic',
+  }
+  const session: AdminSession = {
+    admin: {
+      id: 'synthetic-pop-admin',
+      name: '가상 복귀 관리자',
+      email: 'pop@example.test',
+      role: 'branch_admin',
+      version: 1,
+    },
+    dojos: [BRANCH],
+    csrfToken: 'synthetic-pop-csrf',
+    expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+  }
+  await page.route('**/api/admin/auth/config', (route) => route.fulfill({ json: configuration }))
+  await page.route('**/api/admin/me', async (route) => {
+    checks += 1
+    if (checks === 1) await initial.waiting
+    if (checks === 2) await navigation.waiting
+    await route.fulfill({ json: session }).catch(() => undefined)
+  })
+  await page.route('**/api/admin/dojos/rouge-suwon/dashboard', (route) =>
+    route.fulfill({ json: dashboard }),
+  )
+  try {
+    await page.goto('/login')
+    await expect.poll(() => checks).toBe(1)
+    await page.evaluate(() => {
+      history.pushState({}, '', '/login#prior')
+      history.pushState({}, '', '/login#current')
+    })
+    initial.release()
+    await expect.poll(() => checks).toBe(2)
+    const visited: string[] = []
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame()) visited.push(frame.url())
+    })
+    await page.goBack()
+    navigation.release()
+    await expect.poll(() => visited.some((url) => url.endsWith('/login#prior'))).toBe(true)
+    await expect(page.locator('main')).toBeVisible()
+    await expect(page).toHaveURL(/\/admin\/suwon$/)
+  } finally {
+    initial.release()
+    navigation.release()
+  }
+})
 
 const dashboard: AdminDashboard = {
   branchId: BRANCH.id,
@@ -478,7 +534,7 @@ test('도장 현황의 권한 409는 자동 확인 없이 닫고 명시적 재�
     await expect(page).toHaveURL(/\/admin\/suwon$/)
     await expect(attendance).toContainText('9명')
     await expect(attendance).not.toContainText('7명')
-    expect(auth.state.checks).toBeGreaterThan(before + 1)
+    expect(auth.state.checks).toBe(before + 2)
     expect(configurations).toBe(2)
     expect(dashboardRequests).toBe(3)
   } finally {

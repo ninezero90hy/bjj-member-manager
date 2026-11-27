@@ -95,6 +95,10 @@ export async function renderGoogleSignIn(
 
 /** 앱 로그아웃 후 Google 계정의 자동 선택을 해제한다. Google 계정 자체는 로그아웃하지 않는다. */
 export function disableGoogleAutoSelect(): void {
-  const client = identityClient()
-  if (typeof client?.disableAutoSelect === 'function') client.disableAutoSelect()
+  try {
+    const client = identityClient()
+    if (typeof client?.disableAutoSelect === 'function') client.disableAutoSelect()
+  } catch {
+    // Google SDK 오류가 앱의 로컬 세션 종료를 막지 않는다.
+  }
 }

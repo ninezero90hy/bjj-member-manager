@@ -1,4 +1,5 @@
 import { requestActivity } from './requestActivity'
+import { adminLogoutBarrier } from './adminLogoutBarrier'
 
 export const API_RESPONSE_TIMEOUT_MS = 15_000
 const UNAVAILABLE_MESSAGE =
@@ -7,6 +8,11 @@ const UNAVAILABLE_MESSAGE =
 type ProtectedScope = { active: () => boolean; reject: () => void; deny: () => void }
 let captureProtectedScope: ((signal?: AbortSignal | null) => ProtectedScope | undefined) | undefined
 let isProtectedNavigationPending: ((signal?: AbortSignal | null) => boolean) | undefined
+let isPreviewSession: (() => boolean) | undefined
+
+export function connectPreviewSession(isPreview: () => boolean) {
+  isPreviewSession = isPreview
+}
 
 /** 관리자 인증 저장소가 보호 요청의 현재 범위를 연결한다. */
 export function connectProtectedRequests(
@@ -92,15 +98,36 @@ function hasApiErrorCode(body: unknown): boolean {
   )
 }
 
-/** 헤더와 응답 본문 전체를 제한 시간 내 읽고 외부 취소를 전달한다. 자동 재시도는 하지 않는다. */
-export async function requestApi(path: string, options: RequestInit = {}, activity = true) {
+/** 기본 요청은 헤더와 본문에 제한 시간을 적용한다. null은 호출자가 수명을 관리한다. */
+export async function requestApi(
+  path: string,
+  options: RequestInit = {},
+  activity = true,
+  deadline: number | null = API_RESPONSE_TIMEOUT_MS,
+) {
   const signal = options.signal
-  const protectedScope = isProtectedRequest(path, options)
-    ? captureProtectedScope?.(signal)
-    : undefined
+  const protectedRequest = isProtectedRequest(path, options)
+  const protectedScope = protectedRequest ? captureProtectedScope?.(signal) : undefined
+  const logoutPending = () => {
+    if (typeof window === 'undefined') return false
+    if (path.startsWith('/api/preview/') && isPreviewSession?.()) return false
+    const barrier = adminLogoutBarrier.read()
+    return (
+      barrier === 'pending' ||
+      (barrier === 'unavailable' && !path.startsWith('/api/preview/')) ||
+      (barrier === 'clear' && !adminLogoutBarrier.generation())
+    )
+  }
   const stale = () =>
-    protectedScope && (!protectedScope.active() || isProtectedNavigationPending?.(signal))
-  if (protectedScope && isProtectedNavigationPending?.(signal))
+    protectedRequest &&
+    (logoutPending() ||
+      (protectedScope && (!protectedScope.active() || isProtectedNavigationPending?.(signal))))
+  if (protectedScope && !protectedScope.active())
+    throw new DOMException('이전 인증 범위의 요청입니다.', 'AbortError')
+  if (
+    protectedRequest &&
+    (logoutPending() || (protectedScope && isProtectedNavigationPending?.(signal)))
+  )
     throw new DOMException('이동 중 보호 요청을 취소했습니다.', 'AbortError')
   if (signal?.aborted) throw new DOMException('요청을 취소했습니다.', 'AbortError')
   const controller = new AbortController()
@@ -111,7 +138,7 @@ export async function requestApi(path: string, options: RequestInit = {}, activi
       once: true,
     })
   })
-  const timeout = setTimeout(cancel, API_RESPONSE_TIMEOUT_MS)
+  const timeout = deadline === null ? undefined : setTimeout(cancel, deadline)
   const readResponse = async () => {
     const response = await fetch(path, {
       ...options,

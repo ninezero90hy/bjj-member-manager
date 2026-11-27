@@ -3,6 +3,8 @@ import type { AdminAuthConfiguration, AdminSession } from '../domain/admin'
 import { AdminAuthError, adminAuth } from './adminAuth'
 import { createAdminSession } from './adminSession'
 import * as googleIdentity from './googleIdentity'
+import { requestActivity } from './requestActivity'
+import { adminLogoutBarrier } from './adminLogoutBarrier'
 
 const CONFIGURATION: AdminAuthConfiguration = {
   enabled: true,
@@ -31,6 +33,21 @@ function deferred<Value>() {
 }
 
 beforeEach(() => {
+  const values = new Map<string, string>([['bjj.admin.logout.guard', 'clear'.padEnd(128, ' ')]])
+  vi.stubGlobal('window', {
+    localStorage: {
+      get length() {
+        return values.size
+      },
+      key: (index: number) => [...values.keys()][index] ?? null,
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key),
+    },
+  })
+  vi.stubGlobal('navigator', {
+    locks: { request: (_name: string, action: () => unknown) => action() },
+  })
   vi.spyOn(adminAuth, 'configuration').mockResolvedValue(CONFIGURATION)
   vi.spyOn(adminAuth, 'session').mockResolvedValue(SESSION)
   vi.spyOn(adminAuth, 'login').mockResolvedValue(SESSION)
@@ -38,9 +55,298 @@ beforeEach(() => {
   vi.spyOn(googleIdentity, 'disableGoogleAutoSelect').mockImplementation(() => undefined)
 })
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
 
 describe('브라우저 공유 인증 경계', () => {
+  it('다른 창의 Google 처리 중 제출은 로그인 대기 안내로 닫는다', async () => {
+    expect(adminLogoutBarrier.prepare()).toBe(true)
+    expect(adminLogoutBarrier.advanceGeneration()).toBeTruthy()
+    const auth = createAdminSession()
+    await auth.loginGoogle('synthetic-credential', 'synthetic-nonce')
+    expect(auth.getSnapshot()).toMatchObject({ mode: 'anonymous', loginState: 'pending' })
+    expect(adminAuth.login).not.toHaveBeenCalled()
+  })
+  it('다른 탭의 승인 대기 403 뒤 기존 회차의 로그아웃을 한 번 전송한다', async () => {
+    let tail: Promise<unknown> = Promise.resolve()
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: (_name: string, action: () => Promise<unknown>) => {
+          const result = tail.then(action)
+          tail = result.catch(() => undefined)
+          return result
+        },
+      },
+    })
+    const existing = createAdminSession()
+    await existing.ready()
+    let rejectLogin: (error: Error) => void = () => undefined
+    vi.mocked(adminAuth.login).mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        rejectLogin = reject
+      }),
+    )
+    const peer = createAdminSession()
+    const signingIn = peer.loginGoogle('synthetic-credential', 'synthetic-nonce')
+    await vi.waitFor(() => expect(adminAuth.login).toHaveBeenCalledOnce())
+    const signingOut = existing.logout()
+    expect(adminAuth.logout).not.toHaveBeenCalled()
+    rejectLogin(new AdminAuthError('ADMIN_APPROVAL_REQUIRED', '승인 대기', 403))
+    await Promise.all([signingIn, signingOut])
+    expect(adminAuth.logout).toHaveBeenCalledOnce()
+    expect(adminAuth.logout).toHaveBeenCalledWith(SESSION.csrfToken)
+  })
+
+  it.each([
+    [401, 'INVALID_LOGIN_CHALLENGE'],
+    [401, 'INVALID_GOOGLE_TOKEN'],
+    [503, 'GOOGLE_UNAVAILABLE'],
+  ])('쿠키를 바꾸지 않는 Google %s %s는 기존 회차를 복구한다', async (status, code) => {
+    const auth = createAdminSession()
+    await auth.ready()
+    vi.mocked(adminAuth.login).mockRejectedValueOnce(new AdminAuthError(code, '확인 실패', status))
+    await auth.loginGoogle('synthetic-credential', 'synthetic-nonce')
+    expect(auth.getSnapshot()).toMatchObject({ mode: 'anonymous', error: '확인 실패' })
+    expect(adminLogoutBarrier.generation()).toBe('initial')
+  })
+
+  it('예상 밖 Google 오류는 기존 회차로 복구하지 않는다', async () => {
+    const auth = createAdminSession()
+    await auth.ready()
+    vi.mocked(adminAuth.login).mockRejectedValueOnce(
+      new AdminAuthError('UNKNOWN_FAILURE', '실패', 503),
+    )
+    await auth.loginGoogle('synthetic-credential', 'synthetic-nonce')
+    expect(auth.getSnapshot()).toMatchObject({ mode: 'anonymous', loginState: 'unavailable' })
+    expect(adminLogoutBarrier.generation()).toBeUndefined()
+  })
+
+  it('라우터 게시 직전 표식이 바뀌면 기존 승인 후보를 폐기한다', async () => {
+    const auth = createAdminSession()
+    await auth.ready()
+    const pending = await auth.verifyNavigation(new AbortController().signal)
+    expect(pending.mode).toBe('authenticated')
+    const scope = auth.getScopeSignal()
+    window.localStorage.setItem(
+      'bjj.admin.logout.guard',
+      `pending:${crypto.randomUUID()}`.padEnd(128, ' '),
+    )
+    auth.commitNavigation(pending.epoch)
+    expect(auth.getSnapshot()).toMatchObject({ mode: 'anonymous', logoutState: 'unavailable' })
+    expect(scope.aborted).toBe(true)
+  })
+
+  it('초기 세션 응답 검증 뒤 게시 전에 표식이 바뀌면 승인을 게시하지 않는다', async () => {
+    const original = adminLogoutBarrier.generation.bind(adminLogoutBarrier)
+    let reads = 0
+    const spy = vi.spyOn(adminLogoutBarrier, 'generation').mockImplementation(() => {
+      const value = original()
+      reads += 1
+      if (reads === 3)
+        window.localStorage.setItem(
+          'bjj.admin.logout.guard',
+          `pending:${crypto.randomUUID()}`.padEnd(128, ' '),
+        )
+      return value
+    })
+    const auth = createAdminSession()
+    expect(await auth.ready()).toMatchObject({ mode: 'anonymous', logoutState: 'unavailable' })
+    expect(auth.getSnapshot().session).toBeUndefined()
+    spy.mockRestore()
+  })
+
+  it('Google 승인 결과를 게시하기 직전 표식이 바뀌면 보호 세션을 열지 않는다', async () => {
+    const auth = createAdminSession()
+    await auth.ready()
+    const original = adminLogoutBarrier.settleGeneration.bind(adminLogoutBarrier)
+    vi.spyOn(adminLogoutBarrier, 'settleGeneration').mockImplementation((generation) => {
+      const settled = original(generation)
+      queueMicrotask(() => {
+        window.localStorage.setItem(
+          'bjj.admin.logout.guard',
+          `pending:${crypto.randomUUID()}`.padEnd(128, ' '),
+        )
+      })
+      return settled
+    })
+    await auth.loginGoogle('synthetic-credential', 'synthetic-nonce')
+    expect(auth.getSnapshot()).toMatchObject({ mode: 'anonymous', logoutState: 'unavailable' })
+    expect(auth.getSnapshot().session).toBeUndefined()
+  })
+
+  it('Google 응답 시간이 초과되면 잠금 안의 늦은 성공으로 로그인하지 않는다', async () => {
+    vi.useFakeTimers()
+    const auth = createAdminSession()
+    await auth.ready()
+    const response = deferred<AdminSession>()
+    vi.mocked(adminAuth.login).mockReturnValueOnce(response.promise)
+    const signingIn = auth.loginGoogle('synthetic-credential', 'synthetic-nonce')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(requestActivity.getSnapshot()).toBe(true)
+    await vi.advanceTimersByTimeAsync(15_000)
+    await signingIn
+    expect(requestActivity.getSnapshot()).toBe(false)
+    expect(auth.getSnapshot()).toMatchObject({ mode: 'anonymous', loginState: 'unavailable' })
+    response.resolve(SESSION)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(auth.getSnapshot()).toMatchObject({ mode: 'anonymous', loginState: 'unavailable' })
+    const next = createAdminSession()
+    expect(await next.ready()).toMatchObject({ mode: 'anonymous', loginState: 'unavailable' })
+  })
+
+  it('다른 창의 Google 처리가 끝나지 않으면 안내를 15초 뒤 확인 불가로 바꾼다', async () => {
+    vi.useFakeTimers()
+    expect(adminLogoutBarrier.prepare()).toBe(true)
+    expect(adminLogoutBarrier.advanceGeneration()).toBeTruthy()
+    const peer = createAdminSession()
+    expect(await peer.ready()).toMatchObject({ mode: 'anonymous', loginState: 'pending' })
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(peer.getSnapshot()).toMatchObject({ mode: 'anonymous', loginState: 'unavailable' })
+    expect(adminAuth.session).not.toHaveBeenCalled()
+  })
+
+  it('다른 창의 안전한 실패가 확정되면 시간 초과 안내를 해제한다', async () => {
+    vi.useFakeTimers()
+    expect(adminLogoutBarrier.prepare()).toBe(true)
+    const generation = adminLogoutBarrier.advanceGeneration()
+    const peer = createAdminSession()
+    expect(await peer.ready()).toMatchObject({ mode: 'anonymous', loginState: 'pending' })
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(peer.getSnapshot().loginState).toBe('unavailable')
+    expect(adminLogoutBarrier.restoreGeneration(generation ?? '', 'initial')).toBe(true)
+    peer.synchronizeLogoutBarrier()
+    expect(peer.getSnapshot()).toMatchObject({ mode: 'anonymous' })
+    expect(peer.getSnapshot().loginState).toBeUndefined()
+    expect(adminAuth.session).not.toHaveBeenCalled()
+    expect(adminAuth.login).not.toHaveBeenCalled()
+  })
+
+  it('대체 표식만 남은 새 문서는 제한 시간 뒤 복구 문맥 상실을 알린다', async () => {
+    vi.useFakeTimers()
+    const cookies = new Map<string, string>()
+    vi.stubGlobal('document', {
+      get cookie() {
+        return [...cookies].map(([key, value]) => `${key}=${value}`).join('; ')
+      },
+      set cookie(value: string) {
+        const [pair, ...attributes] = value.split('; ')
+        const separator = pair.indexOf('=')
+        const key = pair.slice(0, separator)
+        if (attributes.includes('Max-Age=0')) {
+          cookies.delete(key)
+          return
+        }
+        cookies.set(key, pair.slice(separator + 1))
+      },
+    })
+    Object.defineProperty(window, 'location', { value: { protocol: 'http:' }, configurable: true })
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: (
+          _name: string,
+          options: object | (() => unknown),
+          action?: (lock: object) => unknown,
+        ) => (typeof options === 'function' ? options() : Promise.resolve(action?.({}))),
+      },
+    })
+    expect(adminLogoutBarrier.prepare()).toBe(true)
+    const id = adminLogoutBarrier.markFallback()
+    const reloaded = createAdminSession()
+    expect(await reloaded.ready()).toMatchObject({ mode: 'anonymous', logoutState: 'pending' })
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(reloaded.getSnapshot()).toMatchObject({ mode: 'anonymous', logoutState: 'unavailable' })
+    expect(adminLogoutBarrier.read()).toBe('pending')
+    expect(adminLogoutBarrier.recoveryGeneration(id ?? '')).toBe('initial')
+    await reloaded.retryLogout()
+    expect(adminAuth.session).not.toHaveBeenCalled()
+    expect(adminAuth.login).not.toHaveBeenCalled()
+    expect(adminAuth.logout).not.toHaveBeenCalled()
+  })
+
+  it('이미 시작된 다른 탭의 폐기에 합류하고 POST를 중복하지 않는다', async () => {
+    const peer = createAdminSession()
+    await peer.ready()
+    const id = adminLogoutBarrier.mark()
+    expect(id).toBeTruthy()
+    await peer.logout()
+    expect(peer.getSnapshot()).toMatchObject({ mode: 'anonymous', logoutState: 'pending' })
+    expect(adminAuth.logout).not.toHaveBeenCalled()
+    expect(adminLogoutBarrier.clear(id ?? '')).toBe(true)
+    peer.synchronizeLogoutBarrier()
+    expect(peer.getSnapshot()).toMatchObject({ mode: 'anonymous' })
+    expect(peer.getSnapshot().logoutState).toBeUndefined()
+  })
+
+  it('쿠키 표식 접근이 거부되어도 현재 화면과 보호 범위를 즉시 닫는다', async () => {
+    const auth = createAdminSession()
+    await auth.ready()
+    vi.spyOn(adminLogoutBarrier, 'reportUnavailable').mockReturnValue(false)
+    vi.stubGlobal('document', {
+      get cookie() {
+        throw new Error('cookie denied')
+      },
+    })
+    const scope = auth.getScopeSignal()
+    await auth.logout()
+    expect(scope.aborted).toBe(true)
+    expect(auth.getSnapshot()).toMatchObject({ mode: 'anonymous', logoutState: 'unavailable' })
+    expect(auth.getSnapshot().session).toBeUndefined()
+    expect(adminAuth.logout).not.toHaveBeenCalled()
+  })
+
+  it('시간 초과 뒤 쿠키 미변경이 확정된 Google 오류는 시작 탭에 재시도 안내를 복구한다', async () => {
+    vi.useFakeTimers()
+    const auth = createAdminSession()
+    await auth.ready()
+    let rejectLogin: (error: Error) => void = () => undefined
+    vi.mocked(adminAuth.login).mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        rejectLogin = reject
+      }),
+    )
+    const signingIn = auth.loginGoogle('synthetic-credential', 'synthetic-nonce')
+    await vi.advanceTimersByTimeAsync(0)
+    await vi.advanceTimersByTimeAsync(15_000)
+    await signingIn
+    expect(auth.getSnapshot()).toMatchObject({ mode: 'anonymous', loginState: 'unavailable' })
+    rejectLogin(new AdminAuthError('INVALID_GOOGLE_TOKEN', 'Google 로그인 실패', 401))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(auth.getSnapshot()).toMatchObject({ mode: 'anonymous', error: 'Google 로그인 실패' })
+    expect(adminLogoutBarrier.generation()).toBe('initial')
+  })
+
+  it('이전 폐기 표식이 남은 새 문서에서도 공개 미리보기 설정을 읽는다', async () => {
+    window.localStorage.setItem('bjj.admin.logout.pending.synthetic', 'pending')
+    vi.mocked(adminAuth.configuration).mockResolvedValueOnce({
+      enabled: false,
+      configured: false,
+      previewEnabled: true,
+    })
+    const auth = createAdminSession()
+    expect(await auth.ready()).toMatchObject({ mode: 'preview' })
+    auth.synchronizeLogoutBarrier()
+    expect(auth.getSnapshot().mode).toBe('preview')
+    expect(adminAuth.session).not.toHaveBeenCalled()
+  })
+  it('Google 쿠키 변경이 진행되는 동안 새 탭의 기존 쿠키를 승인하지 않는다', async () => {
+    const auth = createAdminSession()
+    await auth.ready()
+    const response = deferred<AdminSession>()
+    vi.mocked(adminAuth.login).mockReturnValueOnce(response.promise)
+    const login = auth.loginGoogle('credential', 'nonce')
+    await vi.waitFor(() => expect(adminAuth.login).toHaveBeenCalledOnce())
+
+    const joining = createAdminSession()
+    expect(await joining.ready()).toMatchObject({ mode: 'anonymous', loginState: 'pending' })
+    expect(adminAuth.session).toHaveBeenCalledTimes(1)
+
+    response.resolve(SESSION)
+    await login
+    expect(auth.getSnapshot()).toMatchObject({ mode: 'authenticated', session: SESSION })
+  })
   it('Provider 없이 동시에 시작한 ready가 설정·세션 확인을 하나씩 공유한다', async () => {
     const configuration = deferred<AdminAuthConfiguration>()
     const session = deferred<AdminSession>()
@@ -312,14 +618,14 @@ describe('브라우저 공유 인증 경계', () => {
     const refreshSignal = vi.mocked(adminAuth.session).mock.calls[1]?.[0]
     const previousScope = auth.getScopeSignal()
     const signingOut = auth.logout()
-    expect(auth.getSnapshot()).toEqual({ mode: 'loading', epoch: 3 })
+    expect(auth.getSnapshot()).toEqual({ mode: 'anonymous', epoch: 3, logoutState: 'pending' })
     expect(previousScope.aborted).toBe(true)
     expect(refreshSignal?.aborted).toBe(true)
     await signingOut
     oldSession.resolve(SESSION)
     await refreshing
     expect(auth.getSnapshot()).toEqual({ mode: 'anonymous', epoch: 3 })
-    expect(adminAuth.logout).toHaveBeenCalledWith(SESSION.csrfToken, expect.any(AbortSignal))
+    expect(adminAuth.logout).toHaveBeenCalledWith(SESSION.csrfToken)
     expect(googleIdentity.disableGoogleAutoSelect).toHaveBeenCalledOnce()
   })
 
@@ -337,13 +643,15 @@ describe('브라우저 공유 인증 경계', () => {
   it('로그아웃 실패에도 이전 정보는 숨기며 오류를 익명 성공으로 바꾸지 않는다', async () => {
     const auth = createAdminSession()
     await auth.ready()
-    vi.mocked(adminAuth.logout).mockRejectedValue(new Error('synthetic offline'))
+    vi.mocked(adminAuth.logout).mockRejectedValue(
+      new AdminAuthError('DATABASE_UNAVAILABLE', '가상 저장소 오류', 503),
+    )
     const signingOut = auth.logout()
     expect(auth.getSnapshot().session).toBeUndefined()
     await signingOut
-    expect(auth.getSnapshot()).toMatchObject({ mode: 'error', epoch: 2 })
+    expect(auth.getSnapshot()).toMatchObject({ mode: 'anonymous', epoch: 2, logoutState: 'failed' })
     expect(auth.getSnapshot().session).toBeUndefined()
-    expect(googleIdentity.disableGoogleAutoSelect).not.toHaveBeenCalled()
+    expect(googleIdentity.disableGoogleAutoSelect).toHaveBeenCalledOnce()
   })
 
   it('로그아웃 중 재확인이 서버 로그아웃을 취소하거나 새 세션 조회를 시작하지 않는다', async () => {
@@ -356,11 +664,139 @@ describe('브라우저 공유 인증 경계', () => {
     const waiting = auth.ready()
     await vi.waitFor(() => expect(adminAuth.logout).toHaveBeenCalledOnce())
     const signal = vi.mocked(adminAuth.logout).mock.calls[0]?.[1]
-    expect(signal?.aborted).toBe(false)
+    expect(signal).toBeUndefined()
     expect(adminAuth.configuration).toHaveBeenCalledOnce()
     loggedOut.resolve(undefined)
     await Promise.all([signingOut, rechecking])
-    expect(await waiting).toEqual({ mode: 'anonymous', epoch: 2 })
+    expect(await waiting).toEqual({ mode: 'anonymous', epoch: 2, logoutState: 'pending' })
+  })
+
+  it('폐기 미확인 상태에서 새 인스턴스는 세션 조회와 Google 제출을 막는다', async () => {
+    const auth = createAdminSession()
+    await auth.ready()
+    const logoutResponse = deferred<void>()
+    vi.mocked(adminAuth.logout).mockReturnValue(logoutResponse.promise)
+    const signingOut = auth.logout()
+    const nextTab = createAdminSession()
+    expect(await nextTab.ready()).toMatchObject({ mode: 'anonymous', logoutState: 'pending' })
+    await nextTab.loginGoogle('synthetic-credential', 'synthetic-nonce')
+    expect(adminAuth.login).not.toHaveBeenCalled()
+    expect(adminAuth.session).toHaveBeenCalledOnce()
+    logoutResponse.resolve(undefined)
+    await signingOut
+    nextTab.synchronizeLogoutBarrier()
+    expect(nextTab.getSnapshot()).toMatchObject({ mode: 'anonymous' })
+    expect(nextTab.getSnapshot().logoutState).toBeUndefined()
+  })
+
+  it.each(['DATABASE_UNAVAILABLE', 'AUTH_NOT_CONFIGURED'])(
+    '%s 폐기 실패는 명시 재시도에서만 다시 요청한다',
+    async (code) => {
+      const auth = createAdminSession()
+      await auth.ready()
+      vi.mocked(adminAuth.logout).mockRejectedValueOnce(
+        new AdminAuthError(code, '가상 저장소 오류', 503),
+      )
+      await auth.logout()
+      expect(auth.getSnapshot()).toMatchObject({ mode: 'anonymous', logoutState: 'failed' })
+      expect(adminAuth.logout).toHaveBeenCalledTimes(1)
+      await auth.retryLogout()
+      expect(adminAuth.logout).toHaveBeenCalledTimes(2)
+      expect(auth.getSnapshot()).toEqual({ mode: 'anonymous', epoch: 2 })
+    },
+  )
+
+  it('전송 전에 오프라인임이 확인되면 안전한 명시 재시도만 허용한다', async () => {
+    const auth = createAdminSession()
+    await auth.ready()
+    vi.stubGlobal('navigator', {
+      onLine: false,
+      locks: { request: (_name: string, action: () => unknown) => action() },
+    })
+    await auth.logout()
+    expect(auth.getSnapshot()).toMatchObject({ mode: 'anonymous', logoutState: 'failed' })
+    expect(adminAuth.logout).not.toHaveBeenCalled()
+    vi.stubGlobal('navigator', {
+      onLine: true,
+      locks: { request: (_name: string, action: () => unknown) => action() },
+    })
+    await auth.retryLogout()
+    expect(adminAuth.logout).toHaveBeenCalledOnce()
+  })
+
+  it('폐기 확인이 아닌 200 응답이면 표식과 보호 제한을 유지한다', async () => {
+    const auth = createAdminSession()
+    await auth.ready()
+    vi.mocked(adminAuth.logout).mockRejectedValueOnce(
+      new AdminAuthError('REQUEST_FAILED', '확인 불가', 200),
+    )
+    await auth.logout()
+    expect(auth.getSnapshot()).toMatchObject({ mode: 'anonymous', logoutState: 'unavailable' })
+    const next = createAdminSession()
+    expect(await next.ready()).toMatchObject({ mode: 'anonymous', logoutState: 'unavailable' })
+    expect(adminAuth.session).toHaveBeenCalledOnce()
+  })
+
+  it('새 쿠키 회차가 시작되면 이전 CSRF를 보내지 않고 복구 미확인으로 닫는다', async () => {
+    const auth = createAdminSession()
+    await auth.ready()
+    window.localStorage.setItem('bjj.admin.cookie-generation', 'synthetic-new-generation')
+    await auth.logout()
+    expect(adminAuth.logout).not.toHaveBeenCalled()
+    expect(auth.getSnapshot()).toMatchObject({ mode: 'anonymous', logoutState: 'unavailable' })
+    await auth.retryLogout()
+    expect(adminAuth.logout).not.toHaveBeenCalled()
+  })
+
+  it('잠금 미지원은 가상 미리보기를 막지 않지만 실제 인증은 차단한다', async () => {
+    vi.stubGlobal('navigator', {})
+    const configuration = deferred<AdminAuthConfiguration>()
+    vi.mocked(adminAuth.configuration).mockReturnValueOnce(configuration.promise)
+    const preview = createAdminSession()
+    const waiting = preview.ready()
+    preview.synchronizeLogoutBarrier()
+    configuration.resolve({
+      enabled: false,
+      configured: false,
+      previewEnabled: true,
+    })
+    expect(await waiting).toMatchObject({ mode: 'preview' })
+    preview.synchronizeLogoutBarrier()
+    expect(preview.getSnapshot().mode).toBe('preview')
+    const real = createAdminSession()
+    expect(await real.ready()).toMatchObject({ mode: 'anonymous', logoutState: 'unavailable' })
+    expect(adminAuth.session).not.toHaveBeenCalled()
+  })
+
+  it('저장소를 사용할 수 없어도 미리보기는 열고 실제 인증은 차단한다', async () => {
+    vi.stubGlobal('window', {
+      get localStorage() {
+        throw new Error('storage unavailable')
+      },
+    })
+    vi.mocked(adminAuth.configuration).mockResolvedValueOnce({
+      enabled: false,
+      configured: false,
+      previewEnabled: true,
+    })
+    expect(await createAdminSession().ready()).toMatchObject({ mode: 'preview' })
+    expect(await createAdminSession().ready()).toMatchObject({
+      mode: 'anonymous',
+      logoutState: 'unavailable',
+    })
+    expect(adminAuth.session).not.toHaveBeenCalled()
+  })
+
+  it('폐기 결과가 불명확하면 새 인스턴스도 명시 재시도 없이 보호를 유지한다', async () => {
+    const auth = createAdminSession()
+    await auth.ready()
+    vi.mocked(adminAuth.logout).mockRejectedValueOnce(new Error('ambiguous network failure'))
+    await auth.logout()
+    expect(auth.getSnapshot()).toMatchObject({ mode: 'anonymous', logoutState: 'unavailable' })
+    await auth.retryLogout()
+    expect(adminAuth.logout).toHaveBeenCalledTimes(1)
+    const reloaded = createAdminSession()
+    expect(await reloaded.ready()).toMatchObject({ mode: 'anonymous', logoutState: 'unavailable' })
   })
 
   it('승인 대기의 신청 번호와 오류를 보존하고 구독 해제 뒤 알리지 않는다', async () => {

@@ -20,6 +20,16 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('관리자 인증 API 클라이언트', () => {
   it.each([
+    [
+      'HTML',
+      new Response('<html></html>', { status: 200, headers: { 'Content-Type': 'text/html' } }),
+    ],
+    ['JSON', Response.json({ ok: true })],
+  ])('로그아웃 %s 200은 서버 폐기 완료가 아니다', async (_format, response) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
+    await expect(adminAuth.logout('synthetic-csrf')).rejects.toMatchObject({ status: 200 })
+  })
+  it.each([
     '관리자 데이터베이스 설정을 확인해주세요.',
     '관리자 세션 설정을 확인해주세요.',
     '관리자 로그인 출처 설정을 확인해주세요.',

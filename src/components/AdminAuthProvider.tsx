@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react'
 import { AuthContext } from '../hooks/useAdminAuth'
 import { adminSession } from '../services/adminSession'
+import { adminLogoutBarrier } from '../services/adminLogoutBarrier'
 
 const MAX_TIMER_DELAY_MS = 2_147_483_647
 
@@ -8,6 +9,21 @@ const MAX_TIMER_DELAY_MS = 2_147_483_647
 export function AdminAuthProvider({ children }: { children: ReactNode }) {
   const state = useSyncExternalStore(adminSession.subscribe, adminSession.getSnapshot)
   const { refreshSession, loginGoogle, logout } = adminSession
+
+  useEffect(() => {
+    adminSession.synchronizeLogoutBarrier()
+    const synchronize = adminSession.synchronizeLogoutBarrier
+    const unsubscribe = adminLogoutBarrier.subscribe(synchronize)
+    window.addEventListener('pageshow', synchronize)
+    window.addEventListener('focus', synchronize)
+    document.addEventListener('visibilitychange', synchronize)
+    return () => {
+      unsubscribe()
+      window.removeEventListener('pageshow', synchronize)
+      window.removeEventListener('focus', synchronize)
+      document.removeEventListener('visibilitychange', synchronize)
+    }
+  }, [])
 
   useEffect(() => {
     if (!state.session) return

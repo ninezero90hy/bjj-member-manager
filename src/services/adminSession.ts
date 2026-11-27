@@ -1,7 +1,13 @@
 import type { AdminSession } from '../domain/admin'
 import { AdminAuthError, adminAuth } from './adminAuth'
 import { disableGoogleAutoSelect } from './googleIdentity'
-import { connectProtectedRequests } from './apiRequest'
+import {
+  API_RESPONSE_TIMEOUT_MS,
+  connectProtectedRequests,
+  connectPreviewSession,
+} from './apiRequest'
+import { adminLogoutBarrier } from './adminLogoutBarrier'
+import { requestActivity } from './requestActivity'
 
 export type AuthState = {
   mode: 'loading' | 'preview' | 'unconfigured' | 'anonymous' | 'authenticated' | 'error'
@@ -9,10 +15,33 @@ export type AuthState = {
   session?: AdminSession
   error?: string
   approvalRequestId?: string
+  logoutState?: 'pending' | 'failed' | 'unavailable'
+  loginState?: 'pending' | 'unavailable'
 }
 
 type ResolvedAuthState = Omit<AuthState, 'epoch'>
 const AUTH_FAILURE = '관리자 로그인 상태를 확인하지 못했습니다. 다시 시도해주세요.'
+class OfflineBeforeSend extends Error {}
+
+function preservesGoogleCookie(error: unknown): boolean {
+  if (!(error instanceof AdminAuthError)) return false
+  if (error.status === 403)
+    return ['ADMIN_APPROVAL_REQUIRED', 'ADMIN_DISABLED', 'INVALID_ORIGIN'].includes(error.code)
+  if (error.status === 401)
+    return ['INVALID_LOGIN_CHALLENGE', 'INVALID_GOOGLE_TOKEN'].includes(error.code)
+  if (error.status === 503)
+    return ['GOOGLE_UNAVAILABLE', 'AUTH_NOT_CONFIGURED'].includes(error.code)
+  return [400, 413, 415].includes(error.status) && error.code === 'INVALID_INPUT'
+}
+
+function canRetryLogout(error: unknown): boolean {
+  if (error instanceof OfflineBeforeSend) return true
+  return (
+    error instanceof AdminAuthError &&
+    error.status === 503 &&
+    ['DATABASE_UNAVAILABLE', 'AUTH_NOT_CONFIGURED'].includes(error.code)
+  )
+}
 
 function errorMessage(error: unknown): string {
   if (error instanceof AdminAuthError) return error.message
@@ -47,6 +76,21 @@ async function resolveSession(signal: AbortSignal): Promise<ResolvedAuthState> {
     signal.throwIfAborted()
     if (!configuration.enabled && configuration.previewEnabled) return { mode: 'preview' }
     if (!configuration.enabled || !configuration.configured) return { mode: 'unconfigured' }
+    if (typeof window !== 'undefined' && adminLogoutBarrier.read() !== 'clear')
+      return { mode: 'anonymous', logoutState: 'unavailable' }
+    if (typeof window !== 'undefined' && !adminLogoutBarrier.generation())
+      return {
+        mode: 'anonymous',
+        loginState: adminLogoutBarrier.isChanging() ? 'pending' : 'unavailable',
+      }
+    if (typeof window !== 'undefined') {
+      const prepared = await adminLogoutBarrier.withCookieLock(async () =>
+        adminLogoutBarrier.prepare(),
+      )
+      signal.throwIfAborted()
+      if (!prepared || adminLogoutBarrier.read() !== 'clear')
+        return { mode: 'anonymous', logoutState: 'unavailable' }
+    }
     const session = await adminAuth.session(signal)
     return { mode: 'authenticated', session }
   } catch (error) {
@@ -83,6 +127,13 @@ export function createAdminSession() {
   let initialized = false
   let navigationRevision = 0
   let publishingNavigation = false
+  let approvedGeneration: string | undefined
+  let blockedByMarker = false
+  let logoutAttempt: { id: string; csrfToken: string; generation: string } | undefined
+  let unsafeLogoutAttempt: { id: string; csrfToken: string; generation: string } | undefined
+  let logoutPending: Promise<void> | undefined
+  let peerLoginTimer: ReturnType<typeof setTimeout> | undefined
+  let peerLogoutTimer: ReturnType<typeof setTimeout> | undefined
   let scope = new AbortController()
   let candidate:
     | {
@@ -104,7 +155,79 @@ export function createAdminSession() {
   const subscribers = new Set<() => void>()
 
   function publish() {
+    if (snapshot.logoutState !== 'pending' || logoutAttempt || unsafeLogoutAttempt) {
+      clearTimeout(peerLogoutTimer)
+      peerLogoutTimer = undefined
+    }
+    if (
+      snapshot.logoutState === 'pending' &&
+      !logoutAttempt &&
+      !unsafeLogoutAttempt &&
+      !peerLogoutTimer
+    ) {
+      const epoch = snapshot.epoch
+      peerLogoutTimer = setTimeout(() => {
+        peerLogoutTimer = undefined
+        if (
+          snapshot.epoch !== epoch ||
+          snapshot.logoutState !== 'pending' ||
+          logoutAttempt ||
+          unsafeLogoutAttempt
+        )
+          return
+        void adminLogoutBarrier
+          .markOrphaned()
+          .catch(() => undefined)
+          .then(() => {
+            if (
+              snapshot.epoch !== epoch ||
+              snapshot.logoutState !== 'pending' ||
+              logoutAttempt ||
+              unsafeLogoutAttempt
+            )
+              return
+            if (adminLogoutBarrier.read() === 'clear') {
+              synchronizeLogoutBarrier()
+              return
+            }
+            blockedByMarker = true
+            snapshot = { mode: 'anonymous', epoch, logoutState: 'unavailable' }
+            publish()
+          })
+      }, API_RESPONSE_TIMEOUT_MS)
+    }
+    if (snapshot.loginState !== 'pending') {
+      clearTimeout(peerLoginTimer)
+      peerLoginTimer = undefined
+    }
+    if (snapshot.loginState === 'pending' && !peerLoginTimer) {
+      const epoch = snapshot.epoch
+      peerLoginTimer = setTimeout(() => {
+        peerLoginTimer = undefined
+        if (snapshot.epoch !== epoch || snapshot.loginState !== 'pending') return
+        snapshot = { mode: 'anonymous', epoch, loginState: 'unavailable' }
+        publish()
+      }, API_RESPONSE_TIMEOUT_MS)
+    }
     for (const subscriber of subscribers) subscriber()
+  }
+
+  function approvalIsSafe(): boolean {
+    if (typeof window === 'undefined') return true
+    if (
+      adminLogoutBarrier.read() !== 'clear' ||
+      !approvedGeneration ||
+      approvedGeneration !== adminLogoutBarrier.generation()
+    )
+      return false
+    if (!adminLogoutBarrier.prepare()) {
+      adminLogoutBarrier.reportUnavailable()
+      return false
+    }
+    return (
+      adminLogoutBarrier.read() === 'clear' &&
+      approvedGeneration === adminLogoutBarrier.generation()
+    )
   }
 
   function discardCandidate() {
@@ -115,6 +238,27 @@ export function createAdminSession() {
     previous.settle()
     scope.abort()
     scope = new AbortController()
+  }
+
+  function invalidateGeneration(kind: 'logout' | 'login' = 'logout') {
+    discardCandidate()
+    navigationRevision += 1
+    pending?.controller.abort()
+    pending = undefined
+    initialized = true
+    scope.abort()
+    scope = new AbortController()
+    const epoch = snapshot.epoch + 1
+    snapshot =
+      kind === 'login'
+        ? {
+            mode: 'anonymous',
+            epoch,
+            loginState: adminLogoutBarrier.isChanging() ? 'pending' : 'unavailable',
+          }
+        : { mode: 'anonymous', epoch, logoutState: 'unavailable' }
+    publish()
+    return snapshot
   }
 
   function start(
@@ -133,6 +277,26 @@ export function createAdminSession() {
       .then(() => execute(controller.signal))
       .then((next) => {
         if (controller.signal.aborted || pending?.controller !== controller) return
+        if (next.mode === 'authenticated' && !approvalIsSafe()) {
+          scope.abort()
+          snapshot = { mode: 'anonymous', epoch, logoutState: 'unavailable' }
+          publish()
+          return
+        }
+        if (
+          typeof window !== 'undefined' &&
+          adminLogoutBarrier.read() === 'pending' &&
+          next.mode !== 'preview' &&
+          next.mode !== 'unconfigured'
+        ) {
+          snapshot = {
+            mode: 'anonymous',
+            epoch,
+            logoutState: adminLogoutBarrier.hasUncertain() ? 'unavailable' : 'pending',
+          }
+          publish()
+          return
+        }
         snapshot = { ...next, epoch }
         publish()
       })
@@ -147,11 +311,40 @@ export function createAdminSession() {
   }
 
   function refreshSession(): Promise<void> {
+    if (
+      initialized &&
+      !(snapshot.mode === 'loading' && !approvedGeneration) &&
+      typeof window !== 'undefined' &&
+      adminLogoutBarrier.read() === 'pending'
+    ) {
+      synchronizeLogoutBarrier()
+      return Promise.resolve()
+    }
     if (pending) return pending.completion
-    return start('loading', resolveSession)
+    const generation = typeof window === 'undefined' ? 'node' : adminLogoutBarrier.generation()
+    return start('loading', async (signal) => {
+      const next = await resolveSession(signal)
+      if (next.mode !== 'authenticated') return next
+      if (
+        typeof window !== 'undefined' &&
+        (!generation || generation !== adminLogoutBarrier.generation())
+      )
+        return { mode: 'anonymous', logoutState: 'unavailable' }
+      approvedGeneration = generation
+      return next
+    })
   }
 
   async function resolveReady(): Promise<AuthState> {
+    if (
+      initialized &&
+      !(snapshot.mode === 'loading' && !approvedGeneration) &&
+      typeof window !== 'undefined' &&
+      adminLogoutBarrier.read() === 'pending'
+    ) {
+      synchronizeLogoutBarrier()
+      return snapshot
+    }
     if (!initialized) void refreshSession()
     while (pending) {
       const current = pending
@@ -176,6 +369,9 @@ export function createAdminSession() {
     const initializedBeforeMove = initialized && !pending
     const current = await ready(signal)
     if (current.mode !== 'authenticated') return current
+    if (typeof window !== 'undefined' && approvedGeneration !== adminLogoutBarrier.generation()) {
+      return invalidateGeneration()
+    }
     if (current.session && Date.parse(current.session.expiresAt) <= Date.now()) {
       endSession(current.epoch)
       return snapshot
@@ -195,6 +391,13 @@ export function createAdminSession() {
       next = navigationFailure(error)
     }
     signal.throwIfAborted()
+    if (typeof window !== 'undefined' && adminLogoutBarrier.read() !== 'clear') {
+      synchronizeLogoutBarrier()
+      return snapshot
+    }
+    if (typeof window !== 'undefined' && approvedGeneration !== adminLogoutBarrier.generation()) {
+      return invalidateGeneration()
+    }
     if (revision !== navigationRevision || snapshot.epoch !== current.epoch)
       throw new DOMException('이전 이동의 인증 결과입니다.', 'AbortError')
     const result = { ...next, epoch: current.epoch + 1 }
@@ -222,6 +425,10 @@ export function createAdminSession() {
 
   function commitNavigation(epoch: number) {
     if (!candidate || candidate.state.epoch !== epoch || candidate.signal.aborted) return
+    if (!approvalIsSafe()) {
+      invalidateGeneration()
+      return
+    }
     const accepted = candidate
     candidate = undefined
     accepted.signal.removeEventListener('abort', accepted.cancel)
@@ -245,7 +452,11 @@ export function createAdminSession() {
   }
 
   function isCurrentApproval(state: AuthState) {
-    return (snapshot === state || candidate?.state === state) && !scope.signal.aborted
+    return (
+      (snapshot === state || candidate?.state === state) &&
+      !scope.signal.aborted &&
+      (typeof window === 'undefined' || approvedGeneration === adminLogoutBarrier.generation())
+    )
   }
 
   function registerRouteSignal(state: AuthState, signal: AbortSignal) {
@@ -253,11 +464,85 @@ export function createAdminSession() {
   }
 
   function loginGoogle(credential: string, nonce: string): Promise<void> {
+    if (typeof window !== 'undefined' && adminLogoutBarrier.read() !== 'clear') {
+      synchronizeLogoutBarrier()
+      return Promise.resolve()
+    }
+    if (typeof window !== 'undefined' && !adminLogoutBarrier.generation()) {
+      invalidateGeneration('login')
+      return Promise.resolve()
+    }
     return start('anonymous', async (signal) => {
+      let timedOut = false
+      let storageUnavailable = false
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const attemptEpoch = snapshot.epoch
+      const finishActivity = requestActivity.start()
+      signal.addEventListener('abort', finishActivity, { once: true })
       try {
-        const session = await adminAuth.login(credential, nonce, signal)
+        const operation = adminLogoutBarrier.withCookieLock(async () => {
+          if (adminLogoutBarrier.read() !== 'clear') throw new Error('로그아웃 확인이 필요합니다.')
+          if (timedOut) throw new Error('로그인 확인 시간이 초과되었습니다.')
+          signal.throwIfAborted()
+          if (!adminLogoutBarrier.prepare()) {
+            storageUnavailable = true
+            throw new Error('로그인 환경을 확인하지 못했습니다.')
+          }
+          if (navigator.onLine === false) throw new OfflineBeforeSend()
+          const previousGeneration = adminLogoutBarrier.generation()
+          const generation = adminLogoutBarrier.advanceGeneration()
+          if (!generation || !previousGeneration)
+            throw new Error('로그인 환경을 확인하지 못했습니다.')
+          let result: AdminSession
+          try {
+            result = await adminAuth.login(credential, nonce, signal)
+          } catch (error) {
+            if (preservesGoogleCookie(error)) {
+              const restored = adminLogoutBarrier.restoreGeneration(generation, previousGeneration)
+              if (
+                restored &&
+                timedOut &&
+                !signal.aborted &&
+                snapshot.epoch === attemptEpoch &&
+                adminLogoutBarrier.read() === 'clear'
+              ) {
+                snapshot = {
+                  mode: 'anonymous',
+                  epoch: attemptEpoch,
+                  error: errorMessage(error),
+                  approvalRequestId: error instanceof AdminAuthError ? error.requestId : undefined,
+                }
+                publish()
+              }
+            }
+            if (!preservesGoogleCookie(error))
+              adminLogoutBarrier.markGenerationUncertain(generation)
+            throw error
+          }
+          if (timedOut) {
+            adminLogoutBarrier.markGenerationUncertain(generation)
+            throw new Error('로그인 결과가 늦게 도착했습니다.')
+          }
+          if (!adminLogoutBarrier.settleGeneration(generation))
+            throw new Error('로그인 결과를 확인하지 못했습니다.')
+          if (adminLogoutBarrier.read() !== 'clear') throw new Error('로그아웃 확인이 필요합니다.')
+          approvedGeneration = generation
+          return result
+        })
+        const timeout = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            timedOut = true
+            reject(new Error('로그인 확인 시간이 초과되었습니다.'))
+          }, API_RESPONSE_TIMEOUT_MS)
+        })
+        const session = await Promise.race([operation, timeout])
         return { mode: 'authenticated', session }
       } catch (error) {
+        if (
+          storageUnavailable ||
+          (typeof window !== 'undefined' && !adminLogoutBarrier.generation())
+        )
+          return { mode: 'anonymous', loginState: 'unavailable' }
         return {
           mode: 'anonymous',
           error: errorMessage(error),
@@ -266,22 +551,267 @@ export function createAdminSession() {
               ? error.requestId
               : undefined,
         }
+      } finally {
+        clearTimeout(timer)
+        signal.removeEventListener('abort', finishActivity)
+        finishActivity()
       }
     })
   }
 
   function logout(): Promise<void> {
     const csrfToken = snapshot.session?.csrfToken ?? pending?.csrfToken
-    return start('loading', async (signal) => {
-      try {
-        if (csrfToken) await adminAuth.logout(csrfToken, signal)
-        if (signal.aborted) return { mode: 'anonymous' }
-        disableGoogleAutoSelect()
-        return { mode: 'anonymous' }
-      } catch (error) {
-        return { mode: 'error', error: errorMessage(error) }
+    const generation = approvedGeneration
+    if (logoutPending) return logoutPending
+    const existingBarrier = adminLogoutBarrier.read()
+    if (existingBarrier === 'pending') {
+      disableGoogleAutoSelect()
+      synchronizeLogoutBarrier()
+      return Promise.resolve()
+    }
+    const id = adminLogoutBarrier.mark(generation)
+    if (
+      !id &&
+      generation &&
+      adminLogoutBarrier.read() === 'clear' &&
+      adminLogoutBarrier.wasRevoked(generation)
+    ) {
+      disableGoogleAutoSelect()
+      synchronizeLogoutBarrier()
+      return Promise.resolve()
+    }
+    if (
+      !id &&
+      generation &&
+      adminLogoutBarrier.read() === 'clear' &&
+      adminLogoutBarrier.generation() !== generation &&
+      !adminLogoutBarrier.isChanging()
+    ) {
+      disableGoogleAutoSelect()
+      invalidateGeneration()
+      return Promise.resolve()
+    }
+    if (!id && adminLogoutBarrier.read() === 'pending') {
+      disableGoogleAutoSelect()
+      synchronizeLogoutBarrier()
+      return Promise.resolve()
+    }
+    const fallback = !id && csrfToken && generation ? adminLogoutBarrier.markFallback() : undefined
+    const canNotify =
+      !id && csrfToken && generation ? adminLogoutBarrier.reportUnavailable() : false
+    disableGoogleAutoSelect()
+    discardCandidate()
+    navigationRevision += 1
+    pending?.controller.abort()
+    pending = undefined
+    initialized = true
+    scope.abort()
+    scope = new AbortController()
+    const epoch = snapshot.epoch + 1
+    snapshot = {
+      mode: 'anonymous',
+      epoch,
+      logoutState:
+        csrfToken && generation && (id || (fallback && canNotify)) ? 'pending' : 'unavailable',
+    }
+    logoutAttempt = id && csrfToken && generation ? { id, csrfToken, generation } : undefined
+    unsafeLogoutAttempt =
+      !id && fallback && canNotify && csrfToken && generation
+        ? { id: fallback, csrfToken, generation }
+        : undefined
+    adminLogoutBarrier.notify()
+    publish()
+    return retryLogout()
+  }
+
+  function retryLogout(): Promise<void> {
+    if (logoutPending) return logoutPending
+    if (snapshot.logoutState === 'unavailable') return Promise.resolve()
+    if (unsafeLogoutAttempt) return retryUnsafeLogout(unsafeLogoutAttempt)
+    const attempt = logoutAttempt
+    if (!attempt) return Promise.resolve()
+    if (!adminLogoutBarrier.setStatus(attempt.id, 'pending')) {
+      if (adminLogoutBarrier.read() === 'pending') {
+        logoutAttempt = undefined
+        synchronizeLogoutBarrier()
+        return Promise.resolve()
       }
-    })
+      snapshot = { mode: 'anonymous', epoch: snapshot.epoch, logoutState: 'unavailable' }
+      publish()
+      return Promise.resolve()
+    }
+    const epoch = snapshot.epoch
+    snapshot = { mode: 'anonymous', epoch, logoutState: 'pending' }
+    publish()
+    const timer = setTimeout(() => {
+      if (snapshot.epoch !== epoch) return
+      adminLogoutBarrier.setStatus(attempt.id, 'uncertain')
+      adminLogoutBarrier.notify()
+      snapshot = { mode: 'anonymous', epoch, logoutState: 'unavailable' }
+      publish()
+    }, API_RESPONSE_TIMEOUT_MS)
+    logoutPending = adminLogoutBarrier
+      .withCookieLock(async () => {
+        if (adminLogoutBarrier.generation() !== attempt.generation) {
+          logoutAttempt = undefined
+          if (
+            adminLogoutBarrier.read() === 'clear' &&
+            adminLogoutBarrier.wasRevoked(attempt.generation)
+          ) {
+            if (snapshot.epoch === epoch) {
+              snapshot = { mode: 'anonymous', epoch }
+              publish()
+            }
+            return
+          }
+          throw new Error('세션이 변경되었습니다.')
+        }
+        if (navigator.onLine === false) throw new OfflineBeforeSend()
+        await adminAuth.logout(attempt.csrfToken)
+        if (!adminLogoutBarrier.complete(attempt.id, attempt.generation))
+          throw new Error('로그아웃 확인이 필요합니다.')
+        logoutAttempt = undefined
+        adminLogoutBarrier.notify()
+        if (snapshot.epoch === epoch) {
+          const barrier = adminLogoutBarrier.read()
+          snapshot =
+            barrier === 'clear'
+              ? { mode: 'anonymous', epoch }
+              : { mode: 'anonymous', epoch, logoutState: barrier }
+          publish()
+        }
+      })
+      .catch((error: unknown) => {
+        if (snapshot.epoch !== epoch) return
+        adminLogoutBarrier.setStatus(attempt.id, 'uncertain')
+        adminLogoutBarrier.notify()
+        const retryable = logoutAttempt && canRetryLogout(error)
+        snapshot = { mode: 'anonymous', epoch, logoutState: retryable ? 'failed' : 'unavailable' }
+        publish()
+      })
+      .finally(() => {
+        clearTimeout(timer)
+        logoutPending = undefined
+      })
+    return logoutPending
+  }
+
+  function retryUnsafeLogout(attempt: {
+    id: string
+    csrfToken: string
+    generation: string
+  }): Promise<void> {
+    const epoch = snapshot.epoch
+    snapshot = { mode: 'anonymous', epoch, logoutState: 'pending' }
+    publish()
+    const timer = setTimeout(() => {
+      if (snapshot.epoch !== epoch) return
+      snapshot = { mode: 'anonymous', epoch, logoutState: 'unavailable' }
+      publish()
+    }, API_RESPONSE_TIMEOUT_MS)
+    logoutPending = adminLogoutBarrier
+      .withRecoveryLock(async () => {
+        if (adminLogoutBarrier.recoveryGeneration(attempt.id) !== attempt.generation) {
+          unsafeLogoutAttempt = undefined
+          throw new Error('세션이 변경되었습니다.')
+        }
+        if (navigator.onLine === false) throw new OfflineBeforeSend()
+        await adminAuth.logout(attempt.csrfToken)
+        unsafeLogoutAttempt = undefined
+        const completed = adminLogoutBarrier.completeFallback(attempt.id, attempt.generation)
+        if (snapshot.epoch === epoch) {
+          snapshot = completed
+            ? { mode: 'anonymous', epoch }
+            : { mode: 'anonymous', epoch, logoutState: 'unavailable' }
+          publish()
+        }
+      })
+      .catch((error: unknown) => {
+        if (snapshot.epoch !== epoch) return
+        const retryable = unsafeLogoutAttempt && canRetryLogout(error)
+        snapshot = { mode: 'anonymous', epoch, logoutState: retryable ? 'failed' : 'unavailable' }
+        publish()
+      })
+      .finally(() => {
+        clearTimeout(timer)
+        logoutPending = undefined
+      })
+    return logoutPending
+  }
+
+  function synchronizeLogoutBarrier() {
+    let barrier = adminLogoutBarrier.read()
+    if (snapshot.mode === 'loading' && !approvedGeneration) return
+    if (snapshot.mode === 'preview' || snapshot.mode === 'unconfigured') return
+    if (barrier === 'clear' && approvedGeneration && !adminLogoutBarrier.prepare()) {
+      adminLogoutBarrier.reportUnavailable()
+      barrier = 'unavailable'
+    }
+    const generation = adminLogoutBarrier.generation()
+    if (
+      barrier === 'clear' &&
+      approvedGeneration &&
+      generation &&
+      approvedGeneration !== generation
+    ) {
+      approvedGeneration = undefined
+      endSession(snapshot.epoch)
+      return
+    }
+    if (barrier === 'unavailable' && snapshot.mode === 'loading') return
+    if (
+      barrier === 'pending' &&
+      !logoutAttempt &&
+      !unsafeLogoutAttempt &&
+      !adminLogoutBarrier.hasUncertain() &&
+      !adminLogoutBarrier.hasFallback()
+    )
+      void adminLogoutBarrier.markOrphaned().catch(() => undefined)
+    if (barrier === 'clear') {
+      if (snapshot.loginState && generation) {
+        snapshot = { mode: 'anonymous', epoch: snapshot.epoch }
+        publish()
+        return
+      }
+      if (snapshot.loginState === 'pending' && !adminLogoutBarrier.isChanging()) {
+        snapshot = { mode: 'anonymous', epoch: snapshot.epoch, loginState: 'unavailable' }
+        publish()
+        return
+      }
+      if (!logoutAttempt && (snapshot.logoutState === 'pending' || blockedByMarker)) {
+        blockedByMarker = false
+        snapshot = { mode: 'anonymous', epoch: snapshot.epoch }
+        publish()
+      }
+      return
+    }
+    if (snapshot.mode === 'anonymous' && snapshot.logoutState) {
+      if (
+        !logoutAttempt &&
+        snapshot.logoutState === 'pending' &&
+        adminLogoutBarrier.hasUncertain()
+      ) {
+        blockedByMarker = true
+        snapshot = { mode: 'anonymous', epoch: snapshot.epoch, logoutState: 'unavailable' }
+        publish()
+      }
+      return
+    }
+    discardCandidate()
+    navigationRevision += 1
+    pending?.controller.abort()
+    pending = undefined
+    initialized = true
+    scope.abort()
+    scope = new AbortController()
+    blockedByMarker = barrier === 'pending'
+    snapshot = {
+      mode: 'anonymous',
+      epoch: snapshot.epoch + 1,
+      logoutState:
+        barrier === 'pending' && !adminLogoutBarrier.hasUncertain() ? 'pending' : 'unavailable',
+    }
+    publish()
   }
 
   /** 이미 만료되었거나 거절된 현재 세션만 네트워크 없이 폐기한다. */
@@ -338,18 +868,24 @@ export function createAdminSession() {
     refreshSession,
     loginGoogle,
     logout,
+    retryLogout,
+    synchronizeLogoutBarrier,
     endSession,
     invalidateAccess,
   }
 }
 
 export const adminSession = createAdminSession()
+connectPreviewSession(() => adminSession.getSnapshot().mode === 'preview')
 connectProtectedRequests((signal) => {
   const state = adminSession.stateForSignal(signal)
   if (state.mode !== 'authenticated') return
   const scope = adminSession.getScopeSignal()
   return {
-    active: () => !scope.aborted && adminSession.isCurrentApproval(state),
+    active: () =>
+      !scope.aborted &&
+      adminSession.isCurrentApproval(state) &&
+      (typeof window === 'undefined' || adminLogoutBarrier.read() === 'clear'),
     reject: () => adminSession.endSession(state.epoch),
     deny: () =>
       adminSession.invalidateAccess(

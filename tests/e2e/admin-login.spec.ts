@@ -126,7 +126,40 @@ test('Google UI 대역: 승인 대기 신청 번호를 보여주고 관리자 �
   await expect(page).toHaveURL(/\/login$/)
 })
 
-test('Google UI 대역: 승인 세션 표시·CSRF 로그아웃·브라우저 영구 저장 없음', async ({ page }) => {
+test('Google 응답 지연은 안내로 끝내고 늦은 성공으로 세션을 열지 않는다', async ({ page }) => {
+  await mockGoogleLogin(page)
+  let release: () => void = () => undefined
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let requests = 0
+  await page.route('**/api/admin/auth/google', async (route) => {
+    requests += 1
+    await delayed
+    return route.fulfill({ json: syntheticSession() })
+  })
+  try {
+    await page.goto('/login')
+    await page.getByRole('button', { name: '가상 Google 로그인' }).click()
+    await expect(page.getByRole('alert')).toContainText('로그인 결과를 확인할 수 없습니다', {
+      timeout: 20_000,
+    })
+    await expect(page.getByRole('heading', { name: '관리자 로그인' })).toBeFocused()
+    await expect(page.getByRole('button', { name: '가상 Google 로그인' })).toHaveCount(0)
+    await expect(page.getByRole('progressbar')).toHaveCount(0)
+    release()
+    await page.waitForTimeout(500)
+    await expect(page).toHaveURL(/\/login$/)
+    await expect(page.getByText('가상 승인 관리자', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '가상 Google 로그인' })).toHaveCount(0)
+    await expect(page.getByRole('alert')).toContainText('로그인 결과를 확인할 수 없습니다')
+    expect(requests).toBe(1)
+  } finally {
+    release()
+  }
+})
+
+test('Google UI 대역: 승인 세션 표시·CSRF 로그아웃·비민감 회차 저장', async ({ page }) => {
   await mockGoogleLogin(page)
   let signedIn = false
   await page.route('**/api/admin/me', (route) => {
@@ -147,28 +180,78 @@ test('Google UI 대역: 승인 세션 표시·CSRF 로그아웃·브라우저 �
   await page.getByRole('button', { name: '가상 Google 로그인' }).click()
   await expect(page).toHaveURL(/\/admin\/suwon$/)
   await expect(page.getByText('가상 승인 관리자', { exact: true })).toBeVisible()
-  expect(
-    await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length })),
-  ).toEqual({ local: 0, session: 0 })
+  const storage = await page.evaluate(() => ({
+    local: Object.entries(localStorage),
+    session: sessionStorage.length,
+  }))
+  expect(storage.session).toBe(0)
+  expect(storage.local.map(([key]) => key).sort()).toEqual([
+    'bjj.admin.cookie-generation',
+    'bjj.admin.logout.guard',
+    'bjj.admin.logout.last-revoked',
+    'bjj.admin.logout.storage-probe',
+  ])
+  expect(storage.local.find(([key]) => key === 'bjj.admin.cookie-generation')?.[1]).toMatch(
+    /^[0-9a-f-]{36}$/u,
+  )
   await page.getByRole('button', { name: '로그아웃', exact: true }).click()
   await expect(page).toHaveURL(/\/login$/)
+  await expect(page.getByRole('heading', { name: '관리자 로그인' })).toBeFocused()
   await expect(page.getByText('가상 승인 관리자', { exact: true })).toHaveCount(0)
 })
 
 test('로그아웃 요청이 실패해도 현재 관리자 정보를 화면에서 제거한다', async ({ page }) => {
   await mockGoogleLogin(page)
-  await page.route('**/api/admin/me', (route) => route.fulfill({ json: syntheticSession() }))
-  await page.route('**/api/admin/auth/logout', (route) =>
-    route.fulfill({
-      status: 503,
-      json: { code: 'DATABASE_UNAVAILABLE', message: '잠시 후 다시 시도해주세요.' },
-    }),
-  )
+  let configRequests = 0
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/admin/auth/config') configRequests += 1
+  })
+  let sessionChecks = 0
+  await page.route('**/api/admin/me', (route) => {
+    sessionChecks += 1
+    return route.fulfill({ json: syntheticSession() })
+  })
+  let release: () => void = () => undefined
+  const firstResponse = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let logoutRequests = 0
+  await page.route('**/api/admin/auth/logout', async (route) => {
+    logoutRequests += 1
+    expect(route.request().method()).toBe('POST')
+    expect(route.request().headers()['x-csrf-token']).toBe(syntheticSession().csrfToken)
+    if (logoutRequests === 1) {
+      await firstResponse
+      return route.fulfill({
+        status: 503,
+        json: { code: 'DATABASE_UNAVAILABLE', message: '잠시 후 다시 시도해주세요.' },
+      })
+    }
+    return route.fulfill({ status: 204 })
+  })
   await page.goto('/admin/suwon')
+  await expect(page.getByText('가상 승인 관리자', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '로그아웃', exact: true })).toBeVisible()
+  expect(sessionChecks).toBe(1)
+  expect(configRequests).toBe(1)
+  const checksBefore = sessionChecks
   await page.getByRole('button', { name: '로그아웃', exact: true }).click()
+  await expect.poll(() => logoutRequests).toBe(1)
   await expect(page).toHaveURL(/\/login$/)
-  await expect(page.getByRole('alert')).toContainText('잠시 후 다시 시도해주세요')
+  await expect(page.getByRole('heading', { name: '관리자 로그인' })).toBeFocused()
   await expect(page.getByText('가상 승인 관리자', { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('progressbar')).toHaveCount(0)
+  await expect(page.locator('.page-skeleton')).toHaveCount(0)
+  await expect(page.getByText('로그아웃 상태를 확인하고 있습니다.')).toBeVisible()
+  expect(sessionChecks).toBe(checksBefore)
+  expect(configRequests).toBe(1)
+  await expect(page.getByRole('button', { name: '가상 Google 로그인' })).toHaveCount(0)
+  release()
+  await expect(page.getByRole('alert')).toContainText('로그아웃을 완료하지 못했습니다')
+  expect(logoutRequests).toBe(1)
+  await page.getByRole('button', { name: '로그아웃 다시 시도' }).click()
+  await expect(page.getByRole('button', { name: '가상 Google 로그인' })).toBeVisible()
+  expect(logoutRequests).toBe(2)
 })
 
 test('브라우저가 이미 만료로 판단한 세션은 네트워크 재확인 없이 닫는다', async ({ page }) => {
