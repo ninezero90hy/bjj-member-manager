@@ -460,6 +460,20 @@ async function verifyAuthenticationRuntime(
   assert.equal((await responseObject(await me(firstSession.cookie), 401)).code, 'SESSION_EXPIRED')
   const csrf = rotatedBody.csrfToken
   await verifyManagementRuntime(worker, signingKeys, currentSession.cookie, csrf)
+  const pendingWithCookie = await loginAttempt(worker, signingKeys, {
+    previousCookie: currentSession.cookie,
+    identity: {
+      sub: 'fictional-pending-during-logout',
+      email: 'pending-during-logout@example.invalid',
+      name: '로컬 승인 대기 관리자',
+    },
+  })
+  assert.equal(
+    (await responseObject(pendingWithCookie.response, 403)).code,
+    'ADMIN_APPROVAL_REQUIRED',
+  )
+  assert.equal(pendingWithCookie.response.headers.getSetCookie().length, 0)
+  await responseObject(await me(currentSession.cookie), 200)
   const logout = (csrfToken?: string) =>
     runtimeFetch(worker, '/api/admin/auth/logout', {
       method: 'POST',

@@ -8,6 +8,7 @@ export type DashboardRouteData = AdminRouteData<AdminDashboard>
 /** 기존 홈 URL 조건을 검증하고 현재 인증 지점의 서버 집계를 준비한다. */
 export async function loadDashboardRoute({
   request,
+  context,
   params,
 }: LoaderFunctionArgs): Promise<DashboardRouteData> {
   let inputError: string | undefined
@@ -18,6 +19,7 @@ export async function loadDashboardRoute({
   }
   const data = await loadAdminRouteQuery({
     request,
+    context,
     branchSlug: params.branchSlug,
     resource: 'dashboard',
     load: ({ branchId, version, signal }) => {

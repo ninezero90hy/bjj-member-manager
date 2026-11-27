@@ -22,7 +22,12 @@ import { RouterActivity } from './components/RouterActivity'
 import { SessionLoadingPage } from './components/SessionLoadingPage'
 import { RouteErrorPage } from './components/RouteErrorPage'
 import { adminSession } from './services/adminSession'
-import { confirmAdminReturn, connectAdminReturn } from './services/adminReturnNavigation'
+import { beginAdminNavigation, navigationAuthActivity } from './services/adminNavigationCheck'
+import { connectProtectedNavigationGate } from './services/apiRequest'
+import { consumeAdminLandingRedirect } from './services/adminLandingRedirect'
+import { observeAdminNavigation } from './services/adminNavigationLifecycle'
+import { configureAdminRouteNavigation } from './services/adminRouteNavigation'
+import { isMemberFilterNavigation } from './services/adminInPageNavigation'
 import { loadMembersRoute } from './services/memberRoutes'
 import { loadDashboardRoute } from './services/dashboardRoutes'
 import { loadAttendanceRoute } from './services/attendanceRoutes'
@@ -36,6 +41,7 @@ function Root() {
   return (
     <>
       <PwaManifest />
+      <PageLoadingBar />
       <RouterActivity />
       <Outlet />
     </>
@@ -59,6 +65,7 @@ function InitialPage() {
     return (
       <>
         <PwaManifest />
+        <PageLoadingBar />
         <AdminLayout pendingBranchSlug={branchSlug}>
           <PagePlaceholder label={loadingLabel} />
         </AdminLayout>
@@ -67,11 +74,19 @@ function InitialPage() {
   return (
     <>
       <PwaManifest />
+      <PageLoadingBar />
       <SessionLoadingPage />
     </>
   )
 }
 
+connectProtectedNavigationGate(
+  (signal) =>
+    navigationAuthActivity.getSnapshot() ||
+    (adminSession.hasUncommittedNavigation() && !adminSession.isApprovedRouteSignal(signal)),
+)
+
+const routerHolder: { current?: ReturnType<typeof createBrowserRouter> } = {}
 const router = createBrowserRouter(
   createRoutesFromElements(
     <Route element={<Root />} HydrateFallback={InitialPage} errorElement={<RouteErrorPage />}>
@@ -79,10 +94,32 @@ const router = createBrowserRouter(
       <Route path="/login" element={<LoginPage />} />
       <Route
         id="admin-auth"
-        loader={async ({ request }) => {
-          const state = await adminSession.ready(request.signal)
+        loader={async ({ request, context }) => {
+          const navigating =
+            !routerHolder.current || routerHolder.current.state.navigation.state !== 'idle'
+          const location = routerHolder.current?.state.navigation.location
+          const snapshot = adminSession.getSnapshot()
+          const internalRedirect =
+            snapshot.mode === 'authenticated' &&
+            consumeAdminLandingRedirect(
+              new URL(request.url).pathname,
+              snapshot.epoch,
+              location?.state,
+            )
+          const filterChange = isMemberFilterNavigation(
+            routerHolder.current?.state.location.pathname ?? '',
+            location,
+          )
+          const state = await (navigating && !internalRedirect && !filterChange
+            ? beginAdminNavigation(request, context)
+            : adminSession.ready(request.signal))
           return { epoch: state.epoch }
         }}
+        shouldRevalidate={({ currentUrl, nextUrl, defaultShouldRevalidate }) =>
+          currentUrl.pathname !== nextUrl.pathname ||
+          currentUrl.search !== nextUrl.search ||
+          defaultShouldRevalidate
+        }
         element={<AdminAuthGate />}
       >
         <Route path="/admin/accounts" loader={loadAccountsRoute} element={<AdminAccountsPage />} />
@@ -109,26 +146,27 @@ const router = createBrowserRouter(
   ),
 )
 
-const disconnectAdminReturn = connectAdminReturn(router)
+routerHolder.current = router
+configureAdminRouteNavigation(router.routes)
+const unsubscribeNavigation = observeAdminNavigation(router)
 let confirmedEpoch = adminSession.getSnapshot().epoch
 const unsubscribe = adminSession.subscribe(() => {
   const state = adminSession.getSnapshot()
   if (state.mode === 'loading' || state.epoch === confirmedEpoch) return
   confirmedEpoch = state.epoch
-  confirmAdminReturn(state)
+  if (adminSession.isPublishingNavigation()) return
   void router.revalidate()
 })
 if (import.meta.hot)
   import.meta.hot.dispose(() => {
     unsubscribe()
-    disconnectAdminReturn()
+    unsubscribeNavigation()
     router.dispose()
   })
 
 export default function App() {
   return (
     <AdminAuthProvider>
-      <PageLoadingBar />
       <RouterProvider router={router} />
     </AdminAuthProvider>
   )

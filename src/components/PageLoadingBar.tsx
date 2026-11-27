@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { useLocation } from 'react-router'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { useDelayedPending } from '../hooks/useDelayedPending'
 import { requestActivity } from '../services/requestActivity'
@@ -6,7 +7,9 @@ import { requestActivity } from '../services/requestActivity'
 export function PageLoadingBar() {
   const pending = useSyncExternalStore(requestActivity.subscribe, requestActivity.getSnapshot)
   const { mode } = useAdminAuth()
-  const visible = useDelayedPending(pending || mode === 'loading')
+  const { pathname } = useLocation()
+  const checkingAdmin = /^\/(?:admin|login)(?:\/|$)/u.test(pathname) && mode === 'loading'
+  const visible = useDelayedPending(pending || checkingAdmin)
   if (!visible) return null
   return (
     <div

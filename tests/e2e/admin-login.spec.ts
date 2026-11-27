@@ -126,45 +126,174 @@ test('Google UI 대역: 승인 대기 신청 번호를 보여주고 관리자 �
   await expect(page).toHaveURL(/\/login$/)
 })
 
-test('Google UI 대역: 승인 세션 표시·CSRF 로그아웃·브라우저 영구 저장 없음', async ({ page }) => {
+test('Google 응답 지연은 안내로 끝내고 늦은 성공으로 세션을 열지 않는다', async ({ page }) => {
   await mockGoogleLogin(page)
-  await page.route('**/api/admin/auth/google', (route) =>
-    route.fulfill({ json: syntheticSession() }),
-  )
+  let release: () => void = () => undefined
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let requests = 0
+  await page.route('**/api/admin/auth/google', async (route) => {
+    requests += 1
+    await delayed
+    return route.fulfill({ json: syntheticSession() })
+  })
+  try {
+    await page.goto('/login')
+    await page.getByRole('button', { name: '가상 Google 로그인' }).click()
+    await expect(page.getByRole('alert')).toContainText('로그인 결과를 확인할 수 없습니다', {
+      timeout: 20_000,
+    })
+    await expect(page.getByRole('heading', { name: '관리자 로그인' })).toBeFocused()
+    await expect(page.getByRole('button', { name: '가상 Google 로그인' })).toHaveCount(0)
+    await expect(page.getByRole('progressbar')).toHaveCount(0)
+    release()
+    await page.waitForTimeout(500)
+    await expect(page).toHaveURL(/\/login$/)
+    await expect(page.getByText('가상 승인 관리자', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '가상 Google 로그인' })).toHaveCount(0)
+    await expect(page.getByRole('alert')).toContainText('로그인 결과를 확인할 수 없습니다')
+    expect(requests).toBe(1)
+  } finally {
+    release()
+  }
+})
+
+test('Google UI 대역: 승인 세션 표시·CSRF 로그아웃·비민감 회차 저장', async ({ page }) => {
+  await mockGoogleLogin(page)
+  let signedIn = false
+  await page.route('**/api/admin/me', (route) => {
+    if (signedIn) return route.fulfill({ json: syntheticSession() })
+    return route.fulfill({ status: 401, json: { code: 'AUTH_REQUIRED' } })
+  })
+  await page.route('**/api/admin/auth/google', (route) => {
+    signedIn = true
+    return route.fulfill({ json: syntheticSession() })
+  })
   await page.route('**/api/admin/auth/logout', async (route) => {
     expect(route.request().method()).toBe('POST')
     expect(route.request().headers()['x-csrf-token']).toBe('synthetic-ui-csrf')
+    signedIn = false
     await route.fulfill({ status: 204 })
   })
   await page.goto('/login')
   await page.getByRole('button', { name: '가상 Google 로그인' }).click()
   await expect(page).toHaveURL(/\/admin\/suwon$/)
   await expect(page.getByText('가상 승인 관리자', { exact: true })).toBeVisible()
-  expect(
-    await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length })),
-  ).toEqual({ local: 0, session: 0 })
+  const storage = await page.evaluate(() => ({
+    local: Object.entries(localStorage),
+    session: sessionStorage.length,
+  }))
+  expect(storage.session).toBe(0)
+  expect(storage.local.map(([key]) => key).sort()).toEqual([
+    'bjj.admin.cookie-generation',
+    'bjj.admin.logout.guard',
+    'bjj.admin.logout.last-revoked',
+    'bjj.admin.logout.storage-probe',
+  ])
+  expect(storage.local.find(([key]) => key === 'bjj.admin.cookie-generation')?.[1]).toMatch(
+    /^[0-9a-f-]{36}$/u,
+  )
   await page.getByRole('button', { name: '로그아웃', exact: true }).click()
   await expect(page).toHaveURL(/\/login$/)
+  await expect(page.getByRole('heading', { name: '관리자 로그인' })).toBeFocused()
   await expect(page.getByText('가상 승인 관리자', { exact: true })).toHaveCount(0)
 })
 
 test('로그아웃 요청이 실패해도 현재 관리자 정보를 화면에서 제거한다', async ({ page }) => {
   await mockGoogleLogin(page)
-  await page.route('**/api/admin/me', (route) => route.fulfill({ json: syntheticSession() }))
-  await page.route('**/api/admin/auth/logout', (route) =>
-    route.fulfill({
-      status: 503,
-      json: { code: 'DATABASE_UNAVAILABLE', message: '잠시 후 다시 시도해주세요.' },
-    }),
-  )
+  let configRequests = 0
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/admin/auth/config') configRequests += 1
+  })
+  let sessionChecks = 0
+  await page.route('**/api/admin/me', (route) => {
+    sessionChecks += 1
+    return route.fulfill({ json: syntheticSession() })
+  })
+  let release: () => void = () => undefined
+  const firstResponse = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let releaseSecond: () => void = () => undefined
+  const secondResponse = new Promise<void>((resolve) => {
+    releaseSecond = resolve
+  })
+  let releaseThird: () => void = () => undefined
+  const thirdResponse = new Promise<void>((resolve) => {
+    releaseThird = resolve
+  })
+  let logoutRequests = 0
+  await page.route('**/api/admin/auth/logout', async (route) => {
+    logoutRequests += 1
+    expect(route.request().method()).toBe('POST')
+    expect(route.request().headers()['x-csrf-token']).toBe(syntheticSession().csrfToken)
+    if (logoutRequests <= 2) {
+      await (logoutRequests === 1 ? firstResponse : secondResponse)
+      return route.fulfill({
+        status: 503,
+        json: { code: 'DATABASE_UNAVAILABLE', message: '잠시 후 다시 시도해주세요.' },
+      })
+    }
+    await thirdResponse
+    return route.fulfill({ status: 204 })
+  })
   await page.goto('/admin/suwon')
+  await expect(page.getByText('가상 승인 관리자', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '로그아웃', exact: true })).toBeVisible()
+  expect(sessionChecks).toBe(1)
+  expect(configRequests).toBe(1)
+  const checksBefore = sessionChecks
   await page.getByRole('button', { name: '로그아웃', exact: true }).click()
+  await expect.poll(() => logoutRequests).toBe(1)
   await expect(page).toHaveURL(/\/login$/)
-  await expect(page.getByRole('alert')).toContainText('잠시 후 다시 시도해주세요')
+  await expect(page.getByRole('heading', { name: '관리자 로그인' })).toBeFocused()
   await expect(page.getByText('가상 승인 관리자', { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('progressbar')).toHaveCount(0)
+  await expect(page.locator('.page-skeleton')).toHaveCount(0)
+  await expect(page.getByText('로그아웃 상태를 확인하고 있습니다.')).toBeVisible()
+  expect(sessionChecks).toBe(checksBefore)
+  expect(configRequests).toBe(1)
+  await expect(page.getByRole('button', { name: '가상 Google 로그인' })).toHaveCount(0)
+  release()
+  await expect(page.getByRole('alert')).toContainText('로그아웃을 완료하지 못했습니다')
+  expect(logoutRequests).toBe(1)
+  const heading = page.getByRole('heading', { name: '관리자 로그인' })
+  const retry = page.getByRole('button', { name: '로그아웃 다시 시도' })
+  const kiosk = page.getByRole('link', { name: '키오스크 지점 선택' })
+  await expect(heading).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(retry).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => logoutRequests).toBe(2)
+  await expect(heading).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(kiosk).toBeFocused()
+  expect(sessionChecks).toBe(checksBefore)
+  expect(configRequests).toBe(1)
+  releaseSecond()
+  await expect(page.getByRole('alert')).toContainText('로그아웃을 완료하지 못했습니다')
+  await expect(kiosk).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(retry).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => logoutRequests).toBe(3)
+  await expect(heading).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(kiosk).toBeFocused()
+  releaseThird()
+  const google = page.getByRole('button', { name: '가상 Google 로그인' })
+  await expect(google).toBeVisible()
+  await expect(kiosk).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(google).toBeFocused()
+  await expect(page.getByText('가상 승인 관리자', { exact: true })).toHaveCount(0)
+  expect(sessionChecks).toBe(checksBefore)
+  expect(configRequests).toBe(1)
+  expect(logoutRequests).toBe(3)
 })
 
-test('브라우저 시계가 앞서도 세션 재확인이 즉시 반복되지 않는다', async ({ page }) => {
+test('브라우저가 이미 만료로 판단한 세션은 네트워크 재확인 없이 닫는다', async ({ page }) => {
   const serverSession = syntheticSession()
   const clientClock = new Date(Date.parse(serverSession.expiresAt) + 60 * 60 * 1_000)
   await page.clock.install({ time: clientClock })
@@ -176,15 +305,11 @@ test('브라우저 시계가 앞서도 세션 재확인이 즉시 반복되지 �
     return route.fulfill({ json: serverSession })
   })
   await page.goto('/admin/suwon')
-  await expect(page.getByText('가상 승인 관리자', { exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/\/login$/)
+  await expect(page.getByText('가상 승인 관리자', { exact: true })).toHaveCount(0)
   expect(sessionChecks).toBe(1)
-  await page.clock.fastForward(59_000)
+  await page.clock.fastForward(120_000)
   expect(sessionChecks).toBe(1)
-  await page.clock.fastForward(1_000)
-  await expect.poll(() => sessionChecks).toBe(2)
-  await expect(page.getByText('가상 승인 관리자', { exact: true })).toBeVisible()
-  await page.clock.fastForward(59_000)
-  expect(sessionChecks).toBe(2)
 })
 
 for (const entryPath of ['/login', '/admin/suwon']) {
@@ -224,12 +349,17 @@ for (const entryPath of ['/login', '/admin/suwon']) {
   })
 }
 
-test('포커스 복귀의 세션 확인은 이전 관리자 정보를 숨기고 로딩바 완료 후 화면을 복원한다', async ({
+test('포커스 복귀는 화면을 유지하고 보호 이동에서만 세션을 확인한다', async ({
   page,
 }, testInfo) => {
   await mockGoogleLogin(page)
   const serverSession = syntheticSession()
   let sessionChecks = 0
+  let memberRequests = 0
+  const apiRequests: string[] = []
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url())
+  })
   let releaseSession: () => void = () => undefined
   const sessionWait = new Promise<void>((resolve) => {
     releaseSession = resolve
@@ -239,24 +369,56 @@ test('포커스 복귀의 세션 확인은 이전 관리자 정보를 숨기고 
     if (sessionChecks > 1) await sessionWait
     await route.fulfill({ json: serverSession }).catch(() => undefined)
   })
+  await page.route('**/api/admin/dojos/rouge-suwon/dashboard', (route) =>
+    route.fulfill({
+      json: {
+        branchId: 'rouge-suwon',
+        today: '2026-10-07',
+        expiryThrough: '2026-10-14',
+        attendanceCount: 0,
+        activeCount: 0,
+        expiringCount: 0,
+        members: [],
+      },
+    }),
+  )
+  await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) => {
+    memberRequests += 1
+    return route.fulfill({
+      json: { branchId: 'rouge-suwon', today: '2026-10-07', environment: 'test', members: [] },
+    })
+  })
   try {
     await page.goto('/admin/suwon')
     const administrator = page.getByText(serverSession.admin.name, { exact: true })
     await expect(administrator).toBeVisible()
+    await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toBeVisible()
+    const beforeSignals = apiRequests.length
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    const progress = page.getByRole('progressbar', { name: '페이지 로딩' })
-    await expect(progress).toBeVisible()
-    expect(await progress.getAttribute('aria-valuenow')).toBeNull()
+    await page.waitForTimeout(500)
+    expect(apiRequests).toHaveLength(beforeSignals)
+    expect(sessionChecks).toBe(1)
+    await expect(administrator).toBeVisible()
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await page.waitForTimeout(500)
+    expect(apiRequests).toHaveLength(beforeSignals)
+    expect(sessionChecks).toBe(1)
+    expect(memberRequests).toBe(0)
+    await expect(administrator).toBeVisible()
+    await page.getByRole('link', { name: '회원 관리', exact: true }).click()
+    await expect.poll(() => sessionChecks).toBe(2)
+    expect(memberRequests).toBe(0)
     await expect(administrator).toHaveCount(0)
     await expect(page.getByRole('combobox', { name: '관리 지점' })).toHaveCount(0)
-    await page.screenshot({
-      path: testInfo.outputPath('auth-focus-loading.png'),
-    })
+    await expect(page.locator('main .page-skeleton[aria-hidden="true"]')).toBeAttached()
+    await page.waitForTimeout(250)
+    await expect(page.getByRole('progressbar', { name: '페이지 로딩' })).toHaveCount(0)
+    await page.screenshot({ path: testInfo.outputPath('auth-navigation-loading.png') })
     releaseSession()
-    await expect(progress).toHaveCount(0)
+    await expect(page).toHaveURL(/\/admin\/suwon\/members$/)
     await expect(administrator).toBeVisible()
-    await expect(page.getByRole('combobox', { name: '관리 지점' })).toBeVisible()
     expect(sessionChecks).toBe(2)
+    expect(memberRequests).toBe(1)
   } finally {
     releaseSession()
   }

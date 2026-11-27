@@ -291,9 +291,13 @@ test('지점 전환 후 늦게 온 이전 지점 응답은 현재 집계에 섞�
     window.dispatchEvent(new PopStateEvent('popstate'))
   })
   await oldRequest
-  await expect(page.getByLabel('오늘 출석 인원')).toContainText('1명')
+  await expect(page.getByLabel('오늘 출석 인원')).toHaveCount(0)
+  await expect(page.locator('main .page-skeleton[aria-hidden="true"]')).toBeAttached()
   const nextRequest = page.waitForRequest('**/api/admin/dojos/rouge-gwangju/dashboard')
-  await page.getByLabel('관리 지점').selectOption('gwangju')
+  await page.evaluate(() => {
+    history.pushState({}, '', '/admin/gwangju')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  })
   await nextRequest
   await expect(page.getByLabel('오늘 출석 인원')).toHaveCount(0)
   await expect(page.getByRole('link', { name: '가상 만료 회원 0', exact: true })).toHaveCount(0)
@@ -309,24 +313,24 @@ test('지점 전환 후 늦게 온 이전 지점 응답은 현재 집계에 섞�
   )
 })
 
-test('현재 권한 버전이 달라지면 세션을 갱신하고 이전 집계를 폐기한다', async ({ page }) => {
+test('보호 이동의 세션 확인 거절은 이전 집계를 폐기하고 대상 조회를 차단한다', async ({ page }) => {
   await session(page)
-  let denied = false
-  await page.route('**/dashboard', (route) =>
-    denied
-      ? route.fulfill({ status: 409, json: { code: 'ADMIN_ACCESS_CHANGED' } })
-      : route.fulfill({ json: { ...allExpiryMembers, attendanceCount: 9 } }),
-  )
+  let dashboardRequests = 0
+  await page.route('**/dashboard', (route) => {
+    dashboardRequests += 1
+    return route.fulfill({ json: { ...allExpiryMembers, attendanceCount: 9 } })
+  })
   await page.goto('/admin/suwon')
   await expect(page.getByLabel('오늘 출석 인원')).toContainText('9명')
   await page.route('**/api/admin/me', (route) =>
     route.fulfill({ status: 401, json: { code: 'UNAUTHORIZED' } }),
   )
-  denied = true
+  const before = dashboardRequests
   await page.evaluate(() => {
     history.pushState({}, '', '/admin/suwon?page=2')
     window.dispatchEvent(new PopStateEvent('popstate'))
   })
   await expect(page.getByRole('heading', { name: '관리자 로그인' })).toBeVisible()
   await expect(page.getByLabel('오늘 출석 인원')).toHaveCount(0)
+  expect(dashboardRequests).toBe(before)
 })

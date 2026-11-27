@@ -1,4 +1,5 @@
 import { mkdir, writeFile } from 'node:fs/promises'
+import { captureAdminStorage, expectStorageUnchanged } from './admin-storage-snapshot.ts'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { AdminSession } from '../../src/domain/admin.ts'
 import type { Branch } from '../../src/config/branches.ts'
@@ -693,8 +694,15 @@ test('연결 코드 모달은 발급 미확정을 같은 원문·키로 확인�
     exact: true,
   })
   await confirmation.getByRole('checkbox').check()
+  const storageBeforeIssue = await captureAdminStorage(page)
   await confirmation.getByRole('button', { name: '연결 코드 발급 확정', exact: true }).click()
   await expect(confirmation.getByRole('alert')).toContainText('저장 결과가 확정되지 않았습니다')
+  await expectStorageUnchanged(
+    page,
+    storageBeforeIssue,
+    parseDeviceCredential(JSON.parse(saves[0].body)).credential,
+    saves[0].key,
+  )
   await expect(page.getByText('태블릿 변경이 저장되었습니다.', { exact: true })).toHaveCount(0)
   expect(listRequests).toBe(listsBeforeIssue)
   await expect(confirmation.getByRole('checkbox')).toBeDisabled()
@@ -702,6 +710,12 @@ test('연결 코드 모달은 발급 미확정을 같은 원문·키로 확인�
   await expect(confirmation.getByRole('button', { name: '취소', exact: true })).toBeDisabled()
   await confirmation.press('Escape')
   await expect(confirmation).toBeVisible()
+  await expectStorageUnchanged(
+    page,
+    storageBeforeIssue,
+    parseDeviceCredential(JSON.parse(saves[0].body)).credential,
+    saves[0].key,
+  )
   await confirmation.getByRole('button', { name: '저장 결과 확인', exact: true }).click()
   const receipt = page.getByRole('dialog', { name: '연결 코드 전달', exact: true })
   const connectionCode = receipt.getByRole('textbox', { name: '태블릿 연결 코드', exact: true })
@@ -710,9 +724,7 @@ test('연결 코드 모달은 발급 미확정을 같은 원문·키로 확인�
   await expect(connectionCode).toHaveValue(credential)
   await expect(connectionCode).not.toBeEditable()
   expect(listRequests).toBe(listsBeforeIssue)
-  expect(
-    await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } })),
-  ).toEqual({ local: {}, session: {} })
+  await expectStorageUnchanged(page, storageBeforeIssue, credential, saves[0].key)
   await mkdir(SETTINGS_ARTIFACTS, { recursive: true })
   await page.setViewportSize({ width: 1440, height: 1024 })
   await page.screenshot({ path: `${SETTINGS_ARTIFACTS}/implementation-code-dialog.png` })

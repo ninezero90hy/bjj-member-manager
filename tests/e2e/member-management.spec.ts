@@ -1,5 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { expectDialogActions } from './dialog-actions.ts'
+import { captureAdminStorage, expectStorageUnchanged } from './admin-storage-snapshot.ts'
 import { parseDeviceCredential } from '../../src/domain/kioskDevice.ts'
 import { expect, test, type Page } from '@playwright/test'
 import type { AdminSession } from '../../src/domain/admin.ts'
@@ -1525,7 +1526,7 @@ test('등록 확정 뒤 상세 조회를 기다리는 동안 다시 등록할 �
     await dialog.getByRole('button', { name: '저장', exact: true }).click()
     await expect.poll(() => profileRequested).toBe(true)
     await expect(dialog).toHaveCount(0)
-    await expect(trigger).toBeDisabled()
+    await expect(trigger).toHaveCount(0)
     await expect(page.getByRole('button', { name: '저장', exact: true })).toHaveCount(0)
     expect(saves).toBe(1)
     release()
@@ -1847,7 +1848,7 @@ test('인증 상세에서 현재·이전 기간과 원구매·환불·휴회·�
   }
 })
 
-test('상세 이력의 권한 회수는 이전 회원과 이력을 지우고 지점 안내로 이동한다', async ({ page }) => {
+test('상세 이력의 권한 회수는 이전 회원과 이력을 지우고 권한 오류를 표시한다', async ({ page }) => {
   await mockSession(page)
   let denied = false
   let rejectHistory = false
@@ -1918,9 +1919,8 @@ test('상세 이력의 권한 회수는 이전 회원과 이력을 지우고 지
   await expect(page.getByText('2026-08-01 ~ 2026-08-31', { exact: true })).toBeVisible()
   rejectHistory = true
   await page.reload()
-  await expect(
-    page.getByRole('heading', { name: '이 지점에 접근할 수 없습니다', exact: true }),
-  ).toBeVisible()
+  await expect(page).toHaveURL(/\/login$/)
+  await expect(page.getByRole('alert')).toContainText('관리 권한을 확인하지 못했습니다')
   await expect(page.getByText(member.name, { exact: true })).toHaveCount(0)
   await expect(page.getByText('2026-08-01 ~ 2026-08-31', { exact: true })).toHaveCount(0)
 })
@@ -3468,15 +3468,25 @@ test('연결 코드 발급의 미확정 응답은 같은 원문·키로 확인�
   await page.getByRole('button', { name: '연결 태블릿 연결 코드 발급' }).click()
   const form = page.getByRole('form', { name: '기기 자격 증명 발급' })
   await form.getByRole('checkbox').check()
+  const storageBeforeIssue = await captureAdminStorage(page)
   await form.getByRole('button', { name: '연결 코드 발급 확정' }).click()
   await expect(form.getByRole('checkbox')).toBeDisabled()
+  await expect(form.getByRole('alert')).toContainText('저장 결과가 확정되지 않았습니다')
+  await expectStorageUnchanged(page, storageBeforeIssue, issued, firstKey)
+  const probeBeforeFocus = await page.evaluate(() =>
+    localStorage.getItem('bjj.admin.logout.storage-probe'),
+  )
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('bjj.admin.logout.storage-probe')))
+    .not.toBe(probeBeforeFocus)
+  await expect(form.getByRole('button', { name: '저장 결과 확인' })).toBeEnabled()
+  await expectStorageUnchanged(page, storageBeforeIssue, issued, firstKey)
   await form.getByRole('button', { name: '저장 결과 확인' }).click()
   await expect(page.getByRole('textbox', { name: '태블릿 연결 코드', exact: true })).toHaveValue(
     issued,
   )
-  expect(
-    await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } })),
-  ).toEqual({ local: {}, session: {} })
+  await expectStorageUnchanged(page, storageBeforeIssue, issued, firstKey)
   await page.route('**/api/kiosk/session?branchId=*', async (route) => {
     if (route.request().method() === 'GET') {
       await route.fulfill({ status: 401, json: { code: 'DEVICE_UNAUTHORIZED' } })

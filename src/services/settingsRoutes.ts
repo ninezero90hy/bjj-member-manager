@@ -1,6 +1,6 @@
 import type { LoaderFunctionArgs } from 'react-router'
 import { parseMemberSearch } from '../domain/memberManagement'
-import { adminSession } from './adminSession'
+import { readyForAdminRoute } from './adminNavigationCheck'
 import { loadAdminRouteQuery, type AdminRouteData } from './adminRouteData'
 import { productManagement } from './productManagement'
 import { deviceManagement } from './deviceManagement'
@@ -45,9 +45,10 @@ function parseRouteQuery(search: URLSearchParams): SettingsRouteQuery {
 /** 최초 진입은 범위만 확인하고 두 목록은 독립 fetcher에서 기존 API로 읽는다. */
 export async function loadSettingsRoute({
   request,
+  context,
   params,
 }: LoaderFunctionArgs): Promise<SettingsRouteData> {
-  const state = await adminSession.ready(request.signal)
+  const state = await readyForAdminRoute(request, context)
   const search = new URL(request.url).searchParams
   const metadata = { epoch: state.epoch, queryKey: search.toString() }
   if (state.mode !== 'authenticated' || !state.session) return metadata
@@ -67,6 +68,7 @@ export async function loadSettingsRoute({
   const details = { ...query, queryKey: settingsRouteSearch(query) }
   const options = {
     request,
+    context,
     branchSlug: params.branchSlug,
     resource: `settings-${query.resource}`,
     errorMessage: '설정 목록을 불러오지 못했습니다. 다시 확인해주세요.',

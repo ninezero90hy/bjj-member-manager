@@ -289,3 +289,17 @@ npm run test:e2e -- --fail-on-flaky-tests
 응답을 제어하는 gate로 대기·취소·늦은 응답을 확인한다. 메뉴 전환의 대기 캡처는 같은 클릭과 응답 조건을 비교하며, 바뀐 계약상 이전 화면의 제목·URL이 유지되는 이유를 명시한다. 검색 결과 대기는 이전 행을 남기지 않고 높이만 보존하는지 확인한다. 초기 오류를 자동으로 다시 조회하거나 재검증 실패를 구식 권한 목록·0명으로 표시하지 않는다.
 
 비교 이미지와 측정 범위는 [기존 Wanted 기록의 #67](design/wanted-montage/README.md#spa-조회전환과-로딩-비교--67)을 따른다. 합성 API 화면·격리 로컬 Worker/D1·GitHub CI 결과를 구분하며, 이 검사로 실제 Google·태블릿 설치·원격 CPU 또는 운영 배포를 완료했다고 표시하지 않는다.
+
+### 현재 관리자 이동·로그아웃 검증 — #112
+
+아래 검사는 #112의 현재 관리자 인증·이동 계약을 확인한다. #67 절은 당시 전환 회귀 기록으로 보존한다.
+
+```sh
+npm run test:e2e -- --fail-on-flaky-tests tests/e2e/spa-navigation.spec.ts tests/e2e/admin-login.spec.ts tests/e2e/mobile-admin-header.spec.ts
+npm run test:auth:runtime
+```
+
+- `tests/e2e/spa-navigation.spec.ts`의 `보호 이동 전에 세션을 확인하고 승인 전 본문과 대상 조회를 숨긴다`는 focus·visibility 복귀만으로 추가 인증 요청이 없고, 보호 이동에서 `/me`를 한 번 확인하는지 검증한다. 현재 계약은 확인 중 공통 메뉴와 제목을 유지하고 업무 영역의 이전 자료와 승인 전 대상 조회를 숨기며 고정 Skeleton을 표시한다. `메뉴와 뒤로·앞으로 이동은 이동마다 확인하고 공통 프레임을 유지한다`는 이동마다 한 번 확인하고 공통 프레임을 유지하는지 확인한다.
+- 같은 파일의 `모바일 메뉴 선택은 응답 전 서랍·포커스와 자리표시를 유지한다`는 응답 대기 중 서랍과 선택 포커스를 유지하고 대상 이동이 완료된 뒤 서랍을 닫는지 확인한다. `도장 현황의 권한 409는 자동 확인 없이 닫고 명시적 재확인 뒤 최신 집계를 표시한다`는 자동 재확인 없이 이전 집계를 제거하고 명시 확인 뒤 최신 집계를 표시하는지 확인한다.
+- `tests/e2e/admin-login.spec.ts`의 `로그아웃 요청이 실패해도 현재 관리자 정보를 화면에서 제거한다`는 POST 응답 전 로그인 화면과 보호 정보 제거, 추가 인증 확인 없음, 실패 뒤 명시적 재시도를 확인한다. `tests/e2e/mobile-admin-header.spec.ts`는 모바일 계정 메뉴와 로그아웃 조작을 확인한다.
+- `npm run test:auth:runtime`은 `scripts/verify-admin-runtime.ts`로 격리된 로컬 Worker/D1에 올바른 Origin을 보내고 잘못된 CSRF 거절, 세션 폐기·쿠키 삭제를 확인한다. 합성 API·Google 대역의 브라우저 결과, 격리 Worker/D1, 실제 Google·실기기와 수정본 GitHub CI는 각각 구분해 기록한다.

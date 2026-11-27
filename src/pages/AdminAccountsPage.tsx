@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useLoaderData, useLocation, useNavigation, useRevalidator } from 'react-router'
 import { SelectControl } from '../components/SelectControl'
+import { PageSkeleton } from '../components/PagePlaceholder'
+import { isAccessNoticeDestination, isAdminNavigation } from '../services/adminRouteNavigation'
 import type { Branch } from '../config/branches'
 import type { AdminRole, AdminSession } from '../domain/admin'
 import type {
@@ -254,9 +256,7 @@ function AdminDirectoryPanel({ session }: { session: AdminSession }) {
       await revalidator.revalidate()
     } catch (error) {
       if (controller.signal.aborted) return
-      if (error instanceof AdminAuthError && (error.status === 401 || error.status === 403)) {
-        await refreshSession()
-      }
+      if (error instanceof DOMException && error.name === 'AbortError') return
       throw error
     } finally {
       if (!controller.signal.aborted) setSaving(false)
@@ -382,26 +382,42 @@ function AdminDirectoryPanel({ session }: { session: AdminSession }) {
 
 export function AdminAccountsPage() {
   const { session, logout } = useAdminAuth()
+  const navigation = useNavigation()
+  const location = useLocation()
+  const title = useRef<HTMLHeadingElement>(null)
+  const moving = isAdminNavigation(navigation)
+  useLayoutEffect(() => {
+    if (!isAccessNoticeDestination(location.state)) return
+    if (document.activeElement === document.body) title.current?.focus({ preventScroll: true })
+  }, [location.key, location.state])
   return (
     <main className="account-page">
       <header className="account-page-header">
         <div>
           <p className="eyebrow">ADMINISTRATOR ACCESS</p>
-          <h1>관리자 계정 관리</h1>
+          <h1 ref={title} tabIndex={-1}>
+            관리자 계정 관리
+          </h1>
         </div>
         <div className="account-page-links">
-          <Link className="button button-outline" to="/admin">
+          <Link
+            className="button button-outline"
+            to={session?.dojos[0] ? `/admin/${session.dojos[0].slug}` : '/admin'}
+          >
             도장 관리로
           </Link>
-          {session && (
+          {session && !moving && (
             <button className="button button-outline" onClick={() => void logout()}>
               로그아웃
             </button>
           )}
         </div>
       </header>
-      {session?.admin.role === 'super_admin' && <AdminDirectoryPanel session={session} />}
-      {session?.admin.role !== 'super_admin' && (
+      {moving && <PageSkeleton />}
+      {!moving && session?.admin.role === 'super_admin' && (
+        <AdminDirectoryPanel session={session} />
+      )}
+      {!moving && session?.admin.role !== 'super_admin' && (
         <section className="panel">
           <h2>총관리자 권한이 필요합니다</h2>
           <p>관리자 등록과 지점 배정은 총관리자가 처리합니다.</p>

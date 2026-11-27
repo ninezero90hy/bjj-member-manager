@@ -1,10 +1,79 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { API_RESPONSE_TIMEOUT_MS, ApiUnavailableError, requestApi } from './apiRequest'
+import {
+  API_RESPONSE_TIMEOUT_MS,
+  ApiUnavailableError,
+  connectPreviewSession,
+  requestApi,
+} from './apiRequest'
 import { requestActivity } from './requestActivity'
+import { adminLogoutBarrier } from './adminLogoutBarrier'
 
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
+})
+
+it('blocks a protected request before fetch while logout is unresolved, even without a scope', async () => {
+  vi.stubGlobal('window', {})
+  const state = vi.spyOn(adminLogoutBarrier, 'read').mockReturnValue('pending')
+  const fetchRequest = vi.fn<typeof fetch>()
+  vi.stubGlobal('fetch', fetchRequest)
+  try {
+    await expect(requestApi('/api/admin/dojos/synthetic/members')).rejects.toMatchObject({
+      name: 'AbortError',
+    })
+    expect(fetchRequest).not.toHaveBeenCalled()
+  } finally {
+    state.mockRestore()
+  }
+})
+
+it('blocks a protected request while a cookie change has no settled generation', async () => {
+  vi.stubGlobal('window', {})
+  const state = vi.spyOn(adminLogoutBarrier, 'read').mockReturnValue('clear')
+  const generation = vi.spyOn(adminLogoutBarrier, 'generation').mockReturnValue(undefined)
+  const fetchRequest = vi.fn<typeof fetch>()
+  vi.stubGlobal('fetch', fetchRequest)
+  try {
+    await expect(requestApi('/api/admin/dojos/synthetic/members')).rejects.toMatchObject({
+      name: 'AbortError',
+    })
+    expect(fetchRequest).not.toHaveBeenCalled()
+  } finally {
+    state.mockRestore()
+    generation.mockRestore()
+  }
+})
+
+it('allows public preview data while an old logout marker remains', async () => {
+  vi.stubGlobal('window', {})
+  const state = vi.spyOn(adminLogoutBarrier, 'read').mockReturnValue('pending')
+  connectPreviewSession(() => true)
+  const fetchRequest = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ ok: true }))
+  vi.stubGlobal('fetch', fetchRequest)
+  try {
+    await requestApi('/api/preview/branches/synthetic', { headers: { 'X-Bjj-Admin-Version': '1' } })
+    expect(fetchRequest).toHaveBeenCalledOnce()
+  } finally {
+    state.mockRestore()
+    connectPreviewSession(() => false)
+  }
+})
+
+it('keeps an unbounded cookie request alive beyond the ordinary response deadline', async () => {
+  vi.useFakeTimers()
+  let resolveResponse: (response: Response) => void = () => undefined
+  const response = new Promise<Response>((resolve) => {
+    resolveResponse = resolve
+  })
+  const fetchRequest = vi.fn<typeof fetch>().mockReturnValue(response)
+  vi.stubGlobal('fetch', fetchRequest)
+  const request = requestApi('/api/admin/auth/logout', { method: 'POST' }, false, null)
+  await vi.advanceTimersByTimeAsync(API_RESPONSE_TIMEOUT_MS)
+  expect(fetchRequest).toHaveBeenCalledOnce()
+  expect(fetchRequest.mock.calls[0][1]?.signal?.aborted).toBe(false)
+  resolveResponse(new Response(null, { status: 204 }))
+  expect((await request).response.status).toBe(204)
 })
 
 it.each(['headers', 'body'])(

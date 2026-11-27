@@ -13,6 +13,7 @@ const DEFAULT_SEARCH: MemberListSearch = { q: '', status: 'all' }
 /** 목록 URL만 검색 계약으로 검증하고 상세의 구매 모달 query는 그대로 둔다. */
 export async function loadMembersRoute({
   request,
+  context,
   params,
 }: LoaderFunctionArgs): Promise<MemberRouteData> {
   const memberId = params.memberId
@@ -27,6 +28,7 @@ export async function loadMembersRoute({
   }
   const data = await loadAdminRouteQuery<MemberDirectory | MemberProfile>({
     request,
+    context,
     branchSlug: params.branchSlug,
     resource: 'members',
     load: async ({ branchId, version, signal }) => {

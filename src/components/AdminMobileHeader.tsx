@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ArrowUpRight, Menu, Tablet, UserRound, X } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
 import type { Branch } from '../config/branches'
@@ -13,17 +13,11 @@ export function AdminMobileHeader({
   branch,
   availableBranches,
   returning,
-  pending,
-  menuScrollTop,
-  utilityHeight,
   children,
 }: {
   branch: Branch
   availableBranches: readonly Branch[]
   returning: boolean
-  pending: boolean
-  menuScrollTop?: number
-  utilityHeight?: number
   children: ReactNode
 }) {
   const { epoch, session, logout } = useAdminAuth()
@@ -32,7 +26,6 @@ export function AdminMobileHeader({
   const menu =
     selection?.kind === 'account' && selection.epoch !== epoch ? null : (selection?.kind ?? null)
   const dialog = useRef<HTMLDialogElement>(null)
-  const navigationPanel = useRef<HTMLElement>(null)
   const navigationButton = useRef<HTMLButtonElement>(null)
   const accountButton = useRef<HTMLButtonElement>(null)
   const logoutButton = useRef<HTMLButtonElement>(null)
@@ -40,11 +33,6 @@ export function AdminMobileHeader({
   const hasOpened = useRef(false)
   const dialogId = useId()
   const open = menu !== null && !(returning && menu === 'account')
-
-  useLayoutEffect(() => {
-    if (!returning || menuScrollTop === undefined || !navigationPanel.current) return
-    navigationPanel.current.scrollTop = menuScrollTop
-  }, [returning, epoch, menuScrollTop])
 
   useEffect(() => {
     const element = dialog.current
@@ -94,11 +82,9 @@ export function AdminMobileHeader({
         >
           {menu === 'navigation' ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
         </button>
-        {!returning && (
-          <Link to={`/admin/${branch.slug}`} className="brand" data-return-protected>
-            MAT
-          </Link>
-        )}
+        <Link to={`/admin/${branch.slug}`} className="brand">
+          MAT
+        </Link>
         {!returning && (
           <SelectControl
             aria-label="관리 지점"
@@ -156,7 +142,6 @@ export function AdminMobileHeader({
           />
           {menu === 'navigation' && (
             <nav
-              ref={navigationPanel}
               className="mobile-navigation-panel"
               aria-label="관리자 메뉴"
               onClick={(event) => {
@@ -168,32 +153,30 @@ export function AdminMobileHeader({
                   event.altKey
                 )
                   return
-                if (event.target instanceof Element && event.target.closest('a[href]'))
-                  setMenu(null)
+                if (!(event.target instanceof Element)) return
+                const link = event.target.closest('a[href]')
+                if (!link) return
+                if (link.getAttribute('href')?.startsWith('/admin')) return
+                setMenu(null)
               }}
             >
-              {pending && (
-                <p className="mobile-return-status" role="status">
-                  권한 확인 후 선택한 화면으로 이동합니다.
-                </p>
-              )}
               {children}
-              {!returning && (
-                <div className="mobile-navigation-utilities">
+              <div className="mobile-navigation-utilities">
+                {!returning && (
                   <Link className="nav-link" to={`/kiosk/${branch.slug}`} data-return-protected>
                     <Tablet size={20} aria-hidden="true" />
                     태블릿 화면
                     <ArrowUpRight size={18} aria-hidden="true" />
                   </Link>
-                </div>
-              )}
-              {returning && menuScrollTop !== undefined && utilityHeight !== undefined && (
-                <div
-                  className="mobile-navigation-utilities admin-return-placeholder"
-                  style={{ height: utilityHeight }}
-                  aria-hidden="true"
-                />
-              )}
+                )}
+                {returning && (
+                  <div className="nav-link admin-return-placeholder" aria-hidden="true">
+                    <Tablet size={20} aria-hidden="true" />
+                    태블릿 화면
+                    <ArrowUpRight size={18} aria-hidden="true" />
+                  </div>
+                )}
+              </div>
             </nav>
           )}
           {!returning && menu === 'account' && session && (

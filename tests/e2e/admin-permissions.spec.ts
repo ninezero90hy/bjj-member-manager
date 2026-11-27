@@ -172,7 +172,11 @@ test('지점 없는 총관리자는 지점 안내에서 관리자 계정 관리�
   )
 })
 
-test('조회 403 이후 새 세션에 따라 회수된 지점과 이전 회원을 제거한다', async ({ page }) => {
+test('조회 403은 재확인 없이 이전 회원을 제거하고 권한 오류를 표시한다', async ({ page }) => {
+  let checks = 0
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/admin/me') checks += 1
+  })
   let account = session([suwon, gwangju])
   await mockSession(page, () => account)
   let denied = false
@@ -192,13 +196,12 @@ test('조회 403 이후 새 세션에 따라 회수된 지점과 이전 회원�
   await page.goto('/admin/gwangju/members')
   await expect(page.getByText('가상 회수 대상 회원', { exact: true })).toBeVisible()
   denied = true
+  const before = checks
   await page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }).fill('가상')
-  await expect(page.getByRole('heading', { name: '이 지점에 접근할 수 없습니다' })).toBeVisible()
+  await expect(page).toHaveURL(/\/login$/)
+  await expect(page.getByRole('alert')).toContainText('관리 권한을 확인하지 못했습니다')
   await expect(page.getByText('가상 회수 대상 회원', { exact: true })).toHaveCount(0)
-  await page.getByRole('link', { name: '서버 수원점 열기' }).click()
-  await expect(page.getByRole('combobox', { name: '관리 지점' }).getByRole('option')).toHaveText([
-    '서버 수원점',
-  ])
+  expect(checks).toBe(before)
 })
 
 test('계정 중지 401은 이전 회원 정보를 지우고 로그인 화면으로 이동한다', async ({ page }) => {
@@ -223,7 +226,11 @@ test('계정 중지 401은 이전 회원 정보를 지우고 로그인 화면으
   await expect(page.getByText('가상 비공개 회원', { exact: true })).toHaveCount(0)
 })
 
-test('권한 버전 409 후에는 최신 버전 헤더로 다시 조회한다', async ({ page }) => {
+test('권한 버전 409는 자동 재조회 없이 권한 오류를 표시한다', async ({ page }) => {
+  let checks = 0
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/admin/me') checks += 1
+  })
   let account = session([suwon])
   await mockSession(page, () => account)
   await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) => {
@@ -238,11 +245,13 @@ test('권한 버전 409 후에는 최신 버전 헤더로 다시 조회한다', 
     return route.fulfill({ json: directory(suwon.id, '가상 최신 권한 회원') })
   })
   await page.goto('/admin/suwon/members')
-  await expect(page.getByText('가상 최신 권한 회원', { exact: true })).toBeVisible()
-  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(page).toHaveURL(/\/login$/)
+  await expect(page.getByRole('alert')).toContainText('관리 권한을 확인하지 못했습니다')
+  await expect(page.getByText('가상 최신 권한 회원')).toHaveCount(0)
+  expect(checks).toBe(1)
 })
 
-test('화면 복귀로 권한을 갱신한 뒤 도착한 이전 조회 응답은 표시하지 않는다', async ({ page }) => {
+test('새 이동에서 권한이 바뀌면 이전 검색 응답을 표시하지 않는다', async ({ page }) => {
   let account = session([suwon])
   await mockSession(page, () => account)
   let releaseOld: () => void = () => undefined
@@ -252,7 +261,7 @@ test('화면 복귀로 권한을 갱신한 뒤 도착한 이전 조회 응답은
   let oldRequests = 0
   let oldResponsesFinished = 0
   await page.route('**/api/admin/dojos/rouge-suwon/members?*', async (route) => {
-    if (route.request().headers()['x-bjj-admin-version'] === '1') {
+    if (new URL(route.request().url()).searchParams.get('q') === '가상') {
       oldRequests += 1
       await oldRequestWait
       await route
@@ -261,15 +270,21 @@ test('화면 복귀로 권한을 갱신한 뒤 도착한 이전 조회 응답은
       oldResponsesFinished += 1
       return
     }
-    await route.fulfill({ json: directory(suwon.id, '가상 새 권한 회원') })
+    await route.fulfill({ json: directory(suwon.id, '가상 최초 회원') })
   })
-  await page.goto('/admin/suwon/members')
-  await expect.poll(() => oldRequests).toBeGreaterThan(0)
-  account = session([suwon], 2)
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await expect(page.getByText('가상 새 권한 회원', { exact: true })).toBeVisible()
-  releaseOld()
-  await expect.poll(() => oldResponsesFinished).toBe(oldRequests)
-  await expect(page.getByText('가상 이전 권한 회원', { exact: true })).toHaveCount(0)
-  await expect(page.getByText('가상 새 권한 회원', { exact: true })).toBeVisible()
+  try {
+    await page.goto('/admin/suwon/members')
+    await expect(page.getByText('가상 최초 회원', { exact: true })).toBeVisible()
+    await page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }).fill('가상')
+    await expect.poll(() => oldRequests).toBeGreaterThan(0)
+    account = session([suwon], 2)
+    await page.getByRole('link', { name: '도장 현황', exact: true }).click()
+    await expect(page).toHaveURL(/\/login$/)
+    releaseOld()
+    await expect.poll(() => oldResponsesFinished).toBe(oldRequests)
+    await expect(page.getByText('가상 이전 권한 회원', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('alert')).toBeVisible()
+  } finally {
+    releaseOld()
+  }
 })

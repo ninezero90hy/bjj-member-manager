@@ -226,7 +226,9 @@ test('계정 메뉴와 탐색 메뉴는 하나씩 열리고 계정 이름 전체
   await page.getByRole('button', { name: '계정 메뉴 열기', exact: true }).click()
   await account.getByRole('button', { name: '로그아웃', exact: true }).click()
   await expect(page).toHaveURL(/\/login$/)
-  expect(logoutRequests).toEqual([{ method: 'POST', csrf: 'synthetic-mobile-header-csrf' }])
+  await expect
+    .poll(() => logoutRequests)
+    .toEqual([{ method: 'POST', csrf: 'synthetic-mobile-header-csrf' }])
   await expect
     .poll(() => page.locator('body').evaluate((element) => element.style.overflow))
     .toBe('')

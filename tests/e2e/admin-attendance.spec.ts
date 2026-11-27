@@ -1622,18 +1622,25 @@ for (const scope of ['member', 'branch', 'session'] as const) {
     })
     if (scope === 'session') {
       nextSession = true
-      // Synthetic focus event follows the app's real session-refresh listener.
-      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    }
-    if (scope !== 'session') {
-      const destination =
-        scope === 'branch' ? '/admin/gwangju/members/member' : '/admin/suwon/members/other'
-      // Native dialog blocks the UI; a synthetic history event exercises the router scope change.
-      await page.evaluate((url) => {
-        history.pushState({}, '', url)
+      // 열린 dialog를 우회한 POP도 새 보호 이동의 계정 변경을 확인한다.
+      await page.evaluate(() => {
+        history.pushState({}, '', '/admin/suwon/members/member?scope=next')
         window.dispatchEvent(new PopStateEvent('popstate'))
-      }, destination)
+      })
+      await expect(page).toHaveURL(/\/login$/)
+      await expect(dialog).toHaveCount(0)
+      await expect(page.getByText('이전 범위 초안')).toHaveCount(0)
+      expect(oldWrites).toBe(1)
+      expect(newWrites).toBe(0)
+      return
     }
+    const destination =
+      scope === 'branch' ? '/admin/gwangju/members/member' : '/admin/suwon/members/other'
+    // Native dialog blocks the UI; a synthetic history event exercises the router scope change.
+    await page.evaluate((url) => {
+      history.pushState({}, '', url)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    }, destination)
     await expect(dialog).toHaveCount(0)
     await expect(page.getByRole('heading', { name: '새 범위 회원', exact: true })).toBeVisible()
     await page.evaluate(

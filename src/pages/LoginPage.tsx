@@ -1,24 +1,56 @@
-import { useAdminReturn } from '../services/adminReturnNavigation'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Link, Navigate, Outlet, useLocation, useRouteLoaderData } from 'react-router'
+import {
+  Link,
+  Navigate,
+  Outlet,
+  useLocation,
+  useNavigate,
+  useNavigation,
+  useRouteLoaderData,
+} from 'react-router'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { adminAuth } from '../services/adminAuth'
+import { adminSession } from '../services/adminSession'
+import { createAdminLandingRedirect } from '../services/adminLandingRedirect'
 import { renderGoogleSignIn } from '../services/googleIdentity'
 import { SessionLoadingPage } from '../components/SessionLoadingPage'
 
 function LoginPanel({
   children,
   title = '관리자 로그인',
+  focusOnChange,
+  preserveActiveFocus = false,
 }: {
   children: ReactNode
   title?: string
+  focusOnChange?: string
+  preserveActiveFocus?: boolean
 }) {
+  const heading = useRef<HTMLHeadingElement>(null)
+  const wasPreservingFocus = useRef(false)
+  useEffect(() => {
+    const shouldPreserveFocus = preserveActiveFocus || wasPreservingFocus.current
+    wasPreservingFocus.current = preserveActiveFocus
+    const active = document.activeElement
+    if (
+      shouldPreserveFocus &&
+      active &&
+      active !== document.body &&
+      active !== document.documentElement &&
+      active.isConnected
+    ) {
+      return
+    }
+    heading.current?.focus({ preventScroll: true })
+  }, [focusOnChange, preserveActiveFocus])
   return (
     <main className="login-page">
       <section className="login-panel" aria-labelledby="login-heading">
         <p className="eyebrow">JIUJITSU MEMBER MANAGER</p>
-        <h1 id="login-heading">{title}</h1>
+        <h1 id="login-heading" ref={heading} tabIndex={-1}>
+          {title}
+        </h1>
         {children}
         <Link className="login-kiosk-link" to="/kiosk">
           키오스크 지점 선택
@@ -101,8 +133,25 @@ function GoogleSignInButton() {
 }
 
 export function LoginPage() {
-  const { mode, error, approvalRequestId, refreshSession } = useAdminAuth()
-  if (mode === 'authenticated') return <Navigate to="/admin" replace />
+  const { mode, epoch, error, approvalRequestId, logoutState, loginState, refreshSession } =
+    useAdminAuth()
+  const recheck = useRef<number | undefined>(undefined)
+  const redirected = useRef<string | undefined>(undefined)
+  const navigate = useNavigate()
+  const { key, pathname, search, hash } = useLocation()
+  useEffect(() => {
+    void adminSession.ready()
+  }, [])
+  useEffect(() => {
+    const redirectKey = `${epoch}:${key}:${pathname}${search}${hash}`
+    if (mode !== 'authenticated' || redirected.current === redirectKey) return
+    redirected.current = redirectKey
+    const state =
+      recheck.current === epoch ? createAdminLandingRedirect('/admin', epoch) : undefined
+    recheck.current = undefined
+    void navigate('/admin', { replace: true, state })
+  }, [mode, epoch, navigate, key, pathname, search, hash])
+  if (mode === 'authenticated') return null
   if (mode === 'loading') return <SessionLoadingPage />
   if (mode === 'preview')
     return (
@@ -128,9 +177,53 @@ export function LoginPage() {
         <p role="alert" className="login-error">
           {error}
         </p>
-        <button className="button button-outline" onClick={() => void refreshSession()}>
+        <button
+          className="button button-outline"
+          onClick={() => {
+            const result = refreshSession()
+            recheck.current = adminSession.getSnapshot().epoch
+            void result
+          }}
+        >
           다시 확인
         </button>
+      </LoginPanel>
+    )
+  if (logoutState)
+    return (
+      <LoginPanel focusOnChange={logoutState} preserveActiveFocus>
+        {logoutState === 'pending' && <p role="status">로그아웃 상태를 확인하고 있습니다.</p>}
+        {logoutState === 'failed' && (
+          <>
+            <p role="alert" className="login-error">
+              로그아웃을 완료하지 못했습니다. 다시 시도해주세요.
+            </p>
+            <button
+              className="button button-outline"
+              onClick={() => void adminSession.retryLogout()}
+            >
+              로그아웃 다시 시도
+            </button>
+          </>
+        )}
+        {logoutState === 'unavailable' && (
+          <p role="alert" className="login-error">
+            로그아웃 상태를 확인할 수 없습니다. 요청이 진행 중이면 이 창에서 결과를 기다리거나
+            서비스 운영자에게 문의해주세요. 운영자 안내에 따라 별도 브라우저 프로필에서 새로
+            로그인할 수 있지만, 이 프로필의 기존 세션 폐기가 확인된 것은 아닙니다.
+          </p>
+        )}
+      </LoginPanel>
+    )
+  if (loginState)
+    return (
+      <LoginPanel focusOnChange={loginState}>
+        {loginState === 'pending' && <p role="status">다른 창에서 로그인을 확인하고 있습니다.</p>}
+        {loginState === 'unavailable' && (
+          <p role="alert" className="login-error">
+            로그인 결과를 확인할 수 없습니다. 서비스 운영자에게 문의해주세요.
+          </p>
+        )}
       </LoginPanel>
     )
   return (
@@ -155,19 +248,11 @@ export function LoginPage() {
 /** 인증이 켜진 관리자 경로는 서버 세션 확인 후에만 화면을 연다. */
 export function AdminAuthGate() {
   const { mode, epoch } = useAdminAuth()
-  const returnCycle = useAdminReturn()
-  const location = useLocation()
-  const branchPath = `/admin/${returnCycle?.branchSlug}`
-  const sameBranch = Boolean(
-    returnCycle &&
-    (location.pathname === branchPath || location.pathname.startsWith(`${branchPath}/`)),
-  )
+  const navigation = useNavigation()
   const confirmed = useRouteLoaderData<{ epoch: number }>('admin-auth')
-  if (mode === 'loading' && sameBranch && returnCycle?.epoch === epoch) return <Outlet />
   if (mode === 'loading') return <SessionLoadingPage />
   if (mode === 'preview' || mode === 'authenticated') {
-    if (confirmed?.epoch !== epoch && sameBranch && returnCycle?.epoch === epoch) return <Outlet />
-    if (confirmed?.epoch !== epoch) return <SessionLoadingPage />
+    if (confirmed?.epoch !== epoch && navigation.state === 'idle') return <SessionLoadingPage />
     return <Outlet />
   }
   return <Navigate to="/login" replace />
