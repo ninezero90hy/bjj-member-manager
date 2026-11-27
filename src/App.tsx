@@ -9,6 +9,7 @@ import {
 } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { AdminLandingPage, AdminLayout } from './components/AdminLayout'
+import { ADMIN_BRANCH_ROUTE_ID } from './config/adminNavigation'
 import { DashboardPage } from './pages/DashboardPage'
 import { MembersPage, MemberDetailPage } from './pages/MembersPage'
 import { AttendancePage, DevelopmentPage, SettingsPage, NotFoundPage } from './pages/ProjectPages'
@@ -124,7 +125,7 @@ const router = createBrowserRouter(
       >
         <Route path="/admin/accounts" loader={loadAccountsRoute} element={<AdminAccountsPage />} />
         <Route path="/admin" element={<AdminLandingPage />} />
-        <Route path="/admin/:branchSlug" element={<AdminLayout />}>
+        <Route id={ADMIN_BRANCH_ROUTE_ID} path="/admin/:branchSlug" element={<AdminLayout />}>
           <Route errorElement={<RouteErrorPage />}>
             <Route index loader={loadDashboardRoute} element={<DashboardPage />} />
             <Route path="members" loader={loadMembersRoute} element={<MembersPage />} />

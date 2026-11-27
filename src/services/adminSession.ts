@@ -13,6 +13,7 @@ export type AuthState = {
   mode: 'loading' | 'preview' | 'unconfigured' | 'anonymous' | 'authenticated' | 'error'
   epoch: number
   session?: AdminSession
+  navigationApproval?: true
   error?: string
   approvalRequestId?: string
   logoutState?: 'pending' | 'failed' | 'unavailable'
@@ -402,16 +403,17 @@ export function createAdminSession() {
       throw new DOMException('이전 이동의 인증 결과입니다.', 'AbortError')
     const result = { ...next, epoch: current.epoch + 1 }
     if (result.mode === 'authenticated') {
+      const approval: AuthState = { ...result, navigationApproval: true }
       let settle: () => void = () => undefined
       const settled = new Promise<void>((resolve) => {
         settle = resolve
       })
       const cancel = () => discardCandidate()
-      candidate = { state: result, signal, cancel, settled, settle }
+      candidate = { state: approval, signal, cancel, settled, settle }
       signal.addEventListener('abort', cancel, { once: true })
       if (signal.aborted) cancel()
       signal.throwIfAborted()
-      return result
+      return approval
     }
     snapshot = result
     publishingNavigation = true
