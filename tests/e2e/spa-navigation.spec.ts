@@ -682,15 +682,20 @@ test('메뉴와 뒤로·앞으로 이동은 이동마다 확인하고 공통 프
   await expect(page.getByRole('cell', { name: '가상 전환 회원', exact: true })).toBeVisible()
   const shell = await page.locator('.admin-shell').elementHandle()
   const header = await page.locator('.topbar').elementHandle()
+  async function expectOriginalFrameConnected() {
+    expect(await shell?.evaluate((element) => element.isConnected)).toBe(true)
+    expect(await header?.evaluate((element) => element.isConnected)).toBe(true)
+  }
   const checks = auth.state.checks
   await page.getByRole('link', { name: '도장 현황', exact: true }).click()
   await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toContainText('7명')
+  await expectOriginalFrameConnected()
   await page.goBack()
   await expect(page.getByRole('cell', { name: '가상 전환 회원', exact: true })).toBeVisible()
+  await expectOriginalFrameConnected()
   await page.goForward()
   await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toContainText('7명')
-  expect(await shell?.evaluate((element) => element.isConnected)).toBe(true)
-  expect(await header?.evaluate((element) => element.isConnected)).toBe(true)
+  await expectOriginalFrameConnected()
   expect(auth.state.checks).toBe(checks + 3)
   expect(documents).toBe(1)
 })

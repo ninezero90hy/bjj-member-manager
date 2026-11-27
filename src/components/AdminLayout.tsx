@@ -22,6 +22,7 @@ import { useCompactAdminHeader } from '../hooks/useCompactAdminHeader'
 import { SelectControl } from './SelectControl'
 import { AdminMobileHeader } from './AdminMobileHeader'
 import { PageSkeleton } from './PagePlaceholder'
+import { SessionLoadingPage } from './SessionLoadingPage'
 import { NotFoundPage } from '../pages/ProjectPages'
 import {
   Link,
@@ -31,6 +32,7 @@ import {
   useLocation,
   useNavigate,
   useNavigation,
+  useOutletContext,
   useParams,
 } from 'react-router'
 
@@ -140,10 +142,12 @@ export function AdminLayout({
   const navigate = useNavigate()
   const location = useLocation()
   const transition = useNavigation()
+  const awaitingRoute = useOutletContext<boolean | undefined>()
   const returning = Boolean(
     mode === 'authenticated' &&
-    isAdminNavigation(transition) &&
-    !isMemberFilterNavigation(location.pathname, transition.location),
+    (awaitingRoute ||
+      (isAdminNavigation(transition) &&
+        !isMemberFilterNavigation(location.pathname, transition.location))),
   )
   const compactHeader = useCompactAdminHeader()
   const main = useRef<HTMLElement>(null)
@@ -164,6 +168,7 @@ export function AdminLayout({
   }, [compactHeader, returning])
   const availableBranches = mode === 'preview' ? branches : (session?.dojos ?? [])
   const branch = availableBranches.find((candidate) => candidate.slug === branchSlug)
+  if (!branch && awaitingRoute) return <SessionLoadingPage />
   if (!branch && mode === 'preview') return <NotFoundPage />
   if (!branch) return <AdminBranchAccessNotice unavailable />
   const adminPath = `/admin/${branch.slug}`

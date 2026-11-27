@@ -154,15 +154,15 @@ Google CPU의 최신 실제 회차는 [CPU 개선·전체 대조](google-auth-cp
 
 ## GitHub CI와 실패 증거
 
-[check.yml](../.github/workflows/check.yml)의 워크플로 이름은 `Code checks`, 필수 최종 검사 이름은 `check`다. `pull_request`와 `main` push에서 `validation`이 `npm ci` → `npm run check`(변경 문서 링크 검사 포함), 별도 `e2e`가 `npm ci` → Chromium 설치 → `npm run test:e2e -- --fail-on-flaky-tests`를 실행한다. 각 job의 제한은 기존 15분이며 테스트별 timeout·대상·workers·재시도는 유지한다. 원격 Cloudflare 검증은 이 CI에 포함되지 않는다.
+[check.yml](../.github/workflows/check.yml)의 워크플로 이름은 `Code checks`, 필수 최종 검사 이름은 `check`다. `pull_request`와 `main` push에서 `validation`이 `npm ci` → `npm run check`(변경 문서 링크 검사 포함), 독립적인 두 병렬 job `e2e (1/2)`와 `e2e (2/2)`가 각각 `npm ci` → Chromium 설치 → `npm run test:e2e -- --fail-on-flaky-tests --shard=N/2`를 실행한다. `N`은 1 또는 2다. 한 shard가 실패해도 나머지 shard는 계속 실행한다. 각 job의 제한은 기존 15분이며 테스트별 timeout·대상·workers·재시도는 유지한다. 원격 Cloudflare 검증은 이 CI에 포함되지 않는다.
 
-종합 `check`는 두 job을 `needs`로 연결하고 `always()`로 실행한다. [결과 집계 도구](../scripts/verify-ci-results.ts)는 둘 모두 `success`인 경우만 통과시키며 실패·취소·skip·누락을 실패 처리한다. [실행 fixture](../scripts/verify-ci-results.test.ts)에서 각 상태의 우회를 확인한다. 도구는 외부 명령·API를 실행하지 않는다. workflow 전체가 취소되면 종합 검사가 실행되지 않을 수도 있으며 성공으로 해석하지 않는다.
+종합 `check`는 `needs`로 `validation`과 두 E2E job을 기다리고 `always()`로 실행한다. [결과 집계 도구](../scripts/verify-ci-results.ts)는 세 job의 `needs.<job>.result`를 각각 받아 모두 `success`일 때 통과한다. 실패·취소·skip·누락은 실패 처리한다. [집계 테스트](../scripts/verify-ci-results.test.ts)에서 각 상태의 종료 코드를 확인한다. 도구는 외부 명령·API를 실행하지 않는다. workflow 전체가 취소되면 종합 검사가 실행되지 않을 수도 있으며 성공으로 해석하지 않는다.
 
 2026-10-14 [PR #59의 최초 실행](https://github.com/ninezero90hy/bjj-member-manager/actions/runs/38543499268)은 전체 check 4분 25초와 Chromium 설치가 성공한 뒤 E2E 157개가 통과하던 중 단일 job의 15분 제한으로 취소됐다. 로그상 assertion 실패·재시도는 없고 전체 E2E 통과는 미확인이다. 두 검사를 분리해 합산 시간 제한 문제를 해소하며 제한 증가·검사 축소로 실패를 숨기지 않는다. 이 최초 취소와 수정본 CI 결과를 구분한다.
 
 CI의 재시도 1회는 실패 진단을 위해 유지한다. 최초 실패 후 재시도에서 통과한 flaky 테스트도 `--fail-on-flaky-tests`로 E2E 단계를 실패시켜 기존 실패 artifact 업로드 대상으로 남긴다. 로컬 기본 재시도는 0회다. CI와 같은 판정은 `CI=true npm run test:e2e -- --fail-on-flaky-tests`로 확인하며 재시도 통과를 정상 통과로 보고하지 않는다. 이는 검사 job의 실패 판정이며 브랜치 보호에 의한 병합 차단을 뜻하지 않는다.
 
-E2E job 실패 시 `actions/upload-artifact@v7.0.1`로 `test-results/`를 `test-results` artifact에 업로드한다. 조건은 `if: failure()`, 보관은 7일, 파일이 없으면 `if-no-files-found: warn`이다. 현재 Playwright 설정의 실패 trace·스크린샷을 활용하며 별도 콘솔 로그 파일·리포터는 추가하지 않는다. E2E job의 의존성·브라우저 설치가 테스트보다 먼저 실패하면 결과 파일이 없을 수 있다. validation만 실패하고 E2E가 통과한 경우에는 실패한 Playwright artifact를 생성하지 않는다. 원인은 기존 Actions 단계 콘솔에서 확인하고, artifact 없음의 경고를 원래 실패의 통과로 해석하지 않는다. 성공 실행에서는 이 단계가 건너뛰어지므로 실패 업로드 자체의 실행 증거와 구분한다. [공식 artifact 동작](https://github.com/actions/upload-artifact)
+E2E shard가 실패하면 `actions/upload-artifact@v7.0.1`로 해당 job의 `test-results/`를 각각 `test-results-e2e-1`, `test-results-e2e-2` artifact에 업로드한다. 조건은 `if: failure()`, 보관은 7일, 파일이 없으면 `if-no-files-found: warn`이다. 현재 Playwright 설정의 실패 trace·스크린샷을 활용하며 별도 콘솔 로그 파일·리포터는 추가하지 않는다. E2E job의 의존성·브라우저 설치가 테스트보다 먼저 실패하면 결과 파일이 없을 수 있다. validation만 실패하고 E2E가 통과한 경우에는 실패한 Playwright artifact를 생성하지 않는다. 원인은 기존 Actions 단계 콘솔에서 확인하고, artifact 없음의 경고를 원래 실패의 통과로 해석하지 않는다. 성공 실행에서는 이 단계가 건너뛰어지므로 실패 업로드 자체의 실행 증거와 구분한다. [공식 artifact 동작](https://github.com/actions/upload-artifact)
 
 job 취소·시간 제한으로 실행 자체가 끝나면 artifact 단계도 실행되지 않을 수 있다. `if: failure()`를 취소 이후의 업로드 보장으로 설명하지 않는다.
 

@@ -5,10 +5,12 @@ import {
   Navigate,
   Outlet,
   useLocation,
+  useMatches,
   useNavigate,
   useNavigation,
   useRouteLoaderData,
 } from 'react-router'
+import { ADMIN_BRANCH_ROUTE_ID } from '../config/adminNavigation'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { adminAuth } from '../services/adminAuth'
 import { adminSession } from '../services/adminSession'
@@ -247,13 +249,16 @@ export function LoginPage() {
 
 /** 인증이 켜진 관리자 경로는 서버 세션 확인 후에만 화면을 연다. */
 export function AdminAuthGate() {
-  const { mode, epoch } = useAdminAuth()
+  const { mode, epoch, navigationApproval } = useAdminAuth()
   const navigation = useNavigation()
   const confirmed = useRouteLoaderData<{ epoch: number }>('admin-auth')
+  const matches = useMatches()
   if (mode === 'loading') return <SessionLoadingPage />
-  if (mode === 'preview' || mode === 'authenticated') {
-    if (confirmed?.epoch !== epoch && navigation.state === 'idle') return <SessionLoadingPage />
-    return <Outlet />
-  }
-  return <Navigate to="/login" replace />
+  if (mode !== 'preview' && mode !== 'authenticated') return <Navigate to="/login" replace />
+
+  // 화면의 라우터 상태보다 이동 승인 epoch가 먼저 반영될 수 있다.
+  const awaitingRoute = confirmed?.epoch !== epoch && navigation.state === 'idle'
+  const canKeepFrame = navigationApproval && matches.some(({ id }) => id === ADMIN_BRANCH_ROUTE_ID)
+  if (awaitingRoute && !canKeepFrame) return <SessionLoadingPage />
+  return <Outlet context={awaitingRoute} />
 }

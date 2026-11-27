@@ -436,7 +436,16 @@ describe('브라우저 공유 인증 경계', () => {
     expect(auth.getSnapshot().epoch).toBe(1)
     expect(adminAuth.configuration).toHaveBeenCalledOnce()
     response.resolve(SESSION)
-    expect(await checking).toEqual({ mode: 'authenticated', epoch: 2, session: SESSION })
+    const approved = await checking
+    expect(approved).toEqual({
+      mode: 'authenticated',
+      epoch: 2,
+      session: SESSION,
+      navigationApproval: true,
+    })
+    expect(auth.getSnapshot()).toEqual({ mode: 'authenticated', epoch: 1, session: SESSION })
+    auth.commitNavigation(approved.epoch)
+    expect(auth.getSnapshot()).toBe(approved)
   })
 
   it('취소된 이전 이동의 늦은 응답은 새 이동을 덮지 않는다', async () => {
@@ -451,7 +460,12 @@ describe('브라우저 공유 인증 경계', () => {
     const updated = { ...SESSION, admin: { ...SESSION.admin, name: '가상 새 이름' } }
     vi.mocked(adminAuth.session).mockResolvedValueOnce(updated)
     const result = await auth.verifyNavigation(new AbortController().signal)
-    expect(result).toEqual({ mode: 'authenticated', epoch: 2, session: updated })
+    expect(result).toEqual({
+      mode: 'authenticated',
+      epoch: 2,
+      session: updated,
+      navigationApproval: true,
+    })
     auth.commitNavigation(result.epoch)
     previous.resolve(SESSION)
     await expect(oldCheck).rejects.toMatchObject({ name: 'AbortError' })
