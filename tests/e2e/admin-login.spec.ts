@@ -215,18 +215,27 @@ test('로그아웃 요청이 실패해도 현재 관리자 정보를 화면에�
   const firstResponse = new Promise<void>((resolve) => {
     release = resolve
   })
+  let releaseSecond: () => void = () => undefined
+  const secondResponse = new Promise<void>((resolve) => {
+    releaseSecond = resolve
+  })
+  let releaseThird: () => void = () => undefined
+  const thirdResponse = new Promise<void>((resolve) => {
+    releaseThird = resolve
+  })
   let logoutRequests = 0
   await page.route('**/api/admin/auth/logout', async (route) => {
     logoutRequests += 1
     expect(route.request().method()).toBe('POST')
     expect(route.request().headers()['x-csrf-token']).toBe(syntheticSession().csrfToken)
-    if (logoutRequests === 1) {
-      await firstResponse
+    if (logoutRequests <= 2) {
+      await (logoutRequests === 1 ? firstResponse : secondResponse)
       return route.fulfill({
         status: 503,
         json: { code: 'DATABASE_UNAVAILABLE', message: '잠시 후 다시 시도해주세요.' },
       })
     }
+    await thirdResponse
     return route.fulfill({ status: 204 })
   })
   await page.goto('/admin/suwon')
@@ -249,9 +258,39 @@ test('로그아웃 요청이 실패해도 현재 관리자 정보를 화면에�
   release()
   await expect(page.getByRole('alert')).toContainText('로그아웃을 완료하지 못했습니다')
   expect(logoutRequests).toBe(1)
-  await page.getByRole('button', { name: '로그아웃 다시 시도' }).click()
-  await expect(page.getByRole('button', { name: '가상 Google 로그인' })).toBeVisible()
-  expect(logoutRequests).toBe(2)
+  const heading = page.getByRole('heading', { name: '관리자 로그인' })
+  const retry = page.getByRole('button', { name: '로그아웃 다시 시도' })
+  const kiosk = page.getByRole('link', { name: '키오스크 지점 선택' })
+  await expect(heading).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(retry).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => logoutRequests).toBe(2)
+  await expect(heading).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(kiosk).toBeFocused()
+  expect(sessionChecks).toBe(checksBefore)
+  expect(configRequests).toBe(1)
+  releaseSecond()
+  await expect(page.getByRole('alert')).toContainText('로그아웃을 완료하지 못했습니다')
+  await expect(kiosk).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(retry).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => logoutRequests).toBe(3)
+  await expect(heading).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(kiosk).toBeFocused()
+  releaseThird()
+  const google = page.getByRole('button', { name: '가상 Google 로그인' })
+  await expect(google).toBeVisible()
+  await expect(kiosk).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(google).toBeFocused()
+  await expect(page.getByText('가상 승인 관리자', { exact: true })).toHaveCount(0)
+  expect(sessionChecks).toBe(checksBefore)
+  expect(configRequests).toBe(1)
+  expect(logoutRequests).toBe(3)
 })
 
 test('브라우저가 이미 만료로 판단한 세션은 네트워크 재확인 없이 닫는다', async ({ page }) => {

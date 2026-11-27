@@ -20,15 +20,27 @@ function LoginPanel({
   children,
   title = '관리자 로그인',
   focusOnChange,
+  preserveActiveFocus = false,
 }: {
   children: ReactNode
   title?: string
   focusOnChange?: string
+  preserveActiveFocus?: boolean
 }) {
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
+    const active = document.activeElement
+    if (
+      preserveActiveFocus &&
+      active &&
+      active !== document.body &&
+      active !== document.documentElement &&
+      active.isConnected
+    ) {
+      return
+    }
     heading.current?.focus({ preventScroll: true })
-  }, [focusOnChange])
+  }, [focusOnChange, preserveActiveFocus])
   return (
     <main className="login-page">
       <section className="login-panel" aria-labelledby="login-heading">
@@ -176,7 +188,7 @@ export function LoginPage() {
     )
   if (logoutState)
     return (
-      <LoginPanel>
+      <LoginPanel focusOnChange={logoutState} preserveActiveFocus>
         {logoutState === 'pending' && <p role="status">로그아웃 상태를 확인하고 있습니다.</p>}
         {logoutState === 'failed' && (
           <>
