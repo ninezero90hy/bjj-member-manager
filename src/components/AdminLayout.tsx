@@ -13,11 +13,7 @@ import { BranchContext } from '../hooks/useBranch'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { createAdminLandingRedirect } from '../services/adminLandingRedirect'
 import { isMemberFilterNavigation } from '../services/adminInPageNavigation'
-import {
-  adminPageTitle,
-  isAccessNoticeDestination,
-  isAdminNavigation,
-} from '../services/adminRouteNavigation'
+import { isAccessNoticeDestination, isAdminNavigation } from '../services/adminRouteNavigation'
 import { useCompactAdminHeader } from '../hooks/useCompactAdminHeader'
 import { SelectControl } from './SelectControl'
 import { AdminMobileHeader } from './AdminMobileHeader'
@@ -287,7 +283,7 @@ export function AdminLayout({
             )}
             {returning ? (
               <div aria-busy="true">
-                <h1>{adminPageTitle(location)}</h1>
+                <div className="admin-title-skeleton" aria-hidden="true" />
                 <PageSkeleton />
               </div>
             ) : (
