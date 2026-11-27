@@ -23,13 +23,3 @@ export function isAccessNoticeDestination(state: unknown): boolean {
     state.focusFromAccessNotice === true,
   )
 }
-
-/** 현재 업무 제목은 Router가 실제로 매칭한 경로를 기준으로 보존한다. */
-export function adminPageTitle(location: Location): string {
-  const path = matchRoutes(routes, location)?.at(-1)?.route.path
-  if (path === 'members' || path === 'members/:memberId') return '회원 관리'
-  if (path === 'attendance') return '출석 기록'
-  if (path === 'settings') return '기본 설정'
-  if (path === 'development') return '개발 기능'
-  return '도장 현황'
-}

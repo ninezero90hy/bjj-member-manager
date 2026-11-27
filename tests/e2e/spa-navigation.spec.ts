@@ -217,6 +217,7 @@ test('대상 조회 중 현재 경로의 해시 이동은 임시 승인을 폐�
       window.dispatchEvent(new PopStateEvent('popstate'))
     })
     await expect(page).toHaveURL(/\/admin\/suwon#here$/)
+    await expect(page.locator('.admin-title-skeleton')).toHaveCount(0)
     await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toBeVisible()
     await expect(page.getByRole('heading', { name: '로그인 상태 확인' })).toHaveCount(0)
     target.release()
@@ -240,6 +241,7 @@ test('이동 확인 후 대상 보호 401은 재확인 없이 로그인으로 �
   await page.goto('/admin/suwon')
   await page.getByRole('link', { name: '회원 관리', exact: true }).click()
   await expect(page).toHaveURL(/\/login$/)
+  await expect(page.locator('.admin-title-skeleton')).toHaveCount(0)
   await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toHaveCount(0)
   expect(auth.state.checks).toBe(2)
   expect(requests).toBe(1)
@@ -278,7 +280,9 @@ for (const target of ['/AdMiN/suwon/members', '/%61dmin/suwon/members']) {
 }
 
 for (const current of ['/ADMIN/suwon/MEMBERS', '/admin/suwon/%6dembers']) {
-  test(`현재 경로 ${current}의 회원 제목은 보호 이동 확인 중 유지된다`, async ({ page }) => {
+  test(`현재 경로 ${current}의 회원 제목은 보호 이동 확인 중 자리표시로 바뀐다`, async ({
+    page,
+  }) => {
     const auth = await authentication(page)
     await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) =>
       route.fulfill({ json: directory('가상 제목 회원') }),
@@ -294,7 +298,8 @@ for (const current of ['/ADMIN/suwon/MEMBERS', '/admin/suwon/%6dembers']) {
       await page.getByRole('link', { name: '도장 현황', exact: true }).click()
       await expect.poll(() => auth.state.checks).toBe(checks + 1)
       await expect(page.locator('main .page-skeleton[aria-hidden="true"]')).toBeVisible()
-      await expect(page.getByRole('heading', { name: '회원 관리', exact: true })).toBeVisible()
+      await expect(page.locator('main h1')).toHaveCount(0)
+      await expect(page.locator('main .admin-title-skeleton[aria-hidden="true"]')).toBeVisible()
       await expect(page.getByText('가상 제목 회원', { exact: true })).toHaveCount(0)
       auth.release()
       await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toBeVisible()
@@ -1899,5 +1904,133 @@ for (const width of [320, 390]) {
     } finally {
       pending.release()
     }
+  })
+}
+
+for (const scenario of [
+  { name: 'PC 클릭', width: 1280, height: 900, input: 'click' },
+  { name: 'PC Enter', width: 1280, height: 900, input: 'keyboard' },
+  { name: '320 터치', width: 320, height: 800, input: 'touch' },
+  { name: '390 터치', width: 390, height: 844, input: 'touch' },
+] as const) {
+  test.describe(`제목 자리표시 ${scenario.name}`, () => {
+    test.use({
+      viewport: { width: scenario.width, height: scenario.height },
+      hasTouch: scenario.input === 'touch',
+    })
+    test('인증과 대상 조회 대기 동안 제목과 본문을 숨긴다', async ({ page }, testInfo) => {
+      const auth = await authentication(page)
+      const target = gate()
+      const requests: string[] = []
+      let members = 0
+      await page.route('**/api/admin/dojos/rouge-suwon/attendances/members?*', (route) =>
+        route.fulfill({
+          json: {
+            branchId: BRANCH.id,
+            today: TODAY,
+            startDate: TODAY,
+            endDate: TODAY,
+            q: '',
+            includeExpired: true,
+            members: [],
+          },
+        }),
+      )
+      await page.route('**/api/admin/dojos/rouge-suwon/members?*', async (route) => {
+        members += 1
+        await target.waiting
+        await route.fulfill({ json: directory('가상 대기 회원') }).catch(() => undefined)
+      })
+      page.on('request', (request) => {
+        const url = new URL(request.url())
+        if (url.pathname.startsWith('/api/')) requests.push(`${request.method()} ${url.pathname}`)
+      })
+      async function capture(name: string) {
+        const main = page.locator('#main-content')
+        const file = testInfo.outputPath(`${name}.png`)
+        await page.screenshot({ path: file })
+        await testInfo.attach(`${name}-screenshot`, { path: file, contentType: 'image/png' })
+        await testInfo.attach(`${name}-dom`, {
+          body: await main.evaluate((element) => element.outerHTML),
+          contentType: 'text/html',
+        })
+        await testInfo.attach(`${name}-accessibility`, {
+          body: await main.ariaSnapshot(),
+          contentType: 'text/plain',
+        })
+      }
+      async function expectPending() {
+        const main = page.locator('#main-content')
+        await expect(main.locator('[aria-busy="true"]')).toHaveCount(1)
+        await expect(main.locator('.admin-title-skeleton[aria-hidden="true"]')).toHaveCount(1)
+        await expect(main.locator('.page-skeleton[aria-hidden="true"] > span')).toHaveCount(3)
+        await expect(main.locator('h1')).toHaveCount(0)
+        await expect(main).not.toContainText('출석 기록')
+        await expect(main).not.toContainText('회원 관리')
+        await expect(main).not.toContainText('가상 대기 회원')
+        const tree = await main.ariaSnapshot()
+        expect(tree).not.toContain('출석 기록')
+        expect(tree).not.toContain('회원 관리')
+      }
+      try {
+        await page.goto('/admin/suwon/attendance')
+        await expect(page.getByRole('heading', { name: '출석 기록', exact: true })).toBeVisible()
+        await capture('initial')
+        const before = auth.state.checks
+        const requestStart = requests.length
+        auth.state.hold = true
+        if (scenario.input === 'touch')
+          await page.getByRole('button', { name: '관리자 메뉴 열기' }).tap()
+        const menu = page.getByRole('link', { name: '회원 관리', exact: true })
+        if (scenario.input === 'keyboard') {
+          await menu.focus()
+          await page.keyboard.press('Enter')
+        }
+        if (scenario.input === 'click') await menu.click()
+        if (scenario.input === 'touch') await menu.tap()
+        await expect.poll(() => auth.state.checks).toBe(before + 1)
+        await expect(page).toHaveURL(/\/admin\/suwon\/attendance$/)
+        await expect(menu).toBeFocused()
+        await expect(page.getByRole('link', { name: '출석 기록', exact: true })).toHaveAttribute(
+          'aria-current',
+          'page',
+        )
+        expect(members).toBe(0)
+        await expectPending()
+        await expect(page.getByRole('progressbar', { name: '페이지 로딩' })).toHaveCount(0)
+        if (scenario.input === 'touch') {
+          await page.keyboard.press('Escape')
+          await expect(page.getByRole('button', { name: '관리자 메뉴 열기' })).toBeFocused()
+        }
+        await capture('me-pending')
+        auth.release()
+        await expect.poll(() => members).toBe(1)
+        await expectPending()
+        await capture('target-pending')
+        target.release()
+        await expect(page).toHaveURL(/\/admin\/suwon\/members$/)
+        await expect(page.getByRole('heading', { name: '회원 관리', exact: true })).toBeVisible()
+        await expect(page.getByRole('cell', { name: '가상 대기 회원', exact: true })).toBeVisible()
+        if (scenario.input !== 'touch') await expect(menu).toHaveAttribute('aria-current', 'page')
+        await expect(page.locator('.admin-title-skeleton')).toHaveCount(0)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          scenario.width,
+        )
+        expect(auth.state.checks).toBe(before + 1)
+        expect(members).toBe(1)
+        expect(requests.slice(requestStart)).toEqual([
+          'GET /api/admin/me',
+          'GET /api/admin/dojos/rouge-suwon/members',
+        ])
+        await capture('complete')
+        await testInfo.attach('request-order', {
+          body: requests.slice(requestStart).join('\n'),
+          contentType: 'text/plain',
+        })
+      } finally {
+        auth.release()
+        target.release()
+      }
+    })
   })
 }
