@@ -1,5 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { expectDialogActions } from './dialog-actions.ts'
+import { captureAdminStorage, expectStorageUnchanged } from './admin-storage-snapshot.ts'
 import { parseDeviceCredential } from '../../src/domain/kioskDevice.ts'
 import { expect, test, type Page } from '@playwright/test'
 import type { AdminSession } from '../../src/domain/admin.ts'
@@ -3467,15 +3468,25 @@ test('연결 코드 발급의 미확정 응답은 같은 원문·키로 확인�
   await page.getByRole('button', { name: '연결 태블릿 연결 코드 발급' }).click()
   const form = page.getByRole('form', { name: '기기 자격 증명 발급' })
   await form.getByRole('checkbox').check()
+  const storageBeforeIssue = await captureAdminStorage(page)
   await form.getByRole('button', { name: '연결 코드 발급 확정' }).click()
   await expect(form.getByRole('checkbox')).toBeDisabled()
+  await expect(form.getByRole('alert')).toContainText('저장 결과가 확정되지 않았습니다')
+  const probeBeforeFocus = await page.evaluate(() =>
+    localStorage.getItem('bjj.admin.logout.storage-probe'),
+  )
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('bjj.admin.logout.storage-probe')))
+    .not.toBe(probeBeforeFocus)
+  await expectStorageUnchanged(page, storageBeforeIssue, issued, firstKey)
+  await expect(form.getByRole('button', { name: '저장 결과 확인' })).toBeEnabled()
+  await expectStorageUnchanged(page, storageBeforeIssue, issued, firstKey)
   await form.getByRole('button', { name: '저장 결과 확인' }).click()
   await expect(page.getByRole('textbox', { name: '태블릿 연결 코드', exact: true })).toHaveValue(
     issued,
   )
-  expect(
-    await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } })),
-  ).toEqual({ local: {}, session: {} })
+  await expectStorageUnchanged(page, storageBeforeIssue, issued, firstKey)
   await page.route('**/api/kiosk/session?branchId=*', async (route) => {
     if (route.request().method() === 'GET') {
       await route.fulfill({ status: 401, json: { code: 'DEVICE_UNAUTHORIZED' } })
