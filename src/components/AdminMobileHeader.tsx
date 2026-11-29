@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ArrowUpRight, Menu, Tablet, UserRound, X } from 'lucide-react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import type { Branch } from '../config/branches'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { SelectControl } from './SelectControl'
@@ -13,16 +13,15 @@ export function AdminMobileHeader({
   branch,
   availableBranches,
   returning,
-  onSelectBranch,
   children,
 }: {
   branch: Branch
   availableBranches: readonly Branch[]
   returning: boolean
-  onSelectBranch: (slug: string) => void
   children: ReactNode
 }) {
   const { epoch, session, logout } = useAdminAuth()
+  const navigate = useNavigate()
   const [selection, setMenu] = useState<{ kind: HeaderMenu; epoch: number } | null>(null)
   const menu =
     selection?.kind === 'account' && selection.epoch !== epoch ? null : (selection?.kind ?? null)
@@ -91,7 +90,7 @@ export function AdminMobileHeader({
             aria-label="관리 지점"
             data-return-protected
             value={branch.slug}
-            onChange={(event) => onSelectBranch(event.target.value)}
+            onChange={(event) => navigate(`/admin/${event.target.value}`)}
           >
             {availableBranches.map((item) => (
               <option key={item.id} value={item.slug}>

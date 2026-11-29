@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { expect, it } from 'vitest'
 import { ADMIN_BRANCH_ROUTE_ID } from '../config/adminNavigation'
-import { configureAdminRouteNavigation } from '../services/adminRouteNavigation'
 import type { AdminSession } from '../domain/admin'
 import { AuthContext } from '../hooks/useAdminAuth'
 import { AdminAuthGate } from '../pages/LoginPage'
@@ -94,56 +93,3 @@ it.each([{ pathname: '/admin/accounts' }, { dojos: [] }, { navigationApproval: f
     expect(html).not.toContain(session.admin.name)
   },
 )
-
-it.each([
-  { target: '/%61dmin/%67wangju', expected: 'gwangju' },
-  { target: '/admin/unassigned', expected: 'suwon' },
-  { target: '/admin/accounts', expected: 'suwon' },
-])('대기 지점 $target은 배정된 지점만 메뉴에 반영한다', async ({ target, expected }) => {
-  let release: () => void = () => undefined
-  const waiting = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  const router = createMemoryRouter(
-    [
-      {
-        id: 'admin-auth',
-        children: [
-          { path: '/admin/accounts', loader: () => waiting },
-          {
-            id: ADMIN_BRANCH_ROUTE_ID,
-            path: '/admin/:branchSlug',
-            element: createElement(AdminLayout),
-            children: [{ id: 'dashboard', index: true, loader: () => waiting }],
-          },
-        ],
-      },
-    ],
-    { initialEntries: ['/admin/suwon'], hydrationData: { loaderData: { dashboard: null } } },
-  )
-  configureAdminRouteNavigation(router.routes)
-  const value = {
-    mode: 'authenticated' as const,
-    epoch: 1,
-    session: {
-      ...session,
-      dojos: [...session.dojos, { id: 'synthetic-gwangju', slug: 'gwangju', name: '광주점' }],
-    },
-    navigationApproval: true as const,
-    refreshSession: async () => undefined,
-    loginGoogle: async () => undefined,
-    logout: async () => undefined,
-  }
-  const navigation = router.navigate(target)
-  try {
-    expect(router.state.navigation.state).toBe('loading')
-    const html = renderToStaticMarkup(
-      createElement(AuthContext.Provider, { value }, createElement(RouterProvider, { router })),
-    )
-    expect(html).toContain(`href="/admin/${expected}/attendance"`)
-  } finally {
-    release()
-    await navigation
-    router.dispose()
-  }
-})

@@ -1809,11 +1809,7 @@ for (const device of ['desktop', 'mobile'] as const) {
     const relevantPath = (request: Request) => {
       const path = new URL(request.url()).pathname
       if (request.method() !== 'GET') return false
-      return (
-        path === '/api/admin/dojos/rouge-suwon/attendances/members' ||
-        path === '/api/admin/dojos/rouge-gwangju/attendances/members' ||
-        path === '/api/admin/dojos/rouge-gwangju/dashboard'
-      )
+      return path.startsWith('/api/admin/dojos/')
     }
     page.on('request', (request) => {
       if (!relevantPath(request)) return
@@ -1941,6 +1937,22 @@ for (const device of ['desktop', 'mobile'] as const) {
       for (const { request, message } of fixtureErrors)
         expect(request.failure()?.errorText, message).toBe('net::ERR_ABORTED')
       await expect(page.getByText(storedEntry.name, { exact: true })).toHaveCount(0)
+      expect(
+        events.filter(
+          (event) =>
+            event.kind === 'request' &&
+            event.path.startsWith('/api/admin/dojos/rouge-suwon/') &&
+            event.id !== firstSuwonId,
+        ),
+      ).toEqual([])
+      expect(
+        events.filter(
+          (event) =>
+            event.kind === 'request' &&
+            !event.path.startsWith('/api/admin/dojos/rouge-suwon/') &&
+            !event.path.startsWith('/api/admin/dojos/rouge-gwangju/'),
+        ),
+      ).toEqual([])
       expect(
         events
           .filter((event) => event.kind === 'failed')

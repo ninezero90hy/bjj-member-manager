@@ -13,11 +13,7 @@ import { BranchContext } from '../hooks/useBranch'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { createAdminLandingRedirect } from '../services/adminLandingRedirect'
 import { isMemberFilterNavigation } from '../services/adminInPageNavigation'
-import {
-  getAdminNavigationBranchSlug,
-  isAccessNoticeDestination,
-  isAdminNavigation,
-} from '../services/adminRouteNavigation'
+import { isAccessNoticeDestination, isAdminNavigation } from '../services/adminRouteNavigation'
 import { useCompactAdminHeader } from '../hooks/useCompactAdminHeader'
 import { SelectControl } from './SelectControl'
 import { AdminMobileHeader } from './AdminMobileHeader'
@@ -172,10 +168,6 @@ export function AdminLayout({
   if (!branch && mode === 'preview') return <NotFoundPage />
   if (!branch) return <AdminBranchAccessNotice unavailable />
   const adminPath = `/admin/${branch.slug}`
-  const pendingSlug = getAdminNavigationBranchSlug(transition)
-  const menuBranch = availableBranches.find((candidate) => candidate.slug === pendingSlug) ?? branch
-  const menuPath = `/admin/${menuBranch.slug}`
-  const selectBranch = (slug: string) => void navigate(`/admin/${slug}`, { flushSync: true })
   const accessKey = session
     ? `${session.admin.id}:${session.admin.version}:${branch.id}`
     : branch.id
@@ -204,7 +196,7 @@ export function AdminLayout({
       {visibleNavigation.map(({ to, label, icon: Icon, end }) => (
         <NavLink
           key={to}
-          to={to.replace('/admin', menuPath)}
+          to={to.replace('/admin', adminPath)}
           end={end}
           data-return-focus={to === `/admin${GENERAL_ADMIN_PATHS.dashboard}` ? '' : undefined}
           className={({ isActive, isPending }) =>
@@ -226,7 +218,6 @@ export function AdminLayout({
             branch={branch}
             availableBranches={availableBranches}
             returning={returning}
-            onSelectBranch={selectBranch}
           >
             {navigationLinks}
           </AdminMobileHeader>
@@ -249,7 +240,7 @@ export function AdminLayout({
                 <SelectControl
                   aria-label="관리 지점"
                   value={branch.slug}
-                  onChange={(event) => selectBranch(event.target.value)}
+                  onChange={(event) => navigate(`/admin/${event.target.value}`)}
                 >
                   {availableBranches.map((item) => (
                     <option key={item.id} value={item.slug}>
