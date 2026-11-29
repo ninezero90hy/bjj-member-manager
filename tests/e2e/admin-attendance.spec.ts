@@ -1662,3 +1662,104 @@ for (const scope of ['member', 'branch', 'session'] as const) {
     expect(newWrites).toBe(1)
   })
 }
+
+test('지점 전환 중 빠른 출석 메뉴 입력은 새 지점을 유지한다', async ({ page }, testInfo) => {
+  await session(page)
+  await page.route('**/api/admin/me', (route) =>
+    route.fulfill({
+      json: {
+        admin: {
+          id: 'synthetic-admin',
+          name: '가상 관리자',
+          email: 'attendance@example.test',
+          role: 'branch_admin',
+          version: 1,
+        },
+        dojos: [
+          { id: 'rouge-suwon', slug: 'suwon', name: '수원점' },
+          { id: 'rouge-gwangju', slug: 'gwangju', name: '광주점' },
+        ],
+        csrfToken: 'synthetic-csrf',
+        expiresAt: '2026-10-08T00:00:00.000Z',
+      },
+    }),
+  )
+  await page.addInitScript(() => {
+    const clicks: { href: string; url: string }[] = []
+    Object.defineProperty(window, '__branchClicks', { value: clicks })
+    document.addEventListener(
+      'click',
+      (event) => {
+        if (!(event.target instanceof Element)) return
+        const link = event.target.closest('a')
+        if (link?.textContent?.includes('출석 기록'))
+          clicks.push({ href: link.getAttribute('href') ?? '', url: location.pathname })
+      },
+      true,
+    )
+  })
+  let releaseDashboard: (() => void) | undefined
+  let markDashboard: (() => void) | undefined
+  const dashboardWaiting = new Promise<void>((resolve) => {
+    releaseDashboard = resolve
+  })
+  const dashboardStarted = new Promise<void>((resolve) => {
+    markDashboard = resolve
+  })
+  const requests: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/api/admin/dojos/')) requests.push(new URL(request.url()).pathname)
+  })
+  await page.route('**/api/admin/dojos/rouge-gwangju/dashboard', async (route) => {
+    markDashboard?.()
+    await dashboardWaiting
+    await route
+      .fulfill({
+        json: {
+          branchId: 'rouge-gwangju',
+          today: date,
+          expiryThrough: '2026-10-14',
+          attendanceCount: 0,
+          activeCount: 0,
+          expiringCount: 0,
+          members: [],
+        },
+      })
+      .catch(() => undefined)
+  })
+  try {
+    await page.goto('/admin/suwon/attendance')
+    await expect(
+      page.getByText('등록된 회원과 출석 기록이 없습니다.', { exact: true }),
+    ).toBeVisible()
+    await page.getByLabel('관리 지점').selectOption('gwangju')
+    await dashboardStarted
+    const menu = page.getByRole('link', { name: '출석 기록', exact: true })
+    await menu.click()
+    releaseDashboard?.()
+    await expect
+      .poll(async () =>
+        page.evaluate(
+          () =>
+            (window as unknown as { __branchClicks: { href: string; url: string }[] })
+              .__branchClicks.length,
+        ),
+      )
+      .toBe(1)
+    const clicks = await page.evaluate(
+      () =>
+        (window as unknown as { __branchClicks: { href: string; url: string }[] }).__branchClicks,
+    )
+    await testInfo.attach('branch-input.json', {
+      body: JSON.stringify({ clicks, requests, url: page.url() }, null, 2),
+      contentType: 'application/json',
+    })
+    expect(clicks[0].href).toBe('/admin/gwangju/attendance')
+    await expect(page).toHaveURL(/\/admin\/gwangju\/attendance$/)
+    await expect(
+      page.getByText('등록된 회원과 출석 기록이 없습니다.', { exact: true }),
+    ).toBeVisible()
+  } finally {
+    releaseDashboard?.()
+  }
+})
