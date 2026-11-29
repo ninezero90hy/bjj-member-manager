@@ -9,7 +9,7 @@ import {
 } from '../../src/domain/adminAttendance.ts'
 import type { AdminSession } from '../../src/domain/admin.ts'
 import type { AdminDashboard } from '../../src/domain/adminDashboard.ts'
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page, type Request } from '@playwright/test'
 const date = '2026-10-07'
 async function session(page: Page) {
   await page.clock.install({ time: new Date('2026-10-07T00:00:00Z') })
@@ -593,71 +593,172 @@ test('회원 출석 감사는 관리자·사유·한국 시각의 변경 전후�
     JSON.stringify({ id: 'saved', memberId: 'member', checkedInAt: '2026-10-07T00:05:00.000Z' }),
   )
 })
-test('지점 이동 후 늦은 출석 조회 응답은 새 지점의 기록을 덮어쓰지 않는다', async ({ page }) => {
-  await session(page)
-  await page.route('**/api/admin/me', (route) =>
-    route.fulfill({
-      json: {
-        admin: {
-          id: 'synthetic-admin',
-          name: '가상 관리자',
-          email: 'attendance@example.test',
-          role: 'branch_admin',
-          version: 1,
+for (const mode of ['취소', '늦은 성공'] as const) {
+  const title =
+    mode === '늦은 성공'
+      ? '지점 이동 후 늦은 출석 조회 응답은 새 지점의 기록을 덮어쓰지 않는다'
+      : '지점 이동 후 취소된 출석 조회는 새 지점의 기록을 바꾸지 않는다'
+  test(title, async ({ page }) => {
+    await session(page)
+    await page.route('**/api/admin/me', (route) =>
+      route.fulfill({
+        json: {
+          admin: {
+            id: 'synthetic-admin',
+            name: '가상 관리자',
+            email: 'attendance@example.test',
+            role: 'branch_admin',
+            version: 1,
+          },
+          dojos: [
+            { id: 'rouge-suwon', slug: 'suwon', name: '수원점' },
+            { id: 'rouge-gwangju', slug: 'gwangju', name: '광주점' },
+          ],
+          csrfToken: 'synthetic-csrf',
+          expiresAt: '2026-10-08T00:00:00.000Z',
         },
-        dojos: [
-          { id: 'rouge-suwon', slug: 'suwon', name: '수원점' },
-          { id: 'rouge-gwangju', slug: 'gwangju', name: '광주점' },
-        ],
-        csrfToken: 'synthetic-csrf',
-        expiresAt: '2026-10-08T00:00:00.000Z',
-      },
-    }),
-  )
-  let release: (() => void) | undefined
-  const delayed = new Promise<void>((resolve) => {
-    release = resolve
+      }),
+    )
+    if (mode === '늦은 성공') {
+      await page.addInitScript(() => {
+        const reads: { status: number; aborted: boolean; body: unknown }[] = []
+        Object.defineProperty(window, '__lateBranchReads', { value: reads })
+        const originalFetch = window.fetch.bind(window)
+        window.fetch = async (input, init) => {
+          if (
+            typeof input !== 'string' ||
+            new URL(input, location.origin).pathname !==
+              '/api/admin/dojos/rouge-suwon/attendances/members' ||
+            (init?.method ?? 'GET').toUpperCase() !== 'GET'
+          )
+            return originalFetch(input, init)
+          const signal = init?.signal
+          const response = await originalFetch(input, { ...init, signal: undefined })
+          const readJson = response.json.bind(response)
+          response.json = async () => {
+            const body: unknown = await readJson()
+            reads.push({ status: response.status, aborted: signal?.aborted ?? false, body })
+            return body
+          }
+          return response
+        }
+      })
+    }
+    let release: (() => void) | undefined
+    let markStarted: (() => void) | undefined
+    let markFinished: (() => void) | undefined
+    let fulfillError: unknown
+    let suwonRequests = 0
+    const delayed = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve
+    })
+    const finished = new Promise<void>((resolve) => {
+      markFinished = resolve
+    })
+    const failedRequests: string[] = []
+    const gwangjuResponses: number[] = []
+    page.on('response', (response) => {
+      if (
+        new URL(response.url()).pathname === '/api/admin/dojos/rouge-gwangju/attendances/members' &&
+        response.request().method() === 'GET'
+      )
+        gwangjuResponses.push(response.status())
+    })
+    page.on('requestfailed', (request) => {
+      if (new URL(request.url()).pathname === '/api/admin/dojos/rouge-suwon/attendances/members')
+        failedRequests.push(request.failure()?.errorText ?? '')
+    })
+    await page.route('**/api/admin/dojos/rouge-suwon/attendances/members?*', async (route) => {
+      suwonRequests += 1
+      markStarted?.()
+      await delayed
+      if (mode === '취소') {
+        markFinished?.()
+        return
+      }
+      try {
+        await route.fulfill({
+          json: attendanceMembers(new URL(route.request().url()), date, [storedEntry]),
+        })
+      } catch (error) {
+        fulfillError = error
+      } finally {
+        markFinished?.()
+      }
+    })
+    await page.route('**/api/admin/dojos/rouge-gwangju/attendances/members?*', (route) =>
+      route.fulfill({ json: attendanceMembers(new URL(route.request().url())) }),
+    )
+    const nextDashboard: AdminDashboard = {
+      branchId: 'rouge-gwangju',
+      today: date,
+      expiryThrough: '2026-10-14',
+      attendanceCount: 0,
+      activeCount: 0,
+      expiringCount: 0,
+      members: [],
+    }
+    await page.route('**/api/admin/dojos/rouge-gwangju/dashboard', (route) =>
+      route.fulfill({ json: nextDashboard }),
+    )
+    try {
+      await page.goto('/admin/suwon/attendance')
+      await started
+      await page.getByLabel('관리 지점').selectOption('gwangju')
+      await expect(page).toHaveURL(/\/admin\/gwangju$/)
+      await expect(page.getByLabel('관리 지점')).toHaveValue('gwangju')
+      const menu = page.getByRole('link', { name: '출석 기록', exact: true })
+      await expect(menu).toHaveAttribute('href', '/admin/gwangju/attendance')
+      await page
+        .locator('a[href="/admin/gwangju/attendance"]')
+        .getByText('출석 기록', { exact: true })
+        .click()
+      await expect.poll(() => gwangjuResponses).toEqual([200])
+      await expect(page).toHaveURL(/\/admin\/gwangju\/attendance$/)
+      const empty = page.getByText('등록된 회원과 출석 기록이 없습니다.', { exact: true })
+      await expect(empty).toBeVisible()
+      expect(suwonRequests).toBe(1)
+      if (mode === '취소') await expect.poll(() => failedRequests).toEqual(['net::ERR_ABORTED'])
+      release?.()
+      await finished
+      if (mode === '늦은 성공') {
+        expect(fulfillError).toBeUndefined()
+        await expect
+          .poll(() => page.evaluate(() => Reflect.get(window, '__lateBranchReads')))
+          .toEqual([
+            {
+              status: 200,
+              aborted: true,
+              body: expect.objectContaining({
+                branchId: 'rouge-suwon',
+                members: [
+                  expect.objectContaining({
+                    memberId: storedEntry.memberId,
+                    name: storedEntry.name,
+                  }),
+                ],
+              }),
+            },
+          ])
+      }
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      )
+      await expect(page).toHaveURL(/\/admin\/gwangju\/attendance$/)
+      await expect(empty).toBeVisible()
+      await expect(page.getByText(storedEntry.name, { exact: true })).toHaveCount(0)
+      expect(suwonRequests).toBe(1)
+    } finally {
+      release?.()
+    }
   })
-  let markStarted: (() => void) | undefined
-  let markCompleted: (() => void) | undefined
-  const started = new Promise<void>((resolve) => {
-    markStarted = resolve
-  })
-  const completed = new Promise<void>((resolve) => {
-    markCompleted = resolve
-  })
-  await page.route('**/api/admin/dojos/rouge-suwon/attendances/members?*', async (route) => {
-    markStarted?.()
-    await delayed
-    await route
-      .fulfill({ json: attendanceMembers(new URL(route.request().url()), date, [storedEntry]) })
-      .catch(() => undefined)
-    markCompleted?.()
-  })
-  await page.route('**/api/admin/dojos/rouge-gwangju/attendances/members?*', (route) =>
-    route.fulfill({ json: attendanceMembers(new URL(route.request().url())) }),
-  )
-  const nextDashboard: AdminDashboard = {
-    branchId: 'rouge-gwangju',
-    today: date,
-    expiryThrough: '2026-10-14',
-    attendanceCount: 0,
-    activeCount: 0,
-    expiringCount: 0,
-    members: [],
-  }
-  await page.route('**/api/admin/dojos/rouge-gwangju/dashboard', (route) =>
-    route.fulfill({ json: nextDashboard }),
-  )
-  await page.goto('/admin/suwon/attendance')
-  await started
-  await page.getByLabel('관리 지점').selectOption('gwangju')
-  await page.getByRole('link', { name: '출석 기록', exact: true }).click()
-  await expect(page.getByText('등록된 회원과 출석 기록이 없습니다.', { exact: true })).toBeVisible()
-  release?.()
-  await completed
-  await expect(page.getByText(profile.name, { exact: true })).toHaveCount(0)
-})
+}
 
 for (const resource of ['attendance', 'changes'] as const) {
   test(`회원 ${resource} 조회 실패는 해당 목록만 다시 조회한다`, async ({ page }) => {
@@ -1663,103 +1764,254 @@ for (const scope of ['member', 'branch', 'session'] as const) {
   })
 }
 
-test('지점 전환 중 빠른 출석 메뉴 입력은 새 지점을 유지한다', async ({ page }, testInfo) => {
-  await session(page)
-  await page.route('**/api/admin/me', (route) =>
-    route.fulfill({
-      json: {
-        admin: {
-          id: 'synthetic-admin',
-          name: '가상 관리자',
-          email: 'attendance@example.test',
-          role: 'branch_admin',
-          version: 1,
-        },
-        dojos: [
-          { id: 'rouge-suwon', slug: 'suwon', name: '수원점' },
-          { id: 'rouge-gwangju', slug: 'gwangju', name: '광주점' },
-        ],
-        csrfToken: 'synthetic-csrf',
-        expiresAt: '2026-10-08T00:00:00.000Z',
-      },
-    }),
-  )
-  await page.addInitScript(() => {
-    const clicks: { href: string; url: string }[] = []
-    Object.defineProperty(window, '__branchClicks', { value: clicks })
-    document.addEventListener(
-      'click',
-      (event) => {
-        if (!(event.target instanceof Element)) return
-        const link = event.target.closest('a')
-        if (link?.textContent?.includes('출석 기록'))
-          clicks.push({ href: link.getAttribute('href') ?? '', url: location.pathname })
-      },
-      true,
-    )
-  })
-  let releaseDashboard: (() => void) | undefined
-  let markDashboard: (() => void) | undefined
-  const dashboardWaiting = new Promise<void>((resolve) => {
-    releaseDashboard = resolve
-  })
-  const dashboardStarted = new Promise<void>((resolve) => {
-    markDashboard = resolve
-  })
-  const requests: string[] = []
-  page.on('request', (request) => {
-    if (request.url().includes('/api/admin/dojos/')) requests.push(new URL(request.url()).pathname)
-  })
-  await page.route('**/api/admin/dojos/rouge-gwangju/dashboard', async (route) => {
-    markDashboard?.()
-    await dashboardWaiting
-    await route
-      .fulfill({
+for (const device of ['desktop', 'mobile'] as const) {
+  const title =
+    device === 'desktop'
+      ? '지점 전환 중 빠른 출석 메뉴 입력은 새 지점을 유지한다'
+      : '모바일 지점 전환 중 빠른 출석 메뉴 입력은 새 지점을 유지한다'
+  test(title, async ({ page }, testInfo) => {
+    if (device === 'mobile') await page.setViewportSize({ width: 390, height: 844 })
+    await session(page)
+    await page.route('**/api/admin/me', (route) =>
+      route.fulfill({
         json: {
-          branchId: 'rouge-gwangju',
-          today: date,
-          expiryThrough: '2026-10-14',
-          attendanceCount: 0,
-          activeCount: 0,
-          expiringCount: 0,
-          members: [],
+          admin: {
+            id: 'synthetic-admin',
+            name: '가상 관리자',
+            email: 'attendance@example.test',
+            role: 'branch_admin',
+            version: 1,
+          },
+          dojos: [
+            { id: 'rouge-suwon', slug: 'suwon', name: '수원점' },
+            { id: 'rouge-gwangju', slug: 'gwangju', name: '광주점' },
+          ],
+          csrfToken: 'synthetic-csrf',
+          expiresAt: '2026-10-08T00:00:00.000Z',
         },
-      })
-      .catch(() => undefined)
-  })
-  try {
-    await page.goto('/admin/suwon/attendance')
-    await expect(
-      page.getByText('등록된 회원과 출석 기록이 없습니다.', { exact: true }),
-    ).toBeVisible()
-    await page.getByLabel('관리 지점').selectOption('gwangju')
-    await dashboardStarted
-    const menu = page.getByRole('link', { name: '출석 기록', exact: true })
-    await menu.click()
-    releaseDashboard?.()
-    await expect
-      .poll(async () =>
-        page.evaluate(
-          () =>
-            (window as unknown as { __branchClicks: { href: string; url: string }[] })
-              .__branchClicks.length,
-        ),
-      )
-      .toBe(1)
-    const clicks = await page.evaluate(
-      () =>
-        (window as unknown as { __branchClicks: { href: string; url: string }[] }).__branchClicks,
+      }),
     )
-    await testInfo.attach('branch-input.json', {
-      body: JSON.stringify({ clicks, requests, url: page.url() }, null, 2),
-      contentType: 'application/json',
+    await page.addInitScript(() => {
+      const clicks: { href: string; url: string }[] = []
+      Object.defineProperty(window, '__branchClicks', { value: clicks })
+      document.addEventListener(
+        'click',
+        (event) => {
+          if (!(event.target instanceof Element)) return
+          const link = event.target.closest('a')
+          if (link?.textContent?.includes('출석 기록'))
+            clicks.push({ href: link.getAttribute('href') ?? '', url: location.pathname })
+        },
+        true,
+      )
     })
-    expect(clicks[0].href).toBe('/admin/gwangju/attendance')
-    await expect(page).toHaveURL(/\/admin\/gwangju\/attendance$/)
-    await expect(
-      page.getByText('등록된 회원과 출석 기록이 없습니다.', { exact: true }),
-    ).toBeVisible()
-  } finally {
-    releaseDashboard?.()
-  }
-})
+    let releaseSuwon: (() => void) | undefined
+    let markSuwon: (() => void) | undefined
+    let finishSuwon: (() => void) | undefined
+    let suwonWasStarted = false
+    let releaseDashboard: (() => void) | undefined
+    let markDashboard: (() => void) | undefined
+    let finishDashboard: (() => void) | undefined
+    let dashboardWasStarted = false
+    const suwonWaiting = new Promise<void>((resolve) => {
+      releaseSuwon = resolve
+    })
+    const suwonStarted = new Promise<void>((resolve) => {
+      markSuwon = resolve
+    })
+    const suwonFinished = new Promise<void>((resolve) => {
+      finishSuwon = resolve
+    })
+    const dashboardFinished = new Promise<void>((resolve) => {
+      finishDashboard = resolve
+    })
+    const dashboardWaiting = new Promise<void>((resolve) => {
+      releaseDashboard = resolve
+    })
+    const dashboardStarted = new Promise<void>((resolve) => {
+      markDashboard = resolve
+    })
+    const requestIds = new Map<Request, number>()
+    const events: { kind: string; id: number; path: string; result?: string | number }[] = []
+    const fixtureErrors: { request: Request; message: string }[] = []
+    const snapshots: { phase: string; href: string | null; url: string }[] = []
+    const relevantPath = (request: Request) => {
+      const path = new URL(request.url()).pathname
+      if (request.method() !== 'GET') return false
+      return (
+        path === '/api/admin/dojos/rouge-suwon/attendances/members' ||
+        path === '/api/admin/dojos/rouge-gwangju/attendances/members' ||
+        path === '/api/admin/dojos/rouge-gwangju/dashboard'
+      )
+    }
+    page.on('request', (request) => {
+      if (!relevantPath(request)) return
+      const id = requestIds.size + 1
+      requestIds.set(request, id)
+      events.push({ kind: 'request', id, path: new URL(request.url()).pathname })
+    })
+    page.on('response', (response) => {
+      const request = response.request()
+      const id = requestIds.get(request)
+      if (!id) return
+      events.push({
+        kind: 'response',
+        id,
+        path: new URL(request.url()).pathname,
+        result: response.status(),
+      })
+    })
+    page.on('requestfailed', (request) => {
+      const id = requestIds.get(request)
+      if (!id) return
+      events.push({
+        kind: 'failed',
+        id,
+        path: new URL(request.url()).pathname,
+        result: request.failure()?.errorText ?? '',
+      })
+    })
+    let suwonCount = 0
+    await page.route('**/api/admin/dojos/rouge-suwon/attendances/members?*', async (route) => {
+      suwonCount += 1
+      const first = suwonCount === 1
+      if (first) {
+        suwonWasStarted = true
+        markSuwon?.()
+        await suwonWaiting
+      }
+      try {
+        await route.fulfill({
+          json: attendanceMembers(new URL(route.request().url()), date, [storedEntry]),
+        })
+      } catch (error) {
+        fixtureErrors.push({ request: route.request(), message: String(error) })
+      } finally {
+        if (first) finishSuwon?.()
+      }
+    })
+    await page.route('**/api/admin/dojos/rouge-gwangju/dashboard', async (route) => {
+      dashboardWasStarted = true
+      markDashboard?.()
+      await dashboardWaiting
+      try {
+        await route.fulfill({
+          json: {
+            branchId: 'rouge-gwangju',
+            today: date,
+            expiryThrough: '2026-10-14',
+            attendanceCount: 0,
+            activeCount: 0,
+            expiringCount: 0,
+            members: [],
+          },
+        })
+      } catch (error) {
+        fixtureErrors.push({ request: route.request(), message: String(error) })
+      } finally {
+        finishDashboard?.()
+      }
+    })
+    try {
+      await page.goto('/admin/suwon/attendance')
+      await suwonStarted
+      if (device === 'mobile') await page.getByRole('button', { name: '관리자 메뉴 열기' }).click()
+      const menu = page.getByRole('link', { name: '출석 기록', exact: true })
+      await expect(menu).toHaveAttribute('href', '/admin/suwon/attendance')
+      expect(suwonCount).toBe(1)
+      const firstSuwonId = events.find(
+        (event) =>
+          event.kind === 'request' &&
+          event.path === '/api/admin/dojos/rouge-suwon/attendances/members',
+      )?.id
+      expect(firstSuwonId).toBeDefined()
+      await page.getByLabel('관리 지점').selectOption('gwangju')
+      await dashboardStarted
+      snapshots.push({
+        phase: 'before-click',
+        href: await menu.getAttribute('href'),
+        url: page.url(),
+      })
+      await menu.click()
+      snapshots.push({
+        phase: 'after-click',
+        href: await menu.getAttribute('href'),
+        url: page.url(),
+      })
+      releaseDashboard?.()
+      await expect
+        .poll(() => page.evaluate(() => Reflect.get(window, '__branchClicks')))
+        .toHaveLength(1)
+      const clicks: unknown = await page.evaluate(() => Reflect.get(window, '__branchClicks'))
+      expect(clicks).toEqual([expect.objectContaining({ href: '/admin/gwangju/attendance' })])
+      await expect(page).toHaveURL(/\/admin\/gwangju\/attendance$/)
+      await expect
+        .poll(() =>
+          events
+            .filter(
+              (event) =>
+                event.path === '/api/admin/dojos/rouge-gwangju/attendances/members' &&
+                event.kind === 'response',
+            )
+            .map((event) => event.result),
+        )
+        .toEqual([200])
+      await expect(
+        page.getByText('등록된 회원과 출석 기록이 없습니다.', { exact: true }),
+      ).toBeVisible()
+      await expect
+        .poll(() =>
+          events
+            .filter(
+              (event) =>
+                event.path === '/api/admin/dojos/rouge-suwon/attendances/members' &&
+                event.kind === 'failed',
+            )
+            .map((event) => event.result),
+        )
+        .toEqual(['net::ERR_ABORTED'])
+      expect(suwonCount).toBe(1)
+      releaseSuwon?.()
+      await suwonFinished
+      await dashboardFinished
+      for (const { request, message } of fixtureErrors)
+        expect(request.failure()?.errorText, message).toBe('net::ERR_ABORTED')
+      await expect(page.getByText(storedEntry.name, { exact: true })).toHaveCount(0)
+      expect(
+        events
+          .filter((event) => event.kind === 'failed')
+          .every(
+            (event) =>
+              event.result === 'net::ERR_ABORTED' &&
+              (event.id === firstSuwonId ||
+                event.path === '/api/admin/dojos/rouge-gwangju/dashboard'),
+          ),
+      ).toBe(true)
+    } finally {
+      releaseSuwon?.()
+      releaseDashboard?.()
+      if (suwonWasStarted) await suwonFinished
+      if (dashboardWasStarted) await dashboardFinished
+      const clicks: unknown = await page
+        .evaluate(() => Reflect.get(window, '__branchClicks'))
+        .catch(() => undefined)
+      await testInfo.attach('branch-input.json', {
+        body: JSON.stringify(
+          {
+            clicks,
+            snapshots,
+            events,
+            fixtureErrors: fixtureErrors.map(({ request, message }) => ({
+              id: requestIds.get(request),
+              failure: request.failure()?.errorText,
+              message,
+            })),
+          },
+          null,
+          2,
+        ),
+        contentType: 'application/json',
+      })
+    }
+  })
+}
