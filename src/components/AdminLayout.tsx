@@ -13,7 +13,11 @@ import { BranchContext } from '../hooks/useBranch'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { createAdminLandingRedirect } from '../services/adminLandingRedirect'
 import { isMemberFilterNavigation } from '../services/adminInPageNavigation'
-import { isAccessNoticeDestination, isAdminNavigation } from '../services/adminRouteNavigation'
+import {
+  getAdminNavigationBranchSlug,
+  isAccessNoticeDestination,
+  isAdminNavigation,
+} from '../services/adminRouteNavigation'
 import { useCompactAdminHeader } from '../hooks/useCompactAdminHeader'
 import { SelectControl } from './SelectControl'
 import { AdminMobileHeader } from './AdminMobileHeader'
@@ -22,7 +26,6 @@ import { SessionLoadingPage } from './SessionLoadingPage'
 import { NotFoundPage } from '../pages/ProjectPages'
 import {
   Link,
-  matchPath,
   Navigate,
   NavLink,
   Outlet,
@@ -169,11 +172,7 @@ export function AdminLayout({
   if (!branch && mode === 'preview') return <NotFoundPage />
   if (!branch) return <AdminBranchAccessNotice unavailable />
   const adminPath = `/admin/${branch.slug}`
-  const pendingPath = transition.location?.pathname
-  const pendingSlug =
-    pendingPath && isAdminNavigation(transition) && !matchPath('/admin/accounts', pendingPath)
-      ? matchPath('/admin/:branchSlug/*', pendingPath)?.params.branchSlug
-      : undefined
+  const pendingSlug = getAdminNavigationBranchSlug(transition)
   const menuBranch = availableBranches.find((candidate) => candidate.slug === pendingSlug) ?? branch
   const menuPath = `/admin/${menuBranch.slug}`
   const selectBranch = (slug: string) => void navigate(`/admin/${slug}`, { flushSync: true })

@@ -11,7 +11,48 @@ import type { AdminSession } from '../../src/domain/admin.ts'
 import type { AdminDashboard } from '../../src/domain/adminDashboard.ts'
 import { test, expect, type Page, type Request } from '@playwright/test'
 const date = '2026-10-07'
-async function session(page: Page) {
+const suwon = { id: 'rouge-suwon', slug: 'suwon', name: '수원점' }
+const gwangju = { id: 'rouge-gwangju', slug: 'gwangju', name: '광주점' }
+const gwangjuDashboard: AdminDashboard = {
+  branchId: gwangju.id,
+  today: date,
+  expiryThrough: '2026-10-14',
+  attendanceCount: 0,
+  activeCount: 0,
+  expiringCount: 0,
+  members: [],
+}
+
+function requestGate() {
+  let release: () => void = () => undefined
+  let markStarted: () => void = () => undefined
+  let markFinished: () => void = () => undefined
+  let active = false
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const started = new Promise<void>((resolve) => {
+    markStarted = resolve
+  })
+  const finished = new Promise<void>((resolve) => {
+    markFinished = resolve
+  })
+  return {
+    started,
+    async hold() {
+      active = true
+      markStarted()
+      await waiting
+    },
+    release,
+    finish: markFinished,
+    async settle() {
+      if (active) await finished
+    },
+  }
+}
+
+async function session(page: Page, dojos: AdminSession['dojos'] = [suwon]) {
   await page.clock.install({ time: new Date('2026-10-07T00:00:00Z') })
   await page.route('**/api/admin/auth/config', (route) =>
     route.fulfill({
@@ -31,7 +72,7 @@ async function session(page: Page) {
       role: 'branch_admin',
       version: 1,
     },
-    dojos: [{ id: 'rouge-suwon', slug: 'suwon', name: '수원점' }],
+    dojos,
     csrfToken: 'synthetic-csrf',
     expiresAt: '2026-10-08T00:00:00.000Z',
   }
@@ -599,26 +640,7 @@ for (const mode of ['취소', '늦은 성공'] as const) {
       ? '지점 이동 후 늦은 출석 조회 응답은 새 지점의 기록을 덮어쓰지 않는다'
       : '지점 이동 후 취소된 출석 조회는 새 지점의 기록을 바꾸지 않는다'
   test(title, async ({ page }) => {
-    await session(page)
-    await page.route('**/api/admin/me', (route) =>
-      route.fulfill({
-        json: {
-          admin: {
-            id: 'synthetic-admin',
-            name: '가상 관리자',
-            email: 'attendance@example.test',
-            role: 'branch_admin',
-            version: 1,
-          },
-          dojos: [
-            { id: 'rouge-suwon', slug: 'suwon', name: '수원점' },
-            { id: 'rouge-gwangju', slug: 'gwangju', name: '광주점' },
-          ],
-          csrfToken: 'synthetic-csrf',
-          expiresAt: '2026-10-08T00:00:00.000Z',
-        },
-      }),
-    )
+    await session(page, [suwon, gwangju])
     if (mode === '늦은 성공') {
       await page.addInitScript(() => {
         const reads: { status: number; aborted: boolean; body: unknown }[] = []
@@ -692,17 +714,8 @@ for (const mode of ['취소', '늦은 성공'] as const) {
     await page.route('**/api/admin/dojos/rouge-gwangju/attendances/members?*', (route) =>
       route.fulfill({ json: attendanceMembers(new URL(route.request().url())) }),
     )
-    const nextDashboard: AdminDashboard = {
-      branchId: 'rouge-gwangju',
-      today: date,
-      expiryThrough: '2026-10-14',
-      attendanceCount: 0,
-      activeCount: 0,
-      expiringCount: 0,
-      members: [],
-    }
     await page.route('**/api/admin/dojos/rouge-gwangju/dashboard', (route) =>
-      route.fulfill({ json: nextDashboard }),
+      route.fulfill({ json: gwangjuDashboard }),
     )
     try {
       await page.goto('/admin/suwon/attendance')
@@ -756,6 +769,7 @@ for (const mode of ['취소', '늦은 성공'] as const) {
       expect(suwonRequests).toBe(1)
     } finally {
       release?.()
+      if (suwonRequests > 0) await finished
     }
   })
 }
@@ -1771,26 +1785,7 @@ for (const device of ['desktop', 'mobile'] as const) {
       : '모바일 지점 전환 중 빠른 출석 메뉴 입력은 새 지점을 유지한다'
   test(title, async ({ page }, testInfo) => {
     if (device === 'mobile') await page.setViewportSize({ width: 390, height: 844 })
-    await session(page)
-    await page.route('**/api/admin/me', (route) =>
-      route.fulfill({
-        json: {
-          admin: {
-            id: 'synthetic-admin',
-            name: '가상 관리자',
-            email: 'attendance@example.test',
-            role: 'branch_admin',
-            version: 1,
-          },
-          dojos: [
-            { id: 'rouge-suwon', slug: 'suwon', name: '수원점' },
-            { id: 'rouge-gwangju', slug: 'gwangju', name: '광주점' },
-          ],
-          csrfToken: 'synthetic-csrf',
-          expiresAt: '2026-10-08T00:00:00.000Z',
-        },
-      }),
-    )
+    await session(page, [suwon, gwangju])
     await page.addInitScript(() => {
       const clicks: { href: string; url: string }[] = []
       Object.defineProperty(window, '__branchClicks', { value: clicks })
@@ -1805,32 +1800,8 @@ for (const device of ['desktop', 'mobile'] as const) {
         true,
       )
     })
-    let releaseSuwon: (() => void) | undefined
-    let markSuwon: (() => void) | undefined
-    let finishSuwon: (() => void) | undefined
-    let suwonWasStarted = false
-    let releaseDashboard: (() => void) | undefined
-    let markDashboard: (() => void) | undefined
-    let finishDashboard: (() => void) | undefined
-    let dashboardWasStarted = false
-    const suwonWaiting = new Promise<void>((resolve) => {
-      releaseSuwon = resolve
-    })
-    const suwonStarted = new Promise<void>((resolve) => {
-      markSuwon = resolve
-    })
-    const suwonFinished = new Promise<void>((resolve) => {
-      finishSuwon = resolve
-    })
-    const dashboardFinished = new Promise<void>((resolve) => {
-      finishDashboard = resolve
-    })
-    const dashboardWaiting = new Promise<void>((resolve) => {
-      releaseDashboard = resolve
-    })
-    const dashboardStarted = new Promise<void>((resolve) => {
-      markDashboard = resolve
-    })
+    const suwonGate = requestGate()
+    const dashboardGate = requestGate()
     const requestIds = new Map<Request, number>()
     const events: { kind: string; id: number; path: string; result?: string | number }[] = []
     const fixtureErrors: { request: Request; message: string }[] = []
@@ -1876,9 +1847,7 @@ for (const device of ['desktop', 'mobile'] as const) {
       suwonCount += 1
       const first = suwonCount === 1
       if (first) {
-        suwonWasStarted = true
-        markSuwon?.()
-        await suwonWaiting
+        await suwonGate.hold()
       }
       try {
         await route.fulfill({
@@ -1887,34 +1856,22 @@ for (const device of ['desktop', 'mobile'] as const) {
       } catch (error) {
         fixtureErrors.push({ request: route.request(), message: String(error) })
       } finally {
-        if (first) finishSuwon?.()
+        if (first) suwonGate.finish()
       }
     })
     await page.route('**/api/admin/dojos/rouge-gwangju/dashboard', async (route) => {
-      dashboardWasStarted = true
-      markDashboard?.()
-      await dashboardWaiting
+      await dashboardGate.hold()
       try {
-        await route.fulfill({
-          json: {
-            branchId: 'rouge-gwangju',
-            today: date,
-            expiryThrough: '2026-10-14',
-            attendanceCount: 0,
-            activeCount: 0,
-            expiringCount: 0,
-            members: [],
-          },
-        })
+        await route.fulfill({ json: gwangjuDashboard })
       } catch (error) {
         fixtureErrors.push({ request: route.request(), message: String(error) })
       } finally {
-        finishDashboard?.()
+        dashboardGate.finish()
       }
     })
     try {
       await page.goto('/admin/suwon/attendance')
-      await suwonStarted
+      await suwonGate.started
       if (device === 'mobile') await page.getByRole('button', { name: '관리자 메뉴 열기' }).click()
       const menu = page.getByRole('link', { name: '출석 기록', exact: true })
       await expect(menu).toHaveAttribute('href', '/admin/suwon/attendance')
@@ -1926,7 +1883,7 @@ for (const device of ['desktop', 'mobile'] as const) {
       )?.id
       expect(firstSuwonId).toBeDefined()
       await page.getByLabel('관리 지점').selectOption('gwangju')
-      await dashboardStarted
+      await dashboardGate.started
       snapshots.push({
         phase: 'before-click',
         href: await menu.getAttribute('href'),
@@ -1935,10 +1892,15 @@ for (const device of ['desktop', 'mobile'] as const) {
       await menu.click()
       snapshots.push({
         phase: 'after-click',
-        href: await menu.getAttribute('href'),
-        url: page.url(),
+        ...(await page.evaluate(() => ({
+          href:
+            Array.from(document.querySelectorAll('nav a'))
+              .find((link) => link.textContent?.includes('출석 기록'))
+              ?.getAttribute('href') ?? null,
+          url: location.href,
+        }))),
       })
-      releaseDashboard?.()
+      dashboardGate.release()
       await expect
         .poll(() => page.evaluate(() => Reflect.get(window, '__branchClicks')))
         .toHaveLength(1)
@@ -1959,6 +1921,8 @@ for (const device of ['desktop', 'mobile'] as const) {
       await expect(
         page.getByText('등록된 회원과 출석 기록이 없습니다.', { exact: true }),
       ).toBeVisible()
+      if (device === 'mobile')
+        await expect(page.locator('dialog[aria-label="관리자 메뉴"]')).not.toBeVisible()
       await expect
         .poll(() =>
           events
@@ -1971,9 +1935,9 @@ for (const device of ['desktop', 'mobile'] as const) {
         )
         .toEqual(['net::ERR_ABORTED'])
       expect(suwonCount).toBe(1)
-      releaseSuwon?.()
-      await suwonFinished
-      await dashboardFinished
+      suwonGate.release()
+      await suwonGate.settle()
+      await dashboardGate.settle()
       for (const { request, message } of fixtureErrors)
         expect(request.failure()?.errorText, message).toBe('net::ERR_ABORTED')
       await expect(page.getByText(storedEntry.name, { exact: true })).toHaveCount(0)
@@ -1988,10 +1952,10 @@ for (const device of ['desktop', 'mobile'] as const) {
           ),
       ).toBe(true)
     } finally {
-      releaseSuwon?.()
-      releaseDashboard?.()
-      if (suwonWasStarted) await suwonFinished
-      if (dashboardWasStarted) await dashboardFinished
+      suwonGate.release()
+      dashboardGate.release()
+      await suwonGate.settle()
+      await dashboardGate.settle()
       const clicks: unknown = await page
         .evaluate(() => Reflect.get(window, '__branchClicks'))
         .catch(() => undefined)
