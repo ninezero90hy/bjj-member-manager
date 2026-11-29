@@ -114,7 +114,7 @@ API와 브라우저 요청은 `no-store`를 사용한다. 지점 전환·재조�
 
 ## D1 데이터 모델·마이그레이션
 
-D1의 SQLite 모델을 사용한다. 아래 16개 업무 테이블을 `migrations/0001_initial_schema.sql`의 STRICT 테이블·복합 참조·유일 제약으로 구현했다. `0002_admin_auth.sql`은 관리자 표시 정보·버전과 검증된 등록 신청·로그인 challenge 테이블을 추가하므로 현재 전체 테이블은 18개다. 계정·세션·권한 저장과 API는 [관리자 인증 안내](admin-auth.md)를 따른다. 로컬 화면은 가상 회원·상품과 관련 업무 이력을 조회한다. 별도 원격 개발 DB는 초기 스키마 적용 당시 회원 0명이었고, 이후 사용자 승인으로 용량 측정용 가상 회원 400명을 일회 수동 적용해 조회 API에 사용한다. 원격 health 자체는 업무 테이블을 읽지 않는다. 적용·재실행·환경 분리와 DB 제약 검증은 [D1 개발 안내](database-development.md)를 따른다. [D1 마이그레이션](https://developers.cloudflare.com/d1/reference/migrations/)
+D1의 SQLite 모델을 사용한다. 아래 16개 업무 테이블을 `migrations/0001_initial_schema.sql`의 STRICT 테이블·복합 참조·유일 제약으로 구현했다. `0002_admin_auth.sql`은 관리자 표시 정보·버전과 검증된 등록 신청·로그인 challenge 테이블을 추가했으며 당시 전체 테이블은 18개였다. 이후 마이그레이션은 `migrations/`를 따른다. 계정·세션·권한 저장과 API는 [관리자 인증 안내](admin-auth.md)를 따른다. 로컬 화면은 가상 회원·상품과 관련 업무 이력을 조회한다. 별도 원격 개발 DB는 초기 스키마 적용 당시 회원 0명이었고, 이후 사용자 승인으로 용량 측정용 가상 회원 400명을 일회 수동 적용해 조회 API에 사용한다. 원격 health 자체는 업무 테이블을 읽지 않는다. 적용·재실행·환경 분리와 DB 제약 검증은 [D1 개발 안내](database-development.md)를 따른다. [D1 마이그레이션](https://developers.cloudflare.com/d1/reference/migrations/)
 
 | 테이블                      | 핵심 데이터                                                                                     | 제약·규칙                                          |
 | --------------------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------- |
@@ -359,7 +359,7 @@ Vite 정적 빌드와 `/api/*` Workers API를 같은 출처로 제공한다. SPA
 
 CLI의 로컬 마이그레이션 `--persist-to .wrangler/state/<환경>`과 Vite 플러그인의 `persistState.path`는 같은 환경 폴더를 사용하며 내부 D1 상태는 그 아래 `v3/d1`에 생성된다. seed의 `getPlatformProxy`는 `v3`를 자동 추가하지 않으므로 `.wrangler/state/<환경>/v3`를 명시한다. 이 경로가 달라지면 마이그레이션·seed·화면이 서로 다른 DB를 읽으므로 함께 검증한다. E2E는 `test` 환경과 임시 `TEST_D1_STATE_PATH`로 별도 DB를 준비하고 종료 시 정리한다.
 
-기본 미설정·`production` 환경에는 `DB` binding과 `PREVIEW_ENABLED`가 없다. 이 환경의 health·가상 조회는 DB를 읽기 전에 JSON 503으로 거절한다. `workers_dev`·`preview_urls`를 끄고 `npm run build`는 Vite의 클라이언트·Worker 출력과 Wrangler dry-run을 검증한다. 운영 배포·운영 인증·업무 저장이 이 빌드에 포함된 것으로 해석하지 않는다.
+기본 미설정·`production` 환경에는 `DB` binding과 `PREVIEW_ENABLED`가 없다. 이 환경의 health·가상 조회는 DB를 읽기 전에 JSON 503으로 거절한다. `workers_dev`·`preview_urls`를 끄고 `npm run build`는 Vite의 클라이언트·Worker 출력과 Wrangler dry-run을 검증한다. 이 빌드의 dry-run을 실제 운영 설정 검증이나 배포로 해석하지 않는다. 실제 운영 대상과 승인 절차는 [운영 배포 실행서](production-deployment.md)를 따른다.
 
 기존 원격 가상 조회 Worker는 `wrangler.remote.example.jsonc`에서 준비한 Git 제외 실제 설정으로 가상 조회 API만 배포한다. 별도 개발 D1·`APP_ENV: development`·`PREVIEW_ENABLED`와 가상 표식을 사용하며 화면 assets·운영 DB·실제 회원 자료·운영 인증 비밀을 포함하지 않는다. 로컬 설정의 `remote: false`는 배포된 Worker의 원격 DB 접근을 막지 않으므로 실제 개발 DB ID와 binding의 일치를 별도로 확인한다. 일반 로컬 실행은 `remoteBindings: false`를 유지해 이 원격 DB에 접근하지 않는다. 사용자 대시보드에서 Free · $0 · Current plan을 확인한 뒤 초기 배포했으며 실제 설정·내보내기·가상 용량 SQL·개별 측정 원문은 `.wrangler/remote/`에 보관하고 Git에서 제외한다.
 
@@ -379,7 +379,7 @@ Google 관리자 인증·계정·현재 지점 권한 검사는 구현했고 로
 
 회원 기본 정보의 인증 등록, 달력 개월 계산, 회원권 구매/연장, 기간 조정, 보상·환불 기록, 휴회 등록·취소·조기 복귀를 구현했다. 기기 권한과 등록 기기 후보 조회·선택을 구현했다. 등록 기기 출석 저장·동일 키 재확인은 [출석 안내](kiosk-attendance.md)를 따른다. 기존 확정 날짜를 개월 규칙으로 다시 계산하지 않으며 실제 운영 데이터 이전은 가상 seed와 별개의 검토·권한·복구 절차를 따른다. 인증 없는 preview가 운영 DB를 읽지 못하도록 현재 환경과 표식 조건을 유지한다.
 
-운영 투입은 인증·기기·업무 쓰기·복구·계정 사용량과 실제 업무의 원격 무료 한도 검증 완료 기준을 모두 충족한 뒤 진행한다.
+전체 운영 투입은 인증·기기·업무 쓰기·복구·계정 사용량과 실제 업무의 원격 무료 한도 검증 완료 기준을 모두 충족한 뒤 진행한다. 2026-11-27의 개별 운영 배포 회차는 이 전체 완료와 구분하며 [운영 배포 실행서](production-deployment.md)에 기록한다. 남은 기준은 [운영 검증](operational-validation.md)을 따른다.
 
 인증된 회원 상세는 `GET /api/admin/dojos/:dojoId/members/:memberId`로 직접 조회한다. 목록·상세 응답은 환경과 한국 날짜를 포함하며 다른 지점의 회원 ID를 찾으면404다. 화면은 인증 없는 가상 미리보기와 이 API를 분리한다. 자세한 계약은 [회원 관리 안내](member-management.md)를 따른다.
 

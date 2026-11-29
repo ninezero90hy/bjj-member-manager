@@ -1,10 +1,10 @@
-# Google 인증용 원격 개발 환경
+# Google 인증용 원격 개발 환경 당시 기록 (2026-10-05~06)
 
-## 배포 위치와 현재 상태
+## 2026-10-05 배포 위치와 당시 상태
 
 SPA와 API를 Cloudflare Workers Free의 **동일한 HTTPS 출처**에서 제공한다. 별도 서버 인스턴스나 Cloudflare Pages를 추가하지 않고 하나의 Worker에 Vite 빌드의 정적 파일과 기존 인증 API를 함께 배포했다.
 
-- 개발 화면: <https://bjj-member-manager-development-google-auth.gkoreamanr.workers.dev/login>
+- 당시 개발 화면: <https://bjj-member-manager-development-google-auth.gkoreamanr.workers.dev/login>
 - Worker: `bjj-member-manager-development-google-auth`
 - D1: 같은 이름의 별도 원격 개발 DB. 기존 원격 가상 조회 DB와 로컬 DB에서 분리한다.
 - 배포일: 2026-10-05. 확인 버전: `80ec6455-f6b7-4a16-8103-28a3a8b98039`.
@@ -27,6 +27,8 @@ Google OAuth 클라이언트의 승인된 JavaScript 출처에 위 HTTPS 출처�
 
 ## 설정과 재배포
 
+아래는 2026-10-05 원격 개발 회차의 기록이다. 같은 이름 `bjj-member-manager-development-google-auth`는 후속 실제 운영 대상에도 사용됐다. 이 예시를 현재 운영 설정이나 재배포 승인으로 사용하지 말고 [운영 배포 실행서](production-deployment.md)에서 대상·설정·승인을 확인한다.
+
 추적되는 템플릿은 [`wrangler.google-auth.example.jsonc`](../wrangler.google-auth.example.jsonc)이며 ID·클라이언트·출처는 자리표시자다. 실제 설정은 `.wrangler/remote/google-auth-spa/wrangler.jsonc`에 보관한다. 해당 위치에서는 다음 상대 경로를 사용한다.
 
 - `$schema`: `../../../node_modules/wrangler/config-schema.json`
@@ -37,6 +39,8 @@ Google OAuth 클라이언트의 승인된 JavaScript 출처에 위 HTTPS 출처�
 `APP_ENV=development`, `PREVIEW_ENABLED=true`, `AUTH_ENABLED=true`, `AUTH_MEASUREMENT_ENABLED=true`를 유지한다. `AUTH_ORIGIN`과 Google의 허용 JavaScript 출처는 실제 Worker HTTPS 출처와 정확히 일치해야 한다. `GOOGLE_CLIENT_ID`는 웹 클라이언트의 공개 ID이며 client secret은 사용하지 않는다.
 
 빌드가 생성하는 기본 배포 설정과 이 환경을 혼동하지 않도록 아래 명령에서 **별도 config를 명시**한다. 기본 `wrangler.jsonc`나 기존 `wrangler.remote.example.jsonc`로 이 환경을 배포하지 않는다.
+
+**경고:** 아래는 당시 명령 원문이다. 같은 이름이 현재 운영 대상에도 사용되므로 실행하지 말고 [운영 배포 실행서](production-deployment.md)에서 현재 대상·설정·승인을 확인한다.
 
 ```bash
 npm run build
@@ -79,7 +83,7 @@ npx wrangler deploy \
 
 2026-10-06 [관리자 접근 상세 검증](admin-access-validation.md)을 완료했다. 실제 Google 로그인·재인증·로그아웃의 브라우저 기록 11건과 별도 가상 관리자 HTTP 24건을 구분했다. 실제 세션 교체·폐기를 D1에서도 확인했으며 가상 계정의 지점 권한 제거·재배정·비활성화는 동일 쿠키의 다음 요청부터 반영됐다. 총관리자 권한과 가상 회원 400명은 유지했고 임시 계정·세션은 비활성화·폐기하며 감사 이력을 보존했다.
 
-검증 페이지는 `npm run build` 다음 `npm run prepare:auth-harness:remote`로 명시적으로 추가하고 위 별도 config로 배포한다. 확인 버전은 `671db2ec-75f0-4bf5-8462-8208a20e7c7c`다. 일반 빌드에는 포함하지 않으며 실제 Google 검증을 우회하는 API를 추가하지 않는다.
+2026-10-06 당시 검증 페이지는 `npm run build` 다음 `npm run prepare:auth-harness:remote`로 명시적으로 추가하고 위 별도 config로 배포한다. 확인 버전은 `671db2ec-75f0-4bf5-8462-8208a20e7c7c`다. 일반 빌드에는 포함하지 않으며 실제 Google 검증을 우회하는 API를 추가하지 않는다.
 
 실제 Google 인증의 원격 측정·현재 CPU 미충족·캐시 조건·로그 대조는 [Google 인증 CPU 개선·재측정](google-auth-cpu-improvement.md)을 따른다. 이전 회차는 [실제 Google 인증 실측](google-auth-measurement.md)에 보존한다. 이슈 [#4](https://github.com/ninezero90hy/bjj-member-manager/issues/4)의 완료 기준과 [PR #22](https://github.com/ninezero90hy/bjj-member-manager/pull/22)의 상태를 확인한 뒤 후속 업무에 착수한다. 회원 등록·검색·상세 이슈 #5는 아직 착수하지 않았다.
 

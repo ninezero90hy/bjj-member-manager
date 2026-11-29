@@ -20,6 +20,8 @@
 | `npm run format:check`                                                               | Prettier 서식                                                        | 업무 규칙·책임 분리를 판단하지 않는다.                        |
 | `npm run lint:docs`                                                                  | 변경 문서·변경된 대상을 가리키는 기존 Markdown의 로컬 파일/제목 링크 | 외부 URL·HTML 링크/비 Markdown 앵커는 검사하지 않는다.        |
 | `npm run lint`                                                                       | Oxlint와 AST 스타일 검사                                             | 이름·상수 의미·주석 유용성은 diff 리뷰로 확인한다.            |
+| `npm run test:pwa`                                                                   | 생성된 PWA manifest가 설정과 일치하는지 확인                         | 실제 기기 설치를 검증하지 않는다.                             |
+| `npm run test:backup`                                                                | 격리 로컬 D1의 SQL 백업·복원과 업무 결과 대조                        | 원격 복구·운영 백업을 검증하지 않는다.                        |
 | `npm run typecheck`                                                                  | Workers 타입 생성·TypeScript                                         | 외부 입력 검증과 실행 결과를 대신하지 않는다.                 |
 | `npm test`                                                                           | Vitest 단위 테스트                                                   | 원격 Google 발급·Free CPU·계정 사용량을 검증하지 않는다.      |
 | `npm run build`                                                                      | SPA 타입·번들·Worker dry-run                                         | 실제 배포·원격 D1 연결을 의미하지 않는다.                     |
@@ -28,7 +30,7 @@
 | `npm run test:auth:runtime` · `npm run test:auth:measurement`                        | 로컬 workerd HTTP·D1의 인증 경계·계측                                | RSA 테스트 검증·무효 토큰 경로와 실제 Google 검증을 구분한다. |
 | `npm run test:e2e`                                                                   | Playwright의 화면·라우팅·조회·인증 상태 흐름                         | 실제 Google 로그인·운영 저장·원격 성능을 대신하지 않는다.     |
 
-`npm run check`는 위 목록에서 E2E를 제외한 검사를 기존 `package.json`의 순서대로 실행한다. 실패하면 뒤 검사는 실행되지 않을 수 있으므로 검사별 결과를 구분한다. 로컬 D1·마이그레이션·E2E 환경은 [DB 개발 안내](database-development.md), 인증 검증 환경은 [관리자 인증 안내](admin-auth.md)를 따른다.
+`npm run check`는 위 목록에서 E2E를 제외한 검사를 [package.json](../package.json)의 `check`를 실행 순서의 원본으로 삼아 실행한다. 실패하면 뒤 검사는 실행되지 않을 수 있으므로 검사별 결과를 구분한다. 로컬 D1·마이그레이션·E2E 환경은 [DB 개발 안내](database-development.md), 인증 검증 환경은 [관리자 인증 안내](admin-auth.md)를 따른다.
 
 ### 문서 링크 검사
 
@@ -40,7 +42,7 @@ CI는 checkout의 `fetch-depth: 0`으로 기준 이력을 확보하고 `BJJ_DOCS
 
 ## 기능 완료 후 점검과 재검증
 
-기능 구현과 정리의 판단·범위는 [AGENTS.md의 기능 구현과 정리 원칙](../AGENTS.md#기능-구현과-정리-원칙)을 따른다. [규모별 리뷰 기준](agents/code-review.md)에 따라 자동 검사와 실제 동작의 증거를 별도 컨텍스트 `mattpocock-skills:code-review`에 최종 diff·요청과 함께 제공한다. `npm run review:prepare`로 고정 SHA·요구사항·미커밋/새 파일 자료를 생성할 수 있으며 이 명령의 성공은 리뷰 통과를 의미하지 않는다. 확인된 문제와 필요한 작은 정리의 수정·재검증·최종 리뷰를 마친 뒤 다음 기능으로 진행한다.
+기능 구현과 정리의 판단·범위는 [AGENTS.md의 기능 구현과 정리 원칙](../AGENTS.md#기능-구현과-정리-원칙)을 따른다. [규모별 리뷰 기준](agents/code-review.md)에 따라 자동 검사와 실제 동작의 증거를 별도 컨텍스트 `mattpocock-skills:code-review`에 최종 diff·요청과 함께 제공한다. `npm run review:prepare`로 고정 SHA·요구사항·미커밋/새 파일 자료를 생성할 수 있으며 이 명령의 성공은 리뷰 통과를 의미하지 않는다. reviewed HEAD·리뷰 원문·실행 및 미확인 기록은 [독립 리뷰 원문과 최종 상태 연결](agents/code-review.md#독립-리뷰-원문과-최종-상태의-연결)을 따른다. 확인된 문제와 필요한 작은 정리의 수정·재검증·최종 리뷰를 마친 뒤 다음 기능으로 진행한다.
 
 정리가 있으면 중요한 동작과 회귀 위험에 맞는 기존 검사를 다시 실행한다. 동작을 유지하는 구조 정리에서는 기존 기대값을 유지하며, 테스트 변경이 필요하면 아래 [테스트 변경 기준](#테스트-변경-기준)에 따라 근거를 남긴다. 새 테스트는 중요한 동작이나 회귀 위험을 검증할 필요가 있을 때 추가한다.
 
