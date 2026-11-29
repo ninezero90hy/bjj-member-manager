@@ -40,7 +40,10 @@ Standards·Spec 원문, 구현자의 요약, GitHub 공식 리뷰 제출은 각�
 
 `npm run review:verify -- --pr <번호>`는 현재 PR의 증거를 GitHub에서 **읽기 전용**으로 확인한다. `GITHUB_REPOSITORY=owner/repo`, GitHub 읽기 권한의 `GITHUB_TOKEN`이 필요하다. 토큰을 명령 인자·예제·로그에 기록하지 않는다. 기존 `review:prepare`로 생성한 최종 커밋 자료의 해시와 실제 리뷰 원문을 PR 본문·댓글에 연결한다. HEAD는 커밋할 파일에 넣지 않는다.
 
-PR 본문에는 `<!-- review-evidence:v1 -->`과 `<!-- /review-evidence -->` 사이에 아래 JSON 블록을 **정확히 하나** 둔다. 자리표시자는 실제 값으로 교체한다. 원문 URL은 동일 저장소의 정규 GitHub PR/이슈 본문 또는 `#issuecomment-<번호>` 댓글이다. 요구사항은 같은 형식의 링크, 고정 40자리 커밋 SHA의 Markdown 명세 blob 링크, 또는 `user-request: 실제 사용자 요청 본문`으로 기록한다. 링크의 원문 접근 실패는 검사 실패다.
+아래 full 또는 조건을 충족하는 small 예시 **하나만** 시작·종료 marker를 포함해 PR 본문에 복사한다. 현재 HEAD, 리뷰 원문과 검증 결과 등 모든 자리표시자를 실제 값으로 교체한다. 채우기 전에는 기존 검사가 실패한다. 원문 URL은 동일 저장소의 정규 GitHub PR/이슈 본문 또는 `#issuecomment-<번호>` 댓글이다. 요구사항은 같은 형식의 링크, 고정 40자리 커밋 SHA의 Markdown 명세 blob 링크, 또는 `user-request: 실제 사용자 요청 본문`으로 기록한다. 링크의 원문 접근 실패는 검사 실패다.
+
+````markdown
+<!-- review-evidence:v1 -->
 
 ```json
 {
@@ -70,6 +73,9 @@ PR 본문에는 `<!-- review-evidence:v1 -->`과 `<!-- /review-evidence -->` 사
 }
 ```
 
+<!-- /review-evidence -->
+````
+
 각 원문에는 `<!-- review-report:v1 -->`과 `<!-- /review-report -->` 사이에 아래 JSON 블록을 둔다. 같은 댓글에 두 축을 넣어도 되지만 축별 원문 블록은 하나여야 한다. `report`는 리뷰어의 **실제 결과 원문**을 그대로 넣는다. 작성자가 요약으로 대체하지 않는다. JSON 문자열 안의 줄바꿈·따옴표는 JSON 직렬화로 보존한다.
 
 ```json
@@ -92,6 +98,31 @@ Spec 블록의 `axis`는 `spec`이다. 필수 리뷰 미실행·미확인, 필�
 첫 버전의 자동 `small` 허용 범위는 `README.md`·`docs/roadmap.md`의 **수정된 파일**, 추가/삭제 합계 20줄 이하의 명백한 안내 산문이다. 모든 Markdown을 자동 면제하지 않는다. 실행 명령·API·권한/업무 계약 가능성이 있는 문구, 코드 표시/코드 문맥 변경, 설정/기준 문서, 새 파일·이름 변경·누락/잘린 diff와 판정이 불명확한 경우는 full로 진행한다. 이 제한은 문서 의미를 완전히 판정하는 기능이 아니며 보수적으로 더 많은 변경에 full을 요구할 수 있다. 기존 작은 변경의 판단 절차를 없애지 않지만 자동 면제 범위를 임의로 확대하지 않는다.
 
 small 블록은 `version`, `mode: "small"`, 현재 `headSha`, `requirements`, `validation`과 `exemption: { "reason": "구체적 간소화 사유", "scope": ["실제로 확인한 모든 변경 경로"] }`를 기록한다. 두 리뷰·스냅샷 필드는 요구하지 않는다. 검사는 실제 파일/patch·merge-base와 HEAD의 전체 문서 문맥을 읽어 코드 영역 보존과 선언 범위를 대조해 **정상 실행 후 통과**하며 job skip으로 면제하지 않는다. 코드 변경을 작은 문구 변경이라고 선언해도 통과하지 않는다.
+
+조건을 충족할 때만 다음 예시를 복사하고 자리표시자를 실제 값으로 바꾼다.
+
+````markdown
+<!-- review-evidence:v1 -->
+
+```json
+{
+  "version": 1,
+  "mode": "small",
+  "headSha": "<현재 PR HEAD의 40자리 SHA>",
+  "requirements": "<관련 이슈·명세 링크 또는 명시적인 사용자 요청>",
+  "validation": {
+    "executed": ["<실제 명령·대상·결과·증거 링크>"],
+    "unverified": "<미실행·미확인 범위, 없으면 그 사실을 명시>"
+  },
+  "exemption": {
+    "reason": "<구체적 간소화 사유>",
+    "scope": ["<실제로 확인한 모든 변경 경로>"]
+  }
+}
+```
+
+<!-- /review-evidence -->
+````
 
 ### 확인하는 것과 확인하지 못하는 것
 
