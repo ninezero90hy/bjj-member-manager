@@ -1,6 +1,6 @@
 # 장애 대응과 태블릿 운영 검증
 
-관련 작업은 [이슈 #17](https://github.com/ninezero90hy/bjj-member-manager/issues/17)이다. 로컬 구현·가상 자료 검증과 실제 도장 태블릿·원격 Free 운영 증거를 구분한다. 운영 전환과 이슈 종료는 실제 검증까지 확인한 뒤 판단한다.
+관련 작업은 [이슈 #17](https://github.com/ninezero90hy/bjj-member-manager/issues/17)이다. 로컬 구현·가상 자료 검증과 실제 도장 태블릿·원격 Free 운영 증거를 구분한다. 운영 전환과 이슈 종료는 실제 검증까지 확인한 뒤 판단한다. 2026-11-27의 개별 운영 배포 회차는 전체 운영 전환 완료와 구분하여 [운영 배포 실행서](production-deployment.md)에 기록한다.
 
 ## 요청·응답 경계
 
