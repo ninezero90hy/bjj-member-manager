@@ -1590,6 +1590,37 @@ for (const outcome of ['version', 'branch', 'expired', 'failure'] as const) {
   })
 }
 
+test('지점 전환 확인 중 배정이 제거되면 보류 메뉴가 보호 조회를 시작하지 않는다', async ({
+  page,
+}) => {
+  const auth = await authentication(page)
+  const gwangju = { id: 'rouge-gwangju', slug: 'gwangju', name: '광주점' }
+  auth.state.session = { ...auth.state.session, dojos: [BRANCH, gwangju] }
+  const protectedReads: string[] = []
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (request.method() === 'GET' && url.pathname.startsWith('/api/admin/dojos/rouge-gwangju/'))
+      protectedReads.push(url.pathname)
+  })
+  try {
+    await focusDashboard(page)
+    auth.state.hold = true
+    const checks = auth.state.checks
+    await page.getByLabel('관리 지점').selectOption('gwangju')
+    await expect.poll(() => auth.state.checks).toBe(checks + 1)
+    const attendance = page.getByRole('link', { name: '출석 기록', exact: true })
+    await expect(attendance).toHaveAttribute('href', '/admin/gwangju/attendance')
+    await attendance.click()
+    expect(protectedReads).toEqual([])
+    auth.state.session = { ...auth.state.session, dojos: [BRANCH] }
+    auth.release()
+    await expect(page.getByRole('heading', { name: '이 지점에 접근할 수 없습니다' })).toBeVisible()
+    expect(protectedReads).toEqual([])
+  } finally {
+    auth.release()
+  }
+})
+
 test('동일 권한 버전의 재확인도 이전 조회와 개인정보를 폐기하고 새 응답만 표시한다', async ({
   page,
 }) => {
