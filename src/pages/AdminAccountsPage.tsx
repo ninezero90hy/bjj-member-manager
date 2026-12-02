@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useLoaderData, useLocation, useNavigation, useRevalidator } from 'react-router'
 import { SelectControl } from '../components/SelectControl'
+import { AdminActionDialog } from '../components/AdminActionDialog'
 import { PageSkeleton } from '../components/PagePlaceholder'
 import { isAccessNoticeDestination, isAdminNavigation } from '../services/adminRouteNavigation'
 import type { Branch } from '../config/branches'
@@ -20,8 +21,18 @@ import type { AccountsRouteData } from '../services/accountsRoutes'
 function failureMessage(error: unknown): string {
   if (error instanceof AdminAuthError && error.status === 409)
     return `${error.message} 목록을 다시 확인한 뒤 변경해주세요.`
-  if (error instanceof AdminAuthError) return error.message
-  return '관리자 정보를 처리하지 못했습니다. 다시 시도해주세요.'
+  if (error instanceof AdminAuthError && error.status < 500 && error.status >= 400)
+    return error.message
+  return '저장 결과를 확인하지 못했습니다. 목록을 다시 조회해 확인해주세요.'
+}
+
+function needsListRefresh(error: unknown): boolean {
+  return (
+    !(error instanceof AdminAuthError) ||
+    error.status === 409 ||
+    error.status >= 500 ||
+    error.status < 400
+  )
 }
 
 function AdminGrantFields({
@@ -80,49 +91,85 @@ function AdminGrantFields({
   )
 }
 
+type AccountSaveState = {
+  saving: boolean
+  error: string
+  refreshRequired: boolean
+  hideDirectory: boolean
+}
+
+type AccountFormActions = {
+  state: AccountSaveState
+  locked: boolean
+  onClose: () => void
+  onRefresh: () => void
+}
+
+function AccountActions({
+  state,
+  locked,
+  onClose,
+  onRefresh,
+  savingLabel,
+  submitLabel,
+}: AccountFormActions & { savingLabel: string; submitLabel: string }) {
+  return (
+    <>
+      {state.error && (
+        <p role="alert" className="form-error">
+          {state.error}
+        </p>
+      )}
+      <div className="admin-action-footer">
+        {state.refreshRequired && (
+          <button
+            className="button button-outline"
+            type="button"
+            disabled={locked}
+            onClick={onRefresh}
+          >
+            목록 다시 조회
+          </button>
+        )}
+        <button className="button button-outline" type="button" disabled={locked} onClick={onClose}>
+          취소
+        </button>
+        <button
+          className="button button-primary"
+          type="submit"
+          disabled={locked || state.refreshRequired}
+        >
+          {state.saving ? savingLabel : submitLabel}
+        </button>
+      </div>
+    </>
+  )
+}
+
 function ApprovalForm({
   request,
   dojos,
   onApprove,
-  disabled,
-}: {
+  ...actions
+}: AccountFormActions & {
   request: PendingAdminRequest
   dojos: Branch[]
-  onApprove: (approval: AdminApproval) => Promise<void>
-  disabled: boolean
+  onApprove: (approval: AdminApproval) => void
 }) {
   const [role, setRole] = useState<AdminRole>('branch_admin')
   const [dojoIds, setDojoIds] = useState<string[]>([])
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setSaving(true)
-    setError('')
-    try {
-      await onApprove({
-        requestId: request.id,
-        role,
-        dojoIds: role === 'super_admin' ? [] : dojoIds,
-      })
-    } catch (failure) {
-      setError(failureMessage(failure))
-    } finally {
-      setSaving(false)
-    }
+    onApprove({ requestId: request.id, role, dojoIds: role === 'super_admin' ? [] : dojoIds })
   }
   return (
-    <form
-      className="panel account-edit-form"
-      aria-label="관리자 승인"
-      onSubmit={(event) => void submit(event)}
-    >
-      <h2>관리자 승인</h2>
-      <p>
-        {request.name} · {request.email}
-      </p>
+    <form className="account-edit-form" aria-label="관리자 승인" onSubmit={submit}>
       <p className="account-detail">신청 번호: {request.id}</p>
-      <fieldset disabled={saving || disabled} className="account-form-fields">
+      <p>승인하면 이 계정으로 로그인하고 관리자 기능을 사용할 수 있습니다.</p>
+      <fieldset
+        disabled={actions.locked || actions.state.refreshRequired}
+        className="account-form-fields"
+      >
         <AdminGrantFields
           role={role}
           dojoIds={dojoIds}
@@ -131,15 +178,8 @@ function ApprovalForm({
           onDojos={setDojoIds}
         />
         {role === 'super_admin' && <p>승인하면 모든 지점과 관리자 계정 관리 권한이 부여됩니다.</p>}
-        <button className="button button-primary" type="submit">
-          {saving ? '승인 중…' : '관리자 승인 저장'}
-        </button>
       </fieldset>
-      {error && (
-        <p role="alert" className="form-error">
-          {error}
-        </p>
-      )}
+      <AccountActions {...actions} savingLabel="승인 중…" submitLabel="관리자 승인 저장" />
     </form>
   )
 }
@@ -148,47 +188,43 @@ function AccountForm({
   admin,
   dojos,
   onUpdate,
-  disabled,
-}: {
+  ...actions
+}: AccountFormActions & {
   admin: ManagedAdmin
   dojos: Branch[]
-  onUpdate: (id: string, update: AdminUpdate) => Promise<void>
-  disabled: boolean
+  onUpdate: (id: string, update: AdminUpdate) => void
 }) {
   const [role, setRole] = useState(admin.role)
   const [dojoIds, setDojoIds] = useState(admin.dojoIds)
   const [enabled, setEnabled] = useState(admin.enabled)
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setSaving(true)
-    setError('')
-    try {
-      await onUpdate(admin.id, {
-        version: admin.version,
-        role,
-        enabled,
-        dojoIds: role === 'super_admin' ? [] : dojoIds,
-      })
-    } catch (failure) {
-      setError(failureMessage(failure))
-    } finally {
-      setSaving(false)
-    }
+    onUpdate(admin.id, {
+      version: admin.version,
+      role,
+      enabled,
+      dojoIds: role === 'super_admin' ? [] : dojoIds,
+    })
   }
   return (
-    <form
-      className="panel account-edit-form"
-      aria-label="관리자 권한 변경"
-      onSubmit={(event) => void submit(event)}
-    >
-      <h2>관리자 권한 변경</h2>
-      <p>
-        {admin.name} · {admin.email || '이메일 미등록 계정'}
-      </p>
+    <form className="account-edit-form" aria-label="관리자 권한 변경" onSubmit={submit}>
       <p>현재 역할: {admin.role === 'super_admin' ? '총관리자' : '지점 관리자'}</p>
-      <fieldset disabled={saving || disabled} className="account-form-fields">
+      <fieldset
+        disabled={actions.locked || actions.state.refreshRequired}
+        className="account-form-fields"
+      >
+        <div className="account-enabled-impact">
+          <label className="account-enabled-choice">
+            <input
+              type="checkbox"
+              checked={enabled}
+              aria-describedby="account-enabled-impact"
+              onChange={(event) => setEnabled(event.target.checked)}
+            />
+            <span>계정 사용 허용</span>
+          </label>
+          <p id="account-enabled-impact">사용 허용을 해제하면 로그인과 관리자 접근을 중지합니다.</p>
+        </div>
         <AdminGrantFields
           role={role}
           dojoIds={dojoIds}
@@ -200,30 +236,20 @@ function AccountForm({
           <p>저장하면 관리자 계정 관리 권한이 해제되고, 선택한 지점만 조회할 수 있습니다.</p>
         )}
         {role === 'super_admin' && <p>저장하면 모든 지점과 관리자 계정 관리 권한이 부여됩니다.</p>}
-        <label className="account-enabled-choice">
-          <input
-            type="checkbox"
-            checked={enabled}
-            onChange={(event) => setEnabled(event.target.checked)}
-          />
-          <span>계정 사용 허용</span>
-        </label>
-        <p>사용 허용을 해제하면 로그인과 관리자 접근을 중지합니다.</p>
-        <button className="button button-primary" type="submit">
-          {saving ? '저장 중…' : '권한 변경 저장'}
-        </button>
       </fieldset>
-      {error && (
-        <p role="alert" className="form-error">
-          {error}
-        </p>
-      )}
+      <AccountActions {...actions} savingLabel="저장 중…" submitLabel="권한 변경 저장" />
     </form>
   )
 }
 
 /** 승인과 권한 변경 후 목록을 재조회하며 자신의 권한 변경은 세션에도 즉시 반영한다. */
-function AdminDirectoryPanel({ session }: { session: AdminSession }) {
+function AdminDirectoryPanel({
+  session,
+  onSelfUncertain,
+}: {
+  session: AdminSession
+  onSelfUncertain: () => void
+}) {
   const { epoch, refreshSession } = useAdminAuth()
   const location = useLocation()
   const navigation = useNavigation()
@@ -232,55 +258,179 @@ function AdminDirectoryPanel({ session }: { session: AdminSession }) {
   const [selectedRequestId, setSelectedRequestId] = useState('')
   const [selectedAdminId, setSelectedAdminId] = useState('')
   const [notice, setNotice] = useState('')
-  const [saving, setSaving] = useState(false)
+  const [saveState, setSaveState] = useState<AccountSaveState>({
+    saving: false,
+    error: '',
+    refreshRequired: false,
+    hideDirectory: false,
+  })
+  const [refreshingList, setRefreshingList] = useState(false)
   const mutation = useRef<AbortController | undefined>(undefined)
+  const submitting = useRef(false)
+  const refreshInFlight = useRef(false)
+  const refreshPrevious = useRef<AccountsRouteData | undefined>(undefined)
+  const opener = useRef<HTMLButtonElement | null>(null)
+  const refreshSelf = useRef(false)
+  const noticeRef = useRef<HTMLParagraphElement>(null)
+  const refreshButton = useRef<HTMLButtonElement>(null)
+  const focusFrame = useRef<number | undefined>(undefined)
 
-  useEffect(() => () => mutation.current?.abort(), [])
+  function scheduleFocus(target: HTMLElement | null) {
+    if (focusFrame.current !== undefined) cancelAnimationFrame(focusFrame.current)
+    focusFrame.current = requestAnimationFrame(() => {
+      focusFrame.current = undefined
+      if (target?.isConnected) target.focus()
+    })
+  }
 
-  async function save(operation: (signal: AbortSignal) => Promise<ManagedAdmin>) {
-    mutation.current?.abort()
+  function closeDialog() {
+    const target = opener.current
+    setSelectedRequestId('')
+    setSelectedAdminId('')
+    if (!saveState.refreshRequired) {
+      setSaveState({ saving: false, error: '', refreshRequired: false, hideDirectory: false })
+      scheduleFocus(target)
+    }
+  }
+
+  async function refreshList() {
+    if (refreshInFlight.current) return
+    refreshInFlight.current = true
+    setRefreshingList(true)
+    setSelectedRequestId('')
+    setSelectedAdminId('')
+    try {
+      if (refreshSelf.current) {
+        await refreshSession()
+        return
+      }
+      refreshPrevious.current = loaded
+      await revalidator.revalidate()
+    } finally {
+      refreshInFlight.current = false
+      setRefreshingList(false)
+    }
+  }
+
+  useEffect(() => {
+    if (notice) scheduleFocus(noticeRef.current)
+  }, [notice])
+
+  useEffect(() => {
+    if (saveState.refreshRequired && !selectedRequestId && !selectedAdminId && !refreshingList)
+      scheduleFocus(refreshButton.current)
+  }, [saveState.refreshRequired, selectedRequestId, selectedAdminId, refreshingList])
+
+  useEffect(
+    () => () => {
+      mutation.current?.abort()
+      if (focusFrame.current !== undefined) cancelAnimationFrame(focusFrame.current)
+    },
+    [],
+  )
+
+  async function save(operation: (signal: AbortSignal) => Promise<ManagedAdmin>, self: boolean) {
+    if (
+      submitting.current ||
+      saveState.refreshRequired ||
+      refreshingList ||
+      revalidator.state !== 'idle' ||
+      navigation.state !== 'idle'
+    )
+      return
+    submitting.current = true
     const controller = new AbortController()
     mutation.current = controller
     setNotice('')
-    setSaving(true)
+    setSaveState({ saving: true, error: '', refreshRequired: false, hideDirectory: false })
     try {
-      const admin = await operation(controller.signal)
+      let admin: ManagedAdmin
+      try {
+        admin = await operation(controller.signal)
+      } catch (error) {
+        if (controller.signal.aborted) return
+        const refreshRequired = needsListRefresh(error)
+        const hideDirectory = self && refreshRequired
+        refreshSelf.current = hideDirectory
+        if (hideDirectory) {
+          onSelfUncertain()
+          setSelectedRequestId('')
+          setSelectedAdminId('')
+        }
+        setSaveState({
+          saving: false,
+          error: failureMessage(error),
+          refreshRequired,
+          hideDirectory,
+        })
+        return
+      }
       if (controller.signal.aborted) return
+      setSelectedRequestId('')
+      setSelectedAdminId('')
       if (admin.id === session.admin.id) {
         await refreshSession()
         return
       }
-      setSelectedRequestId('')
-      setSelectedAdminId('')
       setNotice('관리자 권한을 저장했습니다.')
       await revalidator.revalidate()
-    } catch (error) {
-      if (controller.signal.aborted) return
-      if (error instanceof DOMException && error.name === 'AbortError') return
-      throw error
+      setSaveState({ saving: false, error: '', refreshRequired: false, hideDirectory: false })
     } finally {
-      if (!controller.signal.aborted) setSaving(false)
+      submitting.current = false
     }
   }
 
   const refreshing = revalidator.state !== 'idle'
-  const pending = refreshing || navigation.state !== 'idle'
-  const locked = saving || pending
+  const pending = refreshing || navigation.state !== 'idle' || refreshingList
+  const locked = saveState.saving || pending
+  const listLocked = locked || saveState.refreshRequired
   const current =
     !refreshing && loaded.epoch === epoch && loaded.search === location.search ? loaded : undefined
-  const directory = current?.result
+  const directory = saveState.hideDirectory ? undefined : current?.result
   const selectedRequest = directory?.requests.find((request) => request.id === selectedRequestId)
   const selectedAdmin = directory?.admins.find((admin) => admin.id === selectedAdminId)
+
+  useEffect(() => {
+    if (
+      pending ||
+      !refreshPrevious.current ||
+      loaded === refreshPrevious.current ||
+      !current?.result
+    )
+      return
+    refreshPrevious.current = undefined
+    setSaveState({ saving: false, error: '', refreshRequired: false, hideDirectory: false })
+  }, [pending, loaded, current])
 
   return (
     <>
       {notice && (
         <div className="account-directory-actions">
-          <p role="status">{notice}</p>
+          <p ref={noticeRef} tabIndex={-1} role="status">
+            {notice}
+          </p>
         </div>
       )}
-      {!current && <p role="status">관리자 목록을 불러오는 중…</p>}
-      {current?.error && (
+      {saveState.refreshRequired && !selectedRequestId && !selectedAdminId && (
+        <div>
+          <p role="alert">
+            {current?.error ||
+              saveState.error ||
+              '변경 결과를 확인하려면 목록을 다시 조회해주세요.'}
+          </p>
+          <button
+            ref={refreshButton}
+            className="button button-outline"
+            type="button"
+            disabled={pending}
+            onClick={() => void refreshList()}
+          >
+            목록 다시 조회
+          </button>
+        </div>
+      )}
+      {!current && !saveState.hideDirectory && <p role="status">관리자 목록을 불러오는 중…</p>}
+      {current?.error && !saveState.hideDirectory && !saveState.refreshRequired && (
         <div>
           <p role="alert" className="form-error">
             {current.error}
@@ -288,6 +438,7 @@ function AdminDirectoryPanel({ session }: { session: AdminSession }) {
           <button
             className="button button-outline"
             type="button"
+            disabled={pending}
             onClick={() => void revalidator.revalidate()}
           >
             목록 다시 조회
@@ -309,8 +460,10 @@ function AdminDirectoryPanel({ session }: { session: AdminSession }) {
                 </div>
                 <button
                   className="button button-outline"
-                  disabled={locked}
-                  onClick={() => {
+                  disabled={listLocked}
+                  onClick={(event) => {
+                    if (focusFrame.current !== undefined) cancelAnimationFrame(focusFrame.current)
+                    opener.current = event.currentTarget
                     setSelectedRequestId(request.id)
                     setSelectedAdminId('')
                   }}
@@ -321,17 +474,6 @@ function AdminDirectoryPanel({ session }: { session: AdminSession }) {
               </div>
             ))}
           </section>
-          {selectedRequest && (
-            <ApprovalForm
-              key={selectedRequest.id}
-              request={selectedRequest}
-              dojos={directory.dojos}
-              disabled={locked}
-              onApprove={(approval) =>
-                save((signal) => adminManagement.approve(approval, session.csrfToken, signal))
-              }
-            />
-          )}
           <section className="panel">
             <h2>등록 관리자</h2>
             {!directory.admins.length && (
@@ -351,8 +493,10 @@ function AdminDirectoryPanel({ session }: { session: AdminSession }) {
                 </div>
                 <button
                   className="button button-outline"
-                  disabled={locked}
-                  onClick={() => {
+                  disabled={listLocked}
+                  onClick={(event) => {
+                    if (focusFrame.current !== undefined) cancelAnimationFrame(focusFrame.current)
+                    opener.current = event.currentTarget
                     setSelectedAdminId(admin.id)
                     setSelectedRequestId('')
                   }}
@@ -363,16 +507,55 @@ function AdminDirectoryPanel({ session }: { session: AdminSession }) {
               </div>
             ))}
           </section>
+          {selectedRequest && (
+            <AdminActionDialog
+              open
+              title="관리자 승인"
+              description={`${selectedRequest.name} · ${selectedRequest.email}`}
+              closeDisabled={locked}
+              onClose={closeDialog}
+            >
+              <ApprovalForm
+                key={selectedRequest.id}
+                request={selectedRequest}
+                dojos={directory.dojos}
+                state={saveState}
+                locked={locked}
+                onClose={closeDialog}
+                onRefresh={() => void refreshList()}
+                onApprove={(approval) =>
+                  void save(
+                    (signal) => adminManagement.approve(approval, session.csrfToken, signal),
+                    false,
+                  )
+                }
+              />
+            </AdminActionDialog>
+          )}
           {selectedAdmin && (
-            <AccountForm
-              key={`${selectedAdmin.id}:${selectedAdmin.version}`}
-              admin={selectedAdmin}
-              dojos={directory.dojos}
-              disabled={locked}
-              onUpdate={(id, update) =>
-                save((signal) => adminManagement.update(id, update, session.csrfToken, signal))
-              }
-            />
+            <AdminActionDialog
+              open
+              title="관리자 권한 변경"
+              description={`${selectedAdmin.name} · ${selectedAdmin.email || '이메일 미등록 계정'}`}
+              closeDisabled={locked}
+              onClose={closeDialog}
+            >
+              <AccountForm
+                key={`${selectedAdmin.id}:${selectedAdmin.version}`}
+                admin={selectedAdmin}
+                dojos={directory.dojos}
+                state={saveState}
+                locked={locked}
+                onClose={closeDialog}
+                onRefresh={() => void refreshList()}
+                onUpdate={(id, update) =>
+                  void save(
+                    (signal) => adminManagement.update(id, update, session.csrfToken, signal),
+                    id === session.admin.id,
+                  )
+                }
+              />
+            </AdminActionDialog>
           )}
         </>
       )}
@@ -381,15 +564,27 @@ function AdminDirectoryPanel({ session }: { session: AdminSession }) {
 }
 
 export function AdminAccountsPage() {
-  const { session, logout } = useAdminAuth()
+  const { session, logout, epoch } = useAdminAuth()
+  const [verificationEpoch, setVerificationEpoch] = useState<number | null>(null)
+  const verificationRequired = verificationEpoch === epoch
   const navigation = useNavigation()
   const location = useLocation()
   const title = useRef<HTMLHeadingElement>(null)
+  const accessTitle = useRef<HTMLHeadingElement>(null)
   const moving = isAdminNavigation(navigation)
   useLayoutEffect(() => {
     if (!isAccessNoticeDestination(location.state)) return
     if (document.activeElement === document.body) title.current?.focus({ preventScroll: true })
   }, [location.key, location.state])
+  useLayoutEffect(() => {
+    if (
+      !moving &&
+      session &&
+      session.admin.role !== 'super_admin' &&
+      document.activeElement === document.body
+    )
+      accessTitle.current?.focus({ preventScroll: true })
+  }, [moving, session])
   return (
     <main className="account-page">
       <header className="account-page-header">
@@ -399,27 +594,35 @@ export function AdminAccountsPage() {
             관리자 계정 관리
           </h1>
         </div>
-        <div className="account-page-links">
-          <Link
-            className="button button-outline"
-            to={session?.dojos[0] ? `/admin/${session.dojos[0].slug}` : '/admin'}
-          >
-            도장 관리로
-          </Link>
-          {session && !moving && (
-            <button className="button button-outline" onClick={() => void logout()}>
-              로그아웃
-            </button>
-          )}
-        </div>
+        {!verificationRequired && (
+          <div className="account-page-links">
+            <Link
+              className="button button-outline"
+              to={session?.dojos[0] ? `/admin/${session.dojos[0].slug}` : '/admin'}
+            >
+              도장 관리로
+            </Link>
+            {session && !moving && (
+              <button className="button button-outline" onClick={() => void logout()}>
+                로그아웃
+              </button>
+            )}
+          </div>
+        )}
       </header>
       {moving && <PageSkeleton />}
       {!moving && session?.admin.role === 'super_admin' && (
-        <AdminDirectoryPanel session={session} />
+        <AdminDirectoryPanel
+          key={epoch}
+          session={session}
+          onSelfUncertain={() => setVerificationEpoch(epoch)}
+        />
       )}
       {!moving && session?.admin.role !== 'super_admin' && (
         <section className="panel">
-          <h2>총관리자 권한이 필요합니다</h2>
+          <h2 ref={accessTitle} tabIndex={-1}>
+            총관리자 권한이 필요합니다
+          </h2>
           <p>관리자 등록과 지점 배정은 총관리자가 처리합니다.</p>
         </section>
       )}

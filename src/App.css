@@ -231,6 +231,12 @@
   font-size: var(--mat-text-label);
   line-height: var(--mat-line-label);
 }
+.account-enabled-impact .account-enabled-choice {
+  margin: 0 0 var(--mat-space-2);
+}
+.account-enabled-impact p {
+  margin: 0;
+}
 .account-edit-form {
   max-width: var(--mat-form-width);
 }
@@ -1279,6 +1285,12 @@
   margin-bottom: calc(-1 * var(--mat-space-6));
   border-top: 1px solid var(--mat-border);
   background: var(--mat-surface);
+}
+@media (max-height: 480px) {
+  .admin-action-dialog:has(.account-enabled-impact) .admin-action-dialog-heading,
+  .admin-action-dialog:has(.account-enabled-impact) .admin-action-dialog-body .admin-action-footer {
+    position: static;
+  }
 }
 .purchase-period-review {
   padding-top: var(--mat-space-5);
