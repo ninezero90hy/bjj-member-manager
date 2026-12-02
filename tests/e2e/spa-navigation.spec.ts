@@ -166,9 +166,16 @@ async function settingsFixtures(page: Page) {
     branchId: BRANCH.id,
     products: [],
   }
-  const devices: { branchId: string; devices: KioskDevice[] } = {
+  const devices: {
+    branchId: string
+    devices: KioskDevice[]
+    deviceStates: []
+    persistenceEnabled: boolean
+  } = {
     branchId: BRANCH.id,
     devices: [],
+    deviceStates: [],
+    persistenceEnabled: true,
   }
   await page.route('**/api/admin/dojos/rouge-suwon/products', (route) => {
     requests.count += 1
@@ -1368,6 +1375,7 @@ test.describe('복귀 중 모바일 일반 메뉴', () => {
       })
       try {
         await page.goto('/admin/suwon')
+        await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toBeVisible()
         await page.getByRole('button', { name: '관리자 메뉴 열기' }).click()
         const link = page.getByRole('link', { name: '회원 관리', exact: true })
         await link.evaluate((element) => {

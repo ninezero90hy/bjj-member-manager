@@ -27,6 +27,7 @@ import {
   verifyKioskDevices,
   verifyDeviceCredentials,
   verifyDeviceBoundaries,
+  verifyPersistentDevice,
 } from './verify-kiosk-devices.ts'
 import {
   verifyMembershipPauses,
@@ -2502,6 +2503,8 @@ async function verifyRegistration(database: D1Database) {
   await verifyAdminDashboardHttp(database, actor)
   await verifyDeviceRuntime(CONFIG, stateRoot, actor, database)
   await verifyOperationalWorkflow(database, actor)
+
+  await verifyPersistentDevice(database, actor)
 
   await verifyMemberHistoryBoundaries(database, actor)
   await database

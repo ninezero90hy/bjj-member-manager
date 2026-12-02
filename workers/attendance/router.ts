@@ -9,7 +9,7 @@ import {
   type AuthEnvironment,
 } from '../auth/http.ts'
 import { requireDeviceIdentity } from '../devices/access.ts'
-import { DEVICE_COOKIE } from '../devices/session-router.ts'
+import { DEVICE_COOKIE, deviceCookieRefresh } from '../devices/cookie.ts'
 import { checkInKiosk } from './store.ts'
 const ATTENDANCE_BODY_BYTES = 4096
 /** 기기 전용 쿠키·정확한 Origin·지점·선택 토큰·멱등 키를 검증하고 저장 확인 후에만 성공한다. */
@@ -40,12 +40,8 @@ export async function kioskAttendanceResponse(
       throw new AuthError('INVALID_INPUT', '선택을 확인해주세요.')
     if (!environment.DB)
       throw new AuthError('AUTH_NOT_CONFIGURED', '기기 설정을 확인해주세요.', 503)
-    const identity = await requireDeviceIdentity(
-      environment.DB,
-      readAuthCookie(request, DEVICE_COOKIE, configuration) ?? '',
-      now,
-      branchId,
-    )
+    const credential = readAuthCookie(request, DEVICE_COOKIE, configuration) ?? ''
+    const identity = await requireDeviceIdentity(environment.DB, credential, now, branchId)
     const today =
       environment.APP_ENV === 'test' && environment.TEST_TODAY
         ? addDays(environment.TEST_TODAY, 0)
@@ -59,6 +55,8 @@ export async function kioskAttendanceResponse(
         today,
         now,
       ),
+      200,
+      deviceCookieRefresh(credential, configuration),
     )
   } catch (error) {
     if (error instanceof AuthError)

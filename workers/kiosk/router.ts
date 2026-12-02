@@ -9,7 +9,7 @@ import {
   authJson,
   type AuthEnvironment,
 } from '../auth/http.ts'
-import { DEVICE_COOKIE } from '../devices/session-router.ts'
+import { DEVICE_COOKIE, deviceCookieRefresh } from '../devices/cookie.ts'
 import { requireDeviceIdentity } from '../devices/access.ts'
 import { lookupKioskCandidates } from './lookups.ts'
 const KIOSK_BODY_BYTES = 4096
@@ -44,20 +44,24 @@ export async function kioskLookupResponse(
       throw new AuthError('INVALID_INPUT', '조회 입력을 확인해주세요.')
     if (!environment.DB)
       throw new AuthError('AUTH_NOT_CONFIGURED', '기기 설정을 확인해주세요.', 503)
-    const identity = await requireDeviceIdentity(
-      environment.DB,
-      readAuthCookie(request, DEVICE_COOKIE, configuration) ?? '',
-      now,
-      branchId,
-    )
+    const credential = readAuthCookie(request, DEVICE_COOKIE, configuration) ?? ''
+    const identity = await requireDeviceIdentity(environment.DB, credential, now, branchId)
     if (selecting) {
       const today =
         environment.APP_ENV === 'test' && environment.TEST_TODAY
           ? addDays(environment.TEST_TODAY, 0)
           : todayInSeoul()
-      return authJson(await selectKioskMember(environment.DB, identity, value, today, now))
+      return authJson(
+        await selectKioskMember(environment.DB, identity, value, today, now),
+        200,
+        deviceCookieRefresh(credential, configuration),
+      )
     }
-    return authJson(await lookupKioskCandidates(environment.DB, identity, value, now))
+    return authJson(
+      await lookupKioskCandidates(environment.DB, identity, value, now),
+      200,
+      deviceCookieRefresh(credential, configuration),
+    )
   } catch (error) {
     if (error instanceof AuthError)
       return authJson(

@@ -166,12 +166,14 @@ export async function verifyOperationalWorkflow(database: D1Database, actor: Mem
   )
   assert.equal(connection.status, 200)
   assert(connection.headers.get('Set-Cookie')?.includes('HttpOnly'))
+  assert(connection.headers.get('Set-Cookie')?.includes('Max-Age=31536000'))
   const lookup = await kioskLookupResponse(
     kioskRequest('member-lookups', { lastFour: '8866' }),
     environment,
     NOW,
   )
   assert.equal(lookup.status, 200)
+  assert(lookup.headers.get('Set-Cookie')?.includes('Max-Age=31536000'))
   const candidates = parseKioskLookup(await lookup.json())
   assert.equal(candidates.outcome, 'choose')
   assert.equal(candidates.candidates.length, 2)
@@ -182,6 +184,7 @@ export async function verifyOperationalWorkflow(database: D1Database, actor: Mem
     kioskLookupResponse(kioskRequest('member-selections', selectedBody), environment, NOW)
   const selected = await select()
   assert.equal(selected.status, 200)
+  assert(selected.headers.get('Set-Cookie')?.includes('Max-Age=31536000'))
   const selectedMember = parseKioskSelection(await selected.json())
   assert.equal(selectedMember.today, TODAY)
   assert.equal(selectedMember.endDate, '2026-12-06')
@@ -189,6 +192,7 @@ export async function verifyOperationalWorkflow(database: D1Database, actor: Mem
     kioskAttendanceResponse(kioskRequest('check-ins', body, key), environment, NOW)
   const stored = await checkIn('operational-attendance-first')
   assert.equal(stored.status, 200)
+  assert(stored.headers.get('Set-Cookie')?.includes('Max-Age=31536000'))
   assert.equal(stored.headers.get('Cache-Control'), 'no-store')
   const receipt = parseKioskAttendance(await stored.json())
   assert.equal(receipt.outcome, 'created')
@@ -238,6 +242,7 @@ export async function verifyOperationalWorkflow(database: D1Database, actor: Mem
   assert.equal(parseKioskSelection(await pausedSelection.json()).status, 'paused')
   const denied = await checkIn('operational-attendance-new-paused', freshBody)
   assert.equal(denied.status, 409)
+  assert.equal(denied.headers.get('Set-Cookie'), null)
   assert.deepEqual(await denied.json(), {
     code: 'MEMBERSHIP_PAUSED',
     message: '현재 회원권으로 출석할 수 없습니다.',
