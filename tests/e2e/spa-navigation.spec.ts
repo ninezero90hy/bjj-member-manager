@@ -1154,12 +1154,9 @@ test.describe('복귀 중 모바일 일반 메뉴', () => {
     const auth = await authentication(page)
     auth.state.session.admin.role = 'super_admin'
     const settings = await settingsFixtures(page)
-    await page.route('**/api/admin/dojos/rouge-suwon/dashboard', (route) =>
-      route.fulfill({ json: dashboard }),
-    )
     const cdp = await page.context().newCDPSession(page)
     try {
-      await page.goto('/admin/suwon')
+      await focusDashboard(page)
       await page.getByRole('button', { name: '관리자 메뉴 열기' }).tap()
       const dialog = page.getByRole('dialog', { name: '관리자 메뉴' })
       const panel = dialog.getByRole('navigation', { name: '관리자 메뉴' })
@@ -1217,16 +1214,13 @@ test.describe('복귀 중 모바일 일반 메뉴', () => {
       const auth = await authentication(page)
       auth.state.session.admin.role = 'super_admin'
       let memberRequests = 0
-      await page.route('**/api/admin/dojos/rouge-suwon/dashboard', (route) =>
-        route.fulfill({ json: dashboard }),
-      )
       await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) => {
         memberRequests += 1
         return route.fulfill({ json: directory('가상 총관리자 모바일 회원') })
       })
       const cdp = await page.context().newCDPSession(page)
       try {
-        await page.goto('/admin/suwon')
+        await focusDashboard(page)
         await page.getByRole('button', { name: '관리자 메뉴 열기' }).tap()
         const dialog = page.getByRole('dialog', { name: '관리자 메뉴' })
         await expect(dialog.getByRole('link', { name: '관리자 계정', exact: true })).toBeVisible()
@@ -1317,9 +1311,6 @@ test.describe('복귀 중 모바일 일반 메뉴', () => {
     const previous = gate()
     const previousFinished = gate()
     let memberRequests = 0
-    await page.route('**/api/admin/dojos/rouge-suwon/dashboard', (route) =>
-      route.fulfill({ json: dashboard }),
-    )
     await page.route('**/api/admin/dojos/rouge-suwon/members?*', async (route) => {
       memberRequests += 1
       const first = memberRequests === 1
@@ -1330,7 +1321,7 @@ test.describe('복귀 중 모바일 일반 메뉴', () => {
       if (first) previousFinished.release()
     })
     try {
-      await page.goto('/admin/suwon')
+      await focusDashboard(page)
       await page.getByRole('button', { name: '관리자 메뉴 열기' }).tap()
       await page.getByRole('link', { name: '회원 관리', exact: true }).tap()
       await expect.poll(() => memberRequests).toBe(1)
@@ -1413,6 +1404,7 @@ test.describe('복귀 중 모바일 일반 메뉴', () => {
     })
 })
 
+/** 최초 로더가 끝난 현황 화면에서 복귀 동작 검증을 시작한다. */
 async function focusDashboard(page: Page) {
   await page.route('**/api/admin/dojos/rouge-suwon/dashboard', (route) =>
     route.fulfill({
