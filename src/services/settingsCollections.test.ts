@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ManagedProduct } from '../domain/productManagement'
-import type { KioskDevice } from '../domain/kioskDevice'
+import type {
+  DeviceConnectionState,
+  KioskDevice,
+  KioskDeviceListResponse,
+} from '../domain/kioskDevice'
 import { productManagement } from './productManagement'
 import { deviceManagement } from './deviceManagement'
 
@@ -50,7 +54,13 @@ const resources = [
           ...device,
           id: `device-${index}`,
         })),
-      }) satisfies { branchId: string; devices: KioskDevice[] },
+        deviceStates: Array.from({ length: count }, (_, index): DeviceConnectionState => ({
+          id: `device-${index}`,
+          status: 'unissued',
+          legacyExpired: false,
+        })),
+        persistenceEnabled: true,
+      }) satisfies KioskDeviceListResponse,
   },
 ] as const
 
@@ -64,7 +74,14 @@ describe.each(resources)('$field 전체 목록 경계', ({ field, item, list, en
     const result = await list('dojo', 2)
     const { branchId, ...expected } = body
     expect(branchId).toBe('dojo')
-    expect(result).toEqual(expected)
+    if ('deviceStates' in expected) {
+      expect(result).toEqual({
+        devices: expected.devices,
+        deviceStates: Object.fromEntries(expected.deviceStates.map((state) => [state.id, state])),
+        persistenceEnabled: expected.persistenceEnabled,
+      })
+    }
+    if (!('deviceStates' in expected)) expect(result).toEqual(expected)
     expect(fetch.mock.calls[0][0]).toBe(`/api/admin/dojos/dojo/${endpoint}`)
   })
   it('구 페이지 DTO와 중복 ID, 다른 지점, 잘린 JSON을 거절한다', async () => {
@@ -92,4 +109,51 @@ describe.each(resources)('$field 전체 목록 경계', ({ field, item, list, en
     )
     await expect(list('dojo', 2)).rejects.toThrow()
   })
+})
+
+it('기기 상태의 누락·중복·다른 ID와 불법 상태를 거절한다', async () => {
+  const valid = { id: device.id, status: 'unissued', legacyExpired: false }
+  const invalidStates: unknown[] = [
+    undefined,
+    [],
+    [{ ...valid, id: 'other' }],
+    [{ ...valid, status: 'unknown' }],
+    [{ ...valid, legacyExpired: true }],
+  ]
+  for (const deviceStates of invalidStates) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json({
+          branchId: 'dojo',
+          devices: [device],
+          deviceStates,
+          persistenceEnabled: true,
+        }),
+      ),
+    )
+    await expect(deviceManagement.list('dojo', 2)).rejects.toThrow()
+  }
+  const duplicate: unknown = {
+    branchId: 'dojo',
+    devices: [device, { ...device, id: 'device-2' }],
+    deviceStates: [valid, valid],
+    persistenceEnabled: true,
+  }
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(duplicate)))
+  await expect(deviceManagement.list('dojo', 2)).rejects.toThrow()
+  for (const persistenceEnabled of [undefined, 'true', null]) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json({
+          branchId: 'dojo',
+          devices: [device],
+          deviceStates: [valid],
+          persistenceEnabled,
+        }),
+      ),
+    )
+    await expect(deviceManagement.list('dojo', 2)).rejects.toThrow()
+  }
 })

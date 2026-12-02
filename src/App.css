@@ -1483,8 +1483,30 @@
   overflow-x: auto;
 }
 .settings-devices-list .settings-list-table {
-  border-bottom-right-radius: 0;
-  border-bottom-left-radius: 0;
+  border-radius: var(--mat-radius-control);
+}
+.settings-devices-list table {
+  white-space: normal;
+}
+.settings-devices-list .device-name {
+  overflow-wrap: anywhere;
+}
+.device-state-description {
+  display: block;
+  margin-top: var(--mat-space-1);
+  color: var(--mat-text-secondary);
+  font-size: var(--mat-text-caption);
+}
+.device-last-used-label {
+  display: none;
+}
+.status-device-unissued {
+  background: var(--mat-info-soft);
+  color: var(--mat-info);
+}
+.status-device-pending {
+  background: var(--mat-warning-soft);
+  color: var(--mat-warning);
 }
 .settings-list-help {
   display: flex;
@@ -1555,6 +1577,72 @@
   .settings-tab {
     flex: 1;
     padding-inline: var(--mat-space-3);
+  }
+  .settings-devices-list .settings-list-table.table-scroll {
+    overflow: visible;
+  }
+  .settings-devices-list table,
+  .settings-devices-list tbody {
+    display: block;
+  }
+  .settings-devices-list thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .settings-devices-list tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--mat-space-2);
+    padding: var(--mat-space-4);
+    border-bottom: 1px solid var(--mat-border);
+  }
+  .settings-devices-list tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .settings-devices-list td {
+    display: block;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  .settings-devices-list .device-name {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .settings-devices-list .device-state {
+    display: contents;
+  }
+  .settings-devices-list .device-state .status-badge {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .settings-devices-list .device-last-used {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    color: var(--mat-text-secondary);
+  }
+  .device-last-used-label {
+    display: inline;
+  }
+  .settings-devices-list .device-state-description {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    margin: 0;
+  }
+  .settings-devices-list .device-actions {
+    grid-column: 1 / -1;
+    grid-row: 4;
+  }
+  .settings-devices-list .device-actions .settings-actions {
+    display: flex;
+  }
+  .settings-devices-list .device-actions button {
+    flex: 1;
+    min-width: 0;
   }
 }
 .detail-list > div {

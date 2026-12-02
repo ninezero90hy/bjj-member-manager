@@ -166,9 +166,16 @@ async function settingsFixtures(page: Page) {
     branchId: BRANCH.id,
     products: [],
   }
-  const devices: { branchId: string; devices: KioskDevice[] } = {
+  const devices: {
+    branchId: string
+    devices: KioskDevice[]
+    deviceStates: []
+    persistenceEnabled: boolean
+  } = {
     branchId: BRANCH.id,
     devices: [],
+    deviceStates: [],
+    persistenceEnabled: true,
   }
   await page.route('**/api/admin/dojos/rouge-suwon/products', (route) => {
     requests.count += 1

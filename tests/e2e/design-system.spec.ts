@@ -1,3 +1,4 @@
+import { deviceStates } from './device-fixtures.ts'
 import { contrastRatio } from './colorContrast.js'
 import { expect, test, type Locator, type Route } from '@playwright/test'
 import type { AdminAuthConfiguration, AdminSession } from '../../src/domain/admin.ts'
@@ -371,6 +372,8 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
       json: {
         branchId: branch.id,
         devices: [device],
+        deviceStates: deviceStates([device]),
+        persistenceEnabled: true,
       },
     }),
   )

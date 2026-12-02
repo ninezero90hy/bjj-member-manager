@@ -1,3 +1,4 @@
+import { deviceStates } from './device-fixtures.ts'
 import { writeFile } from 'node:fs/promises'
 import { expectDialogActions } from './dialog-actions.ts'
 import { captureAdminStorage, expectStorageUnchanged } from './admin-storage-snapshot.ts'
@@ -94,6 +95,8 @@ async function mockSession(page: Page) {
       json: {
         branchId: member.branchId,
         devices: [],
+        deviceStates: [],
+        persistenceEnabled: true,
       },
     }),
   )
@@ -3344,6 +3347,8 @@ test('기기 등록의 불명확한 응답은 같은 키로 재확인하고 해�
       json: {
         branchId: member.branchId,
         devices,
+        deviceStates: deviceStates(devices),
+        persistenceEnabled: true,
       },
     }),
   )
@@ -3436,6 +3441,8 @@ test('연결 코드 발급의 미확정 응답은 같은 원문·키로 확인�
       json: {
         branchId: member.branchId,
         devices: [device],
+        deviceStates: deviceStates([device]),
+        persistenceEnabled: true,
       },
     }),
   )

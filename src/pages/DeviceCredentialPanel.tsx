@@ -8,11 +8,13 @@ import { deviceManagement } from '../services/deviceManagement'
 /** 발급 확인 때 만든 원문을 요청 재확인과 현재 화면에서만 유지하고 닫기·지점 이동 시 폐기한다. */
 export function DeviceCredentialPanel({
   device,
+  persistenceEnabled,
   open,
   onClose,
   onSaved,
 }: {
   device: KioskDevice
+  persistenceEnabled: boolean
   open: boolean
   onClose: () => void
   onSaved: () => void
@@ -72,7 +74,13 @@ export function DeviceCredentialPanel({
           >
             <h3 id="device-credential-notes-title">꼭 확인해주세요</h3>
             <ul>
-              <li>90일 유효 · 기존 코드는 즉시 만료됩니다. 분실하면 새 코드로 교체하세요.</li>
+              {persistenceEnabled && (
+                <li>연결은 관리자가 해제하거나 코드를 교체할 때까지 유지됩니다.</li>
+              )}
+              {!persistenceEnabled && <li>현재 연결 코드는 발급 후 90일간 유효합니다.</li>}
+              <li>코드를 교체하면 기존 코드는 즉시 무효가 되며 새 코드를 입력해야 합니다.</li>
+              <li>태블릿의 쿠키를 삭제하면 코드를 다시 입력해 연결해야 합니다.</li>
+              <li>태블릿을 분실하면 관리자가 해당 기기를 해제해주세요.</li>
             </ul>
           </section>
           <div className="admin-action-footer">
