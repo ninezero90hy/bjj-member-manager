@@ -123,7 +123,7 @@ export function MembershipPauseResolutionPanel({
               마지막 이용일 {plan.beforeEndDate} → {plan.afterEndDate} · {plan.recoveredDays}일 회수
             </p>
             <details className="helper-text">
-              <summary>보존되는 기록</summary>
+              <summary tabIndex={0}>보존되는 기록</summary>
               <p>원신청·구매·결제·출석 기록과 환불 이용 중지는 유지합니다.</p>
             </details>
             {action === 'return' && (

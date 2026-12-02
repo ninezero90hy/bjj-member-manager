@@ -3206,6 +3206,16 @@ test.describe('휴회 해결 모달', () => {
       await expect(dialog).toBeVisible()
       await page.setViewportSize({ width: 320, height: 844 })
       const retry = dialog.getByRole('button', { name: '같은 요청 다시 확인' })
+      const preservedRecords = dialog.getByText('보존되는 기록', { exact: true })
+      await retry.focus()
+      await page.keyboard.press('Tab')
+      await expect(preservedRecords).toBeFocused()
+      await page.keyboard.press('Shift+Tab')
+      await expect(retry).toBeFocused()
+      await page.keyboard.press('Shift+Tab')
+      await expect(preservedRecords).toBeFocused()
+      await page.keyboard.press('Tab')
+      await expect(retry).toBeFocused()
       await retry.scrollIntoViewIfNeeded()
       const retryBounds = await retry.boundingBox()
       expect(retryBounds && retryBounds.y >= 0 && retryBounds.y + retryBounds.height <= 844).toBe(
@@ -3239,8 +3249,42 @@ test.describe('휴회 해결 모달', () => {
 })
 
 for (const scenario of [
-  { name: '추가 구매', registered: 1, current: 2 },
-  { name: '과거 표식 없음', registered: null, current: 1 },
+  {
+    name: '추가 구매',
+    registered: 1,
+    current: 2,
+    start: '2026-11-10',
+    end: '2026-11-12',
+    period: 'synthetic-restriction-period',
+    notice: '변경할 수 없습니다.',
+  },
+  {
+    name: '과거 표식 없음',
+    registered: null,
+    current: 1,
+    start: '2026-11-10',
+    end: '2026-11-12',
+    period: 'synthetic-restriction-period',
+    notice: '변경할 수 없습니다.',
+  },
+  {
+    name: '종료 후 휴회',
+    registered: 1,
+    current: 1,
+    start: '2026-10-01',
+    end: '2026-10-03',
+    period: 'synthetic-restriction-period',
+    notice: '현재 상태에서는 취소·복귀할 수 없습니다.',
+  },
+  {
+    name: '이전 기간 휴회',
+    registered: 1,
+    current: 1,
+    start: '2026-09-01',
+    end: '2026-09-03',
+    period: 'synthetic-previous-period',
+    notice: undefined,
+  },
 ] as const) {
   test(`휴회 이력의 ${scenario.name} 상태에서는 변경을 막고 직접 기간 조정을 안내한다`, async ({
     page,
@@ -3256,7 +3300,10 @@ for (const scenario of [
         startDate: '2026-10-01',
         endDate: '2026-12-10',
         status: 'active',
-        pauses: [{ startDate: '2026-11-10', endDate: '2026-11-12' }],
+        pauses:
+          scenario.period === 'synthetic-restriction-period'
+            ? [{ startDate: scenario.start, endDate: scenario.end }]
+            : [],
       },
     }
     const history: MemberHistory = {
@@ -3270,11 +3317,11 @@ for (const scenario of [
       pauses: [
         {
           id: 'synthetic-restriction-pause',
-          periodId: 'synthetic-restriction-period',
-          requestedStartDate: '2026-11-10',
-          requestedEndDate: '2026-11-12',
-          actualStartDate: '2026-11-10',
-          actualEndDate: '2026-11-12',
+          periodId: scenario.period,
+          requestedStartDate: scenario.start,
+          requestedEndDate: scenario.end,
+          actualStartDate: scenario.start,
+          actualEndDate: scenario.end,
           grantedDays: 3,
           recoveredDays: 0,
           status: 'registered',
@@ -3307,14 +3354,19 @@ for (const scenario of [
     )
     await page.goto('/admin/suwon/members/synthetic-registered-member')
     await openMembershipHistory(page, '휴회 이력')
+    const historyPanel = page.getByRole('region', { name: '회원권 이력', exact: true })
+    const row = historyPanel
+      .getByRole('table', { name: '휴회 이력', exact: true })
+      .getByRole('row')
+      .filter({ hasText: `${scenario.start} ~ ${scenario.end}` })
+    await expect(row).toBeVisible()
+    await expect(row).toContainText('원신청')
+    if (scenario.notice)
+      await expect(historyPanel.getByText(scenario.notice, { exact: false })).toBeVisible()
     await expect(
-      page.getByText('변경할 수 없습니다. 필요한 보상·오류는 직접 기간 조정으로 처리해주세요.', {
-        exact: false,
-      }),
-    ).toBeVisible()
-    await expect(
-      page.getByRole('button', { name: '휴회 취소 2026-11-10 ~ 2026-11-12', exact: true }),
+      historyPanel.getByRole('button', { name: /휴회 취소|휴회 조기 복귀/ }),
     ).toHaveCount(0)
+    await expect(page.getByRole('dialog', { name: /휴회 취소|휴회 조기 복귀/ })).toHaveCount(0)
     await openMembershipActions(page)
     await expect(
       page.getByRole('button', { name: '이용기간 직접 조정', exact: true }),
@@ -3461,6 +3513,10 @@ for (const scenario of ['권한 회수', '회원 전환'] as const) {
     let denied = false
     let writes = 0
     let releaseResponse: (() => void) | undefined
+    let markHandled: (() => void) | undefined
+    const responseHandled = new Promise<void>((resolve) => {
+      markHandled = resolve
+    })
     const pendingResponse = new Promise<void>((resolve) => {
       releaseResponse = resolve
     })
@@ -3550,6 +3606,7 @@ for (const scenario of ['권한 회수', '회원 전환'] as const) {
           await route
             .fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 2 } })
             .catch(() => undefined)
+          markHandled?.()
           return
         }
         denied = true
@@ -3567,13 +3624,30 @@ for (const scenario of ['권한 회수', '회원 전환'] as const) {
     await dialog.getByRole('button', { name: '저장', exact: true }).click()
     await expect.poll(() => writes).toBe(1)
     if (scenario === '회원 전환') {
-      await page.goto('/admin/suwon/members/synthetic-next-member')
+      await page.evaluate(() => {
+        document.documentElement.dataset.pauseNavigation = 'same-document'
+        window.history.pushState(null, '', '/admin/suwon/members/synthetic-next-member')
+        window.dispatchEvent(new PopStateEvent('popstate'))
+      })
       await expect(page.getByRole('heading', { name: '가상 다른 회원', exact: true })).toBeVisible()
+      expect(await page.locator('html').getAttribute('data-pause-navigation')).toBe('same-document')
       releaseResponse?.()
+      await responseHandled
+      await expect(page.getByRole('heading', { name: '가상 다른 회원', exact: true })).toBeVisible()
     }
-    await expect(dialog).toHaveCount(0)
+    await expect(
+      page.getByRole('dialog', { name: '휴회 취소', exact: true, includeHidden: true }),
+    ).toHaveCount(0)
     await expect(page.getByText('보호 원사유')).toHaveCount(0)
-    await expect(page.getByText('보호 초안')).toHaveCount(0)
+    expect(
+      await page
+        .locator('textarea')
+        .evaluateAll((inputs) =>
+          inputs.some(
+            (input) => input instanceof HTMLTextAreaElement && input.value === '보호 초안',
+          ),
+        ),
+    ).toBe(false)
     expect(writes).toBe(1)
   })
 }
