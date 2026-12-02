@@ -833,31 +833,35 @@ test('연결 코드 모달은 발급 미확정을 같은 원문·키로 확인�
   expect(saves).toHaveLength(2)
 })
 
-test('전환 전 발급 안내는 현재 90일 정책을 표시한다', async ({ page }) => {
+test('전환 전에 열어둔 설정의 발급 안내는 전환 전후 정책을 함께 표시한다', async ({ page }) => {
   await mockSettingsSession(page)
   await mockSettingsLists(page)
+  let persistenceEnabled = false
   await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices', (route) =>
     route.fulfill({
       json: {
         branchId: SUWON.id,
         devices: [DEVICE],
         deviceStates: deviceStates([DEVICE]),
-        persistenceEnabled: false,
+        persistenceEnabled,
       },
     }),
   )
-  await page.route(`**/kiosk-devices/${DEVICE.id}/credentials`, (route) =>
-    route.fulfill({ json: { branchId: SUWON.id, targetId: DEVICE.id, version: 2 } }),
-  )
+  await page.route(`**/kiosk-devices/${DEVICE.id}/credentials`, (route) => {
+    expect(persistenceEnabled).toBe(true)
+    return route.fulfill({ json: { branchId: SUWON.id, targetId: DEVICE.id, version: 2 } })
+  })
   await page.goto('/admin/suwon/settings')
   await page.getByRole('tab', { name: '출석 태블릿', exact: true }).click()
   await page.getByRole('button', { name: `${DEVICE.name} 연결 코드 발급`, exact: true }).click()
   const confirmation = page.getByRole('dialog')
   await confirmation.getByRole('checkbox').check()
+  persistenceEnabled = true
   await confirmation.getByRole('button', { name: '연결 코드 발급 확정', exact: true }).click()
   const receipt = page.getByRole('dialog', { name: '연결 코드 전달' })
-  await expect(receipt).toContainText('발급 후 90일간 유효')
-  await expect(receipt).not.toContainText('해제하거나 코드를 교체할 때까지 유지됩니다')
+  await expect(receipt).toContainText('전환 전에는 발급 후 90일 제한이 적용됩니다.')
+  await expect(receipt).toContainText('해제하거나 코드를 교체할 때까지 유지됩니다.')
+  await expect(receipt).toContainText('전환 시점에 유효한 기존 코드에도 적용됩니다.')
 })
 
 test('전체 상품과 태블릿의 마지막 행까지 표시하고 관리할 수 있다', async ({ page }) => {
@@ -1049,7 +1053,9 @@ test('확정된 태블릿 해제 뒤 목록 재조회는 해제를 반복하지 
   expect(writes).toBe(1)
   failRefresh = false
   await page.getByRole('button', { name: '목록 다시 조회', exact: true }).click()
-  await expect(page.getByRole('cell', { name: '해제됨', exact: true })).toBeVisible()
+  await expect(
+    page.getByRole('cell', { name: '해제됨 등록 기록은 유지 · 출석 불가', exact: true }),
+  ).toBeVisible()
   await expect(notice).toBeFocused()
   expect(writes).toBe(1)
 })
