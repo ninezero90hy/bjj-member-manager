@@ -335,9 +335,12 @@ test('조회 API의 no-store·개월 상품·새로고침과 화면의 가상 �
   page,
   request,
 }) => {
-  const first = await request.get('/api/preview/branches/rouge-suwon')
+  // 브라우저 검증 동안 유휴 GET 소켓이 POST에 재사용되는 경합을 막는다.
+  const previewReadOptions = { headers: { Connection: 'close' } }
+  const first = await request.get('/api/preview/branches/rouge-suwon', previewReadOptions)
   expect(first.ok()).toBe(true)
   expect(first.headers()['cache-control']).toBe('no-store')
+  expect(first.headers()['connection']).toBe('close')
   const firstSnapshot: unknown = await first.json()
   expect(firstSnapshot).toMatchObject({
     branchId: 'rouge-suwon',
@@ -350,8 +353,9 @@ test('조회 API의 no-store·개월 상품·새로고침과 화면의 가상 �
       loadedAt: expect.any(String),
     },
   })
-  const again = await request.get('/api/preview/branches/rouge-suwon')
+  const again = await request.get('/api/preview/branches/rouge-suwon', previewReadOptions)
   expect(again.headers()['cache-control']).toBe('no-store')
+  expect(again.headers()['connection']).toBe('close')
   const secondSnapshot: unknown = await again.json()
   expect(secondSnapshot).toMatchObject({
     metadata: { source: 'd1', today: FIXTURE_REFERENCE_DATE },
