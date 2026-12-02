@@ -28,6 +28,7 @@ jobs:
   e2e_shard_1:
     name: e2e (1/2)
     runs-on: ubuntu-latest
+    container: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7.0.1
@@ -38,7 +39,6 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e -- --fail-on-flaky-tests --shard=1/2
       - name: Upload failed test results
         if: failure()
@@ -52,6 +52,7 @@ jobs:
   e2e_shard_2:
     name: e2e (2/2)
     runs-on: ubuntu-latest
+    container: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7.0.1
@@ -62,7 +63,6 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e -- --fail-on-flaky-tests --shard=2/2
       - name: Upload failed test results
         if: failure()
