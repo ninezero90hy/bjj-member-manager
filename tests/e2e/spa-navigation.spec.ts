@@ -1025,13 +1025,6 @@ test('복귀 확인 중 수정키 선택은 새 탭의 기본 링크 동작을 �
     memberRequests += 1
     return route.fulfill({ json: directory('가상 새 탭 회원') })
   })
-  const documentGate = gate()
-  const documentRequested = gate()
-  await page.context().route('**/admin/suwon/members', async (route) => {
-    documentRequested.release()
-    await documentGate.waiting
-    await route.fulfill({ contentType: 'text/html', body: '<title>가상 새 탭</title>' })
-  })
   try {
     await page.goto('/admin/suwon')
     await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toBeVisible()
@@ -1051,23 +1044,21 @@ test('복귀 확인 중 수정키 선택은 새 탭의 기본 링크 동작을 �
         { once: true },
       )
     })
+    // 새 탭의 첫 문서는 test 서버가 응답하게 두고 실제 대상 화면을 확인한다.
     const [popup] = await Promise.all([
       page.context().waitForEvent('page'),
       link.click({ modifiers: [process.platform === 'darwin' ? 'Meta' : 'Control'] }),
-      Promise.all([
-        expect(link).toHaveAttribute('data-test-modifier', 'true'),
-        expect(link).toHaveAttribute('data-test-prevented', 'false'),
-        documentRequested.waiting,
-      ]).then(() => documentGate.release()),
+      expect(link).toHaveAttribute('data-test-modifier', 'true'),
+      expect(link).toHaveAttribute('data-test-prevented', 'false'),
     ])
     await expect(popup).toHaveURL(/\/admin\/suwon\/members$/)
+    await expect(popup.getByRole('heading', { name: '회원 관리', exact: true })).toBeVisible()
     await expect(page).toHaveURL(/\/admin\/suwon$/)
     await expect(page.locator('.admin-return-status')).toHaveCount(0)
     expect(auth.state.checks).toBe(checks)
     expect(memberRequests).toBe(0)
     await popup.close()
   } finally {
-    documentGate.release()
     auth.release()
   }
 })
