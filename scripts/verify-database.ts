@@ -79,6 +79,7 @@ async function verifySchema(database: D1Database) {
     { name: '0008_kiosk_selection_member_version.sql' },
     { name: '0009_attendance_version.sql' },
     { name: '0010_remove_financial_records.sql' },
+    { name: '0011_kiosk_persistent_credentials.sql' },
   ])
   const tables = await database
     .prepare(

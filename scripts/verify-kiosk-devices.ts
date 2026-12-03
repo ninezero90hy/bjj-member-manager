@@ -6,6 +6,7 @@ import { createAdminSessionStore } from '../workers/auth/sessions.ts'
 import { rotateDeviceCredential } from '../workers/devices/credentials.ts'
 import { requireDeviceIdentity } from '../workers/devices/access.ts'
 import { kioskSessionResponse } from '../workers/devices/session-router.ts'
+import { kioskLookupResponse } from '../workers/kiosk/router.ts'
 import { DEVICE_CREDENTIAL_LIFETIME_SECONDS } from '../src/domain/kioskDevice.ts'
 import assert from 'node:assert/strict'
 import type { D1Database } from '@cloudflare/workers-types'
@@ -18,6 +19,138 @@ const DOJO = 'rouge-suwon'
 const NOW = '2026-10-07T00:00:00.000Z'
 const ORIGIN = 'http://localhost:5173'
 const conflict = (error: unknown) => error instanceof AuthError && error.status === 409
+
+/** 활성화 전 자격과 기존 쿠키를 보존하고 전환·교체·해제 경계를 격리 D1에서 확인한다. */
+export async function verifyPersistentDevice(database: D1Database, actor: MemberActor) {
+  const store = createDeviceStore(database)
+  const registered = await store.register(
+    actor,
+    DOJO,
+    { name: '지속 연결 검증' },
+    'persistent-device-register',
+    NOW,
+  )
+  const token = randomCredential()
+  const nextToken = randomCredential()
+  await rotateDeviceCredential(
+    database,
+    actor,
+    DOJO,
+    registered.targetId,
+    { credential: token, version: 1 },
+    'persistent-device-issue',
+    NOW,
+  )
+  const before = await store.list(actor, DOJO, NOW)
+  assert.equal(before.persistenceEnabled, false)
+  assert.equal(
+    before.deviceStates.find((state) => state.id === registered.targetId)?.status,
+    'pending',
+  )
+  const environment = {
+    DB: database,
+    APP_ENV: 'test',
+    AUTH_ENABLED: 'true',
+    AUTH_ORIGIN: ORIGIN,
+    GOOGLE_CLIENT_ID: 'synthetic-client',
+  }
+  const connect = await kioskSessionResponse(
+    new Request(`${ORIGIN}/api/kiosk/session?branchId=${DOJO}`, {
+      method: 'POST',
+      headers: { Origin: ORIGIN, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ credential: token }),
+    }),
+    environment,
+    NOW,
+  )
+  assert.equal(connect.status, 200)
+  const cookie = connect.headers.get('Set-Cookie') ?? ''
+  assert(cookie.includes('Max-Age=31536000'))
+  assert.equal(
+    (await store.list(actor, DOJO, NOW)).deviceStates.find(
+      (state) => state.id === registered.targetId,
+    )?.status,
+    'connected',
+  )
+  const legacyExpiry = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+  await database
+    .prepare('UPDATE kiosk_devices SET credential_expires_at=? WHERE id=?')
+    .bind(legacyExpiry, registered.targetId)
+    .run()
+  await database.prepare('INSERT INTO kiosk_credential_activation(id) VALUES (1)').run()
+  assert.equal((await store.list(actor, DOJO, NOW)).persistenceEnabled, true)
+  const afterExpiry = new Date(Date.parse(legacyExpiry) + 1000).toISOString()
+  const get = (branch: string, now: string) =>
+    kioskSessionResponse(
+      new Request(`${ORIGIN}/api/kiosk/session?branchId=${branch}`, {
+        headers: { 'X-Bjj-Request': '1', Cookie: cookie.split(';')[0] },
+      }),
+      environment,
+      now,
+    )
+  for (const instant of [
+    new Date(Date.parse(legacyExpiry) - 1).toISOString(),
+    legacyExpiry,
+    afterExpiry,
+  ]) {
+    const response = await get(DOJO, instant)
+    assert.equal(response.status, 200)
+    assert(response.headers.get('Set-Cookie')?.includes('Max-Age=31536000'))
+  }
+  const renewed = await get(DOJO, afterExpiry)
+  assert.equal(renewed.status, 200)
+  assert(renewed.headers.get('Set-Cookie')?.includes('Max-Age=31536000'))
+  const wrongBranch = await get('rouge-gwangju', afterExpiry)
+  assert.equal(wrongBranch.status, 401)
+  assert.equal(wrongBranch.headers.get('Set-Cookie'), null)
+  const lookup = await kioskLookupResponse(
+    new Request(`${ORIGIN}/api/kiosk/member-lookups?branchId=${DOJO}`, {
+      method: 'POST',
+      headers: { Origin: ORIGIN, 'Content-Type': 'application/json', Cookie: cookie.split(';')[0] },
+      body: JSON.stringify({ lastFour: '7777' }),
+    }),
+    environment,
+    afterExpiry,
+  )
+  assert.equal(lookup.status, 200)
+  assert(lookup.headers.get('Set-Cookie')?.includes('Max-Age=31536000'))
+  const [rotation, oldAuthentication] = await Promise.allSettled([
+    rotateDeviceCredential(
+      database,
+      actor,
+      DOJO,
+      registered.targetId,
+      { credential: nextToken, version: 2 },
+      'persistent-device-rotate',
+      NOW,
+    ),
+    requireDeviceIdentity(database, token, afterExpiry, DOJO),
+  ])
+  assert.equal(rotation.status, 'fulfilled')
+  if (oldAuthentication.status === 'rejected')
+    assert(oldAuthentication.reason instanceof AuthError && oldAuthentication.reason.status === 401)
+  assert.equal(
+    (await store.list(actor, DOJO, NOW)).deviceStates.find(
+      (state) => state.id === registered.targetId,
+    )?.status,
+    'pending',
+  )
+  assert.equal((await get(DOJO, afterExpiry)).status, 401)
+  assert.equal((await requireDeviceIdentity(database, nextToken, afterExpiry, DOJO)).version, 3)
+  await store.revoke(
+    actor,
+    DOJO,
+    registered.targetId,
+    { version: 3 },
+    'persistent-device-revoke',
+    NOW,
+  )
+  await assert.rejects(
+    () => requireDeviceIdentity(database, nextToken, afterExpiry, DOJO),
+    (error: unknown) => error instanceof AuthError && error.status === 401,
+  )
+  console.log('지속 기기 활성화·기존 쿠키 갱신·지점·교체·해제 검증 통과.')
+}
 /** 실제 격리 D1에서 기기 메타데이터·동시 변경·멱등·쓰기 롤백·관리자 HTTP 경계를 확인한다. */
 export async function verifyKioskDevices(database: D1Database, actor: MemberActor) {
   const store = createDeviceStore(database)

@@ -24,6 +24,8 @@ const PRODUCTS: Awaited<ReturnType<typeof productManagement.list>> = {
 }
 const DEVICES: Awaited<ReturnType<typeof deviceManagement.list>> = {
   devices: [],
+  deviceStates: {},
+  persistenceEnabled: true,
 }
 const INVALID_INTERNAL_QUERIES: string[] = [
   '?page=2&revision=1',

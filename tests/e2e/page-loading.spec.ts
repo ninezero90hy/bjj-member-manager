@@ -107,6 +107,8 @@ test('기본 설정의 동시 상품·기기 조회는 마지막 응답까지 �
   const devices = await delayedResponse(page, '**/api/admin/dojos/rouge-suwon/kiosk-devices', {
     branchId: SUWON.id,
     devices: [],
+    deviceStates: [],
+    persistenceEnabled: true,
   })
   try {
     await page.goto('/admin/suwon/settings')

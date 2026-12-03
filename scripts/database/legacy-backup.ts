@@ -27,13 +27,22 @@ import {
 /** 금액 차이와 마이그레이션 이력 외 모든 원본 행을 값 노출 없이 대조한다. */
 async function nonfinancialSnapshot(database: D1Database) {
   const tables = (await readDatabaseSnapshot(database)).tables.filter(
-    (table) => !['d1_migrations', 'sqlite_sequence'].includes(table.name),
+    (table) =>
+      !['d1_migrations', 'sqlite_sequence', 'kiosk_credential_activation'].includes(table.name),
   )
   const snapshots: { name: string; sha256: string }[] = []
   for (const { name } of tables) {
     const columns = await database.prepare(`PRAGMA table_info(${name})`).all<{ name: string }>()
     const projection = columns.results
-      .filter((column) => !['price_krw', 'amount_krw'].includes(column.name))
+      .filter(
+        (column) =>
+          ![
+            'price_krw',
+            'amount_krw',
+            'credential_no_expiry',
+            'credential_confirmed_version',
+          ].includes(column.name),
+      )
       .map((column) => {
         if (column.name === 'sales_terms_snapshot_json')
           return `json_remove(${column.name},'$.priceKrw') AS ${column.name}`
@@ -129,6 +138,16 @@ export async function verifyLegacyMoneyBackup(rehearsalRoot: string) {
   await runLocalBackupCommand(migrated, ['migrations', 'apply', 'DB'])
   const mixed = await withLocalBackupDatabase(migrated, async (database) => {
     await verifyMoneyRemoval(database)
+    const activation = await database
+      .prepare('SELECT count(*) AS total FROM kiosk_credential_activation')
+      .first<{ total: number }>()
+    assert.equal(activation?.total, 0)
+    const changed = await database
+      .prepare(
+        'SELECT count(*) AS total FROM kiosk_devices WHERE credential_no_expiry<>0 OR credential_confirmed_version IS NOT NULL',
+      )
+      .first<{ total: number }>()
+    assert.equal(changed?.total, 0)
     assert.deepEqual(await nonfinancialSnapshot(database), before.nonfinancial)
     const business = await prepareBackupBusiness(database)
     await verifyMoneyRemoval(database)

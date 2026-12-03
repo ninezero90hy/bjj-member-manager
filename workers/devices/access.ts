@@ -1,5 +1,6 @@
 import type { D1Database } from '@cloudflare/workers-types'
 import { AuthError, credentialHash } from '../auth/http.ts'
+import { activeDeviceCredential } from './policy.ts'
 export type DeviceIdentity = {
   id: string
   branchId: string
@@ -24,7 +25,7 @@ export async function requireDeviceIdentity(
   const identity = await database
     .withSession('first-primary')
     .prepare(
-      `UPDATE kiosk_devices SET last_used_at=CASE WHEN last_used_at IS NULL OR last_used_at<? THEN ? ELSE last_used_at END WHERE credential_hash=? AND revoked_at IS NULL AND credential_expires_at>? AND (? IS NULL OR dojo_id=?) RETURNING id,dojo_id AS branchId,name,version,credential_expires_at AS expiresAt`,
+      `UPDATE kiosk_devices SET last_used_at=CASE WHEN last_used_at IS NULL OR last_used_at<? THEN ? ELSE last_used_at END, credential_confirmed_version=version WHERE credential_hash=? AND ${activeDeviceCredential()} AND (? IS NULL OR dojo_id=?) RETURNING id,dojo_id AS branchId,name,version,credential_expires_at AS expiresAt`,
     )
     .bind(now, now, hash, now, expectedBranchId ?? null, expectedBranchId ?? null)
     .first<DeviceIdentity>()

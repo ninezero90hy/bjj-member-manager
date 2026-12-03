@@ -3,10 +3,11 @@ import { maskName } from '../../src/domain/membership.ts'
 import { KIOSK_SELECTION_LIFETIME_MS } from '../../src/domain/kioskLookup.ts'
 import { AuthError, randomCredential, credentialHash } from '../auth/http.ts'
 import type { DeviceIdentity } from '../devices/access.ts'
+import { activeDeviceCredential } from '../devices/policy.ts'
 export const KIOSK_REQUEST_WINDOW_MS = 60_000
 export const KIOSK_REQUEST_LIMIT = 20
 export const KIOSK_CANDIDATE_LIMIT = 10
-export const CURRENT_DEVICE = `EXISTS(SELECT 1 FROM kiosk_devices d WHERE d.id=? AND d.dojo_id=? AND d.version=? AND d.revoked_at IS NULL AND d.credential_expires_at>?)`
+export const CURRENT_DEVICE = `EXISTS(SELECT 1 FROM kiosk_devices d WHERE d.id=? AND d.dojo_id=? AND d.version=? AND ${activeDeviceCredential('d')})`
 /** 기기별 모든 후보 조회·선택 요청을 원자적으로 제한하며 모듈 캐시를 사용하지 않는다. */
 export async function reserveKioskRequest(
   database: D1Database,
