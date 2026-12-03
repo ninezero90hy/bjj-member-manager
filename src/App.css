@@ -17,9 +17,14 @@
   font-size: var(--mat-text-body);
   line-height: var(--mat-line-body);
 }
-.login-panel .eyebrow {
-  font-size: var(--mat-text-caption);
-  line-height: var(--mat-line-caption);
+.login-panel .login-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--mat-space-2);
+  margin-bottom: var(--mat-space-2);
+  color: var(--mat-text);
+  font-size: var(--mat-text-label);
+  font-weight: 700;
 }
 .login-panel .login-error {
   font-size: var(--mat-text-label);
@@ -302,26 +307,18 @@
   letter-spacing: 0;
   margin-right: auto;
 }
-.topbar .brand-symbol {
-  width: 32px;
-  height: 32px;
-  border-color: var(--mat-console-header-border);
+.topbar .brand-mark,
+.auth-loading-brand .brand-mark {
+  background: var(--mat-surface);
   border-radius: 4px;
-  font-size: 18px;
 }
 .topbar .brand-caption {
   color: var(--mat-console-header-muted);
   margin-top: 0;
   letter-spacing: 0;
 }
-.brand-symbol {
-  width: 38px;
-  height: 38px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--mat-sidebar-border);
-  border-radius: 9px;
-  font-size: 21px;
+.brand-mark {
+  flex-shrink: 0;
 }
 .brand-caption {
   display: block;
@@ -432,6 +429,7 @@
 .topbar.mobile-admin-header .brand {
   min-height: 44px;
   flex-shrink: 0;
+  gap: 6px;
   margin-right: 0;
   font-size: 22px;
 }
@@ -1945,9 +1943,6 @@ body td > a {
 }
 .kiosk-brand {
   color: var(--mat-text-secondary);
-}
-.kiosk-brand .brand-symbol {
-  border-color: var(--mat-disabled-text);
 }
 .kiosk-card {
   width: 100%;

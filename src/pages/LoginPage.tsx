@@ -16,6 +16,7 @@ import { adminAuth } from '../services/adminAuth'
 import { adminSession } from '../services/adminSession'
 import { createAdminLandingRedirect } from '../services/adminLandingRedirect'
 import { renderGoogleSignIn } from '../services/googleIdentity'
+import { BrandMark } from '../components/BrandMark'
 import { SessionLoadingPage } from '../components/SessionLoadingPage'
 
 function LoginPanel({
@@ -49,7 +50,9 @@ function LoginPanel({
   return (
     <main className="login-page">
       <section className="login-panel" aria-labelledby="login-heading">
-        <p className="eyebrow">JIUJITSU MEMBER MANAGER</p>
+        <p className="login-brand">
+          <BrandMark size={44} /> MAT
+        </p>
         <h1 id="login-heading" ref={heading} tabIndex={-1}>
           {title}
         </h1>

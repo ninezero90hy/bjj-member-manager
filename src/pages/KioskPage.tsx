@@ -7,6 +7,7 @@ import { branches, findBranch } from '../config/branches'
 import type { Branch } from '../config/branches'
 import { NotFoundPage } from './ProjectPages'
 import { Link, useParams } from 'react-router'
+import { BrandMark } from '../components/BrandMark'
 import { StatusBadge } from '../components/shared'
 import { hasIndistinguishableKioskNames } from '../domain/kioskLookup'
 import { daysUntil, getMembershipStatus } from '../domain/membership'
@@ -318,7 +319,7 @@ function BranchKiosk({ branch }: { branch: Branch }) {
     <main className="kiosk-page" data-kiosk-surface="true">
       <header className="kiosk-header">
         <Link to={`/admin/${branch.slug}`} className="brand kiosk-brand">
-          <span className="brand-symbol">M</span>
+          <BrandMark size={38} />
           <span>MAT · {branch.name}</span>
         </Link>
         <span className="preview-tag">화면 미리보기</span>
