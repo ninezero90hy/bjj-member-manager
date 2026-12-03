@@ -1,4 +1,3 @@
-import { DEVICE_CREDENTIAL_LIFETIME_SECONDS } from '../../src/domain/kioskDevice.ts'
 import {
   AuthError,
   authConfiguration,
@@ -10,7 +9,7 @@ import {
   type AuthEnvironment,
 } from '../auth/http.ts'
 import { requireDeviceIdentity } from './access.ts'
-export const DEVICE_COOKIE = 'bjj_kiosk'
+import { DEVICE_COOKIE, DEVICE_COOKIE_LIFETIME_SECONDS, deviceCookieRefresh } from './cookie.ts'
 /** 관리자 세션과 분리된 기기 쿠키를 설정하고 현재 primary 기기 권한만 최소 응답으로 제공한다. */
 export async function kioskSessionResponse(
   request: Request,
@@ -57,14 +56,14 @@ export async function kioskSessionResponse(
       now,
       branchId ?? undefined,
     )
-    if (request.method === 'GET') return authJson(identity)
-    const remaining = Math.min(
-      DEVICE_CREDENTIAL_LIFETIME_SECONDS,
-      Math.max(0, Math.floor((Date.parse(identity.expiresAt) - Date.parse(now)) / 1000)),
+    return authJson(
+      {
+        ...identity,
+        expiresAt: new Date(Date.parse(now) + DEVICE_COOKIE_LIFETIME_SECONDS * 1000).toISOString(),
+      },
+      200,
+      deviceCookieRefresh(credential ?? '', configuration),
     )
-    return authJson(identity, 200, {
-      'Set-Cookie': authCookie(DEVICE_COOKIE, credential ?? '', configuration, remaining),
-    })
   } catch (error) {
     if (error instanceof AuthError)
       return authJson({ code: error.code, message: error.message }, error.status)

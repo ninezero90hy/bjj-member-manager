@@ -1,3 +1,4 @@
+import { deviceStates } from './device-fixtures.ts'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { captureAdminStorage, expectStorageUnchanged } from './admin-storage-snapshot.ts'
 import { expect, test, type Locator, type Page } from '@playwright/test'
@@ -97,6 +98,8 @@ async function mockSettingsLists(page: Page) {
           { ...DEVICE, branchId },
           { ...DEVICE, branchId, id: 'synthetic-settings-second-device', name: '보조 출석 태블릿' },
         ],
+        deviceStates: deviceStates([DEVICE, { ...DEVICE, id: 'synthetic-settings-second-device' }]),
+        persistenceEnabled: true,
       },
     })
   })
@@ -113,6 +116,61 @@ async function expectNoHorizontalOverflow(page: Page, dialog?: Locator) {
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(viewport.width - 12)
   expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
 }
+
+test('태블릿 네 상태와 모바일 항목의 이름·동작을 함께 표시한다', async ({ page }, testInfo) => {
+  await mockSettingsSession(page)
+  await mockSettingsLists(page)
+  const devices: KioskDevice[] = [
+    DEVICE,
+    {
+      ...DEVICE,
+      id: 'pending',
+      name: '교체 대기 태블릿',
+      version: 2,
+      credentialExpiresAt: '2027-01-01T00:00:00.000Z',
+    },
+    {
+      ...DEVICE,
+      id: 'connected',
+      name: '연결 태블릿',
+      version: 2,
+      credentialExpiresAt: '2027-01-01T00:00:00.000Z',
+      lastUsedAt: '2026-10-10T17:12:42.914Z',
+    },
+    { ...DEVICE, id: 'revoked', name: '해제 태블릿', revokedAt: '2026-10-11T00:00:00.000Z' },
+  ]
+  const states = deviceStates(devices).map((state) =>
+    state.id === 'connected' ? { ...state, status: 'connected' } : state,
+  )
+  await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices', (route) =>
+    route.fulfill({
+      json: { branchId: SUWON.id, devices, deviceStates: states, persistenceEnabled: true },
+    }),
+  )
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/admin/suwon/settings')
+  await page.getByRole('tab', { name: '출석 태블릿', exact: true }).click()
+  const table = page.getByRole('table', { name: '출석 태블릿 목록' })
+  await expect(table.getByRole('columnheader', { name: '최근 사용' })).toHaveCount(1)
+  for (const label of ['미발급', '연결 확인 대기', '연결됨', '해제됨'])
+    await expect(table.getByText(label, { exact: true })).toBeVisible()
+  const connectedRow = table.getByRole('row').filter({ hasText: '연결 태블릿' })
+  await expect(connectedRow.locator('.device-last-used-label')).toBeVisible()
+  await expect(connectedRow.locator('time')).toHaveText('2026년 10월 11일 02:12:42')
+  await page.screenshot({ path: testInfo.outputPath('devices-390.png'), fullPage: true })
+  const row = table.getByRole('row').filter({ hasText: '교체 대기 태블릿' })
+  const button = row.getByRole('button', { name: '교체 대기 태블릿 연결 코드 발급' })
+  await button.focus()
+  await expect(button).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog')).toContainText('교체 대기 태블릿')
+  await page.keyboard.press('Escape')
+  await expect(button).toBeFocused()
+  await expectNoHorizontalOverflow(page)
+  expect(await table.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.screenshot({ path: testInfo.outputPath('devices-1280.png'), fullPage: true })
+})
 
 test('상품 표는 공통 밀도와 조작 크기를 유지하고 긴 상품 원문은 세 폭에서 줄바꿈한다', async ({
   page,
@@ -203,6 +261,8 @@ test.describe('브라우저 시간대와 태블릿 사용 시각', () => {
         json: {
           branchId: SUWON.id,
           devices,
+          deviceStates: deviceStates(devices),
+          persistenceEnabled: true,
         },
       }),
     )
@@ -212,7 +272,8 @@ test.describe('브라우저 시간대와 태블릿 사용 시각', () => {
     const usedDevice = table.getByRole('row').filter({
       has: page.getByRole('cell', { name: DEVICE.name, exact: true }),
     })
-    await expect(usedDevice.getByRole('cell').nth(1)).toHaveText('2026년 10월 11일 02:12:42')
+    await expect(usedDevice.locator('time')).toHaveText('2026년 10월 11일 02:12:42')
+    await expect(usedDevice.locator('time')).toHaveAttribute('datetime', '2026-10-10T17:12:42.914Z')
     const unusedDevice = table.getByRole('row').filter({
       has: page.getByRole('cell', { name: '미사용 출석 태블릿', exact: true }),
     })
@@ -243,6 +304,8 @@ test('태블릿 해제는 hover·키보드 포커스에서도 위험 색상을 �
       json: {
         branchId: SUWON.id,
         devices: [DEVICE, revokedDevice],
+        deviceStates: deviceStates([DEVICE, revokedDevice]),
+        persistenceEnabled: true,
       },
     }),
   )
@@ -505,6 +568,10 @@ test('두 전체 목록에서 기기 저장은 상품 조회와 닫힌 모달 �
         devices: registered
           ? [DEVICE, { ...DEVICE, id: 'synthetic-added-device', name: '추가 태블릿' }]
           : [DEVICE],
+        deviceStates: deviceStates(
+          registered ? [DEVICE, { ...DEVICE, id: 'synthetic-added-device' }] : [DEVICE],
+        ),
+        persistenceEnabled: true,
       },
     })
   })
@@ -664,6 +731,8 @@ test('연결 코드 모달은 발급 미확정을 같은 원문·키로 확인�
       json: {
         branchId: SUWON.id,
         devices: [device],
+        deviceStates: deviceStates([device]),
+        persistenceEnabled: true,
       },
     })
   })
@@ -721,6 +790,8 @@ test('연결 코드 모달은 발급 미확정을 같은 원문·키로 확인�
   const connectionCode = receipt.getByRole('textbox', { name: '태블릿 연결 코드', exact: true })
   const credential = parseDeviceCredential(JSON.parse(saves[0].body)).credential
   await expect(receipt).toBeVisible()
+  await expect(receipt).toContainText('해제하거나 코드를 교체할 때까지 유지됩니다')
+  await expect(receipt).not.toContainText('90일간 유효')
   await expect(connectionCode).toHaveValue(credential)
   await expect(connectionCode).not.toBeEditable()
   expect(listRequests).toBe(listsBeforeIssue)
@@ -762,6 +833,37 @@ test('연결 코드 모달은 발급 미확정을 같은 원문·키로 확인�
   expect(saves).toHaveLength(2)
 })
 
+test('전환 전에 열어둔 설정의 발급 안내는 전환 전후 정책을 함께 표시한다', async ({ page }) => {
+  await mockSettingsSession(page)
+  await mockSettingsLists(page)
+  let persistenceEnabled = false
+  await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices', (route) =>
+    route.fulfill({
+      json: {
+        branchId: SUWON.id,
+        devices: [DEVICE],
+        deviceStates: deviceStates([DEVICE]),
+        persistenceEnabled,
+      },
+    }),
+  )
+  await page.route(`**/kiosk-devices/${DEVICE.id}/credentials`, (route) => {
+    expect(persistenceEnabled).toBe(true)
+    return route.fulfill({ json: { branchId: SUWON.id, targetId: DEVICE.id, version: 2 } })
+  })
+  await page.goto('/admin/suwon/settings')
+  await page.getByRole('tab', { name: '출석 태블릿', exact: true }).click()
+  await page.getByRole('button', { name: `${DEVICE.name} 연결 코드 발급`, exact: true }).click()
+  const confirmation = page.getByRole('dialog')
+  await confirmation.getByRole('checkbox').check()
+  persistenceEnabled = true
+  await confirmation.getByRole('button', { name: '연결 코드 발급 확정', exact: true }).click()
+  const receipt = page.getByRole('dialog', { name: '연결 코드 전달' })
+  await expect(receipt).toContainText('전환 전에는 발급 후 90일 제한이 적용됩니다.')
+  await expect(receipt).toContainText('해제하거나 코드를 교체할 때까지 유지됩니다.')
+  await expect(receipt).toContainText('전환 시점에 유효한 기존 코드에도 적용됩니다.')
+})
+
 test('전체 상품과 태블릿의 마지막 행까지 표시하고 관리할 수 있다', async ({ page }) => {
   await mockSettingsSession(page)
   const products: ManagedProduct[] = Array.from({ length: 21 }, (_, index) => ({
@@ -779,9 +881,16 @@ test('전체 상품과 태블릿의 마지막 행까지 표시하고 관리할 �
     branchId: string
     products: ManagedProduct[]
   }
-  const deviceResponse = { branchId: SUWON.id, devices } satisfies {
+  const deviceResponse = {
+    branchId: SUWON.id,
+    devices,
+    deviceStates: deviceStates(devices),
+    persistenceEnabled: true,
+  } satisfies {
     branchId: string
     devices: KioskDevice[]
+    deviceStates: ReturnType<typeof deviceStates>
+    persistenceEnabled: boolean
   }
   await page.route('**/api/admin/dojos/rouge-suwon/products', (route) =>
     route.fulfill({ json: productResponse }),
@@ -914,7 +1023,12 @@ test('확정된 태블릿 해제 뒤 목록 재조회는 해제를 반복하지 
       revoked ? { ...DEVICE, version: 2, revokedAt: '2026-10-11T00:00:00.000Z' } : DEVICE,
     ]
     return route.fulfill({
-      json: { branchId: SUWON.id, devices } satisfies { branchId: string; devices: KioskDevice[] },
+      json: {
+        branchId: SUWON.id,
+        devices,
+        deviceStates: deviceStates(devices),
+        persistenceEnabled: true,
+      },
     })
   })
   await page.route(`**/api/admin/dojos/rouge-suwon/kiosk-devices/${DEVICE.id}`, (route) => {
@@ -939,7 +1053,9 @@ test('확정된 태블릿 해제 뒤 목록 재조회는 해제를 반복하지 
   expect(writes).toBe(1)
   failRefresh = false
   await page.getByRole('button', { name: '목록 다시 조회', exact: true }).click()
-  await expect(page.getByRole('cell', { name: '해제됨', exact: true })).toBeVisible()
+  await expect(
+    page.getByRole('cell', { name: '해제됨 등록 기록은 유지 · 출석 불가', exact: true }),
+  ).toBeVisible()
   await expect(notice).toBeFocused()
   expect(writes).toBe(1)
 })

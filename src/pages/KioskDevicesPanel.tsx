@@ -8,7 +8,26 @@ import { useAdminMutation } from '../hooks/useAdminMutation'
 import { useAdminRouteFetcher } from '../hooks/useAdminRouteFetcher'
 import { deviceManagement } from '../services/deviceManagement'
 import { settingsRouteSearch } from '../services/settingsRoutes'
-import type { KioskDevice } from '../domain/kioskDevice'
+import type { DeviceConnectionState, KioskDevice } from '../domain/kioskDevice'
+function stateDisplay(state: DeviceConnectionState) {
+  if (state.status === 'revoked')
+    return { label: '해제됨', description: '등록 기록은 유지 · 출석 불가', style: 'status-expired' }
+  if (state.status === 'unissued')
+    return {
+      label: '미발급',
+      description: '연결 코드 없음 · 출석 불가',
+      style: 'status-device-unissued',
+    }
+  if (state.status === 'connected')
+    return { label: '연결됨', description: '현재 코드로 확인된 연결', style: 'status-active' }
+  return {
+    label: '연결 확인 대기',
+    description: state.legacyExpired
+      ? '기존 코드 만료 · 새 코드 발급 필요'
+      : '코드 발급됨 · 현재 코드로 아직 미확인',
+    style: 'status-device-pending',
+  }
+}
 function DeviceAction({
   branchId,
   device,
@@ -191,6 +210,7 @@ export function KioskDevicesPanel() {
           <DeviceCredentialPanel
             key={editorScope(editor)}
             device={editor.device}
+            persistenceEnabled={result?.persistenceEnabled === true}
             open={opened}
             onClose={() => setOpened(false)}
             onSaved={() => reload(editor.epoch)}
@@ -249,54 +269,67 @@ export function KioskDevicesPanel() {
             </tr>
           </thead>
           <tbody>
-            {result?.devices.map((device) => (
-              <tr key={device.id}>
-                <td>
-                  <strong>{device.name}</strong>
-                </td>
-                <td>
-                  {device.lastUsedAt ? formatKoreanDateTime(device.lastUsedAt) : '사용 이력 없음'}
-                </td>
-                <td>
-                  <span
-                    className={
-                      device.revokedAt
-                        ? 'status-badge status-expired'
-                        : 'status-badge status-active'
-                    }
-                  >
-                    {device.revokedAt ? '해제됨' : '등록됨'}
-                  </span>
-                </td>
-                <td>
-                  <div className="settings-actions">
-                    <button
-                      className="button button-outline"
-                      disabled={device.revokedAt !== null}
-                      onClick={() =>
-                        openEditor({ branchId: branch.id, epoch, kind: 'credential', device })
-                      }
-                      aria-label={`${device.name} 연결 코드 발급`}
-                    >
-                      연결 코드 발급·교체
-                    </button>
-                    <button
-                      className="button button-outline mat-button-danger"
-                      disabled={device.revokedAt !== null}
-                      onClick={() =>
-                        openEditor({ branchId: branch.id, epoch, kind: 'revoke', device })
-                      }
-                      aria-label={`${device.name} 해제`}
-                    >
-                      해제
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
+            {result?.devices.map((device) => {
+              const state = stateDisplay(result.deviceStates[device.id])
+              return (
+                <tr key={device.id}>
+                  <td className="device-name">
+                    <strong>{device.name}</strong>
+                  </td>
+                  <td className="device-last-used">
+                    {device.lastUsedAt ? (
+                      <>
+                        <span className="device-last-used-label" aria-hidden="true">
+                          최근 사용{' '}
+                        </span>
+                        <time dateTime={device.lastUsedAt}>
+                          {formatKoreanDateTime(device.lastUsedAt)}
+                        </time>
+                      </>
+                    ) : (
+                      '사용 이력 없음'
+                    )}
+                  </td>
+                  <td className="device-state">
+                    <span className={`status-badge ${state.style}`}>{state.label}</span>
+                    <span className="device-state-description">{state.description}</span>
+                  </td>
+                  <td className="device-actions">
+                    <div className="settings-actions">
+                      <button
+                        className="button button-outline"
+                        disabled={device.revokedAt !== null}
+                        onClick={() =>
+                          openEditor({ branchId: branch.id, epoch, kind: 'credential', device })
+                        }
+                        aria-label={`${device.name} 연결 코드 발급`}
+                      >
+                        연결 코드 발급·교체
+                      </button>
+                      <button
+                        className="button button-outline mat-button-danger"
+                        disabled={device.revokedAt !== null}
+                        onClick={() =>
+                          openEditor({ branchId: branch.id, epoch, kind: 'revoke', device })
+                        }
+                        aria-label={`${device.name} 해제`}
+                      >
+                        해제
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              )
+            })}
           </tbody>
         </table>
       </div>
+      {result && result.devices.length > 0 && (
+        <p className="helper-text settings-list-help">
+          연결됨은 현재 코드의 인증 이력이며 실시간 접속 상태는 아닙니다. 최근 사용은 이전 코드의
+          이력을 포함할 수 있습니다.
+        </p>
+      )}
       {result && !result.devices.length && (
         <p className="helper-text settings-list-help">
           태블릿 등록 후 연결 코드를 발급해 해당 지점 태블릿에서 입력해주세요.

@@ -7,6 +7,7 @@ import {
   type DeviceCredentialInput,
   type DeviceNameInput,
   type DeviceVersionInput,
+  type DeviceConnectionState,
 } from '../domain/kioskDevice'
 import { AdminAuthError } from './adminAuth'
 
@@ -44,6 +45,7 @@ export const deviceManagement = {
     const result = record(await request(path(branchId), version, { signal }))
     if (
       result.branchId !== branchId ||
+      typeof result.persistenceEnabled !== 'boolean' ||
       !Array.isArray(result.devices) ||
       ['pagination', 'page', 'pageSize', 'hasMore'].some((key) => key in result)
     )
@@ -52,7 +54,44 @@ export const deviceManagement = {
     const devices = entries.map((device) => parseKioskDevice(device, branchId))
     if (new Set(devices.map((device) => device.id)).size !== devices.length)
       throw new Error('기기 목록을 확인할 수 없습니다.')
-    return { devices }
+    if (!Array.isArray(result.deviceStates) || result.deviceStates.length !== devices.length)
+      throw new Error('기기 연결 상태를 확인할 수 없습니다.')
+    const devicesById = new Map(devices.map((device) => [device.id, device]))
+    const states = new Map<string, DeviceConnectionState>()
+    for (const item of result.deviceStates) {
+      const state = record(item)
+      if (
+        Object.keys(state).length !== 3 ||
+        typeof state.id !== 'string' ||
+        typeof state.legacyExpired !== 'boolean' ||
+        (state.status !== 'unissued' &&
+          state.status !== 'pending' &&
+          state.status !== 'connected' &&
+          state.status !== 'revoked') ||
+        states.has(state.id)
+      )
+        throw new Error('기기 연결 상태를 확인할 수 없습니다.')
+      const device = devicesById.get(state.id)
+      if (
+        !device ||
+        (state.status === 'revoked') !== (device.revokedAt !== null) ||
+        (state.status === 'unissued' && device.credentialExpiresAt !== null) ||
+        ((state.status === 'pending' || state.status === 'connected') &&
+          device.credentialExpiresAt === null) ||
+        (state.legacyExpired && state.status !== 'pending' && state.status !== 'revoked')
+      )
+        throw new Error('기기 연결 상태를 확인할 수 없습니다.')
+      states.set(state.id, {
+        id: state.id,
+        status: state.status,
+        legacyExpired: state.legacyExpired,
+      })
+    }
+    return {
+      devices,
+      deviceStates: Object.fromEntries(states),
+      persistenceEnabled: result.persistenceEnabled,
+    }
   },
   async rotate(
     branchId: string,

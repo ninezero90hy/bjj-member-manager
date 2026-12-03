@@ -44,6 +44,8 @@ npx wrangler deploy "${TARGET_OPTIONS[@]}" --no-autoconfig
 
 새 deployment ID, Worker version, 트래픽과 Git SHA·빌드 결과를 연결한다. 실제 제공된 index가 가리키는 JS/CSS의 해시와 바이트를 해당 빌드와 대조한다. 주 화면과 직접 접속 SPA fallback, `GET /api/runtime/health`, `GET /api/admin/auth/config`의 인증 설정, 쿠키 없이 `X-Bjj-Request: 1` 헤더를 보낸 `GET /api/admin/me`의 JSON 401과 미등록 API의 JSON 404를 확인한다. HTML 200만으로 기능 성공을 판정하지 않는다. 새 세션과 기존 탭·설치된 PWA 재열기를 구분한다. 로그인 UI 초기화는 임시 challenge를 만들 수 있으므로 단순 HTTP 확인과 분리한다. 실제 Google 로그인·인증된 조회/저장·실기기 확인은 별도 승인과 증거가 있을 때만 기록한다.
 
+지속 기기 연결의 추가 스키마 적용, 호환 Worker, 명시적 활성화와 복구는 [기기 전환 절차](kiosk-devices.md#지속-연결-전환과-복구)를 따른다. 호환 Worker의 목록 정책 값에 따라 발급 화면은 활성화 전 90일, 활성화 후 지속 연결을 안내한다. 기기별 쿠키 갱신·기존 만료 경계 관찰과 물리 태블릿 확인은 별도 승인 및 증거가 필요하다.
+
 ## 롤백과 D1 복구
 
 운영 DB의 0010 적용은 [#96 검수](https://github.com/ninezero90hy/bjj-member-manager/issues/96#issuecomment-6593386437)와 [#74 후속 기록](https://github.com/ninezero90hy/bjj-member-manager/issues/74#issuecomment-6593386771)으로 확인됐다. 당시 백업 예외로 해당 회차 복구본은 없었고 과거 백업·Time Travel의 금액 정화는 미실행이다. 이 예외를 이후 백업 생략 승인으로 사용하지 않는다.

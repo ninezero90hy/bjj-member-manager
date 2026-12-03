@@ -42,7 +42,7 @@ export async function rotateDeviceCredential(
         .bind(operationId, actor.adminId, expiresAt, now, dojoId, deviceId, operationId),
       database
         .prepare(
-          `UPDATE kiosk_devices SET credential_hash=?,credential_expires_at=?,version=version+1 WHERE dojo_id=? AND id=? AND version=? AND ${OWN_MUTATION}`,
+          `UPDATE kiosk_devices SET credential_hash=?,credential_expires_at=?,credential_no_expiry=EXISTS(SELECT 1 FROM kiosk_credential_activation WHERE id=1),credential_confirmed_version=NULL,version=version+1 WHERE dojo_id=? AND id=? AND version=? AND ${OWN_MUTATION}`,
         )
         .bind(hash, expiresAt, dojoId, deviceId, validated.version, operationId),
     ],

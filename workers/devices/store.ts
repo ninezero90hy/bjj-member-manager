@@ -22,19 +22,48 @@ export function createDeviceStore(database: D1Database) {
         now,
       ]
       const results = await session.batch<Record<string, unknown>>([
-        session.prepare(`SELECT ${CURRENT_MEMBER_ACTOR} AS allowed`).bind(...authority),
         session
           .prepare(
-            `SELECT ${DEVICE_COLUMNS} FROM kiosk_devices WHERE dojo_id=? AND ${CURRENT_MEMBER_ACTOR} ORDER BY created_at DESC,id`,
+            `SELECT ${CURRENT_MEMBER_ACTOR} AS allowed, EXISTS(SELECT 1 FROM kiosk_credential_activation WHERE id=1) AS persistenceEnabled`,
+          )
+          .bind(...authority),
+        session
+          .prepare(
+            `SELECT ${DEVICE_COLUMNS}, credential_no_expiry AS noExpiry, credential_confirmed_version AS confirmedVersion FROM kiosk_devices WHERE dojo_id=? AND ${CURRENT_MEMBER_ACTOR} ORDER BY created_at DESC,id`,
           )
           .bind(dojoId, ...authority),
       ])
       if (results.some((result) => !result.success)) throw new Error('기기 조회 실패')
       if (results[0].results[0]?.allowed !== 1)
         throw new AuthError('FORBIDDEN', '현재 기기 조회 권한이 없습니다.', 403)
+      const persistenceEnabled = results[0].results[0]?.persistenceEnabled
+      if (persistenceEnabled !== 0 && persistenceEnabled !== 1)
+        throw new Error('기기 정책 조회 실패')
+      const entries = results[1].results.map(({ noExpiry, confirmedVersion, ...row }) => {
+        const device = parseKioskDevice(row, dojoId)
+        if (
+          (noExpiry !== 0 && noExpiry !== 1) ||
+          (confirmedVersion !== null &&
+            (!Number.isInteger(confirmedVersion) ||
+              typeof confirmedVersion !== 'number' ||
+              confirmedVersion < 1))
+        )
+          throw new Error('기기 상태 조회 실패')
+        const legacyExpired =
+          device.credentialExpiresAt !== null && noExpiry === 0 && device.credentialExpiresAt <= now
+        const status = (() => {
+          if (device.revokedAt) return 'revoked'
+          if (device.credentialExpiresAt === null) return 'unissued'
+          if (legacyExpired || confirmedVersion !== device.version) return 'pending'
+          return 'connected'
+        })()
+        return { device, state: { id: device.id, status, legacyExpired } }
+      })
       return {
         branchId: dojoId,
-        devices: results[1].results.map((row) => parseKioskDevice(row, dojoId)),
+        persistenceEnabled: persistenceEnabled === 1,
+        devices: entries.map(({ device }) => device),
+        deviceStates: entries.map(({ state }) => state),
       }
     },
     async register(actor: MemberActor, dojoId: string, input: unknown, key: string, now: string) {
