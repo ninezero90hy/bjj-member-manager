@@ -950,10 +950,21 @@ test('같은 문서의 지점 전환 뒤 완료된 디코드는 이전 지점의
 test('지점 선택에서 설정 확인과 기기 연결 대기까지 페이지와 카드 색상을 유지한다', async ({
   page,
 }) => {
-  const configurations: Route[] = []
+  let releaseConfiguration: () => void = () => undefined
+  const pendingConfiguration = new Promise<void>((resolve) => {
+    releaseConfiguration = resolve
+  })
   const connections: Route[] = []
-  await page.route('**/api/admin/auth/config', (route) => {
-    configurations.push(route)
+  await page.route('**/api/admin/auth/config', async (route) => {
+    await pendingConfiguration
+    await route.fulfill({
+      json: {
+        enabled: true,
+        configured: true,
+        previewEnabled: false,
+        clientId: 'synthetic-client',
+      },
+    })
   })
   await page.route('**/api/kiosk/session?branchId=*', (route) => {
     if (route.request().method() === 'GET')
@@ -962,13 +973,20 @@ test('지점 선택에서 설정 확인과 기기 연결 대기까지 페이지�
   })
   await page.goto('/kiosk')
   await expectKioskSurface(page)
-  await page.getByRole('link', { name: '수원점', exact: true }).click()
-  await expect(page.getByText('기기 설정을 확인하는 중입니다.')).toBeVisible()
-  await expectKioskSurface(page)
-  await expect.poll(() => configurations.length).toBe(1)
-  await configurations[0]!.fulfill({
-    json: { enabled: true, configured: true, previewEnabled: false, clientId: 'synthetic-client' },
-  })
+  const configurationRequest = page.waitForRequest(
+    (request) =>
+      request.method() === 'GET' && new URL(request.url()).pathname === '/api/admin/auth/config',
+  )
+  try {
+    await Promise.all([
+      configurationRequest,
+      page.getByRole('link', { name: '수원점', exact: true }).click(),
+    ])
+    await expect(page.getByText('기기 설정을 확인하는 중입니다.')).toBeVisible()
+    await expectKioskSurface(page)
+  } finally {
+    releaseConfiguration()
+  }
   const code = page.getByLabel('태블릿 연결 코드')
   await expect(code).toBeFocused()
   await expectKioskSurface(page)
