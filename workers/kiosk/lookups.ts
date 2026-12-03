@@ -54,7 +54,7 @@ export async function reserveKioskRequest(
   }
   return { session, operationId }
 }
-/** 지점·탈퇴·뒤 네 자리를 SQL로 제한하고 가린 이름만 반환한다. 회원 상세는 선택 후 별도로 조회한다. */
+/** 지점·탈퇴·뒤 네 자리를 SQL로 제한해 전체 이름과 선택 토큰만 반환한다. 회원 상세는 선택 후 조회한다. */
 export async function lookupKioskCandidates(
   database: D1Database,
   identity: DeviceIdentity,
