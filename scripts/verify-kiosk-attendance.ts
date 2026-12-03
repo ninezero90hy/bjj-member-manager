@@ -251,6 +251,10 @@ export async function verifyAttendanceStorage(database: D1Database, actor: Membe
   } finally {
     await database.prepare('DROP TRIGGER attendance_audit_failure').run()
   }
+  await database
+    .prepare('UPDATE members SET name=? WHERE id=?')
+    .bind('합*성', racing.memberId)
+    .run()
   const recovered = await kioskAttendanceResponse(request(), environment, ATTENDANCE_NOW)
   assert.equal(recovered.status, 200)
   assert.equal(recovered.headers.get('Cache-Control'), 'no-store')
@@ -258,7 +262,14 @@ export async function verifyAttendanceStorage(database: D1Database, actor: Membe
   assert.match(recovered.headers.get('Set-Cookie') ?? '', /Max-Age=31536000/i)
   const decoded: unknown = await recovered.json()
   const original = parseKioskAttendance(decoded)
-  assert.equal(original.displayName, '출석검증회원')
+  assert.equal(original.displayName, '합*성')
+  const literalNameAudit = await database
+    .prepare(
+      "SELECT json_extract(after_json, '$.displayName') AS displayName FROM audit_logs WHERE member_id=?",
+    )
+    .bind(racing.memberId)
+    .first<{ displayName: string }>()
+  assert.equal(literalNameAudit?.displayName, '회원 이름 숨김')
   await database
     .prepare('UPDATE members SET name=? WHERE id=?')
     .bind('다른가상이름', racing.memberId)

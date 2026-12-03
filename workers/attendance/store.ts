@@ -65,6 +65,8 @@ export async function persistAttendance(
   now: string,
 ): Promise<ConfirmedAttendance> {
   const session = database.withSession('first-primary')
+  const maskedName = maskName(eligible.displayName)
+  const auditDisplayName = maskedName === eligible.displayName ? '회원 이름 숨김' : maskedName
   const operationId = FULL_NAME_RESULT_PREFIX + crypto.randomUUID(),
     attendanceId = crypto.randomUUID()
   const snapshot = JSON.stringify({
@@ -135,7 +137,7 @@ export async function persistAttendance(
         eligible.memberId,
         identity.id,
         attendanceId,
-        maskName(eligible.displayName),
+        auditDisplayName,
         now,
         operationId,
         attendanceId,
