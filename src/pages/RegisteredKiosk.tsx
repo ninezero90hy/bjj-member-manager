@@ -422,12 +422,7 @@ export function RegisteredKiosk({
     )
   }
   return (
-    <section
-      aria-label="등록 기기 회원 조회"
-      data-kiosk-surface={
-        !hasPending && (receipt ? !receipt.replayed : Boolean(selection) || !lookup)
-      }
-    >
+    <section aria-label="등록 기기 회원 조회">
       <p className="sr-only" role="status">
         {digits.length > 0 ? `4자리 중 ${digits.length}자리 입력됨` : stage}
       </p>

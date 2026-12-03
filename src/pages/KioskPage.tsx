@@ -39,7 +39,7 @@ export function KioskPage() {
   if (!branch) return <NotFoundPage />
   if (mode === 'loading')
     return (
-      <main className="kiosk-page">
+      <main className="kiosk-page" data-kiosk-surface="true">
         <section className="kiosk-card">
           <p className="kiosk-instruction" role="status">
             기기 설정을 확인하는 중입니다.
@@ -53,7 +53,7 @@ export function KioskPage() {
 
 export function KioskBranchesPage() {
   return (
-    <main className="kiosk-page">
+    <main className="kiosk-page" data-kiosk-surface="true">
       <section className="kiosk-card">
         <h1>이용 지점을 선택해주세요</h1>
         <div className="kiosk-candidates">
@@ -315,7 +315,7 @@ function BranchKiosk({ branch }: { branch: Branch }) {
   }
 
   return (
-    <main className="kiosk-page">
+    <main className="kiosk-page" data-kiosk-surface="true">
       <header className="kiosk-header">
         <Link to={`/admin/${branch.slug}`} className="brand kiosk-brand">
           <span className="brand-symbol">M</span>

@@ -54,6 +54,13 @@ async function enterDigits(page: Page, digits: string) {
   await page.getByRole('button', { name: '회원 확인', exact: true }).click()
 }
 
+async function expectKioskSurface(page: Page) {
+  const surface = page.locator('main.kiosk-page')
+  await expect(surface).toHaveAttribute('data-kiosk-surface', 'true')
+  await expect(surface).toHaveCSS('background-color', 'rgb(247, 247, 248)')
+  await expect(surface.locator('.kiosk-card')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+}
+
 function expectPlayback(page: Page, expected: readonly string[]) {
   return expect.poll(() => audioCalls(page, 'start')).toEqual(expected)
 }
@@ -62,6 +69,11 @@ test('등록 기기 중복 후보의 확인은 별도의 출석 저장 버튼을
   page,
 }) => {
   await connectedKiosk(page)
+  const writes: string[] = []
+  page.on('request', (request) => {
+    if (/\/api\/kiosk\/(member-selections|check-ins)/.test(request.url()))
+      writes.push(request.url())
+  })
   const lookup: KioskLookup = {
     outcome: 'choose',
     candidates: [
@@ -82,9 +94,12 @@ test('등록 기기 중복 후보의 확인은 별도의 출석 저장 버튼을
   await page.goto('/kiosk/suwon')
   await enterDigits(page, '1001')
   await expect(page.getByRole('heading', { name: '본인을 선택해주세요' })).toBeVisible()
-  await expect(page.locator('.kiosk-page')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expectKioskSurface(page)
+  expect(writes).toHaveLength(0)
   await page.getByRole('button', { name: '가상회원 선택' }).click()
   await expect(page.getByRole('heading', { name: '가상회원님' })).toBeVisible()
+  expect(writes).toHaveLength(1)
+  expect(writes[0]).toContain('/member-selections')
   await expect(page.getByText('회원권 조회만 완료됐습니다. 출석 저장을 눌러주세요.')).toHaveCount(0)
   await expect(page.getByText('회원권 세부 정보', { exact: true })).toHaveCount(0)
   await expect(page.getByText('이용 중', { exact: true })).toHaveCount(0)
@@ -172,7 +187,7 @@ test('응답 대기가 15초를 넘으면 자동 재전송 없이 같은 키로 
   await expectPlayback(page, [])
   await page.clock.fastForward(15000)
   await expect(page.getByRole('alert')).toContainText('출석 저장 결과를 확인하지 못했습니다')
-  await expect(page.locator('.kiosk-page')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expectKioskSurface(page)
   await expect(page.getByRole('button', { name: '같은 요청으로 다시 확인' })).toBeEnabled()
   expect(routes).toHaveLength(1)
   await page.getByRole('button', { name: '같은 요청으로 다시 확인' }).click()
@@ -187,7 +202,7 @@ test('응답 대기가 15초를 넘으면 자동 재전송 없이 같은 키로 
   ).toBeVisible()
   await expect(page.locator('.kiosk-result')).not.toContainText('가**원')
   await expect(page.locator('.kiosk-stage-details .detail-list')).toBeVisible()
-  await expect(page.locator('.kiosk-page')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expectKioskSurface(page)
   await expect(page.getByRole('button', { name: '처음으로' })).toBeFocused()
   await routes[0]!.fulfill({ json: SAVED, headers: FULL_NAME_HEADER }).catch(() => undefined)
   await expectPlayback(page, [])
@@ -288,6 +303,7 @@ test('저장 대기 중 중복 터치를 막고 확정된 출석만 완료·최�
   await page.getByRole('button', { name: '출석 저장', exact: true }).click()
   await expect.poll(() => routes.length).toBe(1)
   await expect(page.getByRole('button', { name: '저장 확인 중…' })).toBeDisabled()
+  await expectKioskSurface(page)
   await expect(
     page.getByRole('heading', { name: '출석이 저장되었습니다', exact: true }),
   ).toHaveCount(0)
@@ -365,6 +381,11 @@ test('한 명은 바로 선택하고 구분 불가·회원 없음은 관리자 �
   page,
 }) => {
   await connectedKiosk(page)
+  const writes: string[] = []
+  page.on('request', (request) => {
+    if (/\/api\/kiosk\/(member-selections|check-ins)/.test(request.url()))
+      writes.push(request.url())
+  })
   await page.route('**/api/kiosk/member-lookups?branchId=*', (route) => {
     const body: unknown = route.request().postDataJSON()
     if (JSON.stringify(body) === JSON.stringify({ lastFour: '0007' }))
@@ -387,12 +408,21 @@ test('한 명은 바로 선택하고 구분 불가·회원 없음은 관리자 �
   await expect.poll(() => audioCalls(page, 'decode')).toHaveLength(2)
   await expectPlayback(page, [])
   await page.getByRole('button', { name: '다시 입력', exact: true }).click()
+  writes.length = 0
   await enterDigits(page, '1001')
   await expect(page.getByRole('heading', { name: '안내 데스크에 확인해주세요' })).toBeVisible()
+  expect(writes).toHaveLength(0)
+  await expectKioskSurface(page)
   await expectPlayback(page, [])
   await page.getByRole('button', { name: '다시 입력' }).click()
   await enterDigits(page, '9999')
   await expect(page.getByRole('heading', { name: '회원을 찾을 수 없습니다' })).toBeVisible()
+  expect(writes).toHaveLength(0)
+  await expectKioskSurface(page)
+  const reset = page.getByRole('button', { name: '다시 입력', exact: true })
+  await expect(reset).toBeFocused()
+  await reset.click()
+  await expect(page.locator('.digit-slots')).toHaveAttribute('aria-label', '4자리 중 0자리 입력됨')
   await expectPlayback(page, [])
 })
 
@@ -898,6 +928,7 @@ test('같은 문서의 지점 전환 뒤 완료된 디코드는 이전 지점의
     route.fulfill({ json: SAVED, headers: FULL_NAME_HEADER }),
   )
   await page.goto('/kiosk')
+  await expectKioskSurface(page)
   await page.getByRole('link', { name: '수원점', exact: true }).click()
   await enterDigits(page, '1001')
   await expect.poll(() => audioCalls(page, 'decode')).toHaveLength(2)
@@ -916,17 +947,84 @@ test('같은 문서의 지점 전환 뒤 완료된 디코드는 이전 지점의
   await expectPlayback(page, [])
 })
 
+test('지점 선택에서 설정 확인과 기기 연결 대기까지 페이지와 카드 색상을 유지한다', async ({
+  page,
+}) => {
+  let releaseConfiguration: () => void = () => undefined
+  const pendingConfiguration = new Promise<void>((resolve) => {
+    releaseConfiguration = resolve
+  })
+  const connections: Route[] = []
+  await page.route('**/api/admin/auth/config', async (route) => {
+    await pendingConfiguration
+    await route.fulfill({
+      json: {
+        enabled: true,
+        configured: true,
+        previewEnabled: false,
+        clientId: 'synthetic-client',
+      },
+    })
+  })
+  await page.route('**/api/kiosk/session?branchId=*', (route) => {
+    if (route.request().method() === 'GET')
+      return route.fulfill({ status: 401, json: { code: 'DEVICE_UNAUTHORIZED' } })
+    connections.push(route)
+  })
+  await page.goto('/kiosk')
+  await expectKioskSurface(page)
+  const configurationRequest = page.waitForRequest(
+    (request) =>
+      request.method() === 'GET' && new URL(request.url()).pathname === '/api/admin/auth/config',
+  )
+  try {
+    await Promise.all([
+      configurationRequest,
+      page.getByRole('link', { name: '수원점', exact: true }).click(),
+    ])
+    await expect(page.getByText('기기 설정을 확인하는 중입니다.')).toBeVisible()
+    await expectKioskSurface(page)
+  } finally {
+    releaseConfiguration()
+  }
+  const code = page.getByLabel('태블릿 연결 코드')
+  await expect(code).toBeFocused()
+  await expectKioskSurface(page)
+  await code.fill(TOKEN_A)
+  const connect = page.getByRole('button', { name: '기기 연결', exact: true })
+  await connect.click()
+  await expect.poll(() => connections.length).toBe(1)
+  await expect(connect).toBeDisabled()
+  await expectKioskSurface(page)
+  await connections[0]!.fulfill({ status: 401, json: { code: 'DEVICE_UNAUTHORIZED' } })
+  await expect(code).toBeEnabled()
+  await expect(page.getByRole('alert')).toContainText('코드·지점·만료 상태를 확인')
+  await expectKioskSurface(page)
+  await page.goto('/kiosk/unknown')
+  await expect(page.getByRole('heading', { name: '페이지를 찾을 수 없습니다' })).toBeVisible()
+  await expect(page.locator('[data-kiosk-surface]')).toHaveCount(0)
+})
+
 test('가상 미리보기는 회원권 이용 불가를 표시해도 오디오를 준비하거나 재생하지 않는다', async ({
   page,
 }) => {
   const assets = await observeKioskSounds(page)
+  const writes: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/api/kiosk/check-ins')) writes.push(request.url())
+  })
   await page.goto('/kiosk/suwon')
+  await expectKioskSurface(page)
   await enterDigits(page, '1007')
   await expect(page.getByText('환불 · 이용 중지', { exact: true })).toBeVisible()
   await expect(page.getByText('조회 미리보기입니다. 출석 기록은 저장되지 않습니다.')).toBeVisible()
+  await expectKioskSurface(page)
   await expectPlayback(page, [])
   expect(await audioCalls(page, 'resume')).toEqual([])
   expect(assets).toEqual([])
+  expect(writes).toHaveLength(0)
+  await page.getByRole('button', { name: '다시 입력', exact: true }).click()
+  await expect(page.locator('.digit-slots')).toHaveAttribute('aria-label', '4자리 중 0자리 입력됨')
 })
 
 test.describe('태블릿 터치 에뮬레이션', () => {
@@ -1121,6 +1219,7 @@ test('기기 연결 필요·해제·지점 이동에서 단계 초점과 회원 
   await page.goto('/kiosk/suwon')
   const code = page.getByLabel('태블릿 연결 코드')
   await expect(code).toBeFocused()
+  await expectKioskSurface(page)
   await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: '기기 연결', exact: true })).toBeFocused()
   await page.keyboard.press('Shift+Tab')
@@ -1132,6 +1231,7 @@ test('기기 연결 필요·해제·지점 이동에서 단계 초점과 회원 
   await enterDigits(page, '1001')
   await expect(code).toBeFocused()
   await expect(page.getByRole('alert')).toContainText('기기 연결이 해제')
+  await expectKioskSurface(page)
   await page.goto('/kiosk/gwangju')
   await expect(page.getByRole('heading', { name: /광주.*태블릿 연결/ })).toBeVisible()
   await expect(code).toBeFocused()

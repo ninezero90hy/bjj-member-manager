@@ -37,7 +37,7 @@ export function KioskConnection({ branch }: { branch: Branch }) {
     return () => pending.current?.abort()
   }, [branch.id])
   return (
-    <main className="kiosk-page">
+    <main className="kiosk-page" data-kiosk-surface="true">
       <section className="kiosk-card">
         {!identity && (
           <>

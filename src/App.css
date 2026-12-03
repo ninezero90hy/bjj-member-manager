@@ -1932,7 +1932,7 @@ body td > a {
   flex-direction: column;
   background: var(--mat-canvas);
 }
-.kiosk-page:has([data-kiosk-surface='true']) {
+.kiosk-page[data-kiosk-surface='true'] {
   background: var(--mat-surface-subtle);
 }
 .kiosk-header {
