@@ -71,6 +71,8 @@ test('등록 기기 중복 후보의 조회는 아직 저장되지 않았음을 
   await page.getByRole('button', { name: '가상회원 선택' }).click()
   await expect(page.getByRole('heading', { name: '가상회원님' })).toBeVisible()
   await expect(page.getByText('회원권 조회만 완료됐습니다. 출석 저장을 눌러주세요.')).toBeVisible()
+  await page.getByText('회원권 세부 정보', { exact: true }).click()
+  await expect(page.getByText('이용 중', { exact: true })).toBeVisible()
   expect(
     await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } })),
   ).toEqual({ local: {}, session: {} })
@@ -117,6 +119,9 @@ test('응답 대기가 15초를 넘으면 자동 재전송 없이 같은 키로 
   await expect(
     page.getByRole('heading', { name: '이전 출석 저장 확인', exact: true }),
   ).toBeVisible()
+  await expect(page.locator('.kiosk-result')).not.toContainText('가**원')
+  await expect(page.locator('.kiosk-stage-details .detail-list')).toBeVisible()
+  await expect(page.getByRole('button', { name: '처음으로' })).toBeFocused()
   await routes[0]!.fulfill({ json: SAVED, headers: FULL_NAME_HEADER }).catch(() => undefined)
 })
 async function selectedKiosk(page: Page) {
