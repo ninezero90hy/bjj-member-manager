@@ -1,6 +1,13 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 import type { KioskLookup, KioskSelection } from '../../src/domain/kioskLookup.ts'
 import type { KioskAttendance } from '../../src/domain/kioskAttendance.ts'
+import {
+  audioCalls,
+  CONFIRMED_SOUND,
+  observeKioskSounds,
+  UNAVAILABLE_SOUND,
+  type AudioStubMode,
+} from './kiosk-sound-fixture.ts'
 const TOKEN_A = 'a'.repeat(43),
   TOKEN_B = 'b'.repeat(43)
 const RESULT: KioskSelection = {
@@ -12,7 +19,8 @@ const RESULT: KioskSelection = {
   remainingDays: 31,
 }
 /** UI 대역은 인증 모드·기기 쿠키 확인만 제공하며 업무 API 응답은 각 테스트가 명시한다. */
-async function connectedKiosk(page: Page) {
+async function connectedKiosk(page: Page, audioMode?: AudioStubMode) {
+  const assets = await observeKioskSounds(page, audioMode)
   await page.clock.install({ time: new Date('2026-10-07T03:00:00Z') })
   await page.route('**/api/admin/auth/config', (route) =>
     route.fulfill({
@@ -38,12 +46,18 @@ async function connectedKiosk(page: Page) {
       },
     }),
   )
+  return assets
 }
 async function enterDigits(page: Page, digits: string) {
   for (const digit of digits)
     await page.getByRole('button', { name: `숫자 ${digit}`, exact: true }).click()
   await page.getByRole('button', { name: '회원 확인', exact: true }).click()
 }
+
+function expectPlayback(page: Page, expected: readonly string[]) {
+  return expect.poll(() => audioCalls(page, 'start')).toEqual(expected)
+}
+
 test('등록 기기 중복 후보의 확인은 별도의 출석 저장 버튼을 제공하고 30초 뒤 개인정보를 지운다', async ({
   page,
 }) => {
@@ -154,6 +168,8 @@ test('응답 대기가 15초를 넘으면 자동 재전송 없이 같은 키로 
   await selectedKiosk(page)
   await page.getByRole('button', { name: '출석 저장', exact: true }).click()
   await expect.poll(() => routes.length).toBe(1)
+  await expect.poll(() => audioCalls(page, 'decode')).toHaveLength(2)
+  await expectPlayback(page, [])
   await page.clock.fastForward(15000)
   await expect(page.getByRole('alert')).toContainText('출석 저장 결과를 확인하지 못했습니다')
   await expect(page.locator('.kiosk-page')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
@@ -174,9 +190,10 @@ test('응답 대기가 15초를 넘으면 자동 재전송 없이 같은 키로 
   await expect(page.locator('.kiosk-page')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await expect(page.getByRole('button', { name: '처음으로' })).toBeFocused()
   await routes[0]!.fulfill({ json: SAVED, headers: FULL_NAME_HEADER }).catch(() => undefined)
+  await expectPlayback(page, [])
 })
-async function selectedKiosk(page: Page) {
-  await connectedKiosk(page)
+async function selectedKiosk(page: Page, audioMode?: AudioStubMode) {
+  const assets = await connectedKiosk(page, audioMode)
   await page.route('**/api/kiosk/member-lookups?branchId=*', (route) =>
     route.fulfill({
       json: {
@@ -191,6 +208,7 @@ async function selectedKiosk(page: Page) {
   await page.goto('/kiosk/suwon')
   await enterDigits(page, '1001')
   await expect(page.getByRole('heading', { name: '가상회원님' })).toBeVisible()
+  return assets
 }
 test('응답 유실·불완전 성공은 완료가 아니며 토큰 만료·자정 이후에도 같은 본문과 키로 확인한다', async ({
   page,
@@ -216,6 +234,8 @@ test('응답 유실·불완전 성공은 완료가 아니며 토큰 만료·자�
     page.getByRole('heading', { name: '출석이 저장되었습니다', exact: true }),
   ).toHaveCount(0)
   await expect(page.getByText('가상회원님')).toHaveCount(0)
+  await expect.poll(() => audioCalls(page, 'decode')).toHaveLength(2)
+  await expectPlayback(page, [])
   await page.clock.fastForward(16 * 60 * 60 * 1000)
   await page.getByRole('button', { name: '같은 요청으로 다시 확인' }).click()
   await expect(page.getByRole('alert')).toBeVisible()
@@ -242,6 +262,7 @@ test('응답 유실·불완전 성공은 완료가 아니며 토큰 만료·자�
   await expect(replayDetails).not.toHaveAttribute('open', '')
   await page.keyboard.press('Shift+Tab')
   await expect(page.getByRole('button', { name: '처음으로', exact: true })).toBeFocused()
+  await expectPlayback(page, [])
   expect(requests).toHaveLength(3)
   expect(requests[0]!.key).toMatch(/^[a-f0-9-]{36}$/)
   expect(requests[1]).toEqual(requests[0])
@@ -262,22 +283,29 @@ test('저장 대기 중 중복 터치를 막고 확정된 출석만 완료·최�
     routes.push(route)
   })
   await selectedKiosk(page)
+  await expect.poll(() => audioCalls(page, 'decode')).toHaveLength(2)
+  await expectPlayback(page, [])
   await page.getByRole('button', { name: '출석 저장', exact: true }).click()
   await expect.poll(() => routes.length).toBe(1)
   await expect(page.getByRole('button', { name: '저장 확인 중…' })).toBeDisabled()
   await expect(
     page.getByRole('heading', { name: '출석이 저장되었습니다', exact: true }),
   ).toHaveCount(0)
+  await expectPlayback(page, [])
+  await page.getByRole('button', { name: '저장 확인 중…' }).dispatchEvent('click')
+  expect(routes).toHaveLength(1)
   await routes[0]!.fulfill({ json: SAVED, headers: FULL_NAME_HEADER })
   await expect(
     page.getByRole('heading', { name: '출석이 저장되었습니다', exact: true }),
   ).toBeVisible()
   await expect(page.getByText('가상회원님 · 09:00:00')).toBeVisible()
+  await expectPlayback(page, [CONFIRMED_SOUND])
   await expect(page.locator('.kiosk-page')).toHaveCSS('background-color', 'rgb(247, 247, 248)')
   await expect(page.getByText('출석 세부 정보', { exact: true })).toHaveCount(0)
   await expect(page.locator('.detail-list')).toHaveCount(0)
   await page.clock.fastForward(5000)
   await expect(page.getByText('가상회원님')).toHaveCount(0)
+  await expectPlayback(page, [CONFIRMED_SOUND])
   expect(routes).toHaveLength(1)
   await enterDigits(page, '1001')
   await page.getByRole('button', { name: '출석 저장', exact: true }).click()
@@ -286,6 +314,7 @@ test('저장 대기 중 중복 터치를 막고 확정된 출석만 완료·최�
   await expect(page.getByRole('heading', { name: '이미 출석했습니다', exact: true })).toBeVisible()
   await expect(page.getByText('09:00:00', { exact: true })).toBeVisible()
   await expect(page.getByText('출석 세부 정보', { exact: true })).toHaveCount(0)
+  await expectPlayback(page, [CONFIRMED_SOUND, CONFIRMED_SOUND])
 })
 test('새 출석의 환불 거절은 이용 가능·완료로 표시하지 않고 새 조회를 안내한다', async ({
   page,
@@ -301,6 +330,8 @@ test('새 출석의 환불 거절은 이용 가능·완료로 표시하지 않�
   await expect(page.getByRole('alert')).toContainText('환불로 이용이 중지됐습니다')
   await expect(page.getByText('가상회원님')).toHaveCount(0)
   await expect(page.getByText('private server message')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: '출석이 저장되었습니다' })).toHaveCount(0)
+  await expectPlayback(page, [UNAVAILABLE_SOUND])
   await expect(page.locator('.digit-slots')).toHaveAttribute('aria-label', '4자리 중 0자리 입력됨')
 })
 test('저장 중 지점 전환·처음으로는 이전 응답을 버리고 다음 시도에 새 키를 사용한다', async ({
@@ -313,9 +344,11 @@ test('저장 중 지점 전환·처음으로는 이전 응답을 버리고 다�
   await selectedKiosk(page)
   await page.getByRole('button', { name: '출석 저장', exact: true }).click()
   await expect.poll(() => routes.length).toBe(1)
+  await expect.poll(() => audioCalls(page, 'decode')).toHaveLength(2)
   await page.getByRole('button', { name: '처음으로', exact: true }).click()
   await routes[0]!.fulfill({ json: SAVED, headers: FULL_NAME_HEADER }).catch(() => undefined)
   await expect(page.getByText('가상회원님')).toHaveCount(0)
+  await expectPlayback(page, [])
   await enterDigits(page, '1001')
   await page.getByRole('button', { name: '출석 저장', exact: true }).click()
   await expect.poll(() => routes.length).toBe(2)
@@ -325,6 +358,7 @@ test('저장 중 지점 전환·처음으로는 이전 응답을 버리고 다�
   await page.goto('/kiosk/gwangju')
   await routes[1]!.fulfill({ json: SAVED }).catch(() => undefined)
   await expect(page.getByRole('heading', { name: '광주점 태블릿 연결' })).toBeVisible()
+  await expectPlayback(page, [])
   await expect(page.getByText('가상회원님')).toHaveCount(0)
 })
 test('한 명은 바로 선택하고 구분 불가·회원 없음은 관리자 확인과 재입력을 안내한다', async ({
@@ -350,12 +384,16 @@ test('한 명은 바로 선택하고 구분 불가·회원 없음은 관리자 �
   await page.goto('/kiosk/suwon')
   await enterDigits(page, '0007')
   await expect(page.getByRole('heading', { name: '가상회원님' })).toBeVisible()
+  await expect.poll(() => audioCalls(page, 'decode')).toHaveLength(2)
+  await expectPlayback(page, [])
   await page.getByRole('button', { name: '다시 입력', exact: true }).click()
   await enterDigits(page, '1001')
   await expect(page.getByRole('heading', { name: '안내 데스크에 확인해주세요' })).toBeVisible()
+  await expectPlayback(page, [])
   await page.getByRole('button', { name: '다시 입력' }).click()
   await enterDigits(page, '9999')
   await expect(page.getByRole('heading', { name: '회원을 찾을 수 없습니다' })).toBeVisible()
+  await expectPlayback(page, [])
 })
 
 test('호출 제한·선택 만료·DB 오류·잘못된 개인정보 응답은 이전 입력과 회원 정보를 지운다', async ({
@@ -379,14 +417,18 @@ test('호출 제한·선택 만료·DB 오류·잘못된 개인정보 응답은 
   await page.goto('/kiosk/suwon')
   await enterDigits(page, '1001')
   await expect(page.getByRole('alert')).toContainText('조회가 너무 잦습니다')
+  await expect.poll(() => audioCalls(page, 'decode')).toHaveLength(2)
+  await expectPlayback(page, [])
   await expect(page.locator('.digit-slots')).toHaveAttribute('aria-label', '4자리 중 0자리 입력됨')
   lookupStatus = 200
   await enterDigits(page, '1001')
   await expect(page.getByRole('alert')).toContainText('선택이 만료됐거나')
+  await expectPlayback(page, [])
   await expect(page.getByText('가상회원')).toHaveCount(0)
   lookupStatus = 503
   await enterDigits(page, '1001')
   await expect(page.getByRole('alert')).toContainText('회원 정보를 확인하지 못했습니다')
+  await expectPlayback(page, [])
   await page.route('**/api/kiosk/member-lookups?branchId=*', (route) =>
     route.fulfill({
       json: {
@@ -398,6 +440,7 @@ test('호출 제한·선택 만료·DB 오류·잘못된 개인정보 응답은 
   await enterDigits(page, '1001')
   await expect(page.getByRole('alert')).toContainText('회원 응답을 확인하지 못했습니다')
   await expect(page.getByText('01012345678')).toHaveCount(0)
+  await expectPlayback(page, [])
 })
 
 test('기기 해제 응답은 입력·후보를 지우고 연결 화면으로 돌아간다', async ({ page }) => {
@@ -596,6 +639,295 @@ for (const cancelBeforeNetwork of [false, true]) {
     expect(calls).toBe(initialCalls + 2)
   })
 }
+
+for (const { status, label } of [
+  { status: 'expired', label: '만료' },
+  { status: 'paused', label: '휴회' },
+  { status: 'upcoming', label: '이용 예정' },
+  { status: 'none', label: '회원권 없음' },
+  { status: 'refunded', label: '환불 · 이용 중지' },
+] satisfies { status: KioskSelection['status']; label: string }[]) {
+  test(`단일·다중 후보에서 ${label} 안내를 한 번씩 재생하고 출석을 요청하지 않는다`, async ({
+    page,
+  }) => {
+    const assets = await connectedKiosk(page)
+    const candidate = { displayName: RESULT.displayName, selectionToken: TOKEN_A }
+    const otherCandidate = { displayName: '가상가족', selectionToken: TOKEN_B }
+    const requests: string[] = []
+    const expectUnavailable = async () => {
+      const badge = page.getByText(label, { exact: true })
+      if (status === 'expired') await expect(badge).toHaveCount(0)
+      if (status !== 'expired') await expect(badge).toBeVisible()
+      const notice = page.locator('.kiosk-result .preview-notice')
+      await expect(notice).toContainText('현재 회원권으로는 출석할 수 없습니다.')
+      await expect(notice).toContainText('출석은 저장되지 않았습니다.')
+      await expect(page.getByRole('button', { name: '출석 저장', exact: true })).toHaveCount(0)
+    }
+    await page.route('**/api/kiosk/member-lookups?branchId=*', (route) => {
+      const body: unknown = route.request().postDataJSON()
+      const candidates =
+        JSON.stringify(body) === JSON.stringify({ lastFour: '1001' })
+          ? [candidate]
+          : [candidate, otherCandidate]
+      return route.fulfill({ json: { outcome: 'choose', candidates } })
+    })
+    await page.route('**/api/kiosk/member-selections?branchId=*', (route) => {
+      const selection: KioskSelection = {
+        ...RESULT,
+        status,
+        productName: status === 'none' ? null : RESULT.productName,
+        endDate: status === 'none' ? null : RESULT.endDate,
+        remainingDays: 0,
+      }
+      return route.fulfill({ json: selection })
+    })
+    await page.route('**/api/kiosk/check-ins?branchId=*', (route) => {
+      requests.push(route.request().method())
+      return route.abort('failed')
+    })
+    await page.goto('/kiosk/suwon')
+    await expect(page.getByRole('heading', { name: '출석 · 회원권 확인' })).toBeVisible()
+    expect(assets).toEqual([])
+    expect(await audioCalls(page, 'resume')).toEqual([])
+    await enterDigits(page, '1001')
+    await expectUnavailable()
+    await expectPlayback(page, [UNAVAILABLE_SOUND])
+    await page.getByRole('button', { name: '다시 입력', exact: true }).click()
+    await enterDigits(page, '1002')
+    await expect(page.getByRole('heading', { name: '본인을 선택해주세요' })).toBeVisible()
+    await expectPlayback(page, [UNAVAILABLE_SOUND])
+    await page.getByRole('button', { name: '가상회원 선택' }).press('Enter')
+    await expectUnavailable()
+    await expectPlayback(page, [UNAVAILABLE_SOUND, UNAVAILABLE_SOUND])
+    await expect(page.getByRole('button', { name: '다시 입력', exact: true })).toBeFocused()
+    expect(requests).toEqual([])
+    await expect.poll(() => [...assets].sort()).toEqual([CONFIRMED_SOUND, UNAVAILABLE_SOUND])
+  })
+}
+
+for (const { code, message, audible, status = 409 } of [
+  { code: 'MEMBERSHIP_EXPIRED', message: '회원권이 만료되어 출석할 수 없습니다', audible: true },
+  { code: 'MEMBERSHIP_PAUSED', message: '휴회 중에는 출석할 수 없습니다', audible: true },
+  {
+    code: 'MEMBERSHIP_NOT_STARTED',
+    message: '회원권 시작일 전에는 출석할 수 없습니다',
+    audible: true,
+  },
+  { code: 'INVALID_INPUT', message: '출석 저장 결과를 확인하지 못했습니다', audible: false },
+  {
+    code: 'INVALID_INPUT',
+    message: '출석 저장 결과를 확인하지 못했습니다',
+    audible: false,
+    status: 400,
+  },
+  {
+    code: 'MEMBERSHIP_EXPIRED',
+    message: '회원권이 만료되어 출석할 수 없습니다',
+    audible: false,
+    status: 400,
+  },
+  { code: 'SELECTION_EXPIRED', message: '선택이 만료됐거나', audible: false },
+  { code: 'ATTENDANCE_CHANGED', message: '저장 전에 이용 상태가 변경됐습니다', audible: false },
+  { code: 'UNKNOWN_CONFLICT', message: '출석 저장 결과를 확인하지 못했습니다', audible: false },
+  {
+    code: 'DEVICE_UNAUTHORIZED',
+    message: '기기 연결이 해제됐거나 만료',
+    audible: false,
+    status: 401,
+  },
+  { code: 'RATE_LIMITED', message: '요청이 너무 잦습니다', audible: false, status: 429 },
+  {
+    code: 'UNAVAILABLE',
+    message: '출석 저장 결과를 확인하지 못했습니다',
+    audible: false,
+    status: 503,
+  },
+]) {
+  test(`저장 거절 ${status} ${code}의 출석 화면과 재생 횟수를 확인한다`, async ({ page }) => {
+    const requests: unknown[] = []
+    await page.route('**/api/kiosk/check-ins?branchId=*', (route) => {
+      requests.push(route.request().postDataJSON())
+      return route.fulfill({ status, json: { code } })
+    })
+    await selectedKiosk(page)
+    await expect.poll(() => audioCalls(page, 'decode')).toHaveLength(2)
+    await expectPlayback(page, [])
+    await page.getByRole('button', { name: '출석 저장', exact: true }).click()
+    await expect(page.getByRole('alert')).toContainText(message)
+    await expect(page.getByRole('heading', { name: '출석이 저장되었습니다' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: '이미 출석했습니다' })).toHaveCount(0)
+    await expectPlayback(page, audible ? [UNAVAILABLE_SOUND] : [])
+    expect(requests).toEqual([{ selectionToken: TOKEN_A }])
+  })
+}
+
+test('수동 재확인에서 아직 확정하지 못했던 현재 출석을 한 번 안내한다', async ({ page }) => {
+  const routes: Route[] = []
+  await page.route('**/api/kiosk/check-ins?branchId=*', (route) => {
+    routes.push(route)
+  })
+  await selectedKiosk(page)
+  await expect.poll(() => audioCalls(page, 'decode')).toHaveLength(2)
+  await page.getByRole('button', { name: '출석 저장', exact: true }).click()
+  await expect.poll(() => routes.length).toBe(1)
+  await routes[0]!.abort('failed')
+  const retry = page.getByRole('button', { name: '같은 요청으로 다시 확인' })
+  await expect(retry).toBeFocused()
+  await expectPlayback(page, [])
+  await retry.press('Enter')
+  await expect.poll(() => routes.length).toBe(2)
+  expect(routes[1]!.request().headers()['idempotency-key']).toBe(
+    routes[0]!.request().headers()['idempotency-key'],
+  )
+  expect(routes[1]!.request().postDataJSON()).toEqual(routes[0]!.request().postDataJSON())
+  await routes[1]!.fulfill({ json: SAVED, headers: FULL_NAME_HEADER })
+  await expect(page.getByRole('heading', { name: '출석이 저장되었습니다' })).toBeVisible()
+  await expect(page.getByText('가상회원님 · 09:00:00')).toBeVisible()
+  await expect(page.getByRole('button', { name: '처음으로' })).toBeFocused()
+  await expectPlayback(page, [CONFIRMED_SOUND])
+})
+
+for (const mode of [
+  'load fails',
+  'decode fails',
+  'resume fails',
+  'start fails',
+] satisfies AudioStubMode[]) {
+  test(`오디오 실패(${mode})에도 출석 요청·최초 시각·초점과 초기화를 유지한다`, async ({
+    page,
+  }) => {
+    const pageErrors: Error[] = []
+    page.on('pageerror', (error) => pageErrors.push(error))
+    const requests: unknown[] = []
+    await page.route('**/api/kiosk/check-ins?branchId=*', (route) => {
+      expect(route.request().headers()['idempotency-key']).toMatch(/^[a-f0-9-]{36}$/)
+      requests.push(route.request().postDataJSON())
+      return route.fulfill({ json: SAVED, headers: FULL_NAME_HEADER })
+    })
+    const assets = await selectedKiosk(page, mode)
+    await expect.poll(() => assets).toContain(CONFIRMED_SOUND)
+    if (mode !== 'load fails')
+      await expect.poll(() => audioCalls(page, 'decode')).toContain(CONFIRMED_SOUND)
+    await expect(page.getByRole('button', { name: '출석 저장', exact: true })).toBeFocused()
+    await page.getByRole('button', { name: '출석 저장', exact: true }).click()
+    await expect(page.getByRole('heading', { name: '출석이 저장되었습니다' })).toBeVisible()
+    await expect(page.getByText('가상회원님 · 09:00:00')).toBeVisible()
+    await expect(page.getByRole('button', { name: '처음으로' })).toBeFocused()
+    const expected = mode === 'start fails' ? [CONFIRMED_SOUND] : []
+    expect(await audioCalls(page, 'resume')).toEqual(['gesture', 'gesture'])
+    await expectPlayback(page, expected)
+    await page.clock.fastForward(5000)
+    await expect(page.locator('.digit-slots')).toHaveAttribute(
+      'aria-label',
+      '4자리 중 0자리 입력됨',
+    )
+    await expectPlayback(page, expected)
+    expect(requests).toEqual([{ selectionToken: TOKEN_A }])
+    expect(pageErrors).toEqual([])
+  })
+}
+
+test('5초 초기화 뒤 완료된 디코드는 이전 출석의 차임을 재생하지 않는다', async ({ page }) => {
+  await page.route('**/api/kiosk/check-ins?branchId=*', (route) =>
+    route.fulfill({ json: SAVED, headers: FULL_NAME_HEADER }),
+  )
+  await selectedKiosk(page, 'decode waits')
+  await expect.poll(() => audioCalls(page, 'decode')).toHaveLength(2)
+  await page.getByRole('button', { name: '출석 저장', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '출석이 저장되었습니다' })).toBeVisible()
+  await expectPlayback(page, [])
+  await page.clock.fastForward(5000)
+  await expect(page.locator('.digit-slots')).toHaveAttribute('aria-label', '4자리 중 0자리 입력됨')
+  await page.evaluate(() => window.dispatchEvent(new Event('kiosk-test-decoder-ready')))
+  await expect.poll(() => audioCalls(page, 'decoded')).toHaveLength(2)
+  await expectPlayback(page, [])
+  await enterDigits(page, '1001')
+  await page.getByRole('button', { name: '출석 저장', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '출석이 저장되었습니다' })).toBeVisible()
+  await expectPlayback(page, [CONFIRMED_SOUND])
+})
+
+test.describe('다음 회원 입력에서 이전 회원권 거절음 취소', () => {
+  test.use({ hasTouch: true })
+
+  for (const input of ['터치', '키보드']) {
+    test(`${input}로 첫 자리를 입력한 뒤 디코드된 이전 거절음은 재생하지 않는다`, async ({
+      page,
+    }) => {
+      await page.route('**/api/kiosk/check-ins?branchId=*', (route) =>
+        route.fulfill({ status: 409, json: { code: 'MEMBERSHIP_EXPIRED' } }),
+      )
+      await selectedKiosk(page, 'decode waits')
+      await expect.poll(() => audioCalls(page, 'decode')).toHaveLength(2)
+      await page.getByRole('button', { name: '출석 저장', exact: true }).click()
+      await expect(page.getByRole('alert')).toContainText('회원권이 만료되어 출석할 수 없습니다')
+      await expect(page.locator('.digit-slots')).toHaveAttribute(
+        'aria-label',
+        '4자리 중 0자리 입력됨',
+      )
+      await expectPlayback(page, [])
+      if (input === '터치') await page.getByRole('button', { name: '숫자 0', exact: true }).tap()
+      if (input === '키보드') await page.keyboard.press('1')
+      await expect(page.locator('.digit-slots')).toHaveAttribute(
+        'aria-label',
+        '4자리 중 1자리 입력됨',
+      )
+      await page.evaluate(() => window.dispatchEvent(new Event('kiosk-test-decoder-ready')))
+      await expect.poll(() => audioCalls(page, 'decoded')).toHaveLength(2)
+      await expectPlayback(page, [])
+    })
+  }
+})
+
+test('같은 문서의 지점 전환 뒤 완료된 디코드는 이전 지점의 차임을 재생하지 않는다', async ({
+  page,
+}) => {
+  await connectedKiosk(page, 'decode waits')
+  await page.route('**/api/kiosk/member-lookups?branchId=*', (route) =>
+    route.fulfill({
+      json: {
+        outcome: 'choose',
+        candidates: [{ displayName: RESULT.displayName, selectionToken: TOKEN_A }],
+      },
+    }),
+  )
+  await page.route('**/api/kiosk/member-selections?branchId=*', (route) =>
+    route.fulfill({ json: RESULT }),
+  )
+  await page.route('**/api/kiosk/check-ins?branchId=*', (route) =>
+    route.fulfill({ json: SAVED, headers: FULL_NAME_HEADER }),
+  )
+  await page.goto('/kiosk')
+  await page.getByRole('link', { name: '수원점', exact: true }).click()
+  await enterDigits(page, '1001')
+  await expect.poll(() => audioCalls(page, 'decode')).toHaveLength(2)
+  const pauseTime = await page.evaluate(() => Date.now() + 1000)
+  await page.clock.pauseAt(pauseTime)
+  await page.getByRole('button', { name: '출석 저장', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '출석이 저장되었습니다' })).toBeVisible()
+  await expectPlayback(page, [])
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: '이용 지점을 선택해주세요' })).toBeVisible()
+  await page.getByRole('link', { name: '광주점', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '광주점 태블릿 연결' })).toBeVisible()
+  await page.evaluate(() => window.dispatchEvent(new Event('kiosk-test-decoder-ready')))
+  await expect.poll(() => audioCalls(page, 'decoded')).toHaveLength(2)
+  expect(await audioCalls(page, 'resume')).toEqual(['gesture', 'gesture'])
+  await expectPlayback(page, [])
+})
+
+test('가상 미리보기는 회원권 이용 불가를 표시해도 오디오를 준비하거나 재생하지 않는다', async ({
+  page,
+}) => {
+  const assets = await observeKioskSounds(page)
+  await page.goto('/kiosk/suwon')
+  await enterDigits(page, '1007')
+  await expect(page.getByText('환불 · 이용 중지', { exact: true })).toBeVisible()
+  await expect(page.getByText('조회 미리보기입니다. 출석 기록은 저장되지 않습니다.')).toBeVisible()
+  await expectPlayback(page, [])
+  expect(await audioCalls(page, 'resume')).toEqual([])
+  expect(assets).toEqual([])
+})
 
 test.describe('태블릿 터치 에뮬레이션', () => {
   test.use({ hasTouch: true })

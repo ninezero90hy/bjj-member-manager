@@ -1,3 +1,4 @@
+import { observeKioskSounds } from './kiosk-sound-fixture.ts'
 import { deviceStates } from './device-fixtures.ts'
 import { writeFile } from 'node:fs/promises'
 import { expectDialogActions } from './dialog-actions.ts'
@@ -3868,6 +3869,7 @@ test('태블릿 지점 불일치와 해제 후 회원 확인은 회원 조회로
       },
     })
   })
+  await observeKioskSounds(page)
   await page.route('**/api/kiosk/member-lookups?branchId=*', (route) => {
     expect(revoked).toBe(true)
     expect(route.request().method()).toBe('POST')

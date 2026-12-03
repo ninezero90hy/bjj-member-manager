@@ -1,9 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { saveKioskAttendance, type KioskAttendanceView } from '../services/kioskAttendance'
 import { AdminAuthError } from '../services/adminAuth'
+import type { PrepareKioskSound } from './useKioskSounds'
 type PendingAttendance = { token: string; key: string }
+
+const MEMBERSHIP_REJECTIONS = new Set([
+  'MEMBERSHIP_EXPIRED',
+  'MEMBERSHIP_PAUSED',
+  'MEMBERSHIP_NOT_STARTED',
+  'MEMBERSHIP_REFUNDED',
+])
 /** 확인되지 않은 저장은 메모리의 동일 키·본문으로만 재시도하고 초기화·연결 전환 시 지운다. */
-export function useKioskAttendance(branchId: string, onUnauthorized: () => void) {
+export function useKioskAttendance(
+  branchId: string,
+  onUnauthorized: () => void,
+  prepareSound: PrepareKioskSound,
+) {
   const pending = useRef<PendingAttendance | undefined>(undefined)
   const controller = useRef<AbortController | undefined>(undefined)
   const [hasPending, setHasPending] = useState(false),
@@ -32,6 +44,7 @@ export function useKioskAttendance(branchId: string, onUnauthorized: () => void)
       if (!token) return
       pending.current = { token, key: crypto.randomUUID() }
     }
+    const playSound = prepareSound()
     const request = pending.current,
       current = new AbortController()
     controller.current = current
@@ -44,6 +57,7 @@ export function useKioskAttendance(branchId: string, onUnauthorized: () => void)
       pending.current = undefined
       setHasPending(false)
       setReceipt(saved)
+      if (!saved.replayed) playSound?.('confirmed')
     } catch (failure) {
       if (current.signal.aborted || pending.current !== request) return
       if (failure instanceof AdminAuthError && failure.status === 401) {
@@ -54,6 +68,8 @@ export function useKioskAttendance(branchId: string, onUnauthorized: () => void)
       if (failure instanceof AdminAuthError && [400, 403, 404, 409].includes(failure.status)) {
         pending.current = undefined
         setHasPending(false)
+        if (failure.status === 409 && MEMBERSHIP_REJECTIONS.has(failure.code))
+          playSound?.('unavailable')
       }
       setError(
         failure instanceof AdminAuthError

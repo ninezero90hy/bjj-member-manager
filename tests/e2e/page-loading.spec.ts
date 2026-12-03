@@ -1,3 +1,4 @@
+import { observeKioskSounds } from './kiosk-sound-fixture.ts'
 import { expect, test, type Page } from '@playwright/test'
 import type { AdminSession } from '../../src/domain/admin.ts'
 import type { Branch } from '../../src/config/branches.ts'
@@ -232,6 +233,7 @@ test('등록 키오스크의 기기 확인·회원 조회·선택·출석 저장
 }) => {
   await page.clock.install({ time: new Date('2026-10-07T03:00:00.000Z') })
   await mockAuthentication(page)
+  await observeKioskSounds(page)
   const identity = await delayedResponse(page, '**/api/kiosk/session?branchId=*', {
     id: 'synthetic-loading-device',
     branchId: SUWON.id,
