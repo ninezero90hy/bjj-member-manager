@@ -102,12 +102,12 @@ test('태블릿 뒤 4자리 중복 회원 선택과 현재 휴회 상태', async
   await page.clock.fastForward(30000)
   await expect(page.getByRole('heading', { name: '출석 · 회원권 확인' })).toBeVisible()
   await lookupKioskMember(page, '1001')
-  await page.getByRole('button', { name: '가***상 선택', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '가***상님', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '가상 정상 선택', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '가상 정상님', exact: true })).toBeVisible()
   await expect(page.locator('.kiosk-result')).toContainText('이용 중')
-  await page.getByRole('button', { name: '처음으로', exact: true }).click()
+  await page.getByRole('button', { name: '다시 입력', exact: true }).click()
   await lookupKioskMember(page, '1004')
-  await expect(page.getByRole('heading', { name: '가***회님', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '가상 휴회님', exact: true })).toBeVisible()
   await expect(page.locator('.kiosk-result')).toContainText('휴회')
   await expect(page.locator('.kiosk-result')).toContainText('안내 데스크')
 })
@@ -126,7 +126,7 @@ test('태블릿 앞자리 0 유지·숫자 삭제·기간 없는 회원과 미�
   await expect(page.locator('.digit-slots')).toHaveAttribute('aria-label', '4자리 중 0자리 입력됨')
   await lookupKioskMember(page, '1006')
   await expect(page.locator('.kiosk-result')).toContainText('회원권 없음')
-  await page.getByRole('button', { name: '처음으로', exact: true }).click()
+  await page.getByRole('button', { name: '다시 입력', exact: true }).click()
   await lookupKioskMember(page, '9999')
   await expect(page.getByRole('heading', { name: '회원을 찾을 수 없습니다' })).toBeVisible()
   await page.getByRole('button', { name: '다시 입력', exact: true }).click()
@@ -287,7 +287,7 @@ test('주입한 키오스크 조회 실패는 이전 성공을 재사용하지 �
   for (const injectedFailure of ['platform', 'network'] as const) {
     failureMode = injectedFailure
     const requestsBeforeFailure = lookupRequests
-    await page.getByRole('button', { name: '처음으로', exact: true }).click()
+    await page.getByRole('button', { name: '다시 입력', exact: true }).click()
     await lookupKioskMember(page, '1008')
     await expect(page.getByRole('alert')).toHaveText(
       '회원 정보를 확인하지 못했습니다. 다시 시도해주세요.',
@@ -316,15 +316,15 @@ test('키오스크 지점 선택·동일 번호 분리·없는 지점 안내', a
   await page.getByRole('link', { name: '광주점', exact: true }).click()
   await expect(page).toHaveURL(/\/kiosk\/gwangju$/)
   await lookupKioskMember(page, '1001')
-  await expect(page.getByRole('heading', { name: '가***주님', exact: true })).toBeVisible()
-  await expect(page.getByRole('heading', { name: '가***상님', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: '가상 광주님', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '가상 정상님', exact: true })).toHaveCount(0)
   await page.goto('/kiosk/seongnam')
   await expect(page.locator('.digit-slots')).toHaveAttribute('aria-label', '4자리 중 0자리 입력됨')
   await lookupKioskMember(page, '1001')
   await expect(page.getByRole('heading', { name: '회원을 찾을 수 없습니다' })).toBeVisible()
   await page.getByRole('button', { name: '다시 입력', exact: true }).click()
   await lookupKioskMember(page, '3001')
-  await expect(page.getByRole('heading', { name: '가***남님', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '가상 성남님', exact: true })).toBeVisible()
   for (const route of ['/kiosk/unknown', '/admin/unknown', '/kiosk/광주']) {
     await page.goto(route)
     await expect(page.getByRole('heading', { name: '페이지를 찾을 수 없습니다' })).toBeVisible()
@@ -382,7 +382,7 @@ test('조회 API의 no-store·개월 상품·새로고침과 화면의 가상 �
   expect(response.headers()['cache-control']).toBe('no-store')
   const members: unknown = await response.json()
   expect(members).toEqual([
-    expect.objectContaining({ displayName: '가***주', today: FIXTURE_REFERENCE_DATE }),
+    expect.objectContaining({ displayName: '가상 광주', today: FIXTURE_REFERENCE_DATE }),
   ])
   const serializedMembers = await response.text()
   for (const privateField of ['phone', 'note', 'salesTerms', 'google_sub', 'credential', 'admin']) {
@@ -594,11 +594,14 @@ test('직접 기간 조정의 전후 날짜·사유와 원구매·이전 기간 
   await lookupKioskMember(page, '1013')
   const response = await lookupResponse
   const candidates: unknown = await response.json()
-  expect(candidates).toMatchObject([
+  expect(candidates).toEqual([
     {
       id: 'fixture-suwon-adjusted-period',
+      displayName: '가상 기간조정',
       today: FIXTURE_REFERENCE_DATE,
       membership: {
+        id: 'fixture-suwon-adjusted-period-period',
+        productName: '가상 1개월권',
         startDate: '2026-10-02',
         endDate: '2026-11-03',
         status: 'active',
@@ -611,7 +614,9 @@ test('직접 기간 조정의 전후 날짜·사유와 원구매·이전 기간 
     expect(serializedCandidates).not.toContain(privateField)
   }
   expect(serializedCandidates).not.toContain('01000001013')
-  expect(serializedCandidates).not.toContain('가상 기간조정')
+  expect(serializedCandidates).not.toContain('가상 시설 휴관 보상')
+  expect(serializedCandidates).not.toContain('가상 이용기간 입력 오류 정정')
+  await expect(page.getByRole('heading', { name: '가상 기간조정님', exact: true })).toBeVisible()
   await expect(page.locator('.kiosk-result .status-badge')).toHaveText('이용 중')
   await expect(page.locator('.kiosk-result')).toContainText('2026-11-03')
   await expect(page.locator('.kiosk-result')).not.toContainText('가상 시설 휴관 보상')
@@ -624,7 +629,7 @@ test('만료·환불 회원의 이용 불가 안내와 환불일·사유 이력'
   await lookupKioskMember(page, '1003')
   await expect(page.locator('.kiosk-result')).toContainText('만료')
   await expect(page.locator('.kiosk-result')).toContainText('안내 데스크')
-  await page.getByRole('button', { name: '처음으로', exact: true }).click()
+  await page.getByRole('button', { name: '다시 입력', exact: true }).click()
   await lookupKioskMember(page, '1007')
   await expect(page.locator('.kiosk-result')).toContainText('환불')
   await expect(page.locator('.kiosk-result')).toContainText('안내 데스크')
@@ -636,5 +641,31 @@ test('만료·환불 회원의 이용 불가 안내와 환불일·사유 이력'
   await expect(page.getByRole('columnheader', { name: '환불 금액', exact: true })).toHaveCount(0)
   await expect(page.getByRole('table', { name: '기간 변경 이력', exact: true })).toContainText(
     '환불',
+  )
+})
+
+test('가상 키오스크의 동명이인은 이름을 노출하지 않고 다시 입력에 초점을 둔다', async ({
+  page,
+}) => {
+  await page.route('**/api/preview/branches/rouge-suwon/kiosk', (route) =>
+    route.fulfill({
+      json: ['합성 동명이인', '합성  동명이인'.normalize('NFD')].map((displayName, index) => ({
+        id: `synthetic-${index}`,
+        displayName,
+        membership: null,
+        today: '2026-10-07',
+      })),
+    }),
+  )
+  await page.goto('/kiosk/suwon')
+  await expect(page.getByRole('button', { name: '숫자 1', exact: true })).toBeFocused()
+  await page.keyboard.type('1001')
+  await page.getByRole('button', { name: '회원 확인', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '안내 데스크에 확인해주세요' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '다시 입력', exact: true })).toBeFocused()
+  await expect(page.getByText('합성 동명이인')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '출석 저장' })).toHaveCount(0)
+  await expect(page.locator('.kiosk-card').getByRole('status')).toHaveText(
+    '안내 데스크에 확인해주세요',
   )
 })

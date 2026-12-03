@@ -1,5 +1,6 @@
 import { adminAuth } from '../services/adminAuth'
 import { KioskConnection } from './KioskConnection'
+import { useKioskActionFocus } from '../hooks/useKioskActionFocus'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Delete, RotateCcw } from 'lucide-react'
 import { branches, findBranch } from '../config/branches'
@@ -7,6 +8,7 @@ import type { Branch } from '../config/branches'
 import { NotFoundPage } from './ProjectPages'
 import { Link, useParams } from 'react-router'
 import { StatusBadge } from '../components/shared'
+import { hasIndistinguishableKioskNames } from '../domain/kioskLookup'
 import { daysUntil, getMembershipStatus } from '../domain/membership'
 import { memberRepository } from '../services/memberRepository'
 import type { KioskMember } from '../services/memberRepository'
@@ -74,6 +76,16 @@ function BranchKiosk({ branch }: { branch: Branch }) {
   const [loading, setLoading] = useState(false)
   const requestId = useRef(0)
   const requestController = useRef<AbortController | null>(null)
+  const ambiguous =
+    matches && hasIndistinguishableKioskNames(matches.map((member) => member.displayName))
+  const stage = (() => {
+    if (selected) return '회원권 조회 결과'
+    if (ambiguous) return '안내 데스크에 확인해주세요'
+    if (matches?.length) return '본인을 선택해주세요'
+    if (matches) return '회원을 찾을 수 없습니다'
+    return '출석 · 회원권 확인'
+  })()
+  const nextAction = useKioskActionFocus<HTMLButtonElement>(stage, !loading)
   const reset = () => {
     requestController.current?.abort()
     requestId.current += 1
@@ -158,7 +170,7 @@ function BranchKiosk({ branch }: { branch: Branch }) {
   function renderKioskContent() {
     if (selected && selectedStatus)
       return (
-        <div className="kiosk-result" aria-live="polite">
+        <div className="kiosk-result">
           <h1>{selected.displayName}님</h1>
           <p className="kiosk-instruction">회원권 정보를 확인해주세요.</p>
           <StatusBadge status={selectedStatus} />
@@ -188,8 +200,12 @@ function BranchKiosk({ branch }: { branch: Branch }) {
             <p className="kiosk-status-note">이용 상태는 안내 데스크에 문의해주세요.</p>
           )}
           <p className="preview-notice">조회 미리보기입니다. 출석 기록은 저장되지 않습니다.</p>
-          <button className="button button-primary kiosk-reset" onClick={reset}>
-            처음으로
+          <button
+            ref={nextAction}
+            className="button button-primary kiosk-reset kiosk-next-action"
+            onClick={reset}
+          >
+            다시 입력
             <RotateCcw size={16} aria-hidden="true" />
           </button>
           <p className="helper-text">5초 후 처음 화면으로 돌아갑니다.</p>
@@ -198,25 +214,33 @@ function BranchKiosk({ branch }: { branch: Branch }) {
     if (matches)
       return (
         <div className="kiosk-selection">
-          <h1>{matches.length ? '본인을 선택해주세요' : '회원을 찾을 수 없습니다'}</h1>
+          <h1>{stage}</h1>
           <p className="kiosk-instruction">
-            {matches.length
-              ? '같은 번호로 등록된 회원이 있습니다.'
-              : '입력한 번호를 확인하거나 안내 데스크에 문의해주세요.'}
+            {(() => {
+              if (ambiguous) return '같은 이름의 회원이 있어 관리자의 확인이 필요합니다.'
+              if (matches.length) return '같은 번호로 등록된 회원이 있습니다.'
+              return '입력한 번호를 확인하거나 안내 데스크에 문의해주세요.'
+            })()}
           </p>
           <div className="kiosk-candidates">
-            {matches.map((member) => (
-              <button
-                className="candidate-button"
-                key={member.id}
-                onClick={() => setSelected(member)}
-              >
-                {member.displayName}
-                <span>선택</span>
-              </button>
-            ))}
+            {!ambiguous &&
+              matches.map((member, index) => (
+                <button
+                  ref={index === 0 ? nextAction : undefined}
+                  className="candidate-button kiosk-next-action"
+                  key={member.id}
+                  onClick={() => setSelected(member)}
+                >
+                  <span className="candidate-name">{member.displayName}</span>
+                  <span>선택</span>
+                </button>
+              ))}
           </div>
-          <button className="button button-outline kiosk-reset" onClick={reset}>
+          <button
+            ref={ambiguous || matches.length === 0 ? nextAction : undefined}
+            className="button button-outline kiosk-reset kiosk-next-action"
+            onClick={reset}
+          >
             <ArrowLeft size={16} aria-hidden="true" />
             다시 입력
           </button>
@@ -226,11 +250,7 @@ function BranchKiosk({ branch }: { branch: Branch }) {
       <>
         <h1>출석 · 회원권 확인</h1>
         <p className="kiosk-instruction">휴대폰 번호 뒤 4자리를 입력해주세요.</p>
-        <div
-          className="digit-slots"
-          aria-label={`4자리 중 ${digits.length}자리 입력됨`}
-          aria-live="polite"
-        >
+        <div className="digit-slots" aria-label={`4자리 중 ${digits.length}자리 입력됨`}>
           {[0, 1, 2, 3].map((index) => (
             <span key={index} className={digits[index] ? 'filled' : ''}>
               {digits[index] ?? '—'}
@@ -241,6 +261,7 @@ function BranchKiosk({ branch }: { branch: Branch }) {
           {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((digit) => (
             <button
               key={digit}
+              ref={digit === 1 ? nextAction : undefined}
               disabled={loading || digits.length === 4}
               aria-label={`숫자 ${digit}`}
               onClick={() => setDigits((value) => value + digit)}
@@ -302,7 +323,12 @@ function BranchKiosk({ branch }: { branch: Branch }) {
         </Link>
         <span className="preview-tag">화면 미리보기</span>
       </header>
-      <section className="kiosk-card">{renderKioskContent()}</section>
+      <section className="kiosk-card">
+        <p className="sr-only" role="status">
+          {!matches && digits.length > 0 ? `4자리 중 ${digits.length}자리 입력됨` : stage}
+        </p>
+        {renderKioskContent()}
+      </section>
       <footer className="kiosk-footer">
         이용에 문제가 있다면 안내 데스크에 문의해주세요.
         <Link to={`/admin/${branch.slug}`}>관리자 화면으로 돌아가기</Link>

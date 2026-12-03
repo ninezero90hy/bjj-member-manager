@@ -85,6 +85,15 @@ export async function verifyAttendanceStorage(database: D1Database, actor: Membe
   assert.equal(first.outcome, 'created')
   assert.equal(first.replayed, false)
   assert.equal(first.remainingDays, 1)
+  assert.equal(first.displayName, '출석검증회원')
+  assert.equal(first.fullNameReceipt, true)
+  const createdAudit = await database
+    .prepare(
+      "SELECT json_extract(after_json, '$.displayName') AS displayName FROM audit_logs WHERE member_id=?",
+    )
+    .bind(fixture.memberId)
+    .first<{ displayName: string }>()
+  assert.equal(createdAudit?.displayName, '출****원')
   for (const result of await Promise.all(Array.from({ length: 4 }, () => save()))) {
     assert.equal(result.attendanceId, first.attendanceId)
     assert.equal(result.checkedInAt, first.checkedInAt)
@@ -242,11 +251,46 @@ export async function verifyAttendanceStorage(database: D1Database, actor: Membe
   } finally {
     await database.prepare('DROP TRIGGER attendance_audit_failure').run()
   }
+  await database
+    .prepare('UPDATE members SET name=? WHERE id=?')
+    .bind('합*성', racing.memberId)
+    .run()
   const recovered = await kioskAttendanceResponse(request(), environment, ATTENDANCE_NOW)
   assert.equal(recovered.status, 200)
   assert.equal(recovered.headers.get('Cache-Control'), 'no-store')
+  assert.equal(recovered.headers.get('X-Bjj-Kiosk-Receipt-Format'), 'full-name-v1')
+  assert.match(recovered.headers.get('Set-Cookie') ?? '', /Max-Age=31536000/i)
   const decoded: unknown = await recovered.json()
-  parseKioskAttendance(decoded)
+  const original = parseKioskAttendance(decoded)
+  assert.equal(original.displayName, '합*성')
+  const literalNameAudit = await database
+    .prepare(
+      "SELECT json_extract(after_json, '$.displayName') AS displayName FROM audit_logs WHERE member_id=?",
+    )
+    .bind(racing.memberId)
+    .first<{ displayName: string }>()
+  assert.equal(literalNameAudit?.displayName, '회원 이름 숨김')
+  await database
+    .prepare('UPDATE members SET name=? WHERE id=?')
+    .bind('다른가상이름', racing.memberId)
+    .run()
+  const replay = await kioskAttendanceResponse(request(), environment, ATTENDANCE_NOW)
+  assert.equal(replay.headers.get('X-Bjj-Kiosk-Receipt-Format'), 'full-name-v1')
+  assert.deepEqual(parseKioskAttendance(await replay.json()), { ...original, replayed: true })
+  await database
+    .prepare(
+      "UPDATE idempotency_requests SET id=?, response_json=json_set(response_json, '$.displayName', ?) WHERE requester_kiosk_device_id=?",
+    )
+    .bind(crypto.randomUUID(), '출****원', racing.deviceId)
+    .run()
+  const legacy = await kioskAttendanceResponse(request(), environment, ATTENDANCE_NOW)
+  assert.equal(legacy.status, 200)
+  assert.equal(legacy.headers.get('X-Bjj-Kiosk-Receipt-Format'), null)
+  assert.deepEqual(parseKioskAttendance(await legacy.json()), {
+    ...original,
+    displayName: '출****원',
+    replayed: true,
+  })
   assert(!JSON.stringify(decoded).includes(racing.memberId))
   assert(!JSON.stringify(decoded).includes(racing.token))
   await database

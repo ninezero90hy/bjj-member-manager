@@ -22,6 +22,12 @@ function record(value: unknown): value is Record<string, unknown> {
 function keys(value: Record<string, unknown>, allowed: readonly string[]) {
   return Object.keys(value).every((key) => allowed.includes(key))
 }
+/** 화면에서 같은 이름을 검출할 때만 표준 조합형과 화면의 공백 표현을 적용한다. */
+export function hasIndistinguishableKioskNames(names: readonly string[]): boolean {
+  const displayKeys = names.map((name) => name.normalize('NFC').replace(/\s+/gu, ' ').trim())
+  return new Set(displayKeys).size !== names.length
+}
+
 /** 최소 후보 이외의 정보와 누락된 토큰을 화면 상태에 넣지 않는다. */
 export function parseKioskLookup(value: unknown): KioskLookup {
   if (
@@ -48,7 +54,7 @@ export function parseKioskLookup(value: unknown): KioskLookup {
     if (
       !candidates.length ||
       new Set(candidates.map((candidate) => candidate.selectionToken)).size !== candidates.length ||
-      new Set(candidates.map((candidate) => candidate.displayName)).size !== candidates.length
+      hasIndistinguishableKioskNames(candidates.map((candidate) => candidate.displayName))
     )
       throw new Error('회원 후보 응답을 확인할 수 없습니다.')
     return { outcome: 'choose', candidates }

@@ -177,7 +177,7 @@ export async function verifyOperationalWorkflow(database: D1Database, actor: Mem
   const candidates = parseKioskLookup(await lookup.json())
   assert.equal(candidates.outcome, 'choose')
   assert.equal(candidates.candidates.length, 2)
-  const candidate = candidates.candidates.find((entry) => entry.displayName === '검*가')
+  const candidate = candidates.candidates.find((entry) => entry.displayName === '검증가')
   assert(candidate)
   const selectedBody = { selectionToken: candidate.selectionToken }
   const select = () =>
@@ -229,7 +229,7 @@ export async function verifyOperationalWorkflow(database: D1Database, actor: Mem
   )
   assert.equal(freshLookup.status, 200)
   const freshCandidate = parseKioskLookup(await freshLookup.json()).candidates.find(
-    (entry) => entry.displayName === '검*가',
+    (entry) => entry.displayName === '검증가',
   )
   assert(freshCandidate)
   const freshBody = { selectionToken: freshCandidate.selectionToken }

@@ -102,7 +102,7 @@ flowchart LR
 
 snapshot 메타데이터는 `{ source: 'd1', environment: 'development' | 'test', dataset: 'synthetic-v1', loadedAt, referenceDate, today }`다. `loadedAt`은 해당 조회 시각, `referenceDate`는 가상 자료의 기준일이며 현재는 `2026-10-05`, `today`는 Workers가 계산한 한국 날짜다. 테스트 환경에서만 유효한 `TEST_TODAY`로 날짜를 고정할 수 있다. 관리자와 키오스크의 상태·남은 일수는 응답의 서버 날짜를 사용한다.
 
-키오스크 후보는 `id`, 가린 `displayName`, 현재 `membership`, `today`만 반환한다. 연락처·메모·결제·감사·관리자·기기 자격 증명은 응답하지 않는다. 뒤 4자리는 문자열 네 자리로 검증하고 요청 본문은 실제 읽은 바이트를 기준으로 4KiB까지 허용한다. 현재 후보 조회는 출석 저장이나 운영 본인 인증이 아니다.
+키오스크 후보는 `id`, 전체 시드 이름인 `displayName`, 현재 `membership`, `today`만 반환한다. 연락처·메모·결제·감사·관리자·기기 자격 증명은 응답하지 않는다. 뒤 4자리는 문자열 네 자리로 검증하고 요청 본문은 실제 읽은 바이트를 기준으로 4KiB까지 허용한다. 현재 후보 조회는 출석 저장이나 운영 본인 인증이 아니다.
 
 이력은 `periods`, `purchases`, `payments`, `refunds`, `pauses`, `changes`를 분리한다. 각 종류를 시각·ID 내림차순으로 전체 조회한다. 유효한 구 `page` 1~1000은 검증 후 무시하며 구 페이지 DTO는 거절한다. 화면은 현재 기간·이전 기간, 구매 당시 계산 날짜·판매 조건, 원래 휴회 신청과 실제 구간, 환불과 기간 변경을 구분한다.
 
@@ -223,7 +223,7 @@ interface AdminMember {
 // 태블릿에는 관리자용 회원 객체를 반환하지 않는다.
 interface KioskCandidate {
   selectionToken: string // 기기·조회·짧은 유효 시간에 묶인 선택 토큰
-  displayName: string // 일부 가린 이름
+  displayName: string // 등록 회원의 전체 이름
   hint?: string // 구분용 승인된 최소 정보
 }
 
@@ -419,11 +419,11 @@ Google 관리자 인증·계정·현재 지점 권한 검사는 구현했고 로
 
 ## 등록 기기 후보 조회 — #10 1단계
 
-`POST /api/kiosk/member-lookups?branchId=:dojoId`는 기기 쿠키·정확한 Origin과 primary의 자격 수명·해제·기기 지점을 확인한다. 본문은 `{ lastFour: '0007' }`만 허용한다. 탈퇴를 제외한 해당 지점 후보 최대 10명의 가린 이름만 반환하며 구분 불가·초과는 `manager_required`다. D1 기기별 한 행의 60초 고정 구간·20회 원자적 제한을 적용하고 429/Retry-After를 반환한다. 선택 토큰과 등록 기기 화면을 연결했다. 응답은 no-store이며 원격 배포·CPU 검증을 수행하지 않았다.
+`POST /api/kiosk/member-lookups?branchId=:dojoId`는 기기 쿠키·정확한 Origin과 primary의 자격 수명·해제·기기 지점을 확인한다. 본문은 `{ lastFour: '0007' }`만 허용한다. 탈퇴를 제외한 해당 지점 후보 최대 10명의 전체 이름만 반환하며 구분 불가·초과는 `manager_required`다. D1 기기별 한 행의 60초 고정 구간·20회 원자적 제한을 적용하고 429/Retry-After를 반환한다. 선택 토큰과 등록 기기 화면을 연결했다. 응답은 no-store이며 원격 배포·CPU 검증을 수행하지 않았다.
 
 ### 선택 토큰·현재 회원권 — #10 2단계
 
-후보 응답은 `{ outcome: 'choose' | 'not_found' | 'manager_required', candidates: [{ displayName, selectionToken }] }`다. 회원 ID나 후보의 회원권·전화번호는 반환하지 않는다. 256비트 불투명 선택 토큰은 D1 해시·기기·기기 버전·지점·조회·회원·30초 만료에 묶는다. 기기당 최신 조회 최대 10행만 보관하고 새 조회는 이전 토큰을 삭제한다. 선택은 `POST /api/kiosk/member-selections?branchId=:dojoId`의 `{ selectionToken }`으로 현재 기기와 탈퇴·현재 이용기간·휴회를 다시 확인한다. 후보 조회와 선택이 같은 기기별 제한을 공유한다. 최소 결과는 가린 이름·서버 한국 날짜·현재 상태·최근 상품명·마지막 이용일·남은 일수이며 결제/메모/회원 ID/기간 이력을 제공하지 않는다. 화면은 한 명 자동 선택·중복 후보 선택·30초 무입력 초기화를 제공한다. 조회 결과는 미저장임을 표시하고 별도의 출석 저장 버튼을 제공한다. 확정 응답과 동일 키 과거 결과 재확인은 [#12 출석 계약](kiosk-attendance.md)을 따른다.
+후보 응답은 `{ outcome: 'choose' | 'not_found' | 'manager_required', candidates: [{ displayName, selectionToken }] }`다. 회원 ID나 후보의 회원권·전화번호는 반환하지 않는다. 후보의 전체 이름으로 구분할 수 없으면 관리자 확인으로 안내한다. 256비트 불투명 선택 토큰은 D1 해시·기기·기기 버전·지점·조회·회원·30초 만료에 묶는다. 기기당 최신 조회 최대 10행만 보관하고 새 조회는 이전 토큰을 삭제한다. 선택은 `POST /api/kiosk/member-selections?branchId=:dojoId`의 `{ selectionToken }`으로 현재 기기와 탈퇴·현재 이용기간·휴회를 다시 확인한다. 후보 조회와 선택이 같은 기기별 제한을 공유한다. 최소 결과는 전체 이름·서버 한국 날짜·현재 상태·최근 상품명·마지막 이용일·남은 일수이며 결제/메모/회원 ID/기간 이력을 제공하지 않는다. 화면은 한 명 자동 선택·중복 후보 선택·30초 무입력 초기화를 제공한다. 조회 결과는 미저장임을 표시하고 별도의 출석 저장 버튼을 제공한다. 확정 응답과 동일 키 과거 결과 재확인은 [#12 출석 계약](kiosk-attendance.md)을 따른다.
 
 ### 개인정보·초기화 검증 — #10 3단계
 

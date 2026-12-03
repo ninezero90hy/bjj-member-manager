@@ -54,7 +54,7 @@ function fixtureReader(overrides: Partial<PreviewReader> = {}): PreviewReader {
       { id: 'fictional-product', name: '가상 1개월권', durationMonths: 1 },
     ]),
     kioskMembers: vi.fn(async (_branchId, _lastFour, today) => [
-      { id: MEMBER.id, displayName: '가**원', membership: MEMBER.membership, today },
+      { id: MEMBER.id, displayName: MEMBER.name, membership: MEMBER.membership, today },
     ]),
     history: vi.fn(async (_branchId, memberId) => {
       if (memberId !== MEMBER.id) return undefined
@@ -425,7 +425,12 @@ describe('fictional D1 preview HTTP boundary', () => {
       reader,
     )
     expect(await response.json()).toEqual([
-      { id: MEMBER.id, displayName: '가**원', membership: MEMBER.membership, today: '2026-10-05' },
+      {
+        id: MEMBER.id,
+        displayName: MEMBER.name,
+        membership: MEMBER.membership,
+        today: '2026-10-05',
+      },
     ])
     expect(reader.kioskMembers).toHaveBeenCalledWith(BRANCH_ID, '1234', '2026-10-05')
     expect(reader.members).not.toHaveBeenCalled()

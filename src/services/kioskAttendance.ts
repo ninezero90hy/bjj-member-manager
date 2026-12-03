@@ -1,6 +1,15 @@
 import { requestApi } from './apiRequest'
-import { parseKioskAttendance } from '../domain/kioskAttendance'
+import {
+  KIOSK_FULL_NAME_FORMAT,
+  KIOSK_RECEIPT_NAME_HEADER,
+  parseKioskAttendance,
+  type KioskAttendance,
+} from '../domain/kioskAttendance'
 import { AdminAuthError } from './adminAuth'
+export type KioskAttendanceView = Omit<KioskAttendance, 'displayName'> & {
+  displayName?: string
+}
+
 const REJECTION_MESSAGES: Readonly<Record<string, string>> = {
   MEMBERSHIP_REFUNDED: '환불로 이용이 중지됐습니다. 안내 데스크에 확인해주세요.',
   MEMBERSHIP_PAUSED: '휴회 중에는 출석할 수 없습니다.',
@@ -16,7 +25,7 @@ export async function saveKioskAttendance(
   selectionToken: string,
   key: string,
   signal: AbortSignal,
-) {
+): Promise<KioskAttendanceView> {
   const { response, body: decoded } = await requestApi(
     `/api/kiosk/check-ins?branchId=${encodeURIComponent(branchId)}`,
     {
@@ -48,5 +57,7 @@ export async function saveKioskAttendance(
     })()
     throw new AdminAuthError(code, message, response.status)
   }
-  return parseKioskAttendance(decoded)
+  const { displayName, ...receipt } = parseKioskAttendance(decoded)
+  if (response.headers.get(KIOSK_RECEIPT_NAME_HEADER) !== KIOSK_FULL_NAME_FORMAT) return receipt
+  return { ...receipt, displayName }
 }

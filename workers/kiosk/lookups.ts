@@ -1,6 +1,8 @@
 import type { D1Database } from '@cloudflare/workers-types'
-import { maskName } from '../../src/domain/membership.ts'
-import { KIOSK_SELECTION_LIFETIME_MS } from '../../src/domain/kioskLookup.ts'
+import {
+  hasIndistinguishableKioskNames,
+  KIOSK_SELECTION_LIFETIME_MS,
+} from '../../src/domain/kioskLookup.ts'
 import { AuthError, randomCredential, credentialHash } from '../auth/http.ts'
 import type { DeviceIdentity } from '../devices/access.ts'
 import { activeDeviceCredential } from '../devices/policy.ts'
@@ -55,7 +57,7 @@ export async function reserveKioskRequest(
   }
   return { session, operationId }
 }
-/** 지점·탈퇴·뒤 네 자리를 SQL로 제한하고 가린 이름만 반환한다. 회원 상세는 선택 후 별도로 조회한다. */
+/** 지점·탈퇴·뒤 네 자리를 SQL로 제한해 전체 이름과 선택 토큰만 반환한다. 회원 상세는 선택 후 조회한다. */
 export async function lookupKioskCandidates(
   database: D1Database,
   identity: DeviceIdentity,
@@ -77,8 +79,8 @@ export async function lookupKioskCandidates(
       KIOSK_CANDIDATE_LIMIT + 1,
     )
     .all<{ id: string; name: string; version: number }>()
-  const names = members.results.map((member) => maskName(member.name))
-  if (names.length > KIOSK_CANDIDATE_LIMIT || new Set(names).size !== names.length) {
+  const names = members.results.map((member) => member.name)
+  if (names.length > KIOSK_CANDIDATE_LIMIT || hasIndistinguishableKioskNames(names)) {
     const revoked = await session.batch([
       session
         .prepare(`DELETE FROM kiosk_selection_tokens WHERE device_id=? AND ${CURRENT_DEVICE}`)
@@ -97,7 +99,7 @@ export async function lookupKioskCandidates(
     id: member.id,
     name: member.name,
     version: member.version,
-    displayName: maskName(member.name),
+    displayName: member.name,
     selectionToken: randomCredential(),
   }))
   const hashes = await Promise.all(

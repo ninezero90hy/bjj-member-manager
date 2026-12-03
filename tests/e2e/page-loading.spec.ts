@@ -242,12 +242,12 @@ test('등록 키오스크의 기기 확인·회원 조회·선택·출석 저장
   const lookup: KioskLookup = {
     outcome: 'choose',
     candidates: [
-      { displayName: '가**원', selectionToken: TOKEN_A },
-      { displayName: '가**족', selectionToken: TOKEN_B },
+      { displayName: '가상회원', selectionToken: TOKEN_A },
+      { displayName: '가상가족', selectionToken: TOKEN_B },
     ],
   }
   const selection: KioskSelection = {
-    displayName: '가**원',
+    displayName: '가상회원',
     today: TODAY,
     status: 'active',
     productName: '1개월권',
@@ -289,7 +289,7 @@ test('등록 키오스크의 기기 확인·회원 조회·선택·출석 저장
     candidates.release()
     await expect(page.getByRole('heading', { name: '본인을 선택해주세요' })).toBeVisible()
     await expect(progress).toHaveCount(0)
-    await page.getByRole('button', { name: '가**원 선택' }).click()
+    await page.getByRole('button', { name: '가상회원 선택' }).click()
     await expect.poll(selected.requests).toBeGreaterThan(0)
     await expectLoading(page)
     selected.release()
@@ -298,9 +298,13 @@ test('등록 키오스크의 기기 확인·회원 조회·선택·출석 저장
     await page.getByRole('button', { name: '출석 저장', exact: true }).click()
     await expect.poll(attendance.requests).toBeGreaterThan(0)
     await expectLoading(page)
-    await expect(page.getByRole('heading', { name: '출석 완료', exact: true })).toHaveCount(0)
+    await expect(
+      page.getByRole('heading', { name: '출석이 저장되었습니다', exact: true }),
+    ).toHaveCount(0)
     attendance.release()
-    await expect(page.getByRole('heading', { name: '출석 완료', exact: true })).toBeVisible()
+    await expect(
+      page.getByRole('heading', { name: '출석이 저장되었습니다', exact: true }),
+    ).toBeVisible()
     await expect(progress).toHaveCount(0)
   } finally {
     identity.release()
