@@ -492,6 +492,8 @@ test('회원 변경 뒤 늦은 상세는 새 선택을 덮어쓰지 않으며 �
   const choices = panel.getByRole('button', { name: '김민준 출석 기록 보기', exact: true })
   await choices.nth(1).click()
   await started.promise
+  await expect(panel.getByRole('button', { name: '달력으로 이동' })).toBeDisabled()
+  await expect(panel.getByRole('button', { name: '선택 행으로 돌아가기' })).toBeDisabled()
   await choices.first().click()
   const detail = panel.getByRole('region', { name: '선택 회원 출석 기록', exact: true })
   await expect(detail).toContainText('기간 전체 총 5회')
@@ -499,11 +501,17 @@ test('회원 변경 뒤 늦은 상세는 새 선택을 덮어쓰지 않으며 �
   await finished.promise
   await expect(detail).toContainText('calendar-kim-five')
   await expect(detail).not.toContainText('calendar-kim-four')
+  await expect(panel.getByRole('button', { name: '달력으로 이동' })).toBeEnabled()
+  await panel.getByRole('button', { name: '달력으로 이동' }).click()
+  await expect(detail.locator('h3')).toBeFocused()
+  await expect(detail.locator('h3')).toHaveAttribute('data-member-id', 'calendar-kim-five')
   await page.route('**/members/calendar-kim-four/attendances/range?*', (route) =>
     route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } }),
   )
   await choices.nth(1).click()
   await expect(detail.getByRole('alert')).toContainText('불러오지 못했습니다')
+  await expect(panel.getByRole('button', { name: '달력으로 이동' })).toBeDisabled()
+  await expect(detail.getByRole('button', { name: '선택 행으로 돌아가기' })).toBeDisabled()
   await expect(detail.getByText(/기간 전체 총/)).toHaveCount(0)
   await page.unroute('**/members/calendar-kim-four/attendances/range?*')
   await detail.getByRole('button', { name: '출석 기록 다시 불러오기', exact: true }).click()
@@ -991,6 +999,8 @@ test('만료 제외로 사라진 선택과 상세를 초기화하고 재포함�
     panel.getByRole('button', { name: '김민준 출석 기록 보기', exact: true }),
   ).toHaveCount(1)
   await expect(detail).toHaveCount(0)
+  await expect(panel.getByRole('button', { name: '달력으로 이동' })).toHaveCount(0)
+  await expect(panel.getByRole('button', { name: '선택 행으로 돌아가기' })).toHaveCount(0)
   await expect(panel.getByRole('status')).toContainText('만료 회원 제외 조건')
   expect(requests.list).toHaveLength(previousListRequests + 1)
   expect(queryConditions(requests.list.at(-1) ?? '')).toMatchObject({
@@ -1092,4 +1102,158 @@ test('서버 자정 뒤 이름과 만료 제외를 함께 적용해 사라진 �
   expect(requests.list).toHaveLength(previousListRequests + 2)
   expect(queryConditions(requests.list.at(-1) ?? '')).not.toHaveProperty('selectedMemberId')
   expect(requests.profiles).toHaveLength(0)
+})
+
+async function openNavigationFixture(page: Page, requests: Requests) {
+  await session(page)
+  await attendanceRoutes(page, requests)
+  const members = Array.from({ length: 35 }, (_, index) => ({
+    memberId: `navigation-${String(index + 1).padStart(2, '0')}`,
+    name: `가상회원${String(index + 1).padStart(2, '0')}${index === 17 ? '아주긴이름을가진합성회원' : ''}`,
+    phoneLast4: '1234',
+    count: 0,
+    expired: false,
+  }))
+  await page.route('**/api/admin/dojos/rouge-suwon/attendances/members?*', (route) => {
+    const url = new URL(route.request().url())
+    requests.list.push(url.search)
+    return route.fulfill({ json: { ...membersResponse(url), members } })
+  })
+  await page.route('**/api/admin/dojos/rouge-suwon/members/*/attendances/range?*', (route) => {
+    const url = new URL(route.request().url())
+    const memberId = url.pathname.split('/')[6]
+    requests.members.push(`${memberId}${url.search}`)
+    return route.fulfill({ json: { ...rangeResponse(url), memberId, entries: [] } })
+  })
+  await page.goto('/admin/suwon/attendance')
+  const panel = attendancePanel(page)
+  await expect(panel.getByRole('button', { name: /가상회원.* 출석 기록 보기/ })).toHaveCount(35)
+  return panel
+}
+
+for (const width of [1280, 1440]) {
+  test(`${width}px 긴 목록에서 선택 회원 달력과 행 사이를 명시적으로 이동한다`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 })
+    const requests = emptyRequests()
+    const panel = await openNavigationFixture(page, requests)
+    await applyRange(panel)
+    for (const index of [1, 18, 35]) {
+      for (const input of ['keyboard', 'pointer'] as const) {
+        const number = String(index).padStart(2, '0')
+        const id = `navigation-${number}`
+        const name = `가상회원${number}${index === 18 ? '아주긴이름을가진합성회원' : ''}`
+        const choice = panel.getByRole('button', { name: `${name} 출석 기록 보기` })
+        await choice.scrollIntoViewIfNeeded()
+        await choice.focus()
+        const scrollBeforeSelection = await page.evaluate(() => scrollY)
+        if (input === 'keyboard') await page.keyboard.press('Enter')
+        if (input === 'pointer') await choice.click()
+        const detail = panel.getByRole('region', { name: '선택 회원 출석 기록' })
+        await expect(detail).toContainText(`ID ${id}`)
+        await expect(detail).toContainText('기간 전체 총 0회')
+        const go = panel.getByRole('button', { name: '달력으로 이동' })
+        await expect(go).toBeEnabled()
+        expect(await page.evaluate(() => scrollY)).toBe(scrollBeforeSelection)
+        await detail.getByRole('combobox', { name: '출석 월' }).selectOption('2026-10')
+        const url = page.url()
+        const requestCounts = JSON.stringify(requests)
+        const period = await detail.locator('.attendance-calendar-period').innerText()
+        const month = await detail.getByRole('combobox', { name: /월/ }).inputValue()
+        await page.screenshot({ path: testInfo.outputPath(`${number}-${input}-before.png`) })
+        if (input === 'keyboard') {
+          await go.focus()
+          await page.keyboard.press('Enter')
+        }
+        if (input === 'pointer') await go.click()
+        const heading = detail.locator('h3')
+        await expect(heading).toBeFocused()
+        await expect(heading).toHaveAttribute('data-member-id', id)
+        const afterGo = await page.evaluate(() => scrollY)
+        const headingBox = await heading.boundingBox()
+        expect(headingBox?.y).toBeGreaterThanOrEqual(0)
+        expect(headingBox?.y).toBeLessThan(900)
+        await page.screenshot({ path: testInfo.outputPath(`${number}-${input}-calendar.png`) })
+        const back = detail.getByRole('button', { name: '선택 행으로 돌아가기' })
+        if (input === 'keyboard') {
+          await back.focus()
+          await page.keyboard.press('Enter')
+        }
+        if (input === 'pointer') await back.click()
+        await expect(choice).toBeFocused()
+        const afterBack = await page.evaluate(() => scrollY)
+        const rowBox = await choice.boundingBox()
+        expect(rowBox?.height).toBe(44)
+        expect(rowBox?.y).toBeGreaterThanOrEqual(0)
+        expect(rowBox?.y).toBeLessThan(900)
+        if (index === 35) expect(afterBack).toBeGreaterThan(afterGo)
+        expect(page.url()).toBe(url)
+        expect(JSON.stringify(requests)).toBe(requestCounts)
+        expect(await detail.locator('.attendance-calendar-period').innerText()).toBe(period)
+        expect(await detail.getByRole('combobox', { name: /월/ }).inputValue()).toBe(month)
+        await testInfo.attach(`${number}-${input}-movement.json`, {
+          body: JSON.stringify({
+            id,
+            url,
+            requests,
+            period,
+            month,
+            scrollBeforeSelection,
+            afterGo,
+            afterBack,
+          }),
+          contentType: 'application/json',
+        })
+      }
+    }
+  })
+}
+
+for (const width of [320, 390, 760, 761]) {
+  test(`${width}px에서 기존 배치와 이동 제어 경계를 유지한다`, async ({ browser }, testInfo) => {
+    const context = await browser.newContext({ viewport: { width, height: 844 }, hasTouch: true })
+    const page = await context.newPage()
+    try {
+      const panel = await openNavigationFixture(page, emptyRequests())
+      const choice = panel.getByRole('button', { name: '가상회원01 출석 기록 보기' })
+      await choice.tap()
+      const detail = panel.getByRole('region', { name: '선택 회원 출석 기록' })
+      await expect(detail).toContainText('기간 전체 총 0회')
+      const go = panel.getByRole('button', { name: '달력으로 이동', includeHidden: true })
+      const row = await choice.boundingBox()
+      const detailBox = await detail.boundingBox()
+      expect(row?.height).toBe(44)
+      if (width <= 760) {
+        await expect(go).toBeHidden()
+        expect(detailBox?.y).toBeGreaterThanOrEqual((row?.y ?? 0) + 44)
+        await expect(detail.getByRole('columnheader')).toHaveCount(7)
+      }
+      if (width > 760) {
+        await expect(go).toBeVisible()
+        await expect(go).toBeEnabled()
+        await go.tap()
+        await expect(detail.locator('h3')).toBeFocused()
+        await detail.getByRole('button', { name: '선택 행으로 돌아가기' }).tap()
+        await expect(choice).toBeFocused()
+      }
+      await page.screenshot({
+        path: testInfo.outputPath(`navigation-${width}.png`),
+        fullPage: true,
+      })
+    } finally {
+      await context.close()
+    }
+  })
+}
+
+test('복귀할 선택 행이 사라지면 현재 목록 제목에 초점을 옮긴다', async ({ page }) => {
+  const panel = await openNavigationFixture(page, emptyRequests())
+  const choice = panel.getByRole('button', { name: '가상회원35 출석 기록 보기' })
+  await choice.click()
+  const detail = panel.getByRole('region', { name: '선택 회원 출석 기록' })
+  await expect(detail.getByRole('button', { name: '선택 행으로 돌아가기' })).toBeEnabled()
+  await choice.evaluate((element) => element.remove())
+  await detail.getByRole('button', { name: '선택 행으로 돌아가기' }).click()
+  await expect(panel.getByRole('heading', { name: '회원별 출석 목록' })).toBeFocused()
 })
