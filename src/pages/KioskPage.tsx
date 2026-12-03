@@ -204,7 +204,7 @@ function BranchKiosk({ branch }: { branch: Branch }) {
             className="button button-primary kiosk-reset kiosk-next-action"
             onClick={reset}
           >
-            처음으로
+            다시 입력
             <RotateCcw size={16} aria-hidden="true" />
           </button>
           <p className="helper-text">5초 후 처음 화면으로 돌아갑니다.</p>

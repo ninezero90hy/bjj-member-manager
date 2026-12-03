@@ -105,7 +105,7 @@ test('태블릿 뒤 4자리 중복 회원 선택과 현재 휴회 상태', async
   await page.getByRole('button', { name: '가상 정상 선택', exact: true }).click()
   await expect(page.getByRole('heading', { name: '가상 정상님', exact: true })).toBeVisible()
   await expect(page.locator('.kiosk-result')).toContainText('이용 중')
-  await page.getByRole('button', { name: '처음으로', exact: true }).click()
+  await page.getByRole('button', { name: '다시 입력', exact: true }).click()
   await lookupKioskMember(page, '1004')
   await expect(page.getByRole('heading', { name: '가상 휴회님', exact: true })).toBeVisible()
   await expect(page.locator('.kiosk-result')).toContainText('휴회')
@@ -126,7 +126,7 @@ test('태블릿 앞자리 0 유지·숫자 삭제·기간 없는 회원과 미�
   await expect(page.locator('.digit-slots')).toHaveAttribute('aria-label', '4자리 중 0자리 입력됨')
   await lookupKioskMember(page, '1006')
   await expect(page.locator('.kiosk-result')).toContainText('회원권 없음')
-  await page.getByRole('button', { name: '처음으로', exact: true }).click()
+  await page.getByRole('button', { name: '다시 입력', exact: true }).click()
   await lookupKioskMember(page, '9999')
   await expect(page.getByRole('heading', { name: '회원을 찾을 수 없습니다' })).toBeVisible()
   await page.getByRole('button', { name: '다시 입력', exact: true }).click()
@@ -287,7 +287,7 @@ test('주입한 키오스크 조회 실패는 이전 성공을 재사용하지 �
   for (const injectedFailure of ['platform', 'network'] as const) {
     failureMode = injectedFailure
     const requestsBeforeFailure = lookupRequests
-    await page.getByRole('button', { name: '처음으로', exact: true }).click()
+    await page.getByRole('button', { name: '다시 입력', exact: true }).click()
     await lookupKioskMember(page, '1008')
     await expect(page.getByRole('alert')).toHaveText(
       '회원 정보를 확인하지 못했습니다. 다시 시도해주세요.',
@@ -624,7 +624,7 @@ test('만료·환불 회원의 이용 불가 안내와 환불일·사유 이력'
   await lookupKioskMember(page, '1003')
   await expect(page.locator('.kiosk-result')).toContainText('만료')
   await expect(page.locator('.kiosk-result')).toContainText('안내 데스크')
-  await page.getByRole('button', { name: '처음으로', exact: true }).click()
+  await page.getByRole('button', { name: '다시 입력', exact: true }).click()
   await lookupKioskMember(page, '1007')
   await expect(page.locator('.kiosk-result')).toContainText('환불')
   await expect(page.locator('.kiosk-result')).toContainText('안내 데스크')
