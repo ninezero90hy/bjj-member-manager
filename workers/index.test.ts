@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { runtimeHealthResponse, type DatabaseConnectionDetails } from './index.ts'
+import worker, { runtimeHealthResponse, type DatabaseConnectionDetails } from './index.ts'
 
 const HEALTH_URL = 'http://localhost/api/runtime/health'
 const CONNECTION_DETAILS: DatabaseConnectionDetails = {
@@ -8,6 +8,26 @@ const CONNECTION_DETAILS: DatabaseConnectionDetails = {
   rowsWritten: 0,
   sqlDurationMs: 0.25,
 }
+
+it.each(['test', 'production'])(
+  'ignores the diagnostic header in the ordinary %s handler',
+  async (APP_ENV) => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      const response = await worker.fetch(
+        new Request(HEALTH_URL, {
+          headers: { 'x-bjj-e2e-request-id': '0ac36893-f280-4f5a-b1d0-61b5d657689a' },
+        }),
+        { APP_ENV },
+      )
+      expect(response.status).toBe(503)
+      expect(response.headers.has('x-bjj-e2e-request-id')).toBe(false)
+      expect(log).not.toHaveBeenCalled()
+    } finally {
+      log.mockRestore()
+    }
+  },
+)
 
 describe('Workers runtime health boundary', () => {
   it.each(['development', 'test'])('confirms only the %s environment', async (environment) => {
