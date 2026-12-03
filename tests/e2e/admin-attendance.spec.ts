@@ -935,13 +935,25 @@ test('출석 하위 탭은 키보드로 이동하고 긴 감사 원문과 전체
   await page.getByRole('tab', { name: '출석', exact: true }).click()
   const first = page.getByRole('tab', { name: '회원 출석 이력', exact: true })
   const second = page.getByRole('tab', { name: '출석 변경 이력', exact: true })
+  const attendancePanel = page.getByRole('tabpanel', { name: '회원 출석 이력', exact: true })
+  const auditPanel = page.getByRole('tabpanel', { name: '출석 변경 이력', exact: true })
   await expect(first).toHaveAttribute('aria-selected', 'true')
   await first.focus()
   await page.keyboard.press('End')
   await expect(second).toBeFocused()
   await expect(second).toHaveAttribute('aria-selected', 'true')
-  const rows = page.getByRole('region', { name: '출석 변경 이력 표' }).locator('tbody tr')
+  await expect(auditPanel).toBeVisible()
+  const auditTable = auditPanel.getByRole('region', { name: '출석 변경 이력 표' })
+  const rows = auditTable.locator('tbody tr')
   await expect(rows).toHaveCount(201)
+  const auditIds = await rows
+    .locator('summary')
+    .evaluateAll((summaries) =>
+      summaries.map(
+        (summary) => summary.getAttribute('aria-label')?.match(/ (audit-\d+) 상세$/)?.[1],
+      ),
+    )
+  expect(auditIds).toEqual(entries.map(({ id }) => id))
   await expect(rows.locator('.attendance-audit-reason[tabindex]')).toHaveCount(0)
   for (const index of [0, 100, 200]) {
     const row = rows.nth(index)
@@ -993,12 +1005,23 @@ test('출석 하위 탭은 키보드로 이동하고 긴 감사 원문과 전체
     await summary.press('Enter')
   }
   await expect(rows.nth(0)).toContainText('2020년 01월 01일')
-  await page.screenshot({ path: testInfo.outputPath('attendance-audit-201.png'), fullPage: true })
   await second.focus()
   await page.keyboard.press('Home')
   await expect(first).toBeFocused()
+  await expect(first).toHaveAttribute('aria-selected', 'true')
+  await expect(attendancePanel).toBeVisible()
   await page.keyboard.press('ArrowLeft')
   await expect(second).toBeFocused()
+  await expect(second).toHaveAttribute('aria-selected', 'true')
+  await expect(auditPanel).toBeVisible()
+
+  const firstColumn = auditTable.getByRole('columnheader', { name: '변경 종류' })
+  await firstColumn.evaluate((header) =>
+    header.scrollIntoView({ block: 'center', inline: 'nearest' }),
+  )
+  await expect(firstColumn).toBeInViewport()
+  await expect(rows.first()).toBeInViewport()
+  await page.screenshot({ path: testInfo.outputPath('attendance-audit-table-viewport.png') })
 })
 
 test('출석 작업 창은 입력에 초점을 두고 닫으면 진입점으로 돌아간다', async ({ page }, testInfo) => {
