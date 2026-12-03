@@ -594,11 +594,14 @@ test('직접 기간 조정의 전후 날짜·사유와 원구매·이전 기간 
   await lookupKioskMember(page, '1013')
   const response = await lookupResponse
   const candidates: unknown = await response.json()
-  expect(candidates).toMatchObject([
+  expect(candidates).toEqual([
     {
       id: 'fixture-suwon-adjusted-period',
+      displayName: '가상 기간조정',
       today: FIXTURE_REFERENCE_DATE,
       membership: {
+        id: 'fixture-suwon-adjusted-period-period',
+        productName: '가상 1개월권',
         startDate: '2026-10-02',
         endDate: '2026-11-03',
         status: 'active',
@@ -611,7 +614,9 @@ test('직접 기간 조정의 전후 날짜·사유와 원구매·이전 기간 
     expect(serializedCandidates).not.toContain(privateField)
   }
   expect(serializedCandidates).not.toContain('01000001013')
-  expect(serializedCandidates).not.toContain('가상 기간조정')
+  expect(serializedCandidates).not.toContain('가상 시설 휴관 보상')
+  expect(serializedCandidates).not.toContain('가상 이용기간 입력 오류 정정')
+  await expect(page.getByRole('heading', { name: '가상 기간조정님', exact: true })).toBeVisible()
   await expect(page.locator('.kiosk-result .status-badge')).toHaveText('이용 중')
   await expect(page.locator('.kiosk-result')).toContainText('2026-11-03')
   await expect(page.locator('.kiosk-result')).not.toContainText('가상 시설 휴관 보상')
