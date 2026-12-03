@@ -8,6 +8,7 @@ import type { Branch } from '../config/branches'
 import { NotFoundPage } from './ProjectPages'
 import { Link, useParams } from 'react-router'
 import { StatusBadge } from '../components/shared'
+import { hasIndistinguishableKioskNames } from '../domain/kioskLookup'
 import { daysUntil, getMembershipStatus } from '../domain/membership'
 import { memberRepository } from '../services/memberRepository'
 import type { KioskMember } from '../services/memberRepository'
@@ -76,7 +77,7 @@ function BranchKiosk({ branch }: { branch: Branch }) {
   const requestId = useRef(0)
   const requestController = useRef<AbortController | null>(null)
   const ambiguous =
-    matches && new Set(matches.map((member) => member.displayName)).size !== matches.length
+    matches && hasIndistinguishableKioskNames(matches.map((member) => member.displayName))
   const stage = (() => {
     if (selected) return '회원권 조회 결과'
     if (ambiguous) return '안내 데스크에 확인해주세요'

@@ -649,9 +649,9 @@ test('가상 키오스크의 동명이인은 이름을 노출하지 않고 다�
 }) => {
   await page.route('**/api/preview/branches/rouge-suwon/kiosk', (route) =>
     route.fulfill({
-      json: ['synthetic-one', 'synthetic-two'].map((id) => ({
-        id,
-        displayName: '합성 동명이인',
+      json: ['합성 동명이인', '합성  동명이인'.normalize('NFD')].map((displayName, index) => ({
+        id: `synthetic-${index}`,
+        displayName,
         membership: null,
         today: '2026-10-07',
       })),

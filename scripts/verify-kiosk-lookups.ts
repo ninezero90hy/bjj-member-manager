@@ -332,6 +332,19 @@ export async function verifyKioskPrivacy(database: D1Database, actor: MemberActo
   assert.equal((await select(distinctToken)).status, 409)
   assert.deepEqual(await lookup(), { outcome: 'manager_required', candidates: [] })
   assert.equal((await select(freshToken)).status, 409)
+  const equivalentNames = [
+    { lastFour: '7701', names: ['합성가', '합성가'.normalize('NFD')] },
+    { lastFour: '7702', names: ['합성 가', '합성  가'] },
+  ]
+  for (const { lastFour, names } of equivalentNames) {
+    for (const name of names) await insertMember(crypto.randomUUID(), 'rouge-suwon', name, lastFour)
+    assert.deepEqual(await lookup(lastFour), { outcome: 'manager_required', candidates: [] })
+    const tokens = await database
+      .prepare('SELECT token_hash FROM kiosk_selection_tokens WHERE device_id=?')
+      .bind(deviceId)
+      .all()
+    assert.deepEqual(tokens.results, [])
+  }
   for (let index = 0; index < 11; index++)
     await insertMember(crypto.randomUUID(), 'rouge-suwon', `후보${index}`, '4444')
   assert.equal((await lookup('4444')).outcome, 'manager_required')

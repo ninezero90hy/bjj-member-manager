@@ -1,5 +1,8 @@
 import type { D1Database } from '@cloudflare/workers-types'
-import { KIOSK_SELECTION_LIFETIME_MS } from '../../src/domain/kioskLookup.ts'
+import {
+  hasIndistinguishableKioskNames,
+  KIOSK_SELECTION_LIFETIME_MS,
+} from '../../src/domain/kioskLookup.ts'
 import { AuthError, randomCredential, credentialHash } from '../auth/http.ts'
 import type { DeviceIdentity } from '../devices/access.ts'
 import { activeDeviceCredential } from '../devices/policy.ts'
@@ -77,7 +80,7 @@ export async function lookupKioskCandidates(
     )
     .all<{ id: string; name: string; version: number }>()
   const names = members.results.map((member) => member.name)
-  if (names.length > KIOSK_CANDIDATE_LIMIT || new Set(names).size !== names.length) {
+  if (names.length > KIOSK_CANDIDATE_LIMIT || hasIndistinguishableKioskNames(names)) {
     const revoked = await session.batch([
       session
         .prepare(`DELETE FROM kiosk_selection_tokens WHERE device_id=? AND ${CURRENT_DEVICE}`)
