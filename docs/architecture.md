@@ -223,7 +223,7 @@ interface AdminMember {
 // 태블릿에는 관리자용 회원 객체를 반환하지 않는다.
 interface KioskCandidate {
   selectionToken: string // 기기·조회·짧은 유효 시간에 묶인 선택 토큰
-  displayName: string // 가상 시드 전체 이름
+  displayName: string // 등록 회원의 전체 이름
   hint?: string // 구분용 승인된 최소 정보
 }
 
