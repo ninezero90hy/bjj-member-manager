@@ -23,7 +23,8 @@
   gap: var(--mat-space-2);
   margin-bottom: var(--mat-space-2);
   color: var(--mat-text);
-  font-size: var(--mat-text-label);
+  font-size: var(--mat-text-caption);
+  line-height: var(--mat-line-caption);
   font-weight: 700;
 }
 .login-panel .login-error {
