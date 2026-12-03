@@ -228,7 +228,7 @@ export function RegisteredKiosk({
             </button>
           </div>
           <p className="helper-text">5초 후 처음 화면으로 돌아갑니다.</p>
-          <details className="kiosk-stage-details">
+          <details className="kiosk-stage-details" open={!receipt.displayName}>
             <summary>출석 세부 정보</summary>
             <dl className="detail-list">
               <div>
@@ -299,6 +299,7 @@ export function RegisteredKiosk({
           <p className="helper-text">30초간 입력이 없으면 처음 화면으로 돌아갑니다.</p>
           <details className="kiosk-stage-details">
             <summary>회원권 세부 정보</summary>
+            {selection.status === 'active' && <StatusBadge status={selection.status} />}
             <p>남은 기간 {selection.remainingDays}일 · 종료일 포함</p>
           </details>
         </div>

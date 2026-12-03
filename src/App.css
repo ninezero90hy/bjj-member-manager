@@ -2200,6 +2200,9 @@ body td > a {
 }
 
 .kiosk-stage-details summary {
+  min-height: 48px;
+  padding: var(--mat-space-3) var(--mat-space-2);
+  align-content: center;
   cursor: pointer;
 }
 
