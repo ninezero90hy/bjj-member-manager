@@ -19,6 +19,9 @@ import {
 
 const RUNTIME_HEALTH_PATH = '/api/runtime/health'
 const DATABASE_CONNECTION_QUERY = 'SELECT 1 AS connected'
+const REQUEST_ID_HEADER = 'x-bjj-e2e-request-id'
+const REQUEST_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+declare const __BJJ_E2E_REQUEST_DIAGNOSTICS__: boolean
 
 type RuntimeEnvironment = PreviewEnvironment & AuthEnvironment
 
@@ -86,7 +89,7 @@ export async function runtimeHealthResponse(
   }
 }
 
-export default {
+const runtime = {
   async fetch(request: Request, environment: RuntimeEnvironment) {
     const database = environment.DB
     const path = new URL(request.url).pathname
@@ -137,3 +140,30 @@ export default {
     return runtimeHealthResponse(request, environment.APP_ENV, readConnection)
   },
 } satisfies ExportedHandler<RuntimeEnvironment>
+
+/** 로컬 E2E에서만 Worker 진입과 반환 시각을 같은 요청 ID로 기록한다. */
+async function diagnoseRequest(request: Request, environment: RuntimeEnvironment) {
+  if (environment.APP_ENV !== 'test') return runtime.fetch(request, environment)
+  const requestId = request.headers.get(REQUEST_ID_HEADER)
+  if (!requestId || !REQUEST_ID_PATTERN.test(requestId)) return runtime.fetch(request, environment)
+
+  const log = (event: string, status?: number) => {
+    console.log(
+      `bjj-e2e-request ${JSON.stringify({ requestId, event, wallMs: Date.now(), monotonicMs: performance.now(), status })}`,
+    )
+  }
+  log('workerd.enter')
+  try {
+    const response = await runtime.fetch(request, environment)
+    log('workerd.return', response.status)
+    return response
+  } catch (error) {
+    log('workerd.error')
+    throw error
+  }
+}
+
+export default typeof __BJJ_E2E_REQUEST_DIAGNOSTICS__ !== 'undefined' &&
+__BJJ_E2E_REQUEST_DIAGNOSTICS__
+  ? { fetch: diagnoseRequest }
+  : runtime
