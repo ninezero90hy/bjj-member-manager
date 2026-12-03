@@ -243,7 +243,7 @@ describe('read-only preview API client', () => {
     const incoming: unknown = [
       {
         id: 'fixture-member',
-        displayName: '가**원',
+        displayName: '가상회원',
         membership: snapshot.members[0].membership,
         today: '2026-10-05',
         phone: '01000001001',
@@ -255,7 +255,7 @@ describe('read-only preview API client', () => {
     expect(members).toEqual([
       {
         id: 'fixture-member',
-        displayName: '가**원',
+        displayName: '가상회원',
         membership: snapshot.members[0].membership,
         today: '2026-10-05',
       },
@@ -265,7 +265,7 @@ describe('read-only preview API client', () => {
   })
 
   it('rejects kiosk candidates without a valid server date', async () => {
-    const incoming: unknown = [{ id: 'fixture-member', displayName: '가**원' }]
+    const incoming: unknown = [{ id: 'fixture-member', displayName: '가상회원' }]
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(incoming)))
     await expect(memberRepository.lookupForKiosk('rouge-suwon', '1001')).rejects.toThrow(
       /응답 형식/,

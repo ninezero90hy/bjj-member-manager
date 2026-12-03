@@ -9,6 +9,13 @@
   line-height: var(--mat-line-label);
 }
 
+.attendance-query-reference h3 {
+  margin: 0 0 var(--mat-space-2);
+  color: var(--mat-text);
+  font-size: var(--mat-text-body);
+  line-height: var(--mat-line-body);
+}
+
 .attendance-query-reference p {
   margin-bottom: var(--mat-space-1);
   line-height: inherit;
@@ -26,8 +33,16 @@
   display: contents;
 }
 
+.attendance-calendar-member-row {
+  display: flex;
+  grid-column: 1;
+  min-width: 0;
+  height: 44px;
+}
+
 .attendance-calendar-member-choice {
   display: flex;
+  flex: 1;
   grid-column: 1;
   align-items: center;
   justify-content: space-between;
@@ -79,6 +94,41 @@
 
 .attendance-calendar-member-choice:focus-visible {
   position: relative;
+  outline: 3px solid var(--mat-focus);
+  outline-offset: -3px;
+}
+
+.attendance-calendar-go,
+.attendance-calendar-return {
+  border: 1px solid var(--mat-border);
+  background: var(--mat-surface);
+  color: var(--mat-primary);
+  font: inherit;
+  font-size: var(--mat-text-label);
+  cursor: pointer;
+}
+
+.attendance-calendar-go {
+  flex-shrink: 0;
+  height: 44px;
+  padding: 0 var(--mat-space-2);
+}
+
+.attendance-calendar-return {
+  min-height: 44px;
+  padding: 0 var(--mat-space-3);
+}
+
+.attendance-calendar-go:disabled,
+.attendance-calendar-return:disabled {
+  color: var(--mat-disabled-text);
+  cursor: default;
+}
+
+.attendance-calendar-go:focus-visible,
+.attendance-calendar-return:focus-visible,
+.attendance-calendar-selection h3:focus-visible,
+.attendance-query-reference h3:focus-visible {
   outline: 3px solid var(--mat-focus);
   outline-offset: -3px;
 }
@@ -246,6 +296,11 @@
   .attendance-calendar-members,
   .attendance-calendar-member {
     display: block;
+  }
+
+  .attendance-calendar-go,
+  .attendance-calendar-return {
+    display: none;
   }
 
   .attendance-calendar-selection,

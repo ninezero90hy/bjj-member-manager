@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { formatKoreanTime } from '../domain/dateTime'
-import { Delete, RotateCcw } from 'lucide-react'
+import { Check, Delete, RotateCcw } from 'lucide-react'
 import type { Branch } from '../config/branches'
 import {
   KIOSK_IDLE_MS,
@@ -13,10 +13,18 @@ import { ApiUnavailableError } from '../services/apiRequest'
 import { AdminAuthError } from '../services/adminAuth'
 import { StatusBadge } from '../components/shared'
 import { useKioskAttendance } from '../hooks/useKioskAttendance'
-import type { KioskAttendance } from '../domain/kioskAttendance'
-function attendanceHeading(receipt: KioskAttendance) {
+import { useKioskActionFocus } from '../hooks/useKioskActionFocus'
+import type { KioskAttendanceView } from '../services/kioskAttendance'
+
+function lookupHeading(lookup: KioskLookup) {
+  if (lookup.outcome === 'manager_required') return '안내 데스크에 확인해주세요'
+  if (lookup.outcome === 'not_found') return '회원을 찾을 수 없습니다'
+  return '본인을 선택해주세요'
+}
+
+function attendanceHeading(receipt: KioskAttendanceView) {
   if (receipt.replayed) return '이전 출석 저장 확인'
-  if (receipt.outcome === 'created') return '출석 완료'
+  if (receipt.outcome === 'created') return '출석이 저장되었습니다'
   return '이미 출석했습니다'
 }
 /** 저장 응답을 확인한 뒤에만 출석 완료를 표시하며 초기화·지점 전환에서 개인정보와 대기 요청을 지운다. */
@@ -37,6 +45,17 @@ export function RegisteredKiosk({
   const attendance = useKioskAttendance(branch.id, onUnauthorized)
   const { receipt, hasPending, clear: clearAttendance } = attendance
   const pending = useRef<AbortController | undefined>(undefined)
+  const stage = (() => {
+    if (hasPending) return '출석 저장 확인'
+    if (receipt) return attendanceHeading(receipt)
+    if (selection) return '회원권 조회 결과'
+    if (lookup) return lookupHeading(lookup)
+    return '출석 · 회원권 확인'
+  })()
+  const nextAction = useKioskActionFocus<HTMLButtonElement>(
+    stage,
+    hasPending ? !attendance.busy : !busy,
+  )
   const clear = () => {
     clearAttendance()
     selectedToken.current = undefined
@@ -120,8 +139,10 @@ export function RegisteredKiosk({
       const result = await lookupRegisteredKiosk(branch.id, digits, controller.signal)
       if (controller.signal.aborted) return
       setDigits('')
-      setLookup(result)
-      if (result.candidates.length !== 1) return
+      if (result.candidates.length !== 1) {
+        setLookup(result)
+        return
+      }
       const selected = await selectRegisteredKiosk(
         branch.id,
         result.candidates[0]!.selectionToken,
@@ -167,7 +188,8 @@ export function RegisteredKiosk({
           )}
           <div className="kiosk-actions">
             <button
-              className="button button-primary"
+              ref={nextAction}
+              className="button button-primary kiosk-next-action"
               disabled={attendance.busy}
               onClick={() => void attendance.submit()}
             >
@@ -185,66 +207,63 @@ export function RegisteredKiosk({
     if (receipt)
       return (
         <div className="kiosk-result">
-          <h1>{receipt.displayName}님</h1>
-          <h2>{attendanceHeading(receipt)}</h2>
+          <Check className="kiosk-receipt-check" size={36} aria-hidden="true" />
+          <h1>{attendanceHeading(receipt)}</h1>
+          <p className="kiosk-receipt-summary">
+            {receipt.displayName && `${receipt.displayName}님 · `}
+            {formatKoreanTime(receipt.checkedInAt)}
+          </p>
           {receipt.replayed && (
             <p className="kiosk-status-note">
               이전 출석의 저장을 확인했습니다. 현재 이용 가능 여부를 승인한 결과는 아닙니다.
             </p>
           )}
-          <dl className="detail-list">
-            <div>
-              <dt>출석 날짜</dt>
-              <dd>{receipt.attendanceDate}</dd>
-            </div>
-            <div>
-              <dt>최초 출석 시각</dt>
-              <dd>{formatKoreanTime(receipt.checkedInAt)}</dd>
-            </div>
-            <div>
-              <dt>회원권</dt>
-              <dd>{receipt.productName ?? '등록된 상품 정보 없음'}</dd>
-            </div>
-            <div>
-              <dt>시작일</dt>
-              <dd>{receipt.startDate}</dd>
-            </div>
-            <div>
-              <dt>마지막 이용일</dt>
-              <dd>{receipt.endDate}</dd>
-            </div>
-            <div>
-              <dt>저장 당시 남은 기간</dt>
-              <dd>{receipt.remainingDays}일 · 종료일 포함</dd>
-            </div>
-          </dl>
           <div className="kiosk-actions">
-            <button className="button button-primary" onClick={clear}>
+            <button
+              ref={nextAction}
+              className="button button-primary kiosk-next-action kiosk-stage-primary"
+              onClick={clear}
+            >
               처음으로
             </button>
           </div>
           <p className="helper-text">5초 후 처음 화면으로 돌아갑니다.</p>
+          <details className="kiosk-stage-details" open={!receipt.displayName}>
+            <summary>출석 세부 정보</summary>
+            <dl className="detail-list">
+              <div>
+                <dt>출석 날짜</dt>
+                <dd>{receipt.attendanceDate}</dd>
+              </div>
+              <div>
+                <dt>회원권</dt>
+                <dd>{receipt.productName ?? '등록된 상품 정보 없음'}</dd>
+              </div>
+              <div>
+                <dt>시작일</dt>
+                <dd>{receipt.startDate}</dd>
+              </div>
+              <div>
+                <dt>마지막 이용일</dt>
+                <dd>{receipt.endDate}</dd>
+              </div>
+              <div>
+                <dt>저장 당시 남은 기간</dt>
+                <dd>{receipt.remainingDays}일 · 종료일 포함</dd>
+              </div>
+            </dl>
+          </details>
         </div>
       )
     if (selection)
       return (
         <div className="kiosk-result">
           <h1>{selection.displayName}님</h1>
-          <StatusBadge status={selection.status} />
-          <dl className="detail-list">
-            <div>
-              <dt>회원권</dt>
-              <dd>{selection.productName ?? '등록된 상품 정보 없음'}</dd>
-            </div>
-            <div>
-              <dt>마지막 이용일</dt>
-              <dd>{selection.endDate ?? '—'}</dd>
-            </div>
-            <div>
-              <dt>남은 기간</dt>
-              <dd>{selection.remainingDays}일 · 종료일 포함</dd>
-            </div>
-          </dl>
+          <p className="kiosk-receipt-summary">
+            {selection.productName ?? '등록된 상품 정보 없음'}
+            {selection.endDate && ` · ${selection.endDate}까지`}
+          </p>
+          {selection.status !== 'active' && <StatusBadge status={selection.status} />}
           <p className="preview-notice">
             {selection.status === 'active'
               ? '회원권 조회만 완료됐습니다. 출석 저장을 눌러주세요.'
@@ -253,7 +272,8 @@ export function RegisteredKiosk({
           <div className="kiosk-actions">
             {selection.status === 'active' && (
               <button
-                className="button button-primary"
+                ref={nextAction}
+                className="button button-primary kiosk-next-action kiosk-stage-primary"
                 onClick={() => {
                   const token = selectedToken.current
                   if (!token) return
@@ -268,43 +288,51 @@ export function RegisteredKiosk({
                 출석 저장
               </button>
             )}
-            <button className="button button-outline" onClick={clear}>
-              처음으로
+            <button
+              ref={selection.status !== 'active' ? nextAction : undefined}
+              className="button button-outline kiosk-next-action"
+              onClick={clear}
+            >
+              다시 입력
             </button>
           </div>
           <p className="helper-text">30초간 입력이 없으면 처음 화면으로 돌아갑니다.</p>
+          <details className="kiosk-stage-details">
+            <summary>회원권 세부 정보</summary>
+            {selection.status === 'active' && <StatusBadge status={selection.status} />}
+            <p>남은 기간 {selection.remainingDays}일 · 종료일 포함</p>
+          </details>
         </div>
       )
     if (lookup)
       return (
         <div className="kiosk-selection">
-          <h1>
-            {(() => {
-              if (lookup.outcome === 'manager_required') return '안내 데스크에 확인해주세요'
-              if (lookup.outcome === 'not_found') return '회원을 찾을 수 없습니다'
-              return '본인을 선택해주세요'
-            })()}
-          </h1>
+          <h1>{lookupHeading(lookup)}</h1>
           {lookup.outcome === 'manager_required' && (
             <p className="kiosk-status-note">
-              가린 이름으로 구분하기 어렵거나 후보가 많습니다. 관리자의 확인이 필요합니다.
+              같은 이름의 회원이 있거나 후보가 많습니다. 관리자의 확인이 필요합니다.
             </p>
           )}
           <div className="kiosk-candidates">
-            {lookup.candidates.map((candidate) => (
+            {lookup.candidates.map((candidate, index) => (
               <button
-                className="candidate-button"
+                ref={index === 0 ? nextAction : undefined}
+                className="candidate-button kiosk-next-action"
                 key={candidate.selectionToken}
                 disabled={busy}
                 onClick={() => void run(candidate.selectionToken)}
               >
-                {candidate.displayName}
+                <span className="candidate-name">{candidate.displayName}</span>
                 <span>선택</span>
               </button>
             ))}
           </div>
           <div className="kiosk-actions">
-            <button className="button button-outline" onClick={clear}>
+            <button
+              ref={lookup.candidates.length === 0 ? nextAction : undefined}
+              className="button button-outline kiosk-next-action"
+              onClick={clear}
+            >
               다시 입력
             </button>
           </div>
@@ -314,11 +342,7 @@ export function RegisteredKiosk({
       <>
         <h1>출석 · 회원권 확인</h1>
         <p className="kiosk-instruction">{branch.name} · 휴대폰 번호 뒤 4자리를 입력해주세요.</p>
-        <div
-          className="digit-slots"
-          aria-label={`4자리 중 ${digits.length}자리 입력됨`}
-          aria-live="polite"
-        >
+        <div className="digit-slots" aria-label={`4자리 중 ${digits.length}자리 입력됨`}>
           {[0, 1, 2, 3].map((index) => (
             <span key={index}>{digits[index] ?? '—'}</span>
           ))}
@@ -327,6 +351,7 @@ export function RegisteredKiosk({
           {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((digit) => (
             <button
               key={digit}
+              ref={digit === 1 ? nextAction : undefined}
               disabled={busy || digits.length === 4}
               aria-label={`숫자 ${digit}`}
               onClick={() => {
@@ -382,5 +407,12 @@ export function RegisteredKiosk({
       </>
     )
   }
-  return <section aria-label="등록 기기 회원 조회">{content()}</section>
+  return (
+    <section aria-label="등록 기기 회원 조회">
+      <p className="sr-only" role="status">
+        {digits.length > 0 ? `4자리 중 ${digits.length}자리 입력됨` : stage}
+      </p>
+      {content()}
+    </section>
+  )
 }

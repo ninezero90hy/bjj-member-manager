@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { Link } from 'react-router'
 import { AttendanceCalendar } from './AttendanceCalendar'
 import { AttendanceEntries } from './AttendanceEntries'
@@ -22,6 +22,10 @@ function SelectedMemberAttendance({
   onSynchronize,
   onSynchronized,
   onRetry,
+  headingRef,
+  onReadinessChange,
+  readinessKey,
+  onReturnToRow,
 }: {
   member: AttendanceMember
   summary: AttendanceMembersResult
@@ -31,6 +35,10 @@ function SelectedMemberAttendance({
   onSynchronize: () => void
   onSynchronized: () => void
   onRetry: () => void
+  headingRef: RefObject<HTMLHeadingElement | null>
+  onReadinessChange: (key: string, ready: boolean) => void
+  readinessKey: string
+  onReturnToRow: () => void
 }) {
   const branch = useBranch()
   const [retryRevision, setRetryRevision] = useState(0)
@@ -57,6 +65,13 @@ function SelectedMemberAttendance({
     if (!details.result || mismatch || !synchronizingAttempted) return
     onSynchronized()
   }, [details.result, mismatch, synchronizingAttempted, onSynchronized])
+
+  const ready = Boolean(details.result && !mismatch && !details.loading && !details.error)
+
+  useLayoutEffect(() => {
+    onReadinessChange(readinessKey, ready)
+    return () => onReadinessChange(readinessKey, false)
+  }, [ready, readinessKey, onReadinessChange])
 
   function retryDetails() {
     setRetryRevision((current) => current + 1)
@@ -106,9 +121,17 @@ function SelectedMemberAttendance({
       aria-label="선택 회원 출석 기록"
       aria-busy={details.loading}
     >
-      <h3>
+      <h3 ref={headingRef} tabIndex={-1} data-member-id={member.memberId} data-ready={ready}>
         <Link to={`/admin/${branch.slug}/members/${member.memberId}`}>{member.name}</Link>
       </h3>
+      <button
+        type="button"
+        className="attendance-calendar-return"
+        disabled={!ready}
+        onClick={onReturnToRow}
+      >
+        선택 행으로 돌아가기
+      </button>
       {details.result && !mismatch && !details.loading && !details.error && (
         <p className="attendance-calendar-total">기간 전체 총 {details.result.entries.length}회</p>
       )}
@@ -143,11 +166,28 @@ export function AttendanceSummaryPanel({
   const [attemptedKeys, setAttemptedKeys] = useState<string[]>([])
   const [manuallySelectedResult, setManuallySelectedResult] = useState<AttendanceMembersResult>()
   const synchronizationAttempts = useRef(new Set<string>())
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const selectedRowRef = useRef<HTMLButtonElement>(null)
+  const fallbackRef = useRef<HTMLHeadingElement>(null)
+  const [readySelection, setReadySelection] = useState<string | null>(null)
+  const reportReadiness = useCallback((key: string, ready: boolean) => {
+    setReadySelection((current) => {
+      if (ready) return key
+      if (current === key) return null
+      return current
+    })
+  }, [])
   const members = result.members
   const selectedId = selectedMember?.memberId
   const showSelectionNotice = Boolean(result.excludedSelectedMemberId && !selectedMember)
 
   if (!enabled) return null
+
+  function focusAndScroll(target: HTMLElement | null) {
+    if (!target || !target.isConnected) return
+    target.focus({ preventScroll: true })
+    target.scrollIntoView({ block: 'center', inline: 'nearest' })
+  }
 
   function renderMembers() {
     if (members.length === 0 && !result.q && result.includeExpired)
@@ -163,6 +203,29 @@ export function AttendanceSummaryPanel({
           {members.map((member) => {
             const selected = member.memberId === selectedId
             const selectionKey = `${result.branchId}:${member.memberId}:${result.startDate}:${result.endDate}`
+            const readinessKey = `${selectionKey}:${revision}`
+            const ready = readySelection === readinessKey
+
+            function currentReadyHeading() {
+              const heading = headingRef.current
+              if (!selected || !ready || heading?.dataset.memberId !== selectedId) return null
+              if (heading.dataset.ready !== 'true') return null
+              return heading
+            }
+
+            function moveToCalendar() {
+              focusAndScroll(currentReadyHeading())
+            }
+
+            function returnToRow() {
+              if (!currentReadyHeading()) return
+              const row = selectedRowRef.current
+              if (row && row.dataset.memberId === selectedId && row.isConnected) {
+                focusAndScroll(row)
+                return
+              }
+              focusAndScroll(fallbackRef.current)
+            }
 
             function synchronizeCounts() {
               if (synchronizationAttempts.current.has(selectionKey)) return
@@ -183,35 +246,50 @@ export function AttendanceSummaryPanel({
 
             return (
               <div className="attendance-calendar-member" key={member.memberId}>
-                <button
-                  type="button"
-                  className="attendance-calendar-member-choice"
-                  aria-label={`${member.name} 출석 기록 보기`}
-                  aria-describedby={`attendance-count-${member.memberId}${member.expired ? ` attendance-expired-${member.memberId}` : ''}`}
-                  aria-pressed={selected}
-                  onClick={() => {
-                    setManuallySelectedResult(result)
-                    onSelect(member)
-                  }}
-                >
-                  <span className="attendance-calendar-member-name">
-                    <span>{member.name}</span>
-                    {member.expired && (
-                      <span
-                        id={`attendance-expired-${member.memberId}`}
-                        className="attendance-calendar-expired"
-                      >
-                        만료
-                      </span>
-                    )}
-                  </span>
-                  <span
-                    id={`attendance-count-${member.memberId}`}
-                    className="attendance-calendar-member-count"
+                <div className="attendance-calendar-member-row">
+                  <button
+                    ref={selected ? selectedRowRef : undefined}
+                    data-member-id={member.memberId}
+                    type="button"
+                    className="attendance-calendar-member-choice"
+                    aria-label={`${member.name} 출석 기록 보기`}
+                    aria-describedby={`attendance-count-${member.memberId}${member.expired ? ` attendance-expired-${member.memberId}` : ''}`}
+                    aria-pressed={selected}
+                    onClick={() => {
+                      if (!selected) setReadySelection(null)
+                      setManuallySelectedResult(result)
+                      onSelect(member)
+                    }}
                   >
-                    {member.count}회
-                  </span>
-                </button>
+                    <span className="attendance-calendar-member-name">
+                      <span>{member.name}</span>
+                      {member.expired && (
+                        <span
+                          id={`attendance-expired-${member.memberId}`}
+                          className="attendance-calendar-expired"
+                        >
+                          만료
+                        </span>
+                      )}
+                    </span>
+                    <span
+                      id={`attendance-count-${member.memberId}`}
+                      className="attendance-calendar-member-count"
+                    >
+                      {member.count}회
+                    </span>
+                  </button>
+                  {selected && (
+                    <button
+                      type="button"
+                      className="attendance-calendar-go"
+                      disabled={!ready}
+                      onClick={moveToCalendar}
+                    >
+                      달력으로 이동
+                    </button>
+                  )}
+                </div>
                 {selected && (
                   <SelectedMemberAttendance
                     key={selectionKey}
@@ -228,6 +306,10 @@ export function AttendanceSummaryPanel({
                     onSynchronize={synchronizeCounts}
                     onSynchronized={clearSynchronizationAttempt}
                     onRetry={retryCounts}
+                    headingRef={headingRef}
+                    readinessKey={readinessKey}
+                    onReadinessChange={reportReadiness}
+                    onReturnToRow={returnToRow}
                   />
                 )}
               </div>
@@ -246,6 +328,9 @@ export function AttendanceSummaryPanel({
   return (
     <div className="attendance-calendar-panel">
       <div className="attendance-query-reference">
+        <h3 ref={fallbackRef} tabIndex={-1}>
+          회원별 출석 목록
+        </h3>
         <p>
           출석 조회 기간 {result.startDate} ~ {result.endDate}
         </p>

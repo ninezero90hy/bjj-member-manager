@@ -1,7 +1,7 @@
 import { MembershipPauseResolutionPanel } from './MembershipPauseResolutionPanel'
 import type { ManagedMember } from '../domain/memberManagement'
 import { useEffect, useId, useRef, useState } from 'react'
-import type { KeyboardEvent, ReactNode } from 'react'
+import type { KeyboardEvent, ReactNode, RefObject } from 'react'
 import { EmptyState } from '../components/shared'
 import type {
   MemberHistory,
@@ -250,15 +250,19 @@ function HistoryTable<Row extends { id: string }>({
   title,
   rows,
   columns,
+  headingRef,
 }: {
   title: string
+  headingRef?: RefObject<HTMLHeadingElement | null>
   rows: Row[]
   columns: HistoryColumn<Row>[]
 }) {
   if (!rows.length) {
     return (
       <section className="member-history-table">
-        <h3>{title}</h3>
+        <h3 ref={headingRef} tabIndex={headingRef ? -1 : undefined}>
+          {title}
+        </h3>
         <p className="muted">표시할 {title}이 없습니다.</p>
       </section>
     )
@@ -266,7 +270,9 @@ function HistoryTable<Row extends { id: string }>({
 
   return (
     <section className="member-history-table">
-      <h3>{title}</h3>
+      <h3 ref={headingRef} tabIndex={headingRef ? -1 : undefined}>
+        {title}
+      </h3>
       <div className="table-scroll">
         <table>
           <caption className="sr-only">{title}</caption>
@@ -344,7 +350,9 @@ function HistoryRecords({
   pauseActions,
   selectedTab,
   prefix,
+  pauseHeading,
 }: {
+  pauseHeading: RefObject<HTMLHeadingElement | null>
   history: MemberHistory
   currentPeriodId?: string
   authenticated: boolean
@@ -416,6 +424,7 @@ function HistoryRecords({
       <HistoryGroup title="휴회 이력" compact={compact} selectedTab={selectedTab} prefix={prefix}>
         <HistoryTable
           title="휴회 이력"
+          headingRef={pauseHeading}
           rows={history.pauses}
           columns={withRecording(
             authenticated ? [...pauseColumns, ...pauseResolutionColumns] : pauseColumns,
@@ -460,14 +469,35 @@ function ScopedMemberHistoryPanel({
   compact = false,
   selectedTab,
   onSelectTab,
-}: MemberHistoryPanelProps & { selectedTab: HistoryTab; onSelectTab: (tab: HistoryTab) => void }) {
-  const { mode } = useAdminAuth()
+  pendingFocus,
+  onFocusHandled,
+  onResolutionSaved,
+}: MemberHistoryPanelProps & {
+  selectedTab: HistoryTab
+  onSelectTab: (tab: HistoryTab) => void
+  pendingFocus: { version: number; scope: string } | undefined
+  onFocusHandled: () => void
+  onResolutionSaved: () => void
+}) {
+  const { mode, epoch } = useAdminAuth()
   const authenticated = mode === 'authenticated'
+  const focusScope = JSON.stringify([branchId, memberId, epoch])
   const [revision, setRevision] = useState(0)
   const state = useMemberHistory(branchId, memberId, revision)
   const loading = !state
   const prefix = useId()
   const tabButtons = useRef(new Map<HistoryTab, HTMLButtonElement>())
+  const pauseHeading = useRef<HTMLHeadingElement>(null)
+  const [selectedPause, setSelectedPause] = useState<string>()
+  const [lastOpenedPause, setLastOpenedPause] = useState<string>()
+  const [pauseDraftGeneration, setPauseDraftGeneration] = useState(0)
+  useEffect(() => {
+    if (!pendingFocus || pendingFocus.scope !== focusScope) return
+    if (managedMember?.version === pendingFocus.version) return
+    if (!state || selectedTab !== '휴회 이력') return
+    pauseHeading.current?.focus()
+    if (state.status === 'ready') onFocusHandled()
+  }, [state, selectedTab, managedMember?.version, pendingFocus, focusScope, onFocusHandled])
   const managedTabs = authenticated && Boolean(managedMember)
 
   function navigateTabs(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -498,6 +528,11 @@ function ScopedMemberHistoryPanel({
     if (state.status === 'error') {
       return (
         <div role="alert" className="form-error">
+          {selectedTab === '휴회 이력' && (
+            <h3 ref={pauseHeading} tabIndex={-1}>
+              휴회 이력
+            </h3>
+          )}
           <p>회원권 이력을 불러오지 못했습니다.</p>
           <button type="button" onClick={() => setRevision((value) => value + 1)}>
             이력 다시 조회
@@ -514,6 +549,7 @@ function ScopedMemberHistoryPanel({
           compact={compact}
           selectedTab={managedTabs ? selectedTab : undefined}
           prefix={prefix}
+          pauseHeading={pauseHeading}
           pauseActions={
             authenticated &&
             managedMember &&
@@ -521,11 +557,22 @@ function ScopedMemberHistoryPanel({
             onSaved &&
             state.history.pauses.map((pause) => (
               <MembershipPauseResolutionPanel
-                key={`${pause.id}:${managedMember.version}`}
+                key={`${pause.id}:${managedMember.version}:${pauseDraftGeneration}`}
                 member={managedMember}
                 pause={pause}
                 today={today}
-                onSaved={onSaved}
+                open={selectedPause === pause.id}
+                onOpen={() => {
+                  if (lastOpenedPause && lastOpenedPause !== pause.id)
+                    setPauseDraftGeneration((value) => value + 1)
+                  setLastOpenedPause(pause.id)
+                  setSelectedPause(pause.id)
+                }}
+                onClose={() => setSelectedPause(undefined)}
+                onSaved={() => {
+                  setSelectedPause(undefined)
+                  onResolutionSaved()
+                }}
               />
             ))
           }
@@ -578,11 +625,25 @@ export function MemberHistoryPanel(
     onSelectTab?: (tab: HistoryTab) => void
   },
 ) {
+  const [pendingFocus, setPendingFocus] = useState<{ version: number; scope: string }>()
+  const { epoch } = useAdminAuth()
   return (
     <ScopedMemberHistoryPanel
+      pendingFocus={pendingFocus}
+      onFocusHandled={() => setPendingFocus(undefined)}
+      onResolutionSaved={() => {
+        if (props.managedMember) {
+          setPendingFocus({
+            version: props.managedMember.version,
+            scope: JSON.stringify([props.branchId, props.memberId, epoch]),
+          })
+        }
+        props.onSaved?.()
+      }}
       key={JSON.stringify([
         props.branchId,
         props.memberId,
+        epoch,
         props.managedMember?.version,
         props.today,
       ])}

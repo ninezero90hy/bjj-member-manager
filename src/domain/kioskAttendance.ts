@@ -1,4 +1,7 @@
 import { addDays, daysUntil } from './membership.ts'
+export const KIOSK_RECEIPT_NAME_HEADER = 'X-Bjj-Kiosk-Receipt-Format'
+export const KIOSK_FULL_NAME_FORMAT = 'full-name-v1'
+
 export type KioskAttendance = {
   attendanceId: string
   attendanceDate: string

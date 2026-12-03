@@ -3,6 +3,7 @@ import { ApiUnavailableError } from '../services/apiRequest'
 import { RegisteredKiosk } from './RegisteredKiosk'
 import { useEffect, useRef, useState } from 'react'
 import { kioskSession, type KioskIdentity } from '../services/kioskSession'
+import { useKioskActionFocus } from '../hooks/useKioskActionFocus'
 import type { Branch } from '../config/branches'
 /** 연결 코드는 입력 화면에서만 사용하고 쿠키 설정 후 지우며 등록 기기 조회로 연결하며 실제 출석의 성공으로 표시하지 않는다. */
 export function KioskConnection({ branch }: { branch: Branch }) {
@@ -11,6 +12,10 @@ export function KioskConnection({ branch }: { branch: Branch }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const pending = useRef<AbortController | undefined>(undefined)
+  const connectionCode = useKioskActionFocus<HTMLInputElement>(
+    identity ? 'connected' : 'connection',
+    !identity && Boolean(error) && !busy,
+  )
   useEffect(() => {
     const controller = new AbortController()
     pending.current = controller
@@ -34,7 +39,14 @@ export function KioskConnection({ branch }: { branch: Branch }) {
   return (
     <main className="kiosk-page">
       <section className="kiosk-card">
-        {!identity && <h1>{branch.name} 태블릿 연결</h1>}
+        {!identity && (
+          <>
+            <h1>{branch.name} 태블릿 연결</h1>
+            <p className="sr-only" role="status">
+              {error && '태블릿 연결 필요'}
+            </p>
+          </>
+        )}
         {error && (
           <p className="form-error kiosk-connection-note" role="alert">
             {error}
@@ -92,6 +104,8 @@ export function KioskConnection({ branch }: { branch: Branch }) {
             <label>
               태블릿 연결 코드
               <input
+                ref={connectionCode}
+                className="kiosk-next-action"
                 type="password"
                 autoComplete="off"
                 required
