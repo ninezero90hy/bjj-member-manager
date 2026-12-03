@@ -13,6 +13,7 @@ import { ApiUnavailableError } from '../services/apiRequest'
 import { AdminAuthError } from '../services/adminAuth'
 import { StatusBadge } from '../components/shared'
 import { useKioskAttendance } from '../hooks/useKioskAttendance'
+import { useKioskSounds } from '../hooks/useKioskSounds'
 import { useKioskActionFocus } from '../hooks/useKioskActionFocus'
 import type { KioskAttendanceView } from '../services/kioskAttendance'
 
@@ -42,7 +43,8 @@ export function RegisteredKiosk({
   const [busy, setBusy] = useState(false)
   const [interaction, setInteraction] = useState(0)
   const selectedToken = useRef<string | undefined>(undefined)
-  const attendance = useKioskAttendance(branch.id, onUnauthorized)
+  const { prepareSound, clearSound } = useKioskSounds()
+  const attendance = useKioskAttendance(branch.id, onUnauthorized, prepareSound)
   const { receipt, hasPending, clear: clearAttendance } = attendance
   const pending = useRef<AbortController | undefined>(undefined)
   const stage = (() => {
@@ -57,6 +59,7 @@ export function RegisteredKiosk({
     hasPending ? !attendance.busy : !busy,
   )
   const clear = () => {
+    clearSound()
     clearAttendance()
     selectedToken.current = undefined
     pending.current?.abort()
@@ -73,6 +76,7 @@ export function RegisteredKiosk({
     if (hasPending || (interaction === 0 && !receipt)) return
     const timer = setTimeout(
       () => {
+        clearSound()
         pending.current?.abort()
         pending.current = undefined
         selectedToken.current = undefined
@@ -87,7 +91,7 @@ export function RegisteredKiosk({
       receipt ? KIOSK_RESULT_MS : KIOSK_IDLE_MS,
     )
     return () => clearTimeout(timer)
-  }, [interaction, receipt, hasPending, clearAttendance])
+  }, [interaction, receipt, hasPending, clearAttendance, clearSound])
   useEffect(() => {
     const input = (event: KeyboardEvent) => {
       if (
@@ -104,6 +108,7 @@ export function RegisteredKiosk({
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)
         return
       if (/^[0-9]$/.test(event.key)) {
+        if (!digits) clearSound()
         setDigits((value) => (value.length < 4 ? value + event.key : value))
         setInteraction((value) => value + 1)
       }
@@ -115,9 +120,13 @@ export function RegisteredKiosk({
     }
     window.addEventListener('keydown', input)
     return () => window.removeEventListener('keydown', input)
-  }, [lookup, selection, busy, hasPending, receipt])
+  }, [digits, lookup, selection, busy, hasPending, receipt, clearSound])
   const run = async (token?: string) => {
     if (busy) return
+    const playSound = prepareSound()
+    const playSelectionSound = ({ status }: KioskSelection) => {
+      if (status !== 'active') playSound?.('unavailable')
+    }
     setInteraction((value) => value + 1)
     pending.current?.abort()
     const controller = new AbortController()
@@ -133,6 +142,7 @@ export function RegisteredKiosk({
           selectedToken.current = token
           setLookup(undefined)
           setDigits('')
+          playSelectionSound(result)
         }
         return
       }
@@ -152,6 +162,7 @@ export function RegisteredKiosk({
         setSelection(selected)
         selectedToken.current = result.candidates[0]!.selectionToken
         setLookup(undefined)
+        playSelectionSound(selected)
       }
     } catch (failure) {
       if (controller.signal.aborted) return
@@ -356,6 +367,7 @@ export function RegisteredKiosk({
               disabled={busy || digits.length === 4}
               aria-label={`숫자 ${digit}`}
               onClick={() => {
+                if (!digits) clearSound()
                 setDigits((value) => value + digit)
                 setInteraction((value) => value + 1)
               }}
@@ -371,6 +383,7 @@ export function RegisteredKiosk({
             disabled={busy || digits.length === 4}
             aria-label="숫자 0"
             onClick={() => {
+              if (!digits) clearSound()
               setDigits((value) => value + '0')
               setInteraction((value) => value + 1)
             }}

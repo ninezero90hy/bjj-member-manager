@@ -1,3 +1,4 @@
+import { observeKioskSounds } from './kiosk-sound-fixture.ts'
 import { deviceStates } from './device-fixtures.ts'
 import { contrastRatio } from './colorContrast.js'
 import { expect, test, type Locator, type Route } from '@playwright/test'
@@ -855,6 +856,7 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
   await page.route('**/api/admin/me', (route) =>
     route.fulfill({ status: 401, json: { code: 'AUTH_REQUIRED' } }),
   )
+  await observeKioskSounds(page)
   await page.route('**/api/kiosk/session?branchId=rouge-suwon', (route) =>
     route.fulfill({ json: identity }),
   )
