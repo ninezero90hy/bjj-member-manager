@@ -19,8 +19,14 @@ export function pwaManifests() {
     background_color: '#edf3ef',
     prefer_related_applications: false,
     icons: [
-      { src: '/pwa/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-      { src: '/pwa/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+      { src: '/pwa/mat-any-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/pwa/mat-any-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      {
+        src: '/pwa/mat-maskable-512.png',
+        sizes: '512x512',
+        type: 'image/png',
+        purpose: 'maskable',
+      },
     ],
   })
   return [

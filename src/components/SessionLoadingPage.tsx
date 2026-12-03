@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import { useAdminAuth } from '../hooks/useAdminAuth'
+import { BrandMark } from './BrandMark'
 import { PagePlaceholder } from './PagePlaceholder'
 
 /** 인증·조회 준비 중에는 계정·지점·회원 정보가 없는 프레임만 표시한다. */
@@ -18,7 +19,7 @@ export function SessionLoadingPage({
   return (
     <Frame className="auth-loading-frame">
       <div className="auth-loading-brand" aria-hidden="true">
-        <span className="brand-symbol">M</span> MAT
+        <BrandMark size={38} /> MAT
       </div>
       <section className="auth-loading-content">
         <h1>{checkingSession ? '로그인 상태 확인' : '화면 불러오는 중'}</h1>

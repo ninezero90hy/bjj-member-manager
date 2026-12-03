@@ -446,10 +446,10 @@ for (const width of [1280, 390]) {
       await expect(page.locator('h1')).toBeVisible()
       if (screen.name === 'login') {
         const panel = page.locator('.login-panel')
-        const explanation = panel.locator('p:not(.eyebrow, .login-error)').first()
+        const explanation = panel.locator(':scope > p:not(.login-brand, .login-error)')
         await expect(explanation).toHaveCSS('font-size', '16px')
         await expect(explanation).toHaveCSS('line-height', '24px')
-        await expect(panel.locator('.eyebrow')).toHaveCSS('font-size', '12px')
+        await expect(panel.locator('.login-brand')).toHaveCSS('font-size', '12px')
         const link = panel.getByRole('link', { name: '키오스크 지점 선택', exact: true })
         const bounds = await link.boundingBox()
         expect(bounds?.width).toBeGreaterThanOrEqual(44)

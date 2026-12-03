@@ -339,10 +339,21 @@ for (const entryPath of ['/login', '/admin/suwon']) {
       const progress = page.getByRole('progressbar', { name: '페이지 로딩' })
       await expect(progress).toBeVisible()
       expect(await progress.getAttribute('aria-valuenow')).toBeNull()
+      const loadingBrand = page.locator('.auth-loading-brand')
+      await expect(loadingBrand).toHaveText('MAT')
+      await expect(loadingBrand).toHaveAttribute('aria-hidden', 'true')
+      await expect(loadingBrand.locator('img')).toHaveAttribute('alt', '')
       releaseConfiguration()
       await expect(progress).toHaveCount(0)
       await expect(page.getByRole('button', { name: '가상 Google 로그인' })).toBeVisible()
       await expect(page).toHaveURL(/\/login$/)
+      await expect(page.locator('.login-brand')).toHaveText('MAT')
+      await expect(page.locator('.login-brand img')).toHaveAttribute('src', '/mat-brand.png')
+      await expect(page.getByRole('heading', { name: '관리자 로그인', exact: true })).toBeFocused()
+      await expect(page.getByRole('link', { name: '키오스크 지점 선택' })).toHaveAttribute(
+        'href',
+        '/kiosk',
+      )
     } finally {
       releaseConfiguration()
     }

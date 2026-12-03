@@ -3,6 +3,7 @@ import { ArrowUpRight, Menu, Tablet, UserRound, X } from 'lucide-react'
 import { Link } from 'react-router'
 import type { Branch } from '../config/branches'
 import { useAdminAuth } from '../hooks/useAdminAuth'
+import { BrandMark } from './BrandMark'
 import { SelectControl } from './SelectControl'
 import { keepFocusInDialog } from './keepFocusInDialog'
 
@@ -84,6 +85,7 @@ export function AdminMobileHeader({
           {menu === 'navigation' ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
         </button>
         <Link to={`/admin/${branch.slug}`} className="brand">
+          <BrandMark size={24} />
           MAT
         </Link>
         {!returning && (

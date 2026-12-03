@@ -1,47 +1,56 @@
-import { expect, test } from '@playwright/test'
-import { branches } from '../../src/config/branches.ts'
+import { expect, test, type Page } from '@playwright/test'
 
-for (const branch of branches) {
-  test(`PWA ${branch.name} 설치 정보는 해당 지점으로 재실행하고 실제 PNG 아이콘을 제공한다`, async ({
-    page,
-  }) => {
-    await page.goto(`/kiosk/${branch.slug}`)
-    const manifestPath = `/pwa/kiosk-${branch.slug}.webmanifest`
+const DEFAULT_MANIFEST = '/pwa/manifest.webmanifest'
+const APPLE_ICON = '/pwa/mat-apple-180.png'
+const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+const INSTALL_ICONS = [
+  { src: '/pwa/mat-any-192.png', size: 192, purpose: 'any' },
+  { src: '/pwa/mat-any-512.png', size: 512, purpose: 'any' },
+  { src: '/pwa/mat-maskable-512.png', size: 512, purpose: 'maskable' },
+]
+const MANIFEST_CASES = [
+  { name: 'MAT 도장 관리', shortName: 'MAT', slug: '' },
+  { name: 'MAT 수원점 출석', shortName: 'MAT 수원점', slug: 'suwon' },
+  { name: 'MAT 광주점 출석', shortName: 'MAT 광주점', slug: 'gwangju' },
+  { name: 'MAT 성남점 출석', shortName: 'MAT 성남점', slug: 'seongnam' },
+]
+
+for (const { name, shortName, slug } of MANIFEST_CASES) {
+  test(`PWA ${name}의 설치 계약과 Chromium 파싱을 유지한다`, async ({ page }) => {
+    const startUrl = slug ? `/kiosk/${slug}` : '/kiosk'
+    const manifestPath = slug ? `/pwa/kiosk-${slug}.webmanifest` : DEFAULT_MANIFEST
+    await page.goto(startUrl)
     await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', manifestPath)
     const response = await page.request.get(manifestPath)
     expect(response.status()).toBe(200)
     expect(response.headers()['content-type']).toContain('json')
-    const manifest: unknown = await response.json()
-    expect(manifest).toMatchObject({
-      id: `/kiosk/${branch.slug}`,
-      start_url: `/kiosk/${branch.slug}`,
+    expect(await response.json()).toEqual({
+      id: slug ? startUrl : '/',
+      start_url: startUrl,
       scope: '/',
-      name: `MAT ${branch.name} 출석`,
+      name,
+      short_name: shortName,
+      description: 'MAT 도장 회원 관리와 출석',
+      lang: 'ko',
       display: 'standalone',
       orientation: 'any',
+      theme_color: '#11795e',
+      background_color: '#edf3ef',
       prefer_related_applications: false,
-      icons: [
-        { src: '/pwa/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-        { src: '/pwa/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
-      ],
+      icons: INSTALL_ICONS.map(({ src, size, purpose }) => ({
+        src,
+        sizes: `${size}x${size}`,
+        type: 'image/png',
+        purpose,
+      })),
     })
     const protocol = await page.context().newCDPSession(page)
     await protocol.send('Page.enable')
-    const browserManifest: unknown = await protocol.send('Page.getAppManifest')
-    expect(browserManifest).toMatchObject({
+    expect(await protocol.send('Page.getAppManifest')).toMatchObject({
       url: new URL(manifestPath, page.url()).href,
       errors: [],
     })
     await protocol.detach()
-    for (const size of [192, 512]) {
-      const icon = await page.request.get(`/pwa/icon-${size}.png`)
-      expect(icon.status()).toBe(200)
-      expect(icon.headers()['content-type']).toContain('image/png')
-      const bytes = await icon.body()
-      expect(bytes.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
-      expect(bytes.readUInt32BE(16)).toBe(size)
-      expect(bytes.readUInt32BE(20)).toBe(size)
-    }
     await page.reload()
     await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', manifestPath)
     expect(await page.evaluate(() => window.isSecureContext)).toBe(true)
@@ -53,6 +62,73 @@ for (const branch of branches) {
     expect(await page.evaluate(() => caches.keys())).toEqual([])
   })
 }
+
+async function expectPng(page: Page, path: string, size: number) {
+  const response = await page.request.get(path)
+  expect(response.status()).toBe(200)
+  expect(response.headers()['content-type']).toContain('image/png')
+  const bytes = await response.body()
+  expect(bytes.subarray(0, 8)).toEqual(PNG_SIGNATURE)
+  expect(bytes.readUInt32BE(16)).toBe(size)
+  expect(bytes.readUInt32BE(20)).toBe(size)
+}
+
+test('탭은 제공 ICO·투명 PNG를 연결하고 설치 PNG는 흰색 불투명 배경을 사용한다', async ({
+  page,
+}) => {
+  await page.goto('/kiosk')
+  await expect(page.locator('link[rel="icon"][href="/favicon.ico"]')).toHaveAttribute(
+    'sizes',
+    '16x16 32x32 48x48',
+  )
+  await expect(page.locator('link[rel="icon"][href="/favicon-64.png"]')).toHaveAttribute(
+    'sizes',
+    '64x64',
+  )
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', APPLE_ICON)
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('sizes', '180x180')
+
+  const response = await page.request.get('/favicon.ico')
+  expect(response.status()).toBe(200)
+  expect(response.headers()['content-type']).toMatch(/^image\/(?:vnd\.microsoft\.icon|x-icon)\b/)
+  const ico = await response.body()
+  expect(ico.subarray(0, 6)).toEqual(Buffer.from([0, 0, 1, 0, 3, 0]))
+  for (const [index, size] of [16, 32, 48].entries()) {
+    const entry = 6 + index * 16
+    expect([ico[entry], ico[entry + 1]]).toEqual([size, size])
+  }
+  await expectPng(page, '/favicon-64.png', 64)
+
+  for (const { src, size } of [...INSTALL_ICONS, { src: APPLE_ICON, size: 180 }]) {
+    await expectPng(page, src, size)
+    const pixels = await page.evaluate(
+      async ({ src, size }) => {
+        const image = new Image()
+        image.src = src
+        await image.decode()
+        const canvas = document.createElement('canvas')
+        canvas.width = size
+        canvas.height = size
+        const context = canvas.getContext('2d')
+        if (!context) throw new Error('아이콘 픽셀을 검사할 수 없습니다.')
+        context.drawImage(image, 0, 0)
+        const { data } = context.getImageData(0, 0, size, size)
+        const opaque = data.every((channel, index) => index % 4 !== 3 || channel === 255)
+        const whiteEdge = [
+          context.getImageData(0, 0, size, 1),
+          context.getImageData(0, size - 1, size, 1),
+          context.getImageData(0, 0, 1, size),
+          context.getImageData(size - 1, 0, 1, size),
+        ].every(({ data }) => data.every((channel) => channel === 255))
+        return { opaque, whiteEdge, hasMark: data.some((channel) => channel < 255) }
+      },
+      { src, size },
+    )
+    expect(pixels, src).toEqual({ opaque: true, whiteEdge: true, hasMark: true })
+  }
+  await expectPng(page, '/pwa/icon-192.png', 192)
+  await expectPng(page, '/pwa/icon-512.png', 512)
+})
 
 test('PWA 지점 전환·잘못된 지점·관리자 이동은 현재 설치 정보를 갱신하고 공개 시작 주소만 사용한다', async ({
   page,
@@ -82,7 +158,4 @@ test('PWA 지점 전환·잘못된 지점·관리자 이동은 현재 설치 정
     'href',
     '/pwa/manifest.webmanifest',
   )
-  const response = await page.request.get('/pwa/manifest.webmanifest')
-  const manifest: unknown = await response.json()
-  expect(manifest).toMatchObject({ id: '/', start_url: '/kiosk', display: 'standalone' })
 })

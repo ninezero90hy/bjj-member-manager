@@ -20,6 +20,7 @@ import {
 } from '../services/adminRouteNavigation'
 import { useCompactAdminHeader } from '../hooks/useCompactAdminHeader'
 import { SelectControl } from './SelectControl'
+import { BrandMark } from './BrandMark'
 import { AdminMobileHeader } from './AdminMobileHeader'
 import { PageSkeleton } from './PagePlaceholder'
 import { SessionLoadingPage } from './SessionLoadingPage'
@@ -238,7 +239,7 @@ export function AdminLayout({
             style={{ minHeight: returning ? desktopHeaderHeight : undefined }}
           >
             <Link to={adminPath} className="brand">
-              <span className="brand-symbol">M</span>
+              <BrandMark size={32} />
               <span>
                 MAT<span className="brand-caption">주짓수 도장 관리</span>
               </span>

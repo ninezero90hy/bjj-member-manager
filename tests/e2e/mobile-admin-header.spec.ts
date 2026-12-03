@@ -68,6 +68,7 @@ async function expectCompactHeader(page: Page, controls: Locator[]) {
   const bounds = await header.boundingBox()
   if (!bounds) throw new Error('모바일 헤더 위치를 관측하지 못했습니다.')
   expect(bounds.height).toBe(64)
+  let previousRight = bounds.x
   for (const control of controls) {
     await expect(control).toBeVisible()
     const target = await control.boundingBox()
@@ -76,6 +77,9 @@ async function expectCompactHeader(page: Page, controls: Locator[]) {
     expect(target.height).toBeGreaterThanOrEqual(44)
     expect(target.y).toBeGreaterThanOrEqual(bounds.y)
     expect(target.y + target.height).toBeLessThanOrEqual(bounds.y + bounds.height)
+    expect(target.x).toBeGreaterThanOrEqual(previousRight)
+    previousRight = target.x + target.width
+    expect(previousRight).toBeLessThanOrEqual(bounds.x + bounds.width)
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 }
@@ -86,8 +90,14 @@ test('320·360·390·430px 헤더는 한 줄이며 지점·탐색·계정 조작
   await prepareAdmin(page)
   for (const width of [320, 360, 390, 430]) {
     await page.setViewportSize({ width, height: 844 })
+    const brand = page.getByRole('link', { name: 'MAT', exact: true })
+    await expect(brand).toHaveAttribute('href', '/admin/suwon')
+    await expect(brand.locator('img')).toHaveCSS('width', '24px')
+    await expect(brand.locator('img')).toHaveCSS('height', '24px')
+    await expect(brand.locator('img')).toHaveAttribute('alt', '')
     await expectCompactHeader(page, [
       page.getByRole('button', { name: '관리자 메뉴 열기', exact: true }),
+      brand,
       page.getByRole('combobox', { name: '관리 지점', exact: true }),
       page.getByRole('button', { name: '계정 메뉴 열기', exact: true }),
     ])
@@ -98,8 +108,20 @@ test('320·360·390·430px 헤더는 한 줄이며 지점·탐색·계정 조작
     await expect(page.getByRole('button', { name: '로그아웃', exact: true })).toHaveCount(0)
     await page.screenshot({ path: info.outputPath(`mobile-header-closed-${width}.png`) })
   }
+  const brand = page.getByRole('link', { name: 'MAT', exact: true })
+  await brand.focus()
+  await expect(brand).toBeFocused()
+  await brand.press('Enter')
+  await expect(page).toHaveURL(/\/admin\/suwon$/)
   await page.setViewportSize({ width: 1280, height: 900 })
-  await expect(page.getByRole('navigation', { name: '관리자 메뉴', exact: true })).toBeVisible()
+  const menu = page.getByRole('navigation', { name: '관리자 메뉴', exact: true })
+  await expect(menu).toBeVisible()
+  await expect(menu.locator('.brand-mark')).toHaveCount(0)
+  const desktopBrand = page.locator('.topbar .brand')
+  await expect(desktopBrand).toHaveAttribute('href', '/admin/suwon')
+  await expect(desktopBrand.locator('.brand-caption')).toHaveText('주짓수 도장 관리')
+  await expect(desktopBrand.locator('img')).toHaveCSS('width', '32px')
+  await expect(desktopBrand.locator('img')).toHaveCSS('height', '32px')
   await page.screenshot({ path: info.outputPath('mobile-header-desktop-1280.png') })
 })
 
@@ -120,6 +142,7 @@ for (const role of ['branch_admin', 'super_admin'] as const) {
     const menu = dialog.getByRole('navigation', { name: '관리자 메뉴', exact: true })
     const expected = role === 'super_admin' ? ['관리자 계정', ...BASE_MENU] : BASE_MENU
     await expect(menu.getByRole('link')).toHaveText([...expected, '태블릿 화면'])
+    await expect(menu.locator('.brand-mark')).toHaveCount(0)
     await expect(menu.getByRole('link', { name: '개발 기능', exact: true })).toHaveCount(0)
     const active = menu.getByRole('link', { name: '회원 관리', exact: true })
     await expect(active).toHaveAttribute('aria-current', 'page')
