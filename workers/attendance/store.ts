@@ -1,5 +1,6 @@
 import type { D1Database, D1DatabaseSession } from '@cloudflare/workers-types'
 import { parseKioskAttendance, type KioskAttendance } from '../../src/domain/kioskAttendance.ts'
+import { maskName } from '../../src/domain/membership.ts'
 import { AuthError, credentialHash } from '../auth/http.ts'
 import type { DeviceIdentity } from '../devices/access.ts'
 import { CURRENT_DEVICE, reserveKioskRequest } from '../kiosk/lookups.ts'
@@ -10,6 +11,9 @@ import {
   selectionBindings,
   type AttendanceEligibility,
 } from './eligibility.ts'
+const FULL_NAME_RESULT_PREFIX = 'kiosk-full-name-v1:'
+const GENERATED_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
+type ConfirmedAttendance = KioskAttendance & { fullNameReceipt: boolean }
 const RESULT_LIFETIME_MS = 86_400_000
 const OWN_RESULT = 'EXISTS(SELECT 1 FROM idempotency_requests WHERE id=?)'
 type StoredResult = { id: string; requestHash: string; responseJson: string }
@@ -35,11 +39,19 @@ async function readResult(
     )
     .first<StoredResult>()
 }
-function confirmedResult(stored: StoredResult, hash: string, replayed: boolean): KioskAttendance {
+function confirmedResult(
+  stored: StoredResult,
+  hash: string,
+  replayed: boolean,
+): ConfirmedAttendance {
   if (stored.requestHash !== hash)
     throw new AuthError('IDEMPOTENCY_CONFLICT', '같은 요청 키의 본문이 다릅니다.', 409)
   const decoded: unknown = JSON.parse(stored.responseJson)
-  return { ...parseKioskAttendance(decoded), replayed }
+  // 기존 기기 요청 ID는 접두사 없는 UUID다. 최초 응답의 JSON 형식은 구 Worker도 읽을 수 있게 유지한다.
+  const fullNameReceipt =
+    stored.id.startsWith(FULL_NAME_RESULT_PREFIX) &&
+    GENERATED_UUID.test(stored.id.slice(FULL_NAME_RESULT_PREFIX.length))
+  return { ...parseKioskAttendance(decoded), replayed, fullNameReceipt }
 }
 /** 최신 조건을 batch 안에서 재검사하고 일일 출석·생성 감사·기기 멱등 결과를 함께 확정한다. */
 export async function persistAttendance(
@@ -51,9 +63,9 @@ export async function persistAttendance(
   eligible: AttendanceEligibility,
   today: string,
   now: string,
-): Promise<KioskAttendance> {
+): Promise<ConfirmedAttendance> {
   const session = database.withSession('first-primary')
-  const operationId = crypto.randomUUID(),
+  const operationId = FULL_NAME_RESULT_PREFIX + crypto.randomUUID(),
     attendanceId = crypto.randomUUID()
   const snapshot = JSON.stringify({
     displayName: eligible.displayName,
@@ -114,7 +126,7 @@ export async function persistAttendance(
     session
       .prepare(
         `INSERT INTO audit_logs(id,dojo_id,member_id,actor_kiosk_device_id,operation,target_type,target_id,after_json,created_at)
-      SELECT ?,?,?,?,'attendance.created','attendance',?,response_json,? FROM idempotency_requests
+      SELECT ?,?,?,?,'attendance.created','attendance',?,json_set(response_json,'$.displayName',?),? FROM idempotency_requests
       WHERE id=? AND EXISTS(SELECT 1 FROM attendances WHERE id=?)`,
       )
       .bind(
@@ -123,6 +135,7 @@ export async function persistAttendance(
         eligible.memberId,
         identity.id,
         attendanceId,
+        maskName(eligible.displayName),
         now,
         operationId,
         attendanceId,

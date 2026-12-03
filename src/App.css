@@ -2157,6 +2157,52 @@ body td > a {
   padding: var(--mat-space-3);
   line-height: 1.65;
 }
+.kiosk-card .kiosk-next-action:focus {
+  outline: 3px solid var(--mat-focus);
+  outline-offset: 2px;
+}
+
+.candidate-button .candidate-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: inherit;
+}
+
+.candidate-button span + span {
+  flex: 0 0 auto;
+  margin-left: var(--mat-space-2);
+}
+
+.kiosk-result h1 {
+  overflow-wrap: anywhere;
+}
+
+.kiosk-result .kiosk-stage-primary {
+  min-height: 54px;
+  font-size: var(--mat-text-body);
+}
+
+.kiosk-result .kiosk-receipt-check {
+  color: var(--mat-primary);
+  margin-bottom: var(--mat-space-3);
+}
+
+.kiosk-result .kiosk-receipt-summary {
+  overflow-wrap: anywhere;
+  color: var(--mat-text-secondary);
+  font-size: var(--mat-text-label);
+}
+
+.kiosk-stage-details {
+  margin-top: var(--mat-space-4);
+  color: var(--mat-text-secondary);
+  font-size: var(--mat-text-caption);
+}
+
+.kiosk-stage-details summary {
+  cursor: pointer;
+}
+
 @media (min-width: 761px) and (max-height: 850px) and (orientation: landscape) {
   .kiosk-page {
     padding: var(--mat-space-4);

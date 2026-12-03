@@ -822,7 +822,7 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
   }
   let lookup: KioskLookup = { outcome: 'manager_required', candidates: [] }
   const selection: KioskSelection = {
-    displayName: '가**원',
+    displayName: '가상회원',
     today: '2026-10-07',
     status: 'active',
     productName: '가상 1개월권',
@@ -941,7 +941,7 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
     await enterMember()
     await expect(kiosk.getByRole('heading', { name: '안내 데스크에 확인해주세요' })).toBeVisible()
     const managerGuide = kiosk.getByText(
-      '가린 이름으로 구분하기 어렵거나 후보가 많습니다. 관리자의 확인이 필요합니다.',
+      '같은 이름의 회원이 있거나 후보가 많습니다. 관리자의 확인이 필요합니다.',
       { exact: true },
     )
     await expectKioskCopy(managerGuide, 14, 'rgb(133, 84, 0)')
@@ -954,14 +954,14 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
       outcome: 'choose',
       candidates: [
         { displayName: selection.displayName, selectionToken: token },
-        { displayName: '가**족', selectionToken: 'b'.repeat(43) },
+        { displayName: '가상가족', selectionToken: 'b'.repeat(43) },
       ],
     }
     await enterMember()
     await expect(kiosk.getByRole('heading', { name: '본인을 선택해주세요' })).toBeVisible()
     await expectVerticalGap(
-      kiosk.getByRole('button', { name: '가**원 선택', exact: true }),
-      kiosk.getByRole('button', { name: '가**족 선택', exact: true }),
+      kiosk.getByRole('button', { name: '가상회원 선택', exact: true }),
+      kiosk.getByRole('button', { name: '가상가족 선택', exact: true }),
       12,
     )
     await expectNoOverflow()
@@ -969,7 +969,7 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
       path: testInfo.outputPath('mat-registered-kiosk-candidates-mobile.png'),
       fullPage: true,
     })
-    await kiosk.getByRole('button', { name: '가**원 선택', exact: true }).click()
+    await kiosk.getByRole('button', { name: '가상회원 선택', exact: true }).click()
     const readOnlyNotice = kiosk.getByText('회원권 조회만 완료됐습니다. 출석 저장을 눌러주세요.', {
       exact: true,
     })
@@ -978,10 +978,11 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
       await readOnlyNotice.evaluate((element) => getComputedStyle(element).backgroundColor),
     ).toBe('rgba(0, 102, 255, 0.05)')
     const saveButton = kiosk.getByRole('button', { name: '출석 저장', exact: true })
+    const resetInput = kiosk.getByRole('button', { name: '다시 입력', exact: true })
     const restart = kiosk.getByRole('button', { name: '처음으로', exact: true })
-    await expectVerticalGap(saveButton, restart, 12)
+    await expectVerticalGap(saveButton, resetInput, 12)
     await expectKioskCopy(kiosk.getByText(idleText, { exact: true }), 12)
-    await expectVerticalGap(restart, kiosk.getByText(idleText, { exact: true }), 16)
+    await expectVerticalGap(resetInput, kiosk.getByText(idleText, { exact: true }), 16)
     expect(saves).toHaveLength(0)
     await expectNoOverflow()
     await page.screenshot({
@@ -1001,7 +1002,9 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
     await expectKioskCopy(kiosk.getByText(uncertainGuideText, { exact: true }), 12)
     await expectVerticalGap(retry, restart, 12)
     await expectVerticalGap(restart, kiosk.getByText(uncertainGuideText, { exact: true }), 16)
-    await expect(kiosk.getByRole('heading', { name: '출석 완료', exact: true })).toHaveCount(0)
+    await expect(
+      kiosk.getByRole('heading', { name: '출석이 저장되었습니다', exact: true }),
+    ).toHaveCount(0)
     await expect(kiosk.getByRole('heading', { name: `${selection.displayName}님` })).toHaveCount(0)
     await expectNoOverflow()
     await page.screenshot({
@@ -1021,8 +1024,11 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
     )
     expect(retryRequest.postDataJSON()).toEqual({ selectionToken: token })
     expect(retryRequest.postData()).toBe(originalRequest.postData())
-    await saves[1].fulfill({ json: receipt })
-    const completed = kiosk.getByRole('heading', { name: '출석 완료', exact: true })
+    await saves[1].fulfill({
+      json: receipt,
+      headers: { 'X-Bjj-Kiosk-Receipt-Format': 'full-name-v1' },
+    })
+    const completed = kiosk.getByRole('heading', { name: '출석이 저장되었습니다', exact: true })
     await expect(completed).toBeVisible()
     const completionGuide = kiosk.getByText('5초 후 처음 화면으로 돌아갑니다.', {
       exact: true,

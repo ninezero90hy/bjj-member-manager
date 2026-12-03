@@ -1,5 +1,5 @@
 import type { D1Database } from '@cloudflare/workers-types'
-import { addDays, daysUntil, getMembershipStatus, maskName } from '../../src/domain/membership.ts'
+import { addDays, daysUntil, getMembershipStatus } from '../../src/domain/membership.ts'
 import type { CurrentMembership } from '../../src/domain/types.ts'
 import type { KioskSelection } from '../../src/domain/kioskLookup.ts'
 import { AuthError, credentialHash, isRecord } from '../auth/http.ts'
@@ -85,7 +85,7 @@ export async function selectKioskMember(
     return current
   })()
   return {
-    displayName: maskName(row.name),
+    displayName: row.name,
     today,
     status: getMembershipStatus({ membership }, today),
     productName: membership?.productName ?? null,

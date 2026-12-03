@@ -10,6 +10,10 @@ import {
 } from '../auth/http.ts'
 import { requireDeviceIdentity } from '../devices/access.ts'
 import { DEVICE_COOKIE, deviceCookieRefresh } from '../devices/cookie.ts'
+import {
+  KIOSK_FULL_NAME_FORMAT,
+  KIOSK_RECEIPT_NAME_HEADER,
+} from '../../src/domain/kioskAttendance.ts'
 import { checkInKiosk } from './store.ts'
 const ATTENDANCE_BODY_BYTES = 4096
 /** 기기 전용 쿠키·정확한 Origin·지점·선택 토큰·멱등 키를 검증하고 저장 확인 후에만 성공한다. */
@@ -46,18 +50,18 @@ export async function kioskAttendanceResponse(
       environment.APP_ENV === 'test' && environment.TEST_TODAY
         ? addDays(environment.TEST_TODAY, 0)
         : todayInSeoul(new Date(now))
-    return authJson(
-      await checkInKiosk(
-        environment.DB,
-        identity,
-        body.selectionToken,
-        request.headers.get('Idempotency-Key') ?? '',
-        today,
-        now,
-      ),
-      200,
-      deviceCookieRefresh(credential, configuration),
+    const { fullNameReceipt, ...receipt } = await checkInKiosk(
+      environment.DB,
+      identity,
+      body.selectionToken,
+      request.headers.get('Idempotency-Key') ?? '',
+      today,
+      now,
     )
+    return authJson(receipt, 200, {
+      ...deviceCookieRefresh(credential, configuration),
+      ...(fullNameReceipt ? { [KIOSK_RECEIPT_NAME_HEADER]: KIOSK_FULL_NAME_FORMAT } : {}),
+    })
   } catch (error) {
     if (error instanceof AuthError)
       return authJson(

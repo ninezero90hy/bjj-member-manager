@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { KioskAttendance } from '../domain/kioskAttendance'
-import { saveKioskAttendance } from '../services/kioskAttendance'
+import { saveKioskAttendance, type KioskAttendanceView } from '../services/kioskAttendance'
 import { AdminAuthError } from '../services/adminAuth'
 type PendingAttendance = { token: string; key: string }
 /** 확인되지 않은 저장은 메모리의 동일 키·본문으로만 재시도하고 초기화·연결 전환 시 지운다. */
@@ -9,7 +8,7 @@ export function useKioskAttendance(branchId: string, onUnauthorized: () => void)
   const controller = useRef<AbortController | undefined>(undefined)
   const [hasPending, setHasPending] = useState(false),
     [busy, setBusy] = useState(false)
-  const [receipt, setReceipt] = useState<KioskAttendance>(),
+  const [receipt, setReceipt] = useState<KioskAttendanceView>(),
     [error, setError] = useState('')
   const clear = useCallback(() => {
     controller.current?.abort()

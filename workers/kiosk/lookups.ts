@@ -1,5 +1,4 @@
 import type { D1Database } from '@cloudflare/workers-types'
-import { maskName } from '../../src/domain/membership.ts'
 import { KIOSK_SELECTION_LIFETIME_MS } from '../../src/domain/kioskLookup.ts'
 import { AuthError, randomCredential, credentialHash } from '../auth/http.ts'
 import type { DeviceIdentity } from '../devices/access.ts'
@@ -77,7 +76,7 @@ export async function lookupKioskCandidates(
       KIOSK_CANDIDATE_LIMIT + 1,
     )
     .all<{ id: string; name: string; version: number }>()
-  const names = members.results.map((member) => maskName(member.name))
+  const names = members.results.map((member) => member.name)
   if (names.length > KIOSK_CANDIDATE_LIMIT || new Set(names).size !== names.length) {
     const revoked = await session.batch([
       session
@@ -97,7 +96,7 @@ export async function lookupKioskCandidates(
     id: member.id,
     name: member.name,
     version: member.version,
-    displayName: maskName(member.name),
+    displayName: member.name,
     selectionToken: randomCredential(),
   }))
   const hashes = await Promise.all(

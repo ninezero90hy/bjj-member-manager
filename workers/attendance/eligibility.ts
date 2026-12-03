@@ -1,10 +1,5 @@
 import type { D1DatabaseSession } from '@cloudflare/workers-types'
-import {
-  addDays,
-  daysUntil,
-  evaluateAttendanceMembership,
-  maskName,
-} from '../../src/domain/membership.ts'
+import { addDays, daysUntil, evaluateAttendanceMembership } from '../../src/domain/membership.ts'
 import type { CurrentMembership } from '../../src/domain/types.ts'
 import { AuthError, isRecord } from '../auth/http.ts'
 import type { DeviceIdentity } from '../devices/access.ts'
@@ -123,7 +118,7 @@ export async function requireAttendanceEligibility(
     memberVersion: row.memberVersion,
     periodId: membership.id,
     periodVersion: row.periodVersion,
-    displayName: maskName(row.name),
+    displayName: row.name,
     productName: membership.productName,
     startDate: membership.startDate,
     endDate: membership.endDate,

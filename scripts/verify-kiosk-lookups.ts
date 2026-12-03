@@ -65,8 +65,8 @@ export async function verifyKioskLookups(database: D1Database, actor: MemberActo
   const body: unknown = await result.json()
   assert(body && typeof body === 'object' && 'candidates' in body && Array.isArray(body.candidates))
   assert.equal(body.candidates.length, 2)
-  assert(JSON.stringify(body).includes('가**수'))
-  assert(JSON.stringify(body).includes('가**연'))
+  assert(JSON.stringify(body).includes('가족민수'))
+  assert(JSON.stringify(body).includes('가족지연'))
   const parallel = await Promise.all(
     Array.from({ length: 25 }, () => kioskLookupResponse(request(), environment, NOW)),
   )
@@ -162,7 +162,7 @@ export async function verifyKioskSelections(database: D1Database, actor: MemberA
   const selected = await select(token)
   assert.equal(selected.status, 200)
   assert.deepEqual(await selected.json(), {
-    displayName: '선**상',
+    displayName: '선택가상',
     today: '2026-10-07',
     status: 'none',
     productName: null,
@@ -317,9 +317,20 @@ export async function verifyKioskPrivacy(database: D1Database, actor: MemberActo
     before.results,
   )
   assert.equal((await select(freshToken)).status, 200)
+  await insertMember(crypto.randomUUID(), 'rouge-suwon', '수정합상', '5555')
+  const formerlyAmbiguous = await lookup()
+  assert.deepEqual(formerlyAmbiguous.candidates.map(({ displayName }) => displayName).sort(), [
+    '수정가상',
+    '수정합상',
+  ])
+  const distinctToken = formerlyAmbiguous.candidates.find(
+    (candidate) => candidate.displayName === '수정가상',
+  )?.selectionToken
+  assert(distinctToken)
+  assert.equal((await select(distinctToken)).status, 200)
   await insertMember(crypto.randomUUID(), 'rouge-suwon', '수정가상', '5555')
-  assert.equal((await select(freshToken)).status, 409)
-  assert.equal((await lookup()).outcome, 'manager_required')
+  assert.equal((await select(distinctToken)).status, 409)
+  assert.deepEqual(await lookup(), { outcome: 'manager_required', candidates: [] })
   assert.equal((await select(freshToken)).status, 409)
   for (let index = 0; index < 11; index++)
     await insertMember(crypto.randomUUID(), 'rouge-suwon', `후보${index}`, '4444')
