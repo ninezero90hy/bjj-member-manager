@@ -970,13 +970,9 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
       fullPage: true,
     })
     await kiosk.getByRole('button', { name: '가상회원 선택', exact: true }).click()
-    const readOnlyNotice = kiosk.getByText('회원권 조회만 완료됐습니다. 출석 저장을 눌러주세요.', {
-      exact: true,
-    })
-    await expectKioskCopy(readOnlyNotice, 12, 'rgb(0, 94, 235)', 1.7)
-    expect(
-      await readOnlyNotice.evaluate((element) => getComputedStyle(element).backgroundColor),
-    ).toBe('rgba(0, 102, 255, 0.05)')
+    await expect(
+      kiosk.getByText('회원권 조회만 완료됐습니다. 출석 저장을 눌러주세요.', { exact: true }),
+    ).toHaveCount(0)
     const saveButton = kiosk.getByRole('button', { name: '출석 저장', exact: true })
     const resetInput = kiosk.getByRole('button', { name: '다시 입력', exact: true })
     const restart = kiosk.getByRole('button', { name: '처음으로', exact: true })

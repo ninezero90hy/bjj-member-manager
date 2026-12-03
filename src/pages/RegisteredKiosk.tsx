@@ -228,31 +228,33 @@ export function RegisteredKiosk({
             </button>
           </div>
           <p className="helper-text">5초 후 처음 화면으로 돌아갑니다.</p>
-          <details className="kiosk-stage-details" open={!receipt.displayName}>
-            <summary>출석 세부 정보</summary>
-            <dl className="detail-list">
-              <div>
-                <dt>출석 날짜</dt>
-                <dd>{receipt.attendanceDate}</dd>
-              </div>
-              <div>
-                <dt>회원권</dt>
-                <dd>{receipt.productName ?? '등록된 상품 정보 없음'}</dd>
-              </div>
-              <div>
-                <dt>시작일</dt>
-                <dd>{receipt.startDate}</dd>
-              </div>
-              <div>
-                <dt>마지막 이용일</dt>
-                <dd>{receipt.endDate}</dd>
-              </div>
-              <div>
-                <dt>저장 당시 남은 기간</dt>
-                <dd>{receipt.remainingDays}일 · 종료일 포함</dd>
-              </div>
-            </dl>
-          </details>
+          {receipt.replayed && (
+            <details className="kiosk-stage-details" open={!receipt.displayName}>
+              <summary>출석 세부 정보</summary>
+              <dl className="detail-list">
+                <div>
+                  <dt>출석 날짜</dt>
+                  <dd>{receipt.attendanceDate}</dd>
+                </div>
+                <div>
+                  <dt>회원권</dt>
+                  <dd>{receipt.productName ?? '등록된 상품 정보 없음'}</dd>
+                </div>
+                <div>
+                  <dt>시작일</dt>
+                  <dd>{receipt.startDate}</dd>
+                </div>
+                <div>
+                  <dt>마지막 이용일</dt>
+                  <dd>{receipt.endDate}</dd>
+                </div>
+                <div>
+                  <dt>저장 당시 남은 기간</dt>
+                  <dd>{receipt.remainingDays}일 · 종료일 포함</dd>
+                </div>
+              </dl>
+            </details>
+          )}
         </div>
       )
     if (selection)
@@ -263,12 +265,16 @@ export function RegisteredKiosk({
             {selection.productName ?? '등록된 상품 정보 없음'}
             {selection.endDate && ` · ${selection.endDate}까지`}
           </p>
-          {selection.status !== 'active' && <StatusBadge status={selection.status} />}
-          <p className="preview-notice">
-            {selection.status === 'active'
-              ? '회원권 조회만 완료됐습니다. 출석 저장을 눌러주세요.'
-              : '현재 회원권으로는 출석할 수 없습니다. 출석은 저장되지 않았습니다.'}
-          </p>
+          {selection.status !== 'active' && selection.status !== 'expired' && (
+            <StatusBadge status={selection.status} />
+          )}
+          {selection.status !== 'active' && (
+            <p className="preview-notice">
+              현재 회원권으로는 출석할 수 없습니다.
+              <br />
+              출석은 저장되지 않았습니다.
+            </p>
+          )}
           <div className="kiosk-actions">
             {selection.status === 'active' && (
               <button
@@ -297,11 +303,6 @@ export function RegisteredKiosk({
             </button>
           </div>
           <p className="helper-text">30초간 입력이 없으면 처음 화면으로 돌아갑니다.</p>
-          <details className="kiosk-stage-details">
-            <summary>회원권 세부 정보</summary>
-            {selection.status === 'active' && <StatusBadge status={selection.status} />}
-            <p>남은 기간 {selection.remainingDays}일 · 종료일 포함</p>
-          </details>
         </div>
       )
     if (lookup)
@@ -408,7 +409,12 @@ export function RegisteredKiosk({
     )
   }
   return (
-    <section aria-label="등록 기기 회원 조회">
+    <section
+      aria-label="등록 기기 회원 조회"
+      data-kiosk-surface={
+        !hasPending && (receipt ? !receipt.replayed : Boolean(selection) || !lookup)
+      }
+    >
       <p className="sr-only" role="status">
         {digits.length > 0 ? `4자리 중 ${digits.length}자리 입력됨` : stage}
       </p>
