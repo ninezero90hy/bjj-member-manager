@@ -96,6 +96,9 @@ test('승인 대기 Google 계정에 여러 지점을 배정하고 서버 성공
   await page.goto('/admin/accounts')
   await page.getByRole('button', { name: '가상 신청자 승인 설정' }).click()
   const form = page.getByRole('form', { name: '관리자 승인', exact: true })
+  await expect(
+    form.getByText('승인하면 이 계정으로 로그인하고 관리자 기능을 사용할 수 있습니다.'),
+  ).toBeVisible()
   await form.getByRole('checkbox', { name: '수원점' }).check()
   await form.getByRole('checkbox', { name: '광주점' }).check()
   await form.getByRole('button', { name: '관리자 승인 저장' }).click()
@@ -146,7 +149,10 @@ test('버전 충돌은 저장 성공으로 표시하지 않고 새로고침 후 
   await page.getByRole('button', { name: '권한 변경 저장' }).click()
   await expect(page.getByRole('alert')).toContainText('목록을 다시 확인한 뒤 변경해주세요')
   await expect(page.getByText('관리자 권한을 저장했습니다.')).toHaveCount(0)
-  await page.reload()
+  await page
+    .getByRole('dialog', { name: '관리자 권한 변경' })
+    .getByRole('button', { name: '목록 다시 조회' })
+    .click()
   await expect(page.getByRole('button', { name: '가상 지점 관리자 권한 설정' })).toBeVisible()
 })
 
@@ -191,7 +197,7 @@ test('자신을 지점 관리자로 변경하면 계정 관리 목록을 즉시 
     page.getByText('저장하면 관리자 계정 관리 권한이 해제되고, 선택한 지점만 조회할 수 있습니다.'),
   ).toBeVisible()
   await page.getByRole('button', { name: '권한 변경 저장' }).click()
-  await expect(page.getByRole('heading', { name: '총관리자 권한이 필요합니다' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '총관리자 권한이 필요합니다' })).toBeFocused()
   await expect(page.getByText('request@example.test', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '로그아웃', exact: true })).toBeVisible()
 })
@@ -339,4 +345,487 @@ test('권한 저장 후 목록 재조회 실패는 이전 목록을 최신 권�
   await page.getByRole('button', { name: '목록 다시 조회' }).click()
   await expect(page.getByRole('button', { name: '가상 지점 관리자 권한 설정' })).toBeVisible()
   expect(writes).toBe(1)
+})
+
+for (const { width, height } of [
+  { width: 320, height: 568 },
+  { width: 390, height: 844 },
+  { width: 1280, height: 900 },
+]) {
+  test(`${width}px 긴 목록에서 동일 이름의 선택과 취소 초점을 유지한다`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height })
+    await mockSession(page)
+    const directory = initialDirectory()
+    directory.requests = Array.from({ length: 22 }, (_, index) => ({
+      ...directory.requests[0],
+      id: `request-${index}`,
+      name: '동명이인',
+      email: `${'long'.repeat(12)}-${index}@example.test`,
+    }))
+    directory.admins = Array.from({ length: 22 }, (_, index) => ({
+      ...branchAdmin,
+      id: `admin-${index}`,
+      name: '동명이인',
+      email: `admin-${index}@example.test`,
+      version: index + 1,
+    }))
+    const writes: string[] = []
+    page.on('request', (request) => {
+      if (
+        new URL(request.url()).pathname.startsWith('/api/admin/admins') &&
+        request.method() !== 'GET'
+      )
+        writes.push(request.method())
+    })
+    await page.route('**/api/admin/admins', (route) => route.fulfill({ json: directory }))
+    await page.goto('/admin/accounts')
+    const openers = page.getByRole('button', { name: '동명이인 승인 설정' })
+    await openers.first().focus()
+    await page.keyboard.press('Enter')
+    const dialog = page.getByRole('dialog', { name: '관리자 승인' })
+    await expect(dialog).toBeVisible()
+    await expect(dialog).toContainText('신청 번호: request-0')
+    await expect(dialog.getByRole('combobox', { name: '관리자 역할' })).toBeFocused()
+    await dialog.getByRole('button', { name: '닫기' }).focus()
+    await page.keyboard.press('Shift+Tab')
+    await expect(dialog.getByRole('button', { name: '관리자 승인 저장' })).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(dialog.getByRole('button', { name: '닫기' })).toBeFocused()
+    await page.screenshot({ path: testInfo.outputPath(`approval-${width}.png`) })
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(openers.first()).toBeFocused()
+    await openers.last().click()
+    await expect(dialog).toContainText('신청 번호: request-21')
+    await dialog.getByRole('button', { name: '취소' }).click()
+    await expect(openers.last()).toBeFocused()
+    const accountOpeners = page.getByRole('button', { name: '동명이인 권한 설정' })
+    await accountOpeners.first().click()
+    const accountDialog = page.getByRole('dialog', { name: '관리자 권한 변경' })
+    await expect(accountDialog).toContainText('admin-0@example.test')
+    await expect(accountDialog.getByRole('checkbox', { name: '계정 사용 허용' })).toBeFocused()
+    await accountDialog.getByRole('button', { name: '닫기' }).focus()
+    await page.keyboard.press('Shift+Tab')
+    await expect(accountDialog.getByRole('button', { name: '권한 변경 저장' })).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(accountDialog.getByRole('button', { name: '닫기' })).toBeFocused()
+    await page.screenshot({ path: testInfo.outputPath(`account-${width}.png`) })
+    await accountDialog.getByRole('button', { name: '닫기' }).click()
+    await expect(accountOpeners.first()).toBeFocused()
+    await accountOpeners.last().click()
+    await expect(accountDialog).toContainText('admin-21@example.test')
+    await page.keyboard.press('Escape')
+    await expect(accountOpeners.last()).toBeFocused()
+    expect(writes).toEqual([])
+  })
+}
+
+test('요청 대기와 응답 유실은 중복 저장을 막고 목록만 명시 재조회한다', async ({ page }) => {
+  await mockSession(page)
+  let writes = 0
+  let release: () => void = () => undefined
+  let started: () => void = () => undefined
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const requestStarted = new Promise<void>((resolve) => {
+    started = resolve
+  })
+  await page.route('**/api/admin/admins', (route) => route.fulfill({ json: initialDirectory() }))
+  await page.route('**/api/admin/admins/synthetic-branch', async (route) => {
+    writes += 1
+    expect(route.request().postDataJSON()).toEqual({
+      version: 1,
+      role: 'branch_admin',
+      enabled: true,
+      dojoIds: ['rouge-suwon'],
+    })
+    expect(route.request().headers()['x-csrf-token']).toBe('synthetic-management-csrf')
+    started()
+    await waiting
+    await route.abort('connectionreset')
+  })
+  try {
+    await page.goto('/admin/accounts')
+    await page.getByRole('button', { name: '가상 지점 관리자 권한 설정' }).click()
+    const dialog = page.getByRole('dialog', { name: '관리자 권한 변경' })
+    await dialog.getByRole('button', { name: '권한 변경 저장' }).click()
+    await requestStarted
+    await expect(dialog.getByRole('button', { name: '닫기' })).toBeDisabled()
+    await expect(dialog.getByRole('button', { name: '취소' })).toBeDisabled()
+    await expect(dialog.getByRole('button', { name: '저장 중…' })).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeVisible()
+    release()
+    await expect(dialog.getByRole('alert')).toContainText('저장 결과를 확인하지 못했습니다')
+    await expect(dialog.getByRole('button', { name: '권한 변경 저장' })).toBeDisabled()
+    await dialog.getByRole('button', { name: '취소' }).click()
+    await expect(page.getByRole('button', { name: '가상 지점 관리자 권한 설정' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: '목록 다시 조회' })).toBeFocused()
+    await page.getByRole('button', { name: '목록 다시 조회' }).click()
+    await expect(page.getByRole('button', { name: '가상 지점 관리자 권한 설정' })).toBeEnabled()
+    expect(writes).toBe(1)
+  } finally {
+    release()
+  }
+})
+
+test('동명이인의 마지막 행을 ID와 버전으로 저장하고 사라진 신청 뒤 성공 안내에 초점을 둔다', async ({
+  page,
+}) => {
+  await mockSession(page)
+  let directory = initialDirectory()
+  directory = {
+    ...directory,
+    requests: [
+      { ...directory.requests[0], id: 'first', name: '동명이인', email: 'first@example.test' },
+      { ...directory.requests[0], id: 'last', name: '동명이인', email: 'last@example.test' },
+    ],
+    admins: [superAdmin, { ...branchAdmin, id: 'last-admin', name: '동명이인', version: 7 }],
+  }
+  const writes: string[] = []
+  await page.route('**/api/admin/admins', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: directory })
+    expect(route.request().method()).toBe('POST')
+    writes.push(route.request().method())
+    expect(route.request().postDataJSON()).toEqual({
+      requestId: 'last',
+      role: 'branch_admin',
+      dojoIds: [],
+    })
+    directory = {
+      ...directory,
+      requests: directory.requests.filter((request) => request.id !== 'last'),
+    }
+    return route.fulfill({ status: 201, json: { admin: { ...branchAdmin, id: 'approved' } } })
+  })
+  await page.route('**/api/admin/admins/last-admin', (route) => {
+    expect(route.request().method()).toBe('PATCH')
+    writes.push(route.request().method())
+    expect(route.request().postDataJSON()).toEqual({
+      version: 7,
+      role: 'branch_admin',
+      enabled: false,
+      dojoIds: ['rouge-suwon'],
+    })
+    const updated = { ...directory.admins[1], version: 8, enabled: false }
+    directory = { ...directory, admins: [directory.admins[0], updated] }
+    return route.fulfill({ json: { admin: updated } })
+  })
+  await page.goto('/admin/accounts')
+  await page.getByRole('button', { name: '동명이인 승인 설정' }).last().click()
+  await page.getByRole('button', { name: '관리자 승인 저장' }).click()
+  const notice = page.getByRole('status').filter({ hasText: '관리자 권한을 저장했습니다' })
+  await expect(notice).toBeFocused()
+  await expect(page.getByText('last@example.test', { exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: '동명이인 권한 설정' }).click()
+  await page.getByRole('checkbox', { name: '계정 사용 허용' }).uncheck()
+  await page.getByRole('button', { name: '권한 변경 저장' }).click()
+  await expect.poll(() => writes).toEqual(['POST', 'PATCH'])
+  await expect(page.getByText('지점 관리자 · 1개 지점 · 사용 중지')).toBeVisible()
+})
+
+for (const rejection of [
+  { status: 401, code: 'SESSION_EXPIRED' },
+  { status: 403, code: 'FORBIDDEN' },
+]) {
+  test(`저장 중 확인된 ${rejection.status} 거절은 보호 목록을 폐기하고 재전송하지 않는다`, async ({
+    page,
+  }) => {
+    await mockSession(page)
+    let writes = 0
+    await page.route('**/api/admin/admins', (route) => route.fulfill({ json: initialDirectory() }))
+    await page.route('**/api/admin/admins/synthetic-branch', (route) => {
+      writes += 1
+      return route.fulfill({
+        status: rejection.status,
+        json: { code: rejection.code, message: '접근 거절' },
+      })
+    })
+    await page.goto('/admin/accounts')
+    await page.getByRole('button', { name: '가상 지점 관리자 권한 설정' }).click()
+    await page.getByRole('button', { name: '권한 변경 저장' }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.getByText('request@example.test', { exact: true })).toHaveCount(0)
+    expect(writes).toBe(1)
+  })
+}
+
+test('자기 계정 저장 응답이 유실되면 명시 재조회에서 세션 버전도 갱신한다', async ({ page }) => {
+  let currentAdmin = superAdmin
+  await mockSession(page, () => currentAdmin)
+  let checks = 0
+  let writes = 0
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/admin/me') checks += 1
+  })
+  await page.route('**/api/admin/admins', (route) =>
+    route.fulfill({ json: { ...initialDirectory(), admins: [currentAdmin, branchAdmin] } }),
+  )
+  await page.route('**/api/admin/admins/synthetic-super', (route) => {
+    writes += 1
+    if (writes === 1) {
+      currentAdmin = { ...superAdmin, version: 2 }
+      return route.abort('connectionreset')
+    }
+    expect(route.request().postDataJSON().version).toBe(2)
+    currentAdmin = { ...superAdmin, version: 3 }
+    return route.fulfill({ json: { admin: currentAdmin } })
+  })
+  await page.goto('/admin/accounts')
+  await page.getByRole('button', { name: '가상 총관리자 권한 설정' }).click()
+  const before = checks
+  await page.getByRole('button', { name: '권한 변경 저장' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByText('request@example.test', { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('alert')).toContainText('저장 결과를 확인하지 못했습니다')
+  expect(checks).toBe(before)
+  await page.getByRole('button', { name: '목록 다시 조회' }).click()
+  await expect.poll(() => checks).toBe(before + 1)
+  await expect(page.getByRole('link', { name: '도장 관리로' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '로그아웃' })).toBeVisible()
+  expect(writes).toBe(1)
+  await page.getByRole('button', { name: '가상 총관리자 권한 설정' }).click()
+  await page.getByRole('button', { name: '권한 변경 저장' }).click()
+  await expect.poll(() => writes).toBe(2)
+})
+
+test.describe('터치 화면의 모달', () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 568 } })
+  test('배경을 조작하지 않고 모달의 취소에 도달한다', async ({ page }) => {
+    await mockSession(page)
+    await page.route('**/api/admin/admins', (route) => route.fulfill({ json: initialDirectory() }))
+    await page.goto('/admin/accounts')
+    const opener = page.getByRole('button', { name: '가상 신청자 승인 설정' })
+    await opener.tap()
+    const dialog = page.getByRole('dialog', { name: '관리자 승인' })
+    await expect(dialog).toBeVisible()
+    await page.touchscreen.tap(2, 2)
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('button', { name: '취소' }).tap()
+    await expect(opener).toBeFocused()
+  })
+})
+
+for (const outcome of ['demoted', 'disabled'] as const) {
+  test(`자기 계정 ${outcome} 저장 응답 유실은 명시 확인 전 보호 정보를 숨긴다`, async ({
+    page,
+  }) => {
+    let committed = false
+    let checks = 0
+    let writes = 0
+    let releaseCheck: () => void = () => undefined
+    let startedCheck: () => void = () => undefined
+    const waiting = new Promise<void>((resolve) => {
+      releaseCheck = resolve
+    })
+    const started = new Promise<void>((resolve) => {
+      startedCheck = resolve
+    })
+    await mockSession(page)
+    await page.route('**/api/admin/me', async (route) => {
+      checks += 1
+      if (!committed)
+        return route.fulfill({
+          json: {
+            admin: superAdmin,
+            dojos,
+            csrfToken: 'synthetic-management-csrf',
+            expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+          },
+        })
+      startedCheck()
+      await waiting
+      if (outcome === 'disabled')
+        return route.fulfill({
+          status: 401,
+          json: { code: 'SESSION_EXPIRED', message: '세션이 만료되었습니다.' },
+        })
+      return route.fulfill({
+        json: {
+          admin: { ...superAdmin, role: 'branch_admin', version: 2 },
+          dojos: [],
+          csrfToken: 'synthetic-management-csrf',
+          expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+        },
+      })
+    })
+    await page.route('**/api/admin/admins', (route) => route.fulfill({ json: initialDirectory() }))
+    await page.route('**/api/admin/admins/synthetic-super', (route) => {
+      expect(route.request().method()).toBe('PATCH')
+      expect(route.request().headers()['x-csrf-token']).toBe('synthetic-management-csrf')
+      expect(route.request().postDataJSON()).toEqual({
+        version: 1,
+        role: outcome === 'demoted' ? 'branch_admin' : 'super_admin',
+        enabled: outcome !== 'disabled',
+        dojoIds: [],
+      })
+      writes += 1
+      committed = true
+      return route.abort('connectionreset')
+    })
+    try {
+      await page.goto('/admin/accounts')
+      await page.getByRole('button', { name: '가상 총관리자 권한 설정' }).click()
+      if (outcome === 'demoted')
+        await page.getByRole('combobox', { name: '관리자 역할' }).selectOption('branch_admin')
+      if (outcome === 'disabled')
+        await page.getByRole('checkbox', { name: '계정 사용 허용' }).uncheck()
+      const before = checks
+      await page.getByRole('button', { name: '권한 변경 저장' }).click()
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      await expect(page.getByText('request@example.test', { exact: true })).toHaveCount(0)
+      await expect(page.getByText('super@example.test', { exact: true })).toHaveCount(0)
+      await expect(page.getByRole('link', { name: '도장 관리로' })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: '로그아웃' })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: '목록 다시 조회' })).toBeFocused()
+      expect(checks).toBe(before)
+      expect(writes).toBe(1)
+      await page.getByRole('button', { name: '목록 다시 조회' }).click()
+      await started
+      expect(checks).toBe(before + 1)
+      expect(writes).toBe(1)
+      releaseCheck()
+      if (outcome === 'demoted')
+        await expect(
+          page.getByRole('heading', { name: '총관리자 권한이 필요합니다' }),
+        ).toBeFocused()
+      if (outcome === 'disabled') await expect(page).toHaveURL(/\/login$/)
+      await expect(page.getByText('request@example.test', { exact: true })).toHaveCount(0)
+      expect(writes).toBe(1)
+    } finally {
+      releaseCheck()
+    }
+  })
+}
+
+test('미확정 뒤 목록 재조회 대기·실패에서는 중복 조회와 쓰기를 막고 성공한 목록만 연다', async ({
+  page,
+}) => {
+  await mockSession(page)
+  let writes = 0
+  let recovering = false
+  let attempts = 0
+  let release: () => void = () => undefined
+  let started: () => void = () => undefined
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const startedRefresh = new Promise<void>((resolve) => {
+    started = resolve
+  })
+  await page.route('**/api/admin/admins', async (route) => {
+    if (!recovering) return route.fulfill({ json: initialDirectory() })
+    attempts += 1
+    if (attempts === 1) {
+      started()
+      await waiting
+      return route.fulfill({
+        status: 503,
+        json: { code: 'DATABASE_UNAVAILABLE', message: '목록 확인 실패' },
+      })
+    }
+    return route.fulfill({ json: initialDirectory() })
+  })
+  await page.route('**/api/admin/admins/synthetic-branch', (route) => {
+    writes += 1
+    recovering = true
+    return route.abort('connectionreset')
+  })
+  try {
+    await page.goto('/admin/accounts')
+    await page.getByRole('button', { name: '가상 지점 관리자 권한 설정' }).click()
+    await page.getByRole('button', { name: '권한 변경 저장' }).click()
+    const dialog = page.getByRole('dialog', { name: '관리자 권한 변경' })
+    await expect(dialog.getByRole('alert')).toBeVisible()
+    await dialog.getByRole('button', { name: '취소' }).click()
+    const retry = page.getByRole('button', { name: '목록 다시 조회' })
+    await retry.click()
+    await startedRefresh
+    await expect(retry).toBeDisabled()
+    expect(attempts).toBe(1)
+    release()
+    await expect(page.getByRole('alert')).toContainText('목록 확인 실패')
+    await expect(retry).toBeEnabled()
+    await expect(page.getByRole('button', { name: '가상 지점 관리자 권한 설정' })).toHaveCount(0)
+    await retry.click()
+    await expect(page.getByRole('button', { name: '가상 지점 관리자 권한 설정' })).toBeEnabled()
+    expect(attempts).toBe(2)
+    expect(writes).toBe(1)
+  } finally {
+    release()
+  }
+})
+
+test.describe('작은 권한 모달 입력 접근', () => {
+  test.use({ hasTouch: true })
+  for (const { width, height } of [
+    { width: 320, height: 568 },
+    { width: 568, height: 320 },
+  ]) {
+    test(`${width}×${height}에서 활성 영향과 지점·취소·저장에 접근한다`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height })
+      await mockSession(page)
+      await page.route('**/api/admin/admins', (route) =>
+        route.fulfill({ json: initialDirectory() }),
+      )
+      let writes = 0
+      await page.route('**/api/admin/admins/synthetic-branch', (route) => {
+        writes += 1
+        return route.fulfill({ json: { admin: { ...branchAdmin, version: 2 } } })
+      })
+      await page.goto('/admin/accounts')
+      await page.getByRole('button', { name: '가상 지점 관리자 권한 설정' }).tap()
+      const dialog = page.getByRole('dialog', { name: '관리자 권한 변경' })
+      const enabled = dialog.getByRole('checkbox', { name: '계정 사용 허용' })
+      const impact = dialog.getByText('사용 허용을 해제하면 로그인과 관리자 접근을 중지합니다.')
+      await expect(enabled).toBeFocused()
+      await expect(enabled).toHaveAccessibleDescription(
+        '사용 허용을 해제하면 로그인과 관리자 접근을 중지합니다.',
+      )
+      await expect(enabled).toBeInViewport({ ratio: 1 })
+      if (width === 320) await expect(impact).toBeInViewport({ ratio: 1 })
+      await impact.scrollIntoViewIfNeeded()
+      await expect(impact).toBeInViewport({ ratio: 1 })
+      await page.screenshot({ path: testInfo.outputPath('account-impact.png') })
+      await enabled.tap()
+      await dialog.getByRole('combobox', { name: '관리자 역할' }).focus()
+      await page.keyboard.press('Tab')
+      await expect(dialog.getByRole('checkbox', { name: '수원점' })).toBeFocused()
+      await dialog.getByRole('checkbox', { name: '광주점' }).tap()
+      await expect(dialog.getByRole('checkbox', { name: '광주점' })).toBeChecked()
+      await dialog.getByRole('button', { name: '취소' }).focus()
+      await page.keyboard.press('Tab')
+      await expect(dialog.getByRole('button', { name: '권한 변경 저장' })).toBeFocused()
+      await dialog.getByRole('button', { name: '취소' }).tap()
+      await expect(dialog).toHaveCount(0)
+      expect(writes).toBe(0)
+      await page.getByRole('button', { name: '가상 지점 관리자 권한 설정' }).tap()
+      await dialog.getByRole('button', { name: '권한 변경 저장' }).tap()
+      await expect.poll(() => writes).toBe(1)
+    })
+  }
+})
+
+test('확정 입력 오류를 취소하면 다른 대상과 재열기에 오류를 넘기지 않는다', async ({ page }) => {
+  await mockSession(page)
+  await page.route('**/api/admin/admins', (route) => route.fulfill({ json: initialDirectory() }))
+  await page.route('**/api/admin/admins/synthetic-branch', (route) =>
+    route.fulfill({ status: 400, json: { code: 'INVALID_INPUT', message: '이 대상의 입력 오류' } }),
+  )
+  await page.goto('/admin/accounts')
+  const opener = page.getByRole('button', { name: '가상 지점 관리자 권한 설정' })
+  await opener.click()
+  await page.getByRole('button', { name: '권한 변경 저장' }).click()
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('이 대상의 입력 오류')
+  await page.getByRole('dialog').getByRole('button', { name: '취소' }).click()
+  await page.getByRole('button', { name: '가상 신청자 승인 설정' }).click()
+  await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0)
+  await page.getByRole('dialog').getByRole('button', { name: '취소' }).click()
+  await opener.click()
+  await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0)
 })
