@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto'
+import { fileURLToPath, URL } from 'node:url'
 import { join } from 'node:path'
 import { cloudflare } from '@cloudflare/vite-plugin'
 import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
 import { defineConfig, type Plugin } from 'vite'
 
 const environment = process.env.CLOUDFLARE_ENV ?? 'development'
@@ -73,9 +75,11 @@ export default defineConfig(({ command, isPreview }) => {
     define: { __BJJ_E2E_REQUEST_DIAGNOSTICS__: diagnosticsEnabled ? 'true' : 'false' },
     // 같은 checkout의 기본 E2E가 사용하는 변환 캐시에 진단 Worker를 남기지 않는다.
     ...(diagnosticsEnabled ? { cacheDir: join(statePath, 'vite-cache') } : {}),
+    resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
     plugins: [
       ...(diagnosticsEnabled ? [requestDiagnostics()] : []),
       react(),
+      tailwindcss(),
       cloudflare({
         configPath: 'wrangler.jsonc',
         persistState: { path: statePath },

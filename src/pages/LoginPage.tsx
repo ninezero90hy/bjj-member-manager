@@ -18,6 +18,9 @@ import { createAdminLandingRedirect } from '../services/adminLandingRedirect'
 import { renderGoogleSignIn } from '../services/googleIdentity'
 import { BrandMark } from '../components/BrandMark'
 import { SessionLoadingPage } from '../components/SessionLoadingPage'
+import { Alert } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 
 function LoginPanel({
   children,
@@ -50,16 +53,20 @@ function LoginPanel({
   return (
     <main className="login-page">
       <section className="login-panel" aria-labelledby="login-heading">
-        <p className="login-brand">
-          <BrandMark size={44} /> MAT
-        </p>
-        <h1 id="login-heading" ref={heading} tabIndex={-1}>
-          {title}
-        </h1>
-        {children}
-        <Link className="login-kiosk-link" to="/kiosk">
-          키오스크 지점 선택
-        </Link>
+        <Card className="login-card">
+          <p className="login-brand">
+            <BrandMark size={32} /> MAT
+          </p>
+          <h1 id="login-heading" ref={heading} tabIndex={-1}>
+            {title}
+          </h1>
+          {children}
+          <div className="login-kiosk-navigation">
+            <Link className="login-kiosk-link" to="/kiosk">
+              키오스크 지점 선택 <span aria-hidden="true">→</span>
+            </Link>
+          </div>
+        </Card>
       </section>
     </main>
   )
@@ -129,9 +136,13 @@ function GoogleSignInButton() {
         </p>
       )}
       {status === 'retry' && (
-        <button className="button button-outline" onClick={() => setRevision((value) => value + 1)}>
+        <Button
+          variant="outline"
+          className="login-action"
+          onClick={() => setRevision((value) => value + 1)}
+        >
           로그인 다시 시도
-        </button>
+        </Button>
       )}
     </div>
   )
@@ -162,18 +173,18 @@ export function LoginPage() {
     return (
       <LoginPanel>
         <p>가상 자료 미리보기입니다. 실제 정보는 저장되지 않습니다.</p>
-        <Link className="button button-primary" to="/admin">
-          미리보기 열기
-        </Link>
+        <Button asChild className="login-action">
+          <Link to="/admin">미리보기 열기</Link>
+        </Button>
       </LoginPanel>
     )
   if (mode === 'unconfigured')
     return (
       <LoginPanel>
         <p>이 환경에는 관리자 로그인이 아직 설정되지 않았습니다. 서비스 운영자에게 문의해주세요.</p>
-        <button className="button button-outline" onClick={() => void refreshSession()}>
+        <Button variant="outline" className="login-action" onClick={() => void refreshSession()}>
           설정 다시 확인
-        </button>
+        </Button>
       </LoginPanel>
     )
   if (mode === 'error')
@@ -182,8 +193,9 @@ export function LoginPage() {
         <p role="alert" className="login-error">
           {error}
         </p>
-        <button
-          className="button button-outline"
+        <Button
+          variant="outline"
+          className="login-action"
           onClick={() => {
             const result = refreshSession()
             recheck.current = adminSession.getSnapshot().epoch
@@ -191,7 +203,7 @@ export function LoginPage() {
           }}
         >
           다시 확인
-        </button>
+        </Button>
       </LoginPanel>
     )
   if (logoutState)
@@ -203,12 +215,13 @@ export function LoginPage() {
             <p role="alert" className="login-error">
               로그아웃을 완료하지 못했습니다. 다시 시도해주세요.
             </p>
-            <button
-              className="button button-outline"
+            <Button
+              variant="outline"
+              className="login-action"
               onClick={() => void adminSession.retryLogout()}
             >
               로그아웃 다시 시도
-            </button>
+            </Button>
           </>
         )}
         {logoutState === 'unavailable' && (
@@ -233,17 +246,20 @@ export function LoginPage() {
     )
   return (
     <LoginPanel>
-      <p>Google로 로그인해주세요. 첫 로그인은 승인 신청으로 접수됩니다.</p>
+      <p>
+        Google로 로그인해주세요.
+        <br />첫 로그인은 승인 신청으로 접수됩니다.
+      </p>
       {error && (
         <p role="alert" className="login-error">
           {error}
         </p>
       )}
       {approvalRequestId && (
-        <div className="login-approval">
+        <Alert role={undefined} className="login-approval">
           <p>승인 후 다시 로그인해주세요. 서비스 운영자에게 아래 신청 번호를 알려주세요.</p>
           <code>{approvalRequestId}</code>
-        </div>
+        </Alert>
       )}
       <GoogleSignInButton />
     </LoginPanel>

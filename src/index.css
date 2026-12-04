@@ -1,6 +1,7 @@
 @import url('/design-system/tokens.css');
 @import url('/design-system/components.css');
 @import './styles/wanted-theme.css';
+@import './styles/shadcn.css';
 
 :root {
   font-family: var(--mat-font);

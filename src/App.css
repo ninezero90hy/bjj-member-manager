@@ -2,35 +2,66 @@
   min-height: 100vh;
   display: grid;
   place-items: center;
-  padding: var(--mat-space-6);
+  padding: 24px;
+  background: var(--ui-canvas);
+  color: var(--ui-foreground);
 }
-.login-panel {
+.login-page .login-panel {
   width: 100%;
-  max-width: 460px;
-  padding: 36px;
-  background: var(--mat-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--mat-radius-panel);
+  max-width: 420px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+.login-panel .login-card {
+  display: block;
+  padding: 30px;
+  border-radius: 14px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 8%);
+}
+.login-panel h1 {
+  margin-bottom: 8px;
+  color: var(--ui-foreground);
+  font-size: 24px;
+  line-height: 30px;
+  letter-spacing: -0.5px;
 }
 .login-panel p {
-  color: var(--muted);
-  font-size: var(--mat-text-body);
-  line-height: var(--mat-line-body);
+  color: var(--ui-muted-foreground);
+  font-size: 14px;
+  line-height: 1.65;
 }
 .login-panel .login-brand {
   display: flex;
   align-items: center;
-  gap: var(--mat-space-2);
-  margin-bottom: var(--mat-space-2);
-  color: var(--mat-text);
-  font-size: var(--mat-text-caption);
-  line-height: var(--mat-line-caption);
+  gap: 8px;
+  margin-bottom: 18px;
+  color: var(--ui-foreground);
+  font-size: 12px;
+  line-height: 1.4;
   font-weight: 700;
 }
 .login-panel .login-error {
-  font-size: var(--mat-text-label);
+  font-size: 14px;
   line-height: 1.5;
-  color: var(--mat-danger);
+  color: var(--ui-destructive);
+}
+.login-panel .login-action {
+  min-height: 44px;
+}
+.login-panel a.login-action {
+  color: var(--ui-primary-foreground);
+}
+.login-kiosk-navigation {
+  margin-top: 20px;
+  border-top: 1px solid var(--ui-border);
+}
+.login-panel .login-kiosk-link {
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--ui-foreground);
+  font-size: 14px;
+  font-weight: 600;
 }
 .page-loading-bar {
   position: fixed;
@@ -128,8 +159,9 @@
 }
 .login-approval {
   padding: var(--mat-space-4);
-  background: var(--mat-primary-soft);
-  border-radius: var(--mat-radius-control);
+  background: var(--ui-muted);
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
   overflow-wrap: anywhere;
 }
 .login-approval code {
