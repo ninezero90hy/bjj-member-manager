@@ -12,6 +12,16 @@ import type { MutationReceipt } from '../../workers/business/mutation.ts'
 const SUWON: Branch = { id: 'rouge-suwon', slug: 'suwon', name: '수원점' }
 const GWANGJU: Branch = { id: 'rouge-gwangju', slug: 'gwangju', name: '광주점' }
 const SETTINGS_ARTIFACTS = '.wrangler/diagnostics/settings-salesforce-2026-10-11'
+
+/** 저장 대기 중 키보드가 창을 벗어나거나 창을 닫지 못하는지 확인한다. */
+async function expectBusyDialogFocus(page: Page, dialog: Locator) {
+  for (const key of ['Tab', 'Shift+Tab']) {
+    await page.keyboard.press(key)
+    expect(await dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true)
+  }
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeVisible()
+}
 const PRODUCT: ManagedProduct = {
   id: 'synthetic-settings-product',
   branchId: SUWON.id,
@@ -762,6 +772,10 @@ test('연결 코드 모달은 발급 미확정을 같은 원문·키로 확인�
   let listRequests = 0
   let failRefresh = false
   const saves: { body: string; key: string }[] = []
+  let releaseFirstSave: () => void = () => undefined
+  const pendingFirstSave = new Promise<void>((resolve) => {
+    releaseFirstSave = resolve
+  })
   await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices', (route) => {
     listRequests += 1
     if (failRefresh) return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
@@ -784,6 +798,7 @@ test('연결 코드 모달은 발급 미확정을 같은 원문·키로 확인�
     })
     expect(saves[saves.length - 1].key).not.toBe('')
     if (saves.length === 1) {
+      await pendingFirstSave
       await route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
       return
     }
@@ -806,6 +821,16 @@ test('연결 코드 모달은 발급 미확정을 같은 원문·키로 확인�
   await confirmation.getByRole('checkbox').check()
   const storageBeforeIssue = await captureAdminStorage(page)
   await confirmation.getByRole('button', { name: '연결 코드 발급 확정', exact: true }).click()
+  try {
+    await expect.poll(() => saves.length).toBe(1)
+    await expect(confirmation.getByRole('checkbox')).toBeDisabled()
+    await expect(confirmation.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
+    await expect(confirmation.getByRole('button', { name: '저장 결과 확인' })).toBeDisabled()
+    await expectBusyDialogFocus(page, confirmation)
+    expect(saves).toHaveLength(1)
+  } finally {
+    releaseFirstSave()
+  }
   await expect(confirmation.getByRole('alert')).toContainText('저장 결과가 확정되지 않았습니다')
   await expectStorageUnchanged(
     page,
@@ -840,7 +865,10 @@ test('연결 코드 모달은 발급 미확정을 같은 원문·키로 확인�
   await expectStorageUnchanged(page, storageBeforeIssue, credential, saves[0].key)
   await mkdir(SETTINGS_ARTIFACTS, { recursive: true })
   await page.setViewportSize({ width: 1440, height: 1024 })
-  await page.screenshot({ path: `${SETTINGS_ARTIFACTS}/implementation-code-dialog.png` })
+  await page.screenshot({
+    path: `${SETTINGS_ARTIFACTS}/implementation-code-dialog.png`,
+    mask: [connectionCode],
+  })
   await expect(connectionCode).toHaveCSS('font-size', '14px')
   await expect(connectionCode).toHaveCSS('line-height', '20px')
   for (const width of [390, 320]) {
@@ -851,6 +879,7 @@ test('연결 코드 모달은 발급 미확정을 같은 원문·키로 확인�
     await expect(connectionCode).toHaveValue(credential)
     await receipt.screenshot({
       path: `${SETTINGS_ARTIFACTS}/implementation-code-dialog-${width}.png`,
+      mask: [connectionCode],
     })
   }
   failRefresh = true
@@ -1058,6 +1087,10 @@ test('확정된 태블릿 해제 뒤 목록 재조회는 해제를 반복하지 
   let revoked = false
   let failRefresh = true
   let writes = 0
+  let releaseRevoke: () => void = () => undefined
+  const pendingRevoke = new Promise<void>((resolve) => {
+    releaseRevoke = resolve
+  })
   await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices', (route) => {
     if (revoked && failRefresh)
       return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
@@ -1073,9 +1106,10 @@ test('확정된 태블릿 해제 뒤 목록 재조회는 해제를 반복하지 
       },
     })
   })
-  await page.route(`**/api/admin/dojos/rouge-suwon/kiosk-devices/${DEVICE.id}`, (route) => {
+  await page.route(`**/api/admin/dojos/rouge-suwon/kiosk-devices/${DEVICE.id}`, async (route) => {
     expect(route.request().method()).toBe('DELETE')
     writes += 1
+    await pendingRevoke
     revoked = true
     return route.fulfill({
       json: { branchId: SUWON.id, targetId: DEVICE.id, version: 2 } satisfies MutationReceipt,
@@ -1087,6 +1121,16 @@ test('확정된 태블릿 해제 뒤 목록 재조회는 해제를 반복하지 
   const dialog = page.getByRole('alertdialog', { name: `${DEVICE.name} 해제`, exact: true })
   await dialog.getByRole('checkbox').check()
   await dialog.getByRole('button', { name: '해제 확정', exact: true }).click()
+  try {
+    await expect.poll(() => writes).toBe(1)
+    await expect(dialog.getByRole('checkbox')).toBeDisabled()
+    await expect(dialog.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
+    await expect(dialog.getByRole('button', { name: '저장 결과 확인' })).toBeDisabled()
+    await expectBusyDialogFocus(page, dialog)
+    expect(writes).toBe(1)
+  } finally {
+    releaseRevoke()
+  }
   const notice = page.getByText('태블릿 변경이 저장되었습니다.', { exact: true })
   await expect(notice).toBeVisible()
   await expect(notice).toBeFocused()

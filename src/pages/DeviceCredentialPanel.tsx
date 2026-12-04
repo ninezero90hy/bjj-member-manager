@@ -181,6 +181,7 @@ export function DeviceCredentialPanel({
           : '선택한 태블릿에 사용할 새 연결 코드를 발급합니다.'
       }
       closeDisabled={mutation.locked}
+      busy={mutation.busy}
       onClose={closeDialog}
     >
       {renderContent()}

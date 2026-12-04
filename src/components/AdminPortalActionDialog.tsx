@@ -1,4 +1,4 @@
-import { useRef, type ReactNode, type RefObject } from 'react'
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { X } from 'lucide-react'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
@@ -14,6 +14,7 @@ type Props = {
   title: string
   description: ReactNode
   closeDisabled: boolean
+  busy: boolean
   onClose: () => void
   children: ReactNode
   kind: 'dialog' | 'alert-dialog'
@@ -26,6 +27,7 @@ export function AdminPortalActionDialog({
   title,
   description,
   closeDisabled,
+  busy,
   onClose,
   children,
   kind,
@@ -35,6 +37,9 @@ export function AdminPortalActionDialog({
   const opener = useRef<HTMLElement | null>(null)
   const fallback = useRef<HTMLElement | null>(null)
   const returnScope = useRef<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    if (open && busy) content.current?.focus()
+  }, [open, busy])
   function focusInitial(event: Event) {
     event.preventDefault()
     opener.current =

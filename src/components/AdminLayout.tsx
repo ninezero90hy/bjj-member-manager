@@ -169,7 +169,7 @@ export function AdminLayout({
   const availableBranches = mode === 'preview' ? branches : (session?.dojos ?? [])
   const branch = availableBranches.find((candidate) => candidate.slug === branchSlug)
   if (!branch && awaitingRoute) return <SessionLoadingPage />
-  if (!branch && mode === 'preview') return <NotFoundPage />
+  if (!branch && mode === 'preview') return <NotFoundPage admin />
   if (!branch) return <AdminBranchAccessNotice unavailable />
   const adminPath = `/admin/${branch.slug}`
   const pendingSlug = getAdminNavigationBranchSlug(transition)

@@ -893,6 +893,10 @@ test('휴회 회원의 수정 모달은 busy·미확정 닫기를 막고 같은 
   const waitingForFirstSave = new Promise<void>((resolve) => {
     releaseFirstSave = resolve
   })
+  let releaseRetry: (() => void) | undefined
+  const waitingForRetry = new Promise<void>((resolve) => {
+    releaseRetry = resolve
+  })
   await page.route(
     `**/api/admin/dojos/${profile.branchId}/members/${profile.id}`,
     async (route) => {
@@ -919,6 +923,7 @@ test('휴회 회원의 수정 모달은 busy·미확정 닫기를 막고 같은 
         await waitingForFirstSave
         return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
       }
+      await waitingForRetry
       current = { ...current, ...draft, version: 2 }
       return route.fulfill({
         json: { branchId: profile.branchId, targetId: profile.id, version: current.version },
@@ -955,8 +960,14 @@ test('휴회 회원의 수정 모달은 busy·미확정 닫기를 막고 같은 
     ).toBeDisabled()
     await expect(editor.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
     await expect(editor.getByRole('button', { name: '취소', exact: true })).toBeDisabled()
-    await editor.press('Escape')
+    await page.keyboard.press('Tab')
+    await expect(editor).toContainText('회원 정보 수정')
+    expect(await editor.evaluate((element) => element.contains(document.activeElement))).toBe(true)
+    await page.keyboard.press('Shift+Tab')
+    expect(await editor.evaluate((element) => element.contains(document.activeElement))).toBe(true)
+    await page.keyboard.press('Escape')
     await expect(editor).toBeVisible()
+    expect(requests).toHaveLength(1)
   } finally {
     releaseFirstSave?.()
   }
@@ -970,6 +981,19 @@ test('휴회 회원의 수정 모달은 busy·미확정 닫기를 막고 같은 
   await editor.press('Escape')
   await expect(editor).toBeVisible()
   await editor.getByRole('button', { name: '같은 요청 다시 확인', exact: true }).click()
+  try {
+    await expect.poll(() => requests.length).toBe(2)
+    await expect(editor.getByRole('button', { name: '같은 요청 다시 확인' })).toBeDisabled()
+    await page.keyboard.press('Tab')
+    expect(await editor.evaluate((element) => element.contains(document.activeElement))).toBe(true)
+    await page.keyboard.press('Shift+Tab')
+    expect(await editor.evaluate((element) => element.contains(document.activeElement))).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(editor).toBeVisible()
+    expect(requests[0]).toEqual(requests[1])
+  } finally {
+    releaseRetry?.()
+  }
   await expect(editor).not.toBeVisible()
   await expect(page.getByRole('heading', { name: draft.name, exact: true })).toBeVisible()
   await expect(page.locator('.member-summary-phone')).toHaveText('010-5555-6789')

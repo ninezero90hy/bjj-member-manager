@@ -73,6 +73,7 @@ export function MemberChangePanel({
       title="회원 정보 수정"
       description={<MemberDialogDescription name={member.name} phone={member.phone} />}
       closeDisabled={mutation.locked}
+      busy={mutation.busy}
       onClose={onClose}
     >
       <section aria-label="회원 정보 수정">

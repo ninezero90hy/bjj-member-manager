@@ -15,12 +15,14 @@ import { deviceManagement } from '../services/deviceManagement'
 import { settingsRouteSearch } from '../services/settingsRoutes'
 import type { DeviceConnectionState, KioskDevice } from '../domain/kioskDevice'
 
-function RevokeDialog(
-  props: ComponentProps<typeof AdminActionDialog> & {
-    openerRef?: RefObject<HTMLButtonElement | null>
-  },
-) {
-  return <AdminPortalActionDialog kind="alert-dialog" {...props} />
+function RevokeDialog({
+  busy = false,
+  ...props
+}: ComponentProps<typeof AdminActionDialog> & {
+  openerRef?: RefObject<HTMLButtonElement | null>
+  busy?: boolean
+}) {
+  return <AdminPortalActionDialog kind="alert-dialog" busy={busy} {...props} />
 }
 
 function stateDisplay(state: DeviceConnectionState) {
@@ -68,7 +70,7 @@ function DeviceAction({
   }
   return (
     <ActionDialog
-      {...(device ? { openerRef } : {})}
+      {...(device ? { openerRef, busy: mutation.busy } : {})}
       open={open}
       title={device ? `${device.name} 해제` : '태블릿 등록'}
       description={

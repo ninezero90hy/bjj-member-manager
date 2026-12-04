@@ -232,15 +232,21 @@ export function DevelopmentPage() {
   )
 }
 
-export function NotFoundPage() {
+export function NotFoundPage({ admin = false }: { admin?: boolean }) {
   return (
     <main className="standalone-page">
       <p className="eyebrow">404</p>
       <h1>페이지를 찾을 수 없습니다</h1>
       <p>주소를 확인하거나 도장 현황으로 이동해주세요.</p>
-      <Button asChild size="lg">
-        <Link to="/admin">도장 현황으로 이동</Link>
-      </Button>
+      {admin ? (
+        <Button asChild size="lg">
+          <Link to="/admin">도장 현황으로 이동</Link>
+        </Button>
+      ) : (
+        <Link className="button button-primary" to="/admin">
+          도장 현황으로 이동
+        </Link>
+      )}
     </main>
   )
 }
