@@ -3067,6 +3067,10 @@ body .kiosk-page .kiosk-card .keypad button {
   color: #27272a;
   min-height: 64px;
 }
+body .kiosk-page .kiosk-card .keypad button:not(.secondary-key) {
+  font-size: 1.75rem;
+  font-weight: 600;
+}
 body .kiosk-page .kiosk-card .keypad button:disabled {
   background: #f4f4f5;
   color: #52525b;
@@ -3128,6 +3132,12 @@ body .kiosk-page .kiosk-footer a:focus {
   box-shadow:
     0 0 0 2px var(--ui-background),
     0 0 0 4px var(--kiosk-focus);
+}
+body .kiosk-page .kiosk-card .kiosk-connection-form input[data-slot='input'] {
+  border-color: var(--ui-input);
+  border-radius: calc(var(--ui-radius) - 2px);
+  background-color: var(--ui-background);
+  color: var(--ui-foreground);
 }
 body .kiosk-page .kiosk-card input.kiosk-next-action:focus {
   outline: none;

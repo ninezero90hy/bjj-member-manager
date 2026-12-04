@@ -1369,6 +1369,21 @@ for (const mode of ['registered', 'preview'] as const) {
     })
     await page.goto('/kiosk/suwon')
     const clear = page.getByRole('button', { name: '전체 삭제', exact: true })
+    for (const viewport of [
+      { width: 390, height: 760 },
+      { width: 1024, height: 768 },
+    ]) {
+      await page.setViewportSize(viewport)
+      const digit = page.getByRole('button', { name: '숫자 1', exact: true })
+      await expect(digit).toHaveCSS('font-size', '28px')
+      await expect(digit).toHaveCSS('font-weight', '600')
+      await expect(clear).toHaveCSS('font-size', '14px')
+      await expect(page.getByRole('button', { name: '마지막 숫자 지우기', exact: true })).toHaveCSS(
+        'font-size',
+        '14px',
+      )
+    }
+    await page.setViewportSize({ width: 320, height: 568 })
     if (mode === 'preview') await expect(clear).toBeDisabled()
     await expect(clear).toHaveCSS('background-color', 'rgb(255, 246, 235)')
     await expect(clear).toHaveCSS('color', 'rgb(133, 84, 0)')

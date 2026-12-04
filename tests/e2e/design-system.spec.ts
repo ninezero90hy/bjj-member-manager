@@ -804,6 +804,22 @@ test('태블릿 연결 입력창과 두 버튼은 모바일·세로·가로 화�
       path: testInfo.outputPath(`mat-kiosk-connection-${viewport.width}.png`),
       fullPage: true,
     })
+    const appearance = await code.evaluate((element) => {
+      const style = getComputedStyle(element)
+      return {
+        border: style.borderColor,
+        borderWidth: style.borderWidth,
+        background: style.backgroundColor,
+        color: style.color,
+        radius: style.borderRadius,
+      }
+    })
+    expect(appearance.border).toBe('rgb(113, 113, 122)')
+    expect(appearance.borderWidth).toBe('1px')
+    expect(appearance.background).toBe('rgb(255, 255, 255)')
+    expect(appearance.color).toBe('rgb(24, 24, 27)')
+    expect(appearance.radius).toBe('6px')
+    expect(contrastRatio(appearance.border, appearance.background)).toBeGreaterThanOrEqual(3)
     const expected = await horizontalBounds(retry)
     for (const control of [code, connect, retry]) {
       await expect(control).toBeVisible()
