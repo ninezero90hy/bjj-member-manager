@@ -245,8 +245,13 @@ test('앱 전체의 공통 폰트·입력·상태와 디자인 미리보기 연�
   expect(fieldHeight).toBeGreaterThanOrEqual(44)
   const activeBadge = page.locator('.status-active').first()
   await expect(activeBadge).toBeVisible()
-  expect(await activeBadge.evaluate((badge) => getComputedStyle(badge).color)).toBe(
-    'rgb(11, 112, 85)',
+  const badgeColors = await activeBadge.evaluate((badge) => ({
+    foreground: getComputedStyle(badge).color,
+    background: getComputedStyle(badge).backgroundColor,
+  }))
+  expect(badgeColors.foreground).toBe('rgb(22, 101, 52)')
+  expect(contrastRatio(badgeColors.foreground, badgeColors.background)).toBeGreaterThanOrEqual(
+    MIN_TEXT_CONTRAST,
   )
   const sidebarColors = await page
     .locator(
@@ -410,9 +415,9 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
       ),
     ).toHaveCount(0)
     const appearances = {
-      primary: { background: 'rgb(24, 24, 27)', foreground: 'rgb(255, 255, 255)' },
-      outline: { background: 'rgb(255, 255, 255)', foreground: 'rgb(23, 23, 25)' },
-      danger: { background: 'rgb(180, 35, 50)', foreground: 'rgb(255, 255, 255)' },
+      primary: { background: 'rgb(24, 24, 27)', foreground: 'rgb(250, 250, 250)', radius: '6px' },
+      outline: { background: 'rgb(255, 255, 255)', foreground: 'rgb(0, 0, 0)', radius: '6px' },
+      danger: { background: 'rgb(180, 35, 50)', foreground: 'rgb(255, 255, 255)', radius: '6px' },
     }
     const buttons = [
       { name: '상품 등록', appearance: 'primary', tab: '회원권 상품' },
@@ -440,8 +445,13 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
         )
         .toEqual({
           ...appearances[button.appearance],
-          radius: '8px',
         })
+      expect(
+        contrastRatio(
+          appearances[button.appearance].foreground,
+          appearances[button.appearance].background,
+        ),
+      ).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST)
     }
     await page.getByRole('tab', { name: '회원권 상품', exact: true }).click()
     await page.screenshot({

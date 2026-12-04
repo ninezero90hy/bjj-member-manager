@@ -132,7 +132,7 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
   const searchBoundary = await search.evaluate((element) => {
     const field = element.closest('label')
     if (!field) throw new Error('검색 입력 경계 관측 실패')
-    const panel = field.closest('section')
+    const panel = field.closest('[data-slot="card"].panel')
     if (!panel) throw new Error('검색 입력 표면 관측 실패')
     return {
       boundary: getComputedStyle(field).borderTopColor,

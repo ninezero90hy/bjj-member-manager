@@ -268,15 +268,21 @@ test('회원 상세는 요약과 업무별 탭을 함께 표시하고 모바일�
     page.getByRole('region', { name: '회원 출석 이력', exact: true, includeHidden: true }),
   ).toBeHidden()
   await page.getByRole('button', { name: '회원 정보 수정', exact: true }).click()
+  const editor = page.getByRole('dialog', { name: '회원 정보 수정', exact: true })
+  await expect(editor).toBeVisible()
+  await expect(page.getByRole('tablist', { name: '회원 상세 보기', exact: true })).toHaveCount(0)
+  await expect(
+    page.locator('[role="tablist"][aria-label="회원 상세 보기"] [role="tab"]').filter({
+      hasText: '회원 정보',
+    }),
+  ).toHaveAttribute('aria-selected', 'true')
+  await expect(editor.getByRole('region', { name: '회원 정보 수정', exact: true })).toBeVisible()
+  await editor.getByRole('button', { name: '닫기', exact: true }).click()
+  await expect(editor).not.toBeVisible()
   await expect(tabs.getByRole('tab', { name: '회원 정보', exact: true })).toHaveAttribute(
     'aria-selected',
     'true',
   )
-  await expect(page.getByRole('region', { name: '회원 정보 수정', exact: true })).toBeVisible()
-  const editor = page.getByRole('dialog', { name: '회원 정보 수정', exact: true })
-  await expect(editor).toBeVisible()
-  await editor.getByRole('button', { name: '닫기', exact: true }).click()
-  await expect(editor).not.toBeVisible()
   await expect(
     page.getByRole('heading', { name: '회원 정보 변경 이력', exact: true }),
   ).toBeVisible()

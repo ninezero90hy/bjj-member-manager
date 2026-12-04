@@ -503,6 +503,22 @@ test('정정은 불명확한 저장의 입력·키를 보존하고 과거 확인
       await expect(form.getByRole('alert')).toContainText('확정되지 않았습니다')
       await expect(form.getByLabel('출석 정정 사유')).toBeDisabled()
     }
+    if (attempt === 2) {
+      const parentTab = page
+        .locator('[role="tablist"][aria-label="회원 상세 보기"] [role="tab"]')
+        .first()
+      const box = await parentTab.boundingBox()
+      if (!box) throw new Error('회원 상세 탭 위치를 확인할 수 없습니다.')
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+      await expect(form).toBeVisible()
+      const dialogBounds = await form.boundingBox()
+      if (!dialogBounds) throw new Error('출석 정정 창 위치를 확인할 수 없습니다.')
+      expect(dialogBounds.x > 2 || dialogBounds.y > 2).toBe(true)
+      await page.mouse.click(2, 2)
+      await expect(form).toBeVisible()
+      await expect(parentTab).toHaveAttribute('aria-selected', 'false')
+      await expect(form.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
+    }
   }
   await expect(form.getByRole('status')).toContainText('현재 이용 가능 승인이 아닙니다')
   expect(requests).toHaveLength(5)
@@ -1334,15 +1350,11 @@ test('행과 조회 세대가 바뀌어도 불명확 정정은 최초 대상·�
     })
     await dialog.press('Escape')
     await expect(first).toBeFocused()
-    await page.getByRole('button', { name: '회원 정보 수정', exact: true }).click()
-    const editor = page.getByRole('dialog', { name: '회원 정보 수정', exact: true })
-    await editor.getByRole('button', { name: '저장', exact: true }).click()
-    await memberSaveStarted
-    // Native dialog makes the other actions inert. This synthetic click sets up an
-    // overlapping in-flight member save; the resulting revision is the real app path.
-    await page
-      .locator(`button[aria-label="${last.attendanceDate} 출석 시각 정정"]`)
-      .evaluate((button: HTMLButtonElement) => button.click())
+    const memberOpener = await page
+      .getByRole('button', { name: '회원 정보 수정', exact: true })
+      .elementHandle()
+    if (!memberOpener) throw new Error('회원 정보 수정 버튼을 찾지 못했습니다.')
+    await page.getByRole('button', { name: `${last.attendanceDate} 출석 시각 정정` }).click()
     dialog = page.getByRole('dialog', { name: '출석 시각 정정', exact: true })
     await expect(dialog).toContainText(last.attendanceDate)
     await dialog.getByLabel('정정할 한국 시각').fill('09:05:00')
@@ -1354,9 +1366,6 @@ test('행과 조회 세대가 바뀌어도 불명확 정정은 최초 대상·�
     await expect(dialog.getByRole('button', { name: '같은 출석 요청 다시 확인' })).toBeDisabled()
     await dialog.press('Escape')
     await expect(dialog).toBeVisible()
-    releaseCorrection?.()
-    await expect(dialog.getByRole('alert')).toContainText('확정되지 않았습니다')
-    await expect(dialog.getByRole('button', { name: '닫기' })).toBeDisabled()
     const parentTab = page
       .locator('[role="tablist"][aria-label="회원 상세 보기"] [role="tab"]')
       .first()
@@ -1373,10 +1382,33 @@ test('행과 조회 세대가 바뀌어도 불명확 정정은 최초 대상·�
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
     await expect(dialog).toBeVisible()
     await expect(parentTab).toHaveAttribute('aria-selected', 'false')
+    // The native dialog makes the member action inert; simulate only the concurrent
+    // member save after opening and operating the correction through its normal role.
+    await memberOpener.evaluate((button: HTMLButtonElement) => button.click())
+    const editor = page.locator('[role="dialog"]').filter({ hasText: '회원 정보 수정' })
+    await editor
+      .locator('button')
+      .filter({ hasText: /^저장$/ })
+      .evaluate((button: HTMLButtonElement) => button.click())
+    await memberSaveStarted
+    const correctionResponse = page.waitForResponse(
+      (response) => response.url().endsWith('/attendances/last') && response.status() === 503,
+    )
+    releaseCorrection?.()
+    await correctionResponse
+    const hiddenCorrection = page.locator('dialog[open]').filter({ hasText: '출석 시각 정정' })
+    await expect(hiddenCorrection.locator('[role="alert"]')).toContainText('확정되지 않았습니다')
+    await expect(hiddenCorrection).toBeVisible()
+    await expect(hiddenCorrection.locator('button[aria-label="닫기"]')).toBeDisabled()
+    await expect(parentTab).toHaveAttribute('aria-selected', 'false')
     const previousReads = reads
     refreshed = true
     releaseMemberSave?.()
     await expect.poll(() => reads).toBeGreaterThan(previousReads)
+    await expect(dialog.getByRole('alert')).toContainText('확정되지 않았습니다')
+    await expect(dialog.getByRole('button', { name: '닫기' })).toBeDisabled()
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    await expect(dialog).toBeVisible()
     await expect(dialog.getByLabel('출석 정정 사유')).toHaveValue('가상 정정')
     await expect(dialog.getByLabel('출석 정정 사유')).toBeDisabled()
     // Synthetic tab events exercise the mounted owner while the real dialog is inert.
@@ -1570,18 +1602,24 @@ test('회원 GET 403 뒤 늦은 출석·감사 응답과 열린 정정 초안을
     await page.getByRole('tab', { name: '출석', exact: true }).click()
     const opener = page.getByRole('button', { name: `${date} 출석 시각 정정` })
     await expect(opener).toBeVisible()
-    const openerElement = await opener.elementHandle()
-    if (!openerElement) throw new Error('출석 시각 정정 버튼을 찾지 못했습니다.')
-    await page.getByRole('button', { name: '회원 정보 수정', exact: true }).click()
-    await page
-      .getByRole('dialog', { name: '회원 정보 수정', exact: true })
-      .getByRole('button', { name: '저장', exact: true })
-      .click()
-    await saveStarted
-    await openerElement.evaluate((button: HTMLButtonElement) => button.click())
+    const memberOpener = await page
+      .getByRole('button', { name: '회원 정보 수정', exact: true })
+      .elementHandle()
+    if (!memberOpener) throw new Error('회원 정보 수정 버튼을 찾지 못했습니다.')
+    await opener.click()
     const dialog = page.getByRole('dialog', { name: '출석 시각 정정', exact: true })
     await dialog.getByLabel('출석 정정 사유').fill('폐기할 출석 초안')
     await expect(dialog.getByLabel('출석 정정 사유')).toHaveValue('폐기할 출석 초안')
+    // Only the concurrent member save is synthetic while the native dialog is modal.
+    await memberOpener.evaluate((button: HTMLButtonElement) => button.click())
+    const editor = page.locator('[role="dialog"]').filter({ hasText: '회원 정보 수정' })
+    await editor
+      .locator('button')
+      .filter({ hasText: /^저장$/ })
+      .evaluate((button: HTMLButtonElement) => button.click())
+    await saveStarted
+    const hiddenCorrection = page.locator('dialog[open]').filter({ hasText: '출석 시각 정정' })
+    await expect(hiddenCorrection).toBeVisible()
     releaseSave?.()
     await Promise.all([attendanceStarted, auditStarted])
     denied = true
@@ -1594,6 +1632,7 @@ test('회원 GET 403 뒤 늦은 출석·감사 응답과 열린 정정 초안을
     releaseDenial?.()
     await deniedResponse
     await expect(dialog).toHaveCount(0)
+    await expect(hiddenCorrection).toHaveCount(0)
     releaseReads?.()
     await Promise.all([attendanceFinished, auditFinished])
     await expect
