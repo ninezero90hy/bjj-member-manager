@@ -1,4 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
+import { contrastRatio } from './colorContrast.js'
+import { expectKioskRing } from './kiosk-focus.js'
 import type { KioskLookup, KioskSelection } from '../../src/domain/kioskLookup.ts'
 import type { KioskAttendance } from '../../src/domain/kioskAttendance.ts'
 import {
@@ -59,6 +61,11 @@ async function expectKioskSurface(page: Page) {
   await expect(surface).toHaveAttribute('data-kiosk-surface', 'true')
   await expect(surface).toHaveCSS('background-color', 'rgb(247, 247, 248)')
   await expect(surface.locator('.kiosk-card')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  const shadow = await surface
+    .locator('.kiosk-card')
+    .evaluate((element) => getComputedStyle(element).boxShadow)
+  expect(shadow).toContain('0px 1px 3px 0px')
+  expect(shadow).toContain('0px 1px 2px -1px')
 }
 
 function expectPlayback(page: Page, expected: readonly string[]) {
@@ -86,10 +93,11 @@ test('등록 기기 중복 후보의 확인은 별도의 출석 저장 버튼을
     expect(route.request().url()).not.toContain('1001')
     return route.fulfill({ json: lookup })
   })
+  const selectionRequests: Route[] = []
   await page.route('**/api/kiosk/member-selections?branchId=*', (route) => {
     expect(route.request().postDataJSON()).toEqual({ selectionToken: TOKEN_A })
     expect(route.request().url()).not.toContain(TOKEN_A)
-    return route.fulfill({ json: RESULT })
+    selectionRequests.push(route)
   })
   await page.goto('/kiosk/suwon')
   const registeredMark = page.locator('.brand-mark')
@@ -99,7 +107,24 @@ test('등록 기기 중복 후보의 확인은 별도의 출석 저장 버튼을
   await expect(page.getByRole('heading', { name: '본인을 선택해주세요' })).toBeVisible()
   await expectKioskSurface(page)
   expect(writes).toHaveLength(0)
-  await page.getByRole('button', { name: '가상회원 선택' }).click()
+  const chosen = page.getByRole('button', { name: '가상회원 선택' })
+  const other = page.getByRole('button', { name: '가상가족 선택' })
+  await chosen.click()
+  await expect.poll(() => selectionRequests.length).toBe(1)
+  try {
+    await expect(chosen).toBeDisabled()
+    await expect(other).toBeDisabled()
+    await expect(chosen).toHaveAttribute('data-selection-pending', 'true')
+    await expect(other).not.toHaveAttribute('data-selection-pending')
+    await expect(chosen).toHaveCSS('border-color', 'rgb(0, 102, 255)')
+    const markup = await page.locator('.kiosk-candidates').innerHTML()
+    expect(markup).not.toContain(TOKEN_A)
+    expect(markup).not.toContain(TOKEN_B)
+    expect(writes).toHaveLength(1)
+  } finally {
+    await selectionRequests[0]!.fulfill({ json: RESULT })
+  }
+  await expect(page.locator('[data-selection-pending]')).toHaveCount(0)
   await expect(page.getByRole('heading', { name: '가상회원님' })).toBeVisible()
   await expect(registeredMark).toHaveCount(0)
   expect(writes).toHaveLength(1)
@@ -114,6 +139,71 @@ test('등록 기기 중복 후보의 확인은 별도의 출석 저장 버튼을
   await page.clock.fastForward(30000)
   await expect(page.locator('.digit-slots')).toHaveAttribute('aria-label', '4자리 중 0자리 입력됨')
   await expect(page.getByText('가상회원님')).toHaveCount(0)
+})
+
+test('후보 선택 대기 표지는 재입력·취소·30초 초기화와 실패에서 지워진다', async ({ page }) => {
+  await connectedKiosk(page)
+  const routes: Route[] = []
+  const lookup: KioskLookup = {
+    outcome: 'choose',
+    candidates: [
+      { displayName: '가상회원', selectionToken: TOKEN_A },
+      { displayName: '가상가족', selectionToken: TOKEN_B },
+    ],
+  }
+  let lookupCount = 0
+  let checkInCount = 0
+  await page.route('**/api/kiosk/member-lookups?branchId=*', (route) => {
+    lookupCount += 1
+    expect(route.request().postDataJSON()).toEqual({ lastFour: '1001' })
+    return route.fulfill({ json: lookup })
+  })
+  await page.route('**/api/kiosk/member-selections?branchId=*', (route) => {
+    routes.push(route)
+  })
+  await page.route('**/api/kiosk/check-ins?branchId=*', (route) => {
+    checkInCount += 1
+    return route.abort()
+  })
+  await page.goto('/kiosk/suwon')
+  try {
+    await enterDigits(page, '1001')
+    await page.getByRole('button', { name: '가상회원 선택' }).click()
+    await expect.poll(() => routes.length).toBe(1)
+    await expect(page.getByRole('button', { name: '가상회원 선택' })).toHaveAttribute(
+      'data-selection-pending',
+      'true',
+    )
+    await page.getByRole('button', { name: '다시 입력', exact: true }).click()
+    await expect(page.locator('[data-selection-pending]')).toHaveCount(0)
+    await enterDigits(page, '1001')
+    const next = page.getByRole('button', { name: '가상가족 선택' })
+    await next.click()
+    await expect.poll(() => routes.length).toBe(2)
+    // 취소된 요청은 응답 전달이 불가능할 수 있어 늦은 완료 자체를 증명하지 않는다.
+    await routes[0]!.fulfill({ json: RESULT }).catch(() => undefined)
+    await expect(next).toHaveAttribute('data-selection-pending', 'true')
+    await expect(page.getByRole('button', { name: '가상회원 선택' })).not.toHaveAttribute(
+      'data-selection-pending',
+    )
+    await page.clock.fastForward(30000)
+    await expect(page.locator('[data-selection-pending]')).toHaveCount(0)
+    await expect(page.locator('.digit-slots')).toHaveAttribute(
+      'aria-label',
+      '4자리 중 0자리 입력됨',
+    )
+    await routes[1]!.fulfill({ json: RESULT }).catch(() => undefined)
+    await enterDigits(page, '1001')
+    await page.getByRole('button', { name: '가상회원 선택' }).click()
+    await expect.poll(() => routes.length).toBe(3)
+    await routes[2]!.fulfill({ status: 503, json: { code: 'UNAVAILABLE' } })
+    await expect(page.getByRole('alert')).toBeVisible()
+    await expect(page.locator('[data-selection-pending]')).toHaveCount(0)
+    expect(lookupCount).toBe(3)
+    expect(checkInCount).toBe(0)
+  } finally {
+    for (const route of routes) await route.abort().catch(() => undefined)
+  }
 })
 
 test('이용 불가 확인은 만료 배지만 제거하고 두 문장을 별도 줄로 표시한다', async ({ page }) => {
@@ -996,6 +1086,7 @@ test('지점 선택에서 설정 확인과 기기 연결 대기까지 페이지�
   }
   const code = page.getByLabel('태블릿 연결 코드')
   await expect(code).toBeFocused()
+  await expectKioskRing(code, 'rgb(82, 82, 91)')
   await expectKioskSurface(page)
   await expect(entryMark).toHaveCount(0)
   await code.fill(TOKEN_A)
@@ -1170,17 +1261,29 @@ for (const viewport of [
     await expect(status).toHaveCount(1)
     await expect(status).toHaveText('본인을 선택해주세요')
     await expect(first).toBeFocused()
-    await expect(first).toHaveCSS('outline-style', 'solid')
-    await expect(first).toHaveCSS('outline-width', '3px')
+    await expectKioskRing(first)
+    await expect(first).toHaveCSS('border-color', 'rgb(0, 102, 255)')
+    const candidateColors = await first.evaluate((element) => ({
+      foreground: getComputedStyle(element).color,
+      background: getComputedStyle(element).backgroundColor,
+      border: getComputedStyle(element).borderColor,
+    }))
+    expect(candidateColors.foreground).toBe('rgb(0, 94, 235)')
+    expect(candidateColors.background).toBe('rgb(242, 247, 255)')
+    await expect(first.locator('span').last()).toHaveCSS('color', 'rgb(0, 94, 235)')
+    expect(candidateColors.border).toBe('rgb(0, 102, 255)')
+    expect(
+      contrastRatio(candidateColors.foreground, candidateColors.background),
+    ).toBeGreaterThanOrEqual(4.5)
     await page.keyboard.press('Tab')
-    await expect(kiosk.getByRole('button', { name: '가상가족 선택' })).toBeFocused()
+    await expectKioskRing(kiosk.getByRole('button', { name: '가상가족 선택' }))
     await page.keyboard.press('Shift+Tab')
     await expect(first).toBeFocused()
     await page.keyboard.press('Enter')
     const save = kiosk.getByRole('button', { name: '출석 저장', exact: true })
     const reset = kiosk.getByRole('button', { name: '다시 입력', exact: true })
     await expect(save).toBeFocused()
-    await expect(save).toHaveCSS('outline-width', '3px')
+    await expectKioskRing(save)
     await expect(status).toHaveText('회원권 조회 결과')
     await expect(kiosk.getByText('회원권 세부 정보', { exact: true })).toHaveCount(0)
     await expect(kiosk.getByRole('heading', { name: `${fullName}님` })).toBeVisible()
@@ -1192,8 +1295,7 @@ for (const viewport of [
     const home = kiosk.getByRole('button', { name: '처음으로', exact: true })
     await expect(kiosk.getByRole('heading', { name: '출석이 저장되었습니다' })).toBeVisible()
     await expect(home).toBeFocused()
-    await expect(home).toHaveCSS('outline-style', 'solid')
-    await expect(home).toHaveCSS('outline-width', '3px')
+    await expectKioskRing(home)
     await expect(status).toHaveText('출석이 저장되었습니다')
     await expect(kiosk.getByText(`${fullName}님 · 09:00:00`)).toBeVisible()
     await expect(status).not.toContainText(fullName)
@@ -1250,3 +1352,164 @@ test('기기 연결 필요·해제·지점 이동에서 단계 초점과 회원 
   await expect(code).toBeFocused()
   await expect(firstNumber).toHaveCount(0)
 })
+
+for (const mode of ['registered', 'preview'] as const) {
+  test(`${mode} 키오스크 입력 피드백은 네 자리만으로 조회하거나 저장하지 않는다`, async ({
+    page,
+  }) => {
+    if (mode === 'registered') await connectedKiosk(page)
+    await page.setViewportSize({ width: 320, height: 568 })
+    const requests: string[] = []
+    page.on('request', (request) => {
+      if (
+        /\/api\/kiosk\/(member-lookups|member-selections|check-ins)|\/api\/preview\/branches\/[^/]+\/kiosk/.test(
+          request.url(),
+        )
+      )
+        requests.push(request.url())
+    })
+    await page.goto('/kiosk/suwon')
+    const clear = page.getByRole('button', { name: '전체 삭제', exact: true })
+    for (const viewport of [
+      { width: 390, height: 760 },
+      { width: 1024, height: 768 },
+    ]) {
+      await page.setViewportSize(viewport)
+      const digit = page.getByRole('button', { name: '숫자 1', exact: true })
+      await expect(digit).toHaveCSS('font-size', '28px')
+      await expect(digit).toHaveCSS('font-weight', '600')
+      await expect(clear).toHaveCSS('font-size', '14px')
+      await expect(page.getByRole('button', { name: '마지막 숫자 지우기', exact: true })).toHaveCSS(
+        'font-size',
+        '14px',
+      )
+    }
+    await page.setViewportSize({ width: 320, height: 568 })
+    if (mode === 'preview') await expect(clear).toBeDisabled()
+    await expect(clear).toHaveCSS('background-color', 'rgb(255, 246, 235)')
+    await expect(clear).toHaveCSS('color', 'rgb(133, 84, 0)')
+    for (const button of [
+      clear,
+      page.getByRole('button', { name: '마지막 숫자 지우기', exact: true }),
+    ]) {
+      const layout = await button.evaluate((element) => {
+        const bounds = element.getBoundingClientRect()
+        const icon = element.querySelector('svg')
+        if (!icon) throw new Error('삭제 아이콘 확인 실패')
+        const range = document.createRange()
+        const text = Array.from(element.childNodes).find(
+          (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+        )
+        if (!text) throw new Error('삭제 레이블 확인 실패')
+        range.selectNodeContents(text)
+        const label = range.getBoundingClientRect()
+        const glyph = icon.getBoundingClientRect()
+        return {
+          direction: getComputedStyle(element).flexDirection,
+          width: bounds.width,
+          height: bounds.height,
+          fits: [label, glyph].every(
+            (part) =>
+              part.left >= bounds.left &&
+              part.right <= bounds.right &&
+              part.top >= bounds.top &&
+              part.bottom <= bounds.bottom,
+          ),
+        }
+      })
+      expect(layout.direction).toBe('row')
+      expect(layout.width).toBeGreaterThanOrEqual(48)
+      expect(layout.height).toBeGreaterThanOrEqual(48)
+      expect(layout.fits).toBe(true)
+    }
+    const submit = page.getByRole('button', { name: '회원 확인', exact: true })
+    await expect(submit).toBeDisabled()
+    await expect(submit).toHaveCSS('background-color', 'rgb(228, 228, 231)')
+    await expect(submit).toHaveCSS('color', 'rgb(82, 82, 91)')
+    const disabledColors = await submit.evaluate((element) => ({
+      foreground: getComputedStyle(element).color,
+      background: getComputedStyle(element).backgroundColor,
+    }))
+    expect(
+      contrastRatio(disabledColors.foreground, disabledColors.background),
+    ).toBeGreaterThanOrEqual(4.5)
+    const emptySlot = page.locator('.digit-slots span').first()
+    const emptyColors = await emptySlot.evaluate((element) => ({
+      border: getComputedStyle(element).borderColor,
+      background: getComputedStyle(element).backgroundColor,
+    }))
+    expect(emptyColors.background).toBe('rgb(244, 244, 245)')
+    expect(contrastRatio(emptyColors.border, emptyColors.background)).toBeGreaterThanOrEqual(3)
+    for (const digit of '123') {
+      await page.getByRole('button', { name: `숫자 ${digit}`, exact: true }).click()
+      await expect(submit).toBeDisabled()
+      await expect(submit).toHaveCSS('background-color', 'rgb(228, 228, 231)')
+      await expect(page.getByRole('button', { name: `숫자 ${digit}`, exact: true })).toHaveCSS(
+        'background-color',
+        'rgb(242, 247, 255)',
+      )
+    }
+    await page.getByRole('button', { name: '숫자 4', exact: true }).click()
+    await expect(submit).toBeEnabled()
+    await expect(submit).toHaveCSS('background-color', 'rgb(0, 94, 235)')
+    const fourth = page.getByRole('button', { name: '숫자 4', exact: true })
+    await expect(fourth).toBeDisabled()
+    await expect(fourth).toHaveAttribute('data-last-digit', 'true')
+    await expect(fourth).toHaveCSS('border-color', 'rgb(0, 94, 235)')
+    await expect(fourth).toHaveCSS('background-color', 'rgb(242, 247, 255)')
+    await expect(page.locator('.digit-slots .filled')).toHaveCount(4)
+    const filledColors = await page
+      .locator('.digit-slots .filled')
+      .first()
+      .evaluate((element) => ({
+        border: getComputedStyle(element).borderColor,
+        background: getComputedStyle(element).backgroundColor,
+      }))
+    expect(filledColors.background).toBe('rgb(242, 247, 255)')
+    expect(contrastRatio(filledColors.border, filledColors.background)).toBeGreaterThanOrEqual(3)
+    expect(requests).toEqual([])
+    await page.getByRole('button', { name: '마지막 숫자 지우기', exact: true }).click()
+    await expect(submit).toBeDisabled()
+    await expect(submit).toHaveCSS('background-color', 'rgb(228, 228, 231)')
+    await expect(page.locator('[data-last-digit]')).toHaveCount(0)
+    await page.getByRole('button', { name: '전체 삭제', exact: true }).click()
+    await expect(page.locator('[data-last-digit]')).toHaveCount(0)
+    await expect(page.locator('.digit-slots .filled')).toHaveCount(0)
+    expect(requests).toEqual([])
+    let releaseLookup = () => {}
+    const pendingLookup = new Promise<void>((resolve) => {
+      releaseLookup = resolve
+    })
+    const endpoint =
+      mode === 'registered'
+        ? '**/api/kiosk/member-lookups?branchId=*'
+        : '**/api/preview/branches/*/kiosk'
+    await page.route(endpoint, async (route) => {
+      await pendingLookup
+      await route.fulfill({
+        json: mode === 'registered' ? { outcome: 'not_found', candidates: [] } : [],
+      })
+    })
+    for (const digit of '1234') await page.keyboard.press(digit)
+    await expect(fourth).toHaveAttribute('data-last-digit', 'true')
+    expect(requests).toEqual([])
+    try {
+      await submit.click()
+      const loading = page.getByRole('button', { name: '확인 중…', exact: true })
+      await expect(loading).toBeDisabled()
+      await expect(loading).toHaveCSS('background-color', 'rgb(228, 228, 231)')
+      await expect(loading).toHaveCSS('color', 'rgb(82, 82, 91)')
+      const loadingColors = await loading.evaluate((element) => ({
+        foreground: getComputedStyle(element).color,
+        background: getComputedStyle(element).backgroundColor,
+      }))
+      expect(
+        contrastRatio(loadingColors.foreground, loadingColors.background),
+      ).toBeGreaterThanOrEqual(4.5)
+      expect(requests).toHaveLength(1)
+    } finally {
+      releaseLookup()
+    }
+    await expect(page.getByRole('heading', { name: '회원을 찾을 수 없습니다' })).toBeVisible()
+  })
+}

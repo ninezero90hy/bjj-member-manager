@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test'
+import { contrastRatio } from './colorContrast.js'
+import { expectKioskRing } from './kiosk-focus.js'
 import type { Page } from '@playwright/test'
 
 const FIXTURE_REFERENCE_DATE = '2026-10-05'
@@ -99,13 +101,35 @@ test('태블릿 뒤 4자리 중복 회원 선택과 현재 휴회 상태', async
   await lookupKioskMember(page, '1001')
   await expect(page.getByRole('heading', { name: '본인을 선택해주세요' })).toBeVisible()
   await expect(page.locator('.candidate-button')).toHaveCount(2)
+  const firstCandidate = page.locator('.candidate-button').first()
+  await expect(firstCandidate).toBeFocused()
+  await expect(firstCandidate).toHaveCSS('border-color', 'rgb(0, 102, 255)')
+  const candidateStyle = await firstCandidate.evaluate((element) => ({
+    foreground: getComputedStyle(element).color,
+    background: getComputedStyle(element).backgroundColor,
+    border: getComputedStyle(element).borderColor,
+  }))
+  expect(candidateStyle.foreground).toBe('rgb(0, 94, 235)')
+  expect(candidateStyle.background).toBe('rgb(242, 247, 255)')
+  expect(candidateStyle.border).toBe('rgb(0, 102, 255)')
+  expect(
+    contrastRatio(candidateStyle.foreground, candidateStyle.background),
+  ).toBeGreaterThanOrEqual(4.5)
+  await expectKioskRing(firstCandidate)
+  await expect(firstCandidate.locator('span').last()).toHaveCSS('color', 'rgb(0, 94, 235)')
+  await page.keyboard.press('Tab')
+  await expect(page.locator('.candidate-button').nth(1)).toBeFocused()
+  await expect(page.getByRole('heading', { name: '본인을 선택해주세요' })).toBeVisible()
   await page.clock.fastForward(30000)
   await expect(page.getByRole('heading', { name: '출석 · 회원권 확인' })).toBeVisible()
   await lookupKioskMember(page, '1001')
   await page.getByRole('button', { name: '가상 정상 선택', exact: true }).click()
   await expect(page.getByRole('heading', { name: '가상 정상님', exact: true })).toBeVisible()
   await expect(page.locator('.kiosk-result')).toContainText('이용 중')
-  await page.getByRole('button', { name: '다시 입력', exact: true }).click()
+  const reset = page.getByRole('button', { name: '다시 입력', exact: true })
+  await expect(reset).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expect(reset).toBeFocused()
+  await reset.click()
   await lookupKioskMember(page, '1004')
   await expect(page.getByRole('heading', { name: '가상 휴회님', exact: true })).toBeVisible()
   await expect(page.locator('.kiosk-result')).toContainText('휴회')
@@ -679,3 +703,36 @@ test('가상 키오스크의 동명이인은 이름을 노출하지 않고 다�
     '안내 데스크에 확인해주세요',
   )
 })
+
+for (const viewport of [
+  { width: 320, height: 568 },
+  { width: 390, height: 760 },
+  { width: 768, height: 1024 },
+  { width: 1024, height: 768 },
+]) {
+  test(`${viewport.width}px 가상 키오스크 지점·관리자 링크는 48px 조작 영역을 유지한다`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport)
+    await page.goto('/kiosk')
+    const branch = page.getByRole('link', { name: '수원점', exact: true })
+    await expect(branch).toHaveAttribute('href', '/kiosk/suwon')
+    const branchBounds = await branch.boundingBox()
+    expect(branchBounds?.width).toBeGreaterThanOrEqual(48)
+    expect(branchBounds?.height).toBeGreaterThanOrEqual(48)
+    await branch.click()
+    const brand = page.getByRole('link', { name: 'MAT · 수원점', exact: true })
+    const footer = page.getByRole('link', { name: '관리자 화면으로 돌아가기', exact: true })
+    await expect(brand).toHaveAttribute('href', '/admin/suwon')
+    await expect(brand.locator('img')).toHaveAttribute('src', '/mat-brand.png')
+    await expect(footer).toHaveAttribute('href', '/admin/suwon')
+    for (const link of [brand, footer]) {
+      const bounds = await link.boundingBox()
+      expect(bounds?.width).toBeGreaterThanOrEqual(48)
+      expect(bounds?.height).toBeGreaterThanOrEqual(48)
+      await link.focus()
+      await expectKioskRing(link)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  })
+}

@@ -18,7 +18,7 @@ const MIN_ADMIN_CONTROL_HEIGHT = 44
 const MAX_ADMIN_FORM_WIDTH = 800
 const MIN_ADMIN_TEXTAREA_HEIGHT = 96
 const CHOICE_CONTROL_SIZE = 20
-const SECONDARY_TEXT_COLOR = 'rgb(80, 84, 92)'
+const SECONDARY_TEXT_COLOR = 'rgb(82, 82, 91)'
 
 /** 편집 상태와 관계없이 유지해야 하는 외곽의 가로 위치와 너비를 관측한다. */
 async function horizontalBounds(target: Locator) {
@@ -115,27 +115,32 @@ async function expectKioskDeletion(scope: Locator, screenshot: () => Promise<voi
     {
       button: clear,
       color: 'rgb(133, 84, 0)',
-      background: 'rgba(255, 146, 0, 0.08)',
+      background: 'rgb(255, 246, 235)',
       iconSize: 18,
     },
     {
       button: backspace,
-      color: SECONDARY_TEXT_COLOR,
-      background: 'rgb(247, 247, 248)',
+      color: 'rgb(63, 63, 70)',
+      background: 'rgb(244, 244, 245)',
       iconSize: 22,
     },
   ]) {
     await expect(action.button).toBeEnabled()
+    await expect(action.button).toHaveCSS('color', action.color)
+    await expect(action.button).toHaveCSS('background-color', action.background)
     const appearance = await action.button.evaluate((element) => ({
       fontSize: getComputedStyle(element).fontSize,
       color: getComputedStyle(element).color,
       background: getComputedStyle(element).backgroundColor,
       height: element.getBoundingClientRect().height,
+      direction: getComputedStyle(element).flexDirection,
     }))
+    expect(appearance.direction).toBe('row')
     expect(appearance.fontSize).toBe('14px')
     expect(appearance.color).toBe(action.color)
     expect(appearance.background).toBe(action.background)
-    expect(appearance.height).toBeGreaterThanOrEqual(73)
+    expect(appearance.height).toBeGreaterThanOrEqual(48)
+    expect(contrastRatio(appearance.color, appearance.background)).toBeGreaterThanOrEqual(4.5)
     const icon = action.button.locator('svg')
     await expect(icon).toHaveCount(1)
     await expect(icon).toHaveAttribute('aria-hidden', 'true')
@@ -293,7 +298,7 @@ test('적용된 관리자·키오스크의 모바일 넘침·키보드 포커스
   for (const key of await numberKeys.all()) {
     const bounds = await key.boundingBox()
     expect(bounds?.width).toBeGreaterThanOrEqual(48)
-    expect(bounds?.height).toBeGreaterThanOrEqual(73)
+    expect(bounds?.height).toBeGreaterThanOrEqual(48)
   }
   await expectKioskDeletion(page.getByRole('main'), () =>
     page
@@ -801,6 +806,22 @@ test('태블릿 연결 입력창과 두 버튼은 모바일·세로·가로 화�
       path: testInfo.outputPath(`mat-kiosk-connection-${viewport.width}.png`),
       fullPage: true,
     })
+    const appearance = await code.evaluate((element) => {
+      const style = getComputedStyle(element)
+      return {
+        border: style.borderColor,
+        borderWidth: style.borderWidth,
+        background: style.backgroundColor,
+        color: style.color,
+        radius: style.borderRadius,
+      }
+    })
+    expect(appearance.border).toBe('rgb(113, 113, 122)')
+    expect(appearance.borderWidth).toBe('1px')
+    expect(appearance.background).toBe('rgb(255, 255, 255)')
+    expect(appearance.color).toBe('rgb(24, 24, 27)')
+    expect(appearance.radius).toBe('6px')
+    expect(contrastRatio(appearance.border, appearance.background)).toBeGreaterThanOrEqual(3)
     const expected = await horizontalBounds(retry)
     for (const control of [code, connect, retry]) {
       await expect(control).toBeVisible()
@@ -962,10 +983,10 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
       '같은 이름의 회원이 있거나 후보가 많습니다. 관리자의 확인이 필요합니다.',
       { exact: true },
     )
-    await expectKioskCopy(managerGuide, 14, 'rgb(133, 84, 0)')
+    await expectKioskCopy(managerGuide, 14, 'rgb(82, 82, 91)')
     expect(
       await managerGuide.evaluate((element) => getComputedStyle(element).backgroundColor),
-    ).toBe('rgba(255, 146, 0, 0.08)')
+    ).toBe('rgb(244, 244, 245)')
     await expectNoOverflow()
     await kiosk.getByRole('button', { name: '다시 입력', exact: true }).click()
     lookup = {

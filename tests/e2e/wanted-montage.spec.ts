@@ -454,7 +454,9 @@ for (const width of [1280, 390]) {
         const keys = page.getByRole('button', { name: /^숫자 \d$/ })
         await expect(keys).toHaveCount(10)
         for (const key of await keys.all()) {
-          expect((await key.boundingBox())?.height).toBeGreaterThanOrEqual(73)
+          const bounds = await key.boundingBox()
+          expect(bounds?.height).toBeGreaterThanOrEqual(48)
+          expect(bounds?.width).toBeGreaterThanOrEqual(48)
         }
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(
