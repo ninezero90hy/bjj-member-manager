@@ -323,12 +323,36 @@ test('모바일 미리보기의 가로 넘침·48px 터치와 동작 감소', as
   await expect(page.locator('#demo-digits')).toHaveText('— — — —')
   await expect(clear).toBeDisabled()
   await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' })
+  const highlightColor = await page.evaluate(() => {
+    const probe = document.createElement('span')
+    probe.style.color = 'Highlight'
+    document.body.append(probe)
+    const color = getComputedStyle(probe).color
+    probe.remove()
+    return color
+  })
+  async function expectForcedFocus(target: Locator) {
+    await expect(target).toBeFocused()
+    await expect(target).toHaveCSS('outline-style', 'solid')
+    await expect(target).toHaveCSS('outline-width', '2px')
+    await expect(target).toHaveCSS('outline-offset', '2px')
+    await expect(target).toHaveCSS('outline-color', highlightColor)
+  }
   await search.click()
+  await page.keyboard.press('Shift+Tab')
+  await expect(page.getByRole('button', { name: '어두운 테마' })).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expectForcedFocus(page.getByRole('link', { name: '키오스크', exact: true }))
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: '어두운 테마' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expectForcedFocus(search)
   await page.keyboard.press('Tab')
   await expect(firstDigit).toBeFocused()
   await expect(firstDigit).toHaveCSS('outline-style', 'solid')
   await expect(firstDigit).toHaveCSS('outline-width', '2px')
   await expect(firstDigit).toHaveCSS('outline-offset', '2px')
+  await expect(firstDigit).toHaveCSS('outline-color', highlightColor)
 })
 
 test('앱 전체의 공통 폰트·입력·상태와 디자인 미리보기 연결', async ({ page }, testInfo) => {
