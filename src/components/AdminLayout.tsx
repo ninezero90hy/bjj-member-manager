@@ -1,3 +1,5 @@
+import { Button } from './ui/button'
+import { Card } from './ui/card'
 import {
   ArrowUpRight,
   CalendarCheck,
@@ -70,46 +72,43 @@ function AdminBranchAccessNotice({ unavailable = false }: { unavailable?: boolea
         if (event.target instanceof HTMLElement) previousFocus.current = event.target
       }}
     >
-      <section className="panel">
-        <h1 ref={title} tabIndex={-1}>
-          {unavailable ? '이 지점에 접근할 수 없습니다' : '배정된 지점이 없습니다'}
-        </h1>
-        {moving && <PageSkeleton />}
-        {!moving && (
-          <>
-            <p>총관리자에게 지점 배정을 요청해주세요.</p>
-            <nav className="branch-access-links" aria-label="접근 가능한 지점">
-              {session?.dojos.map((dojo) => (
-                <Link
-                  className="button button-outline"
-                  key={dojo.id}
-                  to={`/admin/${dojo.slug}`}
-                  state={{ focusFromAccessNotice: true }}
-                >
-                  {dojo.name} 열기
-                </Link>
-              ))}
-              {session?.admin.role === 'super_admin' && (
-                <Link
-                  className="button button-outline"
-                  to="/admin/accounts"
-                  state={{ focusFromAccessNotice: true }}
-                >
-                  관리자 계정 관리
-                </Link>
-              )}
-            </nav>
-            <div className="branch-access-links">
-              <button className="button button-outline" onClick={() => void refreshSession()}>
-                권한 다시 확인
-              </button>
-              <button className="button button-outline" onClick={() => void logout()}>
-                로그아웃
-              </button>
-            </div>
-          </>
-        )}
-      </section>
+      <Card asChild>
+        <section className="panel">
+          <h1 ref={title} tabIndex={-1}>
+            {unavailable ? '이 지점에 접근할 수 없습니다' : '배정된 지점이 없습니다'}
+          </h1>
+          {moving && <PageSkeleton />}
+          {!moving && (
+            <>
+              <p>총관리자에게 지점 배정을 요청해주세요.</p>
+              <nav className="branch-access-links" aria-label="접근 가능한 지점">
+                {session?.dojos.map((dojo) => (
+                  <Button asChild size="lg" variant="outline" key={dojo.id}>
+                    <Link to={`/admin/${dojo.slug}`} state={{ focusFromAccessNotice: true }}>
+                      {dojo.name} 열기
+                    </Link>
+                  </Button>
+                ))}
+                {session?.admin.role === 'super_admin' && (
+                  <Button asChild size="lg" variant="outline">
+                    <Link to="/admin/accounts" state={{ focusFromAccessNotice: true }}>
+                      관리자 계정 관리
+                    </Link>
+                  </Button>
+                )}
+              </nav>
+              <div className="branch-access-links">
+                <Button size="lg" variant="outline" onClick={() => void refreshSession()}>
+                  권한 다시 확인
+                </Button>
+                <Button size="lg" variant="outline" onClick={() => void logout()}>
+                  로그아웃
+                </Button>
+              </div>
+            </>
+          )}
+        </section>
+      </Card>
     </main>
   )
 }
@@ -170,7 +169,7 @@ export function AdminLayout({
   const availableBranches = mode === 'preview' ? branches : (session?.dojos ?? [])
   const branch = availableBranches.find((candidate) => candidate.slug === branchSlug)
   if (!branch && awaitingRoute) return <SessionLoadingPage />
-  if (!branch && mode === 'preview') return <NotFoundPage />
+  if (!branch && mode === 'preview') return <NotFoundPage admin />
   if (!branch) return <AdminBranchAccessNotice unavailable />
   const adminPath = `/admin/${branch.slug}`
   const pendingSlug = getAdminNavigationBranchSlug(transition)
@@ -261,21 +260,19 @@ export function AdminLayout({
               </label>
             )}
             {!returning && (
-              <Link
-                className="button button-outline"
-                to={`/kiosk/${branch.slug}`}
-                data-return-protected
-              >
-                태블릿 화면
-                <ArrowUpRight size={16} aria-hidden="true" />
-              </Link>
+              <Button asChild size="lg" variant="outline">
+                <Link to={`/kiosk/${branch.slug}`} data-return-protected>
+                  태블릿 화면
+                  <ArrowUpRight size={16} aria-hidden="true" />
+                </Link>
+              </Button>
             )}
             {!returning && session && (
               <div className="admin-session-control" data-return-protected>
                 <span>{session.admin.name}</span>
-                <button className="button button-outline" onClick={() => void logout()}>
+                <Button size="lg" variant="outline" onClick={() => void logout()}>
                   로그아웃
-                </button>
+                </Button>
               </div>
             )}
           </header>

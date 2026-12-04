@@ -245,8 +245,13 @@ test('앱 전체의 공통 폰트·입력·상태와 디자인 미리보기 연�
   expect(fieldHeight).toBeGreaterThanOrEqual(44)
   const activeBadge = page.locator('.status-active').first()
   await expect(activeBadge).toBeVisible()
-  expect(await activeBadge.evaluate((badge) => getComputedStyle(badge).color)).toBe(
-    'rgb(11, 112, 85)',
+  const badgeColors = await activeBadge.evaluate((badge) => ({
+    foreground: getComputedStyle(badge).color,
+    background: getComputedStyle(badge).backgroundColor,
+  }))
+  expect(badgeColors.foreground).toBe('rgb(22, 101, 52)')
+  expect(contrastRatio(badgeColors.foreground, badgeColors.background)).toBeGreaterThanOrEqual(
+    MIN_TEXT_CONTRAST,
   )
   const sidebarColors = await page
     .locator(
@@ -410,9 +415,9 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
       ),
     ).toHaveCount(0)
     const appearances = {
-      primary: { background: 'rgb(0, 94, 235)', foreground: 'rgb(255, 255, 255)' },
-      outline: { background: 'rgb(255, 255, 255)', foreground: 'rgb(23, 23, 25)' },
-      danger: { background: 'rgb(180, 35, 50)', foreground: 'rgb(255, 255, 255)' },
+      primary: { background: 'rgb(24, 24, 27)', foreground: 'rgb(250, 250, 250)', radius: '6px' },
+      outline: { background: 'rgb(255, 255, 255)', foreground: 'rgb(0, 0, 0)', radius: '6px' },
+      danger: { background: 'rgb(180, 35, 50)', foreground: 'rgb(255, 255, 255)', radius: '6px' },
     }
     const buttons = [
       { name: '상품 등록', appearance: 'primary', tab: '회원권 상품' },
@@ -440,8 +445,13 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
         )
         .toEqual({
           ...appearances[button.appearance],
-          radius: '8px',
         })
+      expect(
+        contrastRatio(
+          appearances[button.appearance].foreground,
+          appearances[button.appearance].background,
+        ),
+      ).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST)
     }
     await page.getByRole('tab', { name: '회원권 상품', exact: true }).click()
     await page.screenshot({
@@ -449,7 +459,7 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
       fullPage: true,
     })
     const productList = page.locator('.settings-list.settings-products-list')
-    const devicesPanel = page.getByRole('region', { name: '출석 태블릿 관리' })
+    const devicesPanel = page.locator('.settings-list.settings-devices-list')
     const outlinesByTab = {
       '회원권 상품': [
         productList,
@@ -513,21 +523,27 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
       for (const editor of [
         {
           button: '태블릿 등록',
-          control: devicesPanel.getByRole('textbox', { name: '기기 이름', exact: true }),
+          dialog: page.getByRole('dialog', { name: '태블릿 등록', exact: true }),
+          control: page.getByRole('textbox', { name: '기기 이름', exact: true }),
         },
         {
           button: `${device.name} 해제`,
-          control: devicesPanel.getByRole('checkbox', { name: '기기 해제를 확인했습니다' }),
+          dialog: page.getByRole('alertdialog', { name: `${device.name} 해제`, exact: true }),
+          control: page.getByRole('checkbox', { name: '기기 해제를 확인했습니다' }),
         },
         {
           button: `${device.name} 연결 코드 발급`,
-          control: devicesPanel.getByRole('form', { name: '기기 자격 증명 발급' }),
+          dialog: page.getByRole('dialog', {
+            name: `${device.name} 연결 코드 발급·교체`,
+            exact: true,
+          }),
+          control: page.getByRole('form', { name: '기기 자격 증명 발급' }),
         },
       ]) {
         await devicesPanel.getByRole('button', { name: editor.button, exact: true }).click()
         await expect(editor.control).toBeVisible()
         await expectSettingsOutlines(width)
-        await devicesPanel.getByRole('button', { name: '닫기', exact: true }).click()
+        await editor.dialog.getByRole('button', { name: '닫기', exact: true }).click()
         await expect(editor.control).not.toBeVisible()
         await expectSettingsOutlines(width)
       }

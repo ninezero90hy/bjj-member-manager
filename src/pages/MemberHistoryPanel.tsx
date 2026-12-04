@@ -3,6 +3,10 @@ import type { ManagedMember } from '../domain/memberManagement'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode, RefObject } from 'react'
 import { EmptyState } from '../components/shared'
+import { Table } from '../components/ui/table'
+import { Card } from '../components/ui/card'
+import { Button } from '../components/ui/button'
+import { TabsList, TabsTrigger } from '../components/ui/tabs'
 import type {
   MemberHistory,
   MembershipChangeHistory,
@@ -274,7 +278,7 @@ function HistoryTable<Row extends { id: string }>({
         {title}
       </h3>
       <div className="table-scroll">
-        <table>
+        <Table>
           <caption className="sr-only">{title}</caption>
           <thead>
             <tr>
@@ -300,7 +304,7 @@ function HistoryTable<Row extends { id: string }>({
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       </div>
     </section>
   )
@@ -534,9 +538,14 @@ function ScopedMemberHistoryPanel({
             </h3>
           )}
           <p>회원권 이력을 불러오지 못했습니다.</p>
-          <button type="button" onClick={() => setRevision((value) => value + 1)}>
+          <Button
+            size="lg"
+            variant="outline"
+            type="button"
+            onClick={() => setRevision((value) => value + 1)}
+          >
             이력 다시 조회
-          </button>
+          </Button>
         </div>
       )
     }
@@ -582,40 +591,42 @@ function ScopedMemberHistoryPanel({
   }
 
   return (
-    <section className="panel" aria-label="회원권 이력" aria-busy={loading}>
-      <div className="section-heading">
-        <h2>회원권 이력</h2>
-        {!authenticated && <span className="preview-tag">가상 이력 · 조회 전용</span>}
-      </div>
-      {managedTabs && state?.status === 'ready' && (
-        <div className="member-history-tabs" role="tablist" aria-label="회원권 이력 종류">
-          {historyTabs.map((tab, index) => (
-            <button
-              key={tab}
-              ref={(button) => {
-                if (button) {
-                  tabButtons.current.set(tab, button)
-                  return
-                }
-                tabButtons.current.delete(tab)
-              }}
-              id={`${prefix}-tab-${index}`}
-              type="button"
-              role="tab"
-              className="member-detail-tab"
-              aria-controls={`${prefix}-panel-${index}`}
-              aria-selected={selectedTab === tab}
-              tabIndex={selectedTab === tab ? 0 : -1}
-              onClick={() => onSelectTab(tab)}
-              onKeyDown={(event) => navigateTabs(event, index)}
-            >
-              {tab}
-            </button>
-          ))}
+    <Card asChild>
+      <section className="panel" aria-label="회원권 이력" aria-busy={loading}>
+        <div className="section-heading">
+          <h2>회원권 이력</h2>
+          {!authenticated && <span className="preview-tag">가상 이력 · 조회 전용</span>}
         </div>
-      )}
-      {renderHistory()}
-    </section>
+        {managedTabs && state?.status === 'ready' && (
+          <TabsList className="member-history-tabs" role="tablist" aria-label="회원권 이력 종류">
+            {historyTabs.map((tab, index) => (
+              <TabsTrigger
+                key={tab}
+                ref={(button) => {
+                  if (button) {
+                    tabButtons.current.set(tab, button)
+                    return
+                  }
+                  tabButtons.current.delete(tab)
+                }}
+                id={`${prefix}-tab-${index}`}
+                type="button"
+                role="tab"
+                className="member-detail-tab"
+                aria-controls={`${prefix}-panel-${index}`}
+                aria-selected={selectedTab === tab}
+                tabIndex={selectedTab === tab ? 0 : -1}
+                onClick={() => onSelectTab(tab)}
+                onKeyDown={(event) => navigateTabs(event, index)}
+              >
+                {tab}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        )}
+        {renderHistory()}
+      </section>
+    </Card>
   )
 }
 

@@ -126,7 +126,7 @@ const router = createBrowserRouter(
         <Route path="/admin/accounts" loader={loadAccountsRoute} element={<AdminAccountsPage />} />
         <Route path="/admin" element={<AdminLandingPage />} />
         <Route id={ADMIN_BRANCH_ROUTE_ID} path="/admin/:branchSlug" element={<AdminLayout />}>
-          <Route errorElement={<RouteErrorPage />}>
+          <Route errorElement={<RouteErrorPage admin />}>
             <Route index loader={loadDashboardRoute} element={<DashboardPage />} />
             <Route path="members" loader={loadMembersRoute} element={<MembersPage />} />
             <Route

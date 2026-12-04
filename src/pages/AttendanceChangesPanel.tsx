@@ -1,4 +1,6 @@
-import { Button } from '@montage-ui/core'
+import { Button } from '../components/ui/button'
+import { Table } from '../components/ui/table'
+import { Card } from '../components/ui/card'
 import { attendanceAuditTime } from '../domain/adminAttendance'
 import { useState } from 'react'
 import { useAttendanceChanges } from '../hooks/useAttendanceChanges'
@@ -28,7 +30,8 @@ export function AttendanceChangesPanel({
         <>
           <p role="alert">{state.error}</p>
           <Button
-            className="montage-button"
+            size="lg"
+            variant="outline"
             type="button"
             onClick={() => setRetryRevision((value) => value + 1)}
           >
@@ -39,7 +42,7 @@ export function AttendanceChangesPanel({
     if (!state.result?.entries.length) return <p>저장된 출석 변경 이력이 없습니다.</p>
     return (
       <div className="table-scroll" role="region" aria-label="출석 변경 이력 표" tabIndex={0}>
-        <table className="attendance-audit-table">
+        <Table className="attendance-audit-table">
           <caption className="sr-only">출석 변경 이력</caption>
           <thead>
             <tr>
@@ -101,14 +104,16 @@ export function AttendanceChangesPanel({
               )
             })}
           </tbody>
-        </table>
+        </Table>
       </div>
     )
   }
   return (
-    <section className="panel attendance-changes" aria-label="출석 변경 이력">
-      <h2>출석 변경 이력</h2>
-      {renderChanges()}
-    </section>
+    <Card asChild>
+      <section className="panel attendance-changes" aria-label="출석 변경 이력">
+        <h2>출석 변경 이력</h2>
+        {renderChanges()}
+      </section>
+    </Card>
   )
 }

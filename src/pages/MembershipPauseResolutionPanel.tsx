@@ -1,3 +1,5 @@
+import { Button } from '../components/ui/button'
+import { Textarea } from '../components/ui/textarea'
 import { useEffect, useRef, useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import { MemberDialogDescription } from '../components/shared'
@@ -90,17 +92,19 @@ export function MembershipPauseResolutionPanel({
   const label = action === 'cancel' ? '휴회 취소' : '휴회 조기 복귀'
   return (
     <>
-      <button
+      <Button
+        size="lg"
         ref={opener}
+        className="membership-resolution-trigger"
         type="button"
-        className="button button-outline"
+        variant="outline"
         onClick={() => {
           cancelAnimationFrame(focusFrame.current ?? 0)
           onOpen()
         }}
       >
         {label} {pause.requestedStartDate} ~ {pause.requestedEndDate}
-      </button>
+      </Button>
       {open && (
         <AdminActionDialog
           open
@@ -175,7 +179,7 @@ export function MembershipPauseResolutionPanel({
               <fieldset className="registration-fields" disabled={mutation.locked}>
                 <label>
                   취소·복귀 사유(선택)
-                  <textarea
+                  <Textarea
                     maxLength={2000}
                     value={input.reason}
                     onChange={(event) =>
@@ -199,21 +203,23 @@ export function MembershipPauseResolutionPanel({
                 </p>
               )}
               <div className="toolbar admin-action-footer">
-                <button
+                <Button
+                  size="lg"
                   type="button"
-                  className="button button-outline"
+                  variant="outline"
                   disabled={mutation.locked}
                   onClick={closeDialog}
                 >
                   취소
-                </button>
-                <button
-                  className="button button-primary"
+                </Button>
+                <Button
+                  size="lg"
+                  variant="default"
                   type="submit"
                   disabled={mutation.busy || (!mutation.locked && !input.confirmed)}
                 >
                   {mutation.locked ? '같은 요청 다시 확인' : '저장'}
-                </button>
+                </Button>
               </div>
             </form>
           </section>

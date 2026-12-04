@@ -1,4 +1,7 @@
-import { Button } from '@montage-ui/core'
+import { Button } from '../components/ui/button'
+import { Card } from '../components/ui/card'
+import { Input } from '../components/ui/input'
+import { TabsList, TabsTrigger } from '../components/ui/tabs'
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { AttendanceChangesPanel } from './AttendanceChangesPanel'
 import { useAdminAttendance } from '../hooks/useAdminAttendance'
@@ -129,7 +132,7 @@ function BranchAttendancePanel() {
       return (
         <>
           <p role="alert">{current.error}</p>
-          <Button className="montage-button" type="button" onClick={retry}>
+          <Button size="lg" variant="outline" type="button" onClick={retry}>
             출석 다시 조회
           </Button>
         </>
@@ -138,155 +141,168 @@ function BranchAttendancePanel() {
   }
 
   return (
-    <section className="panel" aria-label="기간별 출석 기록" aria-busy={current.loading}>
-      <form
-        className="attendance-range-filter montage-member-pilot"
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault()
-          const selection: AttendanceRangeSelection =
-            displayedDraft.period === 'custom'
-              ? { startDate: displayedDraft.startDate, endDate: displayedDraft.endDate }
-              : { period: displayedDraft.period }
-          if ('startDate' in selection) {
-            try {
-              resolveAttendanceRange(selection, serverToday ?? '')
-            } catch {
-              setInputError('시작일과 종료일을 확인해주세요. 시작일은 종료일보다 늦을 수 없습니다.')
-              return
-            }
-          }
-          setInputError('')
-          setDraft(displayedDraft)
-          setApplied({
-            selection,
-            filters: { q: displayedDraft.q.trim(), includeExpired: displayedDraft.includeExpired },
-            selectedMemberId: selectedMember?.memberId,
-            draftRevision: displayedDraft.revision,
-            revision: applied.revision + 1,
-          })
-        }}
-      >
-        <label className="date-filter-field attendance-period-field">
-          조회 기간
-          <SelectControl
-            value={displayedDraft.period}
-            disabled={!serverToday}
-            onChange={(event) => {
-              const selected = PERIOD_OPTIONS.find((option) => option.value === event.target.value)
-              if (!selected || !serverToday) return
-              const dates =
-                selected.value === 'custom'
-                  ? { startDate: displayedDraft.startDate, endDate: displayedDraft.endDate }
-                  : resolveAttendanceRange({ period: selected.value }, serverToday)
-              setDraft({
-                ...displayedDraft,
-                ...dates,
-                period: selected.value,
-                revision: displayedDraft.revision + 1,
-              })
-              setInputError('')
-            }}
-          >
-            {PERIOD_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </SelectControl>
-        </label>
-        <label className="date-filter-field">
-          시작일
-          <input
-            type="date"
-            required
-            disabled={!serverToday}
-            value={displayedDraft.startDate}
-            aria-invalid={Boolean(inputError)}
-            aria-describedby={inputError ? 'attendance-range-error' : undefined}
-            onChange={(event) => {
-              setDraft({
-                ...displayedDraft,
-                period: 'custom',
-                startDate: event.target.value,
-                revision: displayedDraft.revision + 1,
-              })
-              setInputError('')
-            }}
-          />
-        </label>
-        <label className="date-filter-field">
-          종료일
-          <input
-            type="date"
-            required
-            disabled={!serverToday}
-            value={displayedDraft.endDate}
-            aria-invalid={Boolean(inputError)}
-            aria-describedby={inputError ? 'attendance-range-error' : undefined}
-            onChange={(event) => {
-              setDraft({
-                ...displayedDraft,
-                period: 'custom',
-                endDate: event.target.value,
-                revision: displayedDraft.revision + 1,
-              })
-              setInputError('')
-            }}
-          />
-        </label>
-        <label className="date-filter-field attendance-name-field">
-          이름
-          <input
-            type="search"
-            value={displayedDraft.q}
-            onChange={(event) => setDraft({ ...displayedDraft, q: event.currentTarget.value })}
-            placeholder="이름 검색"
-            autoComplete="off"
-          />
-        </label>
-        <div className="attendance-expired-option">
-          <label className="attendance-expired-field">
-            <input
-              type="checkbox"
-              checked={displayedDraft.includeExpired}
-              aria-describedby="attendance-expired-reference"
-              onChange={(event) =>
-                setDraft({ ...displayedDraft, includeExpired: event.currentTarget.checked })
+    <Card asChild>
+      <section className="panel" aria-label="기간별 출석 기록" aria-busy={current.loading}>
+        <form
+          className="attendance-range-filter"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault()
+            const selection: AttendanceRangeSelection =
+              displayedDraft.period === 'custom'
+                ? { startDate: displayedDraft.startDate, endDate: displayedDraft.endDate }
+                : { period: displayedDraft.period }
+            if ('startDate' in selection) {
+              try {
+                resolveAttendanceRange(selection, serverToday ?? '')
+              } catch {
+                setInputError(
+                  '시작일과 종료일을 확인해주세요. 시작일은 종료일보다 늦을 수 없습니다.',
+                )
+                return
               }
-            />
-            만료 회원 포함
-          </label>
-          <span className="attendance-expired-reference" id="attendance-expired-reference">
-            현재 회원권 상태 기준
-          </span>
-        </div>
-        <Button
-          className="montage-button attendance-query-button"
-          size="large"
-          type="submit"
-          disabled={current.loading}
+            }
+            setInputError('')
+            setDraft(displayedDraft)
+            setApplied({
+              selection,
+              filters: {
+                q: displayedDraft.q.trim(),
+                includeExpired: displayedDraft.includeExpired,
+              },
+              selectedMemberId: selectedMember?.memberId,
+              draftRevision: displayedDraft.revision,
+              revision: applied.revision + 1,
+            })
+          }}
         >
-          조회
-        </Button>
-        {inputError && (
-          <p className="form-error attendance-range-error" id="attendance-range-error" role="alert">
-            {inputError}
-          </p>
+          <label className="date-filter-field attendance-period-field">
+            조회 기간
+            <SelectControl
+              value={displayedDraft.period}
+              disabled={!serverToday}
+              onChange={(event) => {
+                const selected = PERIOD_OPTIONS.find(
+                  (option) => option.value === event.target.value,
+                )
+                if (!selected || !serverToday) return
+                const dates =
+                  selected.value === 'custom'
+                    ? { startDate: displayedDraft.startDate, endDate: displayedDraft.endDate }
+                    : resolveAttendanceRange({ period: selected.value }, serverToday)
+                setDraft({
+                  ...displayedDraft,
+                  ...dates,
+                  period: selected.value,
+                  revision: displayedDraft.revision + 1,
+                })
+                setInputError('')
+              }}
+            >
+              {PERIOD_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </SelectControl>
+          </label>
+          <label className="date-filter-field">
+            시작일
+            <Input
+              type="date"
+              required
+              disabled={!serverToday}
+              value={displayedDraft.startDate}
+              aria-invalid={Boolean(inputError)}
+              aria-describedby={inputError ? 'attendance-range-error' : undefined}
+              onChange={(event) => {
+                setDraft({
+                  ...displayedDraft,
+                  period: 'custom',
+                  startDate: event.target.value,
+                  revision: displayedDraft.revision + 1,
+                })
+                setInputError('')
+              }}
+            />
+          </label>
+          <label className="date-filter-field">
+            종료일
+            <Input
+              type="date"
+              required
+              disabled={!serverToday}
+              value={displayedDraft.endDate}
+              aria-invalid={Boolean(inputError)}
+              aria-describedby={inputError ? 'attendance-range-error' : undefined}
+              onChange={(event) => {
+                setDraft({
+                  ...displayedDraft,
+                  period: 'custom',
+                  endDate: event.target.value,
+                  revision: displayedDraft.revision + 1,
+                })
+                setInputError('')
+              }}
+            />
+          </label>
+          <label className="date-filter-field attendance-name-field">
+            이름
+            <Input
+              type="search"
+              value={displayedDraft.q}
+              onChange={(event) => setDraft({ ...displayedDraft, q: event.currentTarget.value })}
+              placeholder="이름 검색"
+              autoComplete="off"
+            />
+          </label>
+          <div className="attendance-expired-option">
+            <label className="attendance-expired-field">
+              <input
+                type="checkbox"
+                checked={displayedDraft.includeExpired}
+                aria-describedby="attendance-expired-reference"
+                onChange={(event) =>
+                  setDraft({ ...displayedDraft, includeExpired: event.currentTarget.checked })
+                }
+              />
+              만료 회원 포함
+            </label>
+            <span className="attendance-expired-reference" id="attendance-expired-reference">
+              현재 회원권 상태 기준
+            </span>
+          </div>
+          <Button
+            className="attendance-query-button"
+            size="lg"
+            type="submit"
+            disabled={current.loading}
+          >
+            조회
+          </Button>
+          {inputError && (
+            <p
+              className="form-error attendance-range-error"
+              id="attendance-range-error"
+              role="alert"
+            >
+              {inputError}
+            </p>
+          )}
+        </form>
+        {renderQueryStatus()}
+        {summaryResult && (
+          <AttendanceSummaryPanel
+            result={summaryResult}
+            revision={applied.revision}
+            enabled={!current.loading && !current.error}
+            selectedMember={selectedMember}
+            onSelect={setSelectedMember}
+            onRefreshSummary={refreshSummary}
+          />
         )}
-      </form>
-      {renderQueryStatus()}
-      {summaryResult && (
-        <AttendanceSummaryPanel
-          result={summaryResult}
-          revision={applied.revision}
-          enabled={!current.loading && !current.error}
-          selectedMember={selectedMember}
-          onSelect={setSelectedMember}
-          onRefreshSummary={refreshSummary}
-        />
-      )}
-    </section>
+      </section>
+    </Card>
   )
 }
 
@@ -326,7 +342,8 @@ function MemberAttendancePanel({
         <>
           <p role="alert">{state.error}</p>
           <Button
-            className="montage-button"
+            size="lg"
+            variant="outline"
             type="button"
             onClick={() => setRetryRevision((value) => value + 1)}
           >
@@ -337,50 +354,52 @@ function MemberAttendancePanel({
     return <AttendanceEntries entries={state.result?.entries ?? []} onCorrect={onCorrect} />
   }
   return (
-    <section className="panel" aria-label="출석 이력">
-      <div className="member-history-tabs" role="tablist" aria-label="출석 이력 종류">
-        {tabs.map((tab, index) => (
-          <button
-            key={tab}
-            ref={(button) => {
-              buttons.current[index] = button
-            }}
-            id={`${prefix}-tab-${index}`}
-            type="button"
-            role="tab"
-            className="member-detail-tab"
-            aria-controls={`${prefix}-panel-${index}`}
-            aria-selected={selected === index}
-            tabIndex={selected === index ? 0 : -1}
-            onClick={() => setSelected(index)}
-            onKeyDown={(event) => navigate(event, index)}
-          >
-            {tab}
-          </button>
-        ))}
-      </div>
-      <div
-        id={`${prefix}-panel-0`}
-        role="tabpanel"
-        aria-labelledby={`${prefix}-tab-0`}
-        tabIndex={0}
-        hidden={selected !== 0}
-      >
-        <section aria-label="회원 출석 이력" aria-busy={state.loading}>
-          <h2>회원 출석 이력</h2>
-          {renderEntries()}
-        </section>
-      </div>
-      <div
-        id={`${prefix}-panel-1`}
-        role="tabpanel"
-        aria-labelledby={`${prefix}-tab-1`}
-        tabIndex={0}
-        hidden={selected !== 1}
-      >
-        <AttendanceChangesPanel branchId={branch.id} memberId={memberId} revision={revision} />
-      </div>
-    </section>
+    <Card asChild>
+      <section className="panel" aria-label="출석 이력">
+        <TabsList className="member-history-tabs" role="tablist" aria-label="출석 이력 종류">
+          {tabs.map((tab, index) => (
+            <TabsTrigger
+              key={tab}
+              ref={(button) => {
+                buttons.current[index] = button
+              }}
+              id={`${prefix}-tab-${index}`}
+              type="button"
+              role="tab"
+              className="member-detail-tab"
+              aria-controls={`${prefix}-panel-${index}`}
+              aria-selected={selected === index}
+              tabIndex={selected === index ? 0 : -1}
+              onClick={() => setSelected(index)}
+              onKeyDown={(event) => navigate(event, index)}
+            >
+              {tab}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <div
+          id={`${prefix}-panel-0`}
+          role="tabpanel"
+          aria-labelledby={`${prefix}-tab-0`}
+          tabIndex={0}
+          hidden={selected !== 0}
+        >
+          <section aria-label="회원 출석 이력" aria-busy={state.loading}>
+            <h2>회원 출석 이력</h2>
+            {renderEntries()}
+          </section>
+        </div>
+        <div
+          id={`${prefix}-panel-1`}
+          role="tabpanel"
+          aria-labelledby={`${prefix}-tab-1`}
+          tabIndex={0}
+          hidden={selected !== 1}
+        >
+          <AttendanceChangesPanel branchId={branch.id} memberId={memberId} revision={revision} />
+        </div>
+      </section>
+    </Card>
   )
 }
 

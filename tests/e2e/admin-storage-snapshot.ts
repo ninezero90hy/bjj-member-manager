@@ -4,46 +4,60 @@ async function readStorage(page: Page) {
   return page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } }))
 }
 
-function expectAdminStorageShape(storage: Awaited<ReturnType<typeof readStorage>>) {
-  expect(storage).toEqual({
+type AdminStorage = Awaited<ReturnType<typeof readStorage>>
+
+function hasAdminStorageShape(storage: AdminStorage) {
+  const local = storage.local
+  return (
+    Object.keys(storage.session).length === 0 &&
+    Object.keys(local).sort().join(',') ===
+      ['bjj.admin.logout.guard', 'bjj.admin.logout.last-revoked', 'bjj.admin.logout.storage-probe']
+        .sort()
+        .join(',') &&
+    local['bjj.admin.logout.guard'] === 'clear'.padEnd(128, ' ') &&
+    local['bjj.admin.logout.last-revoked'] === 'none'.padEnd(128, ' ') &&
+    /^probe:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12} {86}$/u.test(
+      local['bjj.admin.logout.storage-probe'] ?? '',
+    )
+  )
+}
+
+function normalize(storage: AdminStorage) {
+  return {
+    session: storage.session,
     local: {
-      'bjj.admin.logout.guard': 'clear'.padEnd(128, ' '),
-      'bjj.admin.logout.last-revoked': 'none'.padEnd(128, ' '),
-      'bjj.admin.logout.storage-probe': expect.stringMatching(
-        /^probe:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12} {86}$/u,
-      ),
+      'bjj.admin.logout.guard': storage.local['bjj.admin.logout.guard'],
+      'bjj.admin.logout.last-revoked': storage.local['bjj.admin.logout.last-revoked'],
+      'bjj.admin.logout.storage-probe': 'verified-probe',
     },
-    session: {},
-  })
+  }
 }
 
 /** 발급 전에 허용된 비민감 인증 표식과 전체 저장소를 확인한다. */
 export async function captureAdminStorage(page: Page) {
   const storage = await readStorage(page)
-  expectAdminStorageShape(storage)
+  expect(hasAdminStorageShape(storage), '관리자 저장소 형태').toBe(true)
   return storage
 }
 
-/** 발급과 재확인 뒤 전체 저장소와 자격 정보 부재를 비교한다. */
+/** 발급과 재확인 뒤 저장소를 비교하며 실패 메시지에는 원문을 싣지 않는다. */
 export async function expectStorageUnchanged(
   page: Page,
-  baseline: Awaited<ReturnType<typeof captureAdminStorage>>,
+  baseline: AdminStorage,
   credential: string,
   idempotencyKey: string,
 ) {
-  expect(credential).not.toBe('')
-  expect(idempotencyKey).not.toBe('')
+  expect(credential.length > 0, '자격 원문 존재').toBe(true)
+  expect(idempotencyKey.length > 0, '멱등 키 존재').toBe(true)
   const storage = await readStorage(page)
   for (const original of [baseline, storage]) {
     const serialized = JSON.stringify(original)
-    expect(serialized).not.toContain(credential)
-    expect(serialized).not.toContain(idempotencyKey)
+    expect(!serialized.includes(credential), '저장소에 자격 원문 없음').toBe(true)
+    expect(!serialized.includes(idempotencyKey), '저장소에 멱등 키 없음').toBe(true)
+    expect(hasAdminStorageShape(original), '관리자 저장소 형태').toBe(true)
   }
-  expectAdminStorageShape(storage)
-  expectAdminStorageShape(baseline)
-  const normalize = (value: typeof storage) => ({
-    ...value,
-    local: { ...value.local, 'bjj.admin.logout.storage-probe': 'verified-probe' },
-  })
-  expect(normalize(storage)).toEqual(normalize(baseline))
+  expect(
+    JSON.stringify(normalize(storage)) === JSON.stringify(normalize(baseline)),
+    '관리자 저장소 불변',
+  ).toBe(true)
 }

@@ -268,15 +268,21 @@ test('회원 상세는 요약과 업무별 탭을 함께 표시하고 모바일�
     page.getByRole('region', { name: '회원 출석 이력', exact: true, includeHidden: true }),
   ).toBeHidden()
   await page.getByRole('button', { name: '회원 정보 수정', exact: true }).click()
+  const editor = page.getByRole('dialog', { name: '회원 정보 수정', exact: true })
+  await expect(editor).toBeVisible()
+  await expect(page.getByRole('tablist', { name: '회원 상세 보기', exact: true })).toHaveCount(0)
+  await expect(
+    page.locator('[role="tablist"][aria-label="회원 상세 보기"] [role="tab"]').filter({
+      hasText: '회원 정보',
+    }),
+  ).toHaveAttribute('aria-selected', 'true')
+  await expect(editor.getByRole('region', { name: '회원 정보 수정', exact: true })).toBeVisible()
+  await editor.getByRole('button', { name: '닫기', exact: true }).click()
+  await expect(editor).not.toBeVisible()
   await expect(tabs.getByRole('tab', { name: '회원 정보', exact: true })).toHaveAttribute(
     'aria-selected',
     'true',
   )
-  await expect(page.getByRole('region', { name: '회원 정보 수정', exact: true })).toBeVisible()
-  const editor = page.getByRole('dialog', { name: '회원 정보 수정', exact: true })
-  await expect(editor).toBeVisible()
-  await editor.getByRole('button', { name: '닫기', exact: true }).click()
-  await expect(editor).not.toBeVisible()
   await expect(
     page.getByRole('heading', { name: '회원 정보 변경 이력', exact: true }),
   ).toBeVisible()
@@ -450,6 +456,10 @@ test('구매 모달을 닫고 재열거나 상세 탭을 이동해도 상품·�
   })
   await page.goto(`/admin/suwon/members/${member.id}`)
   const trigger = page.getByRole('button', { name: '회원권 등록', exact: true })
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect((await trigger.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+  await expect(trigger).toHaveCSS('flex-grow', '1')
+  await page.setViewportSize({ width: 1280, height: 900 })
   await trigger.click()
   const dialog = page.getByRole('dialog', { name: '회원권 등록', exact: true })
   await expect(dialog).toBeVisible()
@@ -787,10 +797,11 @@ test('회원 정보 수정 모달은 닫기·탭 이동 후 초안과 포커스�
   }
   await page.goto(`/admin/suwon/members/${member.id}`)
   const trigger = page.getByRole('button', { name: '회원 정보 수정', exact: true })
-  await trigger.click()
+  await page.getByRole('tab', { name: '회원권', exact: true }).focus()
+  await trigger.dispatchEvent('click')
   const editor = page.getByRole('dialog', { name: '회원 정보 수정', exact: true })
   await expect(editor).toBeVisible()
-  await expect(editor).toHaveJSProperty('open', true)
+  await expect(editor).toHaveAttribute('data-state', 'open')
   const name = editor.getByLabel('이름', { exact: true })
   const phone = editor.getByLabel('전화번호', { exact: true })
   await expect(editor.getByLabel('등록일', { exact: true })).toHaveCount(0)
@@ -800,6 +811,10 @@ test('회원 정보 수정 모달은 닫기·탭 이동 후 초안과 포커스�
   await name.fill(draft.name)
   await phone.fill(draft.phone)
   await note.fill(draft.note)
+  await page.mouse.click(2, 2)
+  await expect(editor).toBeVisible()
+  await expect(name).toHaveValue(draft.name)
+  expect(modificationRequests).toEqual([])
   const close = editor.getByRole('button', { name: '닫기', exact: true })
   const withdrawalConfirmation = editor.getByRole('checkbox')
   await expect(editor.getByRole('button', { name: '탈퇴 처리', exact: true })).toBeDisabled()
@@ -884,6 +899,10 @@ test('휴회 회원의 수정 모달은 busy·미확정 닫기를 막고 같은 
   const waitingForFirstSave = new Promise<void>((resolve) => {
     releaseFirstSave = resolve
   })
+  let releaseRetry: (() => void) | undefined
+  const waitingForRetry = new Promise<void>((resolve) => {
+    releaseRetry = resolve
+  })
   await page.route(
     `**/api/admin/dojos/${profile.branchId}/members/${profile.id}`,
     async (route) => {
@@ -910,6 +929,7 @@ test('휴회 회원의 수정 모달은 busy·미확정 닫기를 막고 같은 
         await waitingForFirstSave
         return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
       }
+      await waitingForRetry
       current = { ...current, ...draft, version: 2 }
       return route.fulfill({
         json: { branchId: profile.branchId, targetId: profile.id, version: current.version },
@@ -946,8 +966,14 @@ test('휴회 회원의 수정 모달은 busy·미확정 닫기를 막고 같은 
     ).toBeDisabled()
     await expect(editor.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
     await expect(editor.getByRole('button', { name: '취소', exact: true })).toBeDisabled()
-    await editor.press('Escape')
+    await page.keyboard.press('Tab')
+    await expect(editor).toContainText('회원 정보 수정')
+    expect(await editor.evaluate((element) => element.contains(document.activeElement))).toBe(true)
+    await page.keyboard.press('Shift+Tab')
+    expect(await editor.evaluate((element) => element.contains(document.activeElement))).toBe(true)
+    await page.keyboard.press('Escape')
     await expect(editor).toBeVisible()
+    expect(requests).toHaveLength(1)
   } finally {
     releaseFirstSave?.()
   }
@@ -961,6 +987,19 @@ test('휴회 회원의 수정 모달은 busy·미확정 닫기를 막고 같은 
   await editor.press('Escape')
   await expect(editor).toBeVisible()
   await editor.getByRole('button', { name: '같은 요청 다시 확인', exact: true }).click()
+  try {
+    await expect.poll(() => requests.length).toBe(2)
+    await expect(editor.getByRole('button', { name: '같은 요청 다시 확인' })).toBeDisabled()
+    await page.keyboard.press('Tab')
+    expect(await editor.evaluate((element) => element.contains(document.activeElement))).toBe(true)
+    await page.keyboard.press('Shift+Tab')
+    expect(await editor.evaluate((element) => element.contains(document.activeElement))).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(editor).toBeVisible()
+    expect(requests[0]).toEqual(requests[1])
+  } finally {
+    releaseRetry?.()
+  }
   await expect(editor).not.toBeVisible()
   await expect(page.getByRole('heading', { name: draft.name, exact: true })).toBeVisible()
   await expect(page.locator('.member-summary-phone')).toHaveText('010-5555-6789')
@@ -2918,8 +2957,14 @@ test('휴회 사유 없이 전체 일수를 확인하고 불명확한 저장은 
   })
   await page.goto('/admin/suwon/members/synthetic-registered-member')
   await openMembershipActions(page)
-  await page.getByRole('button', { name: '휴회 등록', exact: true }).click()
+  const pauseTrigger = page.getByRole('button', { name: '휴회 등록', exact: true })
+  expect((await pauseTrigger.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+  await expect(pauseTrigger).toHaveCSS('justify-content', 'flex-start')
+  await pauseTrigger.click()
   const form = page.getByRole('dialog', { name: '휴회 등록', exact: true })
+  expect(
+    (await form.getByRole('button', { name: '저장', exact: true }).boundingBox())?.height,
+  ).toBeGreaterThanOrEqual(44)
   await expectDialogActions(page, form, false)
   await expect(form.getByText('현재 이용기간', { exact: true })).toBeVisible()
   await expect(form.getByText('보존되는 기록', { exact: true })).toHaveCount(0)
@@ -3733,8 +3778,9 @@ test('기기 등록의 불명확한 응답은 같은 키로 재확인하고 해�
   await expect(panel.getByLabel('기기 이름', { exact: true })).toBeDisabled()
   await panel.getByRole('button', { name: '저장 결과 확인' }).click()
   await panel.getByRole('button', { name: '입구 태블릿 해제' }).click()
-  await panel.getByRole('checkbox').check()
-  await panel.getByRole('button', { name: '해제 확정' }).click()
+  const revocation = page.getByRole('alertdialog', { name: '입구 태블릿 해제', exact: true })
+  await revocation.getByRole('checkbox').check()
+  await revocation.getByRole('button', { name: '해제 확정' }).click()
   await expect(panel.getByText('해제됨', { exact: true })).toBeVisible()
   await page.reload()
   await page.getByRole('tab', { name: '출석 태블릿', exact: true }).click()

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { keepFocusInDialog } from './keepFocusInDialog'
+import { Button } from './ui/button'
 
 /** 업무 입력을 유지한 채 표시만 닫으며 미확정 저장 중에는 닫기를 차단한다. */
 export function AdminActionDialog({
@@ -61,15 +62,17 @@ export function AdminActionDialog({
           <h2 id={titleId}>{title}</h2>
           <p id={descriptionId}>{description}</p>
         </div>
-        <button
+        <Button
+          size="icon"
+          variant="ghost"
           type="button"
-          className="button button-ghost admin-action-dialog-close"
+          className="admin-action-dialog-close"
           aria-label="닫기"
           disabled={closeDisabled}
           onClick={onClose}
         >
           <X size={20} aria-hidden="true" />
-        </button>
+        </Button>
       </header>
       <div className="admin-action-dialog-body">{children}</div>
     </dialog>

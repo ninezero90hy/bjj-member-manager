@@ -1,3 +1,5 @@
+import { Button } from '../components/ui/button'
+import { Table } from '../components/ui/table'
 import { Link } from 'react-router'
 import { useBranch } from '../hooks/useBranch'
 import { formatKoreanTime } from '../domain/dateTime'
@@ -27,7 +29,7 @@ export function AttendanceEntries({
       aria-label={showMember ? '출석 기록 표' : '회원 기간 출석 기록 표'}
       tabIndex={0}
     >
-      <table className="attendance-entries">
+      <Table className="attendance-entries">
         <caption className="sr-only">{showMember ? '출석 기록' : '회원 기간 출석 기록'}</caption>
         <thead>
           <tr>
@@ -53,20 +55,21 @@ export function AttendanceEntries({
               <td className="attendance-reason">{entry.reason || '—'}</td>
               {onCorrect && (
                 <td>
-                  <button
+                  <Button
+                    size="lg"
                     type="button"
-                    className="button button-outline"
+                    variant="outline"
                     aria-label={`${entry.attendanceDate} 출석 시각 정정`}
                     onClick={(event) => onCorrect(entry, event.currentTarget)}
                   >
                     출석 시각 정정
-                  </button>
+                  </Button>
                 </td>
               )}
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
     </div>
   )
 }

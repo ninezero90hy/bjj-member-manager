@@ -449,6 +449,9 @@ test('요청 대기와 응답 유실은 중복 저장을 막고 목록만 명시
   })
   try {
     await page.goto('/admin/accounts')
+    const returnLink = page.getByRole('link', { name: '도장 관리로', exact: true })
+    await expect(returnLink).toHaveAttribute('href', '/admin/suwon')
+    expect((await returnLink.boundingBox())?.height).toBeGreaterThanOrEqual(44)
     await page.getByRole('button', { name: '가상 지점 관리자 권한 설정' }).click()
     const dialog = page.getByRole('dialog', { name: '관리자 권한 변경' })
     await dialog.getByRole('button', { name: '권한 변경 저장' }).click()

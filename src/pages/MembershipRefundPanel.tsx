@@ -1,3 +1,6 @@
+import { Button } from '../components/ui/button'
+import { Input } from '../components/ui/input'
+import { Textarea } from '../components/ui/textarea'
 import { useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
@@ -34,9 +37,9 @@ export function MembershipRefundPanel({
     return <p>이 기간은 이미 환불로 이용 중지됐습니다. 기존 환불 기록은 이력에서 확인해주세요.</p>
   return (
     <>
-      <button className="button button-outline" onClick={() => setOpened(true)}>
+      <Button size="lg" variant="outline" onClick={() => setOpened(true)}>
         환불 처리
-      </button>
+      </Button>
       <AdminActionDialog
         open={opened}
         title="환불 처리"
@@ -100,7 +103,7 @@ export function MembershipRefundPanel({
             <fieldset className="registration-fields" disabled={mutation.locked}>
               <label>
                 실제 환불일
-                <input
+                <Input
                   type="date"
                   required
                   value={input.refundDate}
@@ -111,7 +114,7 @@ export function MembershipRefundPanel({
               </label>
               <label className="form-field-wide">
                 환불 사유
-                <textarea
+                <Textarea
                   required
                   maxLength={2000}
                   value={input.reason}
@@ -140,21 +143,23 @@ export function MembershipRefundPanel({
               </p>
             )}
             <div className="toolbar admin-action-footer">
-              <button
+              <Button
+                size="lg"
                 type="button"
-                className="button button-outline"
+                variant="outline"
                 disabled={mutation.locked}
                 onClick={() => setOpened(false)}
               >
                 취소
-              </button>
-              <button
-                className="button button-primary"
+              </Button>
+              <Button
+                size="lg"
+                variant="default"
                 type="submit"
                 disabled={mutation.busy || (!mutation.locked && !input.confirmed)}
               >
                 {mutation.locked ? '저장 결과 확인' : '저장'}
-              </button>
+              </Button>
             </div>
           </form>
         </section>

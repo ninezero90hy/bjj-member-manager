@@ -1,3 +1,4 @@
+import { Button } from './ui/button'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ArrowUpRight, Menu, Tablet, UserRound, X } from 'lucide-react'
 import { Link } from 'react-router'
@@ -72,18 +73,20 @@ export function AdminMobileHeader({
   function renderHeader() {
     return (
       <header className="topbar mobile-admin-header">
-        <button
+        <Button
+          size="icon"
+          variant="outline"
           ref={navigationButton}
           data-return-focus
           type="button"
-          className="button button-outline mobile-header-icon"
+          className="mobile-header-icon"
           aria-label={menu === 'navigation' ? '관리자 메뉴 닫기' : '관리자 메뉴 열기'}
           aria-expanded={menu === 'navigation'}
           aria-controls={dialogId}
           onClick={() => toggleMenu('navigation')}
         >
           {menu === 'navigation' ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
-        </button>
+        </Button>
         <Link to={`/admin/${branch.slug}`} className="brand">
           <BrandMark size={24} />
           MAT
@@ -103,18 +106,20 @@ export function AdminMobileHeader({
           </SelectControl>
         )}
         {!returning && session && (
-          <button
+          <Button
+            size="icon"
+            variant="outline"
             ref={accountButton}
             data-return-protected
             type="button"
-            className="button button-outline mobile-header-icon"
+            className="mobile-header-icon"
             aria-label={menu === 'account' ? '계정 메뉴 닫기' : '계정 메뉴 열기'}
             aria-expanded={menu === 'account'}
             aria-controls={dialogId}
             onClick={() => toggleMenu('account')}
           >
             {menu === 'account' ? <X aria-hidden="true" /> : <UserRound aria-hidden="true" />}
-          </button>
+          </Button>
         )}
       </header>
     )
@@ -185,14 +190,15 @@ export function AdminMobileHeader({
           {!returning && menu === 'account' && session && (
             <section className="mobile-account-panel" aria-label="현재 계정">
               <p>{session.admin.name}</p>
-              <button
+              <Button
+                size="lg"
+                variant="outline"
                 ref={logoutButton}
                 type="button"
-                className="button button-outline"
                 onClick={() => void logout()}
               >
                 로그아웃
-              </button>
+              </Button>
             </section>
           )}
         </div>

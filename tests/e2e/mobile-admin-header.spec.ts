@@ -137,8 +137,8 @@ for (const role of ['branch_admin', 'super_admin'] as const) {
     const close = dialog.getByRole('button', { name: '관리자 메뉴 닫기', exact: true })
     await expect(close).toHaveAttribute('aria-expanded', 'true')
     await close.hover()
-    await expect(close).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.08)')
-    await expect(close.locator('svg')).toHaveCSS('stroke', 'rgb(255, 255, 255)')
+    await expect(close).toHaveCSS('background-color', 'rgb(244, 244, 245)')
+    await expect(close.locator('svg')).toHaveCSS('stroke', 'rgb(24, 24, 27)')
     const menu = dialog.getByRole('navigation', { name: '관리자 메뉴', exact: true })
     const expected = role === 'super_admin' ? ['관리자 계정', ...BASE_MENU] : BASE_MENU
     await expect(menu.getByRole('link')).toHaveText([...expected, '태블릿 화면'])
@@ -146,7 +146,7 @@ for (const role of ['branch_admin', 'super_admin'] as const) {
     await expect(menu.getByRole('link', { name: '개발 기능', exact: true })).toHaveCount(0)
     const active = menu.getByRole('link', { name: '회원 관리', exact: true })
     await expect(active).toHaveAttribute('aria-current', 'page')
-    await expect(active).toHaveCSS('color', 'rgb(0, 94, 235)')
+    await expect(active).toHaveCSS('color', 'rgb(24, 24, 27)')
     await expect(dialog.getByRole('link', { name: '태블릿 화면', exact: true })).toHaveAttribute(
       'href',
       '/kiosk/suwon',

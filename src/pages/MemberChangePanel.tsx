@@ -1,22 +1,27 @@
-import { Button, TextField, TextArea } from '@montage-ui/core'
-import { useState } from 'react'
+import { Button } from '../components/ui/button'
+import { Card } from '../components/ui/card'
+import { Input } from '../components/ui/input'
+import { Textarea } from '../components/ui/textarea'
+import { useState, type RefObject } from 'react'
 import type { ManagedMember } from '../domain/memberManagement'
 import { useAdminMutation } from '../hooks/useAdminMutation'
 import { memberManagement } from '../services/memberManagement'
 import { formatKoreanDateTime } from '../domain/dateTime'
 import { MemberDialogDescription } from '../components/shared'
-import { AdminActionDialog } from '../components/AdminActionDialog'
+import { AdminPortalActionDialog } from '../components/AdminPortalActionDialog'
 
 export function MemberChangePanel({
   member,
   open,
   onClose,
   onReload,
+  openerRef,
 }: {
   member: ManagedMember
   open: boolean
   onClose: () => void
   onReload: () => void
+  openerRef: RefObject<HTMLButtonElement | null>
 }) {
   const [input, setInput] = useState({
     name: member.name,
@@ -29,12 +34,14 @@ export function MemberChangePanel({
   const mutation = useAdminMutation()
   if (member.withdrawnAt !== null)
     return (
-      <section className="panel">
-        <h2>탈퇴 회원</h2>
-        <p>
-          탈퇴 시각: {formatKoreanDateTime(member.withdrawnAt)}. 회원 ID와 기존 이력은 보존됩니다.
-        </p>
-      </section>
+      <Card asChild>
+        <section className="panel">
+          <h2>탈퇴 회원</h2>
+          <p>
+            탈퇴 시각: {formatKoreanDateTime(member.withdrawnAt)}. 회원 ID와 기존 이력은 보존됩니다.
+          </p>
+        </section>
+      </Card>
     )
   function save(withdrawal: boolean) {
     if (withdrawal && !withdrawalConfirmed) return
@@ -59,14 +66,17 @@ export function MemberChangePanel({
       })
   }
   return (
-    <AdminActionDialog
+    <AdminPortalActionDialog
+      kind="dialog"
       open={open}
+      openerRef={openerRef}
       title="회원 정보 수정"
       description={<MemberDialogDescription name={member.name} phone={member.phone} />}
       closeDisabled={mutation.locked}
+      busy={mutation.busy}
       onClose={onClose}
     >
-      <section className="montage-member-pilot" aria-label="회원 정보 수정">
+      <section aria-label="회원 정보 수정">
         <form
           className="registration-form"
           onSubmit={(event) => {
@@ -77,10 +87,8 @@ export function MemberChangePanel({
           <fieldset disabled={mutation.locked} className="registration-fields">
             <label>
               이름
-              <TextField
-                data-montage-input
+              <Input
                 disabled={mutation.locked}
-                size="large"
                 required
                 maxLength={100}
                 value={input.name}
@@ -89,10 +97,8 @@ export function MemberChangePanel({
             </label>
             <label>
               전화번호
-              <TextField
-                data-montage-input
+              <Input
                 disabled={mutation.locked}
-                size="large"
                 required
                 type="tel"
                 maxLength={32}
@@ -102,11 +108,9 @@ export function MemberChangePanel({
             </label>
             <label>
               메모
-              <TextArea
-                data-montage-input
+              <Textarea
                 disabled={mutation.locked}
-                size="large"
-                minRows={3}
+                rows={3}
                 maxLength={2000}
                 value={input.note}
                 onChange={(event) => setInput({ ...input, note: event.target.value })}
@@ -120,17 +124,15 @@ export function MemberChangePanel({
           )}
           <div className="toolbar admin-action-footer">
             <Button
-              className="montage-button"
-              size="large"
+              size="lg"
               type="button"
-              variant="outlined"
-              color="assistive"
+              variant="outline"
               disabled={mutation.locked}
               onClick={onClose}
             >
               취소
             </Button>
-            <Button className="montage-button" size="large" type="submit" disabled={mutation.busy}>
+            <Button size="lg" type="submit" disabled={mutation.busy}>
               {mutation.locked ? '같은 요청 다시 확인' : '저장'}
             </Button>
           </div>
@@ -157,11 +159,9 @@ export function MemberChangePanel({
           </label>
           <div className="form-actions">
             <Button
-              className="montage-button"
-              size="large"
+              size="lg"
               type="button"
-              variant="outlined"
-              color="assistive"
+              variant="outline"
               disabled={!withdrawalConfirmed || mutation.busy || mutation.locked}
               onClick={() => save(true)}
             >
@@ -170,6 +170,6 @@ export function MemberChangePanel({
           </div>
         </section>
       </section>
-    </AdminActionDialog>
+    </AdminPortalActionDialog>
   )
 }

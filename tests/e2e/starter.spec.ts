@@ -151,6 +151,9 @@ test('기본 화면 탐색과 직접 경로 접근', async ({ page }) => {
   await expect(page.getByRole('heading', { name: '기본 설정', exact: true })).toBeVisible()
   await page.goto('/missing-route')
   await expect(page.getByRole('heading', { name: '페이지를 찾을 수 없습니다' })).toBeVisible()
+  const missingLink = page.getByRole('link', { name: '도장 현황으로 이동', exact: true })
+  await expect(missingLink).toHaveAttribute('href', '/admin')
+  await expect(missingLink).toHaveClass('button button-primary')
   expect(errors).toEqual([])
 })
 
@@ -328,6 +331,13 @@ test('키오스크 지점 선택·동일 번호 분리·없는 지점 안내', a
   for (const route of ['/kiosk/unknown', '/admin/unknown', '/kiosk/광주']) {
     await page.goto(route)
     await expect(page.getByRole('heading', { name: '페이지를 찾을 수 없습니다' })).toBeVisible()
+    const link = page.getByRole('link', { name: '도장 현황으로 이동', exact: true })
+    await expect(link).toHaveAttribute('href', '/admin')
+    if (route.startsWith('/kiosk/')) {
+      await expect(link).toHaveClass('button button-primary')
+      continue
+    }
+    await expect(link).toHaveAttribute('data-slot', 'button')
   }
 })
 

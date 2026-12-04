@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
+import { contrastRatio } from './colorContrast.js'
 import type { AttendanceMembersResult } from '../../src/domain/attendanceMembers.ts'
 import type { AdminSession } from '../../src/domain/admin.ts'
 import {
@@ -197,6 +198,75 @@ async function openCalendar(page: Page, requests = emptyRequests()) {
   ).toHaveCount(2)
   return panel
 }
+
+test('달력 월 전환과 상세 토글은 요청 없이 D1 색과 기간을 유지한다', async ({ page }, info) => {
+  const requests = emptyRequests()
+  const apiRequests: string[] = []
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (url.pathname.startsWith('/api/')) apiRequests.push(`${request.method()} ${url.pathname}`)
+  })
+  const panel = await openCalendar(page, requests)
+  await panel.getByRole('button', { name: '김민준 출석 기록 보기', exact: true }).first().click()
+  const detail = panel.getByRole('region', { name: '선택 회원 출석 기록', exact: true })
+  await expect(detail).toContainText('기간 전체 총 5회')
+  const month = detail.getByRole('combobox', { name: '출석 월', exact: true })
+  const beforeURL = page.url()
+  const beforeRequests = [...apiRequests]
+  await month.focus()
+  await month.selectOption('2026-10')
+  await expect(detail.locator('.attendance-calendar-month-heading')).toContainText('3회')
+  const records = detail.getByText('상세 기록 펼치기', { exact: true })
+  await records.focus()
+  await page.keyboard.press('Enter')
+  await expect(
+    detail.getByRole('table', { name: '회원 기간 출석 기록', exact: true }),
+  ).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(detail.getByRole('table', { name: '회원 기간 출석 기록', exact: true })).toBeHidden()
+  expect(page.url()).toBe(beforeURL)
+  expect(apiRequests).toEqual(beforeRequests)
+  await expect(detail).toContainText('기간 전체 총 5회')
+
+  const colors = await detail.evaluate((element) => {
+    const count = element.querySelector('.attendance-calendar-month-heading > span')
+    const attended = element.querySelector('.attendance-calendar-attended')
+    if (!(count instanceof HTMLElement) || !(attended instanceof HTMLElement))
+      throw new Error('달력 색상 관측 대상을 찾지 못했습니다.')
+    let background: HTMLElement | null = count.parentElement
+    while (background && getComputedStyle(background).backgroundColor === 'rgba(0, 0, 0, 0)')
+      background = background.parentElement
+    if (!background) throw new Error('달력 배경을 찾지 못했습니다.')
+    return {
+      count: getComputedStyle(count).color,
+      circle: getComputedStyle(attended).backgroundColor,
+      date: getComputedStyle(attended).color,
+      background: getComputedStyle(background).backgroundColor,
+    }
+  })
+  await info.attach('calendar-colors', {
+    body: JSON.stringify(colors),
+    contentType: 'application/json',
+  })
+  expect(colors.count).toBe('rgb(0, 94, 235)')
+  expect(colors.circle).toBe(colors.count)
+  expect(contrastRatio(colors.count, colors.background)).toBeGreaterThanOrEqual(4.5)
+  expect(contrastRatio(colors.circle, colors.background)).toBeGreaterThanOrEqual(3)
+  expect(contrastRatio(colors.date, colors.circle)).toBeGreaterThanOrEqual(4.5)
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: width === 1280 ? 900 : 844 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await detail.screenshot({ path: info.outputPath(`calendar-${width}.png`) })
+  }
+  await panel.getByLabel('이름', { exact: true }).fill('박서연')
+  await panel.getByRole('button', { name: '조회', exact: true }).click()
+  await panel.getByRole('button', { name: '박서연 출석 기록 보기', exact: true }).click()
+  await expect(detail.locator('.attendance-calendar-month-heading > span')).toHaveText('0회')
+  await expect(detail.locator('.attendance-calendar-month-heading > span')).toHaveCSS(
+    'color',
+    colors.count,
+  )
+})
 
 test('회원별 출석이 기본이며 직접 선택한 동명이인의 5·4회와 0회 회원을 구분한다', async ({
   page,

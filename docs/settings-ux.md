@@ -77,14 +77,14 @@
 
 ### 변경 파일
 
-| 파일                                                                                                                 | 목적                                                                      |
-| -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `src/pages/ManagedProductsPage.tsx`                                                                                  | 상품·출석 태블릿 탭, 상품 목록과 등록·수정 모달, 목록/초안 상태 보존      |
-| `src/pages/KioskDevicesPanel.tsx`, `DeviceCredentialPanel.tsx`                                                       | 태블릿 등록·해제·코드 발급 모달, 전달 안내·원문 폐기                      |
-| `src/components/AdminActionDialog.tsx`, 기존 회원권 작업 패널 5개                                                    | 동작을 유지하는 공통 모달 이름·선택자 정리. 기본설정 기능과 별도 커밋     |
-| `src/App.css`, `src/config/features.ts`                                                                              | MAT 탭·표·모달·모바일 배치, 실제 화면 기능 설명                           |
-| `tests/e2e/settings-workspace.spec.ts`, `design-system.spec.ts`, `member-management.spec.ts`, `page-loading.spec.ts` | 저장·잠금·키·원문·목록/초안·지점·키보드·화면 경계 회귀와 승인된 진입 변경 |
-| 이 문서, `docs/member-detail-ux.md`, `design-qa.md`                                                                  | 동작·정리 근거·검사 결과·시안 비교와 공통 컴포넌트 위치                   |
+| 파일                                                                                                                                                | 목적                                                                      |
+| --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `src/pages/ManagedProductsPage.tsx`                                                                                                                 | 상품·출석 태블릿 탭, 상품 목록과 등록·수정 모달, 목록/초안 상태 보존      |
+| `src/pages/KioskDevicesPanel.tsx`, `DeviceCredentialPanel.tsx`                                                                                      | 태블릿 등록·해제·코드 발급 모달, 전달 안내·원문 폐기                      |
+| `src/components/AdminActionDialog.tsx`, 기존 회원권 작업 패널 5개                                                                                   | 동작을 유지하는 공통 모달 이름·선택자 정리. 기본설정 기능과 별도 커밋     |
+| `src/App.css`, `src/config/features.ts`                                                                                                             | MAT 탭·표·모달·모바일 배치, 실제 화면 기능 설명                           |
+| `tests/e2e/settings-workspace.spec.ts`, `settings-credential.spec.ts`, `design-system.spec.ts`, `member-management.spec.ts`, `page-loading.spec.ts` | 저장·잠금·키·원문·목록/초안·지점·키보드·화면 경계 회귀와 승인된 진입 변경 |
+| 이 문서, `docs/member-detail-ux.md`, `design-qa.md`                                                                                                 | 동작·정리 근거·검사 결과·시안 비교와 공통 컴포넌트 위치                   |
 
 ### 로컬 검사 기록 — 2026-10-11
 
