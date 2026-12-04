@@ -47,3 +47,47 @@ export async function expectStorageUnchanged(
   })
   expect(normalize(storage)).toEqual(normalize(baseline))
 }
+
+/** 연결 코드 검사의 실패 메시지에는 저장소 값이나 자격 원문을 싣지 않는다. */
+export async function expectStorageUnchangedRedacted(
+  page: Page,
+  baseline: Awaited<ReturnType<typeof captureAdminStorage>>,
+  credential: string,
+  idempotencyKey: string,
+) {
+  const storage = await readStorage(page)
+  const shapeIsValid = (value: typeof storage) => {
+    const local = value.local
+    return (
+      Object.keys(value.session).length === 0 &&
+      Object.keys(local).sort().join(',') ===
+        [
+          'bjj.admin.logout.guard',
+          'bjj.admin.logout.last-revoked',
+          'bjj.admin.logout.storage-probe',
+        ]
+          .sort()
+          .join(',') &&
+      local['bjj.admin.logout.guard'] === 'clear'.padEnd(128, ' ') &&
+      local['bjj.admin.logout.last-revoked'] === 'none'.padEnd(128, ' ') &&
+      /^probe:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12} {86}$/u.test(
+        local['bjj.admin.logout.storage-probe'] ?? '',
+      )
+    )
+  }
+  expect(credential.length > 0 && idempotencyKey.length > 0).toBe(true)
+  for (const original of [baseline, storage]) {
+    const serialized = JSON.stringify(original)
+    expect(!serialized.includes(credential) && !serialized.includes(idempotencyKey)).toBe(true)
+    expect(shapeIsValid(original)).toBe(true)
+  }
+  const normalize = (value: typeof storage) => ({
+    session: value.session,
+    local: {
+      'bjj.admin.logout.guard': value.local['bjj.admin.logout.guard'],
+      'bjj.admin.logout.last-revoked': value.local['bjj.admin.logout.last-revoked'],
+      'bjj.admin.logout.storage-probe': 'verified-probe',
+    },
+  })
+  expect(JSON.stringify(normalize(storage)) === JSON.stringify(normalize(baseline))).toBe(true)
+}
