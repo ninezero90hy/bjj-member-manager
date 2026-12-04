@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { captureAdminStorage, expectStorageUnchangedRedacted } from './admin-storage-snapshot.ts'
+import { captureAdminStorage, expectStorageUnchanged } from './admin-storage-snapshot.ts'
 import { deviceStates } from './device-fixtures.ts'
 import { parseDeviceCredential } from '../../src/domain/kioskDevice.ts'
 import {
@@ -91,7 +91,7 @@ test('연결 코드 모달은 발급 미확정을 같은 원문·키로 확인�
       releaseFirstSave()
     }
     await expect(confirmation.getByRole('alert')).toContainText('저장 결과가 확정되지 않았습니다')
-    await expectStorageUnchangedRedacted(
+    await expectStorageUnchanged(
       page,
       storageBeforeIssue,
       parseDeviceCredential(JSON.parse(saves[0].body)).credential,
@@ -104,7 +104,7 @@ test('연결 코드 모달은 발급 미확정을 같은 원문·키로 확인�
     await expect(confirmation.getByRole('button', { name: '취소', exact: true })).toBeDisabled()
     await confirmation.press('Escape')
     await expect(confirmation).toBeVisible()
-    await expectStorageUnchangedRedacted(
+    await expectStorageUnchanged(
       page,
       storageBeforeIssue,
       parseDeviceCredential(JSON.parse(saves[0].body)).credential,
@@ -121,7 +121,7 @@ test('연결 코드 모달은 발급 미확정을 같은 원문·키로 확인�
     await expect(connectionCode).not.toBeEditable()
     await expect(connectionCode).toBeFocused()
     expect(listRequests).toBe(listsBeforeIssue)
-    await expectStorageUnchangedRedacted(page, storageBeforeIssue, credential, saves[0].key)
+    await expectStorageUnchanged(page, storageBeforeIssue, credential, saves[0].key)
     await page.setViewportSize({ width: 1440, height: 1024 })
     await page.screenshot({
       path: testInfo.outputPath('implementation-code-dialog.png'),
