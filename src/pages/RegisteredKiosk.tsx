@@ -1,3 +1,4 @@
+import { Button } from '../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { formatKoreanTime } from '../domain/dateTime'
 import { Check, Delete, RotateCcw } from 'lucide-react'
@@ -11,7 +12,8 @@ import {
 import { lookupRegisteredKiosk, selectRegisteredKiosk } from '../services/kioskLookup'
 import { ApiUnavailableError } from '../services/apiRequest'
 import { AdminAuthError } from '../services/adminAuth'
-import { StatusBadge } from '../components/shared'
+import { Badge } from '../components/ui/badge'
+import { statusLabels } from '../config/statusLabels'
 import { useKioskAttendance } from '../hooks/useKioskAttendance'
 import { useKioskSounds } from '../hooks/useKioskSounds'
 import { useKioskActionFocus } from '../hooks/useKioskActionFocus'
@@ -37,10 +39,12 @@ export function RegisteredKiosk({
   onUnauthorized: () => void
 }) {
   const [digits, setDigits] = useState('')
+  const [lastDigit, setLastDigit] = useState<string | null>(null)
   const [lookup, setLookup] = useState<KioskLookup>()
   const [selection, setSelection] = useState<KioskSelection>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [pendingCandidate, setPendingCandidate] = useState<number | null>(null)
   const [interaction, setInteraction] = useState(0)
   const selectedToken = useRef<string | undefined>(undefined)
   const { prepareSound, clearSound } = useKioskSounds()
@@ -65,10 +69,12 @@ export function RegisteredKiosk({
     pending.current?.abort()
     pending.current = undefined
     setDigits('')
+    setLastDigit(null)
     setLookup(undefined)
     setSelection(undefined)
     setError('')
     setBusy(false)
+    setPendingCandidate(null)
     setInteraction(0)
   }
   useEffect(() => () => pending.current?.abort(), [])
@@ -82,10 +88,12 @@ export function RegisteredKiosk({
         selectedToken.current = undefined
         clearAttendance()
         setDigits('')
+        setLastDigit(null)
         setLookup(undefined)
         setSelection(undefined)
         setError('')
         setBusy(false)
+        setPendingCandidate(null)
         setInteraction(0)
       },
       receipt ? KIOSK_RESULT_MS : KIOSK_IDLE_MS,
@@ -109,11 +117,13 @@ export function RegisteredKiosk({
         return
       if (/^[0-9]$/.test(event.key)) {
         if (!digits) clearSound()
+        if (digits.length < 4) setLastDigit(event.key)
         setDigits((value) => (value.length < 4 ? value + event.key : value))
         setInteraction((value) => value + 1)
       }
       if (event.key === 'Backspace') {
         event.preventDefault()
+        setLastDigit(null)
         setDigits((value) => value.slice(0, -1))
         setInteraction((value) => value + 1)
       }
@@ -121,7 +131,7 @@ export function RegisteredKiosk({
     window.addEventListener('keydown', input)
     return () => window.removeEventListener('keydown', input)
   }, [digits, lookup, selection, busy, hasPending, receipt, clearSound])
-  const run = async (token?: string) => {
+  const run = async (token?: string, candidateIndex?: number) => {
     if (busy) return
     const playSound = prepareSound()
     const playSelectionSound = ({ status }: KioskSelection) => {
@@ -132,6 +142,7 @@ export function RegisteredKiosk({
     const controller = new AbortController()
     pending.current = controller
     setBusy(true)
+    setPendingCandidate(candidateIndex ?? null)
     setError('')
     clearAttendance()
     try {
@@ -142,6 +153,7 @@ export function RegisteredKiosk({
           selectedToken.current = token
           setLookup(undefined)
           setDigits('')
+          setLastDigit(null)
           playSelectionSound(result)
         }
         return
@@ -149,6 +161,7 @@ export function RegisteredKiosk({
       const result = await lookupRegisteredKiosk(branch.id, digits, controller.signal)
       if (controller.signal.aborted) return
       setDigits('')
+      setLastDigit(null)
       if (result.candidates.length !== 1) {
         setLookup(result)
         return
@@ -167,6 +180,7 @@ export function RegisteredKiosk({
     } catch (failure) {
       if (controller.signal.aborted) return
       setDigits('')
+      setLastDigit(null)
       setLookup(undefined)
       setSelection(undefined)
       selectedToken.current = undefined
@@ -182,6 +196,7 @@ export function RegisteredKiosk({
     } finally {
       if (pending.current === controller) {
         pending.current = undefined
+        setPendingCandidate(null)
         setBusy(false)
       }
     }
@@ -198,17 +213,17 @@ export function RegisteredKiosk({
             </p>
           )}
           <div className="kiosk-actions">
-            <button
+            <Button
               ref={nextAction}
               className="button button-primary kiosk-next-action"
               disabled={attendance.busy}
               onClick={() => void attendance.submit()}
             >
               {attendance.busy ? '저장 확인 중…' : '같은 요청으로 다시 확인'}
-            </button>
-            <button className="button button-outline" onClick={clear}>
+            </Button>
+            <Button variant="outline" className="button button-outline" onClick={clear}>
               처음으로
-            </button>
+            </Button>
           </div>
           <p className="helper-text">
             이미 저장됐을 수 있습니다. 다시 입력하면 오늘의 최초 출석 기록을 확인합니다.
@@ -230,13 +245,13 @@ export function RegisteredKiosk({
             </p>
           )}
           <div className="kiosk-actions">
-            <button
+            <Button
               ref={nextAction}
               className="button button-primary kiosk-next-action kiosk-stage-primary"
               onClick={clear}
             >
               처음으로
-            </button>
+            </Button>
           </div>
           <p className="helper-text">5초 후 처음 화면으로 돌아갑니다.</p>
           {receipt.replayed && (
@@ -277,7 +292,9 @@ export function RegisteredKiosk({
             {selection.endDate && ` · ${selection.endDate}까지`}
           </p>
           {selection.status !== 'active' && selection.status !== 'expired' && (
-            <StatusBadge status={selection.status} />
+            <Badge className={`status-badge status-${selection.status}`}>
+              {statusLabels[selection.status]}
+            </Badge>
           )}
           {selection.status !== 'active' && (
             <p className="preview-notice">
@@ -288,7 +305,7 @@ export function RegisteredKiosk({
           )}
           <div className="kiosk-actions">
             {selection.status === 'active' && (
-              <button
+              <Button
                 ref={nextAction}
                 className="button button-primary kiosk-next-action kiosk-stage-primary"
                 onClick={() => {
@@ -298,20 +315,22 @@ export function RegisteredKiosk({
                   setSelection(undefined)
                   setLookup(undefined)
                   setDigits('')
+                  setLastDigit(null)
                   setInteraction((value) => value + 1)
                   void attendance.submit(token)
                 }}
               >
                 출석 저장
-              </button>
+              </Button>
             )}
-            <button
+            <Button
               ref={selection.status !== 'active' ? nextAction : undefined}
+              variant="outline"
               className="button button-outline kiosk-next-action"
               onClick={clear}
             >
               다시 입력
-            </button>
+            </Button>
           </div>
           <p className="helper-text">30초간 입력이 없으면 처음 화면으로 돌아갑니다.</p>
         </div>
@@ -327,26 +346,29 @@ export function RegisteredKiosk({
           )}
           <div className="kiosk-candidates">
             {lookup.candidates.map((candidate, index) => (
-              <button
+              <Button
                 ref={index === 0 ? nextAction : undefined}
+                variant="outline"
                 className="candidate-button kiosk-next-action"
                 key={candidate.selectionToken}
                 disabled={busy}
-                onClick={() => void run(candidate.selectionToken)}
+                data-selection-pending={busy && pendingCandidate === index ? true : undefined}
+                onClick={() => void run(candidate.selectionToken, index)}
               >
                 <span className="candidate-name">{candidate.displayName}</span>
                 <span>선택</span>
-              </button>
+              </Button>
             ))}
           </div>
           <div className="kiosk-actions">
-            <button
+            <Button
               ref={lookup.candidates.length === 0 ? nextAction : undefined}
+              variant="outline"
               className="button button-outline kiosk-next-action"
               onClick={clear}
             >
               다시 입력
-            </button>
+            </Button>
           </div>
         </div>
       )
@@ -356,65 +378,75 @@ export function RegisteredKiosk({
         <p className="kiosk-instruction">{branch.name} · 휴대폰 번호 뒤 4자리를 입력해주세요.</p>
         <div className="digit-slots" aria-label={`4자리 중 ${digits.length}자리 입력됨`}>
           {[0, 1, 2, 3].map((index) => (
-            <span key={index}>{digits[index] ?? '—'}</span>
+            <span key={index} className={digits[index] ? 'filled' : ''}>
+              {digits[index] ?? '—'}
+            </span>
           ))}
         </div>
         <div className="keypad">
           {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((digit) => (
-            <button
+            <Button
               key={digit}
+              variant="outline"
+              data-last-digit={lastDigit === String(digit) || undefined}
               ref={digit === 1 ? nextAction : undefined}
               disabled={busy || digits.length === 4}
               aria-label={`숫자 ${digit}`}
               onClick={() => {
                 if (!digits) clearSound()
+                setLastDigit(String(digit))
                 setDigits((value) => value + digit)
                 setInteraction((value) => value + 1)
               }}
             >
               {digit}
-            </button>
+            </Button>
           ))}
-          <button className="secondary-key keypad-clear" onClick={clear}>
+          <Button variant="outline" className="secondary-key keypad-clear" onClick={clear}>
             <RotateCcw size={18} aria-hidden="true" />
             전체 삭제
-          </button>
-          <button
+          </Button>
+          <Button
             disabled={busy || digits.length === 4}
             aria-label="숫자 0"
+            variant="outline"
+            data-last-digit={lastDigit === '0' || undefined}
             onClick={() => {
               if (!digits) clearSound()
+              setLastDigit('0')
               setDigits((value) => value + '0')
               setInteraction((value) => value + 1)
             }}
           >
             0
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="outline"
             className="secondary-key keypad-backspace"
             disabled={busy}
             aria-label="마지막 숫자 지우기"
             onClick={() => {
+              setLastDigit(null)
               setDigits((value) => value.slice(0, -1))
               setInteraction((value) => value + 1)
             }}
           >
             <Delete size={22} aria-hidden="true" />
             삭제
-          </button>
+          </Button>
         </div>
         {(error || attendance.error) && (
           <p className="form-error" role="alert">
             {error || attendance.error}
           </p>
         )}
-        <button
+        <Button
           className="button button-primary kiosk-submit"
           disabled={busy || digits.length !== 4}
           onClick={() => void run()}
         >
           {busy ? '확인 중…' : '회원 확인'}
-        </button>
+        </Button>
         <div className="kiosk-guidance">
           <p className="helper-text">30초간 입력이 없으면 처음 화면으로 돌아갑니다.</p>
         </div>

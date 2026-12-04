@@ -1,3 +1,5 @@
+import { Button } from '../components/ui/button'
+import { Card } from '../components/ui/card'
 import { adminAuth } from '../services/adminAuth'
 import { KioskConnection } from './KioskConnection'
 import { useKioskActionFocus } from '../hooks/useKioskActionFocus'
@@ -8,7 +10,8 @@ import type { Branch } from '../config/branches'
 import { NotFoundPage } from './ProjectPages'
 import { Link, useParams } from 'react-router'
 import { BrandMark } from '../components/BrandMark'
-import { StatusBadge } from '../components/shared'
+import { Badge } from '../components/ui/badge'
+import { statusLabels } from '../config/statusLabels'
 import { hasIndistinguishableKioskNames } from '../domain/kioskLookup'
 import { daysUntil, getMembershipStatus } from '../domain/membership'
 import { memberRepository } from '../services/memberRepository'
@@ -41,11 +44,13 @@ export function KioskPage() {
   if (mode === 'loading')
     return (
       <main className="kiosk-page" data-kiosk-surface="true">
-        <section className="kiosk-card">
-          <p className="kiosk-instruction" role="status">
-            기기 설정을 확인하는 중입니다.
-          </p>
-        </section>
+        <Card asChild>
+          <section className="kiosk-card">
+            <p className="kiosk-instruction" role="status">
+              기기 설정을 확인하는 중입니다.
+            </p>
+          </section>
+        </Card>
       </main>
     )
   if (mode !== 'preview') return <KioskConnection key={branch.id} branch={branch} />
@@ -55,22 +60,27 @@ export function KioskPage() {
 export function KioskBranchesPage() {
   return (
     <main className="kiosk-page" data-kiosk-surface="true">
-      <section className="kiosk-card">
-        <h1>이용 지점을 선택해주세요</h1>
-        <div className="kiosk-candidates">
-          {branches.map((branch) => (
-            <Link className="button button-outline" key={branch.id} to={`/kiosk/${branch.slug}`}>
-              {branch.name}
-            </Link>
-          ))}
-        </div>
-      </section>
+      <Card asChild>
+        <section className="kiosk-card">
+          <h1>이용 지점을 선택해주세요</h1>
+          <div className="kiosk-candidates">
+            {branches.map((branch) => (
+              <Button asChild variant="outline" key={branch.id}>
+                <Link className="button button-outline" to={`/kiosk/${branch.slug}`}>
+                  {branch.name}
+                </Link>
+              </Button>
+            ))}
+          </div>
+        </section>
+      </Card>
     </main>
   )
 }
 
 function BranchKiosk({ branch }: { branch: Branch }) {
   const [digits, setDigits] = useState('')
+  const [lastDigit, setLastDigit] = useState<string | null>(null)
   const [matches, setMatches] = useState<KioskMember[] | null>(null)
   const [selected, setSelected] = useState<KioskMember | null>(null)
   const [error, setError] = useState('')
@@ -91,6 +101,7 @@ function BranchKiosk({ branch }: { branch: Branch }) {
     requestController.current?.abort()
     requestId.current += 1
     setDigits('')
+    setLastDigit(null)
     setMatches(null)
     setSelected(null)
     setError('')
@@ -103,6 +114,7 @@ function BranchKiosk({ branch }: { branch: Branch }) {
       requestController.current?.abort()
       requestId.current += 1
       setDigits('')
+      setLastDigit(null)
       setMatches(null)
       setSelected(null)
       setError('')
@@ -117,6 +129,7 @@ function BranchKiosk({ branch }: { branch: Branch }) {
       requestController.current?.abort()
       requestId.current += 1
       setDigits('')
+      setLastDigit(null)
       setMatches(null)
       setSelected(null)
       setError('')
@@ -136,16 +149,19 @@ function BranchKiosk({ branch }: { branch: Branch }) {
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey || matches || loading) return
-      if (/^\d$/.test(event.key))
+      if (/^\d$/.test(event.key)) {
+        if (digits.length < 4) setLastDigit(event.key)
         setDigits((value) => (value.length < 4 ? value + event.key : value))
+      }
       if (event.key === 'Backspace') {
         event.preventDefault()
+        setLastDigit(null)
         setDigits((value) => value.slice(0, -1))
       }
     }
     window.addEventListener('keydown', handleKey)
     return () => window.removeEventListener('keydown', handleKey)
-  }, [matches, loading])
+  }, [matches, loading, digits])
 
   const lookup = async () => {
     requestController.current?.abort()
@@ -157,6 +173,7 @@ function BranchKiosk({ branch }: { branch: Branch }) {
     try {
       const results = await memberRepository.lookupForKiosk(branch.id, digits, controller.signal)
       if (controller.signal.aborted || currentRequest !== requestId.current) return
+      setLastDigit(null)
       setMatches(results)
       if (results.length === 1) setSelected(results[0])
     } catch {
@@ -174,7 +191,9 @@ function BranchKiosk({ branch }: { branch: Branch }) {
         <div className="kiosk-result">
           <h1>{selected.displayName}님</h1>
           <p className="kiosk-instruction">회원권 정보를 확인해주세요.</p>
-          <StatusBadge status={selectedStatus} />
+          <Badge className={`status-badge status-${selectedStatus}`}>
+            {statusLabels[selectedStatus]}
+          </Badge>
           <dl className="detail-list">
             <div>
               <dt>회원권</dt>
@@ -201,14 +220,15 @@ function BranchKiosk({ branch }: { branch: Branch }) {
             <p className="kiosk-status-note">이용 상태는 안내 데스크에 문의해주세요.</p>
           )}
           <p className="preview-notice">조회 미리보기입니다. 출석 기록은 저장되지 않습니다.</p>
-          <button
+          <Button
             ref={nextAction}
-            className="button button-primary kiosk-reset kiosk-next-action"
+            variant="outline"
+            className="button button-outline kiosk-reset kiosk-next-action"
             onClick={reset}
           >
             다시 입력
             <RotateCcw size={16} aria-hidden="true" />
-          </button>
+          </Button>
           <p className="helper-text">5초 후 처음 화면으로 돌아갑니다.</p>
         </div>
       )
@@ -226,25 +246,27 @@ function BranchKiosk({ branch }: { branch: Branch }) {
           <div className="kiosk-candidates">
             {!ambiguous &&
               matches.map((member, index) => (
-                <button
+                <Button
                   ref={index === 0 ? nextAction : undefined}
+                  variant="outline"
                   className="candidate-button kiosk-next-action"
                   key={member.id}
                   onClick={() => setSelected(member)}
                 >
                   <span className="candidate-name">{member.displayName}</span>
                   <span>선택</span>
-                </button>
+                </Button>
               ))}
           </div>
-          <button
+          <Button
             ref={ambiguous || matches.length === 0 ? nextAction : undefined}
+            variant="outline"
             className="button button-outline kiosk-reset kiosk-next-action"
             onClick={reset}
           >
             <ArrowLeft size={16} aria-hidden="true" />
             다시 입력
-          </button>
+          </Button>
         </div>
       )
     return (
@@ -260,53 +282,68 @@ function BranchKiosk({ branch }: { branch: Branch }) {
         </div>
         <div className="keypad">
           {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((digit) => (
-            <button
+            <Button
               key={digit}
+              variant="outline"
+              data-last-digit={lastDigit === String(digit) || undefined}
               ref={digit === 1 ? nextAction : undefined}
               disabled={loading || digits.length === 4}
               aria-label={`숫자 ${digit}`}
-              onClick={() => setDigits((value) => value + digit)}
+              onClick={() => {
+                setLastDigit(String(digit))
+                setDigits((value) => value + digit)
+              }}
             >
               {digit}
-            </button>
+            </Button>
           ))}
-          <button
+          <Button
+            variant="outline"
             className="secondary-key keypad-clear"
             onClick={reset}
             disabled={loading || !digits}
           >
             <RotateCcw size={18} aria-hidden="true" />
             전체 삭제
-          </button>
-          <button
+          </Button>
+          <Button
             disabled={loading || digits.length === 4}
             aria-label="숫자 0"
-            onClick={() => setDigits((value) => value + '0')}
+            variant="outline"
+            data-last-digit={lastDigit === '0' || undefined}
+            onClick={() => {
+              setLastDigit('0')
+              setDigits((value) => value + '0')
+            }}
           >
             0
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="outline"
             className="secondary-key keypad-backspace"
             disabled={loading || !digits}
             aria-label="마지막 숫자 지우기"
-            onClick={() => setDigits((value) => value.slice(0, -1))}
+            onClick={() => {
+              setLastDigit(null)
+              setDigits((value) => value.slice(0, -1))
+            }}
           >
             <Delete size={22} aria-hidden="true" />
             삭제
-          </button>
+          </Button>
         </div>
         {error && (
           <p className="form-error" role="alert">
             {error}
           </p>
         )}
-        <button
+        <Button
           className="button button-primary kiosk-submit"
           disabled={digits.length !== 4 || loading}
           onClick={lookup}
         >
           {loading ? '확인 중…' : '회원 확인'}
-        </button>
+        </Button>
         <p className="helper-text">
           {KIOSK_SAMPLE_HINTS[branch.slug] ?? '이 지점에는 가상 회원이 없습니다.'}
         </p>
@@ -324,12 +361,14 @@ function BranchKiosk({ branch }: { branch: Branch }) {
         </Link>
         <span className="preview-tag">화면 미리보기</span>
       </header>
-      <section className="kiosk-card">
-        <p className="sr-only" role="status">
-          {!matches && digits.length > 0 ? `4자리 중 ${digits.length}자리 입력됨` : stage}
-        </p>
-        {renderKioskContent()}
-      </section>
+      <Card asChild>
+        <section className="kiosk-card">
+          <p className="sr-only" role="status">
+            {!matches && digits.length > 0 ? `4자리 중 ${digits.length}자리 입력됨` : stage}
+          </p>
+          {renderKioskContent()}
+        </section>
+      </Card>
       <footer className="kiosk-footer">
         이용에 문제가 있다면 안내 데스크에 문의해주세요.
         <Link to={`/admin/${branch.slug}`}>관리자 화면으로 돌아가기</Link>

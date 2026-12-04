@@ -1,3 +1,6 @@
+import { Button } from '../components/ui/button'
+import { Card } from '../components/ui/card'
+import { Input } from '../components/ui/input'
 import { AdminAuthError } from '../services/adminAuth'
 import { ApiUnavailableError } from '../services/apiRequest'
 import { RegisteredKiosk } from './RegisteredKiosk'
@@ -38,116 +41,63 @@ export function KioskConnection({ branch }: { branch: Branch }) {
   }, [branch.id])
   return (
     <main className="kiosk-page" data-kiosk-surface="true">
-      <section className="kiosk-card">
-        {!identity && (
-          <>
-            <h1>{branch.name} 태블릿 연결</h1>
-            <p className="sr-only" role="status">
-              {error && '태블릿 연결 필요'}
+      <Card asChild>
+        <section className="kiosk-card">
+          {!identity && (
+            <>
+              <h1>{branch.name} 태블릿 연결</h1>
+              <p className="sr-only" role="status">
+                {error && '태블릿 연결 필요'}
+              </p>
+            </>
+          )}
+          {error && (
+            <p className="form-error kiosk-connection-note" role="alert">
+              {error}
             </p>
-          </>
-        )}
-        {error && (
-          <p className="form-error kiosk-connection-note" role="alert">
-            {error}
-          </p>
-        )}
-        {identity && (
-          <RegisteredKiosk
-            key={`${identity.id}:${identity.version}`}
-            branch={branch}
-            onUnauthorized={() => {
-              setIdentity(undefined)
-              setCredential('')
-              setError('기기 연결이 해제됐거나 만료됐습니다. 관리자에게 확인해주세요.')
-            }}
-          />
-        )}
-        {!identity && (
-          <form
-            className="kiosk-connection-form"
-            onSubmit={(event) => {
-              event.preventDefault()
-              if (busy) return
-              pending.current?.abort()
-              const controller = new AbortController()
-              pending.current = controller
-              setBusy(true)
-              setError('')
-              setIdentity(undefined)
-              void kioskSession(branch.id, credential, controller.signal)
-                .then((saved) => {
-                  if (!controller.signal.aborted) {
-                    setIdentity(saved)
-                    setCredential('')
-                  }
-                })
-                .catch((failure: unknown) => {
-                  if (!controller.signal.aborted) {
-                    setCredential('')
-                    setError(
-                      !(
-                        failure instanceof AdminAuthError &&
-                        [400, 401, 403].includes(failure.status)
-                      )
-                        ? new ApiUnavailableError().message
-                        : '코드·지점·만료 상태를 확인하거나 관리자에게 새 코드 발급을 요청해주세요.',
-                    )
-                  }
-                })
-                .finally(() => {
-                  if (!controller.signal.aborted) setBusy(false)
-                  if (pending.current === controller) pending.current = undefined
-                })
-            }}
-          >
-            <label>
-              태블릿 연결 코드
-              <input
-                ref={connectionCode}
-                className="kiosk-next-action"
-                type="password"
-                autoComplete="off"
-                required
-                maxLength={43}
-                minLength={43}
-                value={credential}
-                disabled={busy}
-                onChange={(event) => setCredential(event.target.value)}
-              />
-            </label>
-            <button className="button button-primary" type="submit" disabled={busy}>
-              기기 연결
-            </button>
-          </form>
-        )}
-        {!identity && (
-          <div className="kiosk-actions">
-            <button
-              className="button button-outline"
-              type="button"
-              disabled={busy}
-              onClick={() => {
+          )}
+          {identity && (
+            <RegisteredKiosk
+              key={`${identity.id}:${identity.version}`}
+              branch={branch}
+              onUnauthorized={() => {
+                setIdentity(undefined)
+                setCredential('')
+                setError('기기 연결이 해제됐거나 만료됐습니다. 관리자에게 확인해주세요.')
+              }}
+            />
+          )}
+          {!identity && (
+            <form
+              className="kiosk-connection-form"
+              onSubmit={(event) => {
+                event.preventDefault()
+                if (busy) return
                 pending.current?.abort()
                 const controller = new AbortController()
                 pending.current = controller
                 setBusy(true)
-                setIdentity(undefined)
                 setError('')
-                void kioskSession(branch.id, undefined, controller.signal)
+                setIdentity(undefined)
+                void kioskSession(branch.id, credential, controller.signal)
                   .then((saved) => {
-                    if (!controller.signal.aborted) setIdentity(saved)
+                    if (!controller.signal.aborted) {
+                      setIdentity(saved)
+                      setCredential('')
+                    }
                   })
                   .catch((failure: unknown) => {
-                    if (!controller.signal.aborted)
+                    if (!controller.signal.aborted) {
+                      setCredential('')
                       setError(
                         !(
                           failure instanceof AdminAuthError &&
                           [400, 401, 403].includes(failure.status)
                         )
                           ? new ApiUnavailableError().message
-                          : '기기 권한이 없거나 연결이 해제됐습니다. 관리자에게 확인해주세요.',
+                          : '코드·지점·만료 상태를 확인하거나 관리자에게 새 코드 발급을 요청해주세요.',
                       )
+                    }
                   })
                   .finally(() => {
                     if (!controller.signal.aborted) setBusy(false)
@@ -155,11 +105,67 @@ export function KioskConnection({ branch }: { branch: Branch }) {
                   })
               }}
             >
-              현재 기기 권한 다시 확인
-            </button>
-          </div>
-        )}
-      </section>
+              <label>
+                태블릿 연결 코드
+                <Input
+                  ref={connectionCode}
+                  className="kiosk-next-action"
+                  type="password"
+                  autoComplete="off"
+                  required
+                  maxLength={43}
+                  minLength={43}
+                  value={credential}
+                  disabled={busy}
+                  onChange={(event) => setCredential(event.target.value)}
+                />
+              </label>
+              <Button className="button button-primary" type="submit" disabled={busy}>
+                기기 연결
+              </Button>
+            </form>
+          )}
+          {!identity && (
+            <div className="kiosk-actions">
+              <Button
+                variant="outline"
+                className="button button-outline"
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  pending.current?.abort()
+                  const controller = new AbortController()
+                  pending.current = controller
+                  setBusy(true)
+                  setIdentity(undefined)
+                  setError('')
+                  void kioskSession(branch.id, undefined, controller.signal)
+                    .then((saved) => {
+                      if (!controller.signal.aborted) setIdentity(saved)
+                    })
+                    .catch((failure: unknown) => {
+                      if (!controller.signal.aborted)
+                        setError(
+                          !(
+                            failure instanceof AdminAuthError &&
+                            [400, 401, 403].includes(failure.status)
+                          )
+                            ? new ApiUnavailableError().message
+                            : '기기 권한이 없거나 연결이 해제됐습니다. 관리자에게 확인해주세요.',
+                        )
+                    })
+                    .finally(() => {
+                      if (!controller.signal.aborted) setBusy(false)
+                      if (pending.current === controller) pending.current = undefined
+                    })
+                }}
+              >
+                현재 기기 권한 다시 확인
+              </Button>
+            </div>
+          )}
+        </section>
+      </Card>
     </main>
   )
 }

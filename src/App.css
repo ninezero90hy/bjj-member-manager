@@ -3015,3 +3015,159 @@ body .select-control select[aria-invalid='true'] {
   white-space: pre;
   overflow-wrap: normal;
 }
+
+/* 키오스크 색은 관리자의 중립 토큰과 분리해 기존 테마와 공존한다. */
+.kiosk-page[data-kiosk-surface='true'] {
+  --kiosk-primary: #005eeb;
+  --kiosk-hover: #0054d1;
+  --kiosk-focus: #0066ff;
+  --kiosk-tint: #f2f7ff;
+  background: #f7f7f8;
+}
+.kiosk-page .kiosk-card[data-slot='card'] {
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+  border: 1px solid var(--ui-border);
+  border-radius: calc(var(--ui-radius) + 4px);
+  box-shadow:
+    0 1px 3px 0 rgb(0 0 0 / 0.1),
+    0 1px 2px -1px rgb(0 0 0 / 0.1);
+  padding: 24px;
+}
+body .kiosk-page .kiosk-card [data-slot='button'] {
+  min-width: 48px;
+  min-height: 48px;
+  border-radius: calc(var(--ui-radius) - 2px);
+  opacity: 1;
+  white-space: normal;
+  font-size: 0.875rem;
+}
+body .kiosk-page .kiosk-card .button-primary {
+  background: var(--kiosk-primary);
+  color: #fff;
+}
+body .kiosk-page .kiosk-card .button-primary:hover:not(:disabled) {
+  background: var(--kiosk-hover);
+}
+body .kiosk-page .kiosk-card .button-primary:disabled {
+  background: #e4e4e7;
+  color: #52525b;
+}
+body .kiosk-page .kiosk-card .button-outline {
+  background: #fff;
+  border: 1px solid #71717a;
+  color: #18181b;
+}
+body .kiosk-page .kiosk-card .button-outline:hover:not(:disabled) {
+  background: #f4f4f5;
+}
+body .kiosk-page .kiosk-card .keypad button {
+  border: 1px solid #71717a;
+  background: #fff;
+  color: #27272a;
+  min-height: 64px;
+}
+body .kiosk-page .kiosk-card .keypad button:disabled {
+  background: #f4f4f5;
+  color: #52525b;
+}
+body .kiosk-page .kiosk-card .keypad button[data-last-digit],
+body .kiosk-page .kiosk-card .keypad button:active:not(:disabled):not(.secondary-key) {
+  background: var(--kiosk-tint);
+  border-color: var(--kiosk-primary);
+  color: #27272a;
+}
+body .kiosk-page .kiosk-card .keypad .secondary-key {
+  font-size: 0.875rem;
+  flex-direction: row;
+  gap: 4px;
+  padding-inline: 4px;
+  overflow-wrap: anywhere;
+}
+body .kiosk-page .kiosk-card .keypad .keypad-clear,
+body .kiosk-page .kiosk-card .keypad .keypad-clear:disabled {
+  background: #fff6eb;
+  border-color: #71717a;
+  color: #855400;
+}
+body .kiosk-page .kiosk-card .keypad .keypad-backspace:not(:disabled) {
+  background: #f4f4f5;
+  border-color: #71717a;
+  color: #3f3f46;
+}
+.kiosk-page .digit-slots span {
+  background: #f4f4f5;
+  border-color: #71717a;
+  width: 52px;
+  height: 52px;
+  border-radius: calc(var(--ui-radius) - 2px);
+  color: #52525b;
+}
+.kiosk-page .digit-slots .filled {
+  background: var(--kiosk-tint);
+  border-color: #71717a;
+  color: #27272a;
+}
+body .kiosk-page .kiosk-card .candidate-button {
+  min-height: 48px;
+  padding: 12px 16px;
+  justify-content: space-between;
+  border: 1px solid #71717a;
+  background: var(--kiosk-tint);
+  color: var(--kiosk-primary);
+}
+body .kiosk-page .kiosk-card .candidate-button:focus,
+body .kiosk-page .kiosk-card .candidate-button:active,
+body .kiosk-page .kiosk-card .candidate-button[data-selection-pending] {
+  border-color: var(--kiosk-focus);
+}
+body .kiosk-page .kiosk-card [data-slot='button']:focus,
+body .kiosk-page .kiosk-header .kiosk-brand:focus,
+body .kiosk-page .kiosk-footer a:focus {
+  outline: none;
+  box-shadow:
+    0 0 0 2px var(--ui-background),
+    0 0 0 4px var(--kiosk-focus);
+}
+body .kiosk-page .kiosk-card input.kiosk-next-action:focus {
+  outline: none;
+  box-shadow:
+    0 0 0 2px var(--ui-background),
+    0 0 0 4px var(--ui-ring);
+}
+
+.kiosk-page .keypad {
+  gap: 8px;
+}
+
+.kiosk-page
+  .kiosk-card
+  :is(.kiosk-instruction, .helper-text, .kiosk-receipt-summary, .preview-notice) {
+  color: var(--ui-muted-foreground);
+}
+.kiosk-page .kiosk-card .status-badge {
+  background: var(--ui-muted);
+  color: var(--ui-muted-foreground);
+}
+.kiosk-page .kiosk-card .kiosk-receipt-check {
+  color: var(--ui-foreground);
+}
+
+.kiosk-page .preview-tag {
+  background: var(--ui-muted);
+  border-color: var(--ui-border);
+  color: var(--ui-muted-foreground);
+}
+.kiosk-page .kiosk-card .kiosk-status-note {
+  background: var(--ui-muted);
+  color: var(--ui-muted-foreground);
+}
+
+.kiosk-page .kiosk-header .kiosk-brand,
+.kiosk-page .kiosk-footer a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  min-height: 48px;
+}
