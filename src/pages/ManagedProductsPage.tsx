@@ -1,3 +1,9 @@
+import { Button } from '../components/ui/button'
+import { Badge } from '../components/ui/badge'
+import { Table } from '../components/ui/table'
+import { TabsList, TabsTrigger } from '../components/ui/tabs'
+import { Input } from '../components/ui/input'
+import { Textarea } from '../components/ui/textarea'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { Info, Plus } from 'lucide-react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
@@ -83,7 +89,7 @@ function ProductForm({
           <fieldset className="registration-fields" disabled={mutation.locked}>
             <label className="form-field-wide">
               상품명
-              <input
+              <Input
                 required
                 maxLength={100}
                 value={input.name}
@@ -92,7 +98,7 @@ function ProductForm({
             </label>
             <label>
               이용 개월 수
-              <input
+              <Input
                 type="number"
                 required
                 min={1}
@@ -105,7 +111,7 @@ function ProductForm({
             </label>
             <label className="form-field-wide">
               별도 약정 혜택·판매 조건
-              <textarea
+              <Textarea
                 maxLength={2000}
                 value={input.salesTerms}
                 onChange={(event) => setInput({ ...input, salesTerms: event.target.value })}
@@ -130,17 +136,18 @@ function ProductForm({
             </p>
           )}
           <div className="toolbar admin-action-footer">
-            <button
-              className="button button-outline"
+            <Button
+              size="lg"
+              variant="outline"
               type="button"
               disabled={mutation.locked}
               onClick={onClose}
             >
               취소
-            </button>
-            <button className="button button-primary" disabled={mutation.busy} type="submit">
+            </Button>
+            <Button size="lg" variant="default" disabled={mutation.busy} type="submit">
               {mutation.locked ? '저장 결과 확인' : '저장'}
-            </button>
+            </Button>
           </div>
         </form>
       </section>
@@ -203,9 +210,9 @@ function ProductCatalog() {
     <section className="settings-list settings-products-list" aria-label="회원권 상품 관리">
       <div className="settings-list-heading">
         <h2>회원권 상품</h2>
-        <button className="button button-primary" disabled={!result} onClick={() => openEditor()}>
+        <Button size="lg" variant="default" disabled={!result} onClick={() => openEditor()}>
           <Plus size={18} aria-hidden="true" /> 상품 등록
-        </button>
+        </Button>
       </div>
       {editor && editor.epoch === epoch && mode === 'authenticated' && (
         <ProductForm
@@ -226,9 +233,10 @@ function ProductCatalog() {
       {error && (
         <div className="form-error" role="alert">
           <p>{error}</p>
-          <button
+          <Button
+            size="lg"
             ref={retryButton}
-            className="button button-outline"
+            variant="outline"
             type="button"
             onClick={() => {
               retryPending.current = true
@@ -236,7 +244,7 @@ function ProductCatalog() {
             }}
           >
             목록 다시 조회
-          </button>
+          </Button>
         </div>
       )}
       {!error && !result && <p role="status">상품을 불러오는 중입니다.</p>}
@@ -245,7 +253,7 @@ function ProductCatalog() {
       )}
       <div className="settings-list-table">
         <div className="table-scroll">
-          <table aria-label="회원권 상품 목록">
+          <Table aria-label="회원권 상품 목록">
             <thead>
               <tr>
                 <th>상품명</th>
@@ -262,25 +270,26 @@ function ProductCatalog() {
                   </td>
                   <td>{product.durationMonths}개월</td>
                   <td>
-                    <span
+                    <Badge
                       className={`status-badge ${product.isActive ? 'mat-badge-success' : 'mat-badge-danger'}`}
                     >
                       {product.isActive ? '판매 중' : '판매 중지'}
-                    </span>
+                    </Badge>
                   </td>
                   <td>
-                    <button
-                      className="button button-outline"
+                    <Button
+                      size="lg"
+                      variant="outline"
                       onClick={() => openEditor(product)}
                       aria-label={`${product.name} 수정`}
                     >
                       수정
-                    </button>
+                    </Button>
                   </td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         </div>
       </div>
       <p className="settings-list-help">
@@ -315,9 +324,9 @@ function SettingsWorkspace() {
   return (
     <div className="settings-workspace">
       <PageHeading eyebrow="SETTINGS" title="기본 설정" />
-      <div className="settings-tabs" role="tablist" aria-label="기본 설정 보기">
+      <TabsList className="settings-tabs" role="tablist" aria-label="기본 설정 보기">
         {settingsTabs.map((tab, index) => (
-          <button
+          <TabsTrigger
             key={tab.id}
             ref={(button) => {
               if (button) {
@@ -337,9 +346,9 @@ function SettingsWorkspace() {
             onKeyDown={(event) => navigateTabs(event, index)}
           >
             {tab.label}
-          </button>
+          </TabsTrigger>
         ))}
-      </div>
+      </TabsList>
       <div
         className="settings-tabpanel"
         id={`${prefix}-products-panel`}

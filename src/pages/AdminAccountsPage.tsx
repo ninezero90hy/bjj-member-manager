@@ -1,3 +1,5 @@
+import { Button } from '../components/ui/button'
+import { Card } from '../components/ui/card'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useLoaderData, useLocation, useNavigation, useRevalidator } from 'react-router'
@@ -122,25 +124,21 @@ function AccountActions({
       )}
       <div className="admin-action-footer">
         {state.refreshRequired && (
-          <button
-            className="button button-outline"
-            type="button"
-            disabled={locked}
-            onClick={onRefresh}
-          >
+          <Button size="lg" variant="outline" type="button" disabled={locked} onClick={onRefresh}>
             목록 다시 조회
-          </button>
+          </Button>
         )}
-        <button className="button button-outline" type="button" disabled={locked} onClick={onClose}>
+        <Button size="lg" variant="outline" type="button" disabled={locked} onClick={onClose}>
           취소
-        </button>
-        <button
-          className="button button-primary"
+        </Button>
+        <Button
+          size="lg"
+          variant="default"
           type="submit"
           disabled={locked || state.refreshRequired}
         >
           {state.saving ? savingLabel : submitLabel}
-        </button>
+        </Button>
       </div>
     </>
   )
@@ -418,15 +416,16 @@ function AdminDirectoryPanel({
               saveState.error ||
               '변경 결과를 확인하려면 목록을 다시 조회해주세요.'}
           </p>
-          <button
+          <Button
+            size="lg"
             ref={refreshButton}
-            className="button button-outline"
+            variant="outline"
             type="button"
             disabled={pending}
             onClick={() => void refreshList()}
           >
             목록 다시 조회
-          </button>
+          </Button>
         </div>
       )}
       {!current && !saveState.hideDirectory && <p role="status">관리자 목록을 불러오는 중…</p>}
@@ -435,78 +434,85 @@ function AdminDirectoryPanel({
           <p role="alert" className="form-error">
             {current.error}
           </p>
-          <button
-            className="button button-outline"
+          <Button
+            size="lg"
+            variant="outline"
             type="button"
             disabled={pending}
             onClick={() => void revalidator.revalidate()}
           >
             목록 다시 조회
-          </button>
+          </Button>
         </div>
       )}
       {directory && (
         <>
-          <section className="panel">
-            <h2>승인 대기</h2>
-            {!directory.requests.length && (
-              <p className="empty-state-description">승인을 기다리는 신청이 없습니다.</p>
-            )}
-            {directory.requests.map((request) => (
-              <div className="account-directory-row" key={request.id}>
-                <div>
-                  <strong>{request.name}</strong>
-                  <span>{request.email}</span>
+          <Card asChild>
+            <section className="panel">
+              <h2>승인 대기</h2>
+              {!directory.requests.length && (
+                <p className="empty-state-description">승인을 기다리는 신청이 없습니다.</p>
+              )}
+              {directory.requests.map((request) => (
+                <div className="account-directory-row" key={request.id}>
+                  <div>
+                    <strong>{request.name}</strong>
+                    <span>{request.email}</span>
+                  </div>
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    disabled={listLocked}
+                    onClick={(event) => {
+                      if (focusFrame.current !== undefined) cancelAnimationFrame(focusFrame.current)
+                      opener.current = event.currentTarget
+                      setSelectedRequestId(request.id)
+                      setSelectedAdminId('')
+                    }}
+                    aria-label={`${request.name} 승인 설정`}
+                  >
+                    승인 설정
+                  </Button>
                 </div>
-                <button
-                  className="button button-outline"
-                  disabled={listLocked}
-                  onClick={(event) => {
-                    if (focusFrame.current !== undefined) cancelAnimationFrame(focusFrame.current)
-                    opener.current = event.currentTarget
-                    setSelectedRequestId(request.id)
-                    setSelectedAdminId('')
-                  }}
-                  aria-label={`${request.name} 승인 설정`}
-                >
-                  승인 설정
-                </button>
-              </div>
-            ))}
-          </section>
-          <section className="panel">
-            <h2>등록 관리자</h2>
-            {!directory.admins.length && (
-              <p className="empty-state-description">등록된 관리자가 없습니다.</p>
-            )}
-            {directory.admins.map((admin) => (
-              <div className="account-directory-row" key={admin.id}>
-                <div>
-                  <strong>{admin.name}</strong>
-                  <span>{admin.email || '이메일 미등록 계정'}</span>
-                  <span>
-                    {admin.role === 'super_admin'
-                      ? '총관리자 · 전체 지점'
-                      : `지점 관리자 · ${admin.dojoIds.length}개 지점`}{' '}
-                    · {admin.enabled ? '사용 허용' : '사용 중지'}
-                  </span>
+              ))}
+            </section>
+          </Card>
+          <Card asChild>
+            <section className="panel">
+              <h2>등록 관리자</h2>
+              {!directory.admins.length && (
+                <p className="empty-state-description">등록된 관리자가 없습니다.</p>
+              )}
+              {directory.admins.map((admin) => (
+                <div className="account-directory-row" key={admin.id}>
+                  <div>
+                    <strong>{admin.name}</strong>
+                    <span>{admin.email || '이메일 미등록 계정'}</span>
+                    <span>
+                      {admin.role === 'super_admin'
+                        ? '총관리자 · 전체 지점'
+                        : `지점 관리자 · ${admin.dojoIds.length}개 지점`}{' '}
+                      · {admin.enabled ? '사용 허용' : '사용 중지'}
+                    </span>
+                  </div>
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    disabled={listLocked}
+                    onClick={(event) => {
+                      if (focusFrame.current !== undefined) cancelAnimationFrame(focusFrame.current)
+                      opener.current = event.currentTarget
+                      setSelectedAdminId(admin.id)
+                      setSelectedRequestId('')
+                    }}
+                    aria-label={`${admin.name} 권한 설정`}
+                  >
+                    권한 설정
+                  </Button>
                 </div>
-                <button
-                  className="button button-outline"
-                  disabled={listLocked}
-                  onClick={(event) => {
-                    if (focusFrame.current !== undefined) cancelAnimationFrame(focusFrame.current)
-                    opener.current = event.currentTarget
-                    setSelectedAdminId(admin.id)
-                    setSelectedRequestId('')
-                  }}
-                  aria-label={`${admin.name} 권한 설정`}
-                >
-                  권한 설정
-                </button>
-              </div>
-            ))}
-          </section>
+              ))}
+            </section>
+          </Card>
           {selectedRequest && (
             <AdminActionDialog
               open
@@ -596,16 +602,15 @@ export function AdminAccountsPage() {
         </div>
         {!verificationRequired && (
           <div className="account-page-links">
-            <Link
-              className="button button-outline"
-              to={session?.dojos[0] ? `/admin/${session.dojos[0].slug}` : '/admin'}
-            >
-              도장 관리로
-            </Link>
+            <Button asChild size="lg" variant="outline">
+              <Link to={session?.dojos[0] ? `/admin/${session.dojos[0].slug}` : '/admin'}>
+                도장 관리로
+              </Link>
+            </Button>
             {session && !moving && (
-              <button className="button button-outline" onClick={() => void logout()}>
+              <Button size="lg" variant="outline" onClick={() => void logout()}>
                 로그아웃
-              </button>
+              </Button>
             )}
           </div>
         )}
@@ -619,12 +624,14 @@ export function AdminAccountsPage() {
         />
       )}
       {!moving && session?.admin.role !== 'super_admin' && (
-        <section className="panel">
-          <h2 ref={accessTitle} tabIndex={-1}>
-            총관리자 권한이 필요합니다
-          </h2>
-          <p>관리자 등록과 지점 배정은 총관리자가 처리합니다.</p>
-        </section>
+        <Card asChild>
+          <section className="panel">
+            <h2 ref={accessTitle} tabIndex={-1}>
+              총관리자 권한이 필요합니다
+            </h2>
+            <p>관리자 등록과 지점 배정은 총관리자가 처리합니다.</p>
+          </section>
+        </Card>
       )}
     </main>
   )

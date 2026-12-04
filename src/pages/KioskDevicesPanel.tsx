@@ -1,6 +1,11 @@
 import { DeviceCredentialPanel } from './DeviceCredentialPanel'
 import { AdminActionDialog } from '../components/AdminActionDialog'
-import { useEffect, useRef, useState } from 'react'
+import { Button } from '../components/ui/button'
+import { Input } from '../components/ui/input'
+import { Table } from '../components/ui/table'
+import { Badge } from '../components/ui/badge'
+import { AdminPortalActionDialog } from '../components/AdminPortalActionDialog'
+import { useEffect, useRef, useState, type ComponentProps, type RefObject } from 'react'
 import { formatKoreanDateTime } from '../domain/dateTime'
 import { useBranch } from '../hooks/useBranch'
 import { useAdminAuth } from '../hooks/useAdminAuth'
@@ -9,6 +14,15 @@ import { useAdminRouteFetcher } from '../hooks/useAdminRouteFetcher'
 import { deviceManagement } from '../services/deviceManagement'
 import { settingsRouteSearch } from '../services/settingsRoutes'
 import type { DeviceConnectionState, KioskDevice } from '../domain/kioskDevice'
+
+function RevokeDialog(
+  props: ComponentProps<typeof AdminActionDialog> & {
+    openerRef?: RefObject<HTMLButtonElement | null>
+  },
+) {
+  return <AdminPortalActionDialog kind="alert-dialog" {...props} />
+}
+
 function stateDisplay(state: DeviceConnectionState) {
   if (state.status === 'revoked')
     return { label: '해제됨', description: '등록 기록은 유지 · 출석 불가', style: 'status-expired' }
@@ -34,23 +48,27 @@ function DeviceAction({
   open,
   onClose,
   onSaved,
+  openerRef,
 }: {
   branchId: string
   device?: KioskDevice
   open: boolean
   onClose: () => void
   onSaved: () => void
+  openerRef: RefObject<HTMLButtonElement | null>
 }) {
   const [name, setName] = useState('')
   const [confirmed, setConfirmed] = useState(false)
   const mutation = useAdminMutation()
+  const ActionDialog = device ? RevokeDialog : AdminActionDialog
   function actionLabel() {
     if (mutation.locked) return '저장 결과 확인'
     if (device) return '해제 확정'
     return '저장'
   }
   return (
-    <AdminActionDialog
+    <ActionDialog
+      {...(device ? { openerRef } : {})}
       open={open}
       title={device ? `${device.name} 해제` : '태블릿 등록'}
       description={
@@ -88,7 +106,7 @@ function DeviceAction({
           {!device && (
             <label>
               기기 이름
-              <input
+              <Input
                 required
                 maxLength={100}
                 value={name}
@@ -120,24 +138,27 @@ function DeviceAction({
           </p>
         )}
         <div className="admin-action-footer">
-          <button
-            className="button button-outline"
+          <Button
+            size="lg"
+            variant="outline"
             type="button"
             disabled={mutation.locked}
             onClick={onClose}
           >
             취소
-          </button>
-          <button
-            className={device ? 'button mat-button-danger' : 'button button-primary'}
+          </Button>
+          <Button
+            size="lg"
+            variant={device ? 'outline' : 'default'}
+            className={device ? 'mat-button-danger' : undefined}
             type="submit"
             disabled={mutation.busy}
           >
             {actionLabel()}
-          </button>
+          </Button>
         </div>
       </form>
-    </AdminActionDialog>
+    </ActionDialog>
   )
 }
 type DeviceEditor =
@@ -156,6 +177,7 @@ export function KioskDevicesPanel() {
   const [revision, setRevision] = useState(0)
   const [editor, setEditor] = useState<DeviceEditor>()
   const [opened, setOpened] = useState(false)
+  const editorOpener = useRef<HTMLButtonElement>(null)
   const [savedEpoch, setSavedEpoch] = useState<number>()
   const retryPending = useRef(false)
   const retryButton = useRef<HTMLButtonElement>(null)
@@ -188,19 +210,25 @@ export function KioskDevicesPanel() {
     setOpened(true)
   }
   return (
-    <section className="settings-list settings-devices-list" aria-label="출석 태블릿 관리">
+    <section
+      className="settings-list settings-devices-list"
+      aria-label="출석 태블릿 관리"
+      data-dialog-return-scope
+    >
       <div className="settings-list-heading">
         <div>
           <h2>출석 태블릿</h2>
         </div>
         <div className="settings-actions">
-          <button
-            className="button button-primary"
+          <Button
+            size="lg"
+            variant="default"
+            className="settings-device-register"
             disabled={!result}
             onClick={() => openEditor({ branchId: branch.id, epoch, kind: 'register' })}
           >
             태블릿 등록
-          </button>
+          </Button>
         </div>
       </div>
       {editor?.branchId === branch.id &&
@@ -212,6 +240,7 @@ export function KioskDevicesPanel() {
             device={editor.device}
             persistenceEnabled={result?.persistenceEnabled === true}
             open={opened}
+            openerRef={editorOpener}
             onClose={() => setOpened(false)}
             onSaved={() => reload(editor.epoch)}
           />
@@ -225,21 +254,23 @@ export function KioskDevicesPanel() {
             branchId={branch.id}
             device={editor.kind === 'revoke' ? editor.device : undefined}
             open={opened}
+            openerRef={editorOpener}
             onClose={() => setOpened(false)}
             onSaved={() => reload(editor.epoch)}
           />
         )}
       {saved && (
-        <p ref={saveNotice} role="status" tabIndex={-1}>
+        <p ref={saveNotice} role="status" tabIndex={-1} data-dialog-return>
           태블릿 변경이 저장되었습니다.
         </p>
       )}
       {error && (
         <div className="form-error" role="alert">
           <p>{error}</p>
-          <button
+          <Button
+            size="lg"
             ref={retryButton}
-            className="button button-outline"
+            variant="outline"
             type="button"
             onClick={() => {
               retryPending.current = true
@@ -247,7 +278,7 @@ export function KioskDevicesPanel() {
             }}
           >
             목록 다시 조회
-          </button>
+          </Button>
         </div>
       )}
       {!error && !result && (
@@ -259,7 +290,7 @@ export function KioskDevicesPanel() {
         <p className="settings-list-empty">등록된 태블릿이 없습니다.</p>
       )}
       <div className="table-scroll settings-list-table">
-        <table aria-label="출석 태블릿 목록">
+        <Table aria-label="출석 태블릿 목록">
           <thead>
             <tr>
               <th>기기 이름</th>
@@ -291,38 +322,43 @@ export function KioskDevicesPanel() {
                     )}
                   </td>
                   <td className="device-state">
-                    <span className={`status-badge ${state.style}`}>{state.label}</span>
+                    <Badge className={`status-badge ${state.style}`}>{state.label}</Badge>
                     <span className="device-state-description">{state.description}</span>
                   </td>
                   <td className="device-actions">
                     <div className="settings-actions">
-                      <button
-                        className="button button-outline"
+                      <Button
+                        size="lg"
+                        variant="outline"
                         disabled={device.revokedAt !== null}
-                        onClick={() =>
+                        onClick={(event) => {
+                          editorOpener.current = event.currentTarget
                           openEditor({ branchId: branch.id, epoch, kind: 'credential', device })
-                        }
+                        }}
                         aria-label={`${device.name} 연결 코드 발급`}
                       >
                         연결 코드 발급·교체
-                      </button>
-                      <button
-                        className="button button-outline mat-button-danger"
+                      </Button>
+                      <Button
+                        size="lg"
+                        variant="outline"
+                        className="mat-button-danger"
                         disabled={device.revokedAt !== null}
-                        onClick={() =>
+                        onClick={(event) => {
+                          editorOpener.current = event.currentTarget
                           openEditor({ branchId: branch.id, epoch, kind: 'revoke', device })
-                        }
+                        }}
                         aria-label={`${device.name} 해제`}
                       >
                         해제
-                      </button>
+                      </Button>
                     </div>
                   </td>
                 </tr>
               )
             })}
           </tbody>
-        </table>
+        </Table>
       </div>
       {result && result.devices.length > 0 && (
         <p className="helper-text settings-list-help">

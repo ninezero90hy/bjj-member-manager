@@ -2,6 +2,10 @@
   min-width: 0;
 }
 
+.attendance-calendar {
+  --attendance-calendar-blue: #005eeb;
+}
+
 .attendance-query-reference {
   margin-bottom: var(--mat-space-4);
   color: var(--mat-text-muted);
@@ -226,7 +230,7 @@
 }
 
 .attendance-calendar-month-heading > span {
-  color: var(--mat-primary);
+  color: var(--attendance-calendar-blue);
   font-weight: 600;
 }
 
@@ -266,7 +270,7 @@
 }
 
 .attendance-calendar-attended {
-  background: var(--mat-primary);
+  background: var(--attendance-calendar-blue);
   color: var(--mat-on-primary);
   font-weight: 600;
 }

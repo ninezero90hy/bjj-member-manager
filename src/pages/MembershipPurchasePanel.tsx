@@ -1,3 +1,5 @@
+import { Button } from '../components/ui/button'
+import { Textarea } from '../components/ui/textarea'
 import { useSearchParams } from 'react-router'
 import { useEffect, useState } from 'react'
 import { SelectControl } from '../components/SelectControl'
@@ -94,13 +96,14 @@ function PurchaseForm({
         {error && (
           <div className="form-error" role="alert">
             <p>{error}</p>
-            <button
-              className="button button-outline"
+            <Button
+              size="lg"
+              variant="outline"
               type="button"
               onClick={() => setRevision((current) => current + 1)}
             >
               상품 다시 조회
-            </button>
+            </Button>
           </div>
         )}
         {!error && !result && <p role="status">판매 상품을 불러오는 중입니다.</p>}
@@ -190,7 +193,7 @@ function PurchaseForm({
             </label>
             <label>
               메모 (선택)
-              <textarea
+              <Textarea
                 maxLength={2000}
                 placeholder="선택 입력"
                 value={selection.note}
@@ -260,23 +263,25 @@ function PurchaseForm({
             </p>
           )}
           <div className="toolbar admin-action-footer">
-            <button
-              className="button button-outline"
+            <Button
+              size="lg"
+              variant="outline"
               type="button"
               disabled={mutation.locked}
               onClick={onClose}
             >
               취소
-            </button>
-            <button
-              className="button button-primary"
+            </Button>
+            <Button
+              size="lg"
+              variant="default"
               type="submit"
               disabled={
                 mutation.busy || (!mutation.locked && (!selected || !plan || !selection.confirmed))
               }
             >
               {mutation.locked ? '저장 결과 확인' : '저장'}
-            </button>
+            </Button>
           </div>
         </form>
       </section>
@@ -308,15 +313,16 @@ export function MembershipPurchasePanel({
     return <p>구매 전 최신 회원 정보를 다시 확인해주세요.</p>
   return (
     <>
-      <button
-        className="button button-primary"
+      <Button
+        size="lg"
+        variant="default"
         onClick={() => {
           setStarted(true)
           setOpened(true)
         }}
       >
         {purchaseTitle(member)}
-      </button>
+      </Button>
       {started && (
         <PurchaseForm
           key={member.version}

@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { CircleAlert } from 'lucide-react'
-import { AdminActionDialog } from '../components/AdminActionDialog'
+import { AdminPortalActionDialog } from '../components/AdminPortalActionDialog'
+import { Alert } from '../components/ui/alert'
+import { Button } from '../components/ui/button'
+import { Textarea } from '../components/ui/textarea'
 import type { KioskDevice } from '../domain/kioskDevice'
 import { newDeviceCredential } from '../domain/kioskDevice'
 import { useAdminMutation } from '../hooks/useAdminMutation'
@@ -12,12 +15,14 @@ export function DeviceCredentialPanel({
   open,
   onClose,
   onSaved,
+  openerRef,
 }: {
   device: KioskDevice
   persistenceEnabled: boolean
   open: boolean
   onClose: () => void
   onSaved: () => void
+  openerRef: RefObject<HTMLButtonElement | null>
 }) {
   const mutation = useAdminMutation()
   const [confirmed, setConfirmed] = useState(false)
@@ -41,14 +46,14 @@ export function DeviceCredentialPanel({
     if (saved)
       return (
         <section className="device-credential-receipt" aria-label="기기 자격 증명 전달">
-          <p className="device-credential-warning">
+          <Alert className="device-credential-warning">
             <CircleAlert size={20} aria-hidden="true" />
             <span>이 화면을 닫으면 연결 코드를 다시 조회할 수 없습니다.</span>
-          </p>
+          </Alert>
           <div className="registration-fields">
             <label>
               태블릿 연결 코드
-              <textarea
+              <Textarea
                 ref={connectionCode}
                 className="device-connection-code"
                 rows={3}
@@ -90,9 +95,9 @@ export function DeviceCredentialPanel({
             </ul>
           </section>
           <div className="admin-action-footer">
-            <button className="button button-primary" type="button" onClick={closeDialog}>
+            <Button size="lg" variant="default" type="button" onClick={closeDialog}>
               코드 전달 완료·닫기
-            </button>
+            </Button>
           </div>
         </section>
       )
@@ -148,24 +153,27 @@ export function DeviceCredentialPanel({
           </p>
         )}
         <div className="admin-action-footer">
-          <button
-            className="button button-outline"
+          <Button
+            size="lg"
+            variant="outline"
             type="button"
             disabled={mutation.locked}
             onClick={closeDialog}
           >
             취소
-          </button>
-          <button className="button button-primary" type="submit" disabled={mutation.busy}>
+          </Button>
+          <Button size="lg" variant="default" type="submit" disabled={mutation.busy}>
             {mutation.locked ? '저장 결과 확인' : '연결 코드 발급 확정'}
-          </button>
+          </Button>
         </div>
       </form>
     )
   }
   return (
-    <AdminActionDialog
+    <AdminPortalActionDialog
+      kind="dialog"
       open={open}
+      openerRef={openerRef}
       title={saved ? '연결 코드 전달' : `${device.name} 연결 코드 발급·교체`}
       description={
         saved
@@ -176,6 +184,6 @@ export function DeviceCredentialPanel({
       onClose={closeDialog}
     >
       {renderContent()}
-    </AdminActionDialog>
+    </AdminPortalActionDialog>
   )
 }

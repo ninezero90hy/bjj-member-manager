@@ -1,3 +1,6 @@
+import { Button } from '../components/ui/button'
+import { Input } from '../components/ui/input'
+import { Textarea } from '../components/ui/textarea'
 import { useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
@@ -31,9 +34,9 @@ export function MembershipAdjustmentPanel({
     return null
   return (
     <>
-      <button className="button button-outline" onClick={() => setOpened(true)}>
+      <Button size="lg" variant="outline" onClick={() => setOpened(true)}>
         이용기간 직접 조정
-      </button>
+      </Button>
       <AdminActionDialog
         open={opened}
         title="이용기간 직접 조정"
@@ -96,7 +99,7 @@ export function MembershipAdjustmentPanel({
             <fieldset className="registration-fields" disabled={mutation.locked}>
               <label>
                 변경 시작일
-                <input
+                <Input
                   type="date"
                   required
                   value={input.startDate}
@@ -107,7 +110,7 @@ export function MembershipAdjustmentPanel({
               </label>
               <label>
                 변경 마지막 이용일
-                <input
+                <Input
                   type="date"
                   required
                   value={input.endDate}
@@ -118,7 +121,7 @@ export function MembershipAdjustmentPanel({
               </label>
               <label>
                 기간 조정 사유
-                <textarea
+                <Textarea
                   required
                   maxLength={2000}
                   value={input.reason}
@@ -144,21 +147,23 @@ export function MembershipAdjustmentPanel({
               </p>
             )}
             <div className="toolbar admin-action-footer">
-              <button
+              <Button
+                size="lg"
                 type="button"
-                className="button button-outline"
+                variant="outline"
                 disabled={mutation.locked}
                 onClick={() => setOpened(false)}
               >
                 취소
-              </button>
-              <button
+              </Button>
+              <Button
+                size="lg"
                 type="submit"
-                className="button button-primary"
+                variant="default"
                 disabled={mutation.busy || (!mutation.locked && !input.confirmed)}
               >
                 {mutation.locked ? '저장 결과 확인' : '저장'}
-              </button>
+              </Button>
             </div>
           </form>
         </section>

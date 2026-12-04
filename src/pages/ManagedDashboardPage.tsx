@@ -1,3 +1,5 @@
+import { Button } from '../components/ui/button'
+import { Card } from '../components/ui/card'
 import { Link, useNavigation } from 'react-router'
 import { EmptyState, PageHeading } from '../components/shared'
 import { useBranch } from '../hooks/useBranch'
@@ -26,33 +28,39 @@ export function ManagedDashboardPage() {
         <>
           <p className="helper-text dashboard-reference-date">{result.today} · 한국 시간</p>
           <div className="stats-grid">
-            <article className="stat-card" aria-label="오늘 출석 인원">
-              <div className="stat-label">오늘 출석</div>
-              <strong>
-                {result.attendanceCount}
-                <small>명</small>
-              </strong>
-              <Link className="button button-outline" to={`${adminPath}/attendance`}>
-                출석 기록 확인
-              </Link>
-            </article>
-            <article className="stat-card" aria-label="이용 중 회원 수">
-              <div className="stat-label">이용 중인 회원</div>
-              <strong>
-                {result.activeCount}
-                <small>명</small>
-              </strong>
-            </article>
-            <article className="stat-card" aria-label="만료 예정 회원 수">
-              <div className="stat-label">7일 이내 만료</div>
-              <strong>
-                {result.expiringCount}
-                <small>명</small>
-              </strong>
-              <p>
-                만료일 {result.today}~{result.expiryThrough} 포함
-              </p>
-            </article>
+            <Card asChild>
+              <article className="stat-card" aria-label="오늘 출석 인원">
+                <div className="stat-label">오늘 출석</div>
+                <strong>
+                  {result.attendanceCount}
+                  <small>명</small>
+                </strong>
+                <Button asChild size="lg" variant="outline">
+                  <Link to={`${adminPath}/attendance`}>출석 기록 확인</Link>
+                </Button>
+              </article>
+            </Card>
+            <Card asChild>
+              <article className="stat-card" aria-label="이용 중 회원 수">
+                <div className="stat-label">이용 중인 회원</div>
+                <strong>
+                  {result.activeCount}
+                  <small>명</small>
+                </strong>
+              </article>
+            </Card>
+            <Card asChild>
+              <article className="stat-card" aria-label="만료 예정 회원 수">
+                <div className="stat-label">7일 이내 만료</div>
+                <strong>
+                  {result.expiringCount}
+                  <small>명</small>
+                </strong>
+                <p>
+                  만료일 {result.today}~{result.expiryThrough} 포함
+                </p>
+              </article>
+            </Card>
           </div>
           <details className="helper-text">
             <summary>집계 기준</summary>
@@ -62,37 +70,39 @@ export function ManagedDashboardPage() {
               만료 예정은 마지막 이용일이 오늘부터 7일 뒤까지인 회원이며, 양끝 날짜를 포함합니다.
             </p>
           </details>
-          <section className="panel" aria-label="만료 예정 회원" aria-busy={pending}>
-            <div className="section-heading">
-              <h2>만료 예정 회원</h2>
-              <Link to={`${adminPath}/members`}>회원 목록</Link>
-            </div>
-            {!result.members.length && (
-              <EmptyState title="7일 이내 만료 예정 회원이 없습니다">
-                전체 회원권 상태는 회원 목록에서 확인할 수 있습니다.
-              </EmptyState>
-            )}
-            <div className="member-summary-list">
-              {result.members.map((member) => (
-                <div key={member.id} className="member-summary">
-                  <div>
-                    <Link to={`${adminPath}/members/${encodeURIComponent(member.id)}`}>
-                      {member.name}
+          <Card asChild>
+            <section className="panel" aria-label="만료 예정 회원" aria-busy={pending}>
+              <div className="section-heading">
+                <h2>만료 예정 회원</h2>
+                <Link to={`${adminPath}/members`}>회원 목록</Link>
+              </div>
+              {!result.members.length && (
+                <EmptyState title="7일 이내 만료 예정 회원이 없습니다">
+                  전체 회원권 상태는 회원 목록에서 확인할 수 있습니다.
+                </EmptyState>
+              )}
+              <div className="member-summary-list">
+                {result.members.map((member) => (
+                  <div key={member.id} className="member-summary">
+                    <div>
+                      <Link to={`${adminPath}/members/${encodeURIComponent(member.id)}`}>
+                        {member.name}
+                      </Link>
+                      <span>
+                        종료일 {member.endDate} ·{' '}
+                        {daysUntil(member.endDate, result.today) === 0
+                          ? '오늘 만료'
+                          : `D-${daysUntil(member.endDate, result.today)}`}
+                      </span>
+                    </div>
+                    <Link to={`${adminPath}/members/${encodeURIComponent(member.id)}?purchase=1`}>
+                      회원권 연장 · {member.name}
                     </Link>
-                    <span>
-                      종료일 {member.endDate} ·{' '}
-                      {daysUntil(member.endDate, result.today) === 0
-                        ? '오늘 만료'
-                        : `D-${daysUntil(member.endDate, result.today)}`}
-                    </span>
                   </div>
-                  <Link to={`${adminPath}/members/${encodeURIComponent(member.id)}?purchase=1`}>
-                    회원권 연장 · {member.name}
-                  </Link>
-                </div>
-              ))}
-            </div>
-          </section>
+                ))}
+              </div>
+            </section>
+          </Card>
         </>
       )}
     </>

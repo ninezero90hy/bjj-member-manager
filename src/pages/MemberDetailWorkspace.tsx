@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { CalendarCheck, CreditCard, UserRound } from 'lucide-react'
-import { StatusBadge } from '../components/shared'
+import { AdminStatusBadge } from '../components/shared'
 import type { ManagedMember } from '../domain/memberManagement'
 import { AdminAttendancePanel } from './AdminAttendancePanel'
 import { AdminAttendanceMutation } from './AdminAttendanceMutation'
@@ -10,6 +10,9 @@ import { MemberChangePanel } from './MemberChangePanel'
 import { MemberMembershipActions, MemberMembershipWorkspace } from './MemberMembershipWorkspace'
 import { formatPhoneNumber } from '../domain/phone'
 import type { HistoryTab } from './MemberHistoryPanel'
+import { TabsList, TabsTrigger } from '../components/ui/tabs'
+import { Card } from '../components/ui/card'
+import { Button } from '../components/ui/button'
 
 const detailTabs = [
   { id: 'membership', label: '회원권', icon: CreditCard },
@@ -53,6 +56,7 @@ export function MemberDetailWorkspace({
 }) {
   const prefix = useId()
   const [informationOpen, setInformationOpen] = useState(false)
+  const informationOpener = useRef<HTMLButtonElement>(null)
   const [attendanceRevision, setAttendanceRevision] = useState(0)
   const [attendanceAction, setAttendanceAction] = useState<{
     entry: AttendanceEntry
@@ -102,7 +106,7 @@ export function MemberDetailWorkspace({
 
   return (
     <div className="member-detail-workspace">
-      <section className="panel member-profile-summary" aria-label="회원 요약">
+      <Card className="panel member-profile-summary" role="region" aria-label="회원 요약">
         <div className="member-summary-heading">
           <div className="member-summary-identity">
             <div>
@@ -111,7 +115,7 @@ export function MemberDetailWorkspace({
                 {member.status === 'withdrawn' ? (
                   <span className="status-badge">탈퇴</span>
                 ) : (
-                  <StatusBadge status={member.status} />
+                  <AdminStatusBadge status={member.status} />
                 )}
               </div>
               <p className="member-summary-phone">{formatPhoneNumber(member.phone)}</p>
@@ -122,9 +126,11 @@ export function MemberDetailWorkspace({
           </div>
           <div className="member-summary-actions">
             <MemberMembershipActions member={member} today={today} onSaved={onSaved}>
-              <button
+              <Button
+                size="lg"
+                variant="outline"
                 type="button"
-                className="button button-outline"
+                ref={informationOpener}
                 disabled={member.withdrawnAt !== null}
                 onClick={() => {
                   selectTab('information', false)
@@ -132,7 +138,7 @@ export function MemberDetailWorkspace({
                 }}
               >
                 회원 정보 수정
-              </button>
+              </Button>
             </MemberMembershipActions>
           </div>
         </div>
@@ -171,7 +177,7 @@ export function MemberDetailWorkspace({
             </dl>
           </div>
         )}
-      </section>
+      </Card>
       {attendanceAction && (
         <AdminAttendanceMutation
           branchId={member.branchId}
@@ -181,9 +187,9 @@ export function MemberDetailWorkspace({
           onSaved={() => setAttendanceRevision((value) => value + 1)}
         />
       )}
-      <div className="member-detail-tabs" role="tablist" aria-label="회원 상세 보기">
+      <TabsList className="member-detail-tabs" role="tablist" aria-label="회원 상세 보기">
         {detailTabs.map((tab, index) => (
-          <button
+          <TabsTrigger
             key={tab.id}
             ref={(button) => {
               if (button) {
@@ -204,9 +210,9 @@ export function MemberDetailWorkspace({
           >
             <tab.icon size={18} className="member-detail-tab-icon" aria-hidden="true" />
             {tab.label}
-          </button>
+          </TabsTrigger>
         ))}
-      </div>
+      </TabsList>
       <div
         className="member-detail-tabpanel"
         id={panelId('membership')}
@@ -235,6 +241,7 @@ export function MemberDetailWorkspace({
           key={`edit:${scope}:${member.version}`}
           member={member}
           open={informationOpen}
+          openerRef={informationOpener}
           onClose={() => setInformationOpen(false)}
           onReload={onSaved}
         />

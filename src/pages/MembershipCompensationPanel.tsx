@@ -1,3 +1,6 @@
+import { Button } from '../components/ui/button'
+import { Input } from '../components/ui/input'
+import { Textarea } from '../components/ui/textarea'
 import { useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
@@ -36,9 +39,9 @@ export function MembershipCompensationPanel({
     return null
   return (
     <>
-      <button className="button button-outline" onClick={() => setOpened(true)}>
+      <Button size="lg" variant="outline" onClick={() => setOpened(true)}>
         보상 일수 연장
-      </button>
+      </Button>
       <AdminActionDialog
         open={opened}
         title="보상 일수 연장"
@@ -99,7 +102,7 @@ export function MembershipCompensationPanel({
             <fieldset className="registration-fields" disabled={mutation.locked}>
               <label>
                 보상 일수
-                <input
+                <Input
                   type="number"
                   min={1}
                   step={1}
@@ -112,7 +115,7 @@ export function MembershipCompensationPanel({
               </label>
               <label>
                 보상 사유
-                <textarea
+                <Textarea
                   required
                   maxLength={2000}
                   value={input.reason}
@@ -142,21 +145,23 @@ export function MembershipCompensationPanel({
               </p>
             )}
             <div className="toolbar admin-action-footer">
-              <button
+              <Button
+                size="lg"
                 type="button"
-                className="button button-outline"
+                variant="outline"
                 disabled={mutation.locked}
                 onClick={() => setOpened(false)}
               >
                 취소
-              </button>
-              <button
-                className="button button-primary"
+              </Button>
+              <Button
+                size="lg"
+                variant="default"
                 type="submit"
                 disabled={mutation.busy || (!mutation.locked && (!plan || !input.confirmed))}
               >
                 {mutation.locked ? '저장 결과 확인' : '저장'}
-              </button>
+              </Button>
             </div>
           </form>
         </section>

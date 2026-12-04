@@ -1,3 +1,6 @@
+import { Button } from '../components/ui/button'
+import { Input } from '../components/ui/input'
+import { Textarea } from '../components/ui/textarea'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import { attendanceTimeInput, attendanceCorrectionInstant } from '../domain/adminAttendance'
 import { useState } from 'react'
@@ -80,7 +83,7 @@ export function AdminAttendanceMutation({
         <fieldset disabled={mutation.locked || Boolean(receipt)} className="registration-fields">
           <label>
             정정할 한국 시각
-            <input
+            <Input
               type="time"
               step="1"
               required
@@ -90,7 +93,7 @@ export function AdminAttendanceMutation({
           </label>
           <label>
             출석 정정 사유
-            <textarea
+            <Textarea
               required
               maxLength={2000}
               value={reason}
@@ -106,32 +109,35 @@ export function AdminAttendanceMutation({
         {resultMessage()}
         <div className="form-actions">
           {!receipt && (
-            <button
+            <Button
+              size="lg"
               type="button"
-              className="button button-outline"
+              variant="outline"
               disabled={mutation.busy || mutation.locked}
               onClick={onClose}
             >
               취소
-            </button>
+            </Button>
           )}
-          <button
+          <Button
+            size="lg"
             type="submit"
-            className="button button-primary"
+            variant="default"
             disabled={mutation.busy || Boolean(receipt) || (!mutation.locked && !reason.trim())}
           >
             {mutation.locked ? '같은 출석 요청 다시 확인' : '저장'}
-          </button>
+          </Button>
           {receipt && (
-            <button
+            <Button
+              size="lg"
               type="button"
-              className="button button-outline"
+              variant="outline"
               onClick={() => {
                 onClose()
               }}
             >
               닫기
-            </button>
+            </Button>
           )}
         </div>
       </form>

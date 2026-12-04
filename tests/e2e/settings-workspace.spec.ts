@@ -1,3 +1,4 @@
+import { contrastRatio } from './colorContrast.js'
 import { deviceStates } from './device-fixtures.ts'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { captureAdminStorage, expectStorageUnchanged } from './admin-storage-snapshot.ts'
@@ -168,6 +169,17 @@ test('태블릿 네 상태와 모바일 항목의 이름·동작을 함께 표�
   await expect(button).toBeFocused()
   await expectNoHorizontalOverflow(page)
   expect(await table.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+  await page.setViewportSize({ width: 320, height: 844 })
+  const revoke = row.getByRole('button', { name: '교체 대기 태블릿 해제' })
+  const credentialBounds = await button.boundingBox()
+  const revokeBounds = await revoke.boundingBox()
+  expect(credentialBounds?.height).toBeGreaterThanOrEqual(44)
+  expect(revokeBounds?.height).toBeGreaterThanOrEqual(44)
+  expect((credentialBounds?.x ?? 0) + (credentialBounds?.width ?? 0)).toBeLessThanOrEqual(
+    revokeBounds?.x ?? 0,
+  )
+  expect(await button.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+  await expectNoHorizontalOverflow(page)
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.screenshot({ path: testInfo.outputPath('devices-1280.png'), fullPage: true })
 })
@@ -337,6 +349,12 @@ test('태블릿 해제는 hover·키보드 포커스에서도 위험 색상을 �
   await expect.poll(() => appearance(revoke)).toEqual(danger)
   await expect.poll(() => appearance(disabledRevoke)).toEqual(disabled)
   await page.screenshot({ path: testInfo.outputPath('tablet-revoke-normal.png'), fullPage: true })
+  const register = page.getByRole('button', { name: '태블릿 등록', exact: true })
+  await register.hover()
+  const registerHover = await appearance(register)
+  expect(contrastRatio(registerHover.foreground, registerHover.background)).toBeGreaterThanOrEqual(
+    4.5,
+  )
   await revoke.hover()
   try {
     await expect.poll(() => appearance(revoke)).toEqual(dangerHover)
@@ -348,7 +366,7 @@ test('태블릿 해제는 hover·키보드 포커스에서도 위험 색상을 �
     .poll(() => appearance(credential))
     .toEqual({
       background: 'rgb(247, 247, 248)',
-      foreground: 'rgb(23, 23, 25)',
+      foreground: 'rgb(24, 24, 27)',
     })
   await revoke.hover()
   await credential.focus()
@@ -367,7 +385,7 @@ test('태블릿 해제는 hover·키보드 포커스에서도 위험 색상을 �
     keyboardFocus: true,
     outlineWidth: '3px',
     outlineStyle: 'solid',
-    outlineColor: 'rgb(0, 102, 255)',
+    outlineColor: 'rgb(82, 82, 91)',
     outlineOffset: '3px',
   })
   await page.screenshot({ path: testInfo.outputPath('tablet-revoke-focus.png'), fullPage: true })
@@ -378,10 +396,11 @@ test('태블릿 해제는 hover·키보드 포커스에서도 위험 색상을 �
     fullPage: true,
   })
   await revoke.click()
-  const dialog = page.getByRole('dialog', { name: `${DEVICE.name} 해제`, exact: true })
+  const dialog = page.getByRole('alertdialog', { name: `${DEVICE.name} 해제`, exact: true })
   await expect(dialog).toBeVisible()
   const confirmation = dialog.getByRole('checkbox', { name: '기기 해제를 확인했습니다' })
   const confirm = dialog.getByRole('button', { name: '해제 확정', exact: true })
+  await expect(confirmation).toBeFocused()
   await expect(confirmation).not.toBeChecked()
   await expect(confirm).toBeEnabled()
   expect(
@@ -390,6 +409,9 @@ test('태블릿 해제는 hover·키보드 포커스에서도 위험 색상을 �
       return { required: element.required, valueMissing: element.validity.valueMissing }
     }),
   ).toEqual({ required: true, valueMissing: true })
+  await confirm.click()
+  expect(writeRequests).toEqual([])
+  await expect(dialog).toBeVisible()
   await page.mouse.move(0, 0)
   await expect.poll(() => appearance(confirm)).toEqual(danger)
   await confirmation.check()
@@ -399,6 +421,22 @@ test('태블릿 해제는 hover·키보드 포커스에서도 위험 색상을 �
   await dialog.screenshot({ path: testInfo.outputPath('tablet-revoke-confirm-hover.png') })
   await dialog.getByRole('button', { name: '취소', exact: true }).click()
   await expect(dialog).not.toBeVisible()
+  await expect(revoke).toBeFocused()
+  // 버튼 클릭이 기존 포커스를 옮기지 않는 브라우저도 실제 진입점으로 복귀한다.
+  await credential.focus()
+  await revoke.dispatchEvent('click')
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: '취소', exact: true }).click()
+  await expect(revoke).toBeFocused()
+  await revoke.click()
+  await expect(dialog).toBeVisible()
+  await page.locator('button[aria-label]').evaluateAll((elements, label) => {
+    const element = elements.find((item) => item.getAttribute('aria-label') === label)
+    if (!(element instanceof HTMLElement)) throw new Error('해제 진입 버튼을 찾지 못했습니다.')
+    element.style.display = 'none'
+  }, `${DEVICE.name} 해제`)
+  await dialog.getByRole('button', { name: '취소', exact: true }).click()
+  await expect(page.locator('#main-content')).toBeFocused()
   expect(writeRequests).toEqual([])
 })
 
@@ -762,6 +800,9 @@ test('연결 코드 모달은 발급 미확정을 같은 원문·키로 확인�
     name: `${DEVICE.name} 연결 코드 발급·교체`,
     exact: true,
   })
+  await expect(confirmation.getByRole('checkbox')).toBeFocused()
+  await page.mouse.click(2, 2)
+  await expect(confirmation).toBeVisible()
   await confirmation.getByRole('checkbox').check()
   const storageBeforeIssue = await captureAdminStorage(page)
   await confirmation.getByRole('button', { name: '연결 코드 발급 확정', exact: true }).click()
@@ -794,6 +835,7 @@ test('연결 코드 모달은 발급 미확정을 같은 원문·키로 확인�
   await expect(receipt).not.toContainText('90일간 유효')
   await expect(connectionCode).toHaveValue(credential)
   await expect(connectionCode).not.toBeEditable()
+  await expect(connectionCode).toBeFocused()
   expect(listRequests).toBe(listsBeforeIssue)
   await expectStorageUnchanged(page, storageBeforeIssue, credential, saves[0].key)
   await mkdir(SETTINGS_ARTIFACTS, { recursive: true })
@@ -1042,11 +1084,12 @@ test('확정된 태블릿 해제 뒤 목록 재조회는 해제를 반복하지 
   await page.goto('/admin/suwon/settings')
   await page.getByRole('tab', { name: '출석 태블릿', exact: true }).click()
   await page.getByRole('button', { name: `${DEVICE.name} 해제`, exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: `${DEVICE.name} 해제`, exact: true })
+  const dialog = page.getByRole('alertdialog', { name: `${DEVICE.name} 해제`, exact: true })
   await dialog.getByRole('checkbox').check()
   await dialog.getByRole('button', { name: '해제 확정', exact: true }).click()
   const notice = page.getByText('태블릿 변경이 저장되었습니다.', { exact: true })
   await expect(notice).toBeVisible()
+  await expect(notice).toBeFocused()
   await expect(page.getByRole('alert').locator('p')).toHaveText(
     '기기 목록을 불러오지 못했습니다. 다시 확인해주세요.',
   )

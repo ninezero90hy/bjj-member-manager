@@ -1,15 +1,9 @@
 import { beginMemberFilterNavigation } from '../services/adminInPageNavigation'
-import {
-  Button,
-  TextField,
-  TextArea,
-  Table,
-  TableHead,
-  TableBody,
-  TableRow,
-  TableHeadCell,
-  TableCell,
-} from '@montage-ui/core'
+import { Button } from '../components/ui/button'
+import { Input } from '../components/ui/input'
+import { Textarea } from '../components/ui/textarea'
+import { Table } from '../components/ui/table'
+import { Card } from '../components/ui/card'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { formatPhoneNumber } from '../domain/phone'
 import { ArrowLeft, ArrowRight, Search } from 'lucide-react'
@@ -21,7 +15,7 @@ import {
   useParams,
   useRevalidator,
 } from 'react-router'
-import { EmptyState, PageHeading, StatusBadge } from '../components/shared'
+import { AdminStatusBadge, EmptyState, PageHeading } from '../components/shared'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import { SelectControl } from '../components/SelectControl'
 import { statusLabels } from '../config/statusLabels'
@@ -58,18 +52,9 @@ function searchParameters(search: MemberListSearch) {
   return parameters.toString()
 }
 
-/** 공식 표의 실제 스크롤 영역을 키보드로 탐색할 수 있게 연결한다. */
-function initializeMemberTableViewport(viewport: HTMLDivElement | null) {
-  if (!viewport) return
-  viewport.classList.add('member-directory-viewport')
-  viewport.tabIndex = 0
-  viewport.setAttribute('role', 'region')
-  viewport.setAttribute('aria-label', '회원 목록 표')
-}
-
 function MemberStateBadge({ member }: { member: ManagedMember }) {
   if (member.status === 'withdrawn') return <span className="status-badge">탈퇴</span>
-  return <StatusBadge status={member.status} />
+  return <AdminStatusBadge status={member.status} />
 }
 
 /** 검색 대기에 회원 정보를 남기지 않고 직전 결과 영역의 높이만 보존한다. */
@@ -120,7 +105,7 @@ function MemberRegistrationForm({
       closeDisabled={registration.locked}
       onClose={onClose}
     >
-      <section className="montage-member-pilot" aria-label="회원 등록">
+      <section aria-label="회원 등록">
         <p className="helper-text">회원 등록 후 회원권을 구매할 수 있습니다.</p>
         <form
           className="registration-form"
@@ -136,10 +121,8 @@ function MemberRegistrationForm({
           <fieldset disabled={registration.locked} className="registration-fields">
             <label>
               이름
-              <TextField
-                data-montage-input
+              <Input
                 disabled={registration.locked}
-                size="large"
                 required
                 maxLength={100}
                 value={input.name}
@@ -148,10 +131,8 @@ function MemberRegistrationForm({
             </label>
             <label>
               전화번호
-              <TextField
-                data-montage-input
+              <Input
                 disabled={registration.locked}
-                size="large"
                 required
                 type="tel"
                 maxLength={32}
@@ -166,10 +147,8 @@ function MemberRegistrationForm({
             </label>
             <label>
               등록일
-              <TextField
-                data-montage-input
+              <Input
                 disabled={registration.locked}
-                size="large"
                 required
                 type="date"
                 value={input.registeredDate}
@@ -178,11 +157,9 @@ function MemberRegistrationForm({
             </label>
             <label>
               메모
-              <TextArea
-                data-montage-input
+              <Textarea
                 disabled={registration.locked}
-                size="large"
-                minRows={3}
+                rows={3}
                 maxLength={2000}
                 value={input.note}
                 onChange={(event) => setInput({ ...input, note: event.target.value })}
@@ -196,22 +173,15 @@ function MemberRegistrationForm({
           )}
           <div className="toolbar admin-action-footer">
             <Button
-              className="montage-button"
-              size="large"
-              variant="outlined"
-              color="assistive"
+              variant="outline"
+              size="lg"
               type="button"
               disabled={registration.locked}
               onClick={onClose}
             >
               취소
             </Button>
-            <Button
-              className="montage-button"
-              size="large"
-              disabled={registration.busy}
-              type="submit"
-            >
+            <Button size="lg" disabled={registration.busy} type="submit">
               {registration.locked ? '같은 요청 다시 확인' : '저장'}
             </Button>
           </div>
@@ -263,54 +233,40 @@ export function ManagedMembersPage() {
         </EmptyState>
       )
     return (
-      <div className="table-scroll member-directory-scroll">
-        <Table
-          viewportRef={initializeMemberTableViewport}
-          sx={{
-            '--table-head-cell-padding-x': 'var(--mat-table-cell-padding-x)',
-            '--table-head-cell-padding-y': 'var(--mat-table-head-padding-y)',
-            '--table-head-cell-min-height': 'var(--mat-table-head-height)',
-            '--table-cell-padding-x': 'var(--mat-table-cell-padding-x)',
-            '--table-cell-padding-y': 'var(--mat-table-cell-padding-y)',
-            '--table-cell-min-height': 'var(--mat-table-row-height)',
-            '& th, & td': { paddingInline: 'var(--mat-table-cell-padding-x)' },
-            '& thead th': {
-              fontSize: 'var(--mat-text-caption)',
-              lineHeight: 'var(--mat-line-caption)',
-            },
-            '& tbody td': {
-              fontSize: 'var(--mat-text-label)',
-              lineHeight: 'var(--mat-line-label)',
-            },
-          }}
-        >
-          <TableHead>
-            <TableRow>
-              <TableHeadCell>회원</TableHeadCell>
-              <TableHeadCell>전화번호</TableHeadCell>
-              <TableHeadCell>등록일</TableHeadCell>
-              <TableHeadCell>회원권</TableHeadCell>
-              <TableHeadCell>종료일</TableHeadCell>
-              <TableHeadCell>상태</TableHeadCell>
-              <TableHeadCell>상세 조회</TableHeadCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
+      <div
+        className="table-scroll member-directory-scroll"
+        role="region"
+        aria-label="회원 목록 표"
+        tabIndex={0}
+      >
+        <Table>
+          <thead>
+            <tr>
+              <th scope="col">회원</th>
+              <th scope="col">전화번호</th>
+              <th scope="col">등록일</th>
+              <th scope="col">회원권</th>
+              <th scope="col">종료일</th>
+              <th scope="col">상태</th>
+              <th scope="col">상세 조회</th>
+            </tr>
+          </thead>
+          <tbody>
             {directory.members.map((member) => (
-              <TableRow key={member.id}>
-                <TableCell>
+              <tr key={member.id}>
+                <td>
                   <strong>{member.name}</strong>
-                </TableCell>
-                <TableCell>{formatPhoneNumber(member.phone)}</TableCell>
-                <TableCell>{member.registeredDate}</TableCell>
-                <TableCell>
+                </td>
+                <td>{formatPhoneNumber(member.phone)}</td>
+                <td>{member.registeredDate}</td>
+                <td>
                   <span className="table-text">{member.membership?.productName ?? '—'}</span>
-                </TableCell>
-                <TableCell>{member.membership?.endDate ?? '—'}</TableCell>
-                <TableCell sx={{ '--table-cell-padding-y': 'var(--mat-table-badge-padding-y)' }}>
+                </td>
+                <td>{member.membership?.endDate ?? '—'}</td>
+                <td>
                   <MemberStateBadge member={member} />
-                </TableCell>
-                <TableCell sx={{ '--table-cell-padding-y': 'var(--mat-table-action-padding-y)' }}>
+                </td>
+                <td>
                   <Link
                     className="table-link"
                     aria-label={`${member.name} 상세 조회`}
@@ -319,23 +275,22 @@ export function ManagedMembersPage() {
                     상세
                     <ArrowRight size={14} aria-hidden="true" />
                   </Link>
-                </TableCell>
-              </TableRow>
+                </td>
+              </tr>
             ))}
-          </TableBody>
+          </tbody>
         </Table>
       </div>
     )
   }
   return (
-    <div className="montage-member-pilot">
+    <div className="member-directory">
       <PageHeading
         eyebrow="MEMBERS"
         title="회원 관리"
         action={
           <Button
-            className="montage-button"
-            size="large"
+            size="lg"
             disabled={!directory || loading || navigation.state !== 'idle'}
             onClick={() => {
               if (!directory) return
@@ -359,12 +314,12 @@ export function ManagedMembersPage() {
           }}
         />
       )}
-      <section className="panel">
+      <Card className="panel">
         <div className="toolbar">
           <label className="search-field">
             <Search size={18} aria-hidden="true" />
             <span className="sr-only">회원 이름 또는 전화번호 검색</span>
-            <input
+            <Input
               value={search.q}
               maxLength={100}
               placeholder="회원 이름 또는 전화번호 검색"
@@ -394,7 +349,7 @@ export function ManagedMembersPage() {
           </label>
         </div>
         <MemberResults pending={loading}>{renderMembers()}</MemberResults>
-      </section>
+      </Card>
     </div>
   )
 }

@@ -3,7 +3,7 @@ import { SelectControl } from '../components/SelectControl'
 import { useState } from 'react'
 import { ArrowLeft, ArrowRight, Search } from 'lucide-react'
 import { Link, useParams } from 'react-router'
-import { EmptyState, PageHeading, StatusBadge } from '../components/shared'
+import { AdminStatusBadge, EmptyState, PageHeading } from '../components/shared'
 import { statusLabels } from '../config/statusLabels'
 import { daysUntil, getMembershipStatus } from '../domain/membership'
 import type { MembershipProduct, MembershipStatus } from '../domain/types'
@@ -12,6 +12,10 @@ import { MemberHistoryPanel } from './MemberHistoryPanel'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { ManagedMembersPage, ManagedMemberDetailPage } from './ManagedMembersPage'
 import { formatPhoneNumber } from '../domain/phone'
+import { Button } from '../components/ui/button'
+import { Card } from '../components/ui/card'
+import { Table } from '../components/ui/table'
+import { Input } from '../components/ui/input'
 
 function isMembershipStatus(value: string): value is MembershipStatus {
   return Object.hasOwn(statusLabels, value)
@@ -63,7 +67,7 @@ function PreviewMembersPage() {
         aria-label="회원 목록 표"
         tabIndex={0}
       >
-        <table>
+        <Table>
           <thead>
             <tr>
               <th>회원</th>
@@ -92,7 +96,7 @@ function PreviewMembersPage() {
                 </td>
                 <td>{member.membership?.endDate ?? '—'}</td>
                 <td>
-                  <StatusBadge status={getMembershipStatus(member, today)} />
+                  <AdminStatusBadge status={getMembershipStatus(member, today)} />
                 </td>
                 <td>
                   <Link
@@ -107,29 +111,31 @@ function PreviewMembersPage() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       </div>
     )
   }
 
   return (
-    <>
+    <div className="member-directory">
       <PageHeading
         eyebrow="MEMBERS"
         title="회원 관리"
         action={
-          <Link className="button button-outline" to={`${adminPath}/development`}>
-            등록·수정 개발 명세
-            <ArrowRight size={15} aria-hidden="true" />
-          </Link>
+          <Button asChild variant="outline" size="lg">
+            <Link to={`${adminPath}/development`}>
+              등록·수정 개발 명세
+              <ArrowRight size={15} aria-hidden="true" />
+            </Link>
+          </Button>
         }
       />
-      <section className="panel">
+      <Card className="panel">
         <div className="toolbar">
           <label className="search-field">
             <Search size={18} aria-hidden="true" />
             <span className="sr-only">회원 이름 또는 전화번호 검색</span>
-            <input
+            <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="회원 이름 또는 전화번호 검색"
@@ -165,8 +171,8 @@ function PreviewMembersPage() {
             총 {filtered.length}명 · 가상 회원 데이터
           </p>
         )}
-      </section>
-    </>
+      </Card>
+    </div>
   )
 }
 
@@ -193,10 +199,10 @@ function PreviewMemberDetailPage() {
       </Link>
       <PageHeading eyebrow="MEMBER PROFILE" title={member.name} />
       <div className="detail-grid">
-        <section className="panel">
+        <Card className="panel">
           <div className="section-heading">
             <h2>회원 정보</h2>
-            <StatusBadge status={status} />
+            <AdminStatusBadge status={status} />
           </div>
           <dl className="detail-list">
             <div>
@@ -238,15 +244,15 @@ function PreviewMemberDetailPage() {
               <dd>{member.note || '—'}</dd>
             </div>
           </dl>
-        </section>
+        </Card>
         {products.length ? (
           <MembershipProductsPreview membershipProducts={products} />
         ) : (
-          <section className="panel">
+          <Card className="panel">
             <EmptyState title="등록된 상품이 없습니다">
               이 지점에는 등록된 가상 상품이 없습니다.
             </EmptyState>
-          </section>
+          </Card>
         )}
       </div>
       <MemberHistoryPanel
@@ -264,7 +270,7 @@ function MembershipProductsPreview({
   membershipProducts: MembershipProduct[]
 }) {
   return (
-    <section className="panel">
+    <Card className="panel">
       <div className="section-heading">
         <h2>회원권 상품</h2>
         <span className="preview-tag">가상 상품</span>
@@ -280,6 +286,6 @@ function MembershipProductsPreview({
       <p className="helper-text">
         회원권 등록·연장·결제 기록은 관리자 로그인 후 처리할 수 있습니다.
       </p>
-    </section>
+    </Card>
   )
 }

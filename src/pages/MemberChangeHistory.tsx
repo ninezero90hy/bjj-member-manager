@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
 import { EmptyState } from '../components/shared'
+import { Table } from '../components/ui/table'
+import { Card } from '../components/ui/card'
+import { Button } from '../components/ui/button'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { memberManagement } from '../services/memberManagement'
 import { requiresAdminSessionRefresh } from '../services/adminAuth'
@@ -46,7 +49,7 @@ function MemberChangeTable({ entries }: { entries: MemberChange[] }) {
       aria-label="회원 정보 변경 내역 표"
       tabIndex={0}
     >
-      <table className="member-change-table">
+      <Table className="member-change-table">
         <caption className="sr-only">회원 정보 변경 내역</caption>
         <colgroup>
           <col className="member-change-time-column" />
@@ -109,7 +112,7 @@ function MemberChangeTable({ entries }: { entries: MemberChange[] }) {
             </tbody>
           )
         })}
-      </table>
+      </Table>
     </div>
   )
 }
@@ -143,23 +146,30 @@ export function MemberChangeHistory({
     return () => controller.abort()
   }, [branchId, memberId, session, refreshSession, key])
   return (
-    <section className="panel" aria-label="회원 정보 변경 이력">
-      <h2>회원 정보 변경 이력</h2>
-      {error && (
-        <div role="alert">
-          <p>{error}</p>
-          <button type="button" onClick={() => setRevision((value) => value + 1)}>
-            이력 다시 조회
-          </button>
-        </div>
-      )}
-      {!error && !result && <p role="status">변경 이력을 불러오는 중입니다.</p>}
-      {result && !result.entries.length && (
-        <EmptyState title="회원 정보 변경 기록이 없습니다">
-          정보를 수정하거나 탈퇴 처리하면 변경 이력을 확인할 수 있습니다.
-        </EmptyState>
-      )}
-      {result && result.entries.length > 0 && <MemberChangeTable entries={result.entries} />}
-    </section>
+    <Card asChild>
+      <section className="panel" aria-label="회원 정보 변경 이력">
+        <h2>회원 정보 변경 이력</h2>
+        {error && (
+          <div role="alert">
+            <p>{error}</p>
+            <Button
+              size="lg"
+              variant="outline"
+              type="button"
+              onClick={() => setRevision((value) => value + 1)}
+            >
+              이력 다시 조회
+            </Button>
+          </div>
+        )}
+        {!error && !result && <p role="status">변경 이력을 불러오는 중입니다.</p>}
+        {result && !result.entries.length && (
+          <EmptyState title="회원 정보 변경 기록이 없습니다">
+            정보를 수정하거나 탈퇴 처리하면 변경 이력을 확인할 수 있습니다.
+          </EmptyState>
+        )}
+        {result && result.entries.length > 0 && <MemberChangeTable entries={result.entries} />}
+      </section>
+    </Card>
   )
 }

@@ -1,3 +1,4 @@
+import { Button } from '../components/ui/button'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { Link } from 'react-router'
 import { AttendanceCalendar } from './AttendanceCalendar'
@@ -83,9 +84,9 @@ function SelectedMemberAttendance({
       return (
         <div className="attendance-calendar-error">
           <p role="alert">{details.error}</p>
-          <button type="button" className="button button-outline" onClick={retryDetails}>
+          <Button size="lg" type="button" variant="outline" onClick={retryDetails}>
             출석 기록 다시 불러오기
-          </button>
+          </Button>
         </div>
       )
     if (!details.result) return null
@@ -95,9 +96,9 @@ function SelectedMemberAttendance({
       return (
         <div className="attendance-calendar-error">
           <p role="alert">출석 기준일 또는 횟수가 변경되었습니다. 다시 불러와 확인해주세요.</p>
-          <button type="button" className="button button-outline" onClick={onRetry}>
+          <Button size="lg" type="button" variant="outline" onClick={onRetry}>
             출석 기록 다시 불러오기
-          </button>
+          </Button>
         </div>
       )
     return (
@@ -124,14 +125,16 @@ function SelectedMemberAttendance({
       <h3 ref={headingRef} tabIndex={-1} data-member-id={member.memberId} data-ready={ready}>
         <Link to={`/admin/${branch.slug}/members/${member.memberId}`}>{member.name}</Link>
       </h3>
-      <button
+      <Button
+        size="lg"
+        variant="outline"
         type="button"
         className="attendance-calendar-return"
         disabled={!ready}
         onClick={onReturnToRow}
       >
         선택 행으로 돌아가기
-      </button>
+      </Button>
       {details.result && !mismatch && !details.loading && !details.error && (
         <p className="attendance-calendar-total">기간 전체 총 {details.result.entries.length}회</p>
       )}
@@ -247,7 +250,9 @@ export function AttendanceSummaryPanel({
             return (
               <div className="attendance-calendar-member" key={member.memberId}>
                 <div className="attendance-calendar-member-row">
-                  <button
+                  <Button
+                    size="lg"
+                    variant="ghost"
                     ref={selected ? selectedRowRef : undefined}
                     data-member-id={member.memberId}
                     type="button"
@@ -278,16 +283,18 @@ export function AttendanceSummaryPanel({
                     >
                       {member.count}회
                     </span>
-                  </button>
+                  </Button>
                   {selected && (
-                    <button
+                    <Button
+                      size="lg"
+                      variant="outline"
                       type="button"
                       className="attendance-calendar-go"
                       disabled={!ready}
                       onClick={moveToCalendar}
                     >
                       달력으로 이동
-                    </button>
+                    </Button>
                   )}
                 </div>
                 {selected && (

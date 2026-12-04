@@ -108,13 +108,10 @@ for (const width of [1280, 820, 390]) {
     const dataCell = table.getByRole('cell', { name: PROFILE.name, exact: true })
     await expect(dataCell).toHaveCSS('font-size', '14px')
     await expect(dataCell).toHaveCSS('line-height', '20px')
-    const buttonLabels = page.locator('.montage-button > span[id]')
-    await expect(buttonLabels).not.toHaveCount(0)
-    for (const label of await buttonLabels.all()) {
-      await expect(label).toHaveCSS('font-size', '14px')
-      await expect(label).toHaveCSS('line-height', '20px')
-      await expect(label).toHaveCSS('font-weight', '600')
-    }
+    const registrationButton = page.getByRole('button', { name: '회원 등록', exact: true })
+    await expect(registrationButton).toHaveCSS('font-size', '14px')
+    await expect(registrationButton).toHaveCSS('line-height', '20px')
+    await expect(registrationButton).toHaveCSS('font-weight', '600')
     await expect(table.getByRole('columnheader').first()).toHaveCSS('font-size', '12px')
     await expect(table.getByRole('columnheader').first()).toHaveCSS('line-height', '18px')
     const rowHeight = await table
@@ -172,7 +169,8 @@ for (const width of [1280, 820, 390]) {
       await page.getByRole('button', { name: title, exact: true }).click()
       const dialog = page.getByRole('dialog', { name: title, exact: true })
       await expect(dialog).toBeVisible()
-      await expect(dialog).toHaveJSProperty('open', true)
+      if (editing) await expect(dialog).toHaveAttribute('data-state', 'open')
+      if (!editing) await expect(dialog).toHaveJSProperty('open', true)
       await expect(dialog.getByLabel('이름', { exact: true })).toBeFocused()
       await capture(page, info, `${operation}-normal`, width)
       const name = dialog.getByLabel('이름', { exact: true })
@@ -227,7 +225,7 @@ for (const width of [1280, 820, 390]) {
   }
 }
 
-test('Wanted 공식 입력·버튼의 기본 스타일과 native 모달의 포커스 유지', async ({ page }) => {
+test('중립 입력·버튼의 기본 스타일과 native 등록 모달의 포커스 유지', async ({ page }) => {
   await prepareMemberScreens(page)
   await page.goto('/admin/suwon/members')
   const trigger = page.getByRole('button', { name: '회원 등록', exact: true })
@@ -235,28 +233,26 @@ test('Wanted 공식 입력·버튼의 기본 스타일과 native 모달의 포�
   await expect(trigger).toHaveCSS('border-top-width', '0px')
   await expect(page.getByRole('button', { name: '이전 페이지', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '다음 페이지', exact: true })).toHaveCount(0)
-  await expect(trigger).toHaveCSS('background-color', 'rgb(0, 102, 255)')
+  await expect(trigger).toHaveCSS('background-color', 'rgb(24, 24, 27)')
   await trigger.click()
   const dialog = page.getByRole('dialog', { name: '회원 등록', exact: true })
   await expect(dialog).toHaveJSProperty('tagName', 'DIALOG')
   const field = dialog.getByLabel('이름', { exact: true })
   await expect(field).toBeFocused()
-  await expect(dialog.locator('[data-component="text-field"]')).toHaveCount(3)
-  await expect(dialog.locator('[data-component="text-area"]')).toHaveCount(1)
-  const wrappers = dialog.locator('[data-component="text-field"]')
-  for (const wrapper of await wrappers.all()) {
-    expect((await wrapper.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+  await expect(dialog.locator('[data-slot="input"]')).toHaveCount(3)
+  await expect(dialog.locator('[data-slot="textarea"]')).toHaveCount(1)
+  const fields = dialog.locator('[data-slot="input"]')
+  for (const input of await fields.all()) {
+    expect((await input.boundingBox())?.height).toBeGreaterThanOrEqual(44)
   }
-  const focusedWrapper = wrappers.first()
-  expect(await focusedWrapper.evaluate((element) => getComputedStyle(element).boxShadow)).not.toBe(
-    'none',
-  )
+  await expect(field).toHaveCSS('outline-style', 'solid')
+  await expect(field).toHaveCSS('outline-width', '3px')
   await dialog.press('Escape')
   await expect(dialog).not.toBeVisible()
   await expect(trigger).toBeFocused()
 })
 
-test('공식 필드의 식별 경계와 이름·전화·날짜·메모 포커스는 흰 모달에서 3:1을 충족한다', async ({
+test('중립 필드의 식별 경계와 이름·전화·날짜·메모 포커스는 흰 모달에서 3:1을 충족한다', async ({
   page,
 }) => {
   await prepareMemberScreens(page)
@@ -270,22 +266,21 @@ test('공식 필드의 식별 경계와 이름·전화·날짜·메모 포커스
     const field = dialog.getByLabel(label, { exact: true })
     await field.focus()
     const appearance = await field.evaluate((element) => {
-      const wrapper = element.closest('[data-component="text-field"], [data-component="text-area"]')
-      if (!wrapper) throw new Error('공식 필드의 식별 경계를 찾지 못했습니다.')
-      const style = getComputedStyle(wrapper)
+      const style = getComputedStyle(element)
       return {
-        shadow: style.boxShadow,
+        borderColor: style.borderColor,
+        borderStyle: style.borderStyle,
+        borderWidth: style.borderWidth,
         background: style.backgroundColor,
         outlineWidth: style.outlineWidth,
         outlineStyle: style.outlineStyle,
         outlineColor: style.outlineColor,
       }
     })
-    // 공식 필드의 흰 반투명 면은 이 모달의 불투명 흰 배경과 같은 결과다.
-    expect(appearance.background).toBe('rgba(255, 255, 255, 0.08)')
-    const boundary = appearance.shadow.match(/rgba?\([^)]+\)/)?.[0]
-    if (!boundary) throw new Error('필드 경계 색상을 관측하지 못했습니다.')
-    expect(contrastRatio(boundary, background)).toBeGreaterThanOrEqual(3)
+    expect(appearance.background).toBe('rgb(255, 255, 255)')
+    expect(appearance.borderStyle).toBe('solid')
+    expect(appearance.borderWidth).toBe('1px')
+    expect(contrastRatio(appearance.borderColor, background)).toBeGreaterThanOrEqual(3)
     expect(appearance.outlineStyle).toBe('solid')
     expect(appearance.outlineWidth).toBe('3px')
     expect(contrastRatio(appearance.outlineColor, background)).toBeGreaterThanOrEqual(3)
@@ -348,9 +343,9 @@ for (const width of [1280, 390]) {
     const menu = page.getByRole('navigation', { name: '관리자 메뉴', exact: true })
     const active = menu.getByRole('link', { name: '회원 관리', exact: true })
     await expect(active).toHaveAttribute('aria-current', 'page')
-    await expect(active).toHaveCSS('background-color', 'rgba(0, 102, 255, 0.05)')
-    await expect(active).toHaveCSS('color', 'rgb(0, 94, 235)')
-    await expect(active.locator('svg')).toHaveCSS('stroke', 'rgb(0, 94, 235)')
+    await expect(active).toHaveCSS('background-color', 'rgb(244, 244, 245)')
+    await expect(active).toHaveCSS('color', 'rgb(24, 24, 27)')
+    await expect(active.locator('svg')).toHaveCSS('stroke', 'rgb(24, 24, 27)')
     await expect(menu.getByRole('link', { name: '기본 설정', exact: true })).not.toHaveAttribute(
       'aria-current',
       'page',
@@ -400,9 +395,9 @@ for (const width of [1280, 390]) {
       await page.keyboard.press('Escape')
     }
     if (width === 1280)
-      await expect(page.locator('.sidebar')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
-    await expect(page.locator('.topbar .brand')).toHaveCSS('color', 'rgb(255, 255, 255)')
-    await expect(page.locator('.topbar')).toHaveCSS('background-color', 'rgb(35, 47, 62)')
+      await expect(page.locator('.sidebar')).toHaveCSS('background-color', 'rgb(244, 244, 245)')
+    await expect(page.locator('.topbar .brand')).toHaveCSS('color', 'rgb(24, 24, 27)')
+    await expect(page.locator('.topbar')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
     const headerBounds = await page.locator('.topbar').boundingBox()
     expect(headerBounds).not.toBeNull()
     if (!headerBounds) throw new Error('콘솔 헤더 배치 관측 실패')
