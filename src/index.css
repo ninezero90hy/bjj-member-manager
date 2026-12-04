@@ -1,12 +1,15 @@
-@import url('/design-system/tokens.css');
-@import url('/design-system/components.css');
-@import './styles/wanted-theme.css';
 @import './styles/shadcn.css';
 
 :root {
-  font-family: var(--mat-font);
-  color: var(--mat-text);
-  background: var(--mat-canvas);
+  font-family:
+    'Pretendard',
+    -apple-system,
+    BlinkMacSystemFont,
+    'Apple SD Gothic Neo',
+    'Malgun Gothic',
+    sans-serif;
+  color: #171719;
+  background: #fff;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -20,7 +23,8 @@ body {
 }
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
 }
 button,
@@ -44,7 +48,7 @@ a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 [tabindex='0']:focus-visible {
-  outline: 3px solid var(--mat-focus);
+  outline: 3px solid var(--focus-color);
   outline-offset: 3px;
 }
 h1,
@@ -60,13 +64,13 @@ h1 {
   margin-bottom: 12px;
 }
 h2 {
-  font-size: var(--mat-text-title);
+  font-size: 20px;
   letter-spacing: -0.5px;
-  line-height: var(--mat-line-title);
+  line-height: 28px;
   margin-bottom: 16px;
 }
 h3 {
-  font-size: var(--mat-text-body);
+  font-size: 16px;
   line-height: 1.5;
 }
 p {
@@ -75,46 +79,54 @@ p {
 input:not([type='checkbox'], [type='radio']),
 select {
   min-width: 0;
-  border: 1px solid var(--mat-border);
+  border: 1px solid #dfe3e8;
   border-radius: 8px;
   padding: 11px 12px;
-  background: var(--mat-surface);
+  background: #fff;
   color: inherit;
 }
-input::placeholder {
-  color: var(--mat-text-muted);
+body :is(input:not([type='checkbox'], [type='radio']), select, textarea) {
+  font-size: 14px;
+  line-height: 20px;
+}
+body :is(input:not([type='checkbox'], [type='radio']), select) {
+  min-height: 44px;
+}
+input::placeholder,
+textarea::placeholder {
+  color: #646b76;
 }
 /* 입력 식별 경계만 강화하고 비활성·오류 및 공식 입력 내부의 외형은 유지한다. */
 body
-  :is(
-    input:not([type='checkbox'], [type='radio'], [data-montage-input]),
-    select,
-    textarea:not([data-montage-input])
-  ):not(:disabled, [aria-invalid='true']) {
-  border-color: var(--mat-control-border);
+  :is(input:not([type='checkbox'], [type='radio']), select, textarea):not(
+    :disabled,
+    [aria-invalid='true']
+  ) {
+  border-color: var(--control-border);
 }
 body .search-field {
-  border-color: var(--mat-control-border);
+  border-color: var(--control-border);
 }
 table {
+  font-variant-numeric: tabular-nums;
   width: 100%;
   border-collapse: collapse;
   text-align: left;
-  font-size: var(--mat-text-label);
+  font-size: 14px;
   white-space: nowrap;
 }
 th {
-  font-size: var(--mat-text-caption);
-  color: var(--mat-text-secondary);
+  font-size: 12px;
+  color: #50545c;
   font-weight: 600;
-  background: var(--mat-surface-subtle);
-  border-bottom: 1px solid var(--border);
+  background: #f7f7f8;
+  border-bottom: 1px solid #dfe3e8;
 }
 td {
-  border-bottom: 1px solid var(--mat-border);
+  border-bottom: 1px solid #dfe3e8;
 }
 tbody tr:hover {
-  background: var(--mat-primary-soft);
+  background: var(--action-subtle);
 }
 dl {
   margin: 0;
@@ -132,4 +144,100 @@ dd {
   clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
+}
+
+@font-face {
+  font-family: 'Pretendard';
+  src: url('/fonts/pretendard/PretendardVariable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+:root {
+  --action-color: #005eeb;
+  --action-hover: #0054d1;
+  --action-subtle: #0066ff0d;
+  --focus-color: #0066ff;
+  --control-border: #37383c9c;
+}
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 3px solid var(--focus-color);
+  outline-offset: 3px;
+}
+input:is([type='checkbox'], [type='radio']) {
+  appearance: auto;
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  min-height: 20px;
+  flex: 0 0 20px;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--action-color);
+  vertical-align: middle;
+  cursor: pointer;
+}
+label:has(> input:is([type='checkbox'], [type='radio'])) {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+  line-height: 20px;
+  cursor: pointer;
+}
+input:is([type='checkbox'], [type='radio']):disabled {
+  accent-color: #69717e;
+  cursor: not-allowed;
+}
+label:has(> input:is([type='checkbox'], [type='radio']):disabled) {
+  color: #69717e;
+  cursor: not-allowed;
+}
+input[type='file']::file-selector-button {
+  min-height: 44px;
+  margin-inline-end: 12px;
+  padding: 8px 12px;
+  border: 1px solid #dfe3e8;
+  border-radius: 8px;
+  background: #fff;
+  color: #171719;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+input[type='file']:not(:disabled)::file-selector-button:hover {
+  background: #f7f7f8;
+}
+input[type='file']:disabled::file-selector-button {
+  background: #f4f4f5;
+  color: #69717e;
+  border-color: transparent;
+  cursor: not-allowed;
+}
+body :is(input, select, textarea)[aria-invalid='true'] {
+  border-color: #b42332;
+}
+:is(a.button:not([data-slot='button']), summary.button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid #dfe3e8;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  background: #fff;
+  color: #171719;
+}
+a.button-primary:not([data-slot='button']) {
+  background: var(--action-color);
+  color: #fff;
+  border-color: transparent;
 }

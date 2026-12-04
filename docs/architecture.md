@@ -441,14 +441,14 @@ Google 관리자 인증·계정·현재 지점 권한 검사는 구현했고 로
 
 화면의 저장 시각은 `src/domain/dateTime.ts`에서 `Asia/Seoul` 기준 `YYYY년 MM월 DD일 HH:mm:ss`로 표시한다. 날짜를 별도로 보여주는 출석 화면의 시각은 `HH:mm:ss`를 사용한다. 브라우저 시간대와 관계없이 24시간제로 표시하고 밀리초는 생략한다. API·저장 원문과 `<time>`의 `dateTime`은 ISO 값을 유지하며, 회원권 이용기간·등록일 같은 날짜 전용 값과 자유 입력 메모는 변환하지 않는다.
 
-[DESIGN.md](../DESIGN.md)는 화면 디자인 기준이며 `public/design-system/tokens.css`를 기존 역할·크기·타이포의 기본 원본으로 사용하고, 실제 앱의 배경은 `src/styles/wanted-theme.css`에서 공식 Montage 토큰에 연결한다. 독립 가상 미리보기 `/design-system/`는 API·인증·저장을 실행하지 않는다. 공통 CSS를 앱의 전역 스타일에서 불러오고 로그인·관리자·키오스크 전체의 색상/타이포/폼/표/상태에 적용했다. 화면 구조·업무 컴포넌트·라우트를 유지하고 `src/App.css`의 역할별 값은 같은 토큰을 사용한다. 개발 기능 화면에서 디자인 미리보기를 열 수 있다. 실제 태블릿 검증과 다크 모드의 앱 제공은 별도다.
+[DESIGN.md](../DESIGN.md)는 화면 디자인 기준이다. `src/styles/shadcn.css`의 중립 역할 토큰과 화면별 업무 배치를 사용하며, 키오스크와 출석 달력의 파란색은 해당 영역에 한정한다. 독립 정적 샘플 `/design-system/`은 합성 데이터만 사용하고 API·인증·저장을 실행하지 않는다. 개발 기능 화면에서 새 탭으로 연다. 실제 태블릿 검증과 앱 다크 모드는 별도다.
 
-### Wanted Montage 회원 화면 시범 — 이슈 #43
+### 이전 Wanted Montage 회원 화면 시범 — 이슈 #43 (이력)
 
 사이드바는 기존 NavLink를 유지하며 현재 활성 메뉴는 공식 brand subtle 배경과 brand strong 글자·아이콘을 사용한다. 로고와 기존 지점·계정 조작은 전체 폭 남색 헤더에 배치한다. 메뉴 경로·권한·업무 동작은 유지한다.
 
 `src/main.tsx`의 공식 ThemeProvider와 theme.css는 컴포넌트의 기본 밝은 테마를 제공한다. 기본 전역 배경 변경과 앱 다크 모드는 사용하지 않는다. 회원 목록/등록/수정만 공식 Table·Button·TextField·TextArea를 사용하고 기존 native AdminActionDialog·탭·서비스/훅·저장 보호는 유지한다. 기존 CSS와의 충돌은 `.montage-member-pilot`와 명시한 공식 입력 속성 범위에서만 조정한다. 공개 npm 의존성이므로 GitHub Packages 토큰은 필요하지 않다.
 
-### 앱 전체 공식 Wanted 배경·표면
+### 이전 앱 전체 공식 Wanted 배경·표면 (이력)
 
 `src/index.css`에서 `src/styles/wanted-theme.css`를 연결해 실제 앱의 페이지·카드·입력·안내/상태·비활성 배경을 공식 Montage 밝은 테마로 일원화한다. 현재 사용자 콘솔 참고 화면을 따라 페이지·사이드바는 흰 배경, 전체 폭 헤더는 #232F3E, 활성 메뉴는 옅은 파란 배경·진한 파란 글자다. 얇은 경계·6px 패널 모서리·그림자 없는 표면을 사용하며 모달 backdrop은 공식 dimmer다. 기존 라우팅·탭·native 모달·업무 API·터치 크기는 유지하고 헤더의 기존 조작 배치와 관리자 제목/여백만 정돈한다. 독립 MAT 미리보기의 기존 light/dark 팔레트와 실제 앱의 공식 배경 적용을 구분한다.

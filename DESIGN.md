@@ -1,3 +1,5 @@
+> 현재 구현은 [shadcn 이관 상태](docs/design/shadcn-migration/README.md)를 따른다. 아래 Montage·MAT 계층 기술은 이력이며 현재 앱 의존성이 아니다.
+
 # MAT 디자인 시스템
 
 ## 제품과 방향

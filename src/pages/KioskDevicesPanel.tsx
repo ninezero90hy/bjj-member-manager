@@ -152,7 +152,7 @@ function DeviceAction({
           <Button
             size="lg"
             variant={device ? 'outline' : 'default'}
-            className={device ? 'mat-button-danger' : undefined}
+            className={device ? 'device-danger' : undefined}
             type="submit"
             disabled={mutation.busy}
           >
@@ -344,7 +344,7 @@ export function KioskDevicesPanel() {
                       <Button
                         size="lg"
                         variant="outline"
-                        className="mat-button-danger"
+                        className="device-danger"
                         disabled={device.revokedAt !== null}
                         onClick={(event) => {
                           editorOpener.current = event.currentTarget
