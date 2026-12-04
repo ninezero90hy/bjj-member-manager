@@ -103,6 +103,7 @@ test('태블릿 뒤 4자리 중복 회원 선택과 현재 휴회 상태', async
   await expect(page.locator('.candidate-button')).toHaveCount(2)
   const firstCandidate = page.locator('.candidate-button').first()
   await expect(firstCandidate).toBeFocused()
+  await expect(firstCandidate).toHaveCSS('border-color', 'rgb(0, 102, 255)')
   const candidateStyle = await firstCandidate.evaluate((element) => ({
     foreground: getComputedStyle(element).color,
     background: getComputedStyle(element).backgroundColor,

@@ -126,6 +126,8 @@ async function expectKioskDeletion(scope: Locator, screenshot: () => Promise<voi
     },
   ]) {
     await expect(action.button).toBeEnabled()
+    await expect(action.button).toHaveCSS('color', action.color)
+    await expect(action.button).toHaveCSS('background-color', action.background)
     const appearance = await action.button.evaluate((element) => ({
       fontSize: getComputedStyle(element).fontSize,
       color: getComputedStyle(element).color,

@@ -272,6 +272,7 @@ test('태블릿 해제는 hover·키보드 포커스에서도 위험 색상을 �
   await page.keyboard.press('Tab')
   await expect(revoke).toBeFocused()
   await expect.poll(() => appearance(revoke)).toEqual(dangerHover)
+  await expect(revoke).toHaveCSS('outline-color', 'rgb(82, 82, 91)')
   expect(
     await revoke.evaluate((element) => ({
       keyboardFocus: element.matches(':focus-visible'),

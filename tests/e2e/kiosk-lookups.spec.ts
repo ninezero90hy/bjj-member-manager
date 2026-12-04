@@ -1262,6 +1262,7 @@ for (const viewport of [
     await expect(status).toHaveText('본인을 선택해주세요')
     await expect(first).toBeFocused()
     await expectKioskRing(first)
+    await expect(first).toHaveCSS('border-color', 'rgb(0, 102, 255)')
     const candidateColors = await first.evaluate((element) => ({
       foreground: getComputedStyle(element).color,
       background: getComputedStyle(element).backgroundColor,
@@ -1424,6 +1425,7 @@ for (const mode of ['registered', 'preview'] as const) {
     const submit = page.getByRole('button', { name: '회원 확인', exact: true })
     await expect(submit).toBeDisabled()
     await expect(submit).toHaveCSS('background-color', 'rgb(228, 228, 231)')
+    await expect(submit).toHaveCSS('color', 'rgb(82, 82, 91)')
     const disabledColors = await submit.evaluate((element) => ({
       foreground: getComputedStyle(element).color,
       background: getComputedStyle(element).backgroundColor,
@@ -1496,6 +1498,7 @@ for (const mode of ['registered', 'preview'] as const) {
       const loading = page.getByRole('button', { name: '확인 중…', exact: true })
       await expect(loading).toBeDisabled()
       await expect(loading).toHaveCSS('background-color', 'rgb(228, 228, 231)')
+      await expect(loading).toHaveCSS('color', 'rgb(82, 82, 91)')
       const loadingColors = await loading.evaluate((element) => ({
         foreground: getComputedStyle(element).color,
         background: getComputedStyle(element).backgroundColor,
