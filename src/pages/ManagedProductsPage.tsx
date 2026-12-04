@@ -271,7 +271,7 @@ function ProductCatalog() {
                   <td>{product.durationMonths}개월</td>
                   <td>
                     <Badge
-                      className={`status-badge ${product.isActive ? 'mat-badge-success' : 'mat-badge-danger'}`}
+                      className={`status-badge ${product.isActive ? 'product-status-active' : 'product-status-stopped'}`}
                     >
                       {product.isActive ? '판매 중' : '판매 중지'}
                     </Badge>

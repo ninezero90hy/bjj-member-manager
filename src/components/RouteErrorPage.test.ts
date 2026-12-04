@@ -40,7 +40,7 @@ describe('라우트 오류 화면의 범위', () => {
       return
     }
     expect(html).toContain('class="panel route-error-panel"')
+    expect(html).toMatch(/<button data-slot="button"[^>]*tw:h-11[^>]*>다시 조회<\/button>/)
     expect(html).toContain('class="button button-outline"')
-    expect(html).not.toContain('data-slot="button"')
   })
 })

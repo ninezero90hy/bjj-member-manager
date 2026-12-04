@@ -160,7 +160,7 @@ export function DevelopmentPage() {
         </Button>{' '}
         <Button asChild size="lg" variant="outline">
           <a href="/design-system/" target="_blank" rel="noopener noreferrer">
-            MAT 디자인 시스템 미리보기
+            MAT 공용 UI 샘플
           </a>
         </Button>
       </p>

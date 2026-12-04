@@ -26,13 +26,14 @@ export function RouteErrorPage({ admin = false }: { admin?: boolean }) {
           </>
         ) : (
           <>
-            <button
-              className="button button-outline"
+            <Button
+              size="lg"
+              variant="outline"
               disabled={revalidator.state !== 'idle'}
               onClick={() => void revalidator.revalidate()}
             >
               다시 조회
-            </button>
+            </Button>
             <Link className="button button-outline" to="/admin">
               관리자 홈
             </Link>

@@ -162,6 +162,13 @@ test('독립 디자인 미리보기의 실제 폰트·대비·검색·테마와 
 }, testInfo) => {
   const apiRequests: string[] = []
   const pageErrors: string[] = []
+  const assetResponses: string[] = []
+  page.on('response', (response) => {
+    const path = new URL(response.url()).pathname
+    if (path === '/design-system/sample.css' || path === '/design-system/sample.js') {
+      assetResponses.push(`${path}:${response.status()}`)
+    }
+  })
   page.on('request', (request) => {
     if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.method())
   })
@@ -180,9 +187,23 @@ test('독립 디자인 미리보기의 실제 폰트·대비·검색·테마와 
   await page.getByRole('searchbox', { name: '이름·전화번호 검색' }).fill('없는 예시')
   await expect(page.locator('#search-empty')).toBeVisible()
   await page.getByRole('searchbox', { name: '이름·전화번호 검색' }).clear()
+  const lightBackground = await page
+    .locator('body')
+    .evaluate((body) => getComputedStyle(body).backgroundColor)
+  const themeToggle = page.locator('#theme-toggle')
+  await expect(page.getByRole('button', { name: '어두운 테마' })).toBeVisible()
+  await expect(themeToggle).toHaveAttribute('aria-pressed', 'false')
   for (const theme of ['light', 'dark']) {
-    if (theme === 'dark') await page.getByRole('button', { name: '어두운 테마' }).click()
-    const colors = await page.locator('.mat-badge, .mat-button-primary').evaluateAll((elements) =>
+    if (theme === 'dark') {
+      await themeToggle.click()
+      await expect(themeToggle).toHaveAttribute('aria-pressed', 'true')
+      expect(
+        await page.locator('body').evaluate((body) => getComputedStyle(body).backgroundColor),
+      ).not.toBe(lightBackground)
+    }
+    const samples = page.locator('.badge, .primary')
+    expect(await samples.count()).toBeGreaterThan(0)
+    const colors = await samples.evaluateAll((elements) =>
       elements.map((element) => ({
         foreground: getComputedStyle(element).color,
         background: getComputedStyle(element).backgroundColor,
@@ -192,10 +213,50 @@ test('독립 디자인 미리보기의 실제 폰트·대비·검색·테마와 
       expect(contrastRatio(color.foreground, color.background)).toBeGreaterThanOrEqual(
         MIN_TEXT_CONTRAST,
       )
+    await expect(page.locator('[data-digit="1"]')).toHaveCSS('border-color', 'rgb(113, 113, 122)')
+    const digitColors = await page.locator('[data-digit="1"]').evaluate((button) => ({
+      border: getComputedStyle(button).borderColor,
+      background: getComputedStyle(button).backgroundColor,
+    }))
+    expect(digitColors.border).toBe('rgb(113, 113, 122)')
+    expect(contrastRatio(digitColors.border, digitColors.background)).toBeGreaterThanOrEqual(3)
     await page.screenshot({ path: testInfo.outputPath(`mat-${theme}.png`), fullPage: true })
   }
-  await page.getByRole('button', { name: '미리보기 조회' }).click()
-  await expect(page.locator('#demo-message')).toContainText('저장은 실행하지 않았습니다')
+  const lookup = page.getByRole('button', { name: '미리보기 조회' })
+  await expect(lookup).toBeDisabled()
+  for (const digit of '123') {
+    await page.locator(`[data-digit="${digit}"]`).click()
+    await expect(lookup).toBeDisabled()
+  }
+  await expect(page.locator('#demo-digits .filled')).toHaveCount(3)
+  await page.locator('[data-digit="4"]').click()
+  await expect(lookup).toBeEnabled()
+  await expect(page.locator('[data-digit="4"]')).toBeDisabled()
+  await expect(page.locator('[data-digit="4"]')).toHaveCSS('background-color', 'rgb(242, 247, 255)')
+  await expect(page.locator('[data-digit="4"]')).toHaveCSS('color', 'rgb(39, 39, 42)')
+  await page.getByRole('button', { name: '삭제', exact: true }).click()
+  await expect(lookup).toBeDisabled()
+  await expect(page.locator('#demo-digits .filled')).toHaveCount(3)
+  await page.locator('[data-digit="4"]').click()
+  await expect(lookup).toBeEnabled()
+  await lookup.click()
+  await expect(page.locator('#demo-message')).toContainText('조회와 저장은 실행하지 않았습니다')
+  await page.getByRole('button', { name: '밝은 테마' }).click()
+  await expect(themeToggle).toHaveAttribute('aria-pressed', 'false')
+  await page.reload()
+  await expect(page.getByRole('heading', { name: /관리에는 명확함/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: '어두운 테마' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  )
+  expect(
+    await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length })),
+  ).toEqual({ local: 0, session: 0 })
+  expect(await page.evaluate(async () => (await indexedDB.databases()).length)).toBe(0)
+  expect(await page.evaluate(async () => (await caches.keys()).length)).toBe(0)
+  expect(await page.context().cookies()).toEqual([])
+  expect(assetResponses).toContain('/design-system/sample.css:200')
+  expect(assetResponses).toContain('/design-system/sample.js:200')
   expect(apiRequests).toEqual([])
   expect(pageErrors).toEqual([])
 })
@@ -207,21 +268,60 @@ test('모바일 미리보기의 가로 넘침·48px 터치와 동작 감소', as
   const overflowing = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
   expect(overflowing).toBe(false)
   const keys = page.locator('.keypad button')
+  await expect(keys).toHaveCount(12)
   for (const key of await keys.all()) {
     const bounds = await key.boundingBox()
     expect(bounds?.height).toBeGreaterThanOrEqual(48)
     expect(bounds?.width).toBeGreaterThanOrEqual(48)
   }
-  await keys.filter({ hasText: /^1$/ }).click()
-  await keys.filter({ hasText: /^2$/ }).click()
-  await expect(page.locator('#demo-digits')).toHaveText('1 2 ― ―')
-  await page.getByRole('button', { name: '초기화', exact: true }).click()
-  await expect(page.locator('#demo-digits')).toHaveText('― ― ― ―')
-  await page.getByRole('button', { name: '미리보기 조회' }).focus()
-  const outline = await page
-    .getByRole('button', { name: '미리보기 조회' })
-    .evaluate((button) => getComputedStyle(button).outlineWidth)
-  expect(outline).toBe('3px')
+  const search = page.getByRole('searchbox', { name: '이름·전화번호 검색' })
+  const firstDigit = page.getByRole('button', { name: '1', exact: true })
+  const lookup = page.getByRole('button', { name: '미리보기 조회' })
+  await search.click()
+  await page.keyboard.press('Tab')
+  await expect(firstDigit).toBeFocused()
+  await expect(firstDigit).toHaveCSS('outline-style', 'none')
+  await expect(firstDigit).toHaveCSS(
+    'box-shadow',
+    'rgb(255, 255, 255) 0px 0px 0px 2px, rgb(0, 102, 255) 0px 0px 0px 4px',
+  )
+  const transition = await firstDigit.evaluate((button) =>
+    Number.parseFloat(getComputedStyle(button).transitionDuration),
+  )
+  expect(transition).toBeLessThanOrEqual(0.001)
+  for (const digit of ['1', '2', '3', '4']) {
+    const key = page.getByRole('button', { name: digit, exact: true })
+    await expect(key).toBeFocused()
+    await page.keyboard.press(digit === '1' ? 'Space' : 'Enter')
+    if (digit !== '4') {
+      await expect(lookup).toBeDisabled()
+      await page.keyboard.press('Tab')
+    }
+  }
+  await expect(page.locator('#demo-digits')).toHaveText('1 2 3 4')
+  await expect(lookup).toBeEnabled()
+  await search.click()
+  await page.keyboard.press('Tab')
+  const clear = page.getByRole('button', { name: '전체 삭제', exact: true })
+  const back = page.getByRole('button', { name: '삭제', exact: true })
+  await expect(clear).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(back).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(lookup).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#demo-message')).toContainText('조회와 저장은 실행하지 않았습니다')
+  await page.keyboard.press('Shift+Tab')
+  await expect(back).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(page.locator('#demo-digits')).toHaveText('1 2 3 —')
+  await expect(lookup).toBeDisabled()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Shift+Tab')
+  await expect(clear).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(page.locator('#demo-digits')).toHaveText('— — — —')
+  await expect(clear).toBeDisabled()
 })
 
 test('앱 전체의 공통 폰트·입력·상태와 디자인 미리보기 연결', async ({ page }, testInfo) => {
@@ -278,10 +378,14 @@ test('앱 전체의 공통 폰트·입력·상태와 디자인 미리보기 연�
     )
   await page.screenshot({ path: testInfo.outputPath('mat-app-admin.png') })
   await page.goto('/admin/suwon/development')
-  await expect(page.getByRole('link', { name: 'MAT 디자인 시스템 미리보기' })).toHaveAttribute(
-    'href',
-    '/design-system/',
-  )
+  const sampleLink = page.getByRole('link', { name: 'MAT 공용 UI 샘플' })
+  await expect(sampleLink).toHaveAttribute('href', '/design-system/')
+  await expect(sampleLink).toHaveAttribute('target', '_blank')
+  const [popup] = await Promise.all([page.waitForEvent('popup'), sampleLink.click()])
+  await expect(popup).toHaveURL(/\/design-system\/$/)
+  await expect(popup).toHaveTitle('MAT 공용 UI 샘플')
+  await expect(popup.getByRole('heading', { name: /관리에는 명확함/ })).toBeVisible()
+  await popup.close()
 })
 
 test('적용된 관리자·키오스크의 모바일 넘침·키보드 포커스·터치 크기', async ({ page }, testInfo) => {

@@ -484,6 +484,13 @@ test('정정은 불명확한 저장의 입력·키를 보존하고 과거 확인
   })
   await page.goto('/admin/suwon/members/member')
   await page.getByRole('tab', { name: '출석', exact: true }).click()
+  const attendanceLink = page
+    .getByRole('table', { name: '출석 기록', exact: true })
+    .getByRole('link', { name: storedEntry.name, exact: true })
+  await expect(attendanceLink).toHaveAttribute('href', '/admin/suwon/members/member')
+  const attendanceLinkBounds = await attendanceLink.boundingBox()
+  expect(attendanceLinkBounds?.width).toBeGreaterThanOrEqual(44)
+  expect(attendanceLinkBounds?.height).toBeGreaterThanOrEqual(44)
   await page.getByRole('button', { name: `${date} 출석 시각 정정`, exact: true }).click()
   const form = page.getByRole('dialog', { name: '출석 시각 정정', exact: true })
   await expectDialogActions(page, form, false)

@@ -3,247 +3,97 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>MAT 디자인 시스템</title>
-    <link rel="stylesheet" href="tokens.css" />
-    <link rel="stylesheet" href="components.css" />
-    <link rel="stylesheet" href="preview.css" />
-    <script src="preview.js" defer></script>
+    <title>MAT 공용 UI 샘플</title>
+    <link rel="stylesheet" href="sample.css" />
+    <script src="sample.js" defer></script>
   </head>
   <body>
-    <header class="preview-header">
-      <a class="wordmark" href="#intro" aria-label="MAT 디자인 시스템 처음"
-        >MAT<span>DESIGN SYSTEM</span></a
-      >
-      <nav aria-label="미리보기 이동">
-        <a href="#admin">관리자</a><a href="#kiosk">키오스크</a><a href="#components">컴포넌트</a>
-      </nav>
-      <button
-        class="mat-button mat-button-outline"
-        id="theme-toggle"
-        type="button"
-        aria-pressed="false"
-      >
+    <header class="header">
+      <a class="brand" href="#intro">MAT <span>공용 UI 샘플</span></a>
+      <nav aria-label="샘플 이동"><a href="#admin">관리자</a><a href="#kiosk">키오스크</a></nav>
+      <button id="theme-toggle" class="outline" type="button" aria-pressed="false">
         어두운 테마
       </button>
     </header>
-    <main>
-      <section class="intro" id="intro">
-        <p class="eyebrow">WANTED에서 시작한 MAT의 기준</p>
-        <h1>관리에는 명확함을.<br />수련에는 집중을.</h1>
-        <p>회원 관리부터 태블릿 출석까지, 같은 언어로 이어지는 도장 운영 화면.</p>
-        <div class="intro-meta">
-          <span>Pretendard</span><span>4px 간격 체계</span><span>48px 터치 기준</span>
-        </div>
-        <p class="preview-notice">
-          디자인 미리보기 · 모든 회원은 가상 예시이며 조회·저장·인증 API를 호출하지 않습니다.
-        </p>
-      </section>
+    <main id="intro">
+      <p class="eyebrow">DESIGN SYSTEM</p>
+      <h1>관리에는 명확함을.<br />수련에는 집중을.</h1>
+      <p>이 화면의 회원은 모두 가상 예시입니다. 업무 조회·저장과 인증을 실행하지 않습니다.</p>
       <section id="admin" aria-labelledby="admin-title">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow">01 · 관리자</p>
-            <h2 id="admin-title">정보는 빠르게, 행동은 분명하게</h2>
+        <h2 id="admin-title">관리자 회원 목록</h2>
+        <div class="card">
+          <label for="member-search">이름·전화번호 검색</label>
+          <input id="member-search" type="search" placeholder="가상 회원 이름을 입력하세요" />
+          <div class="table-scroll">
+            <table id="member-table">
+              <caption>
+                가상 회원 목록
+              </caption>
+              <thead>
+                <tr>
+                  <th>회원</th>
+                  <th>전화번호</th>
+                  <th>이용 상태</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>김수련</td>
+                  <td>010-0000-1001</td>
+                  <td><span class="badge success">이용 중</span></td>
+                </tr>
+                <tr>
+                  <td>이도장</td>
+                  <td>010-0000-1002</td>
+                  <td><span class="badge warning">휴회</span></td>
+                </tr>
+                <tr>
+                  <td>박훈련</td>
+                  <td>010-0000-1003</td>
+                  <td><span class="badge neutral">만료</span></td>
+                </tr>
+              </tbody>
+            </table>
           </div>
-          <span class="mat-badge mat-badge-neutral">PC · 태블릿</span>
-        </div>
-        <div class="admin-demo mat-panel">
-          <aside>
-            <strong class="brand">MAT</strong>
-            <p>수원 도장 · 가상 예시</p>
-            <a href="#admin">운영 현황</a><a class="selected" href="#member-table">회원 관리</a
-            ><a href="#components">출석 기록</a><a href="#components">상품·설정</a>
-            <div class="aside-note">수련의 흐름을<br />놓치지 않도록.</div>
-          </aside>
-          <div class="admin-content">
-            <div class="section-heading">
-              <div>
-                <p class="eyebrow">수원 도장</p>
-                <h3>회원 관리</h3>
-              </div>
-              <button class="mat-button mat-button-primary" type="button" data-demo-action>
-                회원 등록
-              </button>
-            </div>
-            <div class="metrics">
-              <div>
-                <span>이용 중 회원</span><strong class="mat-numeric">128<span>명</span></strong>
-              </div>
-              <div>
-                <span>오늘 출석</span><strong class="mat-numeric">42<span>명</span></strong>
-              </div>
-              <div>
-                <span>7일 이내 만료</span><strong class="mat-numeric">8<span>명</span></strong>
-              </div>
-            </div>
-            <label class="search-label" for="member-search">이름·전화번호 검색</label
-            ><input id="member-search" type="search" placeholder="가상 회원 이름을 입력하세요" />
-            <div class="table-scroll">
-              <table id="member-table">
-                <caption class="visually-hidden">
-                  가상 회원 목록
-                </caption>
-                <thead>
-                  <tr>
-                    <th scope="col">회원</th>
-                    <th scope="col">전화번호</th>
-                    <th scope="col">이용 상태</th>
-                    <th scope="col">종료일</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td><strong>김수련</strong><small>MAT-EXAMPLE-01</small></td>
-                    <td>010-0000-1001</td>
-                    <td><span class="mat-badge mat-badge-success">이용 중</span></td>
-                    <td>2026-11-30</td>
-                  </tr>
-                  <tr>
-                    <td><strong>이도장</strong><small>MAT-EXAMPLE-02</small></td>
-                    <td>010-0000-1002</td>
-                    <td><span class="mat-badge mat-badge-warning">휴회</span></td>
-                    <td>2026-12-15</td>
-                  </tr>
-                  <tr>
-                    <td><strong>박훈련</strong><small>MAT-EXAMPLE-03</small></td>
-                    <td>010-0000-1003</td>
-                    <td><span class="mat-badge mat-badge-neutral">만료</span></td>
-                    <td>2026-09-30</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <p id="search-empty" hidden>검색 결과가 없습니다.</p>
-            <p class="helper">가상 예시 3명 · 금액·날짜·회원 번호에는 고정폭 숫자를 사용합니다.</p>
-          </div>
+          <p id="search-empty" hidden>검색 결과가 없습니다.</p>
         </div>
       </section>
       <section id="kiosk" aria-labelledby="kiosk-title">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow">02 · 태블릿</p>
-            <h2 id="kiosk-title">큰 숫자, 짧은 안내, 확실한 확인</h2>
+        <h2 id="kiosk-title">키오스크 입력 샘플</h2>
+        <div class="card kiosk-card">
+          <p>전화번호 뒤 4자리를 입력하세요.</p>
+          <output id="demo-digits" aria-live="polite" aria-label="입력한 뒤 4자리"
+            ><span>—</span> <span>—</span> <span>—</span> <span>—</span></output
+          >
+          <div class="keypad" aria-label="미리보기 숫자 키패드">
+            <button type="button" data-digit="1">1</button
+            ><button type="button" data-digit="2">2</button
+            ><button type="button" data-digit="3">3</button>
+            <button type="button" data-digit="4">4</button
+            ><button type="button" data-digit="5">5</button
+            ><button type="button" data-digit="6">6</button>
+            <button type="button" data-digit="7">7</button
+            ><button type="button" data-digit="8">8</button
+            ><button type="button" data-digit="9">9</button>
+            <button type="button" id="digits-clear" class="clear">전체 삭제</button
+            ><button type="button" data-digit="0">0</button
+            ><button type="button" id="digits-back" class="back">삭제</button>
           </div>
-          <span class="mat-badge mat-badge-neutral">터치 · 세로/가로</span>
-        </div>
-        <div class="kiosk-demo mat-panel">
-          <div class="kiosk-copy">
-            <strong class="brand">MAT</strong>
-            <h3>오늘도 함께 수련해요.</h3>
-            <p>뒤 4자리로 회원을 찾고, 서버의 저장 확인 뒤 출석을 완료합니다.</p>
-            <ul>
-              <li>키패드 73px, 터치 조작 최소 48px</li>
-              <li>색상과 함께 상태 문구 표시</li>
-              <li>연결·저장·재확인 상태 구분</li>
-            </ul>
-            <span class="mat-badge mat-badge-info">이 화면에서는 출석이 저장되지 않습니다</span>
-          </div>
-          <div class="kiosk-card">
-            <p class="eyebrow">수원 도장 · 가상 예시</p>
-            <h3>전화번호 뒤 4자리</h3>
-            <output id="demo-digits" aria-live="polite" aria-label="입력한 뒤 4자리"
-              >― ― ― ―</output
-            >
-            <div class="keypad" aria-label="미리보기 숫자 키패드">
-              <button type="button" data-digit="1">1</button
-              ><button type="button" data-digit="2">2</button
-              ><button type="button" data-digit="3">3</button
-              ><button type="button" data-digit="4">4</button
-              ><button type="button" data-digit="5">5</button
-              ><button type="button" data-digit="6">6</button
-              ><button type="button" data-digit="7">7</button
-              ><button type="button" data-digit="8">8</button
-              ><button type="button" data-digit="9">9</button
-              ><button type="button" id="digits-clear" class="secondary-key">초기화</button
-              ><button type="button" data-digit="0">0</button
-              ><button type="button" id="digits-back" class="secondary-key">지우기</button>
-            </div>
-            <button class="mat-button mat-button-primary mat-touch" type="button" data-demo-action>
-              미리보기 조회
-            </button>
-          </div>
+          <button id="demo-submit" class="kiosk-primary" type="button" disabled>
+            미리보기 조회
+          </button>
+          <p id="demo-message" role="status" aria-live="polite"></p>
         </div>
       </section>
-      <section id="components" aria-labelledby="components-title">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow">03 · 공통 규칙</p>
-            <h2 id="components-title">한 번 정의하고, 같은 방식으로 사용</h2>
-          </div>
-        </div>
-        <div class="component-grid">
-          <article class="mat-panel specimen">
-            <h3>버튼·상태</h3>
-            <div class="sample-row">
-              <button class="mat-button mat-button-primary" type="button" data-demo-action>
-                저장</button
-              ><button class="mat-button mat-button-outline" type="button" data-demo-action>
-                취소</button
-              ><button class="mat-button mat-button-ghost" type="button" data-demo-action>
-                상세 보기</button
-              ><button class="mat-button" type="button" disabled>처리 중</button>
-            </div>
-            <div class="sample-row">
-              <span class="mat-badge mat-badge-success">이용 중</span
-              ><span class="mat-badge mat-badge-warning">휴회</span
-              ><span class="mat-badge mat-badge-info">시작 전</span
-              ><span class="mat-badge mat-badge-danger">환불</span
-              ><span class="mat-badge mat-badge-neutral">만료</span>
-            </div>
-            <p class="helper">한 영역에 주 동작 하나. 비활성은 이유와 함께 표시.</p>
-          </article>
-          <article class="mat-panel specimen">
-            <h3>입력·검증</h3>
-            <label for="example-name">회원 이름</label
-            ><input id="example-name" placeholder="이름을 입력하세요" /><label for="example-phone"
-              >전화번호</label
-            ><input
-              id="example-phone"
-              value="잘못된 예시"
-              aria-invalid="true"
-              aria-describedby="example-phone-error"
-            />
-            <p class="mat-error" id="example-phone-error">
-              전화번호 형식을 확인해주세요. 예시 오류 상태입니다.
-            </p>
-          </article>
-          <article class="mat-panel specimen">
-            <h3>색상</h3>
-            <div class="swatches">
-              <div>
-                <i style="background: var(--mat-primary)"></i><strong>MAT Green</strong
-                ><code>#11795E · 주색</code>
-              </div>
-              <div>
-                <i style="background: var(--mat-text)"></i><strong>Ink</strong
-                ><code>#171719 · 본문</code>
-              </div>
-              <div>
-                <i style="background: var(--mat-warning)"></i><strong>Amber</strong
-                ><code>#855400 · 주의</code>
-              </div>
-              <div>
-                <i style="background: var(--mat-danger)"></i><strong>Red</strong
-                ><code>#B42332 · 오류</code>
-              </div>
-            </div>
-            <p class="helper">표시한 HEX는 밝은 테마 기준이며 테마 전환 시 실제 색상이 바뀝니다.</p>
-          </article>
-          <article class="mat-panel specimen">
-            <h3>글자·숫자·간격</h3>
-            <p class="type-display">매일의 수련</p>
-            <p>본문 16px · 버튼/표 14px · 보조 설명 12px</p>
-            <p class="mat-numeric type-numeric">128명 · ₩150,000 · 2026-10-07</p>
-            <div class="spacing-bars">
-              <span style="width: 4px"></span><span style="width: 8px"></span
-              ><span style="width: 16px"></span><span style="width: 24px"></span
-              ><span style="width: 32px"></span>
-            </div>
-            <p class="helper">4 · 8 · 12 · 16 · 20 · 24 · 32 · 48px</p>
-          </article>
+      <section aria-labelledby="components-title">
+        <h2 id="components-title">공용 요소</h2>
+        <div class="card samples">
+          <button class="primary" type="button">확인</button
+          ><button class="outline" type="button">취소</button
+          ><span class="badge success">이용 중</span><span class="badge warning">휴회</span>
         </div>
       </section>
-      <p id="demo-message" role="status" aria-live="polite"></p>
     </main>
-    <footer>MAT · Wanted를 참고한 독립 디자인 규칙 · 실제 업무와 분리된 가상 미리보기</footer>
+    <footer>MAT · 가상 데이터로 확인하는 독립 정적 샘플</footer>
   </body>
 </html>
