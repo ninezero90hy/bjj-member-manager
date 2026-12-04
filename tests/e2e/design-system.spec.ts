@@ -275,9 +275,23 @@ test('모바일 미리보기의 가로 넘침·48px 터치와 동작 감소', as
     expect(bounds?.width).toBeGreaterThanOrEqual(48)
   }
   const search = page.getByRole('searchbox', { name: '이름·전화번호 검색' })
+  const memberTableRegion = page.getByRole('region', { name: '가상 회원 목록', exact: true })
   const firstDigit = page.getByRole('button', { name: '1', exact: true })
   const lookup = page.getByRole('button', { name: '미리보기 조회' })
   await search.click()
+  await expect(search).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(memberTableRegion).toBeFocused()
+  const scroll = await memberTableRegion.evaluate((region) => ({
+    left: region.scrollLeft,
+    width: region.clientWidth,
+    content: region.scrollWidth,
+  }))
+  expect(scroll.content).toBeGreaterThan(scroll.width)
+  await page.keyboard.press('ArrowRight')
+  await expect
+    .poll(() => memberTableRegion.evaluate((region) => region.scrollLeft))
+    .toBeGreaterThan(scroll.left)
   await page.keyboard.press('Tab')
   await expect(firstDigit).toBeFocused()
   await expect(firstDigit).toHaveCSS('outline-style', 'none')
@@ -301,6 +315,9 @@ test('모바일 미리보기의 가로 넘침·48px 터치와 동작 감소', as
   await expect(page.locator('#demo-digits')).toHaveText('1 2 3 4')
   await expect(lookup).toBeEnabled()
   await search.click()
+  await expect(search).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(memberTableRegion).toBeFocused()
   await page.keyboard.press('Tab')
   const clear = page.getByRole('button', { name: '전체 삭제', exact: true })
   const back = page.getByRole('button', { name: '삭제', exact: true })
@@ -339,6 +356,7 @@ test('모바일 미리보기의 가로 넘침·48px 터치와 동작 감소', as
     await expect(target).toHaveCSS('outline-color', highlightColor)
   }
   await search.click()
+  await expect(search).toBeFocused()
   await page.keyboard.press('Shift+Tab')
   await expect(page.getByRole('button', { name: '어두운 테마' })).toBeFocused()
   await page.keyboard.press('Shift+Tab')
@@ -347,6 +365,8 @@ test('모바일 미리보기의 가로 넘침·48px 터치와 동작 감소', as
   await expect(page.getByRole('button', { name: '어두운 테마' })).toBeFocused()
   await page.keyboard.press('Tab')
   await expectForcedFocus(search)
+  await page.keyboard.press('Tab')
+  await expectForcedFocus(memberTableRegion)
   await page.keyboard.press('Tab')
   await expect(firstDigit).toBeFocused()
   await expect(firstDigit).toHaveCSS('outline-style', 'solid')

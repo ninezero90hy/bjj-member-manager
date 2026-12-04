@@ -24,9 +24,14 @@
         <div class="card">
           <label for="member-search">이름·전화번호 검색</label>
           <input id="member-search" type="search" placeholder="가상 회원 이름을 입력하세요" />
-          <div class="table-scroll">
+          <div
+            class="table-scroll"
+            role="region"
+            tabindex="0"
+            aria-labelledby="member-table-caption"
+          >
             <table id="member-table">
-              <caption>
+              <caption id="member-table-caption">
                 가상 회원 목록
               </caption>
               <thead>
