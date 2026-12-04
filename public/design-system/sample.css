@@ -268,3 +268,12 @@ footer {
     transition-duration: 0.01ms !important;
   }
 }
+
+@media (forced-colors: active) {
+  :focus-visible,
+  .keypad button:focus,
+  .kiosk-primary:focus {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}

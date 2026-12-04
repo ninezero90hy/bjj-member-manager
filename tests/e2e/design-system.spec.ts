@@ -322,6 +322,13 @@ test('모바일 미리보기의 가로 넘침·48px 터치와 동작 감소', as
   await page.keyboard.press('Space')
   await expect(page.locator('#demo-digits')).toHaveText('— — — —')
   await expect(clear).toBeDisabled()
+  await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' })
+  await search.click()
+  await page.keyboard.press('Tab')
+  await expect(firstDigit).toBeFocused()
+  await expect(firstDigit).toHaveCSS('outline-style', 'solid')
+  await expect(firstDigit).toHaveCSS('outline-width', '2px')
+  await expect(firstDigit).toHaveCSS('outline-offset', '2px')
 })
 
 test('앱 전체의 공통 폰트·입력·상태와 디자인 미리보기 연결', async ({ page }, testInfo) => {
