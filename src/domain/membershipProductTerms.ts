@@ -1,3 +1,5 @@
+import type { MembershipContractTerms } from './types.ts'
+
 export const WEEKLY_ATTENDANCE_DAYS = [1, 2, 3, 4, 5, 6, 7] as const
 export const UNLIMITED_WEEKLY_ATTENDANCE_DAYS = WEEKLY_ATTENDANCE_DAYS[6]
 
@@ -41,4 +43,33 @@ export function parseMembershipProductTerms(value: unknown): MembershipProductTe
     return { type: 'sessions', totalSessions: value.totalSessions }
   }
   throw new RangeError('상품 유형을 확인해주세요.')
+}
+
+/** 현재 기간의 약정과 잔여를 검증하여 0회와 누락을 구분한다. */
+export function parseMembershipContractTerms(value: unknown): MembershipContractTerms {
+  if (value === null || typeof value !== 'object' || !('type' in value))
+    throw new RangeError('이용 약정을 확인해주세요.')
+  if (
+    value.type === 'months' &&
+    'weeklyAttendanceDays' in value &&
+    isPositiveInteger(value.weeklyAttendanceDays) &&
+    value.weeklyAttendanceDays <= UNLIMITED_WEEKLY_ATTENDANCE_DAYS
+  )
+    return { type: 'months', weeklyAttendanceDays: value.weeklyAttendanceDays }
+  if (
+    value.type === 'sessions' &&
+    'totalSessions' in value &&
+    isPositiveInteger(value.totalSessions) &&
+    'remainingSessions' in value &&
+    typeof value.remainingSessions === 'number' &&
+    Number.isSafeInteger(value.remainingSessions) &&
+    value.remainingSessions >= 0 &&
+    value.remainingSessions <= value.totalSessions
+  )
+    return {
+      type: 'sessions',
+      totalSessions: value.totalSessions,
+      remainingSessions: value.remainingSessions,
+    }
+  throw new RangeError('이용 약정을 확인해주세요.')
 }

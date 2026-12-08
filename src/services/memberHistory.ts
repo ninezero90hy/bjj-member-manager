@@ -5,6 +5,7 @@ import type {
   MembershipPauseHistory,
   MembershipPurchaseHistory,
   MembershipChangeHistory,
+  MembershipSessionAdjustmentHistory,
 } from '../domain/types'
 import { parseHistory } from './memberRepository'
 
@@ -111,7 +112,10 @@ function nullableInteger(value: unknown, minimum?: number): number | null {
 
 function changeMetadata(
   value: unknown,
-): Pick<MembershipChangeHistory, 'beforeStatus' | 'afterStatus' | 'durationMonths' | 'daysDelta'> {
+): Pick<
+  MembershipChangeHistory,
+  'beforeStatus' | 'afterStatus' | 'durationMonths' | 'daysDelta' | 'pauseId' | 'refundId'
+> {
   const entry = record(value)
   const beforeStatus = entry.beforeStatus === null ? null : periodState(entry.beforeStatus)
   if ((entry.beforeStartDate === null) !== (beforeStatus === null)) throw new Error(INVALID_HISTORY)
@@ -120,6 +124,8 @@ function changeMetadata(
     afterStatus: periodState(entry.afterStatus),
     durationMonths: nullableInteger(entry.durationMonths, 1),
     daysDelta: nullableInteger(entry.daysDelta),
+    ...(entry.pauseId === undefined ? {} : { pauseId: text(entry.pauseId) }),
+    ...(entry.refundId === undefined ? {} : { refundId: text(entry.refundId) }),
   }
 }
 
@@ -150,6 +156,22 @@ function entries(value: unknown): unknown[] {
   return value
 }
 
+function sessionAdjustment(value: unknown): MembershipSessionAdjustmentHistory {
+  const entry = record(value)
+  const beforeRemainingSessions = nullableInteger(entry.beforeRemainingSessions, 0)
+  const afterRemainingSessions = nullableInteger(entry.afterRemainingSessions, 0)
+  if (beforeRemainingSessions === null || afterRemainingSessions === null)
+    throw new Error(INVALID_HISTORY)
+  return {
+    id: text(entry.id),
+    periodId: text(entry.periodId),
+    reason: text(entry.reason),
+    beforeRemainingSessions,
+    afterRemainingSessions,
+    ...recording(entry),
+  }
+}
+
 /** 인증 이력은 날짜 검증에 처리자·시각·판매 조건·변경 상태 검증을 추가한다. */
 export function parseManagedHistory(
   value: unknown,
@@ -161,6 +183,9 @@ export function parseManagedHistory(
   entries(response.periods)
   return {
     ...history,
+    ...(response.sessionAdjustments === undefined
+      ? {}
+      : { sessionAdjustments: entries(response.sessionAdjustments).map(sessionAdjustment) }),
     purchases: entries(response.purchases).map((entry, index) => ({
       ...history.purchases[index],
       ...recording(entry),

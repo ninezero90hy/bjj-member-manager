@@ -1,3 +1,4 @@
+import { createMembershipSessionAdjustmentStore } from '../memberships/session-adjustments.ts'
 import { parseMembershipPauseResolution } from '../../src/domain/membershipPauseResolution.ts'
 import { createMembershipPauseResolutionStore } from '../memberships/pause-resolutions.ts'
 import { parseMembershipPause } from '../../src/domain/membershipPause.ts'
@@ -23,7 +24,8 @@ import { readAdminBranchSession, type BranchAccessDependencies } from '../auth/b
 import { AuthError, authJson, readAuthBody, type AuthEnvironment } from '../auth/http.ts'
 import { createMemberRegistrationStore } from './registration.ts'
 import { createMemberQueryStore } from './queries.ts'
-import { createMemberHistoryStore } from './history.ts'
+import { PRODUCT_TERMS_HEADER } from '../../src/domain/productManagement.ts'
+import { createMemberHistoryStore, legacyMembershipHistory } from './history.ts'
 import { readCurrentBusinessInput } from '../business/input.ts'
 
 type MemberDependencies = BranchAccessDependencies & {
@@ -47,7 +49,7 @@ export async function memberManagementResponse(
   try {
     const url = new URL(request.url)
     const match =
-      /^\/api\/admin\/dojos\/([A-Za-z0-9_-]{1,100})\/members(?:\/([A-Za-z0-9_-]{1,100})(?:\/(history|withdraw|changes|purchases|membership-period|compensations|refunds|pauses)(?:\/([A-Za-z0-9_-]{1,100})\/(cancel|return))?)?)?$/.exec(
+      /^\/api\/admin\/dojos\/([A-Za-z0-9_-]{1,100})\/members(?:\/([A-Za-z0-9_-]{1,100})(?:\/(history|withdraw|changes|purchases|membership-period|compensations|refunds|pauses|session-adjustments)(?:\/([A-Za-z0-9_-]{1,100})\/(cancel|return))?)?)?$/.exec(
         url.pathname,
       )
     if (!match) return authJson({ code: 'NOT_FOUND', message: '경로를 찾을 수 없습니다.' }, 404)
@@ -62,6 +64,7 @@ export async function memberManagementResponse(
     const withdrawalRequest =
       match[3] === 'withdraw' ||
       match[3] === 'purchases' ||
+      match[3] === 'session-adjustments' ||
       match[3] === 'compensations' ||
       match[3] === 'refunds' ||
       match[3] === 'pauses'
@@ -121,7 +124,11 @@ export async function memberManagementResponse(
           throw new AuthError('AUTH_NOT_CONFIGURED', '회원 데이터베이스 설정을 확인해주세요.', 503)
         const history = await historyStore.read(actor, branchId, memberId, page, now)
         if (!history) throw new AuthError('MEMBER_NOT_FOUND', '회원을 찾을 수 없습니다.', 404)
-        return authJson(history)
+        return authJson(
+          request.headers.get(PRODUCT_TERMS_HEADER) === '1'
+            ? history
+            : legacyMembershipHistory(history),
+        )
       }
       const queries =
         dependencies.queries ??
@@ -205,6 +212,17 @@ export async function memberManagementResponse(
             branchId,
             memberId,
             parseMembershipAdjustment(await readAuthBody(request)),
+            request.headers.get('Idempotency-Key') ?? '',
+            now,
+          ),
+        )
+      if (match[3] === 'session-adjustments')
+        return authJson(
+          await createMembershipSessionAdjustmentStore(environment.DB).adjust(
+            actor,
+            branchId,
+            memberId,
+            await readAuthBody(request),
             request.headers.get('Idempotency-Key') ?? '',
             now,
           ),

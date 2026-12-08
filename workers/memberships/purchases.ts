@@ -1,8 +1,9 @@
 import type { D1Database } from '@cloudflare/workers-types'
-import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../../src/domain/membershipProductTerms.ts'
+import { parseMembershipProductTerms } from '../../src/domain/membershipProductTerms.ts'
 import { planMembershipPurchase, seoulDateAt } from '../../src/domain/membership.ts'
 import {
   createPurchaseSalesTerms,
+  createSessionPurchaseSalesTerms,
   parsePurchaseInput,
   type PurchaseInput,
 } from '../../src/domain/membershipPurchase.ts'
@@ -22,12 +23,18 @@ type PurchaseRow = {
   startDate?: string | null
   endDate?: string | null
   status?: 'active' | 'refunded' | null
+  periodType?: 'months' | 'sessions' | null
+  periodWeeklyDays?: number | null
+  remainingSessions?: number | null
+  periodTotalSessions?: number | null
+  paused?: number
   productId?: string
   productName?: string
   durationMonths?: number
   productVersion?: number
   productType?: string
   weeklyAttendanceDays?: number | null
+  totalSessions?: number | null
   isActive?: number
   salesTerms?: string
 }
@@ -44,6 +51,7 @@ export function createMembershipPurchaseStore(database: D1Database) {
       now: string,
     ) {
       const validated = parsePurchaseInput(input)
+      const today = seoulDateAt(new Date(now))
       const session = database.withSession('first-primary')
       const authority = [
         dojoId,
@@ -64,19 +72,31 @@ export function createMembershipPurchaseStore(database: D1Database) {
         session
           .prepare(
             `SELECT m.id AS memberId, m.version AS memberVersion, m.withdrawn_at AS withdrawnAt,
-          p.id AS periodId, p.version AS periodVersion, p.start_date AS startDate, p.end_date AS endDate, p.status
+          p.id AS periodId, p.version AS periodVersion, p.start_date AS startDate, p.end_date AS endDate, p.status,
+          p.membership_type AS periodType, p.weekly_attendance_days AS periodWeeklyDays,
+          p.remaining_sessions AS remainingSessions,
+          CASE WHEN p.membership_type = 'sessions' THEN COALESCE(p.import_total_sessions, 0) +
+            (SELECT COALESCE(sum(prior.total_sessions), 0) FROM membership_purchases prior
+              WHERE prior.dojo_id = m.dojo_id AND prior.member_id = m.id AND prior.period_id = p.id)
+            END AS periodTotalSessions,
+          (p.status = 'active' AND p.start_date <= ? AND p.end_date >= ? AND EXISTS (
+            SELECT 1 FROM membership_pauses pause
+            WHERE pause.dojo_id = m.dojo_id AND pause.member_id = m.id AND pause.period_id = p.id
+              AND pause.actual_start_date <= ? AND pause.actual_end_date >= ?)) AS paused
           FROM members m LEFT JOIN membership_periods p ON p.dojo_id = m.dojo_id AND p.member_id = m.id AND p.id = m.current_period_id
           WHERE m.dojo_id = ? AND m.id = ? AND ${CURRENT_MEMBER_ACTOR}`,
           )
-          .bind(dojoId, memberId, ...authority),
+          .bind(today, today, today, today, dojoId, memberId, ...authority),
         session
           .prepare(
             `SELECT id AS productId, name AS productName, duration_months AS durationMonths,
           is_active AS isActive, version AS productVersion, sales_terms AS salesTerms,
-          membership_type AS productType, weekly_attendance_days AS weeklyAttendanceDays FROM membership_products WHERE dojo_id = ? AND id = ? AND ${CURRENT_MEMBER_ACTOR}`,
+          membership_type AS productType, weekly_attendance_days AS weeklyAttendanceDays, total_sessions AS totalSessions FROM membership_products WHERE dojo_id = ? AND id = ? AND ${CURRENT_MEMBER_ACTOR}`,
           )
           .bind(dojoId, validated.productId, ...authority),
       ])
+      if (results.some((result) => !result.success))
+        throw new Error('현재 구매 조건 조회에 실패했습니다.')
       if (results[0].results[0]?.allowed !== 1)
         throw new AuthError('FORBIDDEN', '현재 회원권 변경 권한이 없습니다.', 403)
       if (results[1].results[0]?.replayId)
@@ -100,12 +120,6 @@ export function createMembershipPurchaseStore(database: D1Database) {
         throw new AuthError('MEMBER_WITHDRAWN', '탈퇴 회원은 구매할 수 없습니다.', 409)
       if (!product || product.isActive !== 1)
         throw new AuthError('INVALID_INPUT', '판매 중인 이 지점 상품을 선택해주세요.')
-      // 제한 계약의 구매 저장은 후속 계약 단위에서 원자적으로 연결한다.
-      if (
-        product.productType !== 'months' ||
-        product.weeklyAttendanceDays !== UNLIMITED_WEEKLY_ATTENDANCE_DAYS
-      )
-        throw new AuthError('INVALID_INPUT', '이 상품은 현재 등록할 수 없습니다.')
       if (
         member.memberVersion !== validated.memberVersion ||
         member.periodId !== validated.periodId ||
@@ -117,38 +131,93 @@ export function createMembershipPurchaseStore(database: D1Database) {
           '회원·기간·상품이 변경됐습니다. 최신 정보를 확인해주세요.',
           409,
         )
-      const today = seoulDateAt(new Date(now))
       if (today !== validated.expectedToday)
         throw new AuthError(
           'CONFLICT',
           '한국 날짜가 변경됐습니다. 구매 기간을 다시 확인해주세요.',
           409,
         )
-      if (
-        typeof product.durationMonths !== 'number' ||
-        typeof product.productName !== 'string' ||
-        typeof product.salesTerms !== 'string'
-      )
+      if (typeof product.productName !== 'string' || typeof product.salesTerms !== 'string')
         throw new Error('상품 조건을 확인할 수 없습니다.')
+      const terms = parseMembershipProductTerms(
+        product.productType === 'months'
+          ? {
+              type: product.productType,
+              durationMonths: product.durationMonths,
+              weeklyAttendanceDays: product.weeklyAttendanceDays,
+            }
+          : { type: product.productType, totalSessions: product.totalSessions },
+      )
       const period =
         member.periodId && member.startDate && member.endDate && member.status
           ? { startDate: member.startDate, endDate: member.endDate, status: member.status }
           : undefined
-      if (member.periodId && !period) throw new Error('현재 기간을 확인할 수 없습니다.')
-      const plan = planMembershipPurchase(period, product.durationMonths, today)
+      if (member.periodId && (!period || !member.periodType))
+        throw new Error('현재 기간을 확인할 수 없습니다.')
+      if (member.paused === 1)
+        throw new AuthError(
+          'MEMBERSHIP_PAUSED',
+          '휴회 중에는 회원권을 추가 구매할 수 없습니다.',
+          409,
+        )
+      if (period?.status === 'active' && member.periodType !== terms.type)
+        throw new AuthError(
+          'MEMBERSHIP_TYPE_CHANGE_REQUIRES_REFUND',
+          '다른 유형은 기존 회원권을 환불한 뒤 등록할 수 있습니다.',
+          409,
+        )
+      const sessionPurchase = validated.sessionPurchase
+      if (terms.type === 'sessions' && !sessionPurchase)
+        throw new AuthError('INVALID_INPUT', '횟수권 이용기간을 입력해주세요.')
+      if (terms.type === 'months' && sessionPurchase)
+        throw new AuthError('INVALID_INPUT', '개월권은 횟수권 이용기간과 횟수를 받지 않습니다.')
+      const totalSessions = terms.type === 'sessions' ? terms.totalSessions : null
+      const initialRemainingSessions = sessionPurchase?.initialRemainingSessions ?? totalSessions
+      const initialRemainingReason = sessionPurchase?.initialRemainingReason ?? ''
+      if (
+        totalSessions !== null &&
+        initialRemainingSessions !== null &&
+        (initialRemainingSessions > totalSessions ||
+          (initialRemainingSessions !== totalSessions && !initialRemainingReason))
+      )
+        throw new AuthError('INVALID_INPUT', '초기 남은 횟수와 변경 사유를 확인해주세요.')
+      const durationMonths = terms.type === 'months' ? terms.durationMonths : null
+      const purchaseDates = sessionPurchase ?? durationMonths
+      if (purchaseDates === null) throw new Error('구매 기간을 확인할 수 없습니다.')
+      const plan = planMembershipPurchase(period, purchaseDates, today)
+      const productWeeklyDays = terms.type === 'months' ? terms.weeklyAttendanceDays : null
+      const weeklyAttendanceDays = plan.extending ? member.periodWeeklyDays : productWeeklyDays
+      if (terms.type === 'months' && typeof weeklyAttendanceDays !== 'number')
+        throw new Error('계약 주 출석 가능일을 확인할 수 없습니다.')
+      if (
+        terms.type === 'sessions' &&
+        plan.extending &&
+        (typeof member.remainingSessions !== 'number' ||
+          typeof member.periodTotalSessions !== 'number')
+      )
+        throw new Error('계약 남은 횟수를 확인할 수 없습니다.')
+      const carriedSessions = plan.extending ? (member.remainingSessions ?? 0) : 0
+      const remainingSessions =
+        initialRemainingSessions === null ? null : carriedSessions + initialRemainingSessions
+      const carriedTotal = plan.extending ? (member.periodTotalSessions ?? 0) : 0
+      if (totalSessions !== null && !Number.isSafeInteger(totalSessions + carriedTotal))
+        throw new AuthError('INVALID_INPUT', '합산 총 횟수가 지원 범위를 넘었습니다.')
       const periodId = plan.extending && member.periodId ? member.periodId : crypto.randomUUID()
       const purchaseId = crypto.randomUUID()
       const paymentId = crypto.randomUUID()
       const changeId = crypto.randomUUID()
-      const termsJson = createPurchaseSalesTerms({
-        durationMonths: product.durationMonths,
-        salesTerms: product.salesTerms,
-      })
+      const termsJson =
+        durationMonths === null
+          ? createSessionPurchaseSalesTerms(product.salesTerms)
+          : createPurchaseSalesTerms({ durationMonths, salesTerms: product.salesTerms })
       const condition = {
         sql: `EXISTS (SELECT 1 FROM members m LEFT JOIN membership_periods p ON p.dojo_id = m.dojo_id AND p.member_id = m.id AND p.id = m.current_period_id
           JOIN membership_products product ON product.dojo_id = m.dojo_id AND product.id = ?
           WHERE m.dojo_id = ? AND m.id = ? AND m.version = ? AND m.withdrawn_at IS NULL
-            AND m.current_period_id IS ? AND p.version IS ? AND product.version = ? AND product.is_active = 1)`,
+            AND m.current_period_id IS ? AND p.version IS ? AND product.version = ? AND product.is_active = 1
+            AND NOT (p.status IS 'active' AND p.start_date <= ? AND p.end_date >= ? AND EXISTS (
+              SELECT 1 FROM membership_pauses pause WHERE pause.dojo_id = m.dojo_id AND pause.member_id = m.id
+                AND pause.period_id = p.id AND pause.actual_start_date <= ? AND pause.actual_end_date >= ?)))`,
         bindings: [
           validated.productId,
           dojoId,
@@ -157,6 +226,10 @@ export function createMembershipPurchaseStore(database: D1Database) {
           validated.periodId,
           validated.periodVersion,
           validated.productVersion,
+          today,
+          today,
+          today,
+          today,
         ],
       }
       return commitBusinessMutation(
@@ -173,10 +246,11 @@ export function createMembershipPurchaseStore(database: D1Database) {
           const periodStatement = plan.extending
             ? database
                 .prepare(
-                  `UPDATE membership_periods SET end_date = ?, version = version + 1, updated_at = ? WHERE dojo_id = ? AND member_id = ? AND id = ? AND version = ? AND ${OWN_MUTATION}`,
+                  `UPDATE membership_periods SET end_date = ?, remaining_sessions = ?, version = version + 1, updated_at = ? WHERE dojo_id = ? AND member_id = ? AND id = ? AND version = ? AND ${OWN_MUTATION}`,
                 )
                 .bind(
                   plan.periodEndDate,
+                  remainingSessions,
                   now,
                   dojoId,
                   memberId,
@@ -186,8 +260,8 @@ export function createMembershipPurchaseStore(database: D1Database) {
                 )
             : database
                 .prepare(
-                  `INSERT INTO membership_periods (id, dojo_id, member_id, start_date, end_date, created_at, updated_at)
-            SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${OWN_MUTATION}`,
+                  `INSERT INTO membership_periods (id, dojo_id, member_id, start_date, end_date, created_at, updated_at, membership_type, weekly_attendance_days, remaining_sessions)
+            SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${OWN_MUTATION}`,
                 )
                 .bind(
                   periodId,
@@ -197,6 +271,9 @@ export function createMembershipPurchaseStore(database: D1Database) {
                   plan.periodEndDate,
                   now,
                   now,
+                  terms.type,
+                  weeklyAttendanceDays,
+                  remainingSessions,
                   operationId,
                 )
           return [
@@ -209,8 +286,9 @@ export function createMembershipPurchaseStore(database: D1Database) {
             database
               .prepare(
                 `INSERT INTO membership_purchases (id, dojo_id, member_id, period_id, product_id, product_name_snapshot, duration_months_snapshot,
-            sales_terms_snapshot_json, calculated_start_date, calculated_end_date, created_by_admin_id, purchased_at, created_at)
-            SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${OWN_MUTATION}`,
+            sales_terms_snapshot_json, calculated_start_date, calculated_end_date, created_by_admin_id, purchased_at, created_at,
+            membership_type, weekly_attendance_days, total_sessions, initial_remaining_sessions, initial_remaining_reason)
+            SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${OWN_MUTATION}`,
               )
               .bind(
                 purchaseId,
@@ -219,13 +297,18 @@ export function createMembershipPurchaseStore(database: D1Database) {
                 periodId,
                 validated.productId,
                 product.productName,
-                product.durationMonths,
+                durationMonths,
                 termsJson,
                 plan.calculatedStartDate,
                 plan.calculatedEndDate,
                 actor.adminId,
                 now,
                 now,
+                terms.type,
+                weeklyAttendanceDays,
+                totalSessions,
+                initialRemainingSessions,
+                initialRemainingReason,
                 operationId,
               ),
             database
@@ -264,7 +347,7 @@ export function createMembershipPurchaseStore(database: D1Database) {
                 plan.periodStartDate,
                 plan.periodEndDate,
                 plan.extending && period ? period.status : null,
-                product.durationMonths,
+                durationMonths,
                 plan.daysDelta,
                 plan.extending ? '상품 추가 구매' : '새 이용기간 등록',
                 actor.adminId,
@@ -290,12 +373,18 @@ export function createMembershipPurchaseStore(database: D1Database) {
                   endDate: member.endDate,
                   status: member.status,
                   memberVersion: member.memberVersion,
+                  remainingSessions: member.remainingSessions,
                 }),
                 JSON.stringify({
                   periodId,
                   purchaseId,
                   paymentId,
                   ...plan,
+                  membershipType: terms.type,
+                  weeklyAttendanceDays,
+                  totalSessions,
+                  initialRemainingSessions,
+                  remainingSessions,
                   memberVersion: receipt.version,
                 }),
                 now,

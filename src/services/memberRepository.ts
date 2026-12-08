@@ -1,4 +1,6 @@
+import { PRODUCT_TERMS_HEADER } from '../domain/productManagement.ts'
 import { requestApi } from './apiRequest'
+import { parseMembershipContractTerms } from '../domain/membershipProductTerms.ts'
 import { addDays } from '../domain/membership.ts'
 import { AdminAuthError } from './adminAuth'
 import type {
@@ -127,6 +129,9 @@ function parseMembership(value: unknown): CurrentMembership | undefined {
     productName: membership.productName === null ? null : text(membership.productName),
     ...dateRange(membership.startDate, membership.endDate),
     status: membershipState(membership.status),
+    ...(membership.terms === undefined
+      ? {}
+      : { terms: parseMembershipContractTerms(membership.terms) }),
     pauses: pauses.map((pause) => {
       const interval = record(pause)
       return dateRange(interval.startDate, interval.endDate)
@@ -204,6 +209,7 @@ function parsePeriod(value: unknown): MembershipPeriodHistory {
     id: text(period.id),
     ...dateRange(period.startDate, period.endDate),
     status: membershipState(period.status),
+    ...(period.type === 'sessions' ? { type: period.type } : {}),
   }
 }
 
@@ -211,15 +217,31 @@ function parsePurchase(value: unknown): MembershipPurchaseHistory {
   const purchase = record(value)
   if ('amount' in purchase) throw new Error(INVALID_RESPONSE)
   const calculated = dateRange(purchase.calculatedStartDate, purchase.calculatedEndDate)
-  return {
+  const base = {
     id: text(purchase.id),
     periodId: text(purchase.periodId),
     productName: text(purchase.productName),
-    durationMonths: integer(purchase.durationMonths, 1),
     calculatedStartDate: calculated.startDate,
     calculatedEndDate: calculated.endDate,
     salesTerms: text(purchase.salesTerms, true),
     purchasedAt: instant(purchase.purchasedAt),
+  }
+  if (purchase.durationMonths !== null)
+    return { ...base, durationMonths: integer(purchase.durationMonths, 1) }
+  const totalSessions = integer(purchase.totalSessions, 1)
+  const initialRemainingSessions = integer(purchase.initialRemainingSessions, 1)
+  const initialRemainingReason = text(purchase.initialRemainingReason, true)
+  if (
+    initialRemainingSessions > totalSessions ||
+    (initialRemainingSessions !== totalSessions && !initialRemainingReason.trim())
+  )
+    throw new Error(INVALID_RESPONSE)
+  return {
+    ...base,
+    durationMonths: null,
+    totalSessions,
+    initialRemainingSessions,
+    initialRemainingReason,
   }
 }
 
@@ -382,7 +404,7 @@ export const memberRepository: MemberRepository = {
     return parseHistory(
       await request(`${branchPath(branchId)}/members/${encodeURIComponent(memberId)}/history`, {
         signal,
-        headers: queryHeaders(adminVersion),
+        headers: { ...queryHeaders(adminVersion), [PRODUCT_TERMS_HEADER]: '1' },
       }),
       branchId,
       memberId,

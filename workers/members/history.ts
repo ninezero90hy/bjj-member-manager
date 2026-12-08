@@ -1,3 +1,4 @@
+import { SESSION_ADJUSTMENT } from '../memberships/session-adjustments.ts'
 import type { D1Database } from '@cloudflare/workers-types'
 import type {
   MemberHistory,
@@ -7,6 +8,7 @@ import type {
   MembershipRefundHistory,
   MembershipPauseHistory,
   MembershipChangeHistory,
+  MembershipSessionAdjustmentHistory,
 } from '../../src/domain/types.ts'
 import { AuthError, credentialHash } from '../auth/http.ts'
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from './registration.ts'
@@ -20,6 +22,38 @@ type HistoryRow =
   | ({ rowType: 'refund' } & MembershipRefundHistory)
   | ({ rowType: 'pause' } & MembershipPauseHistory)
   | ({ rowType: 'change' } & MembershipChangeHistory)
+  | ({ rowType: 'sessionAdjustment' } & MembershipSessionAdjustmentHistory)
+
+/** 개월권의 기존 응답 형식을 보존하고 횟수권에만 구매 횟수를 전달한다. */
+export function purchaseHistoryTerms(row: MembershipPurchaseHistory): MembershipPurchaseHistory {
+  const { totalSessions, initialRemainingSessions, initialRemainingReason, ...purchase } = row
+  if (purchase.durationMonths !== null) return purchase
+  return { ...purchase, totalSessions, initialRemainingSessions, initialRemainingReason }
+}
+
+/** 이전 SPA가 읽을 수 있는 개월권 이력과 결제의 형식을 보존한다. */
+export function legacyMembershipHistory(history: MemberHistory): MemberHistory {
+  const { sessionAdjustments: _sessionAdjustments, ...common } = history
+  const sessionPeriods = new Set(
+    history.periods.filter((period) => period.type === 'sessions').map((period) => period.id),
+  )
+  const isMonthPeriod = (entry: { periodId: string }) => !sessionPeriods.has(entry.periodId)
+  const purchases = history.purchases.filter((purchase) => purchase.durationMonths !== null)
+  const excludedPurchases = new Set(
+    history.purchases
+      .filter((purchase) => purchase.durationMonths === null)
+      .map((purchase) => purchase.id),
+  )
+  return {
+    ...common,
+    periods: history.periods.filter((period) => !sessionPeriods.has(period.id)),
+    purchases,
+    payments: history.payments.filter((payment) => !excludedPurchases.has(payment.purchaseId)),
+    refunds: history.refunds.filter(isMonthPeriod),
+    pauses: history.pauses.filter(isMonthPeriod),
+    changes: history.changes.filter(isMonthPeriod),
+  }
+}
 
 const RECORDING_COLUMNS = `h.created_by_admin_id AS recordedById,
   (SELECT COALESCE(NULLIF(trim(display_name), ''), id) FROM admins WHERE id = h.created_by_admin_id) AS recordedBy,
@@ -62,13 +96,15 @@ export function createMemberHistoryStore(database: D1Database) {
           .bind(dojoId, memberId, ...authority),
         statement(
           'period',
-          'h.id, h.start_date AS startDate, h.end_date AS endDate, h.status',
+          "h.id, h.start_date AS startDate, h.end_date AS endDate, h.status, CASE WHEN h.membership_type = 'sessions' THEN 'sessions' END AS type",
           'membership_periods',
           'h.created_at',
         ),
         statement(
           'purchase',
           `h.id, h.period_id AS periodId, h.product_name_snapshot AS productName, h.duration_months_snapshot AS durationMonths,
+          h.total_sessions AS totalSessions, h.initial_remaining_sessions AS initialRemainingSessions,
+          h.initial_remaining_reason AS initialRemainingReason,
           h.calculated_start_date AS calculatedStartDate, h.calculated_end_date AS calculatedEndDate,
           CAST(COALESCE(json_extract(h.sales_terms_snapshot_json, '$.description'), '') AS TEXT) AS salesTerms,
           h.sales_terms_snapshot_json AS salesTermsSnapshotJson, h.purchased_at AS purchasedAt, ${RECORDING_COLUMNS}`,
@@ -102,10 +138,22 @@ export function createMemberHistoryStore(database: D1Database) {
           'change',
           `h.id, h.period_id AS periodId, h.kind, h.before_start_date AS beforeStartDate, h.before_end_date AS beforeEndDate,
           h.after_start_date AS afterStartDate, h.after_end_date AS afterEndDate, h.before_status AS beforeStatus, h.after_status AS afterStatus,
-          h.duration_months AS durationMonths, h.days_delta AS daysDelta, h.reason, h.created_at AS createdAt, ${RECORDING_COLUMNS}`,
+          h.duration_months AS durationMonths, h.days_delta AS daysDelta, h.pause_id AS pauseId, h.refund_id AS refundId, h.reason, h.created_at AS createdAt, ${RECORDING_COLUMNS}`,
           'membership_period_changes',
           'h.created_at',
         ),
+        session
+          .prepare(
+            `SELECT 'sessionAdjustment' AS rowType, h.id, h.target_id AS periodId,
+            json_extract(h.before_json, '$.remainingSessions') AS beforeRemainingSessions,
+            json_extract(h.after_json, '$.remainingSessions') AS afterRemainingSessions, h.reason,
+            h.actor_admin_id AS recordedById,
+            (SELECT COALESCE(NULLIF(trim(display_name), ''), id) FROM admins WHERE id = h.actor_admin_id) AS recordedBy,
+            h.created_at AS recordedAt
+          FROM audit_logs h WHERE h.dojo_id = ? AND h.member_id = ? AND h.operation = ?
+            AND ${CURRENT_MEMBER_ACTOR} ORDER BY h.created_at DESC, h.id DESC`,
+          )
+          .bind(dojoId, memberId, SESSION_ADJUSTMENT, ...authority),
       ])
       if (results.some((result) => !result.success))
         throw new Error('회원 이력 조회에 실패했습니다.')
@@ -114,15 +162,25 @@ export function createMemberHistoryStore(database: D1Database) {
         throw new AuthError('FORBIDDEN', '현재 이력 조회 권한이 없습니다.', 403)
       if (results[1].results[0]?.rowType !== 'member') return undefined
       const rows = results.slice(2).flatMap((result) => result.results)
+      const periods: MembershipPeriodHistory[] = rows
+        .filter((row) => row.rowType === 'period')
+        .map(({ rowType: _type, type, ...period }) =>
+          type === 'sessions' ? { ...period, type } : period,
+        )
+      const sessionPeriodIds = new Set(
+        periods.filter((period) => period.type === 'sessions').map((period) => period.id),
+      )
+      const sessionAdjustments = rows
+        .filter((row) => row.rowType === 'sessionAdjustment')
+        .map(({ rowType: _type, ...entry }) => entry)
       return {
         branchId: dojoId,
         memberId,
-        periods: rows
-          .filter((row) => row.rowType === 'period')
-          .map(({ rowType: _type, ...entry }) => entry),
+        ...(sessionAdjustments.length ? { sessionAdjustments } : {}),
+        periods,
         purchases: rows
           .filter((row) => row.rowType === 'purchase')
-          .map(({ rowType: _type, ...entry }) => entry),
+          .map(({ rowType: _type, ...entry }) => purchaseHistoryTerms(entry)),
         payments: rows
           .filter((row) => row.rowType === 'payment')
           .map(({ rowType: _type, ...entry }) => entry),
@@ -134,7 +192,10 @@ export function createMemberHistoryStore(database: D1Database) {
           .map(({ rowType: _type, ...entry }) => entry),
         changes: rows
           .filter((row) => row.rowType === 'change')
-          .map(({ rowType: _type, ...entry }) => entry),
+          .map(({ rowType: _type, pauseId, refundId, ...entry }) => {
+            if (!sessionPeriodIds.has(entry.periodId)) return entry
+            return { ...entry, ...(pauseId ? { pauseId } : {}), ...(refundId ? { refundId } : {}) }
+          }),
       }
     },
   }

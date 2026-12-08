@@ -43,8 +43,18 @@ async function nonfinancialSnapshot(database: D1Database) {
             'credential_confirmed_version',
           ].includes(column.name) &&
           !(
-            ['membership_products', 'membership_periods'].includes(name) &&
-            ['membership_type', 'weekly_attendance_days', 'total_sessions'].includes(column.name)
+            ['membership_products', 'membership_periods', 'membership_purchases'].includes(name) &&
+            [
+              'membership_type',
+              'weekly_attendance_days',
+              'total_sessions',
+              'remaining_sessions',
+              'import_source',
+              'import_total_sessions',
+              'import_initial_remaining_sessions',
+              'initial_remaining_sessions',
+              'initial_remaining_reason',
+            ].includes(column.name)
           ),
       )
       .map((column) => {
@@ -153,7 +163,7 @@ export async function verifyLegacyMoneyBackup(rehearsalRoot: string) {
       .first<{ total: number }>()
     assert.equal(changed?.total, 0)
     assert.deepEqual(await nonfinancialSnapshot(database), before.nonfinancial)
-    for (const table of ['membership_products', 'membership_periods']) {
+    for (const table of ['membership_products', 'membership_periods', 'membership_purchases']) {
       const converted = await database
         .prepare(
           `SELECT count(*) AS total,

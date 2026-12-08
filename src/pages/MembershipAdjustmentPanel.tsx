@@ -103,6 +103,7 @@ export function MembershipAdjustmentPanel({
                   type="date"
                   required
                   value={input.startDate}
+                  readOnly={member.membership.terms?.type === 'sessions'}
                   onChange={(event) =>
                     setInput({ ...input, startDate: event.target.value, confirmed: false })
                   }
