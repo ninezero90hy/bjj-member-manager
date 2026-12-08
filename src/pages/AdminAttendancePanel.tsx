@@ -196,6 +196,11 @@ function BranchAttendancePanel() {
         onFocusCapture={(event) => {
           if (event.target instanceof HTMLElement) lastFocused.current = event.target
         }}
+        onBlurCapture={(event) => {
+          const previous = event.target
+          if (!(previous instanceof HTMLElement) || previous !== lastFocused.current) return
+          if (previous.isConnected && !previous.matches(':disabled')) lastFocused.current = null
+        }}
       >
         <form
           className="attendance-range-filter"

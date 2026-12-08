@@ -122,11 +122,6 @@
   outline-offset: -3px;
 }
 
-.attendance-query-reference h3:focus-visible {
-  outline: 3px solid var(--focus-color);
-  outline-offset: -3px;
-}
-
 .attendance-calendar-member-count {
   flex-shrink: 0;
   color: var(--action-color);

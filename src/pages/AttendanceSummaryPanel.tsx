@@ -72,7 +72,7 @@ function useAttendanceDetailResize(
   }, [active, detailRef, selectionId, onResize])
 }
 
-function suppressDetailTabOrder(detail: HTMLElement) {
+function suppressDetailTabOrder(detail: HTMLElement, keep?: HTMLElement | null) {
   const controls = detail.querySelectorAll<HTMLElement>(
     'a[href], button:not(:disabled), select:not(:disabled), summary, [tabindex]:not([tabindex="-1"])',
   )
@@ -81,7 +81,7 @@ function suppressDetailTabOrder(detail: HTMLElement) {
     value: control.getAttribute('tabindex'),
   }))
   for (const { control } of previous) {
-    if (control !== document.activeElement) control.tabIndex = -1
+    if (control !== keep) control.tabIndex = -1
   }
   return () => {
     for (const { control, value } of previous) {
@@ -323,7 +323,7 @@ export function AttendanceSummaryPanel({
         active instanceof HTMLElement &&
         active.isConnected &&
         active.matches(
-          '.attendance-calendar-selection h3 a, .attendance-calendar-month-field select, .attendance-calendar-records > summary',
+          '.attendance-calendar-selection h3 a, .attendance-calendar-month-field select, .attendance-calendar-records > summary, .attendance-calendar-error button',
         ) &&
         detailHost.contains(active)
       )
@@ -371,6 +371,19 @@ export function AttendanceSummaryPanel({
     handleDetailResize,
   )
 
+  function prepareTabExit(workspace: HTMLElement, keep?: HTMLElement | null) {
+    restoreTabOrder.current?.()
+    const restore = suppressDetailTabOrder(detailHost, keep)
+    restoreTabOrder.current = restore
+    window.setTimeout(() => {
+      if (restoreTabOrder.current !== restore) return
+      if (document.activeElement !== document.body && !workspace.contains(document.activeElement))
+        return
+      restore()
+      restoreTabOrder.current = null
+    }, 0)
+  }
+
   function handleTab(event: KeyboardEvent<HTMLDivElement>) {
     if (!desktop || event.key !== 'Tab' || !selectedRowRef.current) return
     const controls = detailHost.querySelectorAll<HTMLElement>(
@@ -401,8 +414,7 @@ export function AttendanceSummaryPanel({
       '.attendance-calendar-member:last-child .attendance-calendar-member-choice',
     )
     if (!event.shiftKey && event.target === lastRow && lastRow !== selectedRowRef.current) {
-      restoreTabOrder.current?.()
-      restoreTabOrder.current = suppressDetailTabOrder(detailHost)
+      prepareTabExit(event.currentTarget)
       return
     }
     if (!event.shiftKey && event.target === last) {
@@ -411,8 +423,7 @@ export function AttendanceSummaryPanel({
         nextRow.focus()
         return
       }
-      restoreTabOrder.current?.()
-      restoreTabOrder.current = suppressDetailTabOrder(detailHost)
+      prepareTabExit(event.currentTarget, last)
     }
   }
   const members = result.members
@@ -434,6 +445,19 @@ export function AttendanceSummaryPanel({
           if (!detailHost.contains(event.target)) return
           restoreTabOrder.current?.()
           restoreTabOrder.current = null
+        }}
+        onBlurCapture={(event) => {
+          if (!desktop || !selectedRowRef.current) return
+          if (!(event.relatedTarget instanceof HTMLElement)) return
+          if (event.currentTarget.contains(event.relatedTarget)) return
+          const selected = selectedRowRef.current.closest('.attendance-calendar-member')
+          if (!selected) return
+          const controls = detailHost.querySelectorAll<HTMLElement>(
+            'a[href], button:not(:disabled), select:not(:disabled), summary',
+          )
+          const keep = selected.nextElementSibling ? null : controls.item(controls.length - 1)
+          restoreTabOrder.current?.()
+          restoreTabOrder.current = suppressDetailTabOrder(detailHost, keep)
         }}
       >
         <div className="attendance-calendar-list-area">
@@ -492,7 +516,6 @@ export function AttendanceSummaryPanel({
                       size="lg"
                       variant="ghost"
                       ref={selected ? selectedRowRef : undefined}
-                      data-member-id={member.memberId}
                       type="button"
                       className="attendance-calendar-member-choice"
                       aria-label={`${member.name} 출석 기록 보기`}
@@ -568,7 +591,7 @@ export function AttendanceSummaryPanel({
   return (
     <div className="attendance-calendar-panel">
       <div className="attendance-query-reference">
-        <h3 tabIndex={-1}>회원별 출석 목록</h3>
+        <h3>회원별 출석 목록</h3>
         <p>
           출석 조회 기간 {result.startDate} ~ {result.endDate}
         </p>
