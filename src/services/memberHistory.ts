@@ -1,6 +1,7 @@
 import { addDays } from '../domain/membership'
 import type {
   HistoryRecording,
+  AttendanceSessionHistory,
   MemberHistory,
   MembershipPauseHistory,
   MembershipPurchaseHistory,
@@ -172,6 +173,20 @@ function sessionAdjustment(value: unknown): MembershipSessionAdjustmentHistory {
   }
 }
 
+function sessionAttendance(value: unknown): AttendanceSessionHistory {
+  const entry = record(value)
+  const remainingSessions = nullableInteger(entry.remainingSessions, 0)
+  if (remainingSessions === null) throw new Error(INVALID_HISTORY)
+  return {
+    id: text(entry.id),
+    periodId: text(entry.periodId),
+    attendanceDate: addDays(text(entry.attendanceDate), 0),
+    recordedAt: instant(entry.recordedAt),
+    recordedBy: text(entry.recordedBy),
+    remainingSessions,
+  }
+}
+
 /** 인증 이력은 날짜 검증에 처리자·시각·판매 조건·변경 상태 검증을 추가한다. */
 export function parseManagedHistory(
   value: unknown,
@@ -183,6 +198,9 @@ export function parseManagedHistory(
   entries(response.periods)
   return {
     ...history,
+    ...(response.sessionAttendances === undefined
+      ? {}
+      : { sessionAttendances: entries(response.sessionAttendances).map(sessionAttendance) }),
     ...(response.sessionAdjustments === undefined
       ? {}
       : { sessionAdjustments: entries(response.sessionAdjustments).map(sessionAdjustment) }),

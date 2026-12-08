@@ -52,6 +52,16 @@ function formatDate(date: Date): string {
   return `${String(year).padStart(4, '0')}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`
 }
 
+/** 월요일부터 일요일까지 한국 운영 날짜의 주간 조회 범위를 구한다. */
+export function membershipAttendanceWeek(today: string): { startDate: string; endDate: string } {
+  const date = parseDate(today)
+  const fromMonday = (date.getUTCDay() + 6) % 7
+  const startDate = addDays(today, -fromMonday)
+  const lastDate = '9999-12-31'
+  const daysToSunday = Math.min(6 - fromMonday, daysUntil(lastDate, today))
+  return { startDate, endDate: addDays(today, daysToSunday) }
+}
+
 /** 서버·브라우저의 시간대와 관계없이 도장의 한국 운영 날짜를 구한다. */
 export function todayInSeoul(now = new Date()): string {
   const parts = SEOUL_DATE_FORMATTER.formatToParts(now)

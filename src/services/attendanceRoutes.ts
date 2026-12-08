@@ -8,6 +8,7 @@ import {
 } from '../domain/adminAttendance'
 import {
   matchesAttendanceMemberRange,
+  parseAttendanceProductIds,
   type AttendanceMemberFilters,
   type AttendanceMembersQueryResult,
 } from '../domain/attendanceMembers'
@@ -51,6 +52,7 @@ export function attendanceRouteSearch({
   if (resource === 'members') {
     query.set('q', filters?.q.trim() ?? '')
     query.set('includeExpired', String(filters?.includeExpired ?? true))
+    if (filters?.productIds?.length) query.set('productIds', filters.productIds.join(','))
     if (selectedMemberId) query.set('selectedMemberId', selectedMemberId)
   }
   return query.toString()
@@ -58,9 +60,15 @@ export function attendanceRouteSearch({
 
 function parseRouteQuery(search: URLSearchParams): AttendanceRouteQuery {
   if (
-    ['resource', 'revision', 'memberId', 'q', 'includeExpired', 'selectedMemberId'].some(
-      (key) => search.getAll(key).length > 1,
-    )
+    [
+      'resource',
+      'revision',
+      'memberId',
+      'q',
+      'includeExpired',
+      'selectedMemberId',
+      'productIds',
+    ].some((key) => search.getAll(key).length > 1)
   )
     throw new RangeError('출석 조회 조건을 확인해주세요.')
   const resource = search.get('resource') ?? 'members'
@@ -79,7 +87,10 @@ function parseRouteQuery(search: URLSearchParams): AttendanceRouteQuery {
     throw new RangeError('출석 조회 회원을 확인해주세요.')
   if (resource !== 'member' && memberId !== undefined)
     throw new RangeError('출석 조회 조건을 확인해주세요.')
-  if (resource !== 'members' && (search.has('q') || search.has('includeExpired')))
+  if (
+    resource !== 'members' &&
+    (search.has('q') || search.has('includeExpired') || search.has('productIds'))
+  )
     throw new RangeError('출석 조회 조건을 확인해주세요.')
   const selectedMemberId = search.get('selectedMemberId') ?? undefined
   if (selectedMemberId !== undefined && (resource !== 'members' || !selectedMemberId.trim()))
@@ -94,6 +105,8 @@ function parseRouteQuery(search: URLSearchParams): AttendanceRouteQuery {
   selection.delete('q')
   selection.delete('includeExpired')
   selection.delete('selectedMemberId')
+  selection.delete('productIds')
+  const productIds = parseAttendanceProductIds(search.get('productIds'))
   return {
     resource,
     revision: Number(revision),
@@ -101,7 +114,11 @@ function parseRouteQuery(search: URLSearchParams): AttendanceRouteQuery {
     ...(selectedMemberId ? { selectedMemberId } : {}),
     ...(resource === 'members'
       ? {
-          filters: { q: (search.get('q') ?? '').trim(), includeExpired: includeExpired === 'true' },
+          filters: {
+            q: (search.get('q') ?? '').trim(),
+            includeExpired: includeExpired === 'true',
+            ...(productIds.length ? { productIds } : {}),
+          },
         }
       : {}),
     selection: parseAttendanceRangeSearch(selection),

@@ -1,3 +1,4 @@
+import { ATTENDANCE_PRODUCT_FILTER_ERROR } from '../../src/domain/attendanceMembers.ts'
 import type { D1Database } from '@cloudflare/workers-types'
 import {
   type AttendanceEntry,
@@ -18,6 +19,30 @@ type AttendanceDirectoryRow = {
   phoneLast4: string
   count: number
   expired: number
+  contractType: 'months' | 'sessions' | null
+  weeklyAttendanceDays: number | null
+  remainingSessions: number | null
+}
+
+const ATTENDANCE_ENTRY_COLUMNS = `a.id,a.member_id AS memberId,m.name,a.attendance_date AS attendanceDate,
+  a.checked_in_at AS checkedInAt,a.source,a.reason,a.version,a.contract_type AS contractType,
+  a.weekly_attendance_days AS weeklyAttendanceDays,a.attended_week_days AS attendedWeekDays,
+  a.remaining_sessions_after AS remainingSessions`
+type AttendanceEntryRow = Omit<AttendanceEntry, 'contract'> & {
+  contractType: 'months' | 'sessions' | null
+  weeklyAttendanceDays: number | null
+  attendedWeekDays: number | null
+  remainingSessions: number | null
+}
+
+function attendanceEntry(row: AttendanceEntryRow): AttendanceEntry {
+  const { contractType, weeklyAttendanceDays, attendedWeekDays, remainingSessions, ...entry } = row
+  if (contractType === null) return entry
+  if (contractType === 'months' && weeklyAttendanceDays !== null && attendedWeekDays !== null)
+    return { ...entry, contract: { type: contractType, weeklyAttendanceDays, attendedWeekDays } }
+  if (contractType === 'sessions' && remainingSessions !== null)
+    return { ...entry, contract: { type: contractType, remainingSessions } }
+  throw new Error('출석 당시 회원권 약정 조회에 실패했습니다.')
 }
 
 /** 현재 권한과 조건에 맞는 회원만 선택하고 해당 기간 출석을 ID별로 집계한다. */
@@ -31,6 +56,7 @@ export async function readAdminAttendanceMembers(
   today: string,
   now: string,
   selectedMemberId: string | null = null,
+  productIds: string[] = [],
 ): Promise<AttendanceMembers & { excludedSelectedMemberId?: string | null }> {
   const session = database.withSession('first-primary')
   const authority = [
@@ -40,24 +66,41 @@ export async function readAdminAttendanceMembers(
     await credentialHash(actor.credential),
     now,
   ]
-  const results = await session.batch<AttendanceDirectoryRow | { allowed: number }>([
-    session.prepare(`SELECT ${CURRENT_MEMBER_ACTOR} AS allowed`).bind(...authority),
+  const productsJson = JSON.stringify(productIds)
+  const results = await session.batch<
+    AttendanceDirectoryRow | { allowed: number; unknownProducts: number }
+  >([
+    session
+      .prepare(
+        `SELECT ${CURRENT_MEMBER_ACTOR} AS allowed,
+      (SELECT count(*) FROM json_each(?) requested WHERE NOT EXISTS(
+        SELECT 1 FROM membership_products product WHERE product.dojo_id = ? AND product.id = requested.value
+      )) AS unknownProducts`,
+      )
+      .bind(...authority, productsJson, dojoId),
     session
       .prepare(
         `WITH selected AS (
           SELECT m.id,m.dojo_id,m.name,m.phone_last4,m.withdrawn_at,
             CASE WHEN m.name LIKE ? ESCAPE '\\' THEN 1 ELSE 0 END AS matchesName,
-            CASE WHEN (${CURRENT_MEMBER_STATUS})='expired' THEN 1 ELSE 0 END AS expired
+            CASE WHEN (${CURRENT_MEMBER_STATUS})='expired' THEN 1 ELSE 0 END AS expired,
+            p.membership_type AS contractType, p.weekly_attendance_days AS weeklyAttendanceDays,
+            p.remaining_sessions AS remainingSessions
           FROM members m LEFT JOIN membership_periods p
             ON p.id=m.current_period_id AND p.dojo_id=m.dojo_id AND p.member_id=m.id
           WHERE m.dojo_id=? AND (m.name LIKE ? ESCAPE '\\' OR m.id=?) AND ${CURRENT_MEMBER_ACTOR}
         )
         SELECT m.id AS memberId,m.name,m.phone_last4 AS phoneLast4,
-          COUNT(a.id) AS count,m.expired
+          COUNT(a.id) AS count,m.expired,m.contractType,m.weeklyAttendanceDays,m.remainingSessions
         FROM selected m LEFT JOIN attendances a
           ON a.dojo_id=m.dojo_id AND a.member_id=m.id AND a.attendance_date>=? AND a.attendance_date<=?
-        WHERE (m.matchesName=1 AND (?=1 OR m.expired=0))
-          OR (?=0 AND m.expired=1 AND m.id=?)
+        WHERE ((m.matchesName=1 AND (?=1 OR m.expired=0))
+          OR (?=0 AND m.expired=1 AND m.id=?))
+          AND (? = '[]' OR (m.contractType IS NOT NULL AND EXISTS (
+            SELECT 1 FROM attendances matched WHERE matched.dojo_id=m.dojo_id AND matched.member_id=m.id
+              AND matched.attendance_date BETWEEN ? AND ?
+              AND matched.contract_product_id IN (SELECT value FROM json_each(?))
+          )))
         GROUP BY m.id,m.name,m.phone_last4,m.withdrawn_at,m.expired
         HAVING m.withdrawn_at IS NULL OR COUNT(a.id)>0
         ORDER BY count DESC,m.name COLLATE BINARY,m.id COLLATE BINARY`,
@@ -77,16 +120,29 @@ export async function readAdminAttendanceMembers(
         includeExpired ? 1 : 0,
         includeExpired ? 1 : 0,
         selectedMemberId,
+        productsJson,
+        range.startDate,
+        range.endDate,
+        productsJson,
       ),
   ])
   if (results.some((result) => !result.success)) throw new Error('출석 회원 조회 실패')
   const access = results[0].results[0]
   if (!access || !('allowed' in access) || access.allowed !== 1)
     throw new AuthError('FORBIDDEN', '현재 출석 조회 권한이 없습니다.', 403)
-  const rows = results[1].results.map((row) => {
+  if (access.unknownProducts !== 0)
+    throw new AuthError('INVALID_ATTENDANCE_PRODUCT', ATTENDANCE_PRODUCT_FILTER_ERROR)
+  const rows = results[1].results.map((row): AttendanceMembers['members'][number] => {
     if ('allowed' in row || (row.expired !== 0 && row.expired !== 1))
       throw new Error('출석 회원 조회 형식 오류')
-    return { ...row, expired: row.expired === 1 }
+    const { contractType, weeklyAttendanceDays, remainingSessions, expired, ...member } = row
+    const listed = { ...member, expired: expired === 1 }
+    if (contractType === null) return listed
+    if (contractType === 'months' && weeklyAttendanceDays !== null)
+      return { ...listed, contract: { type: contractType, weeklyAttendanceDays } }
+    if (contractType === 'sessions' && remainingSessions !== null)
+      return { ...listed, contract: { type: contractType, remainingSessions } }
+    throw new Error('현재 회원권 약정 조회에 실패했습니다.')
   })
   if (selectedMemberId !== null) {
     const excluded = rows.find(
@@ -99,12 +155,21 @@ export async function readAdminAttendanceMembers(
       ...range,
       q,
       includeExpired,
+      ...(productIds.length ? { productIds } : {}),
       members,
       excludedSelectedMemberId: excluded?.memberId ?? null,
     }
   }
   const members = rows
-  return { branchId: dojoId, today, ...range, q, includeExpired, members }
+  return {
+    branchId: dojoId,
+    today,
+    ...range,
+    q,
+    includeExpired,
+    ...(productIds.length ? { productIds } : {}),
+    members,
+  }
 }
 
 /** 같은 primary batch의 권한과 출석 행을 기준으로 회원 ID별 횟수를 집계한다. */
@@ -170,7 +235,9 @@ export async function readAdminAttendanceMemberRange(
     await credentialHash(actor.credential),
     now,
   ]
-  const results = await session.batch<AttendanceEntry | { allowed: number; memberExists: number }>([
+  const results = await session.batch<
+    AttendanceEntryRow | { allowed: number; memberExists: number }
+  >([
     session
       .prepare(
         `SELECT ${CURRENT_MEMBER_ACTOR} AS allowed,EXISTS(SELECT 1 FROM members WHERE dojo_id=? AND id=?) AS memberExists`,
@@ -178,7 +245,7 @@ export async function readAdminAttendanceMemberRange(
       .bind(...authority, dojoId, memberId),
     session
       .prepare(
-        `SELECT a.id,a.member_id AS memberId,m.name,a.attendance_date AS attendanceDate,a.checked_in_at AS checkedInAt,a.source,a.reason,a.version
+        `SELECT ${ATTENDANCE_ENTRY_COLUMNS}
       FROM attendances a JOIN members m ON m.dojo_id=a.dojo_id AND m.id=a.member_id
       WHERE a.dojo_id=? AND a.member_id=? AND a.attendance_date>=? AND a.attendance_date<=? AND ${CURRENT_MEMBER_ACTOR}
       ORDER BY a.attendance_date DESC,a.checked_in_at DESC,a.id DESC`,
@@ -193,7 +260,7 @@ export async function readAdminAttendanceMemberRange(
     throw new AuthError('MEMBER_NOT_FOUND', '회원을 찾을 수 없습니다.', 404)
   const entries = results[1].results.map((row) => {
     if ('allowed' in row) throw new Error('회원 출석 기간 조회 형식 오류')
-    return row
+    return attendanceEntry(row)
   })
   return { branchId: dojoId, memberId, today, ...range, entries }
 }
@@ -215,11 +282,11 @@ export async function readAdminAttendanceRange(
     await credentialHash(actor.credential),
     now,
   ]
-  const results = await session.batch<AttendanceEntry | { allowed: number }>([
+  const results = await session.batch<AttendanceEntryRow | { allowed: number }>([
     session.prepare(`SELECT ${CURRENT_MEMBER_ACTOR} AS allowed`).bind(...authority),
     session
       .prepare(
-        `SELECT a.id,a.member_id AS memberId,m.name,a.attendance_date AS attendanceDate,a.checked_in_at AS checkedInAt,a.source,a.reason,a.version
+        `SELECT ${ATTENDANCE_ENTRY_COLUMNS}
       FROM attendances a JOIN members m ON m.dojo_id=a.dojo_id AND m.id=a.member_id
       WHERE a.dojo_id=? AND a.attendance_date>=? AND a.attendance_date<=? AND ${CURRENT_MEMBER_ACTOR}
       ORDER BY a.attendance_date DESC,a.checked_in_at DESC,a.id DESC`,
@@ -232,7 +299,7 @@ export async function readAdminAttendanceRange(
     throw new AuthError('FORBIDDEN', '현재 출석 조회 권한이 없습니다.', 403)
   const entries = results[1].results.map((row) => {
     if ('allowed' in row) throw new Error('출석 기간 조회 형식 오류')
-    return row
+    return attendanceEntry(row)
   })
   return { branchId: dojoId, today, ...range, entries }
 }
@@ -255,7 +322,9 @@ export async function readAdminAttendance(
     await credentialHash(actor.credential),
     now,
   ]
-  const results = await session.batch<AttendanceEntry | { allowed: number; memberExists: number }>([
+  const results = await session.batch<
+    AttendanceEntryRow | { allowed: number; memberExists: number }
+  >([
     session
       .prepare(
         `SELECT ${CURRENT_MEMBER_ACTOR} AS allowed, (? IS NULL OR EXISTS(SELECT 1 FROM members WHERE dojo_id=? AND id=?)) AS memberExists`,
@@ -263,7 +332,7 @@ export async function readAdminAttendance(
       .bind(...authority, memberId, dojoId, memberId),
     session
       .prepare(
-        `SELECT a.id,a.member_id AS memberId,m.name,a.attendance_date AS attendanceDate,a.checked_in_at AS checkedInAt,a.source,a.reason,a.version
+        `SELECT ${ATTENDANCE_ENTRY_COLUMNS}
       FROM attendances a JOIN members m ON m.dojo_id=a.dojo_id AND m.id=a.member_id
       WHERE a.dojo_id=? AND (? IS NULL OR a.member_id=?) AND (? IS NULL OR a.attendance_date=?) AND ${CURRENT_MEMBER_ACTOR}
       ORDER BY a.attendance_date DESC,a.checked_in_at DESC,a.id DESC`,
@@ -278,7 +347,7 @@ export async function readAdminAttendance(
     throw new AuthError('MEMBER_NOT_FOUND', '회원을 찾을 수 없습니다.', 404)
   const entries = results[1].results.map((row) => {
     if ('allowed' in row) throw new Error('출석 조회 형식 오류')
-    return row
+    return attendanceEntry(row)
   })
   return {
     branchId: dojoId,

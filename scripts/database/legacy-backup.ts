@@ -36,6 +36,18 @@ async function nonfinancialSnapshot(database: D1Database) {
     const projection = columns.results
       .filter(
         (column) =>
+          !(
+            name === 'attendances' &&
+            [
+              'contract_period_id',
+              'contract_product_id',
+              'contract_type',
+              'weekly_attendance_days',
+              'attended_week_days',
+              'remaining_sessions_after',
+              'contract_receipt_json',
+            ].includes(column.name)
+          ) &&
           ![
             'price_krw',
             'amount_krw',
@@ -178,6 +190,10 @@ export async function verifyLegacyMoneyBackup(rehearsalRoot: string) {
       .prepare('SELECT count(total_sessions) AS total FROM membership_products')
       .first<{ total: number }>()
     assert.equal(sessionTotals?.total, 0)
+    const priorAttendance = await database
+      .prepare('SELECT count(contract_type) AS total FROM attendances')
+      .first<{ total: number }>()
+    assert.equal(priorAttendance?.total, 0)
     const business = await prepareBackupBusiness(database)
     await verifyMoneyRemoval(database)
     return {

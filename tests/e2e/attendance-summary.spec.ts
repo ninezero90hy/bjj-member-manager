@@ -199,6 +199,118 @@ async function openCalendar(page: Page, requests = emptyRequests()) {
   return panel
 }
 
+for (const width of [1280, 390]) {
+  test(`${width}px 상품 필터는 오버레이 초안을 조회 시 적용한다`, async ({ page }) => {
+    const requests = emptyRequests()
+    let rejectProducts = false
+    await session(page)
+    await attendanceRoutes(page, requests)
+    await page.setViewportSize({ width, height: 900 })
+    await page.route('**/api/admin/dojos/rouge-suwon/products', (route) =>
+      route.fulfill({
+        json: {
+          branchId: 'rouge-suwon',
+          products: [
+            {
+              id: 'month-three',
+              branchId: 'rouge-suwon',
+              name: '가상 주3 상품',
+              type: 'months',
+              durationMonths: 3,
+              weeklyAttendanceDays: 3,
+              isActive: true,
+              version: 1,
+              salesTerms: '',
+            },
+            {
+              id: 'session-ten',
+              branchId: 'rouge-suwon',
+              name: '가상 10회 상품',
+              type: 'sessions',
+              totalSessions: 10,
+              isActive: false,
+              version: 1,
+              salesTerms: '',
+            },
+          ],
+        },
+      }),
+    )
+    await page.route('**/api/admin/dojos/rouge-suwon/attendances/members?*', (route) => {
+      const url = new URL(route.request().url())
+      const productIds = url.searchParams.get('productIds')
+      if (!productIds) return route.fallback()
+      requests.list.push(url.search)
+      if (rejectProducts)
+        return route.fulfill({ status: 400, json: { code: 'INVALID_ATTENDANCE_PRODUCT' } })
+      url.searchParams.delete('productIds')
+      const response = membersResponse(url)
+      return route.fulfill({
+        json: {
+          ...response,
+          productIds: productIds.split(','),
+          members: response.members.slice(0, 1).map((member) => ({
+            ...member,
+            contract: { type: 'months', weeklyAttendanceDays: 3 },
+          })),
+        },
+      })
+    })
+    await page.goto('/admin/suwon/attendance')
+    const panel = attendancePanel(page)
+    const heading = panel.getByRole('heading', { name: '회원별 출석 목록', exact: true })
+    await expect(heading).toBeVisible()
+    const queryCount = requests.list.length
+    const before = await heading.boundingBox()
+    const form = panel.locator('form.attendance-range-filter')
+    const field = panel.getByRole('button', { name: '회원권 상품, 전체', exact: true })
+    const fieldBounds = await field.boundingBox()
+    const formBounds = await form.boundingBox()
+    if (!before || !fieldBounds || !formBounds) throw new Error('상품 필터 배치 좌표가 없습니다.')
+    expect(before.y - (formBounds.y + formBounds.height)).toBeCloseTo(24, 1)
+    await field.click()
+    const dropdown = panel.locator('.attendance-product-popover')
+    const list = panel.getByRole('listbox', { name: '회원권 상품 목록' })
+    await expect(list).toHaveAttribute('aria-multiselectable', 'true')
+    await expect(dropdown).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+    const overlay = await dropdown.boundingBox()
+    if (!overlay) throw new Error('상품 패널 좌표가 없습니다.')
+    expect(overlay.x).toBeCloseTo(fieldBounds.x, 1)
+    expect(overlay.width).toBeCloseTo(fieldBounds.width, 1)
+    expect(overlay.y - (fieldBounds.y + fieldBounds.height)).toBeCloseTo(4, 1)
+    expect((await heading.boundingBox())?.y).toBeCloseTo(before.y, 1)
+    const search = panel.getByRole('searchbox', { name: '상품명 검색', exact: true })
+    await search.press('ArrowDown')
+    const first = list.getByRole('option', { name: '가상 주3 상품', exact: true })
+    await expect(first).toBeFocused()
+    await first.press('Space')
+    await expect(first).toHaveAttribute('aria-selected', 'true')
+    await search.fill('10회')
+    await expect(first).toHaveCount(0)
+    await list.getByRole('option', { name: /가상 10회 상품.*판매 중지/ }).click()
+    await search.press('Escape')
+    const summary = panel.getByRole('button', { name: '회원권 상품, 가상 주3 상품 외 1개 선택됨' })
+    await expect(summary).toBeFocused()
+    expect((await heading.boundingBox())?.y).toBeCloseTo(before.y, 1)
+    expect(requests.list.length).toBe(queryCount)
+    await panel.getByRole('button', { name: '조회', exact: true }).click()
+    await expect(panel.getByText('개월권 주3', { exact: true })).toBeVisible()
+    const applied = new URLSearchParams(requests.list.at(-1))
+    expect(applied.getAll('productIds')).toEqual(['month-three,session-ten'])
+    expect(applied.has('revision')).toBe(false)
+    const row = panel
+      .locator('.attendance-calendar-member-choice')
+      .filter({ hasText: '개월권 주3' })
+    expect((await row.boundingBox())?.height).toBe(44)
+    rejectProducts = true
+    await panel.getByRole('button', { name: '조회', exact: true }).click()
+    await expect(panel.getByRole('alert')).toContainText(
+      '이 지점의 회원권 상품 조회 조건을 확인해주세요.',
+    )
+    await expect(row).toBeVisible()
+  })
+}
+
 test('달력 월 전환과 상세 토글은 요청 없이 D1 색과 기간을 유지한다', async ({ page }, info) => {
   const requests = emptyRequests()
   const apiRequests: string[] = []

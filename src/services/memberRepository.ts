@@ -129,6 +129,9 @@ function parseMembership(value: unknown): CurrentMembership | undefined {
     productName: membership.productName === null ? null : text(membership.productName),
     ...dateRange(membership.startDate, membership.endDate),
     status: membershipState(membership.status),
+    ...(membership.attendedWeekDays === undefined
+      ? {}
+      : { attendedWeekDays: integer(membership.attendedWeekDays) }),
     ...(membership.terms === undefined
       ? {}
       : { terms: parseMembershipContractTerms(membership.terms) }),

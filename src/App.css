@@ -873,7 +873,7 @@ a.button-primary:not([data-slot='button']):hover {
 }
 .attendance-range-filter {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.4fr) auto auto;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.2fr) minmax(0, 1.4fr) auto auto;
   align-items: end;
   gap: 12px;
   margin: 16px 0 24px;
@@ -887,6 +887,64 @@ a.button-primary:not([data-slot='button']):hover {
 .attendance-range-filter input:not([type='checkbox']) {
   min-width: 0;
   max-width: 100%;
+}
+.attendance-product-field {
+  position: relative;
+}
+.attendance-product-trigger {
+  width: 100%;
+  min-width: 0;
+  justify-content: space-between;
+}
+.attendance-product-trigger span,
+.attendance-product-popover [role='option'] span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attendance-product-popover {
+  position: absolute;
+  z-index: 12;
+  top: calc(100% + 4px);
+  left: 0;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 100%;
+  padding: 8px;
+  border: 1px solid #dfe3e8;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 8px 24px #17171926;
+}
+.attendance-product-popover[data-align='right'] {
+  left: auto;
+  right: 0;
+}
+.attendance-product-popover [role='listbox'] {
+  margin-top: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.attendance-product-popover [role='option'] {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+.attendance-product-popover [role='option'][aria-selected='true'] {
+  background: #e8f1ff;
+  color: #144486;
+}
+.attendance-product-popover [role='option'] small {
+  flex-shrink: 0;
 }
 .attendance-expired-option {
   display: grid;
@@ -937,7 +995,8 @@ a.button-primary:not([data-slot='button']):hover {
     width: 100%;
   }
   .attendance-period-field,
-  .attendance-name-field {
+  .attendance-name-field,
+  .attendance-product-field {
     grid-column: 1 / -1;
   }
   .attendance-query-button {

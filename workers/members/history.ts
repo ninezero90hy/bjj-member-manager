@@ -2,6 +2,7 @@ import { SESSION_ADJUSTMENT } from '../memberships/session-adjustments.ts'
 import type { D1Database } from '@cloudflare/workers-types'
 import type {
   MemberHistory,
+  AttendanceSessionHistory,
   MembershipPeriodHistory,
   MembershipPurchaseHistory,
   PaymentHistory,
@@ -23,6 +24,7 @@ type HistoryRow =
   | ({ rowType: 'pause' } & MembershipPauseHistory)
   | ({ rowType: 'change' } & MembershipChangeHistory)
   | ({ rowType: 'sessionAdjustment' } & MembershipSessionAdjustmentHistory)
+  | ({ rowType: 'sessionAttendance' } & AttendanceSessionHistory)
 
 /** 개월권의 기존 응답 형식을 보존하고 횟수권에만 구매 횟수를 전달한다. */
 export function purchaseHistoryTerms(row: MembershipPurchaseHistory): MembershipPurchaseHistory {
@@ -33,7 +35,11 @@ export function purchaseHistoryTerms(row: MembershipPurchaseHistory): Membership
 
 /** 이전 SPA가 읽을 수 있는 개월권 이력과 결제의 형식을 보존한다. */
 export function legacyMembershipHistory(history: MemberHistory): MemberHistory {
-  const { sessionAdjustments: _sessionAdjustments, ...common } = history
+  const {
+    sessionAdjustments: _sessionAdjustments,
+    sessionAttendances: _sessionAttendances,
+    ...common
+  } = history
   const sessionPeriods = new Set(
     history.periods.filter((period) => period.type === 'sessions').map((period) => period.id),
   )
@@ -154,6 +160,19 @@ export function createMemberHistoryStore(database: D1Database) {
             AND ${CURRENT_MEMBER_ACTOR} ORDER BY h.created_at DESC, h.id DESC`,
           )
           .bind(dojoId, memberId, SESSION_ADJUSTMENT, ...authority),
+        session
+          .prepare(
+            `SELECT 'sessionAttendance' AS rowType, attendance.id, attendance.contract_period_id AS periodId,
+          attendance.attendance_date AS attendanceDate, attendance.created_at AS recordedAt,
+          attendance.remaining_sessions_after AS remainingSessions,
+          COALESCE(NULLIF(trim(admin.display_name),''),admin.id,device.name,'등록 기기') AS recordedBy
+          FROM attendances attendance
+          LEFT JOIN admins admin ON admin.id=attendance.created_by_admin_id
+          LEFT JOIN kiosk_devices device ON device.dojo_id=attendance.dojo_id AND device.id=attendance.kiosk_device_id
+          WHERE attendance.dojo_id = ? AND attendance.member_id = ? AND attendance.contract_type = 'sessions' AND ${CURRENT_MEMBER_ACTOR}
+          ORDER BY attendance.attendance_date DESC,attendance.id DESC`,
+          )
+          .bind(dojoId, memberId, ...authority),
       ])
       if (results.some((result) => !result.success))
         throw new Error('회원 이력 조회에 실패했습니다.')
@@ -173,10 +192,14 @@ export function createMemberHistoryStore(database: D1Database) {
       const sessionAdjustments = rows
         .filter((row) => row.rowType === 'sessionAdjustment')
         .map(({ rowType: _type, ...entry }) => entry)
+      const sessionAttendances = rows
+        .filter((row) => row.rowType === 'sessionAttendance')
+        .map(({ rowType: _type, ...entry }) => entry)
       return {
         branchId: dojoId,
         memberId,
         ...(sessionAdjustments.length ? { sessionAdjustments } : {}),
+        ...(sessionAttendances.length ? { sessionAttendances } : {}),
         periods,
         purchases: rows
           .filter((row) => row.rowType === 'purchase')

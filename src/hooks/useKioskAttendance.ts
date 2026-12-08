@@ -9,6 +9,8 @@ const MEMBERSHIP_REJECTIONS = new Set([
   'MEMBERSHIP_PAUSED',
   'MEMBERSHIP_NOT_STARTED',
   'MEMBERSHIP_REFUNDED',
+  'MEMBERSHIP_WEEKLY_LIMIT',
+  'MEMBERSHIP_SESSIONS_EXHAUSTED',
 ])
 /** 확인되지 않은 저장은 메모리의 동일 키·본문으로만 재시도하고 초기화·연결 전환 시 지운다. */
 export function useKioskAttendance(

@@ -1,5 +1,6 @@
 import { addDays, daysUntil } from './membership.ts'
 export const KIOSK_RECEIPT_NAME_HEADER = 'X-Bjj-Kiosk-Receipt-Format'
+export const KIOSK_RECEIPT_TERMS_HEADER = 'X-Bjj-Kiosk-Receipt-Terms'
 export const KIOSK_FULL_NAME_FORMAT = 'full-name-v1'
 
 export type KioskAttendance = {
@@ -13,6 +14,7 @@ export type KioskAttendance = {
   startDate: string
   endDate: string
   remainingDays: number
+  remainingSessions?: number
 }
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
@@ -32,6 +34,7 @@ export function parseKioskAttendance(value: unknown): KioskAttendance {
     'startDate',
     'endDate',
     'remainingDays',
+    'remainingSessions',
   ]
   if (
     Object.keys(receipt).some((key) => !fields.includes(key)) ||
@@ -51,7 +54,11 @@ export function parseKioskAttendance(value: unknown): KioskAttendance {
     typeof receipt.endDate !== 'string' ||
     typeof receipt.remainingDays !== 'number' ||
     !Number.isSafeInteger(receipt.remainingDays) ||
-    receipt.remainingDays < 1
+    receipt.remainingDays < 1 ||
+    (receipt.remainingSessions !== undefined &&
+      (typeof receipt.remainingSessions !== 'number' ||
+        !Number.isSafeInteger(receipt.remainingSessions) ||
+        receipt.remainingSessions < 0))
   )
     throw new Error('출석 응답 확인 실패')
   addDays(receipt.attendanceDate, 0)
@@ -74,5 +81,8 @@ export function parseKioskAttendance(value: unknown): KioskAttendance {
     startDate: receipt.startDate,
     endDate: receipt.endDate,
     remainingDays: receipt.remainingDays,
+    ...(receipt.remainingSessions === undefined
+      ? {}
+      : { remainingSessions: receipt.remainingSessions }),
   }
 }

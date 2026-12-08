@@ -13,6 +13,7 @@ import { DEVICE_COOKIE, deviceCookieRefresh } from '../devices/cookie.ts'
 import {
   KIOSK_FULL_NAME_FORMAT,
   KIOSK_RECEIPT_NAME_HEADER,
+  KIOSK_RECEIPT_TERMS_HEADER,
 } from '../../src/domain/kioskAttendance.ts'
 import { checkInKiosk } from './store.ts'
 const ATTENDANCE_BODY_BYTES = 4096
@@ -50,7 +51,7 @@ export async function kioskAttendanceResponse(
       environment.APP_ENV === 'test' && environment.TEST_TODAY
         ? addDays(environment.TEST_TODAY, 0)
         : todayInSeoul(new Date(now))
-    const { fullNameReceipt, ...receipt } = await checkInKiosk(
+    const { fullNameReceipt, remainingSessions, ...receipt } = await checkInKiosk(
       environment.DB,
       identity,
       body.selectionToken,
@@ -58,7 +59,11 @@ export async function kioskAttendanceResponse(
       today,
       now,
     )
-    return authJson(receipt, 200, {
+    const typedReceipt =
+      request.headers.get(KIOSK_RECEIPT_TERMS_HEADER) === '1' && remainingSessions !== undefined
+        ? { ...receipt, remainingSessions }
+        : receipt
+    return authJson(typedReceipt, 200, {
       ...deviceCookieRefresh(credential, configuration),
       ...(fullNameReceipt ? { [KIOSK_RECEIPT_NAME_HEADER]: KIOSK_FULL_NAME_FORMAT } : {}),
     })

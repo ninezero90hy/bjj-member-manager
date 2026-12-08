@@ -1,3 +1,9 @@
+import { membershipAttendanceWeek } from '../src/domain/membership.ts'
+import { createAdminAttendanceStore } from '../workers/attendance/admin-store.ts'
+import {
+  readAdminAttendanceMembers,
+  readAdminAttendanceMemberRange,
+} from '../workers/attendance/admin-queries.ts'
 import assert from 'node:assert/strict'
 import type { D1Database } from '@cloudflare/workers-types'
 import type { MemberActor } from '../workers/members/registration.ts'
@@ -656,4 +662,285 @@ export async function verifyAttendanceEligibility(database: D1Database, actor: M
     0,
   )
   console.log('출석 자격의 확정 시작·종료일·환불·선택 만료·회원 버전·탈퇴·기기 해제 검증 통과.')
+}
+
+/** 양쪽 저장의 마지막 1회 경합·같은 주 기존 행 합산·상품 선택과 상세 전체를 확인한다. */
+export async function verifyTypedAttendance(database: D1Database, actor: MemberActor) {
+  const dojoId = 'rouge-suwon'
+  const credential = randomCredential()
+  await database
+    .prepare(
+      `INSERT INTO admin_sessions(id,admin_id,credential_hash,expires_at,created_at)
+    VALUES(?,?,?,?,?)`,
+    )
+    .bind(
+      crypto.randomUUID(),
+      actor.adminId,
+      await credentialHash(credential),
+      '2026-10-13T00:00:00.000Z',
+      ATTENDANCE_NOW,
+    )
+    .run()
+  const weekActor = { ...actor, credential }
+  const today = '2026-10-07'
+  const sessions = await attendanceFixture(database, actor)
+  await database
+    .prepare('UPDATE members SET phone=?,phone_last4=? WHERE id=?')
+    .bind('01000004329', '4329', sessions.memberId)
+    .run()
+  await database
+    .prepare(
+      `UPDATE membership_periods SET end_date='2026-10-12',
+    membership_type='sessions',weekly_attendance_days=NULL,remaining_sessions=1,
+    import_source='synthetic verified statement',import_total_sessions=1,import_initial_remaining_sessions=1
+    WHERE id=?`,
+    )
+    .bind(sessions.periodId)
+    .run()
+  const manual = createAdminAttendanceStore(database)
+  const input = { reason: '가상 계약 출석' }
+  const [kiosk, admin] = await Promise.all([
+    checkInKiosk(
+      database,
+      sessions.identity,
+      sessions.token,
+      'typed-session-kiosk-key',
+      today,
+      ATTENDANCE_NOW,
+    ),
+    manual.checkIn(
+      actor,
+      dojoId,
+      sessions.memberId,
+      input,
+      'typed-session-admin-key',
+      today,
+      ATTENDANCE_NOW,
+    ),
+  ])
+  assert.equal(kiosk.attendanceId, admin.attendanceId)
+  assert.deepEqual([kiosk.outcome, admin.outcome].sort(), ['already_checked_in', 'created'])
+  assert.equal(kiosk.remainingSessions, 0)
+  assert.equal(
+    (
+      await database
+        .prepare('SELECT remaining_sessions AS remaining FROM membership_periods WHERE id=?')
+        .bind(sessions.periodId)
+        .first<{ remaining: number }>()
+    )?.remaining,
+    0,
+  )
+  const nextDate = '2026-10-08'
+  await assert.rejects(
+    () =>
+      manual.checkIn(
+        weekActor,
+        dojoId,
+        sessions.memberId,
+        input,
+        'typed-session-empty-next',
+        nextDate,
+        `${nextDate}T00:00:00.000Z`,
+      ),
+    (error: unknown) =>
+      error instanceof AuthError && error.code === 'MEMBERSHIP_SESSIONS_EXHAUSTED',
+  )
+  assert.equal(
+    (
+      await checkInKiosk(
+        database,
+        sessions.identity,
+        sessions.token,
+        'typed-session-kiosk-key',
+        today,
+        ATTENDANCE_NOW,
+      )
+    ).replayed,
+    true,
+  )
+
+  const monthly = await attendanceFixture(database, actor)
+  await database
+    .prepare('UPDATE members SET phone=?,phone_last4=? WHERE id=?')
+    .bind('01000004328', '4328', monthly.memberId)
+    .run()
+  await database
+    .prepare(
+      `UPDATE membership_periods SET start_date='2026-10-01',end_date='2026-10-31',
+    weekly_attendance_days=3 WHERE id=?`,
+    )
+    .bind(monthly.periodId)
+    .run()
+  const productId = 'rouge-suwon-month-1'
+  await database
+    .prepare(
+      `INSERT INTO membership_purchases
+    (id,dojo_id,member_id,period_id,product_id,product_name_snapshot,duration_months_snapshot,
+     sales_terms_snapshot_json,calculated_start_date,calculated_end_date,created_by_admin_id,purchased_at,created_at,weekly_attendance_days)
+    VALUES(?,?,?,?,?,'가상 주3 상품',1,'{}','2026-10-01','2026-10-31',?,?,?,3)`,
+    )
+    .bind(
+      crypto.randomUUID(),
+      dojoId,
+      monthly.memberId,
+      monthly.periodId,
+      productId,
+      actor.adminId,
+      '2026-10-01T00:00:00.000Z',
+      '2026-10-01T00:00:00.000Z',
+    )
+    .run()
+  for (const date of ['2026-10-05', '2026-10-06']) {
+    await database
+      .prepare(
+        `INSERT INTO attendances
+      (id,dojo_id,member_id,attendance_date,checked_in_at,source,created_by_admin_id,reason,created_at)
+      VALUES(?,?,?,?,?,'admin',?,'구 출석 가상 자료',?)`,
+      )
+      .bind(
+        crypto.randomUUID(),
+        dojoId,
+        monthly.memberId,
+        date,
+        `${date}T00:00:00.000Z`,
+        actor.adminId,
+        `${date}T00:00:00.000Z`,
+      )
+      .run()
+  }
+  await manual.checkIn(
+    weekActor,
+    dojoId,
+    monthly.memberId,
+    input,
+    'typed-week-wednesday',
+    today,
+    ATTENDANCE_NOW,
+  )
+  await assert.rejects(
+    () =>
+      manual.checkIn(
+        weekActor,
+        dojoId,
+        monthly.memberId,
+        input,
+        'typed-week-thursday',
+        nextDate,
+        `${nextDate}T00:00:00.000Z`,
+      ),
+    (error: unknown) => error instanceof AuthError && error.code === 'MEMBERSHIP_WEEKLY_LIMIT',
+  )
+  const range = { startDate: '2026-10-05', endDate: '2026-10-07' }
+  const filtered = await readAdminAttendanceMembers(
+    database,
+    actor,
+    dojoId,
+    range,
+    '',
+    true,
+    today,
+    ATTENDANCE_NOW,
+    null,
+    [productId],
+  )
+  assert(
+    filtered.members.some((member) => member.memberId === monthly.memberId && member.count === 3),
+  )
+  assert(!filtered.members.some((member) => member.memberId === sessions.memberId))
+  const detail = await readAdminAttendanceMemberRange(
+    database,
+    actor,
+    dojoId,
+    monthly.memberId,
+    range,
+    today,
+    ATTENDANCE_NOW,
+  )
+  assert.equal(detail.entries.length, 3)
+  assert.deepEqual(detail.entries[0].contract, {
+    type: 'months',
+    weeklyAttendanceDays: 3,
+    attendedWeekDays: 3,
+  })
+  assert.equal(detail.entries[1].contract, undefined)
+  await assert.rejects(
+    () =>
+      readAdminAttendanceMembers(
+        database,
+        actor,
+        dojoId,
+        range,
+        '',
+        true,
+        today,
+        ATTENDANCE_NOW,
+        null,
+        ['rouge-gwangju-month-1'],
+      ),
+    (error: unknown) => error instanceof AuthError && error.code === 'INVALID_ATTENDANCE_PRODUCT',
+  )
+  const future = await attendanceFixture(database, actor)
+  await database
+    .prepare('UPDATE members SET phone=?,phone_last4=? WHERE id=?')
+    .bind('01000004327', '4327', future.memberId)
+    .run()
+  await database
+    .prepare(
+      `UPDATE membership_periods SET end_date='2026-10-16', membership_type='sessions',
+    weekly_attendance_days=NULL,remaining_sessions=2,import_source='synthetic statement',
+    import_total_sessions=1,import_initial_remaining_sessions=1 WHERE id=?`,
+    )
+    .bind(future.periodId)
+    .run()
+  await database
+    .prepare(
+      `INSERT INTO membership_purchases
+    (id,dojo_id,member_id,period_id,product_id,product_name_snapshot,
+     sales_terms_snapshot_json,calculated_start_date,calculated_end_date,created_by_admin_id,purchased_at,created_at,
+     membership_type,weekly_attendance_days,total_sessions,initial_remaining_sessions)
+    VALUES(?,?,?,?,?,'가상 미래 구간','{"version":"synthetic"}','2026-10-12','2026-10-16',?,?,?,'sessions',NULL,1,1)`,
+    )
+    .bind(
+      crypto.randomUUID(),
+      dojoId,
+      future.memberId,
+      future.periodId,
+      productId,
+      actor.adminId,
+      ATTENDANCE_NOW,
+      ATTENDANCE_NOW,
+    )
+    .run()
+  const importedReceipt = await manual.checkIn(
+    weekActor,
+    dojoId,
+    future.memberId,
+    input,
+    'typed-import-before-extension',
+    today,
+    ATTENDANCE_NOW,
+  )
+  const importedSnapshot = await database
+    .prepare('SELECT contract_product_id AS productId FROM attendances WHERE id=?')
+    .bind(importedReceipt.attendanceId)
+    .first<{ productId: string | null }>()
+  assert(importedSnapshot)
+  assert.equal(importedSnapshot.productId, null)
+  const nextMonday = '2026-10-12'
+  await manual.checkIn(
+    weekActor,
+    dojoId,
+    monthly.memberId,
+    input,
+    'typed-week-next-monday',
+    nextMonday,
+    `${nextMonday}T00:00:00.000Z`,
+  )
+  assert.deepEqual(membershipAttendanceWeek('2027-01-01'), {
+    startDate: '2026-12-28',
+    endDate: '2027-01-03',
+  })
+  console.log(
+    '동일일 키오스크/관리자 마지막 1회 원자 차감과 과거 영수증, 구 행 합산·주 한도·다음 월요일 및 상품별 출석 집계 검증 통과.',
+  )
 }

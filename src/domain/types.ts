@@ -14,6 +14,7 @@ export type CurrentMembership = {
   status: 'active' | 'refunded'
   pauses: MembershipPauseInterval[]
   terms?: MembershipContractTerms
+  attendedWeekDays?: number
 }
 
 export type Member = {
@@ -142,6 +143,14 @@ export type MembershipSessionAdjustmentHistory = HistoryRecording & {
   reason: string
 }
 
+export type AttendanceSessionHistory = {
+  id: string
+  periodId: string
+  attendanceDate: string
+  recordedAt: string
+  recordedBy: string
+  remainingSessions: number
+}
 export type MemberHistory = {
   branchId: string
   memberId: string
@@ -152,4 +161,5 @@ export type MemberHistory = {
   pauses: MembershipPauseHistory[]
   changes: MembershipChangeHistory[]
   sessionAdjustments?: MembershipSessionAdjustmentHistory[]
+  sessionAttendances?: AttendanceSessionHistory[]
 }

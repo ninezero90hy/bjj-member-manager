@@ -16,6 +16,7 @@ import {
   verifyAttendanceEligibility,
   verifyAttendanceStorage,
   verifyAttendanceConcurrency,
+  verifyTypedAttendance,
 } from './verify-kiosk-attendance.ts'
 import {
   verifyKioskLookups,
@@ -2961,6 +2962,7 @@ async function verifyRegistration(database: D1Database) {
   await verifyAttendanceEligibility(database, actor)
   await verifyAttendanceStorage(database, actor)
   await verifyAttendanceConcurrency(database, actor)
+  await verifyTypedAttendance(database, actor)
   await verifyAdminAttendanceQueries(database, actor)
   await verifyAdminAttendanceWrites(database, actor)
   await verifyAdminAttendanceBoundaries(database, actor)

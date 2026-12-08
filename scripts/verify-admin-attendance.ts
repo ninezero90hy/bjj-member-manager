@@ -6,7 +6,7 @@ import { sessionCsrf } from '../workers/auth/access.ts'
 import {
   createAdminAttendanceStore,
   persistAdminAttendance,
-  CURRENT_ADMIN_ATTENDANCE_MEMBER,
+  adminAttendanceMemberCondition,
 } from '../workers/attendance/admin-store.ts'
 import { readAttendanceChanges } from '../workers/attendance/admin-queries.ts'
 import { parseAttendanceChanges, parseAttendanceReceipt } from '../src/domain/adminAttendance.ts'
@@ -673,10 +673,14 @@ export async function verifyAdminAttendanceBoundaries(database: D1Database, acto
 
   // 의도적으로 조회 뒤 상태를 바꾸어 실제 예약 SQL의 모든 조건을 직접 검증한다.
   const stale = await attendanceFixture(database, actor)
-  const condition = {
-    sql: CURRENT_ADMIN_ATTENDANCE_MEMBER,
-    bindings: [dojo, stale.memberId, 1, stale.periodId, 1, today, today, today, today],
-  }
+  const condition = adminAttendanceMemberCondition(
+    dojo,
+    stale.memberId,
+    1,
+    stale.periodId,
+    1,
+    today,
+  )
   await database
     .prepare("UPDATE membership_periods SET status='refunded' WHERE id=?")
     .bind(stale.periodId)
@@ -801,10 +805,7 @@ export async function verifyAdminAttendanceBoundaries(database: D1Database, acto
           input.reason,
           today,
           ATTENDANCE_NOW,
-          {
-            sql: CURRENT_ADMIN_ATTENDANCE_MEMBER,
-            bindings: [dojo, changed.memberId, 1, changed.periodId, 1, today, today, today, today],
-          },
+          adminAttendanceMemberCondition(dojo, changed.memberId, 1, changed.periodId, 1, today),
         ),
       (error: unknown) => error instanceof AuthError && error.status === 409,
     )

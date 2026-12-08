@@ -1,3 +1,5 @@
+import { useLoaderData } from 'react-router'
+import type { AttendanceRouteData } from '../services/attendanceRoutes'
 import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
 import { Input } from '../components/ui/input'
@@ -5,8 +7,10 @@ import { TabsList, TabsTrigger } from '../components/ui/tabs'
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { AttendanceChangesPanel } from './AttendanceChangesPanel'
 import { useAdminAttendance } from '../hooks/useAdminAttendance'
+import { useAdminAuth } from '../hooks/useAdminAuth'
 import { useBranch } from '../hooks/useBranch'
 import { AttendanceSummaryPanel } from './AttendanceSummaryPanel'
+import { AttendanceProductFilter } from './AttendanceProductFilter'
 import { AttendanceEntries } from './AttendanceEntries'
 import type { AttendanceEntry } from '../domain/adminAttendance'
 import type {
@@ -36,11 +40,17 @@ type AttendanceRangeDraft = {
   endDate: string
   q: string
   includeExpired: boolean
+  productIds: string[]
   revision: number
 }
 
 function BranchAttendancePanel() {
   const branch = useBranch()
+  const { mode, epoch } = useAdminAuth()
+  const loaded = useLoaderData<AttendanceRouteData>()
+  const initial =
+    loaded.resource === 'members' && loaded.filters?.productIds?.length ? loaded : undefined
+  const initialSelection = initial?.selection ?? { period: 'today' as const }
   const [selectedMember, setSelectedMember] = useState<AttendanceMember | null>(null)
   const [resolvedRange, setResolvedRange] = useState<{
     revision: number
@@ -50,11 +60,12 @@ function BranchAttendancePanel() {
     endDate: string
   }>()
   const [draft, setDraft] = useState<AttendanceRangeDraft>({
-    period: 'today',
-    startDate: '',
-    endDate: '',
-    q: '',
-    includeExpired: true,
+    period: 'period' in initialSelection ? initialSelection.period : 'custom',
+    startDate: 'startDate' in initialSelection ? initialSelection.startDate : '',
+    endDate: 'endDate' in initialSelection ? initialSelection.endDate : '',
+    q: initial?.filters?.q ?? '',
+    includeExpired: initial?.filters?.includeExpired ?? true,
+    productIds: initial?.filters?.productIds ?? [],
     revision: 0,
   })
   const [applied, setApplied] = useState<{
@@ -64,13 +75,19 @@ function BranchAttendancePanel() {
     draftRevision: number
     revision: number
   }>({
-    selection: { period: 'today' },
-    filters: { q: '', includeExpired: true },
+    selection: initialSelection,
+    filters: initial?.filters ?? { q: '', includeExpired: true },
+    selectedMemberId: initial?.selectedMemberId,
     draftRevision: 0,
-    revision: 0,
+    revision: initial?.revision ?? 0,
   })
   const [inputError, setInputError] = useState('')
-  const [lastResult, setLastResult] = useState<AttendanceMembersQueryResult>()
+  const [lastResult, setLastResult] = useState<{
+    result: AttendanceMembersQueryResult
+    epoch: number
+    filters: AttendanceMemberFilters
+    revision: number
+  }>()
   const current = useAttendanceMembers(
     branch.id,
     applied.selection,
@@ -79,16 +96,32 @@ function BranchAttendancePanel() {
     true,
     applied.selectedMemberId,
   )
-  if (current.result && current.result !== lastResult) setLastResult(current.result)
+  if (current.result && current.result !== lastResult?.result)
+    setLastResult({
+      result: current.result,
+      epoch,
+      filters: applied.filters,
+      revision: applied.revision,
+    })
   if (current.result && selectedMember) {
     const currentSelectedMember = current.result.members.find(
       (member) => member.memberId === selectedMember.memberId,
     )
-    if (current.result.excludedSelectedMemberId === selectedMember.memberId) setSelectedMember(null)
+    if (
+      current.result.excludedSelectedMemberId === selectedMember.memberId ||
+      (applied.filters.productIds?.length && !currentSelectedMember)
+    )
+      setSelectedMember(null)
     if (currentSelectedMember && currentSelectedMember !== selectedMember)
       setSelectedMember(currentSelectedMember)
   }
-  const summaryResult = current.result ?? lastResult
+  const scopedResult =
+    mode === 'authenticated' &&
+    lastResult?.epoch === epoch &&
+    lastResult.result.branchId === branch.id
+      ? lastResult
+      : undefined
+  const summaryResult = current.result ?? scopedResult?.result
   const range = current.result
   const serverToday = range?.today ?? resolvedRange?.today
   if (
@@ -121,6 +154,10 @@ function BranchAttendancePanel() {
     setApplied((currentApplied) => ({
       ...currentApplied,
       selection: { startDate: summaryResult.startDate, endDate: summaryResult.endDate },
+      filters:
+        current.invalidProductFilter && scopedResult
+          ? scopedResult.filters
+          : currentApplied.filters,
       selectedMemberId: selectedMember?.memberId,
       revision: currentApplied.revision + 1,
     }))
@@ -169,6 +206,9 @@ function BranchAttendancePanel() {
               filters: {
                 q: displayedDraft.q.trim(),
                 includeExpired: displayedDraft.includeExpired,
+                ...(displayedDraft.productIds.length
+                  ? { productIds: displayedDraft.productIds }
+                  : {}),
               },
               selectedMemberId: selectedMember?.memberId,
               draftRevision: displayedDraft.revision,
@@ -256,6 +296,11 @@ function BranchAttendancePanel() {
               autoComplete="off"
             />
           </label>
+          <AttendanceProductFilter
+            branchId={branch.id}
+            value={displayedDraft.productIds}
+            onChange={(productIds) => setDraft({ ...displayedDraft, productIds })}
+          />
           <div className="attendance-expired-option">
             <label className="attendance-expired-field">
               <input
@@ -294,8 +339,10 @@ function BranchAttendancePanel() {
         {summaryResult && (
           <AttendanceSummaryPanel
             result={summaryResult}
-            revision={applied.revision}
-            enabled={!current.loading && !current.error}
+            revision={
+              current.result ? applied.revision : (scopedResult?.revision ?? applied.revision)
+            }
+            enabled={!current.loading && (!current.error || current.invalidProductFilter)}
             selectedMember={selectedMember}
             onSelect={setSelectedMember}
             onRefreshSummary={refreshSummary}

@@ -238,6 +238,7 @@ export function RegisteredKiosk({
           <p className="kiosk-receipt-summary">
             {receipt.displayName && `${receipt.displayName}님 · `}
             {formatKoreanTime(receipt.checkedInAt)}
+            {receipt.remainingSessions !== undefined && ` · 남은 ${receipt.remainingSessions}회`}
           </p>
           {receipt.replayed && (
             <p className="kiosk-status-note">
@@ -275,8 +276,16 @@ export function RegisteredKiosk({
                   <dd>{receipt.endDate}</dd>
                 </div>
                 <div>
-                  <dt>저장 당시 남은 기간</dt>
-                  <dd>{receipt.remainingDays}일 · 종료일 포함</dd>
+                  <dt>
+                    {receipt.remainingSessions === undefined
+                      ? '저장 당시 남은 기간'
+                      : '차감 후 남은 횟수'}
+                  </dt>
+                  <dd>
+                    {receipt.remainingSessions === undefined
+                      ? `${receipt.remainingDays}일 · 종료일 포함`
+                      : `${receipt.remainingSessions}회`}
+                  </dd>
                 </div>
               </dl>
             </details>

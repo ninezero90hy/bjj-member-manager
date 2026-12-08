@@ -1,3 +1,5 @@
+import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../domain/membershipProductTerms'
+import type { AttendanceContract } from '../domain/adminAttendance'
 import { Button } from '../components/ui/button'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { Link } from 'react-router'
@@ -151,6 +153,13 @@ function SelectedMemberAttendance({
 }
 
 /** 서버가 조회 조건으로 확정한 회원 목록과 선택한 한 명의 같은 기간 달력을 표시한다. */
+function attendanceContractLabel(contract: AttendanceContract) {
+  if (contract.type === 'sessions') return `횟수권 남은 ${contract.remainingSessions}회`
+  return contract.weeklyAttendanceDays === UNLIMITED_WEEKLY_ATTENDANCE_DAYS
+    ? '개월권 무제한'
+    : `개월권 주${contract.weeklyAttendanceDays}`
+}
+
 export function AttendanceSummaryPanel({
   result,
   revision,
@@ -193,7 +202,7 @@ export function AttendanceSummaryPanel({
   }
 
   function renderMembers() {
-    if (members.length === 0 && !result.q && result.includeExpired)
+    if (members.length === 0 && !result.q && result.includeExpired && !result.productIds?.length)
       return <p>등록된 회원과 출석 기록이 없습니다.</p>
     if (members.length === 0) return <p>검색 결과가 없습니다.</p>
 
@@ -274,6 +283,11 @@ export function AttendanceSummaryPanel({
                           className="attendance-calendar-expired"
                         >
                           만료
+                        </span>
+                      )}
+                      {member.contract && (
+                        <span className="attendance-calendar-contract">
+                          {attendanceContractLabel(member.contract)}
                         </span>
                       )}
                     </span>

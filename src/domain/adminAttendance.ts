@@ -1,4 +1,11 @@
+import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from './membershipProductTerms.ts'
 import { addDays, calendarMonthsBefore, todayInSeoul } from './membership.ts'
+
+export type AttendanceContract =
+  { type: 'months'; weeklyAttendanceDays: number } | { type: 'sessions'; remainingSessions: number }
+export type AttendanceContractSnapshot =
+  | { type: 'months'; weeklyAttendanceDays: number; attendedWeekDays: number }
+  | { type: 'sessions'; remainingSessions: number }
 
 const MAX_ATTENDANCE_PAGE = 10000
 export type AttendanceEntry = {
@@ -10,6 +17,7 @@ export type AttendanceEntry = {
   source: 'admin' | 'kiosk'
   reason: string
   version: number
+  contract?: AttendanceContractSnapshot
 }
 export type AttendanceList = {
   branchId: string
@@ -50,7 +58,15 @@ export type AttendanceMembers = {
   q: string
   includeExpired: boolean
   excludedSelectedMemberId?: string | null
-  members: { memberId: string; name: string; phoneLast4: string; count: number; expired: boolean }[]
+  productIds?: string[]
+  members: {
+    memberId: string
+    name: string
+    phoneLast4: string
+    count: number
+    expired: boolean
+    contract?: AttendanceContract
+  }[]
 }
 export type AttendanceMemberRange = AttendanceRange & { memberId: string }
 const ATTENDANCE_PRESET_MONTHS = { today: 0, '1m': 1, '3m': 3, '6m': 6, '12m': 12 }
@@ -149,6 +165,40 @@ function text(value: unknown) {
   return value
 }
 
+function parseAttendanceContract(value: unknown): AttendanceContract {
+  const terms = record(value)
+  if (
+    terms.type === 'months' &&
+    typeof terms.weeklyAttendanceDays === 'number' &&
+    Number.isSafeInteger(terms.weeklyAttendanceDays) &&
+    terms.weeklyAttendanceDays >= 1 &&
+    terms.weeklyAttendanceDays <= UNLIMITED_WEEKLY_ATTENDANCE_DAYS
+  )
+    return { type: 'months', weeklyAttendanceDays: terms.weeklyAttendanceDays }
+  if (
+    terms.type === 'sessions' &&
+    typeof terms.remainingSessions === 'number' &&
+    Number.isSafeInteger(terms.remainingSessions) &&
+    terms.remainingSessions >= 0
+  )
+    return { type: 'sessions', remainingSessions: terms.remainingSessions }
+  throw new RangeError('출석 계약을 확인해주세요.')
+}
+
+function parseAttendanceSnapshot(value: unknown): AttendanceContractSnapshot {
+  const terms = parseAttendanceContract(value)
+  if (terms.type === 'sessions') return terms
+  const { attendedWeekDays } = record(value)
+  if (
+    typeof attendedWeekDays !== 'number' ||
+    !Number.isInteger(attendedWeekDays) ||
+    attendedWeekDays < 1 ||
+    attendedWeekDays > terms.weeklyAttendanceDays
+  )
+    throw new RangeError('저장된 주 출석일을 확인해주세요.')
+  return { ...terms, attendedWeekDays }
+}
+
 function parseAttendanceEntry(value: unknown): AttendanceEntry {
   const row = record(value)
   if (typeof row.version !== 'number' || !Number.isSafeInteger(row.version) || row.version < 1)
@@ -178,6 +228,7 @@ function parseAttendanceEntry(value: unknown): AttendanceEntry {
     source: row.source,
     reason: text(row.reason),
     version: row.version,
+    ...(row.contract === undefined ? {} : { contract: parseAttendanceSnapshot(row.contract) }),
   }
 }
 
@@ -267,6 +318,7 @@ export function parseAttendanceMembers(
   q: string,
   includeExpired: boolean,
   selectedMemberId?: string,
+  productIds: string[] = [],
 ): AttendanceMembers {
   const result = record(value)
   const today = addDays(text(result.today), 0)
@@ -281,6 +333,14 @@ export function parseAttendanceMembers(
     !Array.isArray(result.members)
   )
     throw new RangeError('출석 회원 조회 범위를 확인해주세요.')
+  if (productIds.length !== 0 || result.productIds !== undefined) {
+    if (
+      !Array.isArray(result.productIds) ||
+      result.productIds.length !== productIds.length ||
+      result.productIds.some((id, index) => id !== productIds[index])
+    )
+      throw new RangeError('회원권 상품 조회 조건이 일치하지 않습니다.')
+  }
   const rows: unknown[] = result.members
   const members = rows.map((value) => {
     const row = record(value)
@@ -298,7 +358,14 @@ export function parseAttendanceMembers(
       (!includeExpired && row.expired)
     )
       throw new RangeError('출석 회원 집계를 확인해주세요.')
-    return { memberId, name, phoneLast4, count: row.count, expired: row.expired }
+    return {
+      memberId,
+      name,
+      phoneLast4,
+      count: row.count,
+      expired: row.expired,
+      ...(row.contract === undefined ? {} : { contract: parseAttendanceContract(row.contract) }),
+    }
   })
   if (new Set(members.map((member) => member.memberId)).size !== members.length)
     throw new RangeError('출석 회원이 중복됐습니다.')
@@ -318,6 +385,7 @@ export function parseAttendanceMembers(
     endDate,
     q: q.trim(),
     includeExpired,
+    ...(productIds.length ? { productIds } : {}),
     members,
     ...(selectedMemberId !== undefined
       ? { excludedSelectedMemberId: excluded === null ? null : selectedMemberId }

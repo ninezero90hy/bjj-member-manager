@@ -414,6 +414,13 @@ function SessionMembershipHistory({
       recordedAt: adjustment.recordedAt,
       recordedBy: adjustment.recordedBy,
     })),
+    ...(history.sessionAttendances ?? []).map((attendance) => ({
+      id: attendance.id,
+      title: '출석 차감',
+      details: `${attendance.attendanceDate} · ${attendance.remainingSessions + 1}회 → ${attendance.remainingSessions}회`,
+      recordedAt: attendance.recordedAt,
+      recordedBy: attendance.recordedBy,
+    })),
     ...history.changes
       .filter(
         (change) =>

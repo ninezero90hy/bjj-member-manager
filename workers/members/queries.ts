@@ -1,6 +1,6 @@
 import type { D1Database } from '@cloudflare/workers-types'
 import { parseMembershipContractTerms } from '../../src/domain/membershipProductTerms.ts'
-import { addDays } from '../../src/domain/membership.ts'
+import { addDays, membershipAttendanceWeek } from '../../src/domain/membership.ts'
 import {
   getMemberState,
   type ManagedMember,
@@ -22,6 +22,7 @@ type MemberRow = Omit<RegisteredMember, 'membership'> & {
   weeklyAttendanceDays: number | null
   remainingSessions: number | null
   totalSessions: number | null
+  attendedWeekDays?: number | null
   periodStatus: 'active' | 'refunded' | null
   pausesJson: string
 }
@@ -87,6 +88,7 @@ function memberFromRow(row: MemberRow, today: string): ManagedMember {
     weeklyAttendanceDays,
     remainingSessions,
     totalSessions,
+    attendedWeekDays,
     pausesJson,
     ...member
   } = row
@@ -101,6 +103,7 @@ function memberFromRow(row: MemberRow, today: string): ManagedMember {
     endDate,
     status: periodStatus,
     pauses: pausesFromJson(pausesJson),
+    ...(typeof attendedWeekDays === 'number' ? { attendedWeekDays } : {}),
     terms: parseMembershipContractTerms({
       type: periodType,
       weeklyAttendanceDays,
@@ -127,6 +130,7 @@ export function createMemberQueryStore(database: D1Database) {
       today: string,
       now: string,
     ): Promise<ManagedMember | undefined> {
+      const week = membershipAttendanceWeek(today)
       const session = database.withSession('first-primary')
       const authority = [
         dojoId,
@@ -139,10 +143,14 @@ export function createMemberQueryStore(database: D1Database) {
         session.prepare(`SELECT ${CURRENT_MEMBER_ACTOR} AS allowed`).bind(...authority),
         session
           .prepare(
-            `SELECT ${CURRENT_MEMBER_COLUMNS} FROM members m ${CURRENT_MEMBER_JOIN}
+            `SELECT ${CURRENT_MEMBER_COLUMNS},
+            CASE WHEN p.membership_type = 'months' THEN (SELECT count(*) FROM attendances attendance
+              WHERE attendance.dojo_id=m.dojo_id AND attendance.member_id=m.id
+                AND attendance.attendance_date BETWEEN ? AND ?) END AS attendedWeekDays
+          FROM members m ${CURRENT_MEMBER_JOIN}
           WHERE m.dojo_id = ? AND m.id = ? AND ${CURRENT_MEMBER_ACTOR} LIMIT 1`,
           )
-          .bind(dojoId, memberId, ...authority),
+          .bind(week.startDate, week.endDate, dojoId, memberId, ...authority),
       ])
       if (results.some((result) => !result.success))
         throw new Error('회원 상세 조회가 실패했습니다.')
