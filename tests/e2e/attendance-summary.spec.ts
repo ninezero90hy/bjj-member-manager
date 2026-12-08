@@ -1060,10 +1060,12 @@ test('상세와 집계 횟수가 다르면 같은 확정 기간으로 집계를 
   await expect(detail.getByRole('cell', { name: /, 출석$/ })).toHaveCount(3)
 })
 
-for (const moveFocusAway of [false, true]) {
-  test(`지연 자동 재동기화에서 ${moveFocusAway ? '이미 떠난' : '제거된'} 초점을 구분한다`, async ({
-    page,
-  }) => {
+for (const { name, clickTarget, focusTarget } of [
+  { name: '제거된' },
+  { name: '제목 클릭으로 옮긴', clickTarget: '.page-heading h1', focusTarget: '#main-content' },
+  { name: '바깥 클릭으로 해제한', clickTarget: '.nav-caption', focusTarget: 'body' },
+]) {
+  test(`지연 자동 재동기화에서 ${name} 초점을 구분한다`, async ({ page }) => {
     const panel = await openCalendar(page)
     const detailGate = responseGate()
     const detailStarted = responseGate()
@@ -1109,26 +1111,27 @@ for (const moveFocusAway of [false, true]) {
     await selected.click()
     await detailStarted.promise
     await expect(selected).toBeFocused()
-    if (moveFocusAway) {
-      await page.locator('.page-heading h1').click()
-      expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
+    const expectedFocus = focusTarget
+      ? page.locator(focusTarget)
+      : panel.getByLabel('이름', { exact: true })
+    async function expectActiveElement() {
+      expect(await expectedFocus.evaluate((element) => document.activeElement === element)).toBe(
+        true,
+      )
+    }
+    if (clickTarget) {
+      await page.locator(clickTarget).click()
+      await expectActiveElement()
     }
     detailGate.resolve()
     await summaryStarted.promise
     await expect(panel).toHaveAttribute('aria-busy', 'true')
-    const search = panel.getByLabel('이름', { exact: true })
-    if (moveFocusAway) {
-      await expect(search).not.toBeFocused()
-      expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
-    }
-    if (!moveFocusAway) await expect(search).toBeFocused()
+    await expectActiveElement()
     summaryGate.resolve()
     await expect(panel.getByRole('region', { name: '선택 회원 출석 기록' })).toContainText(
       '기간 전체 총 6회',
     )
-    if (moveFocusAway)
-      expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
-    if (!moveFocusAway) await expect(search).toBeFocused()
+    await expectActiveElement()
   })
 }
 
@@ -1847,21 +1850,17 @@ test('목록 휠과 문서 스크롤은 독립적으로 움직인다', async ({ 
   const detail = panel.getByRole('region', { name: '선택 회원 출석 기록' })
   await expect(detail).toContainText('기간 전체 총 0회')
   const list = panel.getByRole('group', { name: '회원별 출석 목록' })
+  // hover가 목록을 화면에 넣은 뒤 휠 입력의 이동량만 비교한다.
+  await list.hover()
   const before = await list.evaluate((element) => ({
     top: element.scrollTop,
     y: window.scrollY,
-    detail: document.querySelector('.attendance-calendar-selection')?.getBoundingClientRect().top,
   }))
-  await list.hover()
+  const detailTop = await detail.evaluate((element) => element.getBoundingClientRect().top)
   await page.mouse.wheel(0, 500)
   await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBeGreaterThan(before.top)
-  const after = await list.evaluate((element) => ({
-    top: element.scrollTop,
-    y: window.scrollY,
-    detail: document.querySelector('.attendance-calendar-selection')?.getBoundingClientRect().top,
-  }))
-  expect(after.y).toBe(before.y)
-  expect(after.detail).toBe(before.detail)
+  expect(await page.evaluate(() => window.scrollY)).toBe(before.y)
+  expect(await detail.evaluate((element) => element.getBoundingClientRect().top)).toBe(detailTop)
 })
 
 for (const width of [761, 768]) {
