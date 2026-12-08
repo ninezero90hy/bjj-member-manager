@@ -1,4 +1,5 @@
 import type { D1Database } from '@cloudflare/workers-types'
+import { CURRENT_PERIOD_SESSION_TOTAL } from './session-total.ts'
 import { parseMembershipProductTerms } from '../../src/domain/membershipProductTerms.ts'
 import { planMembershipPurchase, seoulDateAt } from '../../src/domain/membership.ts'
 import {
@@ -75,10 +76,7 @@ export function createMembershipPurchaseStore(database: D1Database) {
           p.id AS periodId, p.version AS periodVersion, p.start_date AS startDate, p.end_date AS endDate, p.status,
           p.membership_type AS periodType, p.weekly_attendance_days AS periodWeeklyDays,
           p.remaining_sessions AS remainingSessions,
-          CASE WHEN p.membership_type = 'sessions' THEN COALESCE(p.import_total_sessions, 0) +
-            (SELECT COALESCE(sum(prior.total_sessions), 0) FROM membership_purchases prior
-              WHERE prior.dojo_id = m.dojo_id AND prior.member_id = m.id AND prior.period_id = p.id)
-            END AS periodTotalSessions,
+          CASE WHEN p.membership_type = 'sessions' THEN ${CURRENT_PERIOD_SESSION_TOTAL} END AS periodTotalSessions,
           (p.status = 'active' AND p.start_date <= ? AND p.end_date >= ? AND EXISTS (
             SELECT 1 FROM membership_pauses pause
             WHERE pause.dojo_id = m.dojo_id AND pause.member_id = m.id AND pause.period_id = p.id

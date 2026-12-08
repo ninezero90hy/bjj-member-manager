@@ -1273,8 +1273,201 @@ async function verifyTypedMembershipPurchases(database: D1Database, actor: Membe
   )
   assert.deepEqual(await readDatabaseSnapshot(database), snapshot)
   assert.deepEqual(await read(bigMember.id), beforeOverflow)
+  await verifySessionAdjustmentCaps(database, actor, sessionInput)
   console.log(
     '개월권 약정 3→7 비소급·횟수권 11+15=26·다른 유형 및 사유 누락 거절의 D1 원문 보존 검증 통과.',
+  )
+}
+
+/** 인증 요청과 격리 D1에서 현재 계약의 상한·쓰기 가드·감사 원문을 대조한다. */
+async function verifySessionAdjustmentCaps(
+  database: D1Database,
+  actor: MemberActor,
+  purchaseInput: PurchaseInput,
+) {
+  const members = createMemberRegistrationStore(database)
+  const purchases = createMembershipPurchaseStore(database)
+  const queries = createMemberQueryStore(database)
+  const history = createMemberHistoryStore(database)
+  const environment = {
+    APP_ENV: 'test',
+    AUTH_ENABLED: 'true',
+    AUTH_ORIGIN: ORIGIN,
+    GOOGLE_CLIENT_ID: 'synthetic-local-client',
+    TEST_TODAY: purchaseInput.expectedToday,
+    DB: database,
+  }
+  const dependencies = { now: () => new Date(NOW) }
+  const csrf = await sessionCsrf(actor.credential)
+
+  for (const [scenario, imported, purchased, cap, remaining] of [
+    ['import', true, false, 12, 4],
+    ['purchase', false, true, 15, 11],
+    ['combined', true, true, 27, 15],
+  ] as const) {
+    const key = `session-cap-${scenario}`
+    const member = await members.register(actor, SUWON, INPUT, `${key}-member`, NOW)
+    const read = () => queries.find(actor, SUWON, member.id, purchaseInput.expectedToday, NOW)
+    await purchases.purchase(
+      actor,
+      SUWON,
+      member.id,
+      {
+        ...purchaseInput,
+        sessionPurchase: { startDate: '2026-08-01', endDate: '2026-09-30' },
+      },
+      `${key}-previous-period`,
+      NOW,
+    )
+    const previous = await read()
+    assert(previous?.membership)
+    if (imported) {
+      const importedId = crypto.randomUUID()
+      await database.batch([
+        database
+          .prepare(
+            `INSERT INTO membership_periods
+              (id, dojo_id, member_id, start_date, end_date, created_at, updated_at, membership_type,
+              weekly_attendance_days, remaining_sessions, import_source, import_total_sessions,
+              import_initial_remaining_sessions)
+             VALUES (?, ?, ?, '2026-10-01', '2027-01-31', ?, ?, 'sessions', NULL, 4, ?, 12, 8)`,
+          )
+          .bind(importedId, SUWON, member.id, NOW, NOW, 'synthetic verified statement'),
+        database
+          .prepare(
+            'UPDATE members SET current_period_id = ?, version = version + 1 WHERE dojo_id = ? AND id = ?',
+          )
+          .bind(importedId, SUWON, member.id),
+      ])
+    }
+    if (purchased) {
+      const current = await read()
+      assert(current?.membership && current.currentPeriodVersion)
+      await purchases.purchase(
+        actor,
+        SUWON,
+        member.id,
+        {
+          ...purchaseInput,
+          memberVersion: current.version,
+          periodId: current.membership.id,
+          periodVersion: current.currentPeriodVersion,
+          sessionPurchase: {
+            startDate: imported ? '2027-02-01' : '2026-10-01',
+            endDate: '2027-04-30',
+            initialRemainingSessions: 11,
+            initialRemainingReason: '가상 이력에서 기존 4회 사용',
+          },
+        },
+        `${key}-current-purchase`,
+        NOW,
+      )
+    }
+    const current = await read()
+    assert(current?.membership && current.currentPeriodVersion)
+    assert.notEqual(current.membership.id, previous.membership.id)
+    const terms = { type: 'sessions', totalSessions: cap, remainingSessions: remaining }
+    const memberUrl = `${ORIGIN}/api/admin/dojos/${SUWON}/members/${member.id}`
+    const readHeaders = {
+      Origin: ORIGIN,
+      'X-Bjj-Request': '1',
+      Cookie: `bjj_admin=${actor.credential}`,
+      'X-Bjj-Admin-Version': String(actor.version),
+    }
+    const detail = await memberManagementResponse(
+      new Request(memberUrl, { headers: readHeaders }),
+      environment,
+      dependencies,
+    )
+    assert.equal(detail.status, 200)
+    const response: unknown = await detail.json()
+    assert(isRecord(response) && isRecord(response.member) && isRecord(response.member.membership))
+    assert.deepEqual(response.member.membership.terms, terms, scenario)
+
+    const input = {
+      memberVersion: current.version,
+      periodId: current.membership.id,
+      periodVersion: current.currentPeriodVersion,
+      remainingSessions: cap,
+      reason: '가상 계약 잔여 정정',
+    }
+    const adjust = (suffix: string, body: unknown = input, csrfToken = csrf) =>
+      memberManagementResponse(
+        new Request(`${memberUrl}/session-adjustments`, {
+          method: 'POST',
+          headers: {
+            ...readHeaders,
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': csrfToken,
+            'Idempotency-Key': `${key}-${suffix}`,
+          },
+          body: JSON.stringify(body),
+        }),
+        environment,
+        dependencies,
+      )
+    const before = await readDatabaseSnapshot(database)
+    assert.equal((await adjust('bad-csrf', input, '')).status, 403)
+    assert.equal((await adjust('above', { ...input, remainingSessions: cap + 1 })).status, 409)
+    assert.equal((await adjust('negative', { ...input, remainingSessions: -1 })).status, 400)
+    assert.equal((await adjust('missing-reason', { ...input, reason: '' })).status, 400)
+    assert.equal(
+      (await adjust('previous', { ...input, periodId: previous.membership.id })).status,
+      409,
+    )
+    assert.deepEqual(await readDatabaseSnapshot(database), before)
+
+    const saved = await adjust('at-cap')
+    assert.equal(saved.status, 200, scenario)
+    assert.equal(saved.headers.get('Cache-Control'), 'no-store')
+    const savedReceipt: unknown = await saved.json()
+    assert.deepEqual(savedReceipt, {
+      branchId: SUWON,
+      targetId: member.id,
+      version: current.version + 1,
+    })
+    const atCap = await read()
+    assert(atCap?.currentPeriodVersion)
+    assert.deepEqual(atCap.membership?.terms, { ...terms, remainingSessions: cap })
+    assert.equal(atCap.currentPeriodVersion, current.currentPeriodVersion + 1)
+    const atCapSnapshot = await readDatabaseSnapshot(database)
+    const replay = await adjust('at-cap')
+    assert.equal(replay.status, 200)
+    assert.deepEqual(await replay.json(), savedReceipt)
+    assert.equal((await adjust('stale-version')).status, 409)
+    assert.deepEqual(await readDatabaseSnapshot(database), atCapSnapshot)
+
+    const zero = await adjust('zero', {
+      ...input,
+      memberVersion: atCap.version,
+      periodVersion: atCap.currentPeriodVersion,
+      remainingSessions: 0,
+    })
+    assert.equal(zero.status, 200, scenario)
+    assert.deepEqual((await read())?.membership?.terms, { ...terms, remainingSessions: 0 })
+    const savedHistory = await history.read(actor, SUWON, member.id, 1, NOW)
+    const adjustments = savedHistory?.sessionAdjustments
+    assert.equal(adjustments?.length, 2)
+    for (const [from, to] of [
+      [remaining, cap],
+      [cap, 0],
+    ]) {
+      assert(
+        adjustments?.some(
+          (entry) =>
+            entry.periodId === input.periodId &&
+            entry.beforeRemainingSessions === from &&
+            entry.afterRemainingSessions === to &&
+            entry.reason === input.reason &&
+            entry.recordedById === actor.adminId &&
+            entry.recordedAt === NOW,
+        ),
+        scenario,
+      )
+    }
+  }
+  console.log(
+    '횟수 변경 인증 HTTP·격리 D1: 이관 12·구매 15·합산 27, 0/상한 성공, 초과·음수·사유·CSRF·이전 기간·버전 거절 및 감사·멱등 검증 통과.',
   )
 }
 

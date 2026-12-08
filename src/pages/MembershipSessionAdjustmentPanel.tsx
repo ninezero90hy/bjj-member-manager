@@ -5,7 +5,10 @@ import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
 import type { ManagedMember } from '../domain/memberManagement'
-import { MAX_SESSION_ADJUSTMENT_REASON } from '../domain/membershipSessionAdjustment'
+import {
+  isValidRemainingSessionCount,
+  MAX_SESSION_ADJUSTMENT_REASON,
+} from '../domain/membershipSessionAdjustment'
 import { useAdminMutation } from '../hooks/useAdminMutation'
 import { saveMembershipSessionAdjustment } from '../services/membershipCompensation'
 
@@ -30,9 +33,7 @@ export function MembershipSessionAdjustmentPanel({
   const remainingSessions = Number(remaining)
   const valid =
     remaining !== '' &&
-    Number.isSafeInteger(remainingSessions) &&
-    remainingSessions >= 0 &&
-    remainingSessions <= terms.totalSessions &&
+    isValidRemainingSessionCount(remainingSessions, terms.totalSessions) &&
     !!reason.trim()
   const title = '남은 횟수 변경'
   return (
@@ -49,6 +50,7 @@ export function MembershipSessionAdjustmentPanel({
       >
         <section aria-label={title}>
           <p>현재 남은 횟수 {terms.remainingSessions}회</p>
+          <p>변경 가능 범위 0~{terms.totalSessions}회</p>
           <form
             className="registration-form"
             onSubmit={(event) => {

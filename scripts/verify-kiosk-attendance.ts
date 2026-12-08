@@ -7,11 +7,17 @@ import {
 import assert from 'node:assert/strict'
 import type { D1Database } from '@cloudflare/workers-types'
 import type { MemberActor } from '../workers/members/registration.ts'
-import { AuthError, credentialHash, randomCredential } from '../workers/auth/http.ts'
+import { AuthError, credentialHash, isRecord, randomCredential } from '../workers/auth/http.ts'
 import { requireDeviceIdentity } from '../workers/devices/access.ts'
 import { requireAttendanceEligibility } from '../workers/attendance/eligibility.ts'
 import { checkInKiosk, persistAttendance } from '../workers/attendance/store.ts'
 import { kioskAttendanceResponse } from '../workers/attendance/router.ts'
+import { adminAttendanceResponse } from '../workers/attendance/admin-router.ts'
+import { memberManagementResponse } from '../workers/members/router.ts'
+import { kioskLookupResponse } from '../workers/kiosk/router.ts'
+import { sessionCsrf } from '../workers/auth/access.ts'
+import { parseAttendanceReceipt } from '../src/domain/adminAttendance.ts'
+import { parseKioskLookup } from '../src/domain/kioskLookup.ts'
 import { KIOSK_RECEIPT_TERMS_HEADER, parseKioskAttendance } from '../src/domain/kioskAttendance.ts'
 export const ATTENDANCE_NOW = '2026-10-07T00:00:00.000Z'
 /** 출석 검증마다 서로 다른 회원·기기와 해시 선택 토큰을 격리 D1에 준비한다. */
@@ -986,5 +992,139 @@ export async function verifyTypedAttendance(database: D1Database, actor: MemberA
   })
   console.log(
     '동일일 키오스크/관리자 마지막 1회 원자 차감과 과거 영수증, 구 행 합산·주 한도·다음 월요일, 구·신 기기 응답과 차단 시 미저장, 상품별 출석 집계 검증 통과.',
+  )
+  await verifyAdjustedAttendance(database, actor)
+}
+
+/** 관리자 잔여 정정 직후 두 인증 출석 경로가 같은 횟수권을 사용하는지 대조한다. */
+async function verifyAdjustedAttendance(database: D1Database, actor: MemberActor) {
+  const fixture = await attendanceFixture(database, actor)
+  const dojoId = fixture.identity.branchId
+  const origin = 'http://localhost:5173'
+  const lastFour = '5272'
+  await database.batch([
+    database
+      .prepare('UPDATE members SET phone=?,phone_last4=? WHERE id=?')
+      .bind(`0100000${lastFour}`, lastFour, fixture.memberId),
+    database
+      .prepare(
+        `UPDATE membership_periods SET membership_type='sessions',weekly_attendance_days=NULL,
+          remaining_sessions=2,import_source='synthetic verified statement',
+          import_total_sessions=4,import_initial_remaining_sessions=2 WHERE id=?`,
+      )
+      .bind(fixture.periodId),
+  ])
+  const environment = {
+    DB: database,
+    APP_ENV: 'test',
+    TEST_TODAY: '2026-10-07',
+    AUTH_ENABLED: 'true',
+    GOOGLE_CLIENT_ID: 'local-test',
+    AUTH_ORIGIN: origin,
+  }
+  const dependencies = { now: () => new Date(ATTENDANCE_NOW) }
+  const memberUrl = `${origin}/api/admin/dojos/${dojoId}/members/${fixture.memberId}`
+  const adminHeaders = {
+    Cookie: `bjj_admin=${actor.credential}`,
+    'X-CSRF-Token': await sessionCsrf(actor.credential),
+  }
+  const kioskHeaders = {
+    Cookie: `bjj_kiosk=${fixture.credential}`,
+    [KIOSK_RECEIPT_TERMS_HEADER]: '1',
+  }
+  const request = (url: string, headers: Record<string, string>, key: string, body: unknown) =>
+    new Request(url, {
+      method: 'POST',
+      headers: {
+        ...headers,
+        Origin: origin,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': key,
+      },
+      body: JSON.stringify(body),
+    })
+  const adjust = (remainingSessions: number, version: number) =>
+    memberManagementResponse(
+      request(
+        `${memberUrl}/session-adjustments`,
+        adminHeaders,
+        `adjust-attendance-remaining-${version}`,
+        {
+          memberVersion: version,
+          periodId: fixture.periodId,
+          periodVersion: version,
+          remainingSessions,
+          reason: '가상 잔여와 출석 확인',
+        },
+      ),
+      environment,
+      dependencies,
+    )
+  const read = () =>
+    database
+      .prepare(
+        `SELECT p.remaining_sessions AS remaining, p.version,
+          (SELECT count(*) FROM attendances a WHERE a.dojo_id = p.dojo_id AND a.member_id = p.member_id) AS attendances
+        FROM membership_periods p WHERE p.id = ?`,
+      )
+      .bind(fixture.periodId)
+      .first<{ remaining: number; version: number; attendances: number }>()
+  const checkIn = async (stage: 'zero' | 'restored') => {
+    const kioskUrl = (path: string) => `${origin}/api/kiosk/${path}?branchId=${dojoId}`
+    const lookup = await kioskLookupResponse(
+      request(kioskUrl('member-lookups'), kioskHeaders, `adjust-attendance-lookup-${stage}`, {
+        lastFour,
+      }),
+      environment,
+      ATTENDANCE_NOW,
+    )
+    assert.equal(lookup.status, 200)
+    const candidates = parseKioskLookup(await lookup.json())
+    assert.equal(candidates.candidates.length, 1)
+    const [selected] = candidates.candidates
+    assert(selected)
+    return Promise.all([
+      kioskAttendanceResponse(
+        request(kioskUrl('check-ins'), kioskHeaders, `adjust-attendance-kiosk-${stage}`, {
+          selectionToken: selected.selectionToken,
+        }),
+        environment,
+        ATTENDANCE_NOW,
+      ),
+      adminAttendanceResponse(
+        request(`${memberUrl}/attendances`, adminHeaders, `adjust-attendance-admin-${stage}`, {
+          reason: '가상 수동 출석',
+        }),
+        environment,
+        dependencies,
+      ),
+    ])
+  }
+
+  assert.equal((await adjust(0, 1)).status, 200)
+  const exhausted = { remaining: 0, version: 2, attendances: 0 }
+  assert.deepEqual(await read(), exhausted)
+  for (const denied of await checkIn('zero')) {
+    assert.equal(denied.status, 409)
+    const body: unknown = await denied.json()
+    assert(isRecord(body))
+    assert.equal(body.code, 'MEMBERSHIP_SESSIONS_EXHAUSTED')
+  }
+  assert.deepEqual(await read(), exhausted)
+
+  assert.equal((await adjust(2, 2)).status, 200)
+  const [kiosk, admin] = await checkIn('restored')
+  assert.equal(kiosk.status, 200)
+  assert.equal(admin.status, 200)
+  const kioskReceipt = parseKioskAttendance(await kiosk.json())
+  const adminReceipt = parseAttendanceReceipt(await admin.json(), dojoId)
+  assert.equal(kioskReceipt.attendanceId, adminReceipt.attendanceId)
+  assert.deepEqual([kioskReceipt.outcome, adminReceipt.outcome].sort(), [
+    'already_checked_in',
+    'created',
+  ])
+  assert.deepEqual(await read(), { remaining: 1, version: 4, attendances: 1 })
+  console.log(
+    '관리자 0회 조정 후 키오스크·관리자 인증 POST 모두 출석·차감 없음, 2회 복원 후 동시 POST 한 건·1회 차감 검증 통과.',
   )
 }

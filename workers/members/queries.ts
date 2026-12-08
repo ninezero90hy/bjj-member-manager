@@ -10,6 +10,7 @@ import {
 } from '../../src/domain/memberManagement.ts'
 import type { CurrentMembership } from '../../src/domain/types.ts'
 import { AuthError, credentialHash, isRecord } from '../auth/http.ts'
+import { CURRENT_PERIOD_SESSION_TOTAL } from '../memberships/session-total.ts'
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from './registration.ts'
 
 type MemberRow = Omit<RegisteredMember, 'membership'> & {
@@ -34,10 +35,7 @@ const CURRENT_MEMBER_COLUMNS = `m.id, m.dojo_id AS branchId, m.name, m.phone,
   p.version AS periodVersion, p.id AS periodId, p.start_date AS startDate, p.end_date AS endDate, p.status AS periodStatus,
   p.membership_type AS periodType, p.weekly_attendance_days AS weeklyAttendanceDays,
   p.remaining_sessions AS remainingSessions,
-  CASE WHEN p.membership_type = 'sessions' THEN COALESCE(p.import_total_sessions, 0) +
-    (SELECT COALESCE(sum(purchase.total_sessions), 0) FROM membership_purchases purchase
-      WHERE purchase.dojo_id = m.dojo_id AND purchase.member_id = m.id AND purchase.period_id = p.id)
-    END AS totalSessions,
+  CASE WHEN p.membership_type = 'sessions' THEN ${CURRENT_PERIOD_SESSION_TOTAL} END AS totalSessions,
   (SELECT product_name_snapshot FROM membership_purchases purchase
     WHERE purchase.dojo_id = m.dojo_id AND purchase.member_id = m.id AND purchase.period_id = p.id
     ORDER BY purchased_at DESC, id DESC LIMIT 1) AS productName,
