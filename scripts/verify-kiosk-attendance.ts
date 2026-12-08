@@ -12,7 +12,7 @@ import { requireDeviceIdentity } from '../workers/devices/access.ts'
 import { requireAttendanceEligibility } from '../workers/attendance/eligibility.ts'
 import { checkInKiosk, persistAttendance } from '../workers/attendance/store.ts'
 import { kioskAttendanceResponse } from '../workers/attendance/router.ts'
-import { parseKioskAttendance } from '../src/domain/kioskAttendance.ts'
+import { KIOSK_RECEIPT_TERMS_HEADER, parseKioskAttendance } from '../src/domain/kioskAttendance.ts'
 export const ATTENDANCE_NOW = '2026-10-07T00:00:00.000Z'
 /** 출석 검증마다 서로 다른 회원·기기와 해시 선택 토큰을 격리 D1에 준비한다. */
 export async function attendanceFixture(database: D1Database, actor: MemberActor) {
@@ -731,6 +731,7 @@ export async function verifyTypedAttendance(database: D1Database, actor: MemberA
     0,
   )
   const nextDate = '2026-10-08'
+  const nextNow = `${nextDate}T00:00:00.000Z`
   await assert.rejects(
     () =>
       manual.checkIn(
@@ -740,7 +741,7 @@ export async function verifyTypedAttendance(database: D1Database, actor: MemberA
         input,
         'typed-session-empty-next',
         nextDate,
-        `${nextDate}T00:00:00.000Z`,
+        nextNow,
       ),
     (error: unknown) =>
       error instanceof AuthError && error.code === 'MEMBERSHIP_SESSIONS_EXHAUSTED',
@@ -826,10 +827,53 @@ export async function verifyTypedAttendance(database: D1Database, actor: MemberA
         input,
         'typed-week-thursday',
         nextDate,
-        `${nextDate}T00:00:00.000Z`,
+        nextNow,
       ),
     (error: unknown) => error instanceof AuthError && error.code === 'MEMBERSHIP_WEEKLY_LIMIT',
   )
+  const environment = {
+    DB: database,
+    APP_ENV: 'test',
+    TEST_TODAY: nextDate,
+    AUTH_ENABLED: 'true',
+    GOOGLE_CLIENT_ID: 'local-test',
+    AUTH_ORIGIN: 'http://localhost:5173',
+  }
+  for (const { fixture, code } of [
+    { fixture: sessions, code: 'MEMBERSHIP_SESSIONS_EXHAUSTED' },
+    { fixture: monthly, code: 'MEMBERSHIP_WEEKLY_LIMIT' },
+  ]) {
+    await database
+      .prepare('UPDATE kiosk_selection_tokens SET expires_at=? WHERE token_hash=?')
+      .bind(`${nextDate}T00:00:30.000Z`, fixture.tokenHash)
+      .run()
+    for (const supportsTerms of [false, true]) {
+      const response = await kioskAttendanceResponse(
+        new Request(`${environment.AUTH_ORIGIN}/api/kiosk/check-ins?branchId=${dojoId}`, {
+          method: 'POST',
+          headers: {
+            Origin: environment.AUTH_ORIGIN,
+            Cookie: `bjj_kiosk=${fixture.credential}`,
+            'Content-Type': 'application/json',
+            'Idempotency-Key': `typed-denied-${supportsTerms}`,
+            ...(supportsTerms ? { [KIOSK_RECEIPT_TERMS_HEADER]: '1' } : {}),
+          },
+          body: JSON.stringify({ selectionToken: fixture.token }),
+        }),
+        environment,
+        nextNow,
+      )
+      assert.equal(response.status, 409)
+      const body = await response.json()
+      assert(body && typeof body === 'object' && 'code' in body)
+      assert.equal(body.code, supportsTerms ? code : 'ATTENDANCE_CHANGED')
+    }
+    const denied = await database
+      .prepare('SELECT id FROM attendances WHERE member_id=? AND attendance_date=?')
+      .bind(fixture.memberId, nextDate)
+      .first()
+    assert.equal(denied, null)
+  }
   const range = { startDate: '2026-10-05', endDate: '2026-10-07' }
   const filtered = await readAdminAttendanceMembers(
     database,
@@ -941,6 +985,6 @@ export async function verifyTypedAttendance(database: D1Database, actor: MemberA
     endDate: '2027-01-03',
   })
   console.log(
-    '동일일 키오스크/관리자 마지막 1회 원자 차감과 과거 영수증, 구 행 합산·주 한도·다음 월요일 및 상품별 출석 집계 검증 통과.',
+    '동일일 키오스크/관리자 마지막 1회 원자 차감과 과거 영수증, 구 행 합산·주 한도·다음 월요일, 구·신 기기 응답과 차단 시 미저장, 상품별 출석 집계 검증 통과.',
   )
 }

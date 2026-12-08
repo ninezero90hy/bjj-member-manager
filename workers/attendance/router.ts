@@ -23,6 +23,7 @@ export async function kioskAttendanceResponse(
   environment: AuthEnvironment & { TEST_TODAY?: string },
   now = new Date().toISOString(),
 ): Promise<Response> {
+  const supportsContractTerms = request.headers.get(KIOSK_RECEIPT_TERMS_HEADER) === '1'
   try {
     if (environment.AUTH_ENABLED !== 'true')
       return authJson({ code: 'NOT_FOUND', message: '경로를 찾을 수 없습니다.' }, 404)
@@ -60,7 +61,7 @@ export async function kioskAttendanceResponse(
       now,
     )
     const typedReceipt =
-      request.headers.get(KIOSK_RECEIPT_TERMS_HEADER) === '1' && remainingSessions !== undefined
+      supportsContractTerms && remainingSessions !== undefined
         ? { ...receipt, remainingSessions }
         : receipt
     return authJson(typedReceipt, 200, {
@@ -68,6 +69,12 @@ export async function kioskAttendanceResponse(
       ...(fullNameReceipt ? { [KIOSK_RECEIPT_NAME_HEADER]: KIOSK_FULL_NAME_FORMAT } : {}),
     })
   } catch (error) {
+    if (
+      error instanceof AuthError &&
+      !supportsContractTerms &&
+      (error.code === 'MEMBERSHIP_WEEKLY_LIMIT' || error.code === 'MEMBERSHIP_SESSIONS_EXHAUSTED')
+    )
+      return authJson({ code: 'ATTENDANCE_CHANGED', message: error.message }, error.status)
     if (error instanceof AuthError)
       return authJson(
         { code: error.code, message: error.message },

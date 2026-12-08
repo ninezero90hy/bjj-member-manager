@@ -2,7 +2,10 @@ import { expect, test, type Page, type Route } from '@playwright/test'
 import { contrastRatio } from './colorContrast.js'
 import { expectKioskRing } from './kiosk-focus.js'
 import type { KioskLookup, KioskSelection } from '../../src/domain/kioskLookup.ts'
-import type { KioskAttendance } from '../../src/domain/kioskAttendance.ts'
+import {
+  KIOSK_RECEIPT_TERMS_HEADER,
+  type KioskAttendance,
+} from '../../src/domain/kioskAttendance.ts'
 import {
   audioCalls,
   CONFIRMED_SOUND,
@@ -837,6 +840,16 @@ for (const { code, message, audible, status = 409 } of [
     message: '회원권 시작일 전에는 출석할 수 없습니다',
     audible: true,
   },
+  {
+    code: 'MEMBERSHIP_WEEKLY_LIMIT',
+    message: '이번 주(월~일) 출석 한도에 도달했습니다. 운영자에게 문의해주세요.',
+    audible: true,
+  },
+  {
+    code: 'MEMBERSHIP_SESSIONS_EXHAUSTED',
+    message: '남은 횟수가 없어 출석할 수 없습니다. 운영자에게 문의해주세요.',
+    audible: true,
+  },
   { code: 'INVALID_INPUT', message: '출석 저장 결과를 확인하지 못했습니다', audible: false },
   {
     code: 'INVALID_INPUT',
@@ -870,6 +883,7 @@ for (const { code, message, audible, status = 409 } of [
   test(`저장 거절 ${status} ${code}의 출석 화면과 재생 횟수를 확인한다`, async ({ page }) => {
     const requests: unknown[] = []
     await page.route('**/api/kiosk/check-ins?branchId=*', (route) => {
+      expect(route.request().headers()[KIOSK_RECEIPT_TERMS_HEADER.toLowerCase()]).toBe('1')
       requests.push(route.request().postDataJSON())
       return route.fulfill({ status, json: { code } })
     })
