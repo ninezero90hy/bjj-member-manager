@@ -4,7 +4,7 @@ import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
 import { Input } from '../components/ui/input'
 import { TabsList, TabsTrigger } from '../components/ui/tabs'
-import { useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { AttendanceChangesPanel } from './AttendanceChangesPanel'
 import { useAdminAttendance } from '../hooks/useAdminAttendance'
 import { useAdminAuth } from '../hooks/useAdminAuth'
@@ -47,6 +47,8 @@ type AttendanceRangeDraft = {
 function BranchAttendancePanel() {
   const branch = useBranch()
   const { mode, epoch } = useAdminAuth()
+  const lastFocused = useRef<HTMLElement | null>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
   const loaded = useLoaderData<AttendanceRouteData>()
   const initial =
     loaded.resource === 'members' && loaded.filters?.productIds?.length ? loaded : undefined
@@ -122,6 +124,14 @@ function BranchAttendancePanel() {
       ? lastResult
       : undefined
   const summaryResult = current.result ?? scopedResult?.result
+  useLayoutEffect(() => {
+    if (!current.loading && !current.error) return
+    const previous = lastFocused.current
+    const active = document.activeElement
+    if (!previous || (previous.isConnected && !previous.matches(':disabled'))) return
+    if (active !== document.body && active !== previous) return
+    searchRef.current?.focus({ preventScroll: true })
+  }, [current.loading, current.error])
   const range = current.result
   const serverToday = range?.today ?? resolvedRange?.today
   if (
@@ -179,7 +189,14 @@ function BranchAttendancePanel() {
 
   return (
     <Card asChild>
-      <section className="panel" aria-label="기간별 출석 기록" aria-busy={current.loading}>
+      <section
+        className="panel"
+        aria-label="기간별 출석 기록"
+        aria-busy={current.loading}
+        onFocusCapture={(event) => {
+          if (event.target instanceof HTMLElement) lastFocused.current = event.target
+        }}
+      >
         <form
           className="attendance-range-filter"
           noValidate
@@ -290,6 +307,7 @@ function BranchAttendancePanel() {
             이름
             <Input
               type="search"
+              ref={searchRef}
               value={displayedDraft.q}
               onChange={(event) => setDraft({ ...displayedDraft, q: event.currentTarget.value })}
               placeholder="이름 검색"

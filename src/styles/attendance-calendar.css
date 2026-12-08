@@ -29,12 +29,24 @@
   display: grid;
   grid-template-columns: minmax(180px, 0.7fr) minmax(0, 1.3fr);
   column-gap: 24px;
-  align-items: start;
+  align-items: stretch;
 }
 
-.attendance-calendar-members,
-.attendance-calendar-member {
-  display: contents;
+.attendance-calendar-list-area {
+  position: relative;
+  min-height: 352px;
+  min-width: 0;
+}
+
+.attendance-calendar-members {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+.attendance-calendar-detail-slot {
+  min-width: 0;
 }
 
 .attendance-calendar-member-row {
@@ -110,36 +122,6 @@
   outline-offset: -3px;
 }
 
-.attendance-calendar-go,
-.attendance-calendar-return {
-  border: 1px solid #dfe3e8;
-  background: #fff;
-  color: var(--action-color);
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.attendance-calendar-go {
-  flex-shrink: 0;
-  height: 44px;
-  padding: 0 8px;
-}
-
-.attendance-calendar-return {
-  min-height: 44px;
-  padding: 0 12px;
-}
-
-.attendance-calendar-go:disabled,
-.attendance-calendar-return:disabled {
-  color: #69717e;
-  cursor: default;
-}
-
-.attendance-calendar-go:focus-visible,
-.attendance-calendar-return:focus-visible,
-.attendance-calendar-selection h3:focus-visible,
 .attendance-query-reference h3:focus-visible {
   outline: 3px solid var(--focus-color);
   outline-offset: -3px;
@@ -154,8 +136,6 @@
 
 .attendance-calendar-selection,
 .attendance-calendar-selection-prompt {
-  grid-column: 2;
-  grid-row: 1 / -1;
   min-width: 0;
   margin: 0;
   padding-left: 24px;
@@ -304,15 +284,17 @@
 }
 
 @media (max-width: 760px) {
-  .attendance-calendar-workspace,
-  .attendance-calendar-members,
-  .attendance-calendar-member {
+  .attendance-calendar-workspace {
     display: block;
   }
 
-  .attendance-calendar-go,
-  .attendance-calendar-return {
-    display: none;
+  .attendance-calendar-list-area {
+    min-height: 0;
+  }
+
+  .attendance-calendar-members {
+    position: static;
+    overflow: visible;
   }
 
   .attendance-calendar-selection,

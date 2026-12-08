@@ -1,7 +1,17 @@
 import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../domain/membershipProductTerms'
 import type { AttendanceContract } from '../domain/adminAttendance'
 import { Button } from '../components/ui/button'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+  type RefObject,
+} from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { AttendanceCalendar } from './AttendanceCalendar'
 import { AttendanceEntries } from './AttendanceEntries'
@@ -16,6 +26,71 @@ import {
 import type { AttendanceMemberRange } from '../domain/adminAttendance'
 import '../styles/attendance-calendar.css'
 
+const COMPACT_ATTENDANCE_QUERY = '(max-width: 760px)'
+
+function subscribeToAttendanceViewport(onChange: () => void) {
+  const media = window.matchMedia(COMPACT_ATTENDANCE_QUERY)
+  media.addEventListener('change', onChange)
+  return () => media.removeEventListener('change', onChange)
+}
+
+function useCompactAttendanceLayout() {
+  return useSyncExternalStore(
+    subscribeToAttendanceViewport,
+    () => window.matchMedia(COMPACT_ATTENDANCE_QUERY).matches,
+    () => false,
+  )
+}
+
+function selectedRowOffset(list: HTMLElement, row: HTMLElement) {
+  const top = list.getBoundingClientRect().top + list.clientTop
+  const bottom = top + list.clientHeight
+  const rowBounds = row.getBoundingClientRect()
+  if (rowBounds.top < top) return rowBounds.top - top
+  if (rowBounds.bottom > bottom) return rowBounds.bottom - bottom
+  return 0
+}
+
+function useAttendanceDetailResize(
+  detailRef: RefObject<HTMLDivElement | null>,
+  active: boolean,
+  selectionId: string | undefined,
+  onResize: () => void,
+) {
+  useLayoutEffect(() => {
+    if (!active || !detailRef.current) return
+    const detail = detailRef.current
+    let height = detail.getBoundingClientRect().height
+    const observer = new ResizeObserver(() => {
+      const nextHeight = detail.getBoundingClientRect().height
+      if (nextHeight === height) return
+      height = nextHeight
+      onResize()
+    })
+    observer.observe(detail)
+    return () => observer.disconnect()
+  }, [active, detailRef, selectionId, onResize])
+}
+
+function suppressDetailTabOrder(detail: HTMLElement) {
+  const controls = detail.querySelectorAll<HTMLElement>(
+    'a[href], button:not(:disabled), select:not(:disabled), summary, [tabindex]:not([tabindex="-1"])',
+  )
+  const previous = Array.from(controls, (control) => ({
+    control,
+    value: control.getAttribute('tabindex'),
+  }))
+  for (const { control } of previous) {
+    if (control !== document.activeElement) control.tabIndex = -1
+  }
+  return () => {
+    for (const { control, value } of previous) {
+      if (value === null) control.removeAttribute('tabindex')
+      if (value !== null) control.setAttribute('tabindex', value)
+    }
+  }
+}
+
 function SelectedMemberAttendance({
   member,
   summary,
@@ -25,10 +100,6 @@ function SelectedMemberAttendance({
   onSynchronize,
   onSynchronized,
   onRetry,
-  headingRef,
-  onReadinessChange,
-  readinessKey,
-  onReturnToRow,
 }: {
   member: AttendanceMember
   summary: AttendanceMembersResult
@@ -38,12 +109,10 @@ function SelectedMemberAttendance({
   onSynchronize: () => void
   onSynchronized: () => void
   onRetry: () => void
-  headingRef: RefObject<HTMLHeadingElement | null>
-  onReadinessChange: (key: string, ready: boolean) => void
-  readinessKey: string
-  onReturnToRow: () => void
 }) {
   const branch = useBranch()
+  const memberLinkRef = useRef<HTMLAnchorElement>(null)
+  const focusedRetryRef = useRef<HTMLButtonElement | null>(null)
   const [retryRevision, setRetryRevision] = useState(0)
   const fetchedDetails = useMemberAttendanceRange(
     branch.id,
@@ -69,12 +138,13 @@ function SelectedMemberAttendance({
     onSynchronized()
   }, [details.result, mismatch, synchronizingAttempted, onSynchronized])
 
-  const ready = Boolean(details.result && !mismatch && !details.loading && !details.error)
-
   useLayoutEffect(() => {
-    onReadinessChange(readinessKey, ready)
-    return () => onReadinessChange(readinessKey, false)
-  }, [ready, readinessKey, onReadinessChange])
+    const retry = focusedRetryRef.current
+    if (!retry || retry.isConnected) return
+    focusedRetryRef.current = null
+    if (document.activeElement === document.body)
+      memberLinkRef.current?.focus({ preventScroll: true })
+  })
 
   function retryDetails() {
     setRetryRevision((current) => current + 1)
@@ -86,7 +156,18 @@ function SelectedMemberAttendance({
       return (
         <div className="attendance-calendar-error">
           <p role="alert">{details.error}</p>
-          <Button size="lg" type="button" variant="outline" onClick={retryDetails}>
+          <Button
+            size="lg"
+            type="button"
+            variant="outline"
+            onFocus={(event) => {
+              focusedRetryRef.current = event.currentTarget
+            }}
+            onBlur={() => {
+              focusedRetryRef.current = null
+            }}
+            onClick={retryDetails}
+          >
             출석 기록 다시 불러오기
           </Button>
         </div>
@@ -124,19 +205,11 @@ function SelectedMemberAttendance({
       aria-label="선택 회원 출석 기록"
       aria-busy={details.loading}
     >
-      <h3 ref={headingRef} tabIndex={-1} data-member-id={member.memberId} data-ready={ready}>
-        <Link to={`/admin/${branch.slug}/members/${member.memberId}`}>{member.name}</Link>
+      <h3>
+        <Link ref={memberLinkRef} to={`/admin/${branch.slug}/members/${member.memberId}`}>
+          {member.name}
+        </Link>
       </h3>
-      <Button
-        size="lg"
-        variant="outline"
-        type="button"
-        className="attendance-calendar-return"
-        disabled={!ready}
-        onClick={onReturnToRow}
-      >
-        선택 행으로 돌아가기
-      </Button>
       {details.result && !mismatch && !details.loading && !details.error && (
         <p className="attendance-calendar-total">기간 전체 총 {details.result.entries.length}회</p>
       )}
@@ -178,28 +251,175 @@ export function AttendanceSummaryPanel({
   const [attemptedKeys, setAttemptedKeys] = useState<string[]>([])
   const [manuallySelectedResult, setManuallySelectedResult] = useState<AttendanceMembersResult>()
   const synchronizationAttempts = useRef(new Set<string>())
-  const headingRef = useRef<HTMLHeadingElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const detailSlotRef = useRef<HTMLDivElement>(null)
   const selectedRowRef = useRef<HTMLButtonElement>(null)
-  const fallbackRef = useRef<HTMLHeadingElement>(null)
-  const [readySelection, setReadySelection] = useState<string | null>(null)
-  const reportReadiness = useCallback((key: string, ready: boolean) => {
-    setReadySelection((current) => {
-      if (ready) return key
-      if (current === key) return null
-      return current
-    })
+  const savedScroll = useRef(0)
+  const exploring = useRef(false)
+  const selectionWasVisible = useRef(false)
+  const restoreTabOrder = useRef<(() => void) | null>(null)
+  const wasEnabled = useRef(enabled)
+  const committedRevision = useRef(revision)
+  const pendingViewportFocus = useRef<{
+    element: HTMLElement
+    memberId: string | undefined
+    revision: number
+  } | null>(null)
+  const [detailHost] = useState(() => document.createElement('div'))
+  const desktop = !useCompactAttendanceLayout()
+
+  useLayoutEffect(() => {
+    committedRevision.current = revision
+  }, [revision])
+
+  const attachList = useCallback((list: HTMLDivElement | null) => {
+    if (!list) return
+    listRef.current = list
+    return () => {
+      if (!window.matchMedia(COMPACT_ATTENDANCE_QUERY).matches) savedScroll.current = list.scrollTop
+      listRef.current = null
+    }
   }, [])
+
+  useLayoutEffect(() => {
+    if (!desktop || !enabled) {
+      restoreTabOrder.current?.()
+      restoreTabOrder.current = null
+    }
+    if (!desktop) {
+      savedScroll.current = 0
+      exploring.current = false
+    }
+  }, [desktop, enabled])
+
+  useLayoutEffect(() => {
+    if (!enabled) {
+      pendingViewportFocus.current = null
+      return
+    }
+    const parent = desktop
+      ? detailSlotRef.current
+      : selectedRowRef.current?.closest('.attendance-calendar-member')
+    if (!parent) {
+      pendingViewportFocus.current = null
+      return
+    }
+    parent.appendChild(detailHost)
+    const pending = pendingViewportFocus.current
+    pendingViewportFocus.current = null
+    if (
+      pending &&
+      pending.memberId === selectedMember?.memberId &&
+      pending.revision === committedRevision.current &&
+      pending.element.isConnected &&
+      detailHost.contains(pending.element) &&
+      document.activeElement === document.body
+    )
+      pending.element.focus({ preventScroll: true })
+    return () => {
+      const active = document.activeElement
+      if (
+        desktop !== !window.matchMedia(COMPACT_ATTENDANCE_QUERY).matches &&
+        active instanceof HTMLElement &&
+        active.isConnected &&
+        active.matches(
+          '.attendance-calendar-selection h3 a, .attendance-calendar-month-field select, .attendance-calendar-records > summary',
+        ) &&
+        detailHost.contains(active)
+      )
+        pendingViewportFocus.current = {
+          element: active,
+          memberId: selectedMember?.memberId,
+          revision: committedRevision.current,
+        }
+      detailHost.remove()
+    }
+  }, [desktop, detailHost, enabled, selectedMember?.memberId])
+
+  const selectedRowIsVisible = useCallback(() => {
+    const list = listRef.current
+    const row = selectedRowRef.current
+    if (!desktop || !list || !row) return false
+    return selectedRowOffset(list, row) === 0
+  }, [desktop])
+
+  const revealSelectedRow = useCallback(() => {
+    const list = listRef.current
+    const row = selectedRowRef.current
+    if (!desktop || !list || !row) return
+    list.scrollTop += selectedRowOffset(list, row)
+    selectionWasVisible.current = selectedRowIsVisible()
+  }, [desktop, selectedRowIsVisible])
+
+  useLayoutEffect(() => {
+    const restoring = !wasEnabled.current && enabled
+    wasEnabled.current = enabled
+    if (enabled && result.members.length === 0) savedScroll.current = 0
+    if (!enabled || !desktop || !listRef.current) return
+    if (restoring) listRef.current.scrollTop = savedScroll.current
+    exploring.current = false
+    revealSelectedRow()
+  }, [enabled, desktop, selectedMember?.memberId, result, revealSelectedRow])
+
+  const handleDetailResize = useCallback(() => {
+    if (!exploring.current || selectionWasVisible.current) revealSelectedRow()
+  }, [revealSelectedRow])
+  useAttendanceDetailResize(
+    detailSlotRef,
+    enabled && desktop,
+    selectedMember?.memberId,
+    handleDetailResize,
+  )
+
+  function handleTab(event: KeyboardEvent<HTMLDivElement>) {
+    if (!desktop || event.key !== 'Tab' || !selectedRowRef.current) return
+    const controls = detailHost.querySelectorAll<HTMLElement>(
+      'a[href], button:not(:disabled), select:not(:disabled), summary',
+    )
+    const first = controls.item(0)
+    const last = controls.item(controls.length - 1)
+    if (!event.shiftKey && event.target === selectedRowRef.current && first) {
+      event.preventDefault()
+      first.focus()
+      return
+    }
+    if (event.shiftKey && event.target === first) {
+      event.preventDefault()
+      selectedRowRef.current.focus()
+      return
+    }
+    const selectedMemberElement = selectedRowRef.current.closest('.attendance-calendar-member')
+    const nextRow = selectedMemberElement?.nextElementSibling?.querySelector<HTMLButtonElement>(
+      '.attendance-calendar-member-choice',
+    )
+    if (event.shiftKey && event.target === nextRow && last) {
+      event.preventDefault()
+      last.focus()
+      return
+    }
+    const lastRow = listRef.current?.querySelector<HTMLButtonElement>(
+      '.attendance-calendar-member:last-child .attendance-calendar-member-choice',
+    )
+    if (!event.shiftKey && event.target === lastRow && lastRow !== selectedRowRef.current) {
+      restoreTabOrder.current?.()
+      restoreTabOrder.current = suppressDetailTabOrder(detailHost)
+      return
+    }
+    if (!event.shiftKey && event.target === last) {
+      if (nextRow) {
+        event.preventDefault()
+        nextRow.focus()
+        return
+      }
+      restoreTabOrder.current?.()
+      restoreTabOrder.current = suppressDetailTabOrder(detailHost)
+    }
+  }
   const members = result.members
   const selectedId = selectedMember?.memberId
   const showSelectionNotice = Boolean(result.excludedSelectedMemberId && !selectedMember)
 
   if (!enabled) return null
-
-  function focusAndScroll(target: HTMLElement | null) {
-    if (!target || !target.isConnected) return
-    target.focus({ preventScroll: true })
-    target.scrollIntoView({ block: 'center', inline: 'nearest' })
-  }
 
   function renderMembers() {
     if (members.length === 0 && !result.q && result.includeExpired && !result.productIds?.length)
@@ -209,139 +429,138 @@ export function AttendanceSummaryPanel({
     return (
       <div
         className="attendance-calendar-workspace"
-        style={{ gridTemplateRows: `repeat(${members.length}, 44px) auto` }}
+        onKeyDown={handleTab}
+        onFocusCapture={(event) => {
+          if (!detailHost.contains(event.target)) return
+          restoreTabOrder.current?.()
+          restoreTabOrder.current = null
+        }}
       >
-        <div className="attendance-calendar-members" role="group" aria-label="회원별 출석 목록">
-          {members.map((member) => {
-            const selected = member.memberId === selectedId
-            const selectionKey = `${result.branchId}:${member.memberId}:${result.startDate}:${result.endDate}`
-            const readinessKey = `${selectionKey}:${revision}`
-            const ready = readySelection === readinessKey
-
-            function currentReadyHeading() {
-              const heading = headingRef.current
-              if (!selected || !ready || heading?.dataset.memberId !== selectedId) return null
-              if (heading.dataset.ready !== 'true') return null
-              return heading
-            }
-
-            function moveToCalendar() {
-              focusAndScroll(currentReadyHeading())
-            }
-
-            function returnToRow() {
-              if (!currentReadyHeading()) return
-              const row = selectedRowRef.current
-              if (row && row.dataset.memberId === selectedId && row.isConnected) {
-                focusAndScroll(row)
-                return
+        <div className="attendance-calendar-list-area">
+          <div
+            ref={attachList}
+            className="attendance-calendar-members"
+            role="group"
+            aria-label="회원별 출석 목록"
+            onWheel={() => {
+              exploring.current = true
+            }}
+            onTouchStart={() => {
+              exploring.current = true
+            }}
+            onPointerDown={(event) => {
+              if (event.target === event.currentTarget) exploring.current = true
+            }}
+            onScroll={() => {
+              selectionWasVisible.current = selectedRowIsVisible()
+            }}
+            onFocusCapture={(event) => {
+              restoreTabOrder.current?.()
+              restoreTabOrder.current = null
+              if (
+                event.target instanceof HTMLElement &&
+                event.target.classList.contains('attendance-calendar-member-choice') &&
+                document.activeElement !== selectedRowRef.current
+              )
+                exploring.current = true
+            }}
+          >
+            {members.map((member) => {
+              const selected = member.memberId === selectedId
+              const selectionKey = `${result.branchId}:${member.memberId}:${result.startDate}:${result.endDate}`
+              function synchronizeCounts() {
+                if (synchronizationAttempts.current.has(selectionKey)) return
+                synchronizationAttempts.current.add(selectionKey)
+                setAttemptedKeys((current) => [...current, selectionKey])
+                onRefreshSummary()
               }
-              focusAndScroll(fallbackRef.current)
-            }
 
-            function synchronizeCounts() {
-              if (synchronizationAttempts.current.has(selectionKey)) return
-              synchronizationAttempts.current.add(selectionKey)
-              setAttemptedKeys((current) => [...current, selectionKey])
-              onRefreshSummary()
-            }
+              function clearSynchronizationAttempt() {
+                synchronizationAttempts.current.delete(selectionKey)
+                setAttemptedKeys((current) => current.filter((key) => key !== selectionKey))
+              }
 
-            function clearSynchronizationAttempt() {
-              synchronizationAttempts.current.delete(selectionKey)
-              setAttemptedKeys((current) => current.filter((key) => key !== selectionKey))
-            }
+              function retryCounts() {
+                clearSynchronizationAttempt()
+                onRefreshSummary()
+              }
 
-            function retryCounts() {
-              clearSynchronizationAttempt()
-              onRefreshSummary()
-            }
-
-            return (
-              <div className="attendance-calendar-member" key={member.memberId}>
-                <div className="attendance-calendar-member-row">
-                  <Button
-                    size="lg"
-                    variant="ghost"
-                    ref={selected ? selectedRowRef : undefined}
-                    data-member-id={member.memberId}
-                    type="button"
-                    className="attendance-calendar-member-choice"
-                    aria-label={`${member.name} 출석 기록 보기`}
-                    aria-describedby={`attendance-count-${member.memberId}${member.expired ? ` attendance-expired-${member.memberId}` : ''}`}
-                    aria-pressed={selected}
-                    onClick={() => {
-                      if (!selected) setReadySelection(null)
-                      setManuallySelectedResult(result)
-                      onSelect(member)
-                    }}
-                  >
-                    <span className="attendance-calendar-member-name">
-                      <span>{member.name}</span>
-                      {member.expired && (
-                        <span
-                          id={`attendance-expired-${member.memberId}`}
-                          className="attendance-calendar-expired"
-                        >
-                          만료
-                        </span>
-                      )}
-                      {member.contract && (
-                        <span className="attendance-calendar-contract">
-                          {attendanceContractLabel(member.contract)}
-                        </span>
-                      )}
-                    </span>
-                    <span
-                      id={`attendance-count-${member.memberId}`}
-                      className="attendance-calendar-member-count"
-                    >
-                      {member.count}회
-                    </span>
-                  </Button>
-                  {selected && (
+              return (
+                <div className="attendance-calendar-member" key={member.memberId}>
+                  <div className="attendance-calendar-member-row">
                     <Button
                       size="lg"
-                      variant="outline"
+                      variant="ghost"
+                      ref={selected ? selectedRowRef : undefined}
+                      data-member-id={member.memberId}
                       type="button"
-                      className="attendance-calendar-go"
-                      disabled={!ready}
-                      onClick={moveToCalendar}
+                      className="attendance-calendar-member-choice"
+                      aria-label={`${member.name} 출석 기록 보기`}
+                      aria-describedby={`attendance-count-${member.memberId}${member.expired ? ` attendance-expired-${member.memberId}` : ''}`}
+                      aria-pressed={selected}
+                      onClick={() => {
+                        exploring.current = false
+                        if (selected) revealSelectedRow()
+                        setManuallySelectedResult(result)
+                        onSelect(member)
+                      }}
                     >
-                      달력으로 이동
+                      <span className="attendance-calendar-member-name">
+                        <span>{member.name}</span>
+                        {member.expired && (
+                          <span
+                            id={`attendance-expired-${member.memberId}`}
+                            className="attendance-calendar-expired"
+                          >
+                            만료
+                          </span>
+                        )}
+                        {member.contract && (
+                          <span className="attendance-calendar-contract">
+                            {attendanceContractLabel(member.contract)}
+                          </span>
+                        )}
+                      </span>
+                      <span
+                        id={`attendance-count-${member.memberId}`}
+                        className="attendance-calendar-member-count"
+                      >
+                        {member.count}회
+                      </span>
                     </Button>
-                  )}
+                  </div>
+                  {selected &&
+                    createPortal(
+                      <SelectedMemberAttendance
+                        key={selectionKey}
+                        member={member}
+                        summary={result}
+                        revision={revision}
+                        synchronizingAttempted={attemptedKeys.includes(selectionKey)}
+                        preparedDetails={
+                          manuallySelectedResult !== result &&
+                          result.selectedAttendance?.memberId === member.memberId
+                            ? result.selectedAttendance
+                            : undefined
+                        }
+                        onSynchronize={synchronizeCounts}
+                        onSynchronized={clearSynchronizationAttempt}
+                        onRetry={retryCounts}
+                      />,
+                      detailHost,
+                    )}
                 </div>
-                {selected && (
-                  <SelectedMemberAttendance
-                    key={selectionKey}
-                    member={member}
-                    summary={result}
-                    revision={revision}
-                    synchronizingAttempted={attemptedKeys.includes(selectionKey)}
-                    preparedDetails={
-                      manuallySelectedResult !== result &&
-                      result.selectedAttendance?.memberId === member.memberId
-                        ? result.selectedAttendance
-                        : undefined
-                    }
-                    onSynchronize={synchronizeCounts}
-                    onSynchronized={clearSynchronizationAttempt}
-                    onRetry={retryCounts}
-                    headingRef={headingRef}
-                    readinessKey={readinessKey}
-                    onReadinessChange={reportReadiness}
-                    onReturnToRow={returnToRow}
-                  />
-                )}
-              </div>
-            )
-          })}
+              )
+            })}
+          </div>
         </div>
-        {!members.some((member) => member.memberId === selectedId) && (
-          <p className="attendance-calendar-selection-prompt">
-            출석 기록을 확인할 회원을 선택해주세요.
-          </p>
-        )}
+        <div ref={detailSlotRef} className="attendance-calendar-detail-slot">
+          {!members.some((member) => member.memberId === selectedId) && (
+            <p className="attendance-calendar-selection-prompt">
+              출석 기록을 확인할 회원을 선택해주세요.
+            </p>
+          )}
+        </div>
       </div>
     )
   }
@@ -349,9 +568,7 @@ export function AttendanceSummaryPanel({
   return (
     <div className="attendance-calendar-panel">
       <div className="attendance-query-reference">
-        <h3 ref={fallbackRef} tabIndex={-1}>
-          회원별 출석 목록
-        </h3>
+        <h3 tabIndex={-1}>회원별 출석 목록</h3>
         <p>
           출석 조회 기간 {result.startDate} ~ {result.endDate}
         </p>
