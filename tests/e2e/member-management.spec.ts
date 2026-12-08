@@ -2823,6 +2823,7 @@ test('보상 일수·사유를 확인하고 불명확한 저장은 같은 입력
     }),
   )
   await page.route('**/members/synthetic-registered-member/compensations', (route) => {
+    expect(route.request().method()).toBe('POST')
     requests.push({
       key: route.request().headers()['idempotency-key'],
       body: route.request().postData(),
@@ -2861,18 +2862,69 @@ test('보상 일수·사유를 확인하고 불명확한 저장은 같은 입력
   await expect(form.locator('.membership-action-notice')).toContainText(
     '환불 이용 중지는 해제되지 않습니다',
   )
-  await form.getByLabel('보상 일수', { exact: true }).fill('3')
-  await form.getByLabel('보상 사유', { exact: true }).fill('가상 시설 휴관 보상')
-  await expect(
-    form.getByText('보상 후 기간: 2026-10-01 ~ 2026-11-03 (+3일)', { exact: true }),
-  ).toBeVisible()
-  await form.getByRole('checkbox').check()
-  await form.getByRole('button', { name: '저장', exact: true }).click()
+  const days = form.getByRole('spinbutton', { name: '보상 일수', exact: true })
+  const reason = form.getByRole('textbox', { name: '보상 사유', exact: true })
+  const confirmed = form.getByRole('checkbox')
+  const save = form.getByRole('button', { name: '저장', exact: true })
+  const preview = form.getByText(/^보상 후 기간:/)
+  await expect(days).toHaveValue('1')
+  await reason.fill('가상 휴관')
+  await expect(preview).toHaveText('보상 후 기간: 2026-10-01 ~ 2026-11-01 (+1일)')
+  await confirmed.check()
+  await days.press('ControlOrMeta+A')
+  await days.press('Backspace')
+  await expect(confirmed).not.toBeChecked()
+  await expect(preview).toHaveCount(0)
+  await days.press('Tab')
+  await expect(days).not.toBeFocused()
+  await expect(days).toHaveValue('')
+  await days.focus()
+  await expect(days).toHaveValue('')
+  await save.click()
+  await expect(days).toBeFocused()
+  expect(await days.evaluate((element: HTMLInputElement) => element.validity.valueMissing)).toBe(
+    true,
+  )
+  expect(requests).toHaveLength(0)
+
+  for (const invalid of ['-1', '1.5', '1.0000000000000001', '1e0', '9007199254740992', '0']) {
+    await days.fill(invalid)
+    await expect(days).toHaveValue(invalid)
+    await expect(preview).toHaveCount(0)
+    await expect(save).toBeDisabled()
+  }
+
+  await days.press('ControlOrMeta+A')
+  await days.press('Backspace')
+  await days.press('Tab')
+  await expect(days).not.toBeFocused()
+  await days.focus()
+  await expect(days).toHaveValue('')
+  await days.fill('2')
+  await expect(preview).toHaveText('보상 후 기간: 2026-10-01 ~ 2026-11-02 (+2일)')
+  await expect(confirmed).not.toBeChecked()
+  await confirmed.check()
+  await days.fill('3')
+  await expect(preview).toHaveText('보상 후 기간: 2026-10-01 ~ 2026-11-03 (+3일)')
+  await expect(confirmed).not.toBeChecked()
+  await expect(save).toBeDisabled()
+  await confirmed.check()
+  await reason.fill('가상 시설 휴관 보상')
+  await expect(reason).toHaveValue('가상 시설 휴관 보상')
+  await expect(confirmed).not.toBeChecked()
+  await expect(save).toBeDisabled()
+  expect(requests).toHaveLength(0)
+
+  await confirmed.check()
+  await save.click()
   await expect(form.getByRole('alert')).toContainText('같은 요청으로 다시 확인')
-  await expect(form.getByLabel('보상 일수', { exact: true })).toBeDisabled()
+  await expect(days).toBeDisabled()
+  await expect(reason).toBeDisabled()
   await form.getByRole('button', { name: '저장 결과 확인' }).click()
-  expect(requests[1]).toEqual(requests[0])
   await expect(page.getByText('2026-11-03까지 이용 가능', { exact: true })).toBeVisible()
+  expect(requests).toHaveLength(2)
+  expect(requests[0].key).toBeTruthy()
+  expect(requests[1]).toEqual(requests[0])
   await expect(page.getByRole('dialog', { name: '보상 일수 연장', exact: true })).toHaveCount(0)
   await expect(page.getByRole('tab', { name: '회원권', exact: true })).toHaveAttribute(
     'aria-selected',

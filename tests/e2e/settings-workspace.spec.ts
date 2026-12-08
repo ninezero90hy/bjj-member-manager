@@ -954,8 +954,155 @@ test('상품 유형별 입력은 주 출석 가능일과 총 횟수를 구분한
   await dialog.getByLabel('상품명').fill('가상 주3회 상품')
   await expect(weeklyDays).toHaveValue('7')
   await weeklyDays.selectOption('3')
-  await dialog.getByLabel('상품 유형').selectOption('sessions')
-  await expect(dialog.getByLabel('주 출석 가능일')).toHaveCount(0)
-  await expect(dialog.getByLabel('이용 개월 수')).toHaveCount(0)
-  await expect(dialog.getByLabel('총 횟수')).toBeVisible()
+  const months = dialog.getByLabel('이용 개월 수')
+  await expect(months).toHaveValue('1')
+  await months.fill('')
+  const productType = dialog.getByLabel('상품 유형')
+  await productType.selectOption('sessions')
+  await expect(weeklyDays).toHaveCount(0)
+  await expect(months).toHaveCount(0)
+  const sessions = dialog.getByLabel('총 횟수')
+  await expect(sessions).toHaveValue('1')
+  await sessions.fill('')
+  await productType.selectOption('months')
+  await expect(months).toHaveValue('1')
+  await expect(weeklyDays).toHaveValue('7')
+  await expect(sessions).toHaveCount(0)
 })
+
+for (const type of ['months', 'sessions'] as const) {
+  const fieldName = type === 'months' ? '이용 개월 수' : '총 횟수'
+  const existingTerms =
+    type === 'months'
+      ? { type, durationMonths: 3, weeklyAttendanceDays: 3 }
+      : { type, totalSessions: 3 }
+
+  for (const mode of ['등록', '수정'] as const) {
+    test(`상품 ${mode}의 ${fieldName}는 공란을 유지하고 양의 정수만 저장한다`, async ({ page }) => {
+      await mockSettingsSession(page)
+      await mockSettingsLists(page)
+      const isEdit = mode === '수정'
+      const existing: ManagedProduct = {
+        id: PRODUCT.id,
+        branchId: SUWON.id,
+        name: '기존 가상 상품',
+        isActive: true,
+        salesTerms: '',
+        version: 1,
+        ...existingTerms,
+      }
+      const name = '저장된 가상 상품'
+      const savedTerms =
+        type === 'months'
+          ? { type, durationMonths: 5, weeklyAttendanceDays: isEdit ? 3 : 7 }
+          : { type, totalSessions: 5 }
+      const saved: ManagedProduct = {
+        ...existing,
+        name,
+        ...savedTerms,
+        version: isEdit ? 2 : 1,
+      }
+      const collection = `/api/admin/dojos/${SUWON.id}/products`
+      const individual = `${collection}/${existing.id}`
+      const mutations: { method: string; path: string; body: unknown }[] = []
+      const initialProducts = isEdit ? [existing] : []
+      let listedAfterSave = false
+
+      await page.route(
+        (url) => [collection, individual].includes(url.pathname),
+        (route) => {
+          const request = route.request()
+          const method = request.method()
+          if (method === 'GET') {
+            listedAfterSave = mutations.length > 0
+            return route.fulfill({
+              json: {
+                branchId: SUWON.id,
+                products: listedAfterSave ? [saved] : initialProducts,
+              },
+            })
+          }
+          mutations.push({
+            method,
+            path: new URL(request.url()).pathname,
+            body: request.postDataJSON(),
+          })
+          return route.fulfill({
+            json: { branchId: SUWON.id, targetId: saved.id, version: saved.version },
+          })
+        },
+      )
+
+      await page.goto('/admin/suwon/settings')
+      const open = page.getByRole('button', {
+        name: isEdit ? `${existing.name} 수정` : '상품 등록',
+        exact: true,
+      })
+      await open.click()
+      const dialog = page.getByRole('dialog', { name: `상품 ${mode}`, exact: true })
+      await dialog.getByLabel('상품명', { exact: true }).fill(name)
+      if (!isEdit && type === 'sessions') await dialog.getByLabel('상품 유형').selectOption(type)
+      const count = dialog.getByRole('spinbutton', { name: fieldName, exact: true })
+      const save = dialog.getByRole('button', { name: '저장', exact: true })
+      await expect(count).toHaveValue(isEdit ? '3' : '1')
+
+      await count.press('ControlOrMeta+A')
+      await count.press('Backspace')
+      await expect(count).toHaveValue('')
+      await count.press('Tab')
+      await expect(count).not.toBeFocused()
+      await expect(count).toHaveValue('')
+      if (isEdit) {
+        await dialog.getByRole('button', { name: '취소', exact: true }).click()
+        await expect(dialog).toBeHidden()
+        await open.click()
+        await expect(count).toHaveValue('')
+      }
+      await count.focus()
+      await expect(count).toHaveValue('')
+      await save.click()
+      await expect(count).toBeFocused()
+      expect(
+        await count.evaluate((element: HTMLInputElement) => element.validity.valueMissing),
+      ).toBe(true)
+
+      for (const invalid of ['-1', '1.5', '1.0000000000000001', '1e0', '9007199254740992', '0']) {
+        await count.fill(invalid)
+        await expect(count).toHaveValue(invalid)
+        await save.click()
+        await expect(count).toBeFocused()
+      }
+      expect(mutations).toHaveLength(0)
+
+      await count.press('ControlOrMeta+A')
+      await count.press('Backspace')
+      await count.press('Tab')
+      await expect(count).not.toBeFocused()
+      await count.focus()
+      await expect(count).toHaveValue('')
+      await count.fill('5')
+      await save.click()
+      await expect(dialog).toBeHidden()
+      const row = page
+        .getByRole('row')
+        .filter({ has: page.getByRole('cell', { name, exact: true }) })
+      await expect(
+        row.getByRole('cell', { name: type === 'months' ? '5개월' : '5회', exact: true }),
+      ).toBeVisible()
+      expect(listedAfterSave).toBe(true)
+      expect(mutations).toEqual([
+        {
+          method: isEdit ? 'PATCH' : 'POST',
+          path: isEdit ? individual : collection,
+          body: {
+            name,
+            isActive: true,
+            salesTerms: '',
+            ...savedTerms,
+            ...(isEdit ? { version: 1 } : {}),
+          },
+        },
+      ])
+    })
+  }
+}

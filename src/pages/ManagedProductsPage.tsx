@@ -22,10 +22,16 @@ import {
 import type { ManagedProduct, ProductInput } from '../domain/productManagement'
 import { KioskDevicesPanel } from './KioskDevicesPanel'
 
-const NEW_PRODUCT: ProductInput = {
+type ProductDraft = Pick<ProductInput, 'name' | 'isActive' | 'salesTerms'> &
+  (
+    | { type: 'months'; durationMonths: string; weeklyAttendanceDays: number }
+    | { type: 'sessions'; totalSessions: string }
+  )
+
+const NEW_PRODUCT: ProductDraft = {
   name: '',
   type: 'months',
-  durationMonths: 1,
+  durationMonths: '1',
   weeklyAttendanceDays: UNLIMITED_WEEKLY_ATTENDANCE_DAYS,
   isActive: true,
   salesTerms: '',
@@ -37,17 +43,27 @@ const settingsTabs = [
 type SettingsTab = (typeof settingsTabs)[number]['id']
 type ProductList = Awaited<ReturnType<typeof productManagement.list>>
 
-function productFormInput(product?: ManagedProduct): ProductInput {
+function productFormDraft(product?: ManagedProduct): ProductDraft {
   if (!product) return NEW_PRODUCT
   const common = { name: product.name, isActive: product.isActive, salesTerms: product.salesTerms }
   if (product.type === 'months')
     return {
       ...common,
       type: 'months',
-      durationMonths: product.durationMonths,
+      durationMonths: String(product.durationMonths),
       weeklyAttendanceDays: product.weeklyAttendanceDays,
     }
-  return { ...common, type: 'sessions', totalSessions: product.totalSessions }
+  return { ...common, type: 'sessions', totalSessions: String(product.totalSessions) }
+}
+
+function productSubmission(draft: ProductDraft): ProductInput | undefined {
+  const quantity = draft.type === 'months' ? draft.durationMonths : draft.totalSessions
+  if (!/^\d+$/.test(quantity)) return undefined
+  const count = Number(quantity)
+  if (!Number.isSafeInteger(count) || count < 1) return undefined
+  return draft.type === 'months'
+    ? { ...draft, durationMonths: count }
+    : { ...draft, totalSessions: count }
 }
 
 function ProductForm({
@@ -65,9 +81,10 @@ function ProductForm({
   onClose: () => void
   onSaved: () => void
 }) {
-  const [input, setInput] = useState<ProductInput>(() => productFormInput(product))
+  const [draft, setDraft] = useState(() => productFormDraft(product))
   const mutation = useAdminMutation()
   const weeklyDaysHint = useId()
+  const quantityInput = useRef<HTMLInputElement>(null)
   const title = product ? '상품 수정' : '상품 등록'
   return (
     <AdminActionDialog
@@ -88,7 +105,12 @@ function ProductForm({
               })
               return
             }
-            const payload = product ? { ...input, version: product.version } : { ...input }
+            const input = productSubmission(draft)
+            if (!input) {
+              quantityInput.current?.focus()
+              return
+            }
+            const payload = product ? { ...input, version: product.version } : input
             void mutation
               .submit((key, csrf, version, signal) =>
                 productManagement.save(branchId, product?.id, payload, key, csrf, version, signal),
@@ -104,28 +126,28 @@ function ProductForm({
               <Input
                 required
                 maxLength={100}
-                value={input.name}
-                onChange={(event) => setInput({ ...input, name: event.target.value })}
+                value={draft.name}
+                onChange={(event) => setDraft({ ...draft, name: event.target.value })}
               />
             </label>
             <label>
               상품 유형
               <SelectControl
-                value={input.type}
+                value={draft.type}
                 onChange={(event) => {
                   const common = {
-                    name: input.name,
-                    isActive: input.isActive,
-                    salesTerms: input.salesTerms,
+                    name: draft.name,
+                    isActive: draft.isActive,
+                    salesTerms: draft.salesTerms,
                   }
                   if (event.target.value === 'sessions') {
-                    setInput({ ...common, type: 'sessions', totalSessions: 1 })
+                    setDraft({ ...common, type: 'sessions', totalSessions: '1' })
                     return
                   }
-                  setInput({
+                  setDraft({
                     ...common,
                     type: 'months',
-                    durationMonths: 1,
+                    durationMonths: '1',
                     weeklyAttendanceDays: UNLIMITED_WEEKLY_ATTENDANCE_DAYS,
                   })
                 }}
@@ -134,7 +156,7 @@ function ProductForm({
                 <option value="sessions">횟수권</option>
               </SelectControl>
             </label>
-            {input.type === 'months' ? (
+            {draft.type === 'months' ? (
               <>
                 <label>
                   이용 개월 수
@@ -143,19 +165,19 @@ function ProductForm({
                     required
                     min={1}
                     step={1}
-                    value={input.durationMonths}
-                    onChange={(event) =>
-                      setInput({ ...input, durationMonths: Number(event.target.value) })
-                    }
+                    max={Number.MAX_SAFE_INTEGER}
+                    ref={quantityInput}
+                    value={draft.durationMonths}
+                    onChange={(event) => setDraft({ ...draft, durationMonths: event.target.value })}
                   />
                 </label>
                 <label>
                   주 출석 가능일
                   <SelectControl
                     aria-describedby={weeklyDaysHint}
-                    value={input.weeklyAttendanceDays}
+                    value={draft.weeklyAttendanceDays}
                     onChange={(event) =>
-                      setInput({ ...input, weeklyAttendanceDays: Number(event.target.value) })
+                      setDraft({ ...draft, weeklyAttendanceDays: Number(event.target.value) })
                     }
                   >
                     {WEEKLY_ATTENDANCE_DAYS.map((days) => (
@@ -179,10 +201,10 @@ function ProductForm({
                   required
                   min={1}
                   step={1}
-                  value={input.totalSessions}
-                  onChange={(event) =>
-                    setInput({ ...input, totalSessions: Number(event.target.value) })
-                  }
+                  max={Number.MAX_SAFE_INTEGER}
+                  ref={quantityInput}
+                  value={draft.totalSessions}
+                  onChange={(event) => setDraft({ ...draft, totalSessions: event.target.value })}
                 />
               </label>
             )}
@@ -190,15 +212,15 @@ function ProductForm({
               별도 약정 혜택·판매 조건
               <Textarea
                 maxLength={2000}
-                value={input.salesTerms}
-                onChange={(event) => setInput({ ...input, salesTerms: event.target.value })}
+                value={draft.salesTerms}
+                onChange={(event) => setDraft({ ...draft, salesTerms: event.target.value })}
               />
             </label>
             <label>
               <input
                 type="checkbox"
-                checked={input.isActive}
-                onChange={(event) => setInput({ ...input, isActive: event.target.checked })}
+                checked={draft.isActive}
+                onChange={(event) => setDraft({ ...draft, isActive: event.target.checked })}
               />
               판매 중
             </label>
