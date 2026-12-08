@@ -50,6 +50,13 @@ async function preparePreviewDatabase(stateRoot: string) {
   const platform = await localPlatform('test', stateRoot)
   try {
     assert.equal(await seedDatabaseFixtures(platform.env.DB, 'test'), 'seeded')
+    await platform.env.DB.prepare(
+      `INSERT INTO membership_products
+        (id, dojo_id, name, created_at, updated_at, membership_type, total_sessions, weekly_attendance_days)
+       VALUES ('fixture-preview-session-product', 'rouge-suwon', '가상 10회권', ?, ?, 'sessions', 10, NULL)`,
+    )
+      .bind('2026-10-05T00:00:00.000Z', '2026-10-05T00:00:00.000Z')
+      .run()
   } finally {
     await platform.dispose()
   }
@@ -513,6 +520,7 @@ async function verifyPreviewApi(
   assert.equal(snapshot.metadata.today, '2026-10-05')
   assert(typeof snapshot.metadata.today === 'string')
   await verifyAttendanceMembershipApi(worker, snapshot.members, snapshot.metadata.today)
+  assert(snapshot.products.length > 0)
   assert(
     snapshot.products.every(
       (product) =>

@@ -29,13 +29,15 @@ export function createMembershipAdjustmentStore(database: D1Database) {
         { branchId: dojoId, targetId: memberId, version: validated.memberVersion + 1 },
         {
           sql: `EXISTS (SELECT 1 FROM members m JOIN membership_periods p ON p.dojo_id = m.dojo_id AND p.member_id = m.id AND p.id = m.current_period_id
-            WHERE m.dojo_id = ? AND m.id = ? AND m.version = ? AND p.id = ? AND p.version = ?)`,
+            WHERE m.dojo_id = ? AND m.id = ? AND m.version = ? AND p.id = ? AND p.version = ?
+              AND (p.membership_type = 'months' OR p.start_date = ?))`,
           bindings: [
             dojoId,
             memberId,
             validated.memberVersion,
             validated.periodId,
             validated.periodVersion,
+            validated.startDate,
           ],
         },
         (operationId) => [

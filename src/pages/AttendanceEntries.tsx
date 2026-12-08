@@ -5,6 +5,12 @@ import { useBranch } from '../hooks/useBranch'
 import { formatKoreanTime } from '../domain/dateTime'
 import type { AttendanceEntry } from '../domain/adminAttendance'
 
+function attendanceTermsLabel(contract: AttendanceEntry['contract']) {
+  if (!contract) return '—'
+  if (contract.type === 'sessions') return `횟수권 · 남은 ${contract.remainingSessions}회`
+  return `개월권 · 이번 주 ${contract.attendedWeekDays}/${contract.weeklyAttendanceDays}`
+}
+
 /** 전체 목록과 회원별 조회에서 같은 출석 행·정정 진입을 표시한다. */
 export function AttendanceEntries({
   entries,
@@ -16,6 +22,7 @@ export function AttendanceEntries({
   showMember?: boolean
 }) {
   const branch = useBranch()
+  const showTerms = entries.some((entry) => entry.contract)
   if (!entries.length)
     return (
       <div className="empty-state">
@@ -37,6 +44,7 @@ export function AttendanceEntries({
             <th>출석일 (한국 시간)</th>
             <th>출석 시각</th>
             <th>등록 경로</th>
+            {showTerms && <th>당시 회원권</th>}
             <th>사유</th>
             {onCorrect && <th>작업</th>}
           </tr>
@@ -52,6 +60,7 @@ export function AttendanceEntries({
               <td>{entry.attendanceDate}</td>
               <td>{formatKoreanTime(entry.checkedInAt)}</td>
               <td>{entry.source === 'admin' ? '관리자' : '태블릿'}</td>
+              {showTerms && <td>{attendanceTermsLabel(entry.contract)}</td>}
               <td className="attendance-reason">{entry.reason || '—'}</td>
               {onCorrect && (
                 <td>

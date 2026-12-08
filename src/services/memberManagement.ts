@@ -1,3 +1,4 @@
+import { PRODUCT_TERMS_HEADER } from '../domain/productManagement'
 import { requestApi } from './apiRequest'
 import { parseMemberEdit, parseMemberWithdrawal, type MemberEdit } from '../domain/memberChanges'
 import { parseMemberVersion } from '../domain/memberChanges'
@@ -201,7 +202,7 @@ export const memberManagement = {
     const result = await request(
       `${collectionPath(branchId)}/${encodeURIComponent(memberId)}/history`,
       version,
-      { signal },
+      { signal, headers: { [PRODUCT_TERMS_HEADER]: '1' } },
     )
     return parseManagedHistory(result, branchId, memberId)
   },

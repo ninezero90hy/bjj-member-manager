@@ -52,6 +52,16 @@ function formatDate(date: Date): string {
   return `${String(year).padStart(4, '0')}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`
 }
 
+/** 월요일부터 일요일까지 한국 운영 날짜의 주간 조회 범위를 구한다. */
+export function membershipAttendanceWeek(today: string): { startDate: string; endDate: string } {
+  const date = parseDate(today)
+  const fromMonday = (date.getUTCDay() + 6) % 7
+  const startDate = addDays(today, -fromMonday)
+  const lastDate = '9999-12-31'
+  const daysToSunday = Math.min(6 - fromMonday, daysUntil(lastDate, today))
+  return { startDate, endDate: addDays(today, daysToSunday) }
+}
+
 /** 서버·브라우저의 시간대와 관계없이 도장의 한국 운영 날짜를 구한다. */
 export function todayInSeoul(now = new Date()): string {
   const parts = SEOUL_DATE_FORMATTER.formatToParts(now)
@@ -279,6 +289,12 @@ export function calculateMembershipEndDate(startDate: string, durationMonths: nu
   return formatDate(anniversary)
 }
 
+/** 마지막 지원 일자에 닿은 기간에는 다음 구매 시작일을 만들 수 없다. */
+export function nextMembershipPurchaseStart(endDate: string): string | undefined {
+  if (endDate === '9999-12-31') return undefined
+  return addDays(endDate, 1)
+}
+
 export type MembershipPurchasePlan = {
   extending: boolean
   calculatedStartDate: string
@@ -291,7 +307,7 @@ export type MembershipPurchasePlan = {
 /** 현재·시작 전 기간은 마지막 이용일 다음 날부터 추가 구매하고 만료·환불 기간은 보존한 채 새 기간을 계산한다. */
 export function planMembershipPurchase(
   membership: Pick<CurrentMembership, 'startDate' | 'endDate' | 'status'> | undefined,
-  durationMonths: number,
+  purchase: number | { startDate: string; endDate: string },
   today: string,
 ): MembershipPurchasePlan {
   parseDate(today)
@@ -304,18 +320,28 @@ export function planMembershipPurchase(
   const extending = Boolean(
     membership && membership.status !== 'refunded' && membership.endDate >= today,
   )
-  const calculatedStartDate = extending && membership ? addDays(membership.endDate, 1) : today
-  const calculatedEndDate = calculateMembershipEndDate(calculatedStartDate, durationMonths)
+  const registrationStart = typeof purchase === 'number' ? today : addDays(purchase.startDate, 0)
+  const calculatedStartDate =
+    extending && membership ? nextMembershipPurchaseStart(membership.endDate) : registrationStart
+  if (!calculatedStartDate) throw new RangeError('추가 구매 시작일이 지원 날짜 범위를 벗어납니다.')
+  if (typeof purchase !== 'number' && calculatedStartDate !== registrationStart)
+    throw new RangeError('추가 구매 시작일은 기존 종료일 다음 날입니다.')
+  const calculatedEndDate =
+    typeof purchase === 'number'
+      ? calculateMembershipEndDate(calculatedStartDate, purchase)
+      : addDays(purchase.endDate, 0)
+  if (calculatedStartDate > calculatedEndDate)
+    throw new RangeError('구매 기간 순서를 확인해주세요.')
   return {
     extending,
     calculatedStartDate,
     calculatedEndDate,
-    periodStartDate: extending && membership ? membership.startDate : today,
+    periodStartDate: extending && membership ? membership.startDate : registrationStart,
     periodEndDate: calculatedEndDate,
     daysDelta:
       extending && membership
         ? daysUntil(calculatedEndDate, membership.endDate)
-        : daysUntil(calculatedEndDate, today) + 1,
+        : daysUntil(calculatedEndDate, registrationStart) + 1,
   }
 }
 

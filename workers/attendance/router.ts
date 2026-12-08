@@ -13,6 +13,7 @@ import { DEVICE_COOKIE, deviceCookieRefresh } from '../devices/cookie.ts'
 import {
   KIOSK_FULL_NAME_FORMAT,
   KIOSK_RECEIPT_NAME_HEADER,
+  KIOSK_RECEIPT_TERMS_HEADER,
 } from '../../src/domain/kioskAttendance.ts'
 import { checkInKiosk } from './store.ts'
 const ATTENDANCE_BODY_BYTES = 4096
@@ -22,6 +23,7 @@ export async function kioskAttendanceResponse(
   environment: AuthEnvironment & { TEST_TODAY?: string },
   now = new Date().toISOString(),
 ): Promise<Response> {
+  const supportsContractTerms = request.headers.get(KIOSK_RECEIPT_TERMS_HEADER) === '1'
   try {
     if (environment.AUTH_ENABLED !== 'true')
       return authJson({ code: 'NOT_FOUND', message: '경로를 찾을 수 없습니다.' }, 404)
@@ -50,7 +52,7 @@ export async function kioskAttendanceResponse(
       environment.APP_ENV === 'test' && environment.TEST_TODAY
         ? addDays(environment.TEST_TODAY, 0)
         : todayInSeoul(new Date(now))
-    const { fullNameReceipt, ...receipt } = await checkInKiosk(
+    const { fullNameReceipt, remainingSessions, ...receipt } = await checkInKiosk(
       environment.DB,
       identity,
       body.selectionToken,
@@ -58,11 +60,21 @@ export async function kioskAttendanceResponse(
       today,
       now,
     )
-    return authJson(receipt, 200, {
+    const typedReceipt =
+      supportsContractTerms && remainingSessions !== undefined
+        ? { ...receipt, remainingSessions }
+        : receipt
+    return authJson(typedReceipt, 200, {
       ...deviceCookieRefresh(credential, configuration),
       ...(fullNameReceipt ? { [KIOSK_RECEIPT_NAME_HEADER]: KIOSK_FULL_NAME_FORMAT } : {}),
     })
   } catch (error) {
+    if (
+      error instanceof AuthError &&
+      !supportsContractTerms &&
+      (error.code === 'MEMBERSHIP_WEEKLY_LIMIT' || error.code === 'MEMBERSHIP_SESSIONS_EXHAUSTED')
+    )
+      return authJson({ code: 'ATTENDANCE_CHANGED', message: error.message }, error.status)
     if (error instanceof AuthError)
       return authJson(
         { code: error.code, message: error.message },

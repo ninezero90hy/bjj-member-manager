@@ -1,6 +1,14 @@
+import {
+  ATTENDANCE_CONTRACT_ALLOWED,
+  ATTENDANCE_CONTRACT_COLUMNS,
+  ATTENDANCE_CONTRACT_PRODUCT,
+  ATTENDANCE_CONTRACT_VALUES,
+  SAME_DAY_ATTENDANCE,
+  debitAttendanceSession,
+} from './contract.ts'
 import type { D1Database, D1DatabaseSession } from '@cloudflare/workers-types'
 import { parseKioskAttendance, type KioskAttendance } from '../../src/domain/kioskAttendance.ts'
-import { maskName } from '../../src/domain/membership.ts'
+import { membershipAttendanceWeek, maskName } from '../../src/domain/membership.ts'
 import { AuthError, credentialHash } from '../auth/http.ts'
 import type { DeviceIdentity } from '../devices/access.ts'
 import { CURRENT_DEVICE, reserveKioskRequest } from '../kiosk/lookups.ts'
@@ -65,6 +73,7 @@ export async function persistAttendance(
   now: string,
 ): Promise<ConfirmedAttendance> {
   const session = database.withSession('first-primary')
+  const week = membershipAttendanceWeek(today)
   const maskedName = maskName(eligible.displayName)
   const auditDisplayName = maskedName === eligible.displayName ? '회원 이름 숨김' : maskedName
   const operationId = FULL_NAME_RESULT_PREFIX + crypto.randomUUID(),
@@ -82,8 +91,8 @@ export async function persistAttendance(
       .prepare(
         `INSERT INTO idempotency_requests(id,dojo_id,requester_kiosk_device_id,idempotency_key,request_hash,response_status,response_json,created_at,expires_at)
       SELECT ?,?,?,?,?,200,'{}',?,? WHERE EXISTS(SELECT 1 ${CURRENT_SELECTION}
-      AND m.id=? AND m.version=? AND p.id=? AND p.version=? AND p.status='active' AND p.start_date<=? AND p.end_date>=?
-      AND ${NO_CURRENT_PAUSE}) ON CONFLICT DO NOTHING`,
+      AND m.id=? AND m.version=? AND p.id=? AND (p.version=? OR ${SAME_DAY_ATTENDANCE}) AND p.status='active' AND p.start_date<=? AND p.end_date>=?
+      AND ${NO_CURRENT_PAUSE} AND ${ATTENDANCE_CONTRACT_ALLOWED}) ON CONFLICT DO NOTHING`,
       )
       .bind(
         operationId,
@@ -102,11 +111,17 @@ export async function persistAttendance(
         today,
         today,
         today,
+        today,
+        today,
+        week.startDate,
+        week.endDate,
       ),
     session
       .prepare(
-        `INSERT INTO attendances(id,dojo_id,member_id,attendance_date,checked_in_at,source,kiosk_device_id,created_at)
-      SELECT ?,?,?,?,?,'kiosk',?,? WHERE ${OWN_RESULT} ON CONFLICT(dojo_id,member_id,attendance_date) DO NOTHING`,
+        `INSERT INTO attendances(id,dojo_id,member_id,attendance_date,checked_in_at,source,kiosk_device_id,created_at,${ATTENDANCE_CONTRACT_COLUMNS})
+      SELECT ?,?,?,?,?,'kiosk',?,?,${ATTENDANCE_CONTRACT_VALUES}
+      FROM membership_periods p CROSS JOIN (SELECT ? AS attendanceDay) observed ${ATTENDANCE_CONTRACT_PRODUCT} WHERE p.id = ? AND p.dojo_id = ? AND p.member_id = ? AND NOT ${SAME_DAY_ATTENDANCE} AND ${OWN_RESULT}
+      ON CONFLICT(dojo_id,member_id,attendance_date) DO NOTHING`,
       )
       .bind(
         attendanceId,
@@ -116,15 +131,34 @@ export async function persistAttendance(
         now,
         identity.id,
         now,
+        week.startDate,
+        week.endDate,
+        today,
+        eligible.periodId,
+        identity.branchId,
+        eligible.memberId,
+        today,
         operationId,
       ),
+    debitAttendanceSession(session, identity.branchId, eligible.memberId, attendanceId, now),
     session
       .prepare(
-        `UPDATE idempotency_requests SET response_json=(SELECT json_set(?,
-      '$.attendanceId',a.id,'$.checkedInAt',a.checked_in_at,'$.outcome',CASE WHEN a.id=? THEN 'created' ELSE 'already_checked_in' END,'$.replayed',json('false'))
+        `UPDATE idempotency_requests SET response_json=(SELECT json_patch(json_set(
+      json_patch(?,COALESCE(a.contract_receipt_json,'{}')),
+      '$.productName',json_extract(COALESCE(a.contract_receipt_json,?), '$.productName'),
+      '$.attendanceId',a.id,'$.checkedInAt',a.checked_in_at,'$.outcome',CASE WHEN a.id=? THEN 'created' ELSE 'already_checked_in' END,'$.replayed',json('false')),
+      CASE WHEN a.contract_type='sessions' THEN json_object('remainingSessions',a.remaining_sessions_after) ELSE '{}' END)
       FROM attendances a WHERE a.dojo_id=? AND a.member_id=? AND a.attendance_date=?) WHERE id=?`,
       )
-      .bind(snapshot, attendanceId, identity.branchId, eligible.memberId, today, operationId),
+      .bind(
+        snapshot,
+        snapshot,
+        attendanceId,
+        identity.branchId,
+        eligible.memberId,
+        today,
+        operationId,
+      ),
     session
       .prepare(
         `INSERT INTO audit_logs(id,dojo_id,member_id,actor_kiosk_device_id,operation,target_type,target_id,after_json,created_at)

@@ -80,6 +80,9 @@ async function verifySchema(database: D1Database) {
     { name: '0009_attendance_version.sql' },
     { name: '0010_remove_financial_records.sql' },
     { name: '0011_kiosk_persistent_credentials.sql' },
+    { name: '0012_membership_product_types.sql' },
+    { name: '0013_membership_contract_terms.sql' },
+    { name: '0014_attendance_contract_snapshot.sql' },
   ])
   const tables = await database
     .prepare(
@@ -1063,6 +1066,13 @@ async function verifyAttendanceConstraints(database: D1Database) {
       reason: '가상 출석 이력. 실제 체크인 아님.',
       created_at: FIXTURE_INSTANT,
       version: 1,
+      contract_period_id: null,
+      contract_product_id: null,
+      contract_type: null,
+      weekly_attendance_days: null,
+      attended_week_days: null,
+      remaining_sessions_after: null,
+      contract_receipt_json: null,
     },
   ])
   const duplicateAttendanceInstant = `${FIXTURE_REFERENCE_DATE}T01:00:00.000Z`

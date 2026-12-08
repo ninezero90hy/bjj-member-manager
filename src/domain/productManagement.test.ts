@@ -10,6 +10,8 @@ describe('지점 상품 계약', () => {
   it('개월·판매 여부와 별도 약정을 정규화한다', () => {
     expect(parseProductInput(input)).toEqual({
       ...input,
+      type: 'months',
+      weeklyAttendanceDays: 7,
       name: '1개월권',
       salesTerms: '별도 약정 혜택',
     })

@@ -1,3 +1,4 @@
+import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../domain/membershipProductTerms'
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { CalendarCheck, CreditCard, UserRound } from 'lucide-react'
 import { AdminStatusBadge } from '../components/shared'
@@ -174,6 +175,25 @@ export function MemberDetailWorkspace({
                 <dt>최근 구매 상품</dt>
                 <dd>{member.membership.productName}</dd>
               </div>
+              {member.membership.terms?.type === 'months' &&
+                member.membership.attendedWeekDays !== undefined && (
+                  <div>
+                    <dt>이번 주 출석 (월~일)</dt>
+                    <dd>
+                      {member.membership.attendedWeekDays}일 ·{' '}
+                      {member.membership.terms.weeklyAttendanceDays ===
+                      UNLIMITED_WEEKLY_ATTENDANCE_DAYS
+                        ? '무제한'
+                        : `주 ${member.membership.terms.weeklyAttendanceDays}일 약정`}
+                    </dd>
+                  </div>
+                )}
+              {member.membership.terms?.type === 'sessions' && (
+                <div>
+                  <dt>남은 횟수</dt>
+                  <dd>{member.membership.terms.remainingSessions}회</dd>
+                </div>
+              )}
             </dl>
           </div>
         )}

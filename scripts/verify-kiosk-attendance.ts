@@ -1,12 +1,24 @@
+import { membershipAttendanceWeek } from '../src/domain/membership.ts'
+import { createAdminAttendanceStore } from '../workers/attendance/admin-store.ts'
+import {
+  readAdminAttendanceMembers,
+  readAdminAttendanceMemberRange,
+} from '../workers/attendance/admin-queries.ts'
 import assert from 'node:assert/strict'
 import type { D1Database } from '@cloudflare/workers-types'
 import type { MemberActor } from '../workers/members/registration.ts'
-import { AuthError, credentialHash, randomCredential } from '../workers/auth/http.ts'
+import { AuthError, credentialHash, isRecord, randomCredential } from '../workers/auth/http.ts'
 import { requireDeviceIdentity } from '../workers/devices/access.ts'
 import { requireAttendanceEligibility } from '../workers/attendance/eligibility.ts'
 import { checkInKiosk, persistAttendance } from '../workers/attendance/store.ts'
 import { kioskAttendanceResponse } from '../workers/attendance/router.ts'
-import { parseKioskAttendance } from '../src/domain/kioskAttendance.ts'
+import { adminAttendanceResponse } from '../workers/attendance/admin-router.ts'
+import { memberManagementResponse } from '../workers/members/router.ts'
+import { kioskLookupResponse } from '../workers/kiosk/router.ts'
+import { sessionCsrf } from '../workers/auth/access.ts'
+import { parseAttendanceReceipt } from '../src/domain/adminAttendance.ts'
+import { parseKioskLookup } from '../src/domain/kioskLookup.ts'
+import { KIOSK_RECEIPT_TERMS_HEADER, parseKioskAttendance } from '../src/domain/kioskAttendance.ts'
 export const ATTENDANCE_NOW = '2026-10-07T00:00:00.000Z'
 /** 출석 검증마다 서로 다른 회원·기기와 해시 선택 토큰을 격리 D1에 준비한다. */
 export async function attendanceFixture(database: D1Database, actor: MemberActor) {
@@ -656,4 +668,463 @@ export async function verifyAttendanceEligibility(database: D1Database, actor: M
     0,
   )
   console.log('출석 자격의 확정 시작·종료일·환불·선택 만료·회원 버전·탈퇴·기기 해제 검증 통과.')
+}
+
+/** 양쪽 저장의 마지막 1회 경합·같은 주 기존 행 합산·상품 선택과 상세 전체를 확인한다. */
+export async function verifyTypedAttendance(database: D1Database, actor: MemberActor) {
+  const dojoId = 'rouge-suwon'
+  const credential = randomCredential()
+  await database
+    .prepare(
+      `INSERT INTO admin_sessions(id,admin_id,credential_hash,expires_at,created_at)
+    VALUES(?,?,?,?,?)`,
+    )
+    .bind(
+      crypto.randomUUID(),
+      actor.adminId,
+      await credentialHash(credential),
+      '2026-10-13T00:00:00.000Z',
+      ATTENDANCE_NOW,
+    )
+    .run()
+  const weekActor = { ...actor, credential }
+  const today = '2026-10-07'
+  const sessions = await attendanceFixture(database, actor)
+  await database
+    .prepare('UPDATE members SET phone=?,phone_last4=? WHERE id=?')
+    .bind('01000004329', '4329', sessions.memberId)
+    .run()
+  await database
+    .prepare(
+      `UPDATE membership_periods SET end_date='2026-10-12',
+    membership_type='sessions',weekly_attendance_days=NULL,remaining_sessions=1,
+    import_source='synthetic verified statement',import_total_sessions=1,import_initial_remaining_sessions=1
+    WHERE id=?`,
+    )
+    .bind(sessions.periodId)
+    .run()
+  const manual = createAdminAttendanceStore(database)
+  const input = { reason: '가상 계약 출석' }
+  const [kiosk, admin] = await Promise.all([
+    checkInKiosk(
+      database,
+      sessions.identity,
+      sessions.token,
+      'typed-session-kiosk-key',
+      today,
+      ATTENDANCE_NOW,
+    ),
+    manual.checkIn(
+      actor,
+      dojoId,
+      sessions.memberId,
+      input,
+      'typed-session-admin-key',
+      today,
+      ATTENDANCE_NOW,
+    ),
+  ])
+  assert.equal(kiosk.attendanceId, admin.attendanceId)
+  assert.deepEqual([kiosk.outcome, admin.outcome].sort(), ['already_checked_in', 'created'])
+  assert.equal(kiosk.remainingSessions, 0)
+  assert.equal(
+    (
+      await database
+        .prepare('SELECT remaining_sessions AS remaining FROM membership_periods WHERE id=?')
+        .bind(sessions.periodId)
+        .first<{ remaining: number }>()
+    )?.remaining,
+    0,
+  )
+  const nextDate = '2026-10-08'
+  const nextNow = `${nextDate}T00:00:00.000Z`
+  await assert.rejects(
+    () =>
+      manual.checkIn(
+        weekActor,
+        dojoId,
+        sessions.memberId,
+        input,
+        'typed-session-empty-next',
+        nextDate,
+        nextNow,
+      ),
+    (error: unknown) =>
+      error instanceof AuthError && error.code === 'MEMBERSHIP_SESSIONS_EXHAUSTED',
+  )
+  assert.equal(
+    (
+      await checkInKiosk(
+        database,
+        sessions.identity,
+        sessions.token,
+        'typed-session-kiosk-key',
+        today,
+        ATTENDANCE_NOW,
+      )
+    ).replayed,
+    true,
+  )
+
+  const monthly = await attendanceFixture(database, actor)
+  await database
+    .prepare('UPDATE members SET phone=?,phone_last4=? WHERE id=?')
+    .bind('01000004328', '4328', monthly.memberId)
+    .run()
+  await database
+    .prepare(
+      `UPDATE membership_periods SET start_date='2026-10-01',end_date='2026-10-31',
+    weekly_attendance_days=3 WHERE id=?`,
+    )
+    .bind(monthly.periodId)
+    .run()
+  const productId = 'rouge-suwon-month-1'
+  await database
+    .prepare(
+      `INSERT INTO membership_purchases
+    (id,dojo_id,member_id,period_id,product_id,product_name_snapshot,duration_months_snapshot,
+     sales_terms_snapshot_json,calculated_start_date,calculated_end_date,created_by_admin_id,purchased_at,created_at,weekly_attendance_days)
+    VALUES(?,?,?,?,?,'가상 주3 상품',1,'{}','2026-10-01','2026-10-31',?,?,?,3)`,
+    )
+    .bind(
+      crypto.randomUUID(),
+      dojoId,
+      monthly.memberId,
+      monthly.periodId,
+      productId,
+      actor.adminId,
+      '2026-10-01T00:00:00.000Z',
+      '2026-10-01T00:00:00.000Z',
+    )
+    .run()
+  for (const date of ['2026-10-05', '2026-10-06']) {
+    await database
+      .prepare(
+        `INSERT INTO attendances
+      (id,dojo_id,member_id,attendance_date,checked_in_at,source,created_by_admin_id,reason,created_at)
+      VALUES(?,?,?,?,?,'admin',?,'구 출석 가상 자료',?)`,
+      )
+      .bind(
+        crypto.randomUUID(),
+        dojoId,
+        monthly.memberId,
+        date,
+        `${date}T00:00:00.000Z`,
+        actor.adminId,
+        `${date}T00:00:00.000Z`,
+      )
+      .run()
+  }
+  await manual.checkIn(
+    weekActor,
+    dojoId,
+    monthly.memberId,
+    input,
+    'typed-week-wednesday',
+    today,
+    ATTENDANCE_NOW,
+  )
+  await assert.rejects(
+    () =>
+      manual.checkIn(
+        weekActor,
+        dojoId,
+        monthly.memberId,
+        input,
+        'typed-week-thursday',
+        nextDate,
+        nextNow,
+      ),
+    (error: unknown) => error instanceof AuthError && error.code === 'MEMBERSHIP_WEEKLY_LIMIT',
+  )
+  const environment = {
+    DB: database,
+    APP_ENV: 'test',
+    TEST_TODAY: nextDate,
+    AUTH_ENABLED: 'true',
+    GOOGLE_CLIENT_ID: 'local-test',
+    AUTH_ORIGIN: 'http://localhost:5173',
+  }
+  for (const { fixture, code } of [
+    { fixture: sessions, code: 'MEMBERSHIP_SESSIONS_EXHAUSTED' },
+    { fixture: monthly, code: 'MEMBERSHIP_WEEKLY_LIMIT' },
+  ]) {
+    await database
+      .prepare('UPDATE kiosk_selection_tokens SET expires_at=? WHERE token_hash=?')
+      .bind(`${nextDate}T00:00:30.000Z`, fixture.tokenHash)
+      .run()
+    for (const supportsTerms of [false, true]) {
+      const response = await kioskAttendanceResponse(
+        new Request(`${environment.AUTH_ORIGIN}/api/kiosk/check-ins?branchId=${dojoId}`, {
+          method: 'POST',
+          headers: {
+            Origin: environment.AUTH_ORIGIN,
+            Cookie: `bjj_kiosk=${fixture.credential}`,
+            'Content-Type': 'application/json',
+            'Idempotency-Key': `typed-denied-${supportsTerms}`,
+            ...(supportsTerms ? { [KIOSK_RECEIPT_TERMS_HEADER]: '1' } : {}),
+          },
+          body: JSON.stringify({ selectionToken: fixture.token }),
+        }),
+        environment,
+        nextNow,
+      )
+      assert.equal(response.status, 409)
+      const body = await response.json()
+      assert(body && typeof body === 'object' && 'code' in body)
+      assert.equal(body.code, supportsTerms ? code : 'ATTENDANCE_CHANGED')
+    }
+    const denied = await database
+      .prepare('SELECT id FROM attendances WHERE member_id=? AND attendance_date=?')
+      .bind(fixture.memberId, nextDate)
+      .first()
+    assert.equal(denied, null)
+  }
+  const range = { startDate: '2026-10-05', endDate: '2026-10-07' }
+  const filtered = await readAdminAttendanceMembers(
+    database,
+    actor,
+    dojoId,
+    range,
+    '',
+    true,
+    today,
+    ATTENDANCE_NOW,
+    null,
+    [productId],
+  )
+  assert(
+    filtered.members.some((member) => member.memberId === monthly.memberId && member.count === 3),
+  )
+  assert(!filtered.members.some((member) => member.memberId === sessions.memberId))
+  const detail = await readAdminAttendanceMemberRange(
+    database,
+    actor,
+    dojoId,
+    monthly.memberId,
+    range,
+    today,
+    ATTENDANCE_NOW,
+  )
+  assert.equal(detail.entries.length, 3)
+  assert.deepEqual(detail.entries[0].contract, {
+    type: 'months',
+    weeklyAttendanceDays: 3,
+    attendedWeekDays: 3,
+  })
+  assert.equal(detail.entries[1].contract, undefined)
+  await assert.rejects(
+    () =>
+      readAdminAttendanceMembers(
+        database,
+        actor,
+        dojoId,
+        range,
+        '',
+        true,
+        today,
+        ATTENDANCE_NOW,
+        null,
+        ['rouge-gwangju-month-1'],
+      ),
+    (error: unknown) => error instanceof AuthError && error.code === 'INVALID_ATTENDANCE_PRODUCT',
+  )
+  const future = await attendanceFixture(database, actor)
+  await database
+    .prepare('UPDATE members SET phone=?,phone_last4=? WHERE id=?')
+    .bind('01000004327', '4327', future.memberId)
+    .run()
+  await database
+    .prepare(
+      `UPDATE membership_periods SET end_date='2026-10-16', membership_type='sessions',
+    weekly_attendance_days=NULL,remaining_sessions=2,import_source='synthetic statement',
+    import_total_sessions=1,import_initial_remaining_sessions=1 WHERE id=?`,
+    )
+    .bind(future.periodId)
+    .run()
+  await database
+    .prepare(
+      `INSERT INTO membership_purchases
+    (id,dojo_id,member_id,period_id,product_id,product_name_snapshot,
+     sales_terms_snapshot_json,calculated_start_date,calculated_end_date,created_by_admin_id,purchased_at,created_at,
+     membership_type,weekly_attendance_days,total_sessions,initial_remaining_sessions)
+    VALUES(?,?,?,?,?,'가상 미래 구간','{"version":"synthetic"}','2026-10-12','2026-10-16',?,?,?,'sessions',NULL,1,1)`,
+    )
+    .bind(
+      crypto.randomUUID(),
+      dojoId,
+      future.memberId,
+      future.periodId,
+      productId,
+      actor.adminId,
+      ATTENDANCE_NOW,
+      ATTENDANCE_NOW,
+    )
+    .run()
+  const importedReceipt = await manual.checkIn(
+    weekActor,
+    dojoId,
+    future.memberId,
+    input,
+    'typed-import-before-extension',
+    today,
+    ATTENDANCE_NOW,
+  )
+  const importedSnapshot = await database
+    .prepare('SELECT contract_product_id AS productId FROM attendances WHERE id=?')
+    .bind(importedReceipt.attendanceId)
+    .first<{ productId: string | null }>()
+  assert(importedSnapshot)
+  assert.equal(importedSnapshot.productId, null)
+  const nextMonday = '2026-10-12'
+  await manual.checkIn(
+    weekActor,
+    dojoId,
+    monthly.memberId,
+    input,
+    'typed-week-next-monday',
+    nextMonday,
+    `${nextMonday}T00:00:00.000Z`,
+  )
+  assert.deepEqual(membershipAttendanceWeek('2027-01-01'), {
+    startDate: '2026-12-28',
+    endDate: '2027-01-03',
+  })
+  console.log(
+    '동일일 키오스크/관리자 마지막 1회 원자 차감과 과거 영수증, 구 행 합산·주 한도·다음 월요일, 구·신 기기 응답과 차단 시 미저장, 상품별 출석 집계 검증 통과.',
+  )
+  await verifyAdjustedAttendance(database, actor)
+}
+
+/** 관리자 잔여 정정 직후 두 인증 출석 경로가 같은 횟수권을 사용하는지 대조한다. */
+async function verifyAdjustedAttendance(database: D1Database, actor: MemberActor) {
+  const fixture = await attendanceFixture(database, actor)
+  const dojoId = fixture.identity.branchId
+  const origin = 'http://localhost:5173'
+  const lastFour = '5272'
+  await database.batch([
+    database
+      .prepare('UPDATE members SET phone=?,phone_last4=? WHERE id=?')
+      .bind(`0100000${lastFour}`, lastFour, fixture.memberId),
+    database
+      .prepare(
+        `UPDATE membership_periods SET membership_type='sessions',weekly_attendance_days=NULL,
+          remaining_sessions=2,import_source='synthetic verified statement',
+          import_total_sessions=4,import_initial_remaining_sessions=2 WHERE id=?`,
+      )
+      .bind(fixture.periodId),
+  ])
+  const environment = {
+    DB: database,
+    APP_ENV: 'test',
+    TEST_TODAY: '2026-10-07',
+    AUTH_ENABLED: 'true',
+    GOOGLE_CLIENT_ID: 'local-test',
+    AUTH_ORIGIN: origin,
+  }
+  const dependencies = { now: () => new Date(ATTENDANCE_NOW) }
+  const memberUrl = `${origin}/api/admin/dojos/${dojoId}/members/${fixture.memberId}`
+  const adminHeaders = {
+    Cookie: `bjj_admin=${actor.credential}`,
+    'X-CSRF-Token': await sessionCsrf(actor.credential),
+  }
+  const kioskHeaders = {
+    Cookie: `bjj_kiosk=${fixture.credential}`,
+    [KIOSK_RECEIPT_TERMS_HEADER]: '1',
+  }
+  const request = (url: string, headers: Record<string, string>, key: string, body: unknown) =>
+    new Request(url, {
+      method: 'POST',
+      headers: {
+        ...headers,
+        Origin: origin,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': key,
+      },
+      body: JSON.stringify(body),
+    })
+  const adjust = (remainingSessions: number, version: number) =>
+    memberManagementResponse(
+      request(
+        `${memberUrl}/session-adjustments`,
+        adminHeaders,
+        `adjust-attendance-remaining-${version}`,
+        {
+          memberVersion: version,
+          periodId: fixture.periodId,
+          periodVersion: version,
+          remainingSessions,
+          reason: '가상 잔여와 출석 확인',
+        },
+      ),
+      environment,
+      dependencies,
+    )
+  const read = () =>
+    database
+      .prepare(
+        `SELECT p.remaining_sessions AS remaining, p.version,
+          (SELECT count(*) FROM attendances a WHERE a.dojo_id = p.dojo_id AND a.member_id = p.member_id) AS attendances
+        FROM membership_periods p WHERE p.id = ?`,
+      )
+      .bind(fixture.periodId)
+      .first<{ remaining: number; version: number; attendances: number }>()
+  const checkIn = async (stage: 'zero' | 'restored') => {
+    const kioskUrl = (path: string) => `${origin}/api/kiosk/${path}?branchId=${dojoId}`
+    const lookup = await kioskLookupResponse(
+      request(kioskUrl('member-lookups'), kioskHeaders, `adjust-attendance-lookup-${stage}`, {
+        lastFour,
+      }),
+      environment,
+      ATTENDANCE_NOW,
+    )
+    assert.equal(lookup.status, 200)
+    const candidates = parseKioskLookup(await lookup.json())
+    assert.equal(candidates.candidates.length, 1)
+    const [selected] = candidates.candidates
+    assert(selected)
+    return Promise.all([
+      kioskAttendanceResponse(
+        request(kioskUrl('check-ins'), kioskHeaders, `adjust-attendance-kiosk-${stage}`, {
+          selectionToken: selected.selectionToken,
+        }),
+        environment,
+        ATTENDANCE_NOW,
+      ),
+      adminAttendanceResponse(
+        request(`${memberUrl}/attendances`, adminHeaders, `adjust-attendance-admin-${stage}`, {
+          reason: '가상 수동 출석',
+        }),
+        environment,
+        dependencies,
+      ),
+    ])
+  }
+
+  assert.equal((await adjust(0, 1)).status, 200)
+  const exhausted = { remaining: 0, version: 2, attendances: 0 }
+  assert.deepEqual(await read(), exhausted)
+  for (const denied of await checkIn('zero')) {
+    assert.equal(denied.status, 409)
+    const body: unknown = await denied.json()
+    assert(isRecord(body))
+    assert.equal(body.code, 'MEMBERSHIP_SESSIONS_EXHAUSTED')
+  }
+  assert.deepEqual(await read(), exhausted)
+
+  assert.equal((await adjust(2, 2)).status, 200)
+  const [kiosk, admin] = await checkIn('restored')
+  assert.equal(kiosk.status, 200)
+  assert.equal(admin.status, 200)
+  const kioskReceipt = parseKioskAttendance(await kiosk.json())
+  const adminReceipt = parseAttendanceReceipt(await admin.json(), dojoId)
+  assert.equal(kioskReceipt.attendanceId, adminReceipt.attendanceId)
+  assert.deepEqual([kioskReceipt.outcome, adminReceipt.outcome].sort(), [
+    'already_checked_in',
+    'created',
+  ])
+  assert.deepEqual(await read(), { remaining: 1, version: 4, attendances: 1 })
+  console.log(
+    '관리자 0회 조정 후 키오스크·관리자 인증 POST 모두 출석·차감 없음, 2회 복원 후 동시 POST 한 건·1회 차감 검증 통과.',
+  )
 }

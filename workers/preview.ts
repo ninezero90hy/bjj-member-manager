@@ -1,3 +1,5 @@
+import { PRODUCT_TERMS_HEADER } from '../src/domain/productManagement.ts'
+import { legacyMembershipHistory, purchaseHistoryTerms } from './members/history.ts'
 import type { D1Database, D1Meta, D1PreparedStatement } from '@cloudflare/workers-types'
 import { addDays, todayInSeoul } from '../src/domain/membership.ts'
 import { AuthError } from './auth/http.ts'
@@ -317,7 +319,8 @@ export function createD1PreviewReader(
         database
           .prepare(
             `SELECT id, name, duration_months AS durationMonths
-            FROM membership_products WHERE dojo_id = ? AND is_active = 1 ORDER BY duration_months, id`,
+            FROM membership_products WHERE dojo_id = ? AND is_active = 1 AND membership_type = 'months'
+            ORDER BY duration_months, id`,
           )
           .bind(branchId),
       )
@@ -370,6 +373,8 @@ export function createD1PreviewReader(
         ),
         historyRows<MembershipPurchaseHistory>(
           `id, period_id AS periodId, product_name_snapshot AS productName, duration_months_snapshot AS durationMonths,
+            total_sessions AS totalSessions, initial_remaining_sessions AS initialRemainingSessions,
+            initial_remaining_reason AS initialRemainingReason,
             calculated_start_date AS calculatedStartDate, calculated_end_date AS calculatedEndDate,
             CAST(COALESCE(json_extract(sales_terms_snapshot_json, '$.description'), '') AS TEXT) AS salesTerms, purchased_at AS purchasedAt`,
           'membership_purchases',
@@ -403,7 +408,7 @@ export function createD1PreviewReader(
         branchId,
         memberId,
         periods,
-        purchases,
+        purchases: purchases.map(purchaseHistoryTerms),
         payments,
         refunds,
         pauses,
@@ -489,7 +494,11 @@ export async function previewResponse(
       const history = await reader.history(route.branchId, route.memberId, route.page)
       if (!history)
         return jsonResponse({ code: 'NOT_FOUND', message: '회원을 찾을 수 없습니다.' }, 404)
-      return jsonResponse(history)
+      return jsonResponse(
+        request.headers.get(PRODUCT_TERMS_HEADER) === '1'
+          ? history
+          : legacyMembershipHistory(history),
+      )
     }
     const [members, products] = await Promise.all([
       reader.members(route.branchId),

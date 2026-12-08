@@ -34,7 +34,15 @@ it('상품 저장의 오래된 버전 영수증을 성공으로 인정하지 않
     productManagement.save(
       'dojo',
       'product',
-      { name: '1개월권', durationMonths: 1, isActive: false, salesTerms: '', version: 1 },
+      {
+        name: '1개월권',
+        type: 'months',
+        durationMonths: 1,
+        weeklyAttendanceDays: 7,
+        isActive: false,
+        salesTerms: '',
+        version: 1,
+      },
       'synthetic-product-key',
       'csrf',
       1,

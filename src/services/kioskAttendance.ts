@@ -2,6 +2,7 @@ import { requestApi } from './apiRequest'
 import {
   KIOSK_FULL_NAME_FORMAT,
   KIOSK_RECEIPT_NAME_HEADER,
+  KIOSK_RECEIPT_TERMS_HEADER,
   parseKioskAttendance,
   type KioskAttendance,
 } from '../domain/kioskAttendance'
@@ -12,6 +13,8 @@ export type KioskAttendanceView = Omit<KioskAttendance, 'displayName'> & {
 
 const REJECTION_MESSAGES: Readonly<Record<string, string>> = {
   MEMBERSHIP_REFUNDED: '환불로 이용이 중지됐습니다. 안내 데스크에 확인해주세요.',
+  MEMBERSHIP_WEEKLY_LIMIT: '이번 주(월~일) 출석 한도에 도달했습니다. 운영자에게 문의해주세요.',
+  MEMBERSHIP_SESSIONS_EXHAUSTED: '남은 횟수가 없어 출석할 수 없습니다. 운영자에게 문의해주세요.',
   MEMBERSHIP_PAUSED: '휴회 중에는 출석할 수 없습니다.',
   MEMBERSHIP_EXPIRED: '회원권이 만료되어 출석할 수 없습니다.',
   MEMBERSHIP_NOT_STARTED: '회원권 시작일 전에는 출석할 수 없습니다.',
@@ -33,7 +36,12 @@ export async function saveKioskAttendance(
       credentials: 'same-origin',
       cache: 'no-store',
       signal,
-      headers: { 'Content-Type': 'application/json', 'X-Bjj-Request': '1', 'Idempotency-Key': key },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Bjj-Request': '1',
+        'Idempotency-Key': key,
+        [KIOSK_RECEIPT_TERMS_HEADER]: '1',
+      },
       body: JSON.stringify({ selectionToken }),
     },
   )

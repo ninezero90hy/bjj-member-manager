@@ -1,3 +1,12 @@
+import {
+  ATTENDANCE_CONTRACT_ALLOWED,
+  ATTENDANCE_CONTRACT_COLUMNS,
+  ATTENDANCE_CONTRACT_PRODUCT,
+  ATTENDANCE_CONTRACT_VALUES,
+  SAME_DAY_ATTENDANCE,
+  debitAttendanceSession,
+  requireAttendanceContract,
+} from './contract.ts'
 import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types'
 import {
   parseManualAttendance,
@@ -7,7 +16,11 @@ import {
   type AttendanceCorrection,
   type AttendanceReceipt,
 } from '../../src/domain/adminAttendance.ts'
-import { evaluateAttendanceMembership, todayInSeoul } from '../../src/domain/membership.ts'
+import {
+  evaluateAttendanceMembership,
+  membershipAttendanceWeek,
+  todayInSeoul,
+} from '../../src/domain/membership.ts'
 import { AuthError, credentialHash } from '../auth/http.ts'
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from '../members/registration.ts'
 import { createMemberQueryStore } from '../members/queries.ts'
@@ -17,8 +30,38 @@ const RESULT_LIFETIME_MS = 24 * 60 * 60 * 1000
 const OWN_ATTENDANCE = 'EXISTS(SELECT 1 FROM idempotency_requests WHERE id=?)'
 /** 수동 출석 예약 직전 현재 회원·기간 버전과 실제 이용 가능한 날짜를 다시 검사한다. */
 export const CURRENT_ADMIN_ATTENDANCE_MEMBER = `EXISTS(SELECT 1 FROM members m JOIN membership_periods p ON p.id=m.current_period_id AND p.dojo_id=m.dojo_id AND p.member_id=m.id
- WHERE m.dojo_id=? AND m.id=? AND m.withdrawn_at IS NULL AND m.version=? AND p.id=? AND p.version=? AND p.status='active' AND p.start_date<=? AND p.end_date>=?
- AND NOT EXISTS(SELECT 1 FROM membership_pauses pause WHERE pause.dojo_id=m.dojo_id AND pause.member_id=m.id AND pause.period_id=p.id AND pause.status<>'cancelled' AND pause.actual_start_date<=? AND pause.actual_end_date>=?))`
+ WHERE m.dojo_id=? AND m.id=? AND m.withdrawn_at IS NULL AND m.version=? AND p.id=? AND (p.version=? OR ${SAME_DAY_ATTENDANCE}) AND p.status='active' AND p.start_date<=? AND p.end_date>=?
+ AND NOT EXISTS(SELECT 1 FROM membership_pauses pause WHERE pause.dojo_id=m.dojo_id AND pause.member_id=m.id AND pause.period_id=p.id AND pause.status<>'cancelled' AND pause.actual_start_date<=? AND pause.actual_end_date>=?) AND ${ATTENDANCE_CONTRACT_ALLOWED})`
+
+/** 조회와 경합 검증에 동일한 현재 회원 출석 예약 조건을 구성한다. */
+export function adminAttendanceMemberCondition(
+  dojoId: string,
+  memberId: string,
+  memberVersion: number,
+  periodId: string,
+  periodVersion: number,
+  today: string,
+) {
+  const week = membershipAttendanceWeek(today)
+  return {
+    sql: CURRENT_ADMIN_ATTENDANCE_MEMBER,
+    bindings: [
+      dojoId,
+      memberId,
+      memberVersion,
+      periodId,
+      periodVersion,
+      today,
+      today,
+      today,
+      today,
+      today,
+      today,
+      week.startDate,
+      week.endDate,
+    ],
+  }
+}
 
 async function replayResult(
   database: D1Database,
@@ -130,13 +173,35 @@ export async function persistAdminAttendance(
     )
   }
   if (!correction) {
+    const week = membershipAttendanceWeek(today)
     writes.push(
       session
         .prepare(
-          `INSERT INTO attendances(id,dojo_id,member_id,attendance_date,checked_in_at,source,created_by_admin_id,reason,created_at)
-      SELECT ?,?,?,?,?,'admin',?,?,? WHERE ${OWN_ATTENDANCE} ON CONFLICT(dojo_id,member_id,attendance_date) DO NOTHING`,
+          `INSERT INTO attendances(id,dojo_id,member_id,attendance_date,checked_in_at,source,created_by_admin_id,reason,created_at,${ATTENDANCE_CONTRACT_COLUMNS})
+      SELECT ?,?,?,?,?,'admin',?,?,?,${ATTENDANCE_CONTRACT_VALUES}
+      FROM members m JOIN membership_periods p ON p.id = m.current_period_id AND p.dojo_id = m.dojo_id AND p.member_id = m.id
+      CROSS JOIN (SELECT ? AS attendanceDay) observed ${ATTENDANCE_CONTRACT_PRODUCT}
+      WHERE m.dojo_id = ? AND m.id = ? AND NOT ${SAME_DAY_ATTENDANCE} AND ${OWN_ATTENDANCE}
+      ON CONFLICT(dojo_id,member_id,attendance_date) DO NOTHING`,
         )
-        .bind(attendanceId, dojoId, memberId, today, now, actor.adminId, reason, now, operationId),
+        .bind(
+          attendanceId,
+          dojoId,
+          memberId,
+          today,
+          now,
+          actor.adminId,
+          reason,
+          now,
+          week.startDate,
+          week.endDate,
+          today,
+          dojoId,
+          memberId,
+          today,
+          operationId,
+        ),
+      debitAttendanceSession(session, dojoId, memberId, attendanceId, now),
     )
     writes.push(
       session
@@ -215,6 +280,15 @@ export async function persistAdminAttendance(
   if (results[0].results[0]?.allowed !== 1)
     throw new AuthError('FORBIDDEN', '현재 출석 변경 권한이 없습니다.', 403)
   const saved = results.at(-1)?.results[0]
+  if (!saved && !correction) {
+    const current = await createMemberQueryStore(database).find(actor, dojoId, memberId, today, now)
+    if (current?.membership && !current.withdrawnAt) {
+      const eligibility = evaluateAttendanceMembership(current.membership, today)
+      if (!eligibility.allowed)
+        throw new AuthError(eligibility.code, '현재 회원권으로 출석할 수 없습니다.', 409)
+      await requireAttendanceContract(session, dojoId, memberId, current.membership.id, today)
+    }
+  }
   if (!saved || saved.dojoId !== dojoId || saved.hash !== hash)
     throw new AuthError(
       'CONFLICT',
@@ -261,6 +335,8 @@ export function createAdminAttendanceStore(database: D1Database) {
       if (!eligibility.allowed)
         throw new AuthError(eligibility.code, '현재 회원권으로 출석할 수 없습니다.', 409)
       if (!member.membership || !member.currentPeriodVersion) throw new Error('현재 기간 없음')
+      const session = database.withSession('first-primary')
+      await requireAttendanceContract(session, dojoId, memberId, member.membership.id, today)
       return persistAdminAttendance(
         database,
         actor,
@@ -271,20 +347,14 @@ export function createAdminAttendanceStore(database: D1Database) {
         validated.reason,
         today,
         now,
-        {
-          sql: CURRENT_ADMIN_ATTENDANCE_MEMBER,
-          bindings: [
-            dojoId,
-            memberId,
-            member.version,
-            member.membership.id,
-            member.currentPeriodVersion,
-            today,
-            today,
-            today,
-            today,
-          ],
-        },
+        adminAttendanceMemberCondition(
+          dojoId,
+          memberId,
+          member.version,
+          member.membership.id,
+          member.currentPeriodVersion,
+          today,
+        ),
       )
     },
     async correct(

@@ -1,3 +1,4 @@
+import { parseAttendanceProductIds } from '../../src/domain/attendanceMembers.ts'
 import { assertSessionCsrf } from '../auth/access.ts'
 import { createAdminAttendanceStore } from './admin-store.ts'
 import {
@@ -84,6 +85,7 @@ export async function adminAttendanceResponse(
         'q',
         'includeExpired',
         'selectedMemberId',
+        'productIds',
       ]
       if (
         [...url.searchParams.keys()].some(
@@ -102,6 +104,8 @@ export async function adminAttendanceResponse(
       parameters.delete('q')
       parameters.delete('includeExpired')
       parameters.delete('selectedMemberId')
+      const productIds = parseAttendanceProductIds(parameters.get('productIds'))
+      parameters.delete('productIds')
       const range = resolveAttendanceRange(parseAttendanceRangeSearch(parameters, today), today)
       return authJson(
         await readAdminAttendanceMembers(
@@ -114,6 +118,7 @@ export async function adminAttendanceResponse(
           today,
           now,
           selectedMemberId,
+          productIds,
         ),
       )
     }

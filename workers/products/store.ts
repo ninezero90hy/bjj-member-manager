@@ -4,22 +4,30 @@ import {
   parseProductEdit,
   parseManagedProduct,
   type ProductInput,
-  type ProductEdit,
 } from '../../src/domain/productManagement.ts'
+import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../../src/domain/membershipProductTerms.ts'
 import { AuthError, credentialHash } from '../auth/http.ts'
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from '../members/registration.ts'
 import { commitBusinessMutation, OWN_MUTATION } from '../business/mutation.ts'
 
 const PRODUCT_COLUMNS = `id, dojo_id AS branchId, name, duration_months AS durationMonths,
-  is_active AS isActive, sales_terms AS salesTerms, version`
+  is_active AS isActive, sales_terms AS salesTerms, version, membership_type AS type,
+  weekly_attendance_days AS weeklyAttendanceDays, total_sessions AS totalSessions`
 type ProductRow = {
   id: string
   branchId: string
   name: string
-  durationMonths: number
+  durationMonths: number | null
+  type: string
+  weeklyAttendanceDays: number | null
+  totalSessions: number | null
   isActive: number
   salesTerms: string
   version: number
+}
+
+function usesLegacyTerms(input: unknown) {
+  return input !== null && typeof input === 'object' && !('type' in input)
 }
 
 /** 상품은 허용 지점에서만 읽고 변경하며 기존 구매·결제·기간 행에는 쓰지 않는다. */
@@ -28,21 +36,39 @@ export function createProductStore(database: D1Database) {
     actor: MemberActor,
     dojoId: string,
     productId: string,
-    input: ProductInput | ProductEdit,
+    validated: ProductInput,
     key: string,
     now: string,
-    creating: boolean,
+    legacy: boolean,
+    version = 0,
   ) {
-    const validated = creating ? parseProductInput(input) : parseProductEdit(input)
-    const version = creating ? 0 : parseProductEdit(input).version
+    const creating = version === 0
     const operation = creating ? 'product_create' : 'product_edit'
     const condition = creating
       ? { sql: '1', bindings: [] }
       : {
-          sql: 'EXISTS (SELECT 1 FROM membership_products WHERE dojo_id = ? AND id = ? AND version = ?)',
-          bindings: [dojoId, productId, version],
+          sql: `EXISTS (SELECT 1 FROM membership_products WHERE dojo_id = ? AND id = ? AND version = ?${legacy ? " AND membership_type = 'months' AND weekly_attendance_days = ?" : ''})`,
+          bindings: [
+            dojoId,
+            productId,
+            version,
+            ...(legacy ? [UNLIMITED_WEEKLY_ATTENDANCE_DAYS] : []),
+          ],
         }
     const after = JSON.stringify({ ...validated, version: version + 1 })
+    const legacyPayload =
+      validated.type === 'months'
+        ? {
+            name: validated.name,
+            durationMonths: validated.durationMonths,
+            isActive: validated.isActive,
+            salesTerms: validated.salesTerms,
+            ...(!creating ? { version } : {}),
+          }
+        : validated
+    const durationMonths = validated.type === 'months' ? validated.durationMonths : null
+    const weeklyAttendanceDays = validated.type === 'months' ? validated.weeklyAttendanceDays : null
+    const totalSessions = validated.type === 'sessions' ? validated.totalSessions : null
     return commitBusinessMutation(
       database,
       actor,
@@ -50,7 +76,10 @@ export function createProductStore(database: D1Database) {
       key,
       now,
       operation,
-      { productId, ...validated },
+      {
+        productId,
+        ...(legacy ? legacyPayload : { ...validated, ...(!creating ? { version } : {}) }),
+      },
       { branchId: dojoId, targetId: productId, version: version + 1 },
       condition,
       (operationId) => {
@@ -58,7 +87,7 @@ export function createProductStore(database: D1Database) {
           .prepare(
             `INSERT INTO audit_logs
           (id, dojo_id, actor_admin_id, operation, target_type, target_id, before_json, after_json, created_at)
-          SELECT ?, ?, ?, ?, 'product', ?, ${creating ? 'NULL' : "(SELECT json_object('name', name, 'durationMonths', duration_months, 'isActive', is_active, 'salesTerms', sales_terms, 'version', version) FROM membership_products WHERE dojo_id = ? AND id = ?)"}, ?, ?
+          SELECT ?, ?, ?, ?, 'product', ?, ${creating ? 'NULL' : "(SELECT json_object('name', name, 'durationMonths', duration_months, 'type', membership_type, 'weeklyAttendanceDays', weekly_attendance_days, 'totalSessions', total_sessions, 'isActive', is_active, 'salesTerms', sales_terms, 'version', version) FROM membership_products WHERE dojo_id = ? AND id = ?)"}, ?, ?
           WHERE ${OWN_MUTATION}`,
           )
           .bind(
@@ -78,18 +107,21 @@ export function createProductStore(database: D1Database) {
             database
               .prepare(
                 `INSERT INTO membership_products
-          (id, dojo_id, name, duration_months, is_active, sales_terms, created_at, updated_at)
-          SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE ${OWN_MUTATION}`,
+          (id, dojo_id, name, duration_months, is_active, sales_terms, created_at, updated_at, membership_type, weekly_attendance_days, total_sessions)
+          SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${OWN_MUTATION}`,
               )
               .bind(
                 productId,
                 dojoId,
                 validated.name,
-                validated.durationMonths,
+                durationMonths,
                 Number(validated.isActive),
                 validated.salesTerms,
                 now,
                 now,
+                validated.type,
+                weeklyAttendanceDays,
+                totalSessions,
                 operationId,
               ),
           ]
@@ -97,14 +129,17 @@ export function createProductStore(database: D1Database) {
           audit,
           database
             .prepare(
-              `UPDATE membership_products SET name = ?, duration_months = ?, is_active = ?, sales_terms = ?, version = version + 1, updated_at = ?
+              `UPDATE membership_products SET name = ?, duration_months = ?, is_active = ?, sales_terms = ?, membership_type = ?, weekly_attendance_days = ?, total_sessions = ?, version = version + 1, updated_at = ?
           WHERE dojo_id = ? AND id = ? AND version = ? AND ${OWN_MUTATION}`,
             )
             .bind(
               validated.name,
-              validated.durationMonths,
+              durationMonths,
               Number(validated.isActive),
               validated.salesTerms,
+              validated.type,
+              weeklyAttendanceDays,
+              totalSessions,
               now,
               dojoId,
               productId,
@@ -141,30 +176,33 @@ export function createProductStore(database: D1Database) {
         if ('allowed' in row) throw new Error('상품 응답을 확인할 수 없습니다.')
         if (row.isActive !== 0 && row.isActive !== 1)
           throw new Error('상품 판매 상태를 확인할 수 없습니다.')
-        return parseManagedProduct({ ...row, isActive: row.isActive === 1 }, dojoId)
+        const { type, durationMonths, weeklyAttendanceDays, totalSessions, ...common } = row
+        const terms =
+          type === 'months'
+            ? { type, durationMonths, weeklyAttendanceDays }
+            : { type, totalSessions }
+        return parseManagedProduct({ ...common, ...terms, isActive: row.isActive === 1 }, dojoId)
       })
       return {
         branchId: dojoId,
         products,
       }
     },
-    async create(
-      actor: MemberActor,
-      dojoId: string,
-      input: ProductInput,
-      key: string,
-      now: string,
-    ) {
+    async create(actor: MemberActor, dojoId: string, input: unknown, key: string, now: string) {
+      const validated = parseProductInput(input)
       const productId = await credentialHash(`product:${actor.adminId}:${key}`)
-      return save(actor, dojoId, productId, input, key, now, true)
+      return save(actor, dojoId, productId, validated, key, now, usesLegacyTerms(input))
     },
-    edit: (
+    edit(
       actor: MemberActor,
       dojoId: string,
       productId: string,
-      input: ProductEdit,
+      input: unknown,
       key: string,
       now: string,
-    ) => save(actor, dojoId, productId, input, key, now, false),
+    ) {
+      const { version, ...validated } = parseProductEdit(input)
+      return save(actor, dojoId, productId, validated, key, now, usesLegacyTerms(input), version)
+    },
   }
 }

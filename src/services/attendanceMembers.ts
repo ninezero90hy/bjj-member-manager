@@ -1,5 +1,6 @@
 import { parseAttendanceMembers, type AttendanceRangeSelection } from '../domain/adminAttendance'
 import {
+  ATTENDANCE_PRODUCT_FILTER_ERROR,
   type AttendanceMemberFilters,
   type AttendanceMembersQueryResult,
 } from '../domain/attendanceMembers'
@@ -20,6 +21,7 @@ export async function loadAttendanceMembers(
     q: filters.q.trim(),
     includeExpired: String(filters.includeExpired),
   })
+  if (filters.productIds?.length) query.set('productIds', filters.productIds.join(','))
   if (selectedMemberId) query.set('selectedMemberId', selectedMemberId)
   const { response, body } = await requestApi(
     `/api/admin/dojos/${encodeURIComponent(branchId)}/attendances/members?${query}`,
@@ -36,7 +38,11 @@ export async function loadAttendanceMembers(
       body && typeof body === 'object' && 'code' in body && typeof body.code === 'string'
         ? body.code
         : 'ATTENDANCE_REQUEST_FAILED'
-    throw new AdminAuthError(code, '회원별 출석을 불러오지 못했습니다.', response.status)
+    const message =
+      code === 'INVALID_ATTENDANCE_PRODUCT'
+        ? ATTENDANCE_PRODUCT_FILTER_ERROR
+        : '회원별 출석을 불러오지 못했습니다.'
+    throw new AdminAuthError(code, message, response.status)
   }
   return parseAttendanceMembers(
     body,
@@ -45,5 +51,6 @@ export async function loadAttendanceMembers(
     filters.q,
     filters.includeExpired,
     selectedMemberId,
+    filters.productIds,
   )
 }

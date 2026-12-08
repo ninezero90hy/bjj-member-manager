@@ -4,6 +4,15 @@ import { parseMemberVersion } from './memberChanges.ts'
 export const MEMBERSHIP_CONTRACT_NOTICE =
   '회원권 이용기간은 시작일을 포함하여 달력상의 개월 수로 계산합니다. 시작일에서 약정 개월 수가 지난 달에 같은 일자가 있으면 그 전날까지, 해당 일자가 없으면 그 달의 마지막 날까지 이용할 수 있습니다. 매월 1일 시작하는 회원권은 약정 기간의 마지막 이용 월 말일까지 이용할 수 있습니다. 종료일은 마지막 이용 가능일이며, 시설 운영시간 내 이용할 수 있습니다. 종료일이 토요일 또는 공휴일이라는 이유만으로 이용기간이 자동 연장되지는 않습니다. 휴회 및 시설 휴관에 따른 기간 조정은 별도 규정에 따릅니다.'
 export const PAYMENT_METHODS = ['cash', 'card', 'bank_transfer', 'other'] as const
+export const SESSION_MEMBERSHIP_CONTRACT_NOTICE =
+  '횟수권은 시작일과 종료일을 포함한 약정 기간에 사용할 수 있습니다. 출석할 때 남은 횟수가 1회 줄며 약정 기간이 끝나거나 남은 횟수가 없으면 출석할 수 없습니다.'
+
+export type SessionPurchaseInput = {
+  startDate: string
+  endDate: string
+  initialRemainingSessions?: number
+  initialRemainingReason?: string
+}
 export type PurchaseInput = {
   productId: string
   productVersion: number
@@ -14,6 +23,7 @@ export type PurchaseInput = {
   note: string
   expectedToday: string
   termsConfirmed: true
+  sessionPurchase?: SessionPurchaseInput
 }
 const MAX_PURCHASE_NOTE = 2_000
 const PURCHASE_FIELDS = [
@@ -26,7 +36,44 @@ const PURCHASE_FIELDS = [
   'note',
   'expectedToday',
   'termsConfirmed',
+  'sessionPurchase',
 ]
+
+function parseSessionPurchase(value: unknown): SessionPurchaseInput {
+  if (
+    value === null ||
+    typeof value !== 'object' ||
+    Array.isArray(value) ||
+    Object.keys(value).some(
+      (key) =>
+        !['startDate', 'endDate', 'initialRemainingSessions', 'initialRemainingReason'].includes(
+          key,
+        ),
+    ) ||
+    !('startDate' in value) ||
+    typeof value.startDate !== 'string' ||
+    !('endDate' in value) ||
+    typeof value.endDate !== 'string'
+  )
+    throw new RangeError('횟수권 이용기간을 확인해주세요.')
+  const startDate = addDays(value.startDate, 0)
+  const endDate = addDays(value.endDate, 0)
+  if (startDate > endDate) throw new RangeError('횟수권 이용기간 순서를 확인해주세요.')
+  const result: SessionPurchaseInput = { startDate, endDate }
+  if ('initialRemainingSessions' in value) {
+    const initial = value.initialRemainingSessions
+    if (typeof initial !== 'number' || !Number.isSafeInteger(initial) || initial < 1)
+      throw new RangeError('초기 남은 횟수를 확인해주세요.')
+    result.initialRemainingSessions = initial
+  }
+  if ('initialRemainingReason' in value) {
+    const reason = value.initialRemainingReason
+    if (typeof reason !== 'string' || reason.length > MAX_PURCHASE_NOTE || reason.includes('\0'))
+      throw new RangeError('초기 남은 횟수 사유를 확인해주세요.')
+    result.initialRemainingReason = reason.trim()
+  }
+  return result
+}
 
 /** 구매 시 확인한 버전·결제 조건만 받아 계산된 종료일이나 임의 역할을 신뢰하지 않는다. */
 export function parsePurchaseInput(value: unknown): PurchaseInput {
@@ -68,6 +115,9 @@ export function parsePurchaseInput(value: unknown): PurchaseInput {
     note: value.note.trim(),
     expectedToday: addDays(value.expectedToday, 0),
     termsConfirmed: true,
+    ...('sessionPurchase' in value
+      ? { sessionPurchase: parseSessionPurchase(value.sessionPurchase) }
+      : {}),
   }
 }
 
@@ -88,6 +138,22 @@ export function createPurchaseSalesTerms(product: {
     salesTerms: product.salesTerms,
     description: `${MEMBERSHIP_CONTRACT_NOTICE} 별도 약정 혜택: ${product.salesTerms || '없음'}`,
     contractNotice: MEMBERSHIP_CONTRACT_NOTICE,
+    termsConfirmed: true,
+  })
+}
+
+/** 횟수권 구매가 확정한 날짜 기준과 약정 혜택을 이력 설명으로 보존한다. */
+export function createSessionPurchaseSalesTerms(salesTerms: string): string {
+  return JSON.stringify({
+    version: 'calendar-sessions-v1',
+    durationUnit: 'session',
+    weekendHolidayAutoExtension: false,
+    minimumDaysGuaranteed: false,
+    startDayIncluded: true,
+    endDayIncluded: true,
+    salesTerms,
+    description: `${SESSION_MEMBERSHIP_CONTRACT_NOTICE} 별도 약정 혜택: ${salesTerms || '없음'}`,
+    contractNotice: SESSION_MEMBERSHIP_CONTRACT_NOTICE,
     termsConfirmed: true,
   })
 }

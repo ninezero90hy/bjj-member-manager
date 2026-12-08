@@ -1,3 +1,4 @@
+import { requireAttendanceContract } from './contract.ts'
 import type { D1DatabaseSession } from '@cloudflare/workers-types'
 import { addDays, daysUntil, evaluateAttendanceMembership } from '../../src/domain/membership.ts'
 import type { CurrentMembership } from '../../src/domain/types.ts'
@@ -113,6 +114,7 @@ export async function requireAttendanceEligibility(
   if (!decision.allowed)
     throw new AuthError(decision.code, '현재 회원권으로 출석할 수 없습니다.', 409)
   if (!membership || row.periodVersion === null) throw new Error('기간 조회 실패')
+  await requireAttendanceContract(session, identity.branchId, row.memberId, membership.id, today)
   return {
     memberId: row.memberId,
     memberVersion: row.memberVersion,

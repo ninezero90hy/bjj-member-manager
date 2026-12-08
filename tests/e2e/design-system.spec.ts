@@ -493,7 +493,9 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
     id: 'synthetic-design-product',
     branchId: branch.id,
     name: '가상 디자인 회원권',
+    type: 'months',
     durationMonths: 1,
+    weeklyAttendanceDays: 7,
     isActive: true,
     salesTerms: '디자인 검증용 가상 상품',
     version: 1,
@@ -721,13 +723,19 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
       await expectSettingsOutlines(width)
       const fields = [
         productEditor.getByLabel('상품명', { exact: true }),
+        productEditor.getByRole('combobox', { name: '상품 유형', exact: true }),
         productEditor.getByLabel('이용 개월 수', { exact: true }),
+        productEditor.getByRole('combobox', { name: /^주 출석 가능일/ }),
         productEditor.getByRole('textbox', { name: '별도 약정 혜택·판매 조건', exact: true }),
       ]
       const layouts = await Promise.all(
         fields.map((field) =>
           field.evaluate((element) => {
-            if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement))
+            if (!(
+              element instanceof HTMLInputElement ||
+              element instanceof HTMLSelectElement ||
+              element instanceof HTMLTextAreaElement
+            ))
               throw new Error('상품 입력 필드 관측 실패')
             const label = element.labels?.[0]
             if (!label || !element.form) throw new Error('상품 입력 폼·레이블 관측 실패')
@@ -750,7 +758,7 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
           }),
         ),
       )
-      const [name, months, terms] = layouts
+      const [name, type, months, weeklyDays, terms] = layouts
       for (const field of layouts) {
         expect(field.labelFontSize).toBe('14px')
         expect(field.labelGap).toBe('8px')
@@ -765,9 +773,13 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
       expect(terms.resize).toBe('vertical')
       if (width === 1280) {
         expect(name.width).toBeGreaterThan(500)
-        expect(months.width * 2 + 24).toBeCloseTo(name.width, 1)
-        expect(months.labelY - (name.labelY + name.labelHeight)).toBeCloseTo(20, 1)
-        expect(terms.labelY - (months.labelY + months.labelHeight)).toBeCloseTo(20, 1)
+        for (const field of [type, months, weeklyDays])
+          expect(field.width * 2 + 24).toBeCloseTo(name.width, 1)
+        expect(type.labelY - (name.labelY + name.labelHeight)).toBeCloseTo(20, 1)
+        expect(type.labelY).toBeCloseTo(months.labelY, 1)
+        expect(months.x - (type.x + type.width)).toBeCloseTo(24, 1)
+        expect(weeklyDays.labelY - (months.labelY + months.labelHeight)).toBeCloseTo(20, 1)
+        expect(terms.labelY - (weeklyDays.labelY + weeklyDays.labelHeight)).toBeCloseTo(20, 1)
       }
       if (width === 390) {
         for (const field of layouts) {

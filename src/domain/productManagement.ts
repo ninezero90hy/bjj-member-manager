@@ -1,4 +1,11 @@
 import { parseMemberVersion } from './memberChanges.ts'
+import {
+  parseMembershipProductTerms,
+  UNLIMITED_WEEKLY_ATTENDANCE_DAYS,
+  type MembershipProductTerms,
+} from './membershipProductTerms.ts'
+
+export const PRODUCT_TERMS_HEADER = 'X-Bjj-Product-Terms'
 
 const MAX_PRODUCT_NAME = 100
 const MAX_SALES_TERMS = 2_000
@@ -11,33 +18,37 @@ function containsControlCharacter(value: string) {
       character.charCodeAt(0) === DELETE_CHARACTER,
   )
 }
-export type ProductInput = {
+export type ProductInput = MembershipProductTerms & {
   name: string
-  durationMonths: number
   isActive: boolean
   salesTerms: string
 }
 export type ProductEdit = ProductInput & { version: number }
 export type ManagedProduct = ProductEdit & { id: string; branchId: string }
 
-/** 상품 판매 조건을 양의 정수 개월과 판매 여부로 검증한다. */
+/** 상품 판매 조건을 유형별 이용 조건과 함께 검증한다. */
 export function parseProductInput(value: unknown): ProductInput {
   if (
     value === null ||
     typeof value !== 'object' ||
     Array.isArray(value) ||
     Object.keys(value).some(
-      (key) => !['name', 'durationMonths', 'isActive', 'salesTerms'].includes(key),
+      (key) =>
+        ![
+          'name',
+          'type',
+          'durationMonths',
+          'weeklyAttendanceDays',
+          'totalSessions',
+          'isActive',
+          'salesTerms',
+        ].includes(key),
     ) ||
     !('name' in value) ||
     typeof value.name !== 'string' ||
     !value.name.trim() ||
     value.name.trim().length > MAX_PRODUCT_NAME ||
     containsControlCharacter(value.name) ||
-    !('durationMonths' in value) ||
-    typeof value.durationMonths !== 'number' ||
-    !Number.isSafeInteger(value.durationMonths) ||
-    value.durationMonths < 1 ||
     !('isActive' in value) ||
     typeof value.isActive !== 'boolean' ||
     !('salesTerms' in value) ||
@@ -45,10 +56,19 @@ export function parseProductInput(value: unknown): ProductInput {
     value.salesTerms.length > MAX_SALES_TERMS ||
     value.salesTerms.includes('\0')
   )
-    throw new RangeError('상품명·개월 수·판매 조건을 확인해주세요.')
+    throw new RangeError('상품명·이용 조건·판매 조건을 확인해주세요.')
+  // 구 클라이언트의 개월권 요청은 기존과 같이 주 7일로 처리한다.
+  const terms =
+    !('type' in value) && !('weeklyAttendanceDays' in value) && !('totalSessions' in value)
+      ? parseMembershipProductTerms({
+          type: 'months',
+          durationMonths: 'durationMonths' in value ? value.durationMonths : undefined,
+          weeklyAttendanceDays: UNLIMITED_WEEKLY_ATTENDANCE_DAYS,
+        })
+      : parseMembershipProductTerms(value)
   return {
+    ...terms,
     name: value.name.trim(),
-    durationMonths: value.durationMonths,
     isActive: value.isActive,
     salesTerms: value.salesTerms.trim(),
   }

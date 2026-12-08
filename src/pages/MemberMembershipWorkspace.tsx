@@ -6,6 +6,7 @@ import { MembershipAdjustmentPanel } from './MembershipAdjustmentPanel'
 import { MembershipCompensationPanel } from './MembershipCompensationPanel'
 import { MembershipPausePanel } from './MembershipPausePanel'
 import { MembershipPurchasePanel } from './MembershipPurchasePanel'
+import { MembershipSessionAdjustmentPanel } from './MembershipSessionAdjustmentPanel'
 import { MembershipRefundPanel } from './MembershipRefundPanel'
 
 /** 주요 구매는 바로 제공하고 나머지 업무는 이름이 있는 메뉴에서 입력 창으로 연다. */
@@ -55,6 +56,11 @@ export function MemberMembershipActions({
               key={`refund:${scope}`}
               member={member}
               today={today}
+              onSaved={onSaved}
+            />
+            <MembershipSessionAdjustmentPanel
+              key={`sessions:${scope}`}
+              member={member}
               onSaved={onSaved}
             />
           </div>

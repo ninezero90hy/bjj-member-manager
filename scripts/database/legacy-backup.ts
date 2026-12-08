@@ -24,7 +24,7 @@ import {
   withLocalBackupDatabase,
 } from './local-backup.ts'
 
-/** 금액 차이와 마이그레이션 이력 외 모든 원본 행을 값 노출 없이 대조한다. */
+/** 전환 전후 공통 업무 열과 모든 원본 행을 값 노출 없이 대조한다. */
 async function nonfinancialSnapshot(database: D1Database) {
   const tables = (await readDatabaseSnapshot(database)).tables.filter(
     (table) =>
@@ -36,12 +36,38 @@ async function nonfinancialSnapshot(database: D1Database) {
     const projection = columns.results
       .filter(
         (column) =>
+          !(
+            name === 'attendances' &&
+            [
+              'contract_period_id',
+              'contract_product_id',
+              'contract_type',
+              'weekly_attendance_days',
+              'attended_week_days',
+              'remaining_sessions_after',
+              'contract_receipt_json',
+            ].includes(column.name)
+          ) &&
           ![
             'price_krw',
             'amount_krw',
             'credential_no_expiry',
             'credential_confirmed_version',
-          ].includes(column.name),
+          ].includes(column.name) &&
+          !(
+            ['membership_products', 'membership_periods', 'membership_purchases'].includes(name) &&
+            [
+              'membership_type',
+              'weekly_attendance_days',
+              'total_sessions',
+              'remaining_sessions',
+              'import_source',
+              'import_total_sessions',
+              'import_initial_remaining_sessions',
+              'initial_remaining_sessions',
+              'initial_remaining_reason',
+            ].includes(column.name)
+          ),
       )
       .map((column) => {
         if (column.name === 'sales_terms_snapshot_json')
@@ -149,6 +175,25 @@ export async function verifyLegacyMoneyBackup(rehearsalRoot: string) {
       .first<{ total: number }>()
     assert.equal(changed?.total, 0)
     assert.deepEqual(await nonfinancialSnapshot(database), before.nonfinancial)
+    for (const table of ['membership_products', 'membership_periods', 'membership_purchases']) {
+      const converted = await database
+        .prepare(
+          `SELECT count(*) AS total,
+             sum(CASE WHEN membership_type = 'months' AND weekly_attendance_days = 7 THEN 1 ELSE 0 END) AS converted
+           FROM ${table}`,
+        )
+        .first<{ total: number; converted: number }>()
+      assert(converted && converted.total > 0)
+      assert.equal(converted.converted, converted.total)
+    }
+    const sessionTotals = await database
+      .prepare('SELECT count(total_sessions) AS total FROM membership_products')
+      .first<{ total: number }>()
+    assert.equal(sessionTotals?.total, 0)
+    const priorAttendance = await database
+      .prepare('SELECT count(contract_type) AS total FROM attendances')
+      .first<{ total: number }>()
+    assert.equal(priorAttendance?.total, 0)
     const business = await prepareBackupBusiness(database)
     await verifyMoneyRemoval(database)
     return {

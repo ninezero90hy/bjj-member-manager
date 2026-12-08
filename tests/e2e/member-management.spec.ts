@@ -7,7 +7,12 @@ import { parseDeviceCredential } from '../../src/domain/kioskDevice.ts'
 import { expect, test, type Page } from '@playwright/test'
 import type { AdminSession } from '../../src/domain/admin.ts'
 import type { ManagedMember, MemberRegistration } from '../../src/domain/memberManagement.ts'
-import type { MemberHistory } from '../../src/domain/types.ts'
+import type {
+  CurrentMembership,
+  MemberHistory,
+  MembershipSessionAdjustmentHistory,
+} from '../../src/domain/types.ts'
+import { parseMembershipSessionAdjustment } from '../../src/domain/membershipSessionAdjustment.ts'
 
 type MemberChangeResponseEntry = {
   id: string
@@ -425,6 +430,204 @@ test('회원권은 여섯 읽기 탭을 제공하고 등록 전 불가능한 처
       fullPage: true,
     })
   }
+})
+
+test('상품 약정과 횟수권 초기 잔여를 회원권 등록에서 확인한다', async ({ page }) => {
+  await mockMemberDetail(page, { ...member, currentPeriodVersion: null })
+  const common = { branchId: member.branchId, isActive: true, salesTerms: '', version: 1 }
+  await page.route('**/api/admin/dojos/rouge-suwon/products', (route) =>
+    route.fulfill({
+      json: {
+        branchId: member.branchId,
+        products: [
+          {
+            ...common,
+            id: 'month-three',
+            name: '가상 주3 개월권',
+            type: 'months',
+            durationMonths: 1,
+            weeklyAttendanceDays: 3,
+          },
+          {
+            ...common,
+            id: 'session-fifteen',
+            name: '가상 15회권',
+            type: 'sessions',
+            totalSessions: 15,
+          },
+        ],
+      },
+    }),
+  )
+  let submitted: unknown
+  await page.route(`**/members/${member.id}/purchases`, (route) => {
+    submitted = route.request().postDataJSON()
+    return route.fulfill({
+      status: 201,
+      json: { branchId: member.branchId, targetId: member.id, version: 2 },
+    })
+  })
+  await page.goto(`/admin/suwon/members/${member.id}`)
+  await page.getByRole('button', { name: '회원권 등록', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '회원권 등록', exact: true })
+  const products = dialog.getByRole('combobox', { name: '상품', exact: true })
+  await products.selectOption('month-three')
+  await expect(dialog.getByText('3일 (상품 기준)', { exact: true })).toBeVisible()
+  await expect(dialog.getByRole('combobox', { name: '주 출석 가능일' })).toHaveCount(0)
+  await products.selectOption('session-fifteen')
+  const initial = dialog.getByRole('combobox', { name: '초기 남은 횟수', exact: true })
+  await expect(initial).toHaveValue('15')
+  await expect(initial.locator('option')).toHaveCount(15)
+  await dialog.getByLabel('시작일', { exact: true }).fill('2026-10-07')
+  await dialog.getByLabel('종료일', { exact: true }).fill('2027-01-31')
+  await initial.selectOption('11')
+  await dialog.getByRole('checkbox').check()
+  const save = dialog.getByRole('button', { name: '저장', exact: true })
+  await expect(save).toBeDisabled()
+  await dialog.getByLabel('초기 남은 횟수 변경 사유', { exact: true }).fill('가상 기존 4회 사용')
+  await expect(dialog.getByText('0회 + 11회 = 11회', { exact: true })).toBeVisible()
+  await save.click()
+  await expect
+    .poll(() => submitted)
+    .toMatchObject({
+      productId: 'session-fifteen',
+      sessionPurchase: {
+        startDate: '2026-10-07',
+        endDate: '2027-01-31',
+        initialRemainingSessions: 11,
+        initialRemainingReason: '가상 기존 4회 사용',
+      },
+    })
+})
+
+test('현재 횟수권의 이관·구매 합산 상한과 0회 저장 및 이력을 확인한다', async ({ page }) => {
+  const terms = { type: 'sessions', totalSessions: 27, remainingSessions: 15 } as const
+  const membership: CurrentMembership = {
+    id: 'synthetic-combined-period',
+    productName: '가상 추가 구매',
+    startDate: '2026-10-01',
+    endDate: '2027-04-30',
+    status: 'active',
+    pauses: [],
+    terms,
+  }
+  const profile = {
+    ...member,
+    status: 'active',
+    currentPeriodVersion: 3,
+    membership,
+  } satisfies ManagedMember
+  const memberPath = `/api/admin/dojos/${profile.branchId}/members/${profile.id}`
+  const recorded: MembershipSessionAdjustmentHistory[] = []
+  const history: MemberHistory = {
+    branchId: profile.branchId,
+    memberId: profile.id,
+    periods: [],
+    purchases: [],
+    payments: [],
+    refunds: [],
+    pauses: [],
+    changes: [],
+    sessionAdjustments: recorded,
+  }
+  await mockMemberDetail(page, profile)
+  await page.route(`**${memberPath}/history`, (route) => route.fulfill({ json: history }))
+  const submitted: unknown[] = []
+  await page.route(`**${memberPath}/session-adjustments`, (route) => {
+    const body: unknown = route.request().postDataJSON()
+    submitted.push(body)
+    const adjustment = parseMembershipSessionAdjustment(body)
+    const previous = recorded.at(-1)?.afterRemainingSessions ?? terms.remainingSessions
+    recorded.push({
+      id: `synthetic-adjustment-${adjustment.periodVersion}`,
+      periodId: adjustment.periodId,
+      beforeRemainingSessions: previous,
+      afterRemainingSessions: adjustment.remainingSessions,
+      reason: adjustment.reason,
+      recordedById: 'synthetic-member-admin',
+      recordedBy: '가상 관리자',
+      recordedAt: '2026-10-07T00:00:00.000Z',
+    })
+    profile.version += 1
+    profile.currentPeriodVersion += 1
+    profile.membership = {
+      ...membership,
+      terms: { ...terms, remainingSessions: adjustment.remainingSessions },
+    }
+    return route.fulfill({
+      json: { branchId: profile.branchId, targetId: profile.id, version: profile.version },
+    })
+  })
+  await page.goto(`/admin/suwon/members/${profile.id}`)
+  const title = '남은 횟수 변경'
+  const reason = '가상 계약 잔여 정정'
+  const openAdjustment = async () => {
+    await openMembershipActions(page)
+    await page.getByRole('button', { name: title, exact: true }).click()
+  }
+  const dialog = page.getByRole('dialog', { name: title, exact: true })
+  const remaining = dialog.getByRole('spinbutton', { name: '변경할 남은 횟수', exact: true })
+  const save = dialog.getByRole('button', { name: '저장', exact: true })
+  await openAdjustment()
+  await expect(dialog.getByText('변경 가능 범위 0~27회', { exact: true })).toBeVisible()
+  await expect(remaining).toHaveValue('15')
+  await expect(remaining).toHaveAttribute('max', '27')
+  await expect(remaining).toHaveAttribute('min', '0')
+  await expect(save).toBeDisabled()
+  await dialog.getByLabel('변경 사유', { exact: true }).fill(reason)
+  for (const invalid of ['28', '-1']) {
+    await remaining.fill(invalid)
+    await expect(save).toBeDisabled()
+  }
+  expect(submitted).toHaveLength(0)
+  await remaining.fill('27')
+  await save.click()
+  await expect(dialog).toBeHidden()
+
+  await page.reload()
+  await openAdjustment()
+  await expect(remaining).toHaveValue('27')
+  await remaining.fill('0')
+  await dialog.getByLabel('변경 사유', { exact: true }).fill(reason)
+  await save.click()
+  await expect(dialog).toBeHidden()
+  expect(submitted).toEqual([
+    { memberVersion: 1, periodId: membership.id, periodVersion: 3, remainingSessions: 27, reason },
+    { memberVersion: 2, periodId: membership.id, periodVersion: 4, remainingSessions: 0, reason },
+  ])
+
+  await page.reload()
+  const table = page.getByRole('table', { name: '횟수권 통합 이력', exact: true })
+  for (const change of ['15회 → 27회', '27회 → 0회']) {
+    const row = table.getByRole('row').filter({ hasText: change })
+    await expect(row.getByRole('cell')).toHaveText([
+      title,
+      `${change} · ${reason}`,
+      '가상 관리자',
+      '2026년 10월 07일 09:00:00',
+    ])
+  }
+})
+
+test('개월권의 다른 처리 메뉴에는 남은 횟수 변경이 없다', async ({ page }) => {
+  await mockMemberDetail(page, {
+    ...member,
+    status: 'active',
+    currentPeriodVersion: 1,
+    membership: {
+      id: 'synthetic-month-period',
+      productName: '가상 개월권',
+      startDate: '2026-10-07',
+      endDate: '2026-11-06',
+      status: 'active',
+      pauses: [],
+      terms: { type: 'months', weeklyAttendanceDays: 7 },
+    },
+  })
+  await page.goto(`/admin/suwon/members/${member.id}`)
+  await page.getByText('다른 처리', { exact: true }).click()
+  await expect(page.getByRole('button', { name: '이용기간 직접 조정', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '남은 횟수 변경', exact: true })).toHaveCount(0)
 })
 
 test('구매 모달을 닫고 재열거나 상세 탭을 이동해도 상품·수단·메모·확인 초안을 유지한다', async ({
@@ -2149,7 +2352,9 @@ test('빈 지점 상품 등록·개월 수정·판매 중지를 저장하고 새
     id: string
     branchId: string
     name: string
+    type: 'months'
     durationMonths: number
+    weeklyAttendanceDays: number
     isActive: boolean
     salesTerms: string
     version: number
@@ -2167,7 +2372,9 @@ test('빈 지점 상품 등록·개월 수정·판매 중지를 저장하고 새
     expect(route.request().method()).toBe('POST')
     expect(route.request().postDataJSON()).toEqual({
       name: '가상 1개월권',
+      type: 'months',
       durationMonths: 1,
+      weeklyAttendanceDays: 7,
       isActive: true,
       salesTerms: '도복 대여 약정',
     })
@@ -2176,7 +2383,9 @@ test('빈 지점 상품 등록·개월 수정·판매 중지를 저장하고 새
         id: 'synthetic-product',
         branchId: member.branchId,
         name: '가상 1개월권',
+        type: 'months',
         durationMonths: 1,
+        weeklyAttendanceDays: 7,
         isActive: true,
         salesTerms: '도복 대여 약정',
         version: 1,
@@ -2191,7 +2400,9 @@ test('빈 지점 상품 등록·개월 수정·판매 중지를 저장하고 새
     expect(route.request().method()).toBe('PATCH')
     expect(route.request().postDataJSON()).toMatchObject({
       version: 1,
+      type: 'months',
       durationMonths: 3,
+      weeklyAttendanceDays: 7,
       isActive: false,
     })
     products = [

@@ -1,5 +1,6 @@
+import { PRODUCT_TERMS_HEADER } from '../../src/domain/productManagement.ts'
+import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../../src/domain/membershipProductTerms.ts'
 import { parseMemberSearch } from '../../src/domain/memberManagement.ts'
-import { parseProductEdit, parseProductInput } from '../../src/domain/productManagement.ts'
 import { assertSessionCsrf } from '../auth/access.ts'
 import { readAdminBranchSession, type BranchAccessDependencies } from '../auth/branch-access.ts'
 import { AuthError, authJson, type AuthEnvironment } from '../auth/http.ts'
@@ -41,14 +42,27 @@ export async function productManagementResponse(
     const store = createProductStore(environment.DB)
     if (request.method === 'GET') {
       parseMemberSearch(url.searchParams)
-      return authJson(await store.list(actor, match[1], now))
+      const result = await store.list(actor, match[1], now)
+      if (request.headers.get(PRODUCT_TERMS_HEADER) === '1') return authJson(result)
+      const products = result.products
+        .filter((product) => product.type === 'months')
+        .filter((product) => product.weeklyAttendanceDays === UNLIMITED_WEEKLY_ATTENDANCE_DAYS)
+        .map(({ id, branchId, name, durationMonths, isActive, salesTerms, version }) => ({
+          id,
+          branchId,
+          name,
+          durationMonths,
+          isActive,
+          salesTerms,
+          version,
+        }))
+      return authJson({ ...result, products })
     }
     await assertSessionCsrf(request, current.credential)
     const body = await readCurrentBusinessInput(request)
     const key = request.headers.get('Idempotency-Key') ?? ''
-    if (match[2])
-      return authJson(await store.edit(actor, match[1], match[2], parseProductEdit(body), key, now))
-    return authJson(await store.create(actor, match[1], parseProductInput(body), key, now), 201)
+    if (match[2]) return authJson(await store.edit(actor, match[1], match[2], body, key, now))
+    return authJson(await store.create(actor, match[1], body, key, now), 201)
   } catch (error) {
     if (error instanceof AuthError)
       return authJson({ code: error.code, message: error.message }, error.status)

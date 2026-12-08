@@ -2,6 +2,10 @@ export type MembershipStatus = 'active' | 'expired' | 'paused' | 'upcoming' | 'n
 
 export type MembershipPauseInterval = { startDate: string; endDate: string }
 
+export type MembershipContractTerms =
+  | { type: 'months'; weeklyAttendanceDays: number }
+  | { type: 'sessions'; totalSessions: number; remainingSessions: number }
+
 export type CurrentMembership = {
   id: string
   productName: string | null
@@ -9,6 +13,8 @@ export type CurrentMembership = {
   endDate: string
   status: 'active' | 'refunded'
   pauses: MembershipPauseInterval[]
+  terms?: MembershipContractTerms
+  attendedWeekDays?: number
 }
 
 export type Member = {
@@ -45,13 +51,16 @@ export type BranchPreviewData = {
 export type MembershipPeriodHistory = Pick<
   CurrentMembership,
   'id' | 'startDate' | 'endDate' | 'status'
->
+> & { type?: 'sessions' }
 
 export type MembershipPurchaseHistory = {
   id: string
   periodId: string
   productName: string
-  durationMonths: number
+  durationMonths: number | null
+  totalSessions?: number
+  initialRemainingSessions?: number
+  initialRemainingReason?: string
   calculatedStartDate: string
   calculatedEndDate: string
   salesTerms: string
@@ -116,6 +125,8 @@ export type MembershipChangeHistory = {
   afterStatus?: 'active' | 'refunded'
   durationMonths?: number | null
   daysDelta?: number | null
+  pauseId?: string
+  refundId?: string
 } & Partial<HistoryRecording>
 
 export type HistoryRecording = {
@@ -124,6 +135,22 @@ export type HistoryRecording = {
   recordedAt: string
 }
 
+export type MembershipSessionAdjustmentHistory = HistoryRecording & {
+  id: string
+  periodId: string
+  beforeRemainingSessions: number
+  afterRemainingSessions: number
+  reason: string
+}
+
+export type AttendanceSessionHistory = {
+  id: string
+  periodId: string
+  attendanceDate: string
+  recordedAt: string
+  recordedBy: string
+  remainingSessions: number
+}
 export type MemberHistory = {
   branchId: string
   memberId: string
@@ -133,4 +160,6 @@ export type MemberHistory = {
   refunds: MembershipRefundHistory[]
   pauses: MembershipPauseHistory[]
   changes: MembershipChangeHistory[]
+  sessionAdjustments?: MembershipSessionAdjustmentHistory[]
+  sessionAttendances?: AttendanceSessionHistory[]
 }

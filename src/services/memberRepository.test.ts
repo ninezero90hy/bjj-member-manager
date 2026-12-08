@@ -311,7 +311,7 @@ describe('read-only preview API client', () => {
       {
         cache: 'no-store',
         credentials: 'same-origin',
-        headers: new Headers({ 'X-Bjj-Request': '1' }),
+        headers: new Headers({ 'X-Bjj-Request': '1', 'X-Bjj-Product-Terms': '1' }),
         signal: expect.any(AbortSignal),
       },
     )

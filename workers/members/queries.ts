@@ -1,5 +1,6 @@
 import type { D1Database } from '@cloudflare/workers-types'
-import { addDays } from '../../src/domain/membership.ts'
+import { parseMembershipContractTerms } from '../../src/domain/membershipProductTerms.ts'
+import { addDays, membershipAttendanceWeek } from '../../src/domain/membership.ts'
 import {
   getMemberState,
   type ManagedMember,
@@ -9,6 +10,7 @@ import {
 } from '../../src/domain/memberManagement.ts'
 import type { CurrentMembership } from '../../src/domain/types.ts'
 import { AuthError, credentialHash, isRecord } from '../auth/http.ts'
+import { CURRENT_PERIOD_SESSION_TOTAL } from '../memberships/session-total.ts'
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from './registration.ts'
 
 type MemberRow = Omit<RegisteredMember, 'membership'> & {
@@ -17,6 +19,11 @@ type MemberRow = Omit<RegisteredMember, 'membership'> & {
   productName: string | null
   startDate: string | null
   endDate: string | null
+  periodType: 'months' | 'sessions' | null
+  weeklyAttendanceDays: number | null
+  remainingSessions: number | null
+  totalSessions: number | null
+  attendedWeekDays?: number | null
   periodStatus: 'active' | 'refunded' | null
   pausesJson: string
 }
@@ -26,6 +33,9 @@ const CURRENT_MEMBER_COLUMNS = `m.id, m.dojo_id AS branchId, m.name, m.phone,
   m.belt, m.stripes, m.notes AS note, m.registered_date AS registeredDate,
   m.withdrawn_at AS withdrawnAt, m.version,
   p.version AS periodVersion, p.id AS periodId, p.start_date AS startDate, p.end_date AS endDate, p.status AS periodStatus,
+  p.membership_type AS periodType, p.weekly_attendance_days AS weeklyAttendanceDays,
+  p.remaining_sessions AS remainingSessions,
+  CASE WHEN p.membership_type = 'sessions' THEN ${CURRENT_PERIOD_SESSION_TOTAL} END AS totalSessions,
   (SELECT product_name_snapshot FROM membership_purchases purchase
     WHERE purchase.dojo_id = m.dojo_id AND purchase.member_id = m.id AND purchase.period_id = p.id
     ORDER BY purchased_at DESC, id DESC LIMIT 1) AS productName,
@@ -72,6 +82,11 @@ function memberFromRow(row: MemberRow, today: string): ManagedMember {
     startDate,
     endDate,
     periodStatus,
+    periodType,
+    weeklyAttendanceDays,
+    remainingSessions,
+    totalSessions,
+    attendedWeekDays,
     pausesJson,
     ...member
   } = row
@@ -86,6 +101,13 @@ function memberFromRow(row: MemberRow, today: string): ManagedMember {
     endDate,
     status: periodStatus,
     pauses: pausesFromJson(pausesJson),
+    ...(typeof attendedWeekDays === 'number' ? { attendedWeekDays } : {}),
+    terms: parseMembershipContractTerms({
+      type: periodType,
+      weeklyAttendanceDays,
+      remainingSessions,
+      totalSessions,
+    }),
   }
   const registered = { ...member, membership, currentPeriodVersion: periodVersion }
   return { ...registered, status: getMemberState(registered, today) }
@@ -106,6 +128,7 @@ export function createMemberQueryStore(database: D1Database) {
       today: string,
       now: string,
     ): Promise<ManagedMember | undefined> {
+      const week = membershipAttendanceWeek(today)
       const session = database.withSession('first-primary')
       const authority = [
         dojoId,
@@ -118,10 +141,14 @@ export function createMemberQueryStore(database: D1Database) {
         session.prepare(`SELECT ${CURRENT_MEMBER_ACTOR} AS allowed`).bind(...authority),
         session
           .prepare(
-            `SELECT ${CURRENT_MEMBER_COLUMNS} FROM members m ${CURRENT_MEMBER_JOIN}
+            `SELECT ${CURRENT_MEMBER_COLUMNS},
+            CASE WHEN p.membership_type = 'months' THEN (SELECT count(*) FROM attendances attendance
+              WHERE attendance.dojo_id=m.dojo_id AND attendance.member_id=m.id
+                AND attendance.attendance_date BETWEEN ? AND ?) END AS attendedWeekDays
+          FROM members m ${CURRENT_MEMBER_JOIN}
           WHERE m.dojo_id = ? AND m.id = ? AND ${CURRENT_MEMBER_ACTOR} LIMIT 1`,
           )
-          .bind(dojoId, memberId, ...authority),
+          .bind(week.startDate, week.endDate, dojoId, memberId, ...authority),
       ])
       if (results.some((result) => !result.success))
         throw new Error('회원 상세 조회가 실패했습니다.')
