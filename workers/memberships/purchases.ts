@@ -1,4 +1,5 @@
 import type { D1Database } from '@cloudflare/workers-types'
+import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../../src/domain/membershipProductTerms.ts'
 import { planMembershipPurchase, seoulDateAt } from '../../src/domain/membership.ts'
 import {
   createPurchaseSalesTerms,
@@ -25,6 +26,8 @@ type PurchaseRow = {
   productName?: string
   durationMonths?: number
   productVersion?: number
+  productType?: string
+  weeklyAttendanceDays?: number | null
   isActive?: number
   salesTerms?: string
 }
@@ -69,7 +72,8 @@ export function createMembershipPurchaseStore(database: D1Database) {
         session
           .prepare(
             `SELECT id AS productId, name AS productName, duration_months AS durationMonths,
-          is_active AS isActive, version AS productVersion, sales_terms AS salesTerms FROM membership_products WHERE dojo_id = ? AND id = ? AND ${CURRENT_MEMBER_ACTOR}`,
+          is_active AS isActive, version AS productVersion, sales_terms AS salesTerms,
+          membership_type AS productType, weekly_attendance_days AS weeklyAttendanceDays FROM membership_products WHERE dojo_id = ? AND id = ? AND ${CURRENT_MEMBER_ACTOR}`,
           )
           .bind(dojoId, validated.productId, ...authority),
       ])
@@ -96,6 +100,12 @@ export function createMembershipPurchaseStore(database: D1Database) {
         throw new AuthError('MEMBER_WITHDRAWN', '탈퇴 회원은 구매할 수 없습니다.', 409)
       if (!product || product.isActive !== 1)
         throw new AuthError('INVALID_INPUT', '판매 중인 이 지점 상품을 선택해주세요.')
+      // 제한 계약의 구매 저장은 후속 계약 단위에서 원자적으로 연결한다.
+      if (
+        product.productType !== 'months' ||
+        product.weeklyAttendanceDays !== UNLIMITED_WEEKLY_ATTENDANCE_DAYS
+      )
+        throw new AuthError('INVALID_INPUT', '이 상품은 현재 등록할 수 없습니다.')
       if (
         member.memberVersion !== validated.memberVersion ||
         member.periodId !== validated.periodId ||

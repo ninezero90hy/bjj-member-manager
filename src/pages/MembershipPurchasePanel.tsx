@@ -7,6 +7,7 @@ import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
 import { MemberDialogDescription } from '../components/shared'
 import { PAYMENT_METHODS, type PurchaseInput } from '../domain/membershipPurchase'
+import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../domain/membershipProductTerms'
 import { planMembershipPurchase } from '../domain/membership'
 import { productManagement } from '../services/productManagement'
 import { saveMembershipPurchase } from '../services/membershipPurchase'
@@ -50,11 +51,15 @@ function PurchaseForm({
   const [state, setState] = useState<{ key: string; result?: ProductList; error?: string }>()
   const result = state?.key === key ? state.result : undefined
   const error = state?.key === key ? state.error : undefined
-  const selected = result?.products.find(
-    (product) =>
-      product.id === selection.id &&
-      product.isActive &&
-      product.version === selection.productVersion,
+  const availableProducts =
+    result?.products
+      .filter((product) => product.type === 'months')
+      .filter(
+        (product) =>
+          product.isActive && product.weeklyAttendanceDays === UNLIMITED_WEEKLY_ATTENDANCE_DAYS,
+      ) ?? []
+  const selected = availableProducts.find(
+    (product) => product.id === selection.id && product.version === selection.productVersion,
   )
   function purchasePlan() {
     if (!selected) return undefined
@@ -107,8 +112,8 @@ function PurchaseForm({
           </div>
         )}
         {!error && !result && <p role="status">판매 상품을 불러오는 중입니다.</p>}
-        {result && !result.products.some((product) => product.isActive) && (
-          <p>판매 중인 상품이 없습니다. 기본 설정에서 확인해주세요.</p>
+        {result && availableProducts.length === 0 && (
+          <p>등록 가능한 상품이 없습니다. 기본 설정에서 확인해주세요.</p>
         )}
         <form
           className="registration-form membership-purchase-form"
@@ -157,7 +162,7 @@ function PurchaseForm({
                 required
                 value={selection.id}
                 onChange={(event) => {
-                  const product = result?.products.find(
+                  const product = availableProducts.find(
                     (candidate) => candidate.id === event.target.value,
                   )
                   setSelection({
@@ -169,13 +174,11 @@ function PurchaseForm({
                 }}
               >
                 <option value="">상품을 선택해주세요</option>
-                {result?.products
-                  .filter((product) => product.isActive)
-                  .map((product) => (
-                    <option key={product.id} value={product.id}>
-                      {product.name} · {product.durationMonths}개월
-                    </option>
-                  ))}
+                {availableProducts.map((product) => (
+                  <option key={product.id} value={product.id}>
+                    {product.name} · {product.durationMonths}개월
+                  </option>
+                ))}
               </SelectControl>
             </label>
             <label>

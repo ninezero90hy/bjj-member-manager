@@ -317,7 +317,8 @@ export function createD1PreviewReader(
         database
           .prepare(
             `SELECT id, name, duration_months AS durationMonths
-            FROM membership_products WHERE dojo_id = ? AND is_active = 1 ORDER BY duration_months, id`,
+            FROM membership_products WHERE dojo_id = ? AND is_active = 1 AND membership_type = 'months'
+            ORDER BY duration_months, id`,
           )
           .bind(branchId),
       )

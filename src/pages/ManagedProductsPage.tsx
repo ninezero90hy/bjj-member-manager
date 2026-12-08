@@ -4,6 +4,7 @@ import { Table } from '../components/ui/table'
 import { TabsList, TabsTrigger } from '../components/ui/tabs'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
+import { SelectControl } from '../components/SelectControl'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { Info, Plus } from 'lucide-react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
@@ -14,12 +15,18 @@ import { useAdminMutation } from '../hooks/useAdminMutation'
 import { useAdminRouteFetcher } from '../hooks/useAdminRouteFetcher'
 import { productManagement } from '../services/productManagement'
 import { settingsRouteSearch } from '../services/settingsRoutes'
+import {
+  UNLIMITED_WEEKLY_ATTENDANCE_DAYS,
+  WEEKLY_ATTENDANCE_DAYS,
+} from '../domain/membershipProductTerms'
 import type { ManagedProduct, ProductInput } from '../domain/productManagement'
 import { KioskDevicesPanel } from './KioskDevicesPanel'
 
 const NEW_PRODUCT: ProductInput = {
   name: '',
+  type: 'months',
   durationMonths: 1,
+  weeklyAttendanceDays: UNLIMITED_WEEKLY_ATTENDANCE_DAYS,
   isActive: true,
   salesTerms: '',
 }
@@ -29,6 +36,19 @@ const settingsTabs = [
 ] as const
 type SettingsTab = (typeof settingsTabs)[number]['id']
 type ProductList = Awaited<ReturnType<typeof productManagement.list>>
+
+function productFormInput(product?: ManagedProduct): ProductInput {
+  if (!product) return NEW_PRODUCT
+  const common = { name: product.name, isActive: product.isActive, salesTerms: product.salesTerms }
+  if (product.type === 'months')
+    return {
+      ...common,
+      type: 'months',
+      durationMonths: product.durationMonths,
+      weeklyAttendanceDays: product.weeklyAttendanceDays,
+    }
+  return { ...common, type: 'sessions', totalSessions: product.totalSessions }
+}
 
 function ProductForm({
   branchId,
@@ -45,17 +65,9 @@ function ProductForm({
   onClose: () => void
   onSaved: () => void
 }) {
-  const [input, setInput] = useState<ProductInput>(
-    product
-      ? {
-          name: product.name,
-          durationMonths: product.durationMonths,
-          isActive: product.isActive,
-          salesTerms: product.salesTerms,
-        }
-      : NEW_PRODUCT,
-  )
+  const [input, setInput] = useState<ProductInput>(() => productFormInput(product))
   const mutation = useAdminMutation()
+  const weeklyDaysHint = useId()
   const title = product ? '상품 수정' : '상품 등록'
   return (
     <AdminActionDialog
@@ -97,18 +109,83 @@ function ProductForm({
               />
             </label>
             <label>
-              이용 개월 수
-              <Input
-                type="number"
-                required
-                min={1}
-                step={1}
-                value={input.durationMonths}
-                onChange={(event) =>
-                  setInput({ ...input, durationMonths: Number(event.target.value) })
-                }
-              />
+              상품 유형
+              <SelectControl
+                value={input.type}
+                onChange={(event) => {
+                  const common = {
+                    name: input.name,
+                    isActive: input.isActive,
+                    salesTerms: input.salesTerms,
+                  }
+                  if (event.target.value === 'sessions') {
+                    setInput({ ...common, type: 'sessions', totalSessions: 1 })
+                    return
+                  }
+                  setInput({
+                    ...common,
+                    type: 'months',
+                    durationMonths: 1,
+                    weeklyAttendanceDays: UNLIMITED_WEEKLY_ATTENDANCE_DAYS,
+                  })
+                }}
+              >
+                <option value="months">개월권</option>
+                <option value="sessions">횟수권</option>
+              </SelectControl>
             </label>
+            {input.type === 'months' ? (
+              <>
+                <label>
+                  이용 개월 수
+                  <Input
+                    type="number"
+                    required
+                    min={1}
+                    step={1}
+                    value={input.durationMonths}
+                    onChange={(event) =>
+                      setInput({ ...input, durationMonths: Number(event.target.value) })
+                    }
+                  />
+                </label>
+                <label>
+                  주 출석 가능일
+                  <SelectControl
+                    aria-describedby={weeklyDaysHint}
+                    value={input.weeklyAttendanceDays}
+                    onChange={(event) =>
+                      setInput({ ...input, weeklyAttendanceDays: Number(event.target.value) })
+                    }
+                  >
+                    {WEEKLY_ATTENDANCE_DAYS.map((days) => (
+                      <option key={days} value={days}>
+                        {days === UNLIMITED_WEEKLY_ATTENDANCE_DAYS
+                          ? `${days}일 (무제한)`
+                          : `${days}일`}
+                      </option>
+                    ))}
+                  </SelectControl>
+                  <span id={weeklyDaysHint} className="helper-text">
+                    한국 시간 월요일~일요일 기준
+                  </span>
+                </label>
+              </>
+            ) : (
+              <label>
+                총 횟수
+                <Input
+                  type="number"
+                  required
+                  min={1}
+                  step={1}
+                  value={input.totalSessions}
+                  onChange={(event) =>
+                    setInput({ ...input, totalSessions: Number(event.target.value) })
+                  }
+                />
+              </label>
+            )}
             <label className="form-field-wide">
               별도 약정 혜택·판매 조건
               <Textarea
@@ -257,7 +334,7 @@ function ProductCatalog() {
             <thead>
               <tr>
                 <th>상품명</th>
-                <th>기간</th>
+                <th>이용 조건</th>
                 <th>판매 상태</th>
                 <th>관리</th>
               </tr>
@@ -268,7 +345,11 @@ function ProductCatalog() {
                   <td>
                     <strong>{product.name}</strong>
                   </td>
-                  <td>{product.durationMonths}개월</td>
+                  <td>
+                    {product.type === 'months'
+                      ? `${product.durationMonths}개월`
+                      : `${product.totalSessions}회`}
+                  </td>
                   <td>
                     <Badge
                       className={`status-badge ${product.isActive ? 'product-status-active' : 'product-status-stopped'}`}

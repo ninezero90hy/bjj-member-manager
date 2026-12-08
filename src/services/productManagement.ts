@@ -1,6 +1,7 @@
 import { requestApi } from './apiRequest'
 import {
   parseManagedProduct,
+  PRODUCT_TERMS_HEADER,
   parseProductInput,
   parseProductEdit,
   type ProductInput,
@@ -39,7 +40,9 @@ async function request(url: string, version: number, options: RequestInit): Prom
 /** 인증 상품 응답의 지점·전체 목록·상품 조건을 확인하고 저장 영수증은 확정 버전과 대조한다. */
 export const productManagement = {
   async list(branchId: string, version: number, signal?: AbortSignal) {
-    const result = record(await request(path(branchId), version, { signal }))
+    const result = record(
+      await request(path(branchId), version, { signal, headers: { [PRODUCT_TERMS_HEADER]: '1' } }),
+    )
     if (
       result.branchId !== branchId ||
       !Array.isArray(result.products) ||

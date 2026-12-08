@@ -2149,7 +2149,9 @@ test('빈 지점 상품 등록·개월 수정·판매 중지를 저장하고 새
     id: string
     branchId: string
     name: string
+    type: 'months'
     durationMonths: number
+    weeklyAttendanceDays: number
     isActive: boolean
     salesTerms: string
     version: number
@@ -2167,7 +2169,9 @@ test('빈 지점 상품 등록·개월 수정·판매 중지를 저장하고 새
     expect(route.request().method()).toBe('POST')
     expect(route.request().postDataJSON()).toEqual({
       name: '가상 1개월권',
+      type: 'months',
       durationMonths: 1,
+      weeklyAttendanceDays: 7,
       isActive: true,
       salesTerms: '도복 대여 약정',
     })
@@ -2176,7 +2180,9 @@ test('빈 지점 상품 등록·개월 수정·판매 중지를 저장하고 새
         id: 'synthetic-product',
         branchId: member.branchId,
         name: '가상 1개월권',
+        type: 'months',
         durationMonths: 1,
+        weeklyAttendanceDays: 7,
         isActive: true,
         salesTerms: '도복 대여 약정',
         version: 1,
@@ -2191,7 +2197,9 @@ test('빈 지점 상품 등록·개월 수정·판매 중지를 저장하고 새
     expect(route.request().method()).toBe('PATCH')
     expect(route.request().postDataJSON()).toMatchObject({
       version: 1,
+      type: 'months',
       durationMonths: 3,
+      weeklyAttendanceDays: 7,
       isActive: false,
     })
     products = [

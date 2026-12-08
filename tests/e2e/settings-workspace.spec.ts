@@ -579,7 +579,7 @@ test('상품 수정 모달은 저장 중·미확정에 닫기를 막고 같은 �
 }) => {
   await mockSettingsSession(page)
   await mockSettingsLists(page)
-  let product = { ...PRODUCT }
+  let product = { ...PRODUCT, weeklyAttendanceDays: 3 }
   let listRequests = 0
   const saves: { body: string; key: string }[] = []
   let releaseFirstSave: () => void = () => undefined
@@ -603,7 +603,9 @@ test('상품 수정 모달은 저장 중·미확정에 닫기를 막고 같은 �
     })
     expect(JSON.parse(saves[saves.length - 1].body)).toEqual({
       name: '수정 확정 상품',
+      type: 'months',
       durationMonths: 1,
+      weeklyAttendanceDays: 3,
       isActive: true,
       salesTerms: PRODUCT.salesTerms,
       version: 1,
@@ -617,7 +619,7 @@ test('상품 수정 모달은 저장 중·미확정에 닫기를 막고 같은 �
       return
     }
     expect(saves[1]).toEqual(saves[0])
-    product = { ...PRODUCT, name: '수정 확정 상품', version: 2 }
+    product = { ...product, name: '수정 확정 상품', version: 2 }
     await route.fulfill({ json: { branchId: SUWON.id, targetId: PRODUCT.id, version: 2 } })
   })
   try {
@@ -625,6 +627,7 @@ test('상품 수정 모달은 저장 중·미확정에 닫기를 막고 같은 �
     await page.getByRole('button', { name: `${PRODUCT.name} 수정`, exact: true }).click()
     const listsBeforeSave = listRequests
     const dialog = page.getByRole('dialog', { name: '상품 수정', exact: true })
+    await expect(dialog.getByLabel('주 출석 가능일')).toHaveValue('3')
     await dialog.getByLabel('상품명', { exact: true }).fill('수정 확정 상품')
     await dialog.getByRole('button', { name: '저장', exact: true }).click()
     await expect.poll(() => saves.length).toBe(1)
@@ -931,4 +934,28 @@ test('상품 조회 권한이 바뀌면 이전 저장 안내를 표시하지 않
   revokedAccess = true
   await page.getByRole('button', { name: '목록 다시 조회', exact: true }).click()
   await expect(page.getByText('상품 저장이 완료되었습니다.', { exact: true })).toHaveCount(0)
+})
+
+test('상품 유형별 입력은 주 출석 가능일과 총 횟수를 구분한다', async ({ page }) => {
+  await mockSettingsSession(page)
+  await mockSettingsLists(page)
+  await page.goto('/admin/suwon/settings')
+  await page.getByRole('button', { name: '상품 등록', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '상품 등록', exact: true })
+  const weeklyDays = dialog.getByLabel('주 출석 가능일')
+  await expect(weeklyDays).toHaveValue('7')
+  await expect(weeklyDays).toHaveAccessibleDescription('한국 시간 월요일~일요일 기준')
+  await expect(weeklyDays.locator('option')).toHaveCount(7)
+  expect(
+    await weeklyDays
+      .locator('option')
+      .evaluateAll((options) => options.map((option) => option.getAttribute('value'))),
+  ).toEqual(['1', '2', '3', '4', '5', '6', '7'])
+  await dialog.getByLabel('상품명').fill('가상 주3회 상품')
+  await expect(weeklyDays).toHaveValue('7')
+  await weeklyDays.selectOption('3')
+  await dialog.getByLabel('상품 유형').selectOption('sessions')
+  await expect(dialog.getByLabel('주 출석 가능일')).toHaveCount(0)
+  await expect(dialog.getByLabel('이용 개월 수')).toHaveCount(0)
+  await expect(dialog.getByLabel('총 횟수')).toBeVisible()
 })
