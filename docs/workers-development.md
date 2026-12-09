@@ -174,18 +174,18 @@ D1 Free는 2026-09-01부터 일일 읽기·쓰기 한도를 초과하면 쿼리�
 
 원격 환경에서는 Workers invocation logs·CPU metrics와 `exceededCpu` 오류를 확인한다. CPU 한도 설정의 증가는 Paid 기능이므로 Free 한도를 설정값으로 늘리는 방식은 사용하지 않는다. [CPU 한도와 관찰 방법](https://developers.cloudflare.com/workers/platform/limits/), [Workers CPU metrics](https://developers.cloudflare.com/workers/observability/metrics-and-analytics/)
 
-| 검증           | 로컬에서 가능한 범위                                        | 원격 환경에서 남은 확인                                             |
-| -------------- | ----------------------------------------------------------- | ------------------------------------------------------------------- |
-| 런타임·D1      | 연결·타입·번들·환경 분리·오류 응답                          | 가상 조회 API 배포·별도 개발 D1 준비, 업무 전환 후 재검증           |
-| 회원 조회·출석 | 가상 회원 조회 검증 완료, 출석 저장·중복·재시도는 후속 구현 | 가상 조회의 행 소비·지연·CPU 측정, 실제 출석 저장은 후속            |
-| CPU            | 프로파일로 병목 찾기                                        | 초기 health CPU와 현재 가상 조회 CPU 측정 구분, 운영 경로 재검증    |
-| 동시 사용      | 기존 임시 fixture의 조회 흐름                               | 가상 4지점·각 50회/5분 조회 측정, 실제 인증·출석·계정 사용량은 후속 |
-| 인증           | 인증 이슈에서 구현·검증                                     | Google 로그인·세션·기기·지점 검사 전체 CPU                          |
+| 검증           | 로컬에서 가능한 범위                                                                                                 | 원격 환경에서 남은 확인                                                                                                             |
+| -------------- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| 런타임·D1      | 연결·타입·번들·환경 분리·오류 응답                                                                                   | 환경별 배포·D1 준비 결과는 [원격 가상 조회 검증](remote-validation.md)과 [운영 배포 실행서](production-deployment.md)에서 확인한다. |
+| 회원 조회·출석 | 가상 조회와 [등록 기기 출석 저장·재확인](kiosk-attendance.md)                                                        | 가상 조회의 사용량·지연·CPU와 [실제 출석 운영 검증](operational-validation.md)을 각각 확인한다.                                     |
+| CPU            | 프로파일로 병목 찾기                                                                                                 | 초기 health CPU와 현재 가상 조회 CPU 측정 구분, 운영 경로 재검증                                                                    |
+| 동시 사용      | 기존 임시 fixture의 조회 흐름                                                                                        | 가상 4지점·각 50회/5분의 [조회 측정](remote-validation.md)과 [전체 운영 소비 검증](operational-validation.md)을 각각 확인한다.      |
+| 인증           | [관리자 세션·지점 권한](admin-auth.md#지점-접근과-권한-변경-반영)과 [등록 기기 인증](kiosk-devices.md#경계통합-검증) | [실제 Google 로그인 측정](google-auth-measurement.md)과 [운영 검증](operational-validation.md)                                      |
 
-Google 로그인 사전 성능 진단을 할 때는 공개키 import와 RS256 검증을 포함하는 cold 경로, 이미 import한 키를 재사용하는 warm 경로를 나눠 측정한다. 키 갱신 경로도 별도로 확인한다. 합성 서명이나 재사용된 키의 결과는 실제 Google 인증 완료를 의미하지 않는다. Workers Web Crypto는 RSA 서명 검증과 키 import를 지원하지만 실제 JWT 검증 라이브러리·클레임 검사·세션 발급·D1 권한 조회까지 포함한 CPU를 인증 구현에서 다시 확인해야 한다. 이 단계에는 인증 라이브러리나 진단용 로그인 API를 추가하지 않는다. [Workers Web Crypto](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/)
+2026-10-05의 Google 로그인 사전 진단은 공개키 import와 RS256을 포함한 cold 경로, 이미 import한 키를 재사용하는 warm 경로를 나눴다. 키 갱신 경로도 별도로 확인한다. 합성 서명이나 재사용된 키의 결과는 실제 Google 인증 완료를 의미하지 않는다. Workers Web Crypto는 RSA 서명 검증과 키 import를 지원한다. 실제 JWT·클레임·세션·D1 권한을 포함한 경로는 [실제 Google 인증 실측](google-auth-measurement.md)을 따른다. [Workers Web Crypto](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/)
 
 2026-10-05 별도 임시 Worker에서 위 사전 진단을 수행했다. 최종 81회와 CPU 로그를 모두 대응했고 합성 cold·warm 최대는 각각 2ms·3ms, Google 공개키 갱신은 6ms였다. 이 임시 Worker는 측정 후 제거했으며 앱의 실제 로그인 API는 추가하지 않았다. 앞선 redirect 관련 실패 2건·수정과 한도/DB 오류 주입·화면 복구 검증은 [원격 검증 3단계](remote-validation.md)에 기록한다. 조회 CPU 개선과 같은 조건의 재측정은 원격 검증 4단계, 로그·root span 보완으로 CPU 280/280건·최대 6ms를 확인한 결과는 5단계에 기록했다. 이후 실제 Google 로그인 경로의 측정은 [실제 Google 인증 실측](google-auth-measurement.md)에 별도 기록했다.
 
 실제 Google 검증·공개키 캐시·앱 세션·요청별 현재 권한의 구현 계약은 [아키텍처](architecture.md), 인증 설정과 검증 경계는 [관리자 인증 안내](admin-auth.md)를 따른다. [Google ID 토큰 검증](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
 
-초기 원격 개발 health의 CPU와 가상 SQL 소비는 위 역사 기록으로 보존하고, 가상 회원 조회 측정은 [원격 가상 조회 검증](remote-validation.md), 실제 Google 로그인 측정은 [실제 Google 인증 실측](google-auth-measurement.md)으로 구분한다. 업무 저장·실제 출석·계정 전체 운영 소비는 아직 실측하지 않았다. 후속 작업과 완료 기준은 [로드맵 #1](https://github.com/ninezero90hy/bjj-member-manager/issues/1)과 연결된 이슈·PR에서 관리한다.
+초기 원격 개발 health의 CPU와 가상 SQL 소비는 위 역사 기록으로 보존하고, 가상 회원 조회 측정은 [원격 가상 조회 검증](remote-validation.md), 실제 Google 로그인 측정은 [실제 Google 인증 실측](google-auth-measurement.md)으로 구분한다. 업무 저장·실제 출석·계정 전체 소비의 운영 검증 범위는 [운영 검증 안내](operational-validation.md)와 [#17](https://github.com/ninezero90hy/bjj-member-manager/issues/17)에서 확인한다. 후속 작업과 완료 기준은 [로드맵 #1](https://github.com/ninezero90hy/bjj-member-manager/issues/1)과 연결된 이슈·PR에서 관리한다.

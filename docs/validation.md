@@ -48,7 +48,7 @@ CI는 checkout의 `fetch-depth: 0`으로 기준 이력을 확보하고 `BJJ_DOCS
 
 ## 실제 동작 검증
 
-[pstack의 실제 결과 확인](https://github.com/cursor/plugins/blob/d73344bee8cf22e53b9d5f4cf5749d38ba38c174/pstack/skills/principle-prove-it-works/SKILL.md)과 [검증 절차 작성](https://github.com/cursor/plugins/blob/d73344bee8cf22e53b9d5f4cf5749d38ba38c174/pstack/skills/create-verification-skill/SKILL.md) 원칙을 기존 Codex·Playwright·로컬 D1 검사에 적용한다. Cursor 전용 명령·모델 설정·자동 병합을 설치하거나 실행하는 지침이 아니다. 기존 도구가 충분하므로 중복 검증 스킬을 만들지 않는다.
+변경의 실제 결과는 기존 Codex·Playwright·로컬 D1 검사와 아래 절차로 확인한다. [OpenAI의 테스트·리뷰 권고](https://learn.chatgpt.com/guides/best-practices#improve-reliability-with-testing-and-review)를 참고하며, 기존 도구가 충분하므로 중복 검증 스킬을 만들지 않는다. 기존 도입 이력은 [워크플로 감사](agents/workflow-audit.md)에 남긴다. (공식 문서 2026-12-09 확인)
 
 변경 전에 아래 내용을 관련 이슈·PR 또는 작업 보고에 정한다. 새 문서 양식을 매번 만들 필요는 없다.
 
@@ -114,7 +114,7 @@ Playwright 종료·SIGINT는 자신이 시작한 서버에 SIGTERM을 전달한�
 
 ## 반복 오류의 재발 방지
 
-[pstack의 구조에 교훈 반영](https://github.com/cursor/plugins/blob/d73344bee8cf22e53b9d5f4cf5749d38ba38c174/pstack/skills/principle-encode-lessons-in-structure/SKILL.md) 원칙에 따라 반복된 피드백은 근거 없이 새 규칙 문구를 늘리는 대신 기존 강제 수단에 연결한다.
+반복된 피드백은 근거 없이 새 규칙 문구를 늘리는 대신 기존 강제 수단에 연결한다. [OpenAI의 반복 피드백 반영 안내](https://learn.chatgpt.com/docs/customization/overview#when-to-update-agentsmd)를 참고한다. 기존 도입 이력은 [워크플로 감사](agents/workflow-audit.md)에 남긴다. (공식 문서 2026-12-09 확인)
 
 1. 과거 수정·실패·리뷰 위치와 실제 오류 입력을 확인하고 단발성인지 반복인지 구분한다.
 2. 현재 범위의 작은 구조 변경으로 원인을 제거할 수 있는지 먼저 본다. 타입 제약·경계 검사·기존 린트·실제 동작 테스트 중 적절한 수단을 선택한다.
@@ -270,7 +270,7 @@ GitHub 이벤트는 비동기이며 `GITHUB_TOKEN`으로 만든 일부 변경은
 
 ## 프로젝트 스킬·슬롭 검사와 화면 비교
 
-프로젝트 스킬은 [attention-kind](../.agents/skills/attention-kind/SKILL.md)·[install-anti-slop](../.agents/skills/install-anti-slop/SKILL.md)다. 작업 checkout의 `.agents/skills`를 사용하며 전역 Codex 설정을 변경하지 않는다. 실제 발견 여부는 해당 cwd의 `skills/list` 읽기 전용 결과에서 repo scope·enabled·경로·오류를 확인한다. `$attention-kind`, `$install-anti-slop`로 명시적으로 요청할 수 있다. 현재 세션에 변경이 보이지 않으면 그 checkout에서 새 세션으로 확인하며 설치 파일 존재만으로 실제 호출을 증명하지 않는다.
+프로젝트 스킬은 [attention-kind](../.agents/skills/attention-kind/SKILL.md)·[install-anti-slop](../.agents/skills/install-anti-slop/SKILL.md)다. 작업 checkout의 `.agents/skills`를 사용하며 전역 Codex 설정을 변경하지 않는다. 지원하는 CLI·IDE에서는 `/skills`로 목록을 확인하고 `$attention-kind`, `$install-anti-slop`로 명시적으로 요청할 수 있다. App Server의 `skills/list`에는 확인할 작업 디렉터리를 `cwds`로 명시하고 필요하면 `forceReload: true`로 다시 읽는다. 결과에서 각 스킬의 이름·경로·활성 상태와 오류를 확인하고, 지원되는 경우 repo scope와 해당 cwd도 확인한다. 발견·호출·설치는 별도이며 파일이나 목록의 존재만으로 실제 호출을 증명하지 않는다. 현재 세션에 변경이 보이지 않으면 해당 checkout의 새 세션에서도 확인한다. [OpenAI 스킬 안내](https://learn.chatgpt.com/docs/build-skills#how-chatgpt-and-codex-use-skills) · [App Server](https://learn.chatgpt.com/docs/app-server#skills) (2026-12-09 확인).
 
 [선정 기록](agents/code-review.md#ai-슬롭-감소와-검사-선정)의 no-chained-type-assertions는 기존 `npm run lint:style`→`lint`→`check`→GitHub check에 연결된다. check-code-style.test.ts는 as/angle-bracket/괄호 우회·const-only 예외·정상 단언·unknown/typeof 경계·문자열/주석과 실제 CLI 종료1/0을 확인한다. 검사 성공을 리뷰 실행이나 디자인 품질 증거로 확대하지 않는다.
 

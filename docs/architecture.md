@@ -190,7 +190,7 @@ Google ID 토큰의 정수 발급 시각 `iat`는 검증 시각보다 최대 5�
 | `POST /api/admin/admins`           | 등록·승인                  | 총관리자           |
 | `PATCH /api/admin/admins/:adminId` | 역할·지점·활성 상태 변경   | 총관리자           |
 
-위 관리자 인증·계정 관리 경로와 `GET /api/admin/auth/config`, `GET /api/admin/auth/challenge`는 구현했다. `/api/preview`의 회원·이력 조회는 AUTH_ENABLED=true이면 현재 관리자·지점 권한을 검사한다. 기본 인증 없는 개발 모드와 정확한 가상 키오스크 경로의 예외는 가상 표식·개발/테스트 환경으로 제한하고 production에서는 계속 거절한다. 세부 설정·입력·검증은 [관리자 인증 안내](admin-auth.md)를 따른다. 아래 회원 업무 운영 경로는 후속 설계 계약이다. 운영 `/me`와 업무 응답에는 Google 토큰·세션 원문·Cloudflare 자격 증명을 반환하지 않는다.
+위 관리자 인증·계정 관리 경로와 `GET /api/admin/auth/config`, `GET /api/admin/auth/challenge`는 구현했다. `/api/preview`의 회원·이력 조회는 AUTH_ENABLED=true이면 현재 관리자·지점 권한을 검사한다. 기본 인증 없는 개발 모드와 정확한 가상 키오스크 경로의 예외는 가상 표식·개발/테스트 환경으로 제한하고 production에서는 계속 거절한다. 세부 설정·입력·검증은 [관리자 인증 안내](admin-auth.md)를 따른다. 회원 업무의 구현 경로와 상태는 [회원 관리](member-management.md)와 [회원권 구매 안내](membership-purchases.md)를 따른다. 아래 [운영 REST 경로](#운영-rest-경로)는 각 업무 문서와 함께 확인한다. 운영 `/me`와 업무 응답에는 Google 토큰·세션 원문·Cloudflare 자격 증명을 반환하지 않는다.
 
 ## 운영 API 데이터 계약
 
@@ -271,10 +271,10 @@ interface ApiError {
 | `GET /api/admin/dojos/:dojoId/members?q=김&status=active`              | 회원 검색                                        | 관리자      |
 | `POST /api/admin/dojos/:dojoId/members`                                | 회원 등록                                        | 관리자      |
 | `GET /api/admin/dojos/:dojoId/members/:id`                             | 회원 상세·현재 이용기간                          | 관리자      |
-| `PATCH /api/admin/dojos/:dojoId/members/:id`                           | 회원 수정·탈퇴                                   | 관리자      |
+| `PATCH /api/admin/dojos/:dojoId/members/:id`                           | 회원 기본 정보 수정                              | 관리자      |
+| `POST /api/admin/dojos/:dojoId/members/:id/withdraw`                   | 회원 탈퇴 기록                                   | 관리자      |
 | `GET /api/admin/dojos/:dojoId/members/:id/history`                     | 이용기간·구매·결제·이력                          | 관리자      |
-| `POST /api/admin/dojos/:dojoId/members/:id/memberships`                | 새 이용기간·구매 등록                            | 관리자      |
-| `POST /api/admin/dojos/:dojoId/members/:id/extensions`                 | 달력 개월 추가 구매·연장                         | 관리자      |
+| `POST /api/admin/dojos/:dojoId/members/:id/purchases`                  | 회원권 신규 구매·연장                            | 관리자      |
 | `POST /api/admin/dojos/:dojoId/members/:id/pauses`                     | 휴회·마지막 이용일 조정                          | 관리자      |
 | `POST /api/admin/dojos/:dojoId/members/:id/pauses/:pauseId/cancel`     | 시작 전 휴회 취소·일수 회수                      | 관리자      |
 | `POST /api/admin/dojos/:dojoId/members/:id/pauses/:pauseId/return`     | 오늘부터 조기 복귀·미사용 일수 회수              | 관리자      |
@@ -427,7 +427,7 @@ Google 관리자 인증·계정·현재 지점 권한 검사는 구현했고 로
 
 ### 개인정보·초기화 검증 — #10 3단계
 
-조회 후 후보가 추가되거나 회원 이름·전화번호 등 식별 버전이 바뀌면 다시 조회하도록 거절한다. 발급 batch의 후보 수와 선택 시 최신 후보의 조회 소속을 검사한다. 미구현 출석 성공을 표시하지 않으며 오류·지점 전환·무입력은 대기 요청과 정보 모두 지운다. 입력·저장·검증 상세는 [등록 기기 조회 안내](kiosk-lookups.md)를 따른다. 원격 무료 CPU·운영 준비는 별도 검증 범위다.
+조회 후 후보가 추가되거나 회원 이름·전화번호 등 식별 버전이 바뀌면 다시 조회하도록 거절한다. 발급 batch의 후보 수와 선택 시 최신 후보의 조회 소속을 검사한다. 조회만으로 출석 성공을 표시하지 않으며 등록 기기의 별도 인증 저장과 확정 응답은 [출석 안내](kiosk-attendance.md)를 따른다. 오류·지점 전환·무입력은 대기 요청과 정보 모두 지운다. 입력·저장·검증 상세는 [등록 기기 조회 안내](kiosk-lookups.md)를 따른다. 원격 무료 CPU·운영 준비는 별도 검증 범위다.
 
 ### 공통 API 응답 제한
 

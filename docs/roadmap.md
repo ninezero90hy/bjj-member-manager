@@ -25,9 +25,9 @@
 
 ## 작업 순서와 착수 관리
 
-[운영 규칙·Workers·D1 저장·API 계약 이슈 #2](https://github.com/ninezero90hy/bjj-member-manager/issues/2)의 첫 버전 운영 규칙은 환불·출석까지 확정했다. 현재 명세 단계에서 추가로 결정할 항목은 없으며, 무료 환경 실측·실제 API·저장은 후속 구현에서 검증한다.
+[운영 규칙·Workers·D1 저장·API 계약 이슈 #2](https://github.com/ninezero90hy/bjj-member-manager/issues/2)의 첫 버전 운영 규칙은 환불·출석까지 확정했다. 현행 API와 저장 경계는 [아키텍처](architecture.md), 전체 운영 확인은 [운영 검증 안내](operational-validation.md)를 따른다.
 
-사용자 요청으로 [무료 환경 검증·D1 스키마·가상 데이터 조회 전환 이슈 #20](https://github.com/ninezero90hy/bjj-member-manager/issues/20)의 구현과 검증을 완료했다. 로컬 연결·환경 분리와 Free 플랜 확인 후 원격 개발 health·CPU·가상 SQL을 검증했고 첫 요청의 원인 미확정 500도 보존했다. 업무 스키마·로컬 가상 seed와 화면의 D1 읽기 전용 조회까지 연결했다. 별도 원격 가상 조회와 계정 부분 일자 사용량을 확인했고 일일 예상 요청·읽기 예산에는 여유가 있다. 조회 CPU 개선 후 로그·root span 수집과 대조를 보완해 동일 조건의 새 280회가 모두 정상 응답했고 CPU 280/280건·최대 6ms로 전체 대조를 통과했다. 이전 회차의 CPU 미확인 2건은 별도로 보존한다. 오류 처리·합성 서명과 Google 공개키 CPU 진단의 범위는 [원격 검증](remote-validation.md)을 따른다. [구현 PR #21](https://github.com/ninezero90hy/bjj-member-manager/pull/21)에 완료 기준과 검증을 연결하고 독립 diff 검토를 마쳤다. PR #21은 main에 병합됐고 #20은 자동 종료됐다. 실제 인증·출석 부하·계정 전체 운영 사용량은 #4·#12·#17 등 후속 구현에서 검증한다. [D1 개발 안내](database-development.md)와 [Workers 개발 안내](workers-development.md)를 따른다.
+사용자 요청으로 [무료 환경 검증·D1 스키마·가상 데이터 조회 전환 이슈 #20](https://github.com/ninezero90hy/bjj-member-manager/issues/20)의 구현과 검증을 완료했다. 로컬 연결·환경 분리와 Free 플랜 확인 후 원격 개발 health·CPU·가상 SQL을 검증했고 첫 요청의 원인 미확정 500도 보존했다. 업무 스키마·로컬 가상 seed와 화면의 D1 읽기 전용 조회까지 연결했다. 별도 원격 가상 조회와 계정 부분 일자 사용량을 확인했고 일일 예상 요청·읽기 예산에는 여유가 있다. 조회 CPU 개선 후 로그·root span 수집과 대조를 보완해 동일 조건의 새 280회가 모두 정상 응답했고 CPU 280/280건·최대 6ms로 전체 대조를 통과했다. 이전 회차의 CPU 미확인 2건은 별도로 보존한다. 오류 처리·합성 서명과 Google 공개키 CPU 진단의 범위는 [원격 검증](remote-validation.md)을 따른다. [구현 PR #21](https://github.com/ninezero90hy/bjj-member-manager/pull/21)에 완료 기준과 검증을 연결하고 독립 diff 검토를 마쳤다. PR #21은 main에 병합됐고 #20은 자동 종료됐다. 실제 인증·출석 부하·계정 전체 운영 사용량의 증거 범위는 [인증 실측](google-auth-measurement.md)·[등록 기기 출석 안내](kiosk-attendance.md)·[운영 검증 #17](https://github.com/ninezero90hy/bjj-member-manager/issues/17)을 각각 따른다. [D1 개발 안내](database-development.md)와 [Workers 개발 안내](workers-development.md)를 따른다.
 
 [Google 관리자 로그인·D1 계정·지점 권한 이슈 #4](https://github.com/ninezero90hy/bjj-member-manager/issues/4)의 설정은 [인증 안내](admin-auth.md), 최신 성능·전체 대조 근거는 [Google 인증 CPU 개선·재측정](google-auth-cpu-improvement.md)을 따른다. 이전 가상 세션·실제 Google 측정은 날짜별 회차로 보존한다. 남은 완료 기준·착수 여부·진행 상태는 이슈 #4와 [구현 PR #22](https://github.com/ninezero90hy/bjj-member-manager/pull/22)를 기준으로 한다. [회원 등록·검색·상세 이슈 #5](https://github.com/ninezero90hy/bjj-member-manager/issues/5)의 선행 조건과 착수 여부도 해당 이슈에서 관리한다.
 
@@ -46,7 +46,7 @@
 
 운영에서 반복되는 요구가 확인된 뒤 검토할 기능은 [개발 후보 이슈 #18](https://github.com/ninezero90hy/bjj-member-manager/issues/18)에서 관리한다. 후보를 구현 대상으로 확정하면 별도 작업 이슈로 나누고 운영 규칙·권한·기존 계약 영향을 정의한다.
 
-2026-10-12 사용자 결정으로 회원 XLSX 가져오기·내보내기와 Google Sheets 내보내기는 현재 제공 범위와 개발 후보에서 제외한다. [제거 작업 #57](https://github.com/ninezero90hy/bjj-member-manager/issues/57)에서 전용 화면·API·의존성과 안내를 정리하며, 기존 구현 기록은 당시 이력으로 보존한다. 향후 필요하면 새로운 요구사항과 별도 이슈로 정의한다. Google 관리자 로그인·D1 원본·SQL 백업과 복구는 유지한다.
+2026-10-12 사용자 결정으로 회원 XLSX 가져오기·내보내기와 Google Sheets 내보내기는 현재 제공 범위와 개발 후보에서 제외한다. [제거 작업 #57](https://github.com/ninezero90hy/bjj-member-manager/issues/57)과 [PR #58](https://github.com/ninezero90hy/bjj-member-manager/pull/58)에서 전용 화면·API·의존성과 안내를 정리했으며, 기존 구현 기록은 당시 이력으로 보존한다. 향후 필요하면 새로운 요구사항과 별도 이슈로 정의한다. Google 관리자 로그인·D1 원본·SQL 백업과 복구는 유지한다.
 
 [출석 기록 기간 조회 개선 #56](https://github.com/ninezero90hy/bjj-member-manager/issues/56)은 사용자 선택에 따라 선택박스·시작/종료일·조회 버튼과 페이징 없는 전체 목록, 전체 기록 기본 탭·회원별 횟수와 선택 회원의 기간 상세를 구현한다. 계약과 사용 방법은 [관리자 출석 안내](admin-attendance.md), 진행·검증 상태는 이슈를 따른다.
 
