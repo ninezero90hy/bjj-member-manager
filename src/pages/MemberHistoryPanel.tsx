@@ -261,9 +261,11 @@ function HistoryTable<Row extends { id: string }>({
   rows,
   columns,
   headingRef,
+  beforeTable,
 }: {
   title: string
   headingRef?: RefObject<HTMLHeadingElement | null>
+  beforeTable?: ReactNode
   rows: Row[]
   columns: HistoryColumn<Row>[]
 }) {
@@ -283,6 +285,7 @@ function HistoryTable<Row extends { id: string }>({
       <h3 ref={headingRef} tabIndex={headingRef ? -1 : undefined}>
         {title}
       </h3>
+      {beforeTable}
       <div className="table-scroll">
         <Table>
           <caption className="sr-only">{title}</caption>
@@ -475,6 +478,7 @@ function HistoryRecords({
   currentPeriodId,
   authenticated,
   compact,
+  pauseReturnSlot,
   pauseActions,
   selectedTab,
   prefix,
@@ -485,6 +489,7 @@ function HistoryRecords({
   currentPeriodId?: string
   authenticated: boolean
   compact: boolean
+  pauseReturnSlot: ReactNode
   pauseActions: ReactNode
   selectedTab?: HistoryTab
   prefix: string
@@ -553,6 +558,7 @@ function HistoryRecords({
         <HistoryTable
           title="휴회 이력"
           headingRef={pauseHeading}
+          beforeTable={pauseReturnSlot}
           rows={history.pauses}
           columns={withRecording(
             authenticated ? [...pauseColumns, ...pauseResolutionColumns] : pauseColumns,
@@ -616,6 +622,7 @@ function ScopedMemberHistoryPanel({
   const prefix = useId()
   const tabButtons = useRef(new Map<HistoryTab, HTMLButtonElement>())
   const pauseHeading = useRef<HTMLHeadingElement>(null)
+  const [pauseReturnSlot, setPauseReturnSlot] = useState<HTMLDivElement | null>(null)
   const [selectedPause, setSelectedPause] = useState<string>()
   const [lastOpenedPause, setLastOpenedPause] = useState<string>()
   const [pauseDraftGeneration, setPauseDraftGeneration] = useState(0)
@@ -673,6 +680,7 @@ function ScopedMemberHistoryPanel({
         </div>
       )
     }
+    const canResolvePauses = authenticated && managedMember && today && onSaved
     return (
       <>
         {managedMember?.membership?.terms?.type === 'sessions' && (
@@ -686,17 +694,20 @@ function ScopedMemberHistoryPanel({
           selectedTab={managedTabs ? selectedTab : undefined}
           prefix={prefix}
           pauseHeading={pauseHeading}
+          pauseReturnSlot={
+            canResolvePauses && (
+              <div className="membership-pause-return-actions" ref={setPauseReturnSlot} />
+            )
+          }
           pauseActions={
-            authenticated &&
-            managedMember &&
-            today &&
-            onSaved &&
+            canResolvePauses &&
             state.history.pauses.map((pause) => (
               <MembershipPauseResolutionPanel
                 key={`${pause.id}:${managedMember.version}:${pauseDraftGeneration}`}
                 member={managedMember}
                 pause={pause}
                 today={today}
+                returnSlot={pauseReturnSlot}
                 open={selectedPause === pause.id}
                 onOpen={() => {
                   if (lastOpenedPause && lastOpenedPause !== pause.id)

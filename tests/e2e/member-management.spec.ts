@@ -3887,29 +3887,34 @@ test('휴회 사유 없이 전체 일수를 확인하고 불명확한 저장은 
 
 test.describe('휴회 해결 모달', () => {
   test.use({ hasTouch: true })
+  const resolutionPauseId = 'synthetic-resolution-pause'
+  const sameDatesPauseId = 'synthetic-same-dates-pause'
+  const earlyReturn = {
+    action: 'return',
+    label: '휴회 조기 복귀',
+    start: '2026-10-06',
+    end: '2026-10-08',
+    days: 2,
+    after: '2026-12-08',
+    actual: '2026-10-06',
+  } as const
   for (const scenario of [
     {
       action: 'cancel',
       label: '휴회 취소',
+      pauseId: resolutionPauseId,
+      titleSuffix: '',
       start: '2026-11-10',
       end: '2026-11-12',
       days: 3,
       after: '2026-12-07',
       actual: null,
     },
-    {
-      action: 'return',
-      label: '휴회 조기 복귀',
-      start: '2026-10-06',
-      end: '2026-10-08',
-      days: 2,
-      after: '2026-12-08',
-      actual: '2026-10-06',
-    },
+    { ...earlyReturn, pauseId: resolutionPauseId, titleSuffix: '' },
+    { ...earlyReturn, pauseId: sameDatesPauseId, titleSuffix: ' (같은 날짜의 다른 ID)' },
   ] as const) {
-    test(`${scenario.label}는 회수 전후를 확인하고 불명확한 저장을 같은 요청으로 재확인한다`, async ({
-      page,
-    }, testInfo) => {
+    const title = `${scenario.label}는 회수 전후를 확인하고 불명확한 저장을 같은 요청으로 재확인한다${scenario.titleSuffix}`
+    test(title, async ({ page }, testInfo) => {
       await mockSession(page)
       await page.setViewportSize({ width: 390, height: 844 })
       let current: ManagedMember = {
@@ -3935,7 +3940,7 @@ test.describe('휴회 해결 모달', () => {
         changes: [],
         pauses: [
           {
-            id: 'synthetic-resolution-pause',
+            id: resolutionPauseId,
             periodId: 'synthetic-resolution-period',
             requestedStartDate: scenario.start,
             requestedEndDate: scenario.end,
@@ -3961,6 +3966,9 @@ test.describe('휴회 해결 모달', () => {
       history = {
         ...history,
         pauses: [
+          ...(scenario.action === 'return'
+            ? [{ ...firstPause, id: sameDatesPauseId, reason: '동일 날짜의 다른 휴회' }]
+            : []),
           firstPause,
           {
             ...firstPause,
@@ -3978,7 +3986,7 @@ test.describe('휴회 해결 모달', () => {
       const firstResponse = new Promise<void>((resolve) => {
         releaseFirstRequest = resolve
       })
-      const requests: { key?: string; body: string | null }[] = []
+      const requests: { url: string; key?: string; body: string | null }[] = []
       const postRequests: string[] = []
       const reason = `가상 ${scenario.label} 사유 초안 ${'긴 메모 '.repeat(60)}`.trim()
       page.on('request', (request) => {
@@ -4002,9 +4010,10 @@ test.describe('휴회 해결 모달', () => {
         return route.fulfill({ json: history })
       })
       await page.route(
-        `**/members/synthetic-registered-member/pauses/synthetic-resolution-pause/${scenario.action}`,
+        `**/members/synthetic-registered-member/pauses/${scenario.pauseId}/${scenario.action}`,
         async (route) => {
           requests.push({
+            url: route.request().url(),
             key: route.request().headers()['idempotency-key'],
             body: route.request().postData(),
           })
@@ -4039,7 +4048,7 @@ test.describe('휴회 해결 모달', () => {
           history = {
             ...history,
             pauses: history.pauses.map((pause) => {
-              if (pause.id !== 'synthetic-resolution-pause') return pause
+              if (pause.id !== scenario.pauseId) return pause
               return {
                 ...pause,
                 status: scenario.action === 'cancel' ? 'cancelled' : 'returned',
@@ -4059,14 +4068,100 @@ test.describe('휴회 해결 모달', () => {
       )
       await page.goto('/admin/suwon/members/synthetic-registered-member')
       await openMembershipHistory(page, '휴회 이력')
-      const opener = page.getByRole('button', {
+      const openers = page.getByRole('button', {
         name: `${scenario.label} ${scenario.start} ~ ${scenario.end}`,
         exact: true,
       })
+      await expect(openers).toHaveCount(scenario.action === 'return' ? 2 : 1)
+      const opener = scenario.pauseId === sameDatesPauseId ? openers.first() : openers.last()
       const dialog = page.getByRole('dialog', { name: scenario.label, exact: true })
-      await page
-        .getByRole('button', { name: '휴회 취소 2026-11-20 ~ 2026-11-22', exact: true })
-        .tap()
+      const historyPanel = page.getByRole('region', { name: '회원권 이력', exact: true })
+      const pauseHeading = historyPanel.getByRole('heading', { name: '휴회 이력', exact: true })
+      const pauseTab = historyPanel.getByRole('tab', { name: '휴회 이력', exact: true })
+      const pauseTabPanel = historyPanel.getByRole('tabpanel', { name: '휴회 이력', exact: true })
+      const pauseTable = historyPanel.getByRole('table', { name: '휴회 이력', exact: true })
+      const otherOpener = historyPanel.getByRole('button', {
+        name: '휴회 취소 2026-11-20 ~ 2026-11-22',
+        exact: true,
+      })
+      expect(
+        await otherOpener.evaluate((button) => {
+          const table = button.closest('[role=tabpanel]')?.querySelector('table')
+          return Boolean(
+            table && table.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING,
+          )
+        }),
+      ).toBe(true)
+      if (scenario.action === 'return') {
+        for (const returnOpener of await openers.all()) {
+          expect(
+            await returnOpener.evaluate((button) => {
+              const panel = button.closest('[role=tabpanel]')
+              const heading = panel?.querySelector('h3')
+              const table = panel?.querySelector('table')
+              const period = button.previousElementSibling
+              return {
+                afterHeading: Boolean(
+                  heading &&
+                  period &&
+                  heading.compareDocumentPosition(period) & Node.DOCUMENT_POSITION_FOLLOWING,
+                ),
+                beforeTable: Boolean(
+                  table && button.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING,
+                ),
+                insideTableScroll: Boolean(button.closest('.table-scroll')),
+              }
+            }),
+          ).toEqual({ afterHeading: true, beforeTable: true, insideTableScroll: false })
+          await expect(returnOpener).toHaveText('휴회 조기 복귀')
+          await expect(
+            returnOpener
+              .locator('..')
+              .getByText(`원신청 기간 ${scenario.start} ~ ${scenario.end}`, { exact: true }),
+          ).toBeVisible()
+        }
+        const period = opener
+          .locator('..')
+          .getByText(`원신청 기간 ${scenario.start} ~ ${scenario.end}`, { exact: true })
+        const buttonBounds = await opener.boundingBox()
+        expect(buttonBounds?.width).toBeGreaterThanOrEqual(44)
+        expect(buttonBounds?.height).toBeGreaterThanOrEqual(44)
+        for (const width of [1280, 390, 320]) {
+          await page.setViewportSize({ width, height: 844 })
+          await pauseHeading.scrollIntoViewIfNeeded()
+          await expect(period).toBeInViewport({ ratio: 1 })
+          await expect(opener).toBeInViewport({ ratio: 1 })
+          await page.screenshot({
+            path: testInfo.outputPath(`pause-return-placement-${width}.png`),
+          })
+        }
+        const scrollOffset = await pauseTable.evaluate((table) => {
+          const scroll = table.closest('.table-scroll')
+          if (!scroll) throw new Error('휴회 표의 스크롤 영역이 없습니다.')
+          scroll.scrollLeft = scroll.scrollWidth
+          return scroll.scrollLeft
+        })
+        expect(scrollOffset).toBeGreaterThan(0)
+        await expect(period).toBeInViewport({ ratio: 1 })
+        await expect(opener).toBeInViewport({ ratio: 1 })
+        await pauseTab.focus()
+        await page.keyboard.press('Tab')
+        await expect(pauseTabPanel).toBeFocused()
+        await page.keyboard.press('Tab')
+        await expect(openers.first()).toBeFocused()
+        await page.keyboard.press('Tab')
+        await expect(openers.last()).toBeFocused()
+        if (scenario.pauseId === sameDatesPauseId) await page.keyboard.press('Shift+Tab')
+        await expect(opener).toBeFocused()
+        await page.screenshot({ path: testInfo.outputPath('pause-return-focus-320.png') })
+        await page.keyboard.press('Enter')
+        await expect(dialog).toBeVisible()
+        await page.keyboard.press('Escape')
+        await expect(dialog).toHaveCount(0)
+        await expect(opener).toBeFocused()
+        await page.setViewportSize({ width: 390, height: 844 })
+      }
+      await otherOpener.tap()
       const otherDialog = page.getByRole('dialog', { name: '휴회 취소', exact: true })
       await expect(otherDialog).toContainText('원신청: 2026-11-20 ~ 2026-11-22')
       await otherDialog.getByRole('button', { name: '취소', exact: true }).click()
@@ -4088,6 +4183,7 @@ test.describe('휴회 해결 모달', () => {
         .getByRole('button', { name: '휴회 취소 2026-11-20 ~ 2026-11-22', exact: true })
         .click()
       await expect(otherDialog.getByRole('textbox')).toHaveValue('')
+      await expect(otherDialog.getByRole('checkbox')).not.toBeChecked()
       await otherDialog.getByRole('button', { name: '취소', exact: true }).click()
       await opener.click()
       await expect(reasonInput).toHaveValue('')
@@ -4127,10 +4223,27 @@ test.describe('휴회 해결 모달', () => {
       await expect(dialog.locator(':focus')).toHaveCount(1)
       await page.keyboard.press('Shift+Tab')
       await expect(dialog.locator(':focus')).toHaveCount(1)
+      await page.setViewportSize({ width: 320, height: 844 })
       await dialog.getByRole('button', { name: '저장', exact: true }).click()
       await expect.poll(() => requests.length).toBe(1)
-      await expect(dialog.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
-      await expect(dialog.getByRole('button', { name: '취소', exact: true })).toBeDisabled()
+      expect(requests[0]?.url).toMatch(
+        new RegExp(`/pauses/${scenario.pauseId}/${scenario.action}$`),
+      )
+      const preservedRecords = dialog.getByText('보존되는 기록', { exact: true })
+      const retry = dialog.getByRole('button', { name: '같은 요청 다시 확인' })
+      const closeButton = dialog.getByRole('button', { name: '닫기', exact: true })
+      const cancelButton = dialog.getByRole('button', { name: '취소', exact: true })
+      await expect(closeButton).toBeDisabled()
+      await expect(cancelButton).toBeDisabled()
+      await expect(reasonInput).toBeDisabled()
+      await expect(confirmation).toBeDisabled()
+      await expect(retry).toBeDisabled()
+      await preservedRecords.focus()
+      await page.keyboard.press('Tab')
+      await expect(preservedRecords).toBeFocused()
+      await page.keyboard.press('Shift+Tab')
+      await expect(preservedRecords).toBeFocused()
+      expect(postRequests).toHaveLength(1)
       await page.keyboard.press('Escape')
       await expect(dialog).toBeVisible()
       releaseFirstRequest?.()
@@ -4142,9 +4255,8 @@ test.describe('휴회 해결 모달', () => {
       await expect(confirmation).toBeChecked()
       await page.keyboard.press('Escape')
       await expect(dialog).toBeVisible()
-      await page.setViewportSize({ width: 320, height: 844 })
-      const retry = dialog.getByRole('button', { name: '같은 요청 다시 확인' })
-      const preservedRecords = dialog.getByText('보존되는 기록', { exact: true })
+      await expect(closeButton).toBeDisabled()
+      await expect(cancelButton).toBeDisabled()
       await retry.focus()
       await page.keyboard.press('Tab')
       await expect(preservedRecords).toBeFocused()
@@ -4166,16 +4278,25 @@ test.describe('휴회 해결 모달', () => {
       expect(requests[1]).toEqual(requests[0])
       await expectMemberPeriodEnd(page, scenario.after)
       await expect(dialog).toHaveCount(0)
-      const historyPanel = page.getByRole('region', { name: '회원권 이력', exact: true })
       if (scenario.action === 'cancel') {
-        await expect(historyPanel.getByRole('alert')).toBeVisible()
+        const historyError = historyPanel.getByRole('alert')
+        await expect(historyError).toBeVisible()
+        await expect(historyError.getByRole('heading', { name: '휴회 이력' })).toBeFocused()
         failHistory = false
         await historyPanel.getByRole('button', { name: '이력 다시 조회' }).click()
       }
       await expect(historyPanel.getByText('원신청 사유')).toBeVisible()
-      await expect(
-        historyPanel.getByRole('heading', { name: '휴회 이력', exact: true }),
-      ).toBeFocused()
+      if (scenario.action === 'return') {
+        const savedPauseReason =
+          scenario.pauseId === sameDatesPauseId ? '동일 날짜의 다른 휴회' : '원신청 사유'
+        await expect(
+          pauseTable
+            .getByRole('row')
+            .filter({ hasText: savedPauseReason })
+            .getByText('조기 복귀', { exact: true }),
+        ).toBeVisible()
+      }
+      await expect(pauseHeading).toBeFocused()
       expect(requests).toHaveLength(2)
       await page.reload()
       await expectMemberPeriodEnd(page, scenario.after)
@@ -4299,8 +4420,18 @@ for (const scenario of [
       .filter({ hasText: `${scenario.start} ~ ${scenario.end}` })
     await expect(row).toBeVisible()
     await expect(row).toContainText('원신청')
-    if (scenario.notice)
-      await expect(historyPanel.getByText(scenario.notice, { exact: false })).toBeVisible()
+    if (scenario.notice) {
+      const notice = historyPanel.getByText(scenario.notice, { exact: false })
+      await expect(notice).toBeVisible()
+      expect(
+        await notice.evaluate((message) => {
+          const table = message.closest('[role=tabpanel]')?.querySelector('table')
+          return Boolean(
+            table && table.compareDocumentPosition(message) & Node.DOCUMENT_POSITION_FOLLOWING,
+          )
+        }),
+      ).toBe(true)
+    }
     await expect(
       historyPanel.getByRole('button', { name: /휴회 취소|휴회 조기 복귀/ }),
     ).toHaveCount(0)
