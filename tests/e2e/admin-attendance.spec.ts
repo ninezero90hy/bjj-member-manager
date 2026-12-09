@@ -985,17 +985,23 @@ test('출석 하위 탭은 키보드로 이동하고 긴 감사 원문과 전체
       'aria-label',
       new RegExp(`출석 생성 audit-${index} 상세$`),
     )
-    await summary.focus()
     await summary.press('Enter')
-    await expect(row.getByText(`audit-${index}`, { exact: true })).toBeVisible()
-    await expect(row.getByText(`attendance-${index}`, { exact: true })).toBeVisible()
-    await expect(row.getByText('synthetic-admin', { exact: true })).toBeVisible()
-    const before = row.locator('pre').first()
-    const after = row.locator('pre').last()
-    await expect(before).toBeVisible()
-    await expect(before).toHaveText('최초 생성')
-    await expect(after).toBeVisible()
-    await expect(after).toHaveText(entries[index].afterJson)
+    const { id, attendanceId, recordedById, afterJson } = entries[index]
+    const detailIds = row
+      .getByText(id, { exact: true })
+      .or(row.getByText(attendanceId, { exact: true }))
+      .or(row.getByText(recordedById, { exact: true }))
+    await expect(detailIds).toHaveCount(3)
+    const snapshots = row.locator('pre')
+    const after = snapshots.last()
+    const visibleDetails = detailIds.or(snapshots.first()).or(after).filter({ visible: true })
+    await expect(visibleDetails).toHaveText([
+      id,
+      attendanceId,
+      recordedById,
+      '최초 생성',
+      afterJson,
+    ])
     if (index === 100) {
       const preview = row.locator('.attendance-audit-reason')
       await expect(preview).toHaveText(longReason)
@@ -1003,7 +1009,6 @@ test('출석 하위 탭은 키보드로 이동하고 긴 감사 원문과 전체
       const reason = row.getByRole('region', { name: /사유$/ })
       await expect(reason).toBeVisible()
       await expect(reason).toHaveText(longReason)
-      await summary.focus()
       await summary.press('Tab')
       await expect(reason).toBeFocused()
       const reasonDimensions = await reason.evaluate((element) => ({
@@ -1016,15 +1021,16 @@ test('출석 하위 탭은 키보드로 이동하고 긴 감사 원문과 전체
       await reason.scrollIntoViewIfNeeded()
       await page.screenshot({ path: testInfo.outputPath('attendance-audit-long-reason.png') })
       await after.focus()
-      expect(await after.evaluate((element) => element.scrollWidth)).toBeGreaterThan(
-        await after.evaluate((element) => element.clientWidth),
-      )
+      const afterDimensions = await after.evaluate((element) => ({
+        width: element.clientWidth,
+        content: element.scrollWidth,
+      }))
+      expect(afterDimensions.content).toBeGreaterThan(afterDimensions.width)
       await after.press('ArrowRight')
       await expect.poll(() => after.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0)
       await after.scrollIntoViewIfNeeded()
       await page.screenshot({ path: testInfo.outputPath('attendance-audit-long-detail.png') })
     }
-    await summary.focus()
     await summary.press('Enter')
   }
   await expect(rows.nth(0)).toContainText('2020년 01월 01일')

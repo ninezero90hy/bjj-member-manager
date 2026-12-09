@@ -6,23 +6,11 @@
   --attendance-calendar-blue: #005eeb;
 }
 
-.attendance-query-reference {
-  margin-bottom: 16px;
-  color: #646b76;
-  font-size: 14px;
-  line-height: 20px;
-}
-
-.attendance-query-reference h3 {
-  margin: 0 0 8px;
+.attendance-calendar-panel .attendance-calendar-list-heading {
+  margin: 0 0 16px;
   color: #171719;
   font-size: 16px;
   line-height: 24px;
-}
-
-.attendance-query-reference p {
-  margin-bottom: 4px;
-  line-height: inherit;
 }
 
 .attendance-calendar-workspace {

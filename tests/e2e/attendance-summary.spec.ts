@@ -286,6 +286,8 @@ for (const width of [1280, 390]) {
     const panel = attendancePanel(page)
     const heading = panel.getByRole('heading', { name: '회원별 출석 목록', exact: true })
     await expect(heading).toBeVisible()
+    await expect(panel.getByText(/^회원권 상태 기준일 /)).toHaveCount(0)
+    await expect(panel.getByText(/^출석 조회 기간 \d{4}-/)).toHaveCount(0)
     const queryCount = requests.list.length
     const before = await heading.boundingBox()
     const form = panel.locator('form.attendance-range-filter')
@@ -566,9 +568,9 @@ for (const width of [320, 390, 1280, 1440]) {
       expect(metric.gap).toBe(labelMetrics[0].gap)
       if (width >= 1280) expect(metric.y).toBe(labelMetrics[0].y)
     }
-    await expect(
-      panel.getByText(`회원권 상태 기준일 ${CALENDAR_TODAY} (한국 시간)`, { exact: true }),
-    ).toBeVisible()
+    await expect(panel.getByRole('heading', { name: '회원별 출석 목록' })).toBeVisible()
+    await expect(panel.getByText(/^회원권 상태 기준일 /)).toHaveCount(0)
+    await expect(panel.getByText(/^출석 조회 기간 \d{4}-/)).toHaveCount(0)
     await expect(
       panel.getByRole('checkbox', { name: '만료 회원 포함', exact: true }),
     ).toHaveAccessibleDescription('현재 회원권 상태 기준')
@@ -879,9 +881,7 @@ for (const outcome of ['success', 'failure'] as const) {
     const detail = panel.getByRole('region', { name: '선택 회원 출석 기록', exact: true })
     await expect(detail).toContainText('calendar-kim-four')
     await expect(detail).toContainText('기간 전체 총 4회')
-    await expect(
-      panel.getByText(`회원권 상태 기준일 ${CALENDAR_TODAY} (한국 시간)`, { exact: true }),
-    ).toBeVisible()
+    await expect(detail).toContainText(`${CALENDAR_RANGE.startDate} ~ ${CALENDAR_RANGE.endDate}`)
     const previousListRequests = requests.list.length
     const gate = responseGate()
     const detailStarted = responseGate()
@@ -910,16 +910,15 @@ for (const outcome of ['success', 'failure'] as const) {
     await panel.getByLabel('시작일', { exact: true }).fill('2026-11-01')
     await panel.getByRole('button', { name: '조회', exact: true }).click()
     await detailStarted.promise
-    const newPeriod = panel.getByText('출석 조회 기간 2026-11-01 ~ 2026-11-15', { exact: true })
-    const newToday = panel.getByText('회원권 상태 기준일 2026-11-26 (한국 시간)', { exact: true })
+    const heading = panel.getByRole('heading', { name: '회원별 출석 목록', exact: true })
     const newListCount = panel
       .locator('.attendance-calendar-member-count')
       .filter({ hasText: /^2회$/ })
     try {
       await expect(panel).toHaveAttribute('aria-busy', 'true')
       await expect(panel.getByRole('status')).toContainText('불러오는 중')
-      await expect(newPeriod).toHaveCount(0)
-      await expect(newToday).toHaveCount(0)
+      await expect(heading).toHaveCount(0)
+      await expect(detail).toHaveCount(0)
       await expect(newListCount).toHaveCount(0)
       await expect(panel.getByText('기간 전체 총 2회', { exact: true })).toHaveCount(0)
       expect(requests.list).toHaveLength(previousListRequests + 1)
@@ -945,8 +944,7 @@ for (const outcome of ['success', 'failure'] as const) {
       await expect(panel.getByRole('alert')).toContainText('불러오지 못했습니다')
       await expect(panel.getByRole('button', { name: /출석 기록 보기$/ })).toHaveCount(0)
       await expect(detail).toHaveCount(0)
-      await expect(newPeriod).toHaveCount(0)
-      await expect(newToday).toHaveCount(0)
+      await expect(heading).toHaveCount(0)
       await expect(newListCount).toHaveCount(0)
       await expect(panel.getByText(/기간 전체 총/)).toHaveCount(0)
       expect(requests.list).toHaveLength(previousListRequests + 1)
@@ -954,8 +952,7 @@ for (const outcome of ['success', 'failure'] as const) {
       await panel.getByRole('button', { name: '조회', exact: true }).click()
     }
     await expect(panel).toHaveAttribute('aria-busy', 'false')
-    await expect(newPeriod).toBeVisible()
-    await expect(newToday).toBeVisible()
+    await expect(heading).toBeVisible()
     const selected = panel.getByRole('button', { name: '김민준 출석 기록 보기', exact: true })
     await expect(selected).toHaveCount(1)
     await expect(selected).toHaveAttribute('aria-pressed', 'true')
@@ -1157,11 +1154,13 @@ test('상세 기준일만 자정을 넘으면 달력을 숨기고 같은 이름�
       refreshStarted.resolve()
       await gate.promise
     }
-    return route.fulfill({ json: membersResponse(url, today) })
+    return route.fulfill({ json: membersResponse(url, today, CALENDAR_TODAY) })
   })
   await panel.getByLabel('이름', { exact: true }).fill('김민준')
   await panel.getByRole('button', { name: '조회', exact: true }).click()
   await expect(panel).toHaveAttribute('aria-busy', 'false')
+  const selected = panel.getByRole('button', { name: '김민준 출석 기록 보기', exact: true }).first()
+  await expect(selected.getByText('만료', { exact: true })).toHaveCount(0)
   const previousListRequests = requests.list.length
   await page.route('**/members/calendar-kim-five/attendances/range?*', (route) => {
     today = '2026-11-26'
@@ -1174,7 +1173,7 @@ test('상세 기준일만 자정을 넘으면 달력을 숨기고 같은 이름�
       },
     })
   })
-  await panel.getByRole('button', { name: '김민준 출석 기록 보기', exact: true }).first().click()
+  await selected.click()
   await refreshStarted.promise
   await expect(panel).toHaveAttribute('aria-busy', 'true')
   await expect(panel.getByRole('table', { name: /출석 달력$/ })).toHaveCount(0)
@@ -1186,9 +1185,7 @@ test('상세 기준일만 자정을 넘으면 달력을 숨기고 같은 이름�
     includeExpired: 'true',
   })
   gate.resolve()
-  await expect(
-    panel.getByText('회원권 상태 기준일 2026-11-26 (한국 시간)', { exact: true }),
-  ).toBeVisible()
+  await expect(selected.getByText('만료', { exact: true })).toBeVisible()
   const detail = panel.getByRole('region', { name: '선택 회원 출석 기록', exact: true })
   await expect(detail).toContainText('기간 전체 총 5회')
   await expect(
@@ -1518,9 +1515,6 @@ test('서버 자정 뒤 이름과 만료 제외를 함께 적용해 사라진 �
     selectedMemberId: 'calendar-kim-five',
   })
   expect(requests.profiles).toHaveLength(0)
-  await expect(
-    panel.getByText('회원권 상태 기준일 2026-11-26 (한국 시간)', { exact: true }),
-  ).toBeVisible()
   await panel.getByLabel('이름', { exact: true }).fill('')
   await panel.getByRole('checkbox', { name: '만료 회원 포함', exact: true }).check()
   await panel.getByRole('button', { name: '조회', exact: true }).click()

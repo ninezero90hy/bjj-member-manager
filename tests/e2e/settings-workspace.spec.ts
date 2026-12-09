@@ -476,6 +476,79 @@ test('기본설정 시안 1은 두 업무 탭과 목록을 유지하고 모달 �
   )
 })
 
+test('첫 태블릿 설치 안내와 등록 설명의 줄바꿈을 좁은 화면에서도 읽을 수 있다', async ({
+  page,
+}) => {
+  await mockSettingsSession(page)
+  await mockSettingsLists(page)
+  let writes = 0
+  await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices', (route) => {
+    if (route.request().method() !== 'GET') {
+      writes += 1
+      return route.fulfill({ status: 400 })
+    }
+    return route.fulfill({
+      json: { branchId: SUWON.id, devices: [], deviceStates: [], persistenceEnabled: true },
+    })
+  })
+  await page.goto('/admin/suwon/settings')
+  await page.getByRole('tab', { name: '출석 태블릿', exact: true }).click()
+  await expect(page.getByText('등록된 태블릿이 없습니다.', { exact: true })).toBeVisible()
+  await expect(
+    page.getByText('태블릿 등록 후 연결 코드를 발급해 해당 지점 태블릿에서 입력해주세요.', {
+      exact: true,
+    }),
+  ).toBeVisible()
+  const register = page.getByRole('button', { name: '태블릿 등록', exact: true })
+  await register.click()
+  const dialog = page.getByRole('dialog', { name: '태블릿 등록', exact: true })
+  const name = dialog.getByRole('textbox', { name: '기기 이름', exact: true })
+  const checkbox = dialog.getByRole('checkbox')
+  const lineBreak = dialog.locator('header p > br')
+  await expect(name).toBeFocused()
+  await expect(dialog).toHaveAccessibleDescription(
+    '출석에 사용할 태블릿을 등록합니다. 등록 후 연결 코드를 발급해주세요.',
+  )
+  await expect(lineBreak).toHaveCount(1)
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    const description = await lineBreak.evaluate((element) => {
+      const first = element.previousSibling
+      const second = element.nextSibling
+      if (!(first instanceof Text) || !(second instanceof Text))
+        throw new Error('줄바꿈 양쪽에 등록 안내 문장이 없습니다.')
+      const before = new Range()
+      const after = new Range()
+      before.selectNode(first)
+      after.selectNode(second)
+      return {
+        first: first.textContent,
+        second: second.textContent,
+        above: before.getBoundingClientRect().bottom <= after.getBoundingClientRect().top,
+      }
+    })
+    expect(description).toEqual({
+      first: '출석에 사용할 태블릿을 등록합니다.',
+      second: '등록 후 연결 코드를 발급해주세요.',
+      above: true,
+    })
+    await expectNoHorizontalOverflow(page, dialog)
+  }
+  await name.fill('미저장 가상 태블릿')
+  await name.press('Tab')
+  await expect(checkbox).toBeFocused()
+  await checkbox.press('Shift+Tab')
+  await expect(name).toBeFocused()
+  await dialog.getByRole('button', { name: '저장', exact: true }).click()
+  await expect(checkbox).toBeFocused()
+  await dialog.getByRole('button', { name: '취소', exact: true }).click()
+  await expect(register).toBeFocused()
+  await register.click()
+  await dialog.press('Escape')
+  await expect(register).toBeFocused()
+  expect(writes).toBe(0)
+})
+
 test('두 전체 목록에서 기기 저장은 상품 조회와 닫힌 모달 초안을 바꾸지 않는다', async ({
   page,
 }) => {
@@ -869,10 +942,33 @@ test('확정된 태블릿 해제 뒤 목록 재조회는 해제를 반복하지 
   })
   await page.goto('/admin/suwon/settings')
   await page.getByRole('tab', { name: '출석 태블릿', exact: true }).click()
-  await page.getByRole('button', { name: `${DEVICE.name} 해제`, exact: true }).click()
+  const revoke = page.getByRole('button', { name: `${DEVICE.name} 해제`, exact: true })
+  await revoke.click()
   const dialog = page.getByRole('alertdialog', { name: `${DEVICE.name} 해제`, exact: true })
-  await dialog.getByRole('checkbox').check()
-  await dialog.getByRole('button', { name: '해제 확정', exact: true }).click()
+  const warning =
+    '해제하면 이 태블릿에서 회원 조회와 출석을 할 수 없습니다. 기존 출석 기록은 보존합니다.'
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(dialog).toHaveAccessibleDescription(warning)
+    await expect(dialog.getByText(warning, { exact: true })).toHaveCount(1)
+    await expectNoHorizontalOverflow(page, dialog)
+  }
+  await expect(
+    dialog.getByText('이 태블릿의 출석 이용을 중지합니다.', { exact: true }),
+  ).toHaveCount(0)
+  const checkbox = dialog.getByRole('checkbox')
+  const confirm = dialog.getByRole('button', { name: '해제 확정', exact: true })
+  await confirm.click()
+  await expect(checkbox).toBeFocused()
+  await dialog.getByRole('button', { name: '취소', exact: true }).click()
+  await expect(revoke).toBeFocused()
+  await revoke.click()
+  await dialog.press('Escape')
+  await expect(revoke).toBeFocused()
+  expect(writes).toBe(0)
+  await revoke.click()
+  await checkbox.check()
+  await confirm.click()
   try {
     await expect.poll(() => writes).toBe(1)
     await expect(dialog.getByRole('checkbox')).toBeDisabled()

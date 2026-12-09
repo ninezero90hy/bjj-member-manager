@@ -67,19 +67,42 @@ test('연결 코드 모달은 발급 미확정을 같은 원문·키로 확인�
     })
     await page.goto('/admin/suwon/settings')
     await page.getByRole('tab', { name: '출석 태블릿', exact: true }).click()
-    await page.getByRole('button', { name: `${DEVICE.name} 연결 코드 발급`, exact: true }).click()
+    const issue = page.getByRole('button', { name: `${DEVICE.name} 연결 코드 발급`, exact: true })
+    await issue.click()
     // 개발 StrictMode는 첫 조회를 취소하고 재실행한다. 발급 직전 완료된 조회 수에서 추가 조회를 엄밀히 대조한다.
     const listsBeforeIssue = listRequests
     const confirmation = page.getByRole('dialog', {
       name: `${DEVICE.name} 연결 코드 발급·교체`,
       exact: true,
     })
-    await expect(confirmation.getByRole('checkbox')).toBeFocused()
+    const warning =
+      '기존 코드를 사용하는 태블릿은 즉시 연결이 해제됩니다. 새 코드를 해당 태블릿에 직접 전달해주세요.'
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect(confirmation).toHaveAccessibleDescription(warning)
+      await expect(confirmation.getByText(warning, { exact: true })).toHaveCount(1)
+      await expectNoHorizontalOverflow(page, confirmation)
+    }
+    await expect(
+      confirmation.getByText('선택한 태블릿에 사용할 새 연결 코드를 발급합니다.', { exact: true }),
+    ).toHaveCount(0)
+    const checkbox = confirmation.getByRole('checkbox')
+    const confirm = confirmation.getByRole('button', { name: '연결 코드 발급 확정', exact: true })
+    await expect(checkbox).toBeFocused()
+    await confirm.click()
+    await expect(checkbox).toBeFocused()
+    await confirmation.getByRole('button', { name: '취소', exact: true }).click()
+    await expect(issue).toBeFocused()
+    await issue.click()
+    await confirmation.press('Escape')
+    await expect(issue).toBeFocused()
+    expect(saves).toHaveLength(0)
+    await issue.click()
     await page.mouse.click(2, 2)
     await expect(confirmation).toBeVisible()
-    await confirmation.getByRole('checkbox').check()
+    await checkbox.check()
     const storageBeforeIssue = await captureAdminStorage(page)
-    await confirmation.getByRole('button', { name: '연결 코드 발급 확정', exact: true }).click()
+    await confirm.click()
     try {
       await expect.poll(() => saves.length).toBe(1)
       await expect(confirmation.getByRole('checkbox')).toBeDisabled()
@@ -115,6 +138,7 @@ test('연결 코드 모달은 발급 미확정을 같은 원문·키로 확인�
     const connectionCode = receipt.getByRole('textbox', { name: '태블릿 연결 코드', exact: true })
     const credential = parseDeviceCredential(JSON.parse(saves[0].body)).credential
     await expect(receipt).toBeVisible()
+    await expect(receipt).toHaveAccessibleDescription(`${DEVICE.name}에 연결 코드를 입력해주세요.`)
     await expect(receipt).toContainText('해제하거나 코드를 교체할 때까지 유지됩니다')
     await expect(receipt).not.toContainText('90일간 유효')
     await expect.poll(async () => (await connectionCode.inputValue()) === credential).toBe(true)

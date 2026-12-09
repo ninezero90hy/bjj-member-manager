@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test'
 import { contrastRatio } from './colorContrast.js'
 import { expectKioskRing } from './kiosk-focus.js'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+import type { BranchPreviewData } from '../../src/domain/types.ts'
 
 const FIXTURE_REFERENCE_DATE = '2026-10-05'
 
@@ -180,6 +181,294 @@ test('기본 화면 탐색과 직접 경로 접근', async ({ page }) => {
   await expect(missingLink).toHaveClass('button button-primary')
   expect(errors).toEqual([])
 })
+
+test('가상 홈 만료 카드는 전체 폭을 채우고 기존 메뉴에서 같은 지점으로 이동한다', async ({
+  page,
+}) => {
+  await page.goto('/admin/gwangju')
+  const main = page.getByRole('main')
+  const expiry = main.locator('section').filter({
+    has: page.getByRole('heading', { name: '만료 예정 회원', exact: true }),
+  })
+  await expect(expiry).toContainText('7일 이내 만료 예정인 샘플 회원이 없습니다.')
+  await expect(main.getByText('집계 기준', { exact: true })).toHaveCount(0)
+  await expect(main.getByText('태블릿으로 회원권 확인', { exact: true })).toHaveCount(0)
+  await expect(main.getByRole('link', { name: '출석 화면 미리보기' })).toHaveCount(0)
+  await expect(main.getByRole('link', { name: '개발 범위 보기' })).toHaveCount(0)
+  await expect(main.getByRole('heading', { name: '이 프로젝트에서 만들 기능' })).toBeVisible()
+  for (const width of [320, 390, 1100, 1101, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    const card = await expiry.boundingBox()
+    const stats = await main.locator('.stats-grid').boundingBox()
+    if (!card || !stats) throw new Error('만료 목록과 지표가 표시되지 않았습니다')
+    expect(Math.abs(card.x - stats.x)).toBeLessThanOrEqual(1)
+    expect(Math.abs(card.x + card.width - stats.x - stats.width)).toBeLessThanOrEqual(1)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  }
+
+  await page.getByRole('link', { name: '기본 설정', exact: true }).focus()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('link', { name: '개발 기능', exact: true })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\/admin\/gwangju\/development$/)
+  await page.getByRole('link', { name: '태블릿 화면', exact: true }).press('Enter')
+  await expect(page).toHaveURL(/\/kiosk\/gwangju$/)
+  await expect(page.getByRole('heading', { name: '출석 · 회원권 확인' })).toBeVisible()
+  await page.getByRole('button', { name: '숫자 0', exact: true }).focus()
+  await page.keyboard.press('Tab')
+  await expect(
+    page.getByRole('link', { name: '관리자 화면으로 돌아가기', exact: true }),
+  ).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\/admin\/gwangju$/)
+  await expect(expiry).toBeVisible()
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  const menuToggle = page.getByRole('button', { name: '관리자 메뉴 열기', exact: true })
+  await menuToggle.click()
+  await page.getByRole('link', { name: '개발 기능', exact: true }).click()
+  await expect(page).toHaveURL(/\/admin\/gwangju\/development$/)
+  await expect(page.getByRole('heading', { name: '개발 기능', exact: true })).toBeVisible()
+  await menuToggle.click()
+  await page.getByRole('link', { name: '태블릿 화면', exact: true }).click()
+  await expect(page).toHaveURL(/\/kiosk\/gwangju$/)
+})
+
+test('가상 홈은 만료 목록의 로딩·긴 상품명·D-day와 조회 실패를 구분한다', async ({ page }) => {
+  const productName = '가상 회원권 · 좁은 화면에서 줄바꿈을 확인하는 긴 상품 이름'
+  const snapshot: BranchPreviewData = {
+    branchId: 'rouge-suwon',
+    members: [
+      {
+        id: 'synthetic-dashboard-expiry',
+        branchId: 'rouge-suwon',
+        name: '가상 만료 예정',
+        phone: '01000000000',
+        belt: 'white',
+        stripes: 0,
+        note: '',
+        membership: {
+          id: 'synthetic-dashboard-period',
+          productName,
+          startDate: '2026-10-01',
+          endDate: '2026-10-12',
+          status: 'active',
+          pauses: [],
+        },
+      },
+    ],
+    products: [],
+    metadata: {
+      source: 'd1',
+      environment: 'test',
+      dataset: 'synthetic-v1',
+      loadedAt: '2026-10-05T03:00:00.000Z',
+      referenceDate: FIXTURE_REFERENCE_DATE,
+      today: FIXTURE_REFERENCE_DATE,
+    },
+  }
+  let finishSnapshot: () => void = () => undefined
+  const pendingSnapshot = new Promise<void>((resolve) => {
+    finishSnapshot = resolve
+  })
+  await page.route('**/api/preview/branches/rouge-suwon', async (route) => {
+    await pendingSnapshot
+    await route.fulfill({ json: snapshot })
+  })
+  await page.setViewportSize({ width: 320, height: 844 })
+  try {
+    await page.goto('/admin/suwon')
+    await expect(page.getByText('회원 정보를 불러오는 중입니다.', { exact: true })).toBeVisible()
+  } finally {
+    finishSnapshot()
+  }
+  const row = page.getByRole('link', { name: /가상 만료 예정/ })
+  await expect(row).toHaveAttribute('href', '/admin/suwon/members/synthetic-dashboard-expiry')
+  await expect(row).toContainText(productName)
+  await expect(row.getByText('D-7', { exact: true })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+
+  await page.route('**/api/preview/branches/rouge-suwon', (route) =>
+    route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } }),
+  )
+  await page.reload()
+  await expect(page.getByRole('alert')).toHaveText('회원·상품 정보를 불러오지 못했습니다.')
+  await expect(row).toHaveCount(0)
+})
+
+const EXPIRY_BOUNDARY_DATES = ['2026-10-05', '2026-10-06', '2026-10-12', '2026-10-13', '2026-10-14']
+
+function expirySnapshot(
+  branchId: string,
+  today: string,
+  endDates: readonly string[],
+): BranchPreviewData {
+  return {
+    branchId,
+    members: endDates.map((endDate) => ({
+      id: `synthetic-${branchId}-${endDate}`,
+      branchId,
+      name: `가상 만료 회원 ${endDate.slice(-2)}`,
+      phone: '01000000000',
+      belt: 'white',
+      stripes: 0,
+      note: '',
+      membership: {
+        id: `synthetic-period-${branchId}-${endDate}`,
+        productName: '가상 회원권 · 좁은 화면에서 줄바꿈을 확인하는 긴 상품 이름',
+        startDate: '2026-10-01',
+        endDate,
+        status: 'active',
+        pauses: [],
+      },
+    })),
+    products: [],
+    metadata: {
+      source: 'd1',
+      environment: 'test',
+      dataset: 'synthetic-v1',
+      loadedAt: `${today}T03:00:00.000Z`,
+      referenceDate: FIXTURE_REFERENCE_DATE,
+      today,
+    },
+  }
+}
+
+/** 카드 끝과 마지막 행 또는 상태 문구 사이에 내부 여백만 남는지 측정한다. */
+async function expectExpiryCardToFitContent(lastContent: Locator) {
+  const layout = await lastContent.evaluate((content) => {
+    const card = content.closest('section')
+    const stats = card?.parentElement?.querySelector('.stats-grid')
+    if (!card || !stats) throw new Error('만료 카드와 지표가 표시되지 않았습니다')
+    const cardBounds = card.getBoundingClientRect()
+    const statsBounds = stats.getBoundingClientRect()
+    const cardStyle = getComputedStyle(card)
+    const bottomInset =
+      Number.parseFloat(cardStyle.paddingBottom) +
+      Number.parseFloat(cardStyle.borderBottomWidth) +
+      Number.parseFloat(getComputedStyle(content).marginBottom)
+    return {
+      height: cardBounds.height,
+      leftDifference: Math.abs(cardBounds.left - statsBounds.left),
+      rightDifference: Math.abs(cardBounds.right - statsBounds.right),
+      bottomDifference: Math.abs(
+        cardBounds.bottom - content.getBoundingClientRect().bottom - bottomInset,
+      ),
+      hasHorizontalOverflow: document.documentElement.scrollWidth > innerWidth,
+    }
+  })
+  expect(layout.leftDifference).toBeLessThanOrEqual(1)
+  expect(layout.rightDifference).toBeLessThanOrEqual(1)
+  expect(layout.bottomDifference).toBeLessThanOrEqual(1)
+  expect(layout.hasHorizontalOverflow).toBe(false)
+  return layout.height
+}
+
+for (const width of [320, 390, 1100, 1101, 1120, 1280]) {
+  test(`가상 수원 홈 만료 카드는 상태별 콘텐츠 높이에 맞는다 (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const branchId = 'rouge-suwon'
+    let snapshot = expirySnapshot(branchId, FIXTURE_REFERENCE_DATE, EXPIRY_BOUNDARY_DATES)
+    let unavailable = false
+    let finishInitialSnapshot: () => void = () => undefined
+    const initialSnapshot = new Promise<void>((resolve) => {
+      finishInitialSnapshot = resolve
+    })
+    await page.route(`**/api/preview/branches/${branchId}`, async (route) => {
+      await initialSnapshot
+      if (unavailable) return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+      return route.fulfill({ json: snapshot })
+    })
+    const card = page
+      .getByRole('main')
+      .locator('section')
+      .filter({
+        has: page.getByRole('heading', { name: '만료 예정 회원', exact: true }),
+      })
+    const rows = card.getByRole('link', { name: /^가상 만료 회원/ })
+    const loading = card.getByText('회원 정보를 불러오는 중입니다.', { exact: true })
+    try {
+      await page.goto('/admin/suwon')
+      await expect(loading).toBeVisible()
+      await expect(rows).toHaveCount(0)
+      await expectExpiryCardToFitContent(loading)
+    } finally {
+      finishInitialSnapshot()
+    }
+
+    await expect(rows).toHaveCount(3)
+    await expect(rows.last().getByText('D-7', { exact: true })).toBeVisible()
+    const normalHeight = await expectExpiryCardToFitContent(rows.last())
+
+    snapshot = expirySnapshot(branchId, FIXTURE_REFERENCE_DATE, ['2026-10-12'])
+    await page.reload()
+    await expect(rows).toHaveCount(1)
+    await expect(rows.first().getByText('D-7', { exact: true })).toBeVisible()
+    const shortHeight = await expectExpiryCardToFitContent(rows.first())
+
+    snapshot = expirySnapshot(branchId, FIXTURE_REFERENCE_DATE, ['2026-10-13'])
+    await page.reload()
+    const empty = card.getByText('7일 이내 만료 예정인 샘플 회원이 없습니다.', { exact: true })
+    await expect(empty).toBeVisible()
+    await expect(rows).toHaveCount(0)
+    const emptyHeight = await expectExpiryCardToFitContent(empty)
+    expect(normalHeight).toBeGreaterThan(shortHeight)
+    expect(shortHeight).toBeGreaterThan(emptyHeight)
+
+    unavailable = true
+    await page.reload()
+    await expect(page.getByRole('alert')).toHaveText('회원·상품 정보를 불러오지 못했습니다.')
+    await expect(card).toHaveCount(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  })
+}
+
+for (const width of [390, 1280]) {
+  test(`가상 홈은 지점 전환 뒤 서버 한국 날짜의 만료 경계를 다시 표시한다 (${width}px)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const suwon = expirySnapshot('rouge-suwon', FIXTURE_REFERENCE_DATE, EXPIRY_BOUNDARY_DATES)
+    const gwangju = expirySnapshot('rouge-gwangju', '2026-10-06', EXPIRY_BOUNDARY_DATES)
+    for (const snapshot of [suwon, gwangju]) {
+      await page.route(`**/api/preview/branches/${snapshot.branchId}`, (route) =>
+        route.fulfill({ json: snapshot }),
+      )
+    }
+    const rows = page.getByRole('main').getByRole('link', { name: /^가상 만료 회원/ })
+
+    await page.goto('/admin/suwon')
+    await expect(rows).toHaveCount(3)
+    for (const [date, label] of [
+      ['2026-10-05', '오늘 만료'],
+      ['2026-10-06', 'D-1'],
+      ['2026-10-12', 'D-7'],
+    ]) {
+      const row = rows.filter({ hasText: date })
+      await expect(row).toHaveAttribute(
+        'href',
+        `/admin/suwon/members/synthetic-rouge-suwon-${date}`,
+      )
+      await expect(row.getByText(label, { exact: true })).toBeVisible()
+    }
+
+    await page.getByRole('combobox', { name: '관리 지점' }).selectOption('gwangju')
+    await expect(page).toHaveURL(/\/admin\/gwangju$/)
+    await expect(rows).toHaveCount(3)
+    for (const [date, label] of [
+      ['2026-10-06', '오늘 만료'],
+      ['2026-10-12', 'D-6'],
+      ['2026-10-13', 'D-7'],
+    ]) {
+      const row = rows.filter({ hasText: date })
+      await expect(row).toHaveAttribute(
+        'href',
+        `/admin/gwangju/members/synthetic-rouge-gwangju-${date}`,
+      )
+      await expect(row.getByText(label, { exact: true })).toBeVisible()
+    }
+  })
+}
 
 for (const viewport of [
   { width: 375, height: 812 },
@@ -709,6 +998,7 @@ for (const viewport of [
   { width: 390, height: 760 },
   { width: 768, height: 1024 },
   { width: 1024, height: 768 },
+  { width: 1280, height: 900 },
 ]) {
   test(`${viewport.width}px 가상 키오스크 지점·관리자 링크는 48px 조작 영역을 유지한다`, async ({
     page,
@@ -726,6 +1016,13 @@ for (const viewport of [
     await expect(brand).toHaveAttribute('href', '/admin/suwon')
     await expect(brand.locator('img')).toHaveAttribute('src', '/mat-brand.png')
     await expect(footer).toHaveAttribute('href', '/admin/suwon')
+    const help = page.getByText('이용에 문제가 있다면 안내 데스크에 문의해주세요.', {
+      exact: true,
+    })
+    const helpBounds = await help.boundingBox()
+    const footerBounds = await footer.boundingBox()
+    if (!helpBounds || !footerBounds) throw new Error('문의 안내와 복귀 링크가 표시되지 않았습니다')
+    expect(footerBounds.y).toBeGreaterThan(helpBounds.y + helpBounds.height)
     for (const link of [brand, footer]) {
       const bounds = await link.boundingBox()
       expect(bounds?.width).toBeGreaterThanOrEqual(48)
@@ -734,5 +1031,35 @@ for (const viewport of [
       await expectKioskRing(link)
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.getByRole('button', { name: '숫자 0', exact: true }).focus()
+    await page.keyboard.press('Tab')
+    await expect(footer).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/\/admin\/suwon$/)
+    await expect(page.getByRole('heading', { name: '도장 현황', exact: true })).toBeVisible()
   })
 }
+
+test.describe('가상 키오스크 복귀 링크의 터치 동작', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test('광주 샘플 조회를 저장하지 않고 같은 지점 도장 현황으로 돌아간다', async ({ page }) => {
+    const writes: string[] = []
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname === '/api/kiosk/check-ins') writes.push(request.method())
+    })
+    await page.goto('/kiosk/gwangju')
+    await expect(page.getByText('샘플 번호: 1001', { exact: true })).toBeVisible()
+    await lookupKioskMember(page, '1001')
+    await expect(page.getByRole('heading', { name: '가상 광주님', exact: true })).toBeVisible()
+    await expect(
+      page.getByText('조회 미리보기입니다. 출석 기록은 저장되지 않습니다.'),
+    ).toBeVisible()
+    const back = page.getByRole('link', { name: '관리자 화면으로 돌아가기', exact: true })
+    await expect(back).toHaveAttribute('href', '/admin/gwangju')
+    await back.tap()
+    await expect(page).toHaveURL(/\/admin\/gwangju$/)
+    await expect(page.getByRole('heading', { name: '도장 현황', exact: true })).toBeVisible()
+    expect(writes).toHaveLength(0)
+  })
+})

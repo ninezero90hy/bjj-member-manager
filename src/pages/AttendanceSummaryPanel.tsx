@@ -607,13 +607,7 @@ export function AttendanceSummaryPanel({
 
   return (
     <div className="attendance-calendar-panel">
-      <div className="attendance-query-reference">
-        <h3>회원별 출석 목록</h3>
-        <p>
-          출석 조회 기간 {result.startDate} ~ {result.endDate}
-        </p>
-        <p>회원권 상태 기준일 {result.today} (한국 시간)</p>
-      </div>
+      <h3 className="attendance-calendar-list-heading">회원별 출석 목록</h3>
       {showSelectionNotice && (
         <p className="attendance-calendar-selection-notice" role="status">
           선택한 회원이 만료 회원 제외 조건으로 목록에서 제외되었습니다. 만료 회원을 포함해 다시

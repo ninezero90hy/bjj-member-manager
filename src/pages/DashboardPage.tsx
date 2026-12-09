@@ -1,9 +1,8 @@
-import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { ManagedDashboardPage } from './ManagedDashboardPage'
 import { useBranch } from '../hooks/useBranch'
-import { ArrowRight, Clock3, Tablet, Users } from 'lucide-react'
+import { ArrowRight, Clock3, Users } from 'lucide-react'
 import { Link } from 'react-router'
 import { PageHeading, StatusBadge } from '../components/shared'
 import { daysUntil, getMembershipStatus } from '../domain/membership'
@@ -109,46 +108,22 @@ function PreviewDashboardPage() {
           </article>
         </Card>
       </div>
-      <details className="helper-text">
-        <summary>집계 기준</summary>
-        <p>서버의 한국 날짜로 회원권 상태를 확인하며, 종료일 당일까지 이용할 수 있습니다.</p>
-      </details>
-      <div className="dashboard-grid">
-        <Card asChild>
-          <section className="panel">
-            <div className="section-heading">
-              <h2>만료 예정 회원</h2>
-              <Link to={`${adminPath}/members`}>
-                회원 목록
-                <ArrowRight size={15} aria-hidden="true" />
-              </Link>
-            </div>
-            {renderExpiringMembers()}
-          </section>
-        </Card>
-        <Card asChild>
-          <section className="panel kiosk-teaser">
-            <Tablet size={32} aria-hidden="true" />
-            <h2>태블릿으로 회원권 확인</h2>
-            <p>휴대폰 뒤 4자리로 회원을 찾는 흐름을 확인하세요.</p>
-            <p className="demo-codes">1004 · 휴회 예시 / 1001 · 중복 번호</p>
-            <Button asChild size="lg">
-              <Link to={`/kiosk/${branch.slug}`}>
-                출석 화면 미리보기
-                <ArrowRight size={16} aria-hidden="true" />
-              </Link>
-            </Button>
-          </section>
-        </Card>
-      </div>
+      <Card asChild>
+        <section className="panel">
+          <div className="section-heading">
+            <h2>만료 예정 회원</h2>
+            <Link to={`${adminPath}/members`}>
+              회원 목록
+              <ArrowRight size={15} aria-hidden="true" />
+            </Link>
+          </div>
+          {renderExpiringMembers()}
+        </section>
+      </Card>
       <Card asChild>
         <section className="panel">
           <div className="section-heading">
             <h2>이 프로젝트에서 만들 기능</h2>
-            <Link to={`${adminPath}/development`}>
-              개발 범위 보기
-              <ArrowRight size={15} aria-hidden="true" />
-            </Link>
           </div>
           <div className="feature-summary-grid">
             {featureGroups.map((group, index) => (

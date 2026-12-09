@@ -74,9 +74,15 @@ function DeviceAction({
       open={open}
       title={device ? `${device.name} 해제` : '태블릿 등록'}
       description={
-        device
-          ? '이 태블릿의 출석 이용을 중지합니다.'
-          : '출석에 사용할 태블릿을 등록합니다. 등록 후 연결 코드를 발급해주세요.'
+        device ? (
+          '해제하면 이 태블릿에서 회원 조회와 출석을 할 수 없습니다. 기존 출석 기록은 보존합니다.'
+        ) : (
+          <>
+            출석에 사용할 태블릿을 등록합니다.
+            <br />
+            등록 후 연결 코드를 발급해주세요.
+          </>
+        )
       }
       closeDisabled={mutation.locked}
       onClose={onClose}
@@ -118,11 +124,6 @@ function DeviceAction({
                 }}
               />
             </label>
-          )}
-          {device && (
-            <p className="muted">
-              해제하면 이 태블릿에서 회원 조회와 출석을 할 수 없습니다. 기존 출석 기록은 보존합니다.
-            </p>
           )}
           <label>
             <input
