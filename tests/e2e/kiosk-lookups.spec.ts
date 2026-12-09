@@ -145,6 +145,39 @@ test('등록 기기 중복 후보의 확인은 별도의 출석 저장 버튼을
   await expect(page.getByText('가상회원님')).toHaveCount(0)
 })
 
+test('기기 전용 세션에서 관리자 주소를 직접 열면 로그인 안내가 표시된다', async ({
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error('격리 E2E 서버 주소가 필요합니다')
+  await connectedKiosk(page)
+  await page.route('**/api/admin/me', (route) =>
+    route.fulfill({
+      status: 401,
+      json: { code: 'AUTH_REQUIRED', message: '관리자 로그인이 필요합니다.' },
+    }),
+  )
+  await page
+    .context()
+    .addCookies([
+      { name: 'bjj_kiosk', value: TOKEN_A, url: baseURL, httpOnly: true, sameSite: 'Lax' },
+    ])
+  await page.goto('/kiosk/suwon')
+  await expect(page.getByRole('region', { name: '등록 기기 회원 조회' })).toBeVisible()
+
+  const [sessionCheck] = await Promise.all([
+    page.waitForResponse((response) => new URL(response.url()).pathname === '/api/admin/me'),
+    page.goto('/admin/suwon'),
+  ])
+  const cookies = await sessionCheck.request().headerValue('cookie')
+  expect(cookies?.split(';').map((cookie) => cookie.trim().split('=')[0])).toEqual(['bjj_kiosk'])
+  expect(sessionCheck.status()).toBe(401)
+  await expect(page).toHaveURL(/\/login$/)
+  await expect(page.getByRole('heading', { name: '관리자 로그인', exact: true })).toBeVisible()
+  await expect(page.getByText('Google로 로그인해주세요.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: '도장 현황', exact: true })).toHaveCount(0)
+})
+
 test('후보 선택 대기 표지는 재입력·취소·30초 초기화와 실패에서 지워진다', async ({ page }) => {
   await connectedKiosk(page)
   const routes: Route[] = []
