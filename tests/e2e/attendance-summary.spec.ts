@@ -1686,6 +1686,7 @@ for (const width of [761, 768, 1024, 1280, 1440]) {
         await page.keyboard.press('Tab')
         const link = detail.getByRole('link', { name })
         await expect(link).toBeFocused()
+        await expect(link).toBeInViewport()
         await page.keyboard.press('Shift+Tab')
         await expect(choice).toBeFocused()
         await expect(choice).toBeInViewport({ ratio: 1 })
@@ -1828,13 +1829,17 @@ for (const width of [320, 390, 760]) {
       await choice.tap()
       const detail = panel.getByRole('region', { name: '선택 회원 출석 기록' })
       await expect(detail).toHaveCount(1)
+      await expect(detail).toContainText('ID navigation-01')
       await expect(detail).toContainText('기간 전체 총 0회')
       await expect(detail.getByRole('columnheader')).toHaveCount(7)
       await expect(panel.getByRole('group', { name: '회원별 출석 목록' })).toHaveCSS(
         'overflow-y',
         'visible',
       )
-      expect(await choice.evaluate((element) => element.getBoundingClientRect().height)).toBe(44)
+      const row = await choice.boundingBox()
+      const detailBox = await detail.boundingBox()
+      expect(row?.height).toBe(44)
+      expect(detailBox?.y).toBeGreaterThanOrEqual((row?.y ?? 0) + 44)
       expect(
         await choice.evaluate((element) =>
           Boolean(
@@ -1958,6 +1963,13 @@ test('761px 터치에서 긴 이름·만료·세 자리 횟수·긴 배지가 �
     const detail = panel.getByRole('region', { name: '선택 회원 출석 기록' })
     await expect(detail).toContainText('ID navigation-35')
     await expect(detail).toContainText('기간 전체 총 123회')
+    await expect(detail.getByRole('columnheader')).toHaveCount(7)
+    await expectAttendanceJumpButtonsAbsent(panel)
+    const list = panel.getByRole('group', { name: '회원별 출석 목록' })
+    const listBox = await list.boundingBox()
+    const detailBox = await detail.boundingBox()
+    if (!listBox || !detailBox) throw new Error('목록과 상세 영역을 찾지 못했습니다.')
+    expect(detailBox.x).toBeGreaterThanOrEqual(listBox.x + listBox.width)
   } finally {
     await context.close()
   }
@@ -1983,10 +1995,22 @@ test('기록 펼침과 문서 스크롤 및 목록 가장자리 휠을 분리한
   const records = detail.getByRole('region', { name: '회원 기간 출석 기록 표' })
   const summaryTotal = detail.locator('.attendance-calendar-total')
   const collapsedHeight = await detail.evaluate((element) => element.getBoundingClientRect().height)
+  const list = panel.getByRole('group', { name: '회원별 출석 목록' })
+  const measureBottomGap = () =>
+    list.evaluate((element) => {
+      const listBox = element.getBoundingClientRect()
+      const detailBox = element
+        .closest('.attendance-calendar-workspace')
+        ?.querySelector('.attendance-calendar-selection')
+        ?.getBoundingClientRect()
+      if (!detailBox) throw new Error('선택 회원의 상세 영역을 찾지 못했습니다.')
+      const expectedBottom = Math.max(listBox.top + 352, detailBox.bottom)
+      return Math.abs(listBox.bottom - expectedBottom)
+    })
   await toggle.click()
   await expect(records).toBeVisible()
   await expectAttendanceJumpButtonsAbsent(panel)
-  const list = panel.getByRole('group', { name: '회원별 출석 목록' })
+  await expect.poll(measureBottomGap).toBeLessThanOrEqual(1)
   expect(await list.evaluate((element) => element.scrollHeight)).toBeGreaterThan(
     await list.evaluate((element) => element.clientHeight),
   )
@@ -2063,6 +2087,7 @@ test('기록 펼침과 문서 스크롤 및 목록 가장자리 휠을 분리한
   await expect
     .poll(() => detail.evaluate((element) => element.getBoundingClientRect().height))
     .toBe(collapsedHeight)
+  await expect.poll(measureBottomGap).toBeLessThanOrEqual(1)
   expect(page.url()).toBe(url)
   expect(apiRequests).toHaveLength(apiCount)
   await expect(choice).toHaveAttribute('aria-pressed', 'true')
