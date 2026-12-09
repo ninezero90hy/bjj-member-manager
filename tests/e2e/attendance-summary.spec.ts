@@ -771,10 +771,13 @@ for (const lastMember of [false, true]) {
     const memberId = lastMember ? 'calendar-long' : 'calendar-kim-four'
     const started = responseGate()
     const gate = responseGate()
-    let attempts = 0
+    let retryRequested = false
+    let initialRequests = 0
+    let retryRequests = 0
     await page.route(`**/members/${memberId}/attendances/range?*`, async (route) => {
-      attempts += 1
-      if (attempts > 1) {
+      if (!retryRequested) initialRequests += 1
+      if (retryRequested) {
+        retryRequests += 1
         started.resolve()
         await gate.promise
       }
@@ -797,6 +800,7 @@ for (const lastMember of [false, true]) {
     const retry = detail.getByRole('button', { name: '출석 기록 다시 불러오기' })
     await expect(detail.getByRole('alert')).toContainText('불러오지 못했습니다')
     await expect(detail.getByText(/기간 전체 총/)).toHaveCount(0)
+    const requestsAfterInitialError = initialRequests
     await choice.focus()
     await page.keyboard.press('Tab')
     await expect(link).toBeFocused()
@@ -825,6 +829,8 @@ for (const lastMember of [false, true]) {
     await expect(next).toBeFocused()
     await page.keyboard.press('Shift+Tab')
     await expect(retry).toBeFocused()
+    expect(initialRequests).toBe(requestsAfterInitialError)
+    retryRequested = true
     await page.keyboard.press('Enter')
     await started.promise
     await expect(detail).toHaveAttribute('aria-busy', 'true')
@@ -834,9 +840,9 @@ for (const lastMember of [false, true]) {
     await expect(detail.getByRole('alert')).toContainText('불러오지 못했습니다')
     await expect(link).toBeFocused()
     await expect(detail.getByText(/기간 전체 총/)).toHaveCount(0)
-    expect(attempts).toBe(2)
     await page.keyboard.press('Tab')
     await expect(retry).toBeFocused()
+    expect(retryRequests).toBe(1)
   })
 }
 
@@ -1641,23 +1647,32 @@ for (const width of [761, 768, 1024, 1280, 1440]) {
         includeHidden: true,
       }),
     ).toHaveCount(0)
+    const measureScroll = () =>
+      list.evaluate((element) => ({ list: element.scrollTop, document: window.scrollY }))
     for (const index of [1, 18, 35]) {
       const number = String(index).padStart(2, '0')
+      const memberId = `navigation-${number}`
       const name = `가상회원${number}${index === 18 ? '아주긴이름을가진합성회원' : ''}`
       const choice = panel.getByRole('button', { name: `${name} 출석 기록 보기` })
-      if (index === 18) {
-        await choice.focus()
-        await page.keyboard.press('Enter')
-      }
+      await choice.scrollIntoViewIfNeeded()
+      if (index === 18) await choice.focus()
+      const beforeSelection = await measureScroll()
+      if (index === 18) await page.keyboard.press('Enter')
       if (index !== 18) await choice.click()
       await expect(choice).toBeFocused()
       const detail = panel.getByRole('region', { name: '선택 회원 출석 기록' })
-      await expect(detail).toContainText(`ID navigation-${number}`)
+      await expect(detail).toContainText(`ID ${memberId}`)
       await expect(detail).toContainText('기간 전체 총 0회')
       await expect(detail.getByRole('columnheader')).toHaveCount(7)
       await expect(detail.locator('.attendance-calendar-period')).toHaveText(
         `${CALENDAR_RANGE.startDate} ~ ${CALENDAR_RANGE.endDate}`,
       )
+      const afterSelection = await measureScroll()
+      await testInfo.attach(`${memberId}-selection-scroll.json`, {
+        body: JSON.stringify({ beforeSelection, afterSelection }),
+        contentType: 'application/json',
+      })
+      expect(afterSelection.document).toBe(beforeSelection.document)
       await detail.getByRole('combobox', { name: '출석 월' }).selectOption('2026-10')
       const stableUrl = page.url()
       const stableRequests = JSON.stringify(requests)
@@ -1676,6 +1691,8 @@ for (const width of [761, 768, 1024, 1280, 1440]) {
       await expect(link).toBeFocused()
       await page.keyboard.press('Shift+Tab')
       await expect(choice).toBeFocused()
+      await expect(choice).toBeInViewport({ ratio: 1 })
+      expect((await choice.boundingBox())?.height).toBe(44)
       await page.keyboard.press('Tab')
       await page.keyboard.press('Tab')
       await expect(detail.getByRole('combobox', { name: '출석 월' })).toBeFocused()
