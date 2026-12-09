@@ -1,0 +1,13 @@
+Copyright (c) 2026 ninezero90hy. All rights reserved.
+
+Except as stated below or as permitted by applicable law, commercial and non-commercial use, reproduction, modification, and distribution of project-owned material require prior written permission from the copyright holder.
+
+Nothing in this notice limits rights that cannot be restricted under applicable law. Nothing in this notice limits viewing or forking this repository within GitHub to the extent permitted by the applicable GitHub Terms of Service and repository settings.
+
+Third-party material is governed by its respective licenses and notices. The permission requirement above does not apply to that material. Separately licensed components include:
+
+- attention-kind: GNU Affero General Public License, version 3.0, as set out in .agents/skills/attention-kind/LICENSE.
+- install-anti-slop: MIT License, as set out in .agents/skills/install-anti-slop/LICENSE.
+- Pretendard: SIL Open Font License, version 1.1, as set out in public/fonts/pretendard/LICENSE.txt.
+
+Those licenses grant rights and impose conditions for their respective components. This notice does not limit rights granted under those licenses, nor does it grant additional rights to those components.
