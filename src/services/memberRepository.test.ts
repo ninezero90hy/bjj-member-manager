@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { branches, findBranch, validateBranches } from '../config/branches'
 import { memberRepository } from './memberRepository'
 import { requiresAdminSessionRefresh } from './adminAuth'
-import type { BranchPreviewData, MemberHistory } from '../domain/types'
+import type { BranchPreviewData, MemberHistory, MembershipPurchaseHistory } from '../domain/types'
 
 const snapshot: BranchPreviewData = {
   branchId: 'rouge-suwon',
@@ -325,7 +325,7 @@ describe('read-only preview API client', () => {
       totalSessions: 5,
       initialRemainingSessions: 0,
       initialRemainingReason: '가상 기존 사용',
-    }
+    } satisfies MembershipPurchaseHistory
     vi.stubGlobal(
       'fetch',
       vi

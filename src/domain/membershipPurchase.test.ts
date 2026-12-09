@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parsePurchaseInput } from './membershipPurchase'
+import { parsePurchaseInput, type PurchaseInput } from './membershipPurchase'
 import {
   calculateMembershipEndDate,
   MembershipPurchaseStartOverlap,
@@ -107,7 +107,7 @@ describe('횟수권 구매 입력', () => {
     expectedToday: '2026-10-07',
     termsConfirmed: true,
     sessionPurchase: { startDate: '2026-10-07', endDate: '2026-12-31' },
-  }
+  } satisfies PurchaseInput
   it('명시 0과 누락을 구분한다', () => {
     expect(
       parsePurchaseInput({
