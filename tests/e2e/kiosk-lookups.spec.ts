@@ -61,14 +61,11 @@ async function enterDigits(page: Page, digits: string) {
 
 async function expectKioskSurface(page: Page) {
   const surface = page.locator('main.kiosk-page')
+  const card = surface.locator('.kiosk-card')
   await expect(surface).toHaveAttribute('data-kiosk-surface', 'true')
   await expect(surface).toHaveCSS('background-color', 'rgb(247, 247, 248)')
-  await expect(surface.locator('.kiosk-card')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
-  const shadow = await surface
-    .locator('.kiosk-card')
-    .evaluate((element) => getComputedStyle(element).boxShadow)
-  expect(shadow).toContain('0px 1px 3px 0px')
-  expect(shadow).toContain('0px 1px 2px -1px')
+  await expect(card).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expect(card).toHaveCSS('box-shadow', /^(?=.*0px 1px 3px 0px)(?=.*0px 1px 2px -1px)/)
 }
 
 function expectPlayback(page: Page, expected: readonly string[]) {
