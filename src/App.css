@@ -2043,8 +2043,14 @@ body .settings-device-register:hover:not(:disabled) {
   width: 100%;
   min-height: 44px;
   padding: 10px 12px;
-  border: 1px solid #dfe3e8;
+  border-width: 1px;
+  border-style: solid;
   border-radius: 8px;
+}
+.registration-fields
+  input:not([type='checkbox'], [type='radio']):where(:not([aria-invalid='true'])),
+.registration-fields textarea:where(:not([aria-invalid='true'])) {
+  border-color: #dfe3e8;
 }
 
 .form-fields {

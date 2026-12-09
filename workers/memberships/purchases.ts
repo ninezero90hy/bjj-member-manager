@@ -1,11 +1,17 @@
 import type { D1Database } from '@cloudflare/workers-types'
 import { CURRENT_PERIOD_SESSION_TOTAL } from './session-total.ts'
 import { parseMembershipProductTerms } from '../../src/domain/membershipProductTerms.ts'
-import { planMembershipPurchase, seoulDateAt } from '../../src/domain/membership.ts'
+import {
+  MembershipPurchaseStartOverlap,
+  membershipPurchaseExtendsPeriod,
+  planMembershipPurchase,
+  seoulDateAt,
+} from '../../src/domain/membership.ts'
 import {
   createPurchaseSalesTerms,
   createSessionPurchaseSalesTerms,
   parsePurchaseInput,
+  PURCHASE_START_OVERLAP_CODE,
   type PurchaseInput,
 } from '../../src/domain/membershipPurchase.ts'
 import { AuthError, credentialHash } from '../auth/http.ts'
@@ -158,7 +164,7 @@ export function createMembershipPurchaseStore(database: D1Database) {
           '휴회 중에는 회원권을 추가 구매할 수 없습니다.',
           409,
         )
-      if (period?.status === 'active' && member.periodType !== terms.type)
+      if (membershipPurchaseExtendsPeriod(period, today) && member.periodType !== terms.type)
         throw new AuthError(
           'MEMBERSHIP_TYPE_CHANGE_REQUIRES_REFUND',
           '다른 유형은 기존 회원권을 환불한 뒤 등록할 수 있습니다.',
@@ -180,9 +186,20 @@ export function createMembershipPurchaseStore(database: D1Database) {
       )
         throw new AuthError('INVALID_INPUT', '초기 남은 횟수와 변경 사유를 확인해주세요.')
       const durationMonths = terms.type === 'months' ? terms.durationMonths : null
-      const purchaseDates = sessionPurchase ?? durationMonths
-      if (purchaseDates === null) throw new Error('구매 기간을 확인할 수 없습니다.')
-      const plan = planMembershipPurchase(period, purchaseDates, today)
+      const purchaseDates =
+        durationMonths === null
+          ? sessionPurchase
+          : { durationMonths, startDate: validated.startDate }
+      if (!purchaseDates) throw new Error('구매 기간을 확인할 수 없습니다.')
+      const plan = (() => {
+        try {
+          return planMembershipPurchase(period, purchaseDates, today)
+        } catch (error) {
+          if (error instanceof MembershipPurchaseStartOverlap)
+            throw new AuthError(PURCHASE_START_OVERLAP_CODE, error.message, 409)
+          throw error
+        }
+      })()
       const productWeeklyDays = terms.type === 'months' ? terms.weeklyAttendanceDays : null
       const weeklyAttendanceDays = plan.extending ? member.periodWeeklyDays : productWeeklyDays
       if (terms.type === 'months' && typeof weeklyAttendanceDays !== 'number')

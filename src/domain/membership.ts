@@ -304,10 +304,40 @@ export type MembershipPurchasePlan = {
   daysDelta: number
 }
 
+/** 종료일 당일까지의 미환불 기간은 같은 유형의 추가 구매에 사용한다. */
+export function membershipPurchaseExtendsPeriod(
+  membership: Pick<CurrentMembership, 'endDate' | 'status'> | undefined,
+  today: string,
+): boolean {
+  return membership?.status === 'active' && membership.endDate >= today
+}
+
+/** 미환불 기간에 이어지는 구매는 기존 종료일 다음 날부터 시작할 수 있다. */
+export function minimumMembershipPurchaseStart(
+  membership: Pick<CurrentMembership, 'endDate' | 'status'> | undefined,
+): string | undefined {
+  if (membership?.status === 'active') return nextMembershipPurchaseStart(membership.endDate)
+  return undefined
+}
+
+export const MEMBERSHIP_PURCHASE_START_OVERLAP = '시작일이 이전 회원권 기간과 겹칩니다.'
+export class MembershipPurchaseStartOverlap extends RangeError {}
+
+/** 입력한 시작일이 미환불 이전 기간의 마지막 이용일 이하인지 판정한다. */
+export function membershipPurchaseStartOverlaps(
+  membership: Pick<CurrentMembership, 'endDate' | 'status'> | undefined,
+  startDate: string,
+): boolean {
+  return !!startDate && membership?.status === 'active' && startDate <= membership.endDate
+}
+
 /** 현재·시작 전 기간은 마지막 이용일 다음 날부터 추가 구매하고 만료·환불 기간은 보존한 채 새 기간을 계산한다. */
 export function planMembershipPurchase(
   membership: Pick<CurrentMembership, 'startDate' | 'endDate' | 'status'> | undefined,
-  purchase: number | { startDate: string; endDate: string },
+  purchase:
+    | number
+    | { durationMonths: number; startDate?: string }
+    | { startDate: string; endDate: string },
   today: string,
 ): MembershipPurchasePlan {
   parseDate(today)
@@ -317,31 +347,40 @@ export function planMembershipPurchase(
     if (membership.startDate > membership.endDate)
       throw new RangeError('이용기간 순서를 확인해주세요.')
   }
-  const extending = Boolean(
-    membership && membership.status !== 'refunded' && membership.endDate >= today,
+  const extending = membershipPurchaseExtendsPeriod(membership, today)
+  const terms = typeof purchase === 'number' ? { durationMonths: purchase } : purchase
+  const requestedStart = terms.startDate === undefined ? undefined : addDays(terms.startDate, 0)
+  if (requestedStart && membershipPurchaseStartOverlaps(membership, requestedStart))
+    throw new MembershipPurchaseStartOverlap(MEMBERSHIP_PURCHASE_START_OVERLAP)
+  if (
+    'durationMonths' in terms &&
+    membership?.status !== 'active' &&
+    requestedStart &&
+    requestedStart !== today
   )
-  const registrationStart = typeof purchase === 'number' ? today : addDays(purchase.startDate, 0)
-  const calculatedStartDate =
-    extending && membership ? nextMembershipPurchaseStart(membership.endDate) : registrationStart
+    throw new RangeError('개월권 시작일은 오늘이어야 합니다.')
+  const calculatedStartDate = extending
+    ? minimumMembershipPurchaseStart(membership)
+    : (requestedStart ?? today)
   if (!calculatedStartDate) throw new RangeError('추가 구매 시작일이 지원 날짜 범위를 벗어납니다.')
-  if (typeof purchase !== 'number' && calculatedStartDate !== registrationStart)
+  if (requestedStart && calculatedStartDate !== requestedStart)
     throw new RangeError('추가 구매 시작일은 기존 종료일 다음 날입니다.')
   const calculatedEndDate =
-    typeof purchase === 'number'
-      ? calculateMembershipEndDate(calculatedStartDate, purchase)
-      : addDays(purchase.endDate, 0)
+    'durationMonths' in terms
+      ? calculateMembershipEndDate(calculatedStartDate, terms.durationMonths)
+      : addDays(terms.endDate, 0)
   if (calculatedStartDate > calculatedEndDate)
     throw new RangeError('구매 기간 순서를 확인해주세요.')
   return {
     extending,
     calculatedStartDate,
     calculatedEndDate,
-    periodStartDate: extending && membership ? membership.startDate : registrationStart,
+    periodStartDate: extending && membership ? membership.startDate : calculatedStartDate,
     periodEndDate: calculatedEndDate,
     daysDelta:
       extending && membership
         ? daysUntil(calculatedEndDate, membership.endDate)
-        : daysUntil(calculatedEndDate, registrationStart) + 1,
+        : daysUntil(calculatedEndDate, calculatedStartDate) + 1,
   }
 }
 
