@@ -1645,6 +1645,15 @@ for (const width of [761, 768, 1024, 1280, 1440]) {
     const measureScroll = () =>
       list.evaluate((element) => ({ list: element.scrollTop, document: window.scrollY }))
     const appliedPeriod = `${CALENDAR_RANGE.startDate} ~ ${CALENDAR_RANGE.endDate}`
+    const middleMemberGate = responseGate()
+    await page.route(
+      '**/members/navigation-18/attendances/range?*',
+      async (route) => {
+        await middleMemberGate.promise
+        await route.fallback()
+      },
+      { times: 1 },
+    )
     for (const input of ['keyboard', 'pointer'] as const) {
       for (const index of [1, 18, 35]) {
         const number = String(index).padStart(2, '0')
@@ -1658,6 +1667,16 @@ for (const width of [761, 768, 1024, 1280, 1440]) {
         if (input === 'pointer') await choice.click()
         await expect(choice).toBeFocused()
         const detail = panel.getByRole('region', { name: '선택 회원 출석 기록' })
+        if (input === 'keyboard' && index === 18) {
+          try {
+            await expect(detail).toHaveAttribute('aria-busy', 'true')
+            await expect(detail.getByRole('status')).toContainText('출석 기록을 불러오는 중입니다.')
+            expect(beforeSelection.document).toBeGreaterThan(0)
+            expect(await measureScroll()).toEqual(beforeSelection)
+          } finally {
+            middleMemberGate.resolve()
+          }
+        }
         await expect(detail).toContainText(`ID ${memberId}`)
         await expect(detail).toContainText('기간 전체 총 0회')
         await expect(detail.getByRole('columnheader')).toHaveCount(7)

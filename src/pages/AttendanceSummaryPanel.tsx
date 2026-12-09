@@ -15,6 +15,7 @@ import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { AttendanceCalendar } from './AttendanceCalendar'
 import { AttendanceEntries } from './AttendanceEntries'
+import { useAttendanceSelectionScroll } from '../hooks/useAttendanceSelectionScroll'
 import { useBranch } from '../hooks/useBranch'
 import { useMemberAttendanceRange } from '../hooks/useMemberAttendanceRange'
 import {
@@ -303,6 +304,8 @@ export function AttendanceSummaryPanel({
   const [detailHost] = useState(() => document.createElement('div'))
   const desktop = !useCompactAttendanceLayout()
   const detailTabOrder = useDetailTabOrder(detailHost, desktop && enabled)
+  const { spaceRef, workspaceRef, reserveBeforeSelection, trimUnusedSpace } =
+    useAttendanceSelectionScroll(desktop && enabled, revision)
 
   useLayoutEffect(() => {
     committedRevision.current = revision
@@ -394,8 +397,9 @@ export function AttendanceSummaryPanel({
   }, [enabled, desktop, selectedMember?.memberId, result, revealSelectedRow])
 
   const handleDetailResize = useCallback(() => {
+    trimUnusedSpace()
     if (!exploring.current || selectionWasVisible.current) revealSelectedRow()
-  }, [revealSelectedRow])
+  }, [revealSelectedRow, trimUnusedSpace])
   useAttendanceDetailResize(
     detailSlotRef,
     enabled && desktop,
@@ -456,6 +460,7 @@ export function AttendanceSummaryPanel({
 
     return (
       <div
+        ref={workspaceRef}
         className="attendance-calendar-workspace"
         onKeyDown={handleTab}
         onFocusCapture={(event) => {
@@ -534,6 +539,7 @@ export function AttendanceSummaryPanel({
                       aria-describedby={`attendance-count-${member.memberId}${member.expired ? ` attendance-expired-${member.memberId}` : ''}`}
                       aria-pressed={selected}
                       onClick={() => {
+                        reserveBeforeSelection()
                         exploring.current = false
                         if (selected) revealSelectedRow()
                         setManuallySelectedResult(result)
@@ -615,7 +621,7 @@ export function AttendanceSummaryPanel({
           조회한 뒤 회원을 선택해주세요.
         </p>
       )}
-      {renderMembers()}
+      <div ref={spaceRef}>{renderMembers()}</div>
     </div>
   )
 }
