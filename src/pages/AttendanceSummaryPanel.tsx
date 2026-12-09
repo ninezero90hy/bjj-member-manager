@@ -450,6 +450,10 @@ export function AttendanceSummaryPanel({
   const members = result.members
   const selectedId = selectedMember?.memberId
   const showSelectionNotice = Boolean(result.excludedSelectedMemberId && !selectedMember)
+  const preparedDetails =
+    manuallySelectedResult !== result && result.selectedAttendance?.memberId === selectedId
+      ? result.selectedAttendance
+      : undefined
 
   if (!enabled) return null
 
@@ -539,7 +543,7 @@ export function AttendanceSummaryPanel({
                       aria-describedby={`attendance-count-${member.memberId}${member.expired ? ` attendance-expired-${member.memberId}` : ''}`}
                       aria-pressed={selected}
                       onClick={() => {
-                        reserveBeforeSelection()
+                        if (!selected || preparedDetails) reserveBeforeSelection()
                         exploring.current = false
                         if (selected) revealSelectedRow()
                         setManuallySelectedResult(result)
@@ -578,12 +582,7 @@ export function AttendanceSummaryPanel({
                         summary={result}
                         revision={revision}
                         synchronizingAttempted={attemptedKeys.includes(selectionKey)}
-                        preparedDetails={
-                          manuallySelectedResult !== result &&
-                          result.selectedAttendance?.memberId === member.memberId
-                            ? result.selectedAttendance
-                            : undefined
-                        }
+                        preparedDetails={preparedDetails}
                         onSynchronize={synchronizeCounts}
                         onSynchronized={clearSynchronizationAttempt}
                         onRetry={retryCounts}

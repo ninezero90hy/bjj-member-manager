@@ -1643,17 +1643,23 @@ for (const width of [761, 768, 1024, 1280, 1440]) {
     expect(initial.scrollHeight).toBeGreaterThan(initial.height)
     await expectAttendanceJumpButtonsAbsent(panel)
     const measureScroll = () =>
-      list.evaluate((element) => ({ list: element.scrollTop, document: window.scrollY }))
+      list.evaluate((element) => {
+        const workspace = element.closest('.attendance-calendar-workspace')
+        if (!workspace) throw new Error('출석 목록과 상세 영역을 찾지 못했습니다.')
+        const workspaceBottom = workspace.getBoundingClientRect().bottom + window.scrollY
+        return {
+          list: element.scrollTop,
+          document: window.scrollY,
+          heightBelowWorkspace: document.documentElement.scrollHeight - workspaceBottom,
+        }
+      })
     const appliedPeriod = `${CALENDAR_RANGE.startDate} ~ ${CALENDAR_RANGE.endDate}`
+    const middleMemberId = 'navigation-18'
     const middleMemberGate = responseGate()
-    await page.route(
-      '**/members/navigation-18/attendances/range?*',
-      async (route) => {
-        await middleMemberGate.promise
-        await route.fallback()
-      },
-      { times: 1 },
-    )
+    await page.route(`**/members/${middleMemberId}/attendances/range?*`, async (route) => {
+      await middleMemberGate.promise
+      await route.fallback()
+    })
     for (const input of ['keyboard', 'pointer'] as const) {
       for (const index of [1, 18, 35]) {
         const number = String(index).padStart(2, '0')
@@ -1663,19 +1669,22 @@ for (const width of [761, 768, 1024, 1280, 1440]) {
         await choice.scrollIntoViewIfNeeded()
         if (input === 'keyboard') await choice.focus()
         const beforeSelection = await measureScroll()
-        if (input === 'keyboard') await page.keyboard.press('Enter')
-        if (input === 'pointer') await choice.click()
-        await expect(choice).toBeFocused()
         const detail = panel.getByRole('region', { name: '선택 회원 출석 기록' })
-        if (input === 'keyboard' && index === 18) {
-          try {
+        const holdResponse = input === 'keyboard' && memberId === middleMemberId
+        try {
+          if (input === 'keyboard') await page.keyboard.press('Enter')
+          if (input === 'pointer') await choice.click()
+          await expect(choice).toBeFocused()
+          if (holdResponse) {
             await expect(detail).toHaveAttribute('aria-busy', 'true')
             await expect(detail.getByRole('status')).toContainText('출석 기록을 불러오는 중입니다.')
             expect(beforeSelection.document).toBeGreaterThan(0)
-            expect(await measureScroll()).toEqual(beforeSelection)
-          } finally {
-            middleMemberGate.resolve()
+            const whileLoading = await measureScroll()
+            expect(whileLoading.list).toBe(beforeSelection.list)
+            expect(whileLoading.document).toBe(beforeSelection.document)
           }
+        } finally {
+          if (holdResponse) middleMemberGate.resolve()
         }
         await expect(detail).toContainText(`ID ${memberId}`)
         await expect(detail).toContainText('기간 전체 총 0회')
@@ -1683,6 +1692,15 @@ for (const width of [761, 768, 1024, 1280, 1440]) {
         await expectAttendanceJumpButtonsAbsent(panel)
         const period = detail.locator('.attendance-calendar-period')
         await expect(period).toHaveText(appliedPeriod)
+        if (holdResponse) {
+          await expect
+            .poll(async () =>
+              Math.abs(
+                (await measureScroll()).heightBelowWorkspace - beforeSelection.heightBelowWorkspace,
+              ),
+            )
+            .toBeLessThanOrEqual(1)
+        }
         const afterSelection = await measureScroll()
         await testInfo.attach(`${memberId}-${input}-selection-scroll.json`, {
           body: JSON.stringify({ beforeSelection, afterSelection }),
