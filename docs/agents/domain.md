@@ -11,7 +11,7 @@
 | 검사·테스트·결과 보고 | [검증 기준](../validation.md)                                                                            |
 | 진행 상태             | [기존 이슈 관리](issue-tracker.md)                                                                       |
 
-Codex의 지침 탐색은 시작 디렉터리와 전역 지침, `AGENTS.override.md` 우선순위 및 크기 제한에 따라 달라진다. 프로젝트 루트부터 시작 디렉터리까지 각 디렉터리에서 `AGENTS.override.md`, `AGENTS.md`, 설정된 `project_doc_fallback_filenames` 순으로 내용이 있는 첫 파일을 사용한다. 아래는 이 저장소 안에서 시작한 예시이며 실제 적용 지침을 확인한다. 루트에서 시작해 `src` 또는 `workers`를 수정할 때는 해당 영역의 AGENTS.md도 직접 읽는다. 기본 크기 제한은 32 KiB이나 지침이 빠진 원인을 제한으로 단정하지 않는다. [OpenAI의 AGENTS.md 탐색 안내](https://learn.chatgpt.com/docs/agent-configuration/agents-md#how-codex-discovers-guidance) (2026-12-09 확인).
+Codex의 지침 탐색은 시작 디렉터리와 전역 지침, `AGENTS.override.md` 우선순위 및 크기 제한에 따라 달라진다. 프로젝트 루트부터 시작 디렉터리까지 각 디렉터리에서 `AGENTS.override.md`, `AGENTS.md`, 설정된 `project_doc_fallback_filenames` 순으로 확인하며 디렉터리마다 최대 한 파일의 지침을 적용한다. 아래는 이 저장소 안에서 시작한 예시이며 실제 적용 지침을 확인한다. 루트에서 시작해 `src` 또는 `workers`를 수정할 때는 해당 영역의 AGENTS.md도 직접 읽는다. 기본 크기 제한은 32 KiB이나 지침이 빠진 원인을 제한으로 단정하지 않는다. [OpenAI의 AGENTS.md 탐색 안내](https://learn.chatgpt.com/docs/agent-configuration/agents-md#how-codex-discovers-guidance) (2026-12-09 확인).
 
 | 시작 위치 | 저장소 내 지침 예시                   |
 | --------- | ------------------------------------- |
