@@ -20,6 +20,7 @@ import {
   membershipPurchaseStartOverlaps,
   minimumMembershipPurchaseStart,
   planMembershipPurchase,
+  type MembershipPurchasePlan,
 } from '../domain/membership'
 import { productManagement } from '../services/productManagement'
 import type { MemberProfile } from '../services/memberManagement'
@@ -138,6 +139,7 @@ function PurchaseForm({
     initialRemainingSessions: 0,
     initialRemainingReason: '',
   })
+  const [confirmedPlan, setConfirmedPlan] = useState<MembershipPurchasePlan>()
   const key = JSON.stringify([member.branchId, session?.admin.version, revision])
   const [state, setState] = useState<{ key: string; result?: ProductList; error?: string }>()
   const result = state?.key === key ? state.result : undefined
@@ -190,6 +192,13 @@ function PurchaseForm({
     }
   }
   const plan = purchasePlan()
+  const confirmedDatesChanged =
+    selection.confirmed &&
+    plan &&
+    (plan.calculatedStartDate !== confirmedPlan?.calculatedStartDate ||
+      plan.calculatedEndDate !== confirmedPlan?.calculatedEndDate)
+  if (confirmedDatesChanged) setSelection({ ...selection, confirmed: false })
+  const confirmed = selection.confirmed && !confirmedDatesChanged
   const initialReasonRequired =
     selected?.type === 'sessions' &&
     !!sessionPurchase &&
@@ -199,7 +208,7 @@ function PurchaseForm({
     !mutation.reloadRequired &&
     member.withdrawnAt === null &&
     member.currentPeriodVersion !== undefined &&
-    selection.confirmed &&
+    confirmed &&
     (selected?.type !== 'sessions' ||
       (sessionPurchase && sessionPurchase.initialRemainingSessions <= selected.totalSessions)) &&
     (!initialReasonRequired || !!selection.initialRemainingReason.trim())
@@ -538,10 +547,12 @@ function PurchaseForm({
               <input
                 type="checkbox"
                 required
-                checked={selection.confirmed}
-                onChange={(event) =>
-                  setSelection({ ...selection, confirmed: event.target.checked })
-                }
+                checked={confirmed}
+                onChange={(event) => {
+                  const checked = event.target.checked
+                  setConfirmedPlan(checked ? plan : undefined)
+                  setSelection({ ...selection, confirmed: checked })
+                }}
               />
               {selected?.type === 'sessions'
                 ? '이용기간·횟수·실제 결제와 판매 조건을 회원 계약에 명시했음을 확인했습니다'

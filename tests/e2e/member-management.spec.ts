@@ -548,6 +548,60 @@ test('구매 409 뒤 최신 조회에 실패하면 초안을 유지하고 상품
   expect(versions).toEqual([1, 2])
 })
 
+test('개월권 연장 409 뒤 구매 시작일만 바뀌어도 약정을 다시 확인해야 한다', async ({ page }) => {
+  const today = '2027-01-20'
+  const membership = previousPurchasePeriod('months', '2027-01-28', '2027-01-01')
+  let current: ManagedMember = {
+    ...member,
+    version: 2,
+    currentPeriodVersion: 1,
+    status: 'active',
+    membership,
+  }
+  await mockExpiredPurchase(page, () => ({ current, today }))
+  const versions: [number, number | null][] = []
+  await page.route(`**/members/${member.id}/purchases`, (route) => {
+    const payload: unknown = route.request().postDataJSON()
+    const input = parsePurchaseInput(payload)
+    expect(input).toMatchObject({
+      periodId: membership.id,
+      productVersion: 1,
+      expectedToday: today,
+      termsConfirmed: true,
+    })
+    versions.push([input.memberVersion, input.periodVersion])
+    if (input.memberVersion === 2) {
+      current = {
+        ...current,
+        version: 3,
+        currentPeriodVersion: 2,
+        membership: { ...membership, endDate: '2027-01-29' },
+      }
+      return route.fulfill({ status: 409, json: { code: 'CONFLICT' } })
+    }
+    return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 4 } })
+  })
+
+  const dialog = await openExpiredPurchase(page, 'months')
+  const confirmation = dialog.getByRole('checkbox')
+  const save = dialog.getByRole('button', { name: '저장', exact: true })
+  await expect(dialog.getByText('2027-01-29 ~ 2027-02-28', { exact: true })).toBeVisible()
+  await confirmation.check()
+  await save.click()
+  await expect(dialog.getByText('2027-01-30 ~ 2027-02-28', { exact: true })).toBeVisible()
+  await expect(confirmation).toBeEnabled()
+  await expect(confirmation).not.toBeChecked()
+  await expect(save).toBeDisabled()
+  expect(versions).toEqual([[2, 1]])
+  await confirmation.check()
+  await save.click()
+  await expect(dialog).toHaveCount(0)
+  expect(versions).toEqual([
+    [2, 1],
+    [3, 2],
+  ])
+})
+
 for (const type of ['months', 'sessions'] as const) {
   test(`같은 유형 ${type} 연장 중 KST 자정을 넘기면 유효한 시작일로 재등록을 확인한다`, async ({
     page,
