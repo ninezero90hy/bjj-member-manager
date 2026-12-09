@@ -70,22 +70,16 @@ test('서버 한국 날짜·집계·포함 경계와 상세/연장 경로를 표
     }),
   )
   await page.goto('/admin/suwon')
-  await expect(page.getByText('2026-10-07 · 한국 시간')).toBeVisible()
-  await expect(page.locator('.page-heading .page-description')).toHaveCount(0)
   await expect(page.getByText('만료일 2026-10-07~2026-10-14 포함')).toBeVisible()
-  const help = page
-    .locator('details')
-    .filter({ has: page.locator('summary', { hasText: '집계 기준' }) })
-  const attendanceRule = help.getByText(
-    '오늘 출석은 회원당 하루 한 건이며, 환불 후에도 기존 출석 기록을 포함합니다.',
+  await expect(page.getByText('2026-10-07 · 한국 시간')).toHaveCount(0)
+  await expect(page.locator('.page-heading .page-description')).toHaveCount(0)
+  await expect(page.getByText('집계 기준', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('오늘 출석은 회원당 하루 한 건이며', { exact: false })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '출석 기록 확인', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '출석 기록', exact: true })).toHaveAttribute(
+    'href',
+    '/admin/suwon/attendance',
   )
-  await expect(attendanceRule).toBeHidden()
-  await help.locator('summary').focus()
-  await page.keyboard.press('Enter')
-  await expect(attendanceRule).toBeVisible()
-  await expect(help).toContainText('양끝 날짜를 포함합니다')
-  await page.keyboard.press('Space')
-  await expect(attendanceRule).toBeHidden()
   await expect(page.getByLabel('오늘 출석 인원')).toContainText('3명')
   await expect(page.getByLabel('이용 중 회원 수')).toContainText('4명')
   await expect(page.getByLabel('만료 예정 회원 수')).toContainText('2명')
@@ -120,15 +114,11 @@ test('서버 한국 날짜·집계·포함 경계와 상세/연장 경로를 표
         Math.min(name.y + name.height, renewal.y + renewal.height) - Math.max(name.y, renewal.y)
       expect(overlapX <= 0 || overlapY <= 0).toBe(true)
     }
-    await help.locator('summary').click()
-    await expect(attendanceRule).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({
       path: testInfo.outputPath(`guidance-dashboard-${viewport.width}.png`),
       fullPage: true,
     })
-    await help.locator('summary').click()
-    await expect(attendanceRule).toBeHidden()
   }
 })
 test('기존 페이지 URL과 history에서 21명 전체를 표시하고 새 요청에 page를 보내지 않는다', async ({
@@ -307,7 +297,7 @@ test('지점 전환 후 늦게 온 이전 지점 응답은 현재 집계에 섞�
   await completion
   await expect(page.getByLabel('오늘 출석 인원')).toContainText('7명')
   await expect(page.getByText('999명')).toHaveCount(0)
-  await expect(page.getByRole('link', { name: '출석 기록 확인' })).toHaveAttribute(
+  await expect(page.getByRole('link', { name: '출석 기록', exact: true })).toHaveAttribute(
     'href',
     '/admin/gwangju/attendance',
   )

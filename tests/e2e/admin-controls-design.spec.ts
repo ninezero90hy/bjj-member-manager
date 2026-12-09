@@ -161,10 +161,10 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
   await expect(
     page.getByRole('heading', { name: '7일 이내 만료 예정 회원이 없습니다', exact: true }),
   ).toBeVisible()
-  const referenceDate = page.getByText(`${TODAY} · 한국 시간`, { exact: true })
-  expect(await referenceDate.evaluate((element) => getComputedStyle(element).fontSize)).toBe('12px')
+  await expect(page.getByText(`${TODAY} · 한국 시간`, { exact: true })).toHaveCount(0)
   await expect(page.getByLabel('오늘 출석 인원')).toContainText('0명')
-  await page.getByRole('link', { name: '출석 기록 확인', exact: true }).click()
+  await page.getByRole('button', { name: '관리자 메뉴 열기', exact: true }).click()
+  await page.getByRole('link', { name: '출석 기록', exact: true }).click()
   await expect(page).toHaveURL(/\/admin\/gwangju\/attendance$/)
   await expect(
     page.getByRole('button', { name: '가상 출석 0 출석 기록 보기', exact: true }),
@@ -243,5 +243,22 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
     path: testInfo.outputPath('mat-admin-date-range-mobile.png'),
     fullPage: true,
   })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  const navigation = page.getByRole('navigation', { name: '관리자 메뉴', exact: true })
+  await navigation.getByRole('link', { name: '도장 현황', exact: true }).click()
+  await expect(page.getByLabel('오늘 출석 인원')).toContainText('0명')
+  const attendanceLink = navigation.getByRole('link', { name: '출석 기록', exact: true })
+  await navigation.getByRole('link', { name: '회원 관리', exact: true }).focus()
+  await page.keyboard.press('Tab')
+  await expect(attendanceLink).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\/admin\/gwangju\/attendance$/)
+  await expect(
+    page.getByRole('button', { name: '가상 출석 0 출석 기록 보기', exact: true }),
+  ).toBeVisible()
+
+  await page.goto('/admin/gwangju/development')
+  await expect(page).toHaveURL(/\/admin\/gwangju$/)
+  await expect(page.getByLabel('오늘 출석 인원')).toContainText('0명')
   expect(unexpectedApiRequests).toEqual([])
 })

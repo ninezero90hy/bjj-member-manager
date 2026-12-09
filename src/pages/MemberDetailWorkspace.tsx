@@ -24,7 +24,7 @@ const detailTabs = [
 export type MemberDetailTab = (typeof detailTabs)[number]['id']
 
 function membershipAvailability(member: ManagedMember) {
-  if (!member.membership) return '등록된 회원권이 없습니다.'
+  if (!member.membership || member.status === 'none') return '등록된 회원권이 없습니다.'
   if (member.status === 'withdrawn') return '탈퇴 상태이며 이전 이용기간은 보존 기록입니다.'
   if (member.status === 'refunded') return '환불로 이용 중지됨 · 표시 기간은 보존 기록입니다.'
   if (member.status === 'expired') return `${member.membership.endDate}에 만료된 기간입니다.`
@@ -32,7 +32,6 @@ function membershipAvailability(member: ManagedMember) {
     return `마지막 이용일 ${member.membership.endDate} · 휴회 중에는 이용할 수 없습니다.`
   if (member.status === 'upcoming')
     return `${member.membership.startDate}부터 ${member.membership.endDate}까지 이용 가능 (시작 전)`
-  return `${member.membership.endDate}까지 이용 가능`
 }
 
 /** 같은 회원의 탭 전환은 입력과 미확정 저장 요청을 유지하고 회원 변경 시 부모 키로 초기화한다. */
@@ -76,6 +75,7 @@ export function MemberDetailWorkspace({
   }
   const tabButtons = useRef(new Map<MemberDetailTab, HTMLButtonElement>())
   const scope = `${member.branchId}:${member.id}`
+  const availability = membershipAvailability(member)
 
   function selectTab(tab: MemberDetailTab, focus: boolean) {
     onTabChange(tab)
@@ -120,9 +120,9 @@ export function MemberDetailWorkspace({
                 )}
               </div>
               <p className="member-summary-phone">{formatPhoneNumber(member.phone)}</p>
-              <p className="helper-text member-summary-availability">
-                {membershipAvailability(member)}
-              </p>
+              {availability && (
+                <p className="helper-text member-summary-availability">{availability}</p>
+              )}
             </div>
           </div>
           <div className="member-summary-actions">

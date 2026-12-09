@@ -133,10 +133,6 @@ export function DeviceCredentialPanel({
             })
         }}
       >
-        <p className="helper-text">
-          기존 코드를 사용하는 태블릿은 즉시 연결이 해제됩니다. 새 코드를 해당 태블릿에 직접
-          전달해주세요.
-        </p>
         <label>
           <input
             type="checkbox"
@@ -178,7 +174,7 @@ export function DeviceCredentialPanel({
       description={
         saved
           ? `${device.name}에 연결 코드를 입력해주세요.`
-          : '선택한 태블릿에 사용할 새 연결 코드를 발급합니다.'
+          : '기존 코드를 사용하는 태블릿은 즉시 연결이 해제됩니다. 새 코드를 해당 태블릿에 직접 전달해주세요.'
       }
       closeDisabled={mutation.locked}
       busy={mutation.busy}

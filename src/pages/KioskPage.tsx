@@ -370,7 +370,7 @@ function BranchKiosk({ branch }: { branch: Branch }) {
         </section>
       </Card>
       <footer className="kiosk-footer">
-        이용에 문제가 있다면 안내 데스크에 문의해주세요.
+        <p>이용에 문제가 있다면 안내 데스크에 문의해주세요.</p>
         <Link to={`/admin/${branch.slug}`}>관리자 화면으로 돌아가기</Link>
       </footer>
     </main>

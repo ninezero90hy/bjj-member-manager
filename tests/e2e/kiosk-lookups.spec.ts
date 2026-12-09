@@ -106,6 +106,7 @@ test('등록 기기 중복 후보의 확인은 별도의 출석 저장 버튼을
   const registeredMark = page.locator('.brand-mark')
   await expect(page.getByRole('heading', { name: '출석 · 회원권 확인' })).toBeVisible()
   await expect(registeredMark).toHaveCount(0)
+  await expect(page.getByText('관리자 화면으로 돌아가기', { exact: true })).toHaveCount(0)
   await enterDigits(page, '1001')
   await expect(page.getByRole('heading', { name: '본인을 선택해주세요' })).toBeVisible()
   await expectKioskSurface(page)
@@ -1100,6 +1101,7 @@ test('지점 선택에서 설정 확인과 기기 연결 대기까지 페이지�
   }
   const code = page.getByLabel('태블릿 연결 코드')
   await expect(code).toBeFocused()
+  await expect(page.getByText('관리자 화면으로 돌아가기', { exact: true })).toHaveCount(0)
   await expectKioskRing(code, 'rgb(82, 82, 91)')
   await expectKioskSurface(page)
   await expect(entryMark).toHaveCount(0)
