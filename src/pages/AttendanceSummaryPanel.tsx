@@ -27,6 +27,7 @@ import type { AttendanceMemberRange } from '../domain/adminAttendance'
 import '../styles/attendance-calendar.css'
 
 const COMPACT_ATTENDANCE_QUERY = '(max-width: 760px)'
+const DETAIL_TAB_CONTROLS = 'a[href], button:not(:disabled), select:not(:disabled), summary'
 
 function subscribeToAttendanceViewport(onChange: () => void) {
   const media = window.matchMedia(COMPACT_ATTENDANCE_QUERY)
@@ -74,7 +75,7 @@ function useAttendanceDetailResize(
 
 function suppressDetailTabOrder(detail: HTMLElement, keep?: HTMLElement | null) {
   const controls = detail.querySelectorAll<HTMLElement>(
-    'a[href], button:not(:disabled), select:not(:disabled), summary, [tabindex]:not([tabindex="-1"])',
+    `${DETAIL_TAB_CONTROLS}, [tabindex]:not([tabindex="-1"])`,
   )
   const previous = Array.from(controls, (control) => ({
     control,
@@ -89,6 +90,41 @@ function suppressDetailTabOrder(detail: HTMLElement, keep?: HTMLElement | null) 
       if (value !== null) control.setAttribute('tabindex', value)
     }
   }
+}
+
+function useDetailTabOrder(detail: HTMLElement, active: boolean) {
+  const restoreRef = useRef<(() => void) | null>(null)
+  const restoreTimeout = useRef<number | null>(null)
+
+  const restore = useCallback(() => {
+    if (restoreTimeout.current !== null) {
+      window.clearTimeout(restoreTimeout.current)
+      restoreTimeout.current = null
+    }
+    restoreRef.current?.()
+    restoreRef.current = null
+  }, [])
+
+  useLayoutEffect(() => {
+    if (active) return restore
+  }, [active, restore])
+
+  function suppress(keep?: HTMLElement | null) {
+    restore()
+    restoreRef.current = suppressDetailTabOrder(detail, keep)
+  }
+
+  function prepareTabExit(workspace: HTMLElement, keep?: HTMLElement | null) {
+    suppress(keep)
+    restoreTimeout.current = window.setTimeout(() => {
+      restoreTimeout.current = null
+      if (document.activeElement !== document.body && !workspace.contains(document.activeElement))
+        return
+      restore()
+    }, 0)
+  }
+
+  return { restore, suppress, prepareTabExit }
 }
 
 function SelectedMemberAttendance({
@@ -257,7 +293,6 @@ export function AttendanceSummaryPanel({
   const savedScroll = useRef(0)
   const exploring = useRef(false)
   const selectionWasVisible = useRef(false)
-  const restoreTabOrder = useRef<(() => void) | null>(null)
   const wasEnabled = useRef(enabled)
   const committedRevision = useRef(revision)
   const pendingViewportFocus = useRef<{
@@ -267,6 +302,7 @@ export function AttendanceSummaryPanel({
   } | null>(null)
   const [detailHost] = useState(() => document.createElement('div'))
   const desktop = !useCompactAttendanceLayout()
+  const detailTabOrder = useDetailTabOrder(detailHost, desktop && enabled)
 
   useLayoutEffect(() => {
     committedRevision.current = revision
@@ -282,15 +318,11 @@ export function AttendanceSummaryPanel({
   }, [])
 
   useLayoutEffect(() => {
-    if (!desktop || !enabled) {
-      restoreTabOrder.current?.()
-      restoreTabOrder.current = null
-    }
     if (!desktop) {
       savedScroll.current = 0
       exploring.current = false
     }
-  }, [desktop, enabled])
+  }, [desktop])
 
   useLayoutEffect(() => {
     if (!enabled) {
@@ -371,24 +403,9 @@ export function AttendanceSummaryPanel({
     handleDetailResize,
   )
 
-  function prepareTabExit(workspace: HTMLElement, keep?: HTMLElement | null) {
-    restoreTabOrder.current?.()
-    const restore = suppressDetailTabOrder(detailHost, keep)
-    restoreTabOrder.current = restore
-    window.setTimeout(() => {
-      if (restoreTabOrder.current !== restore) return
-      if (document.activeElement !== document.body && !workspace.contains(document.activeElement))
-        return
-      restore()
-      restoreTabOrder.current = null
-    }, 0)
-  }
-
   function handleTab(event: KeyboardEvent<HTMLDivElement>) {
     if (!desktop || event.key !== 'Tab' || !selectedRowRef.current) return
-    const controls = detailHost.querySelectorAll<HTMLElement>(
-      'a[href], button:not(:disabled), select:not(:disabled), summary',
-    )
+    const controls = detailHost.querySelectorAll<HTMLElement>(DETAIL_TAB_CONTROLS)
     const first = controls.item(0)
     const last = controls.item(controls.length - 1)
     if (!event.shiftKey && event.target === selectedRowRef.current && first) {
@@ -414,7 +431,7 @@ export function AttendanceSummaryPanel({
       '.attendance-calendar-member:last-child .attendance-calendar-member-choice',
     )
     if (!event.shiftKey && event.target === lastRow && lastRow !== selectedRowRef.current) {
-      prepareTabExit(event.currentTarget)
+      detailTabOrder.prepareTabExit(event.currentTarget)
       return
     }
     if (!event.shiftKey && event.target === last) {
@@ -423,7 +440,7 @@ export function AttendanceSummaryPanel({
         nextRow.focus()
         return
       }
-      prepareTabExit(event.currentTarget, last)
+      detailTabOrder.prepareTabExit(event.currentTarget, last)
     }
   }
   const members = result.members
@@ -443,8 +460,7 @@ export function AttendanceSummaryPanel({
         onKeyDown={handleTab}
         onFocusCapture={(event) => {
           if (!detailHost.contains(event.target)) return
-          restoreTabOrder.current?.()
-          restoreTabOrder.current = null
+          detailTabOrder.restore()
         }}
         onBlurCapture={(event) => {
           if (!desktop || !selectedRowRef.current) return
@@ -452,12 +468,9 @@ export function AttendanceSummaryPanel({
           if (event.currentTarget.contains(event.relatedTarget)) return
           const selected = selectedRowRef.current.closest('.attendance-calendar-member')
           if (!selected) return
-          const controls = detailHost.querySelectorAll<HTMLElement>(
-            'a[href], button:not(:disabled), select:not(:disabled), summary',
-          )
+          const controls = detailHost.querySelectorAll<HTMLElement>(DETAIL_TAB_CONTROLS)
           const keep = selected.nextElementSibling ? null : controls.item(controls.length - 1)
-          restoreTabOrder.current?.()
-          restoreTabOrder.current = suppressDetailTabOrder(detailHost, keep)
+          detailTabOrder.suppress(keep)
         }}
       >
         <div className="attendance-calendar-list-area">
@@ -479,8 +492,7 @@ export function AttendanceSummaryPanel({
               selectionWasVisible.current = selectedRowIsVisible()
             }}
             onFocusCapture={(event) => {
-              restoreTabOrder.current?.()
-              restoreTabOrder.current = null
+              detailTabOrder.restore()
               if (
                 event.target instanceof HTMLElement &&
                 event.target.classList.contains('attendance-calendar-member-choice') &&
