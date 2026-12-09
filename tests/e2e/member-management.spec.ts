@@ -13,6 +13,8 @@ import type {
   MembershipSessionAdjustmentHistory,
 } from '../../src/domain/types.ts'
 import { parseMembershipSessionAdjustment } from '../../src/domain/membershipSessionAdjustment.ts'
+import { parsePurchaseInput } from '../../src/domain/membershipPurchase.ts'
+import type { ManagedProduct } from '../../src/domain/productManagement.ts'
 
 type MemberChangeResponseEntry = {
   id: string
@@ -162,6 +164,444 @@ async function openMembershipActions(page: Page) {
 }
 
 const purchaseButtonName = /^(회원권 등록|회원권 추가 구매|새 회원권 등록)$/
+
+const overlapMessage = '시작일이 이전 회원권 기간과 겹칩니다.'
+const expiredPurchaseProducts: ManagedProduct[] = [
+  {
+    id: 'expired-month-product',
+    branchId: member.branchId,
+    name: '가상 1개월권',
+    type: 'months',
+    durationMonths: 1,
+    weeklyAttendanceDays: 7,
+    isActive: true,
+    version: 1,
+    salesTerms: '',
+  },
+  {
+    id: 'expired-session-product',
+    branchId: member.branchId,
+    name: '가상 5회권',
+    type: 'sessions',
+    totalSessions: 5,
+    isActive: true,
+    version: 1,
+    salesTerms: '',
+  },
+]
+
+function previousPurchasePeriod(
+  type: 'months' | 'sessions',
+  endDate: string,
+  startDate = '2026-11-01',
+): CurrentMembership {
+  return {
+    id: 'expired-purchase-period',
+    productName: '이전 가상 상품',
+    startDate,
+    endDate,
+    status: 'active',
+    pauses: [],
+    terms:
+      type === 'months'
+        ? { type, weeklyAttendanceDays: 7 }
+        : { type, totalSessions: 10, remainingSessions: 0 },
+  }
+}
+
+async function mockExpiredPurchase(
+  page: Page,
+  profile: () => { current: ManagedMember; today: string },
+) {
+  await mockMemberDetail(page)
+  await page.route(`**/api/admin/dojos/${member.branchId}/members/${member.id}`, (route) => {
+    const { current, today } = profile()
+    return route.fulfill({
+      json: { branchId: member.branchId, member: current, today, environment: 'test' },
+    })
+  })
+  await page.route(`**/api/admin/dojos/${member.branchId}/products`, (route) =>
+    route.fulfill({ json: { branchId: member.branchId, products: expiredPurchaseProducts } }),
+  )
+}
+
+async function openExpiredPurchase(page: Page, type: 'months' | 'sessions') {
+  await page.goto(`/admin/suwon/members/${member.id}`)
+  await page.getByRole('button', { name: purchaseButtonName }).click()
+  const dialog = page.getByRole('dialog')
+  const product = expiredPurchaseProducts.find((entry) => entry.type === type)
+  if (!product) throw new Error(`구매 상품 준비 누락: ${type}`)
+  await dialog.getByRole('combobox', { name: '상품', exact: true }).selectOption(product.id)
+  return dialog
+}
+
+for (const [beforeType, afterType] of [
+  ['months', 'sessions'],
+  ['sessions', 'months'],
+] as const) {
+  test(`유형 전환 ${beforeType}→${afterType}는 종료일 당일까지 막고 다음 KST 날짜에 새 등록을 연다`, async ({
+    page,
+  }) => {
+    const endDate = '2026-12-08'
+    let today = endDate
+    let current: ManagedMember = {
+      ...member,
+      version: 2,
+      currentPeriodVersion: 1,
+      status: 'active',
+      membership: previousPurchasePeriod(beforeType, endDate),
+    }
+    await mockExpiredPurchase(page, () => ({ current, today }))
+    const blocked = await openExpiredPurchase(page, afterType)
+    if (afterType === 'sessions')
+      await blocked.getByLabel('종료일', { exact: true }).fill('2026-12-31')
+    await blocked.getByRole('checkbox').check()
+    await expect(
+      blocked.getByText('다른 유형은 기존 회원권을 환불한 뒤 등록할 수 있습니다.'),
+    ).toBeVisible()
+    await expect(blocked.getByRole('button', { name: '저장', exact: true })).toBeDisabled()
+
+    today = '2026-12-09'
+    current = { ...current, status: 'expired' }
+    const allowed = await openExpiredPurchase(page, afterType)
+    const start = allowed.getByLabel('시작일', { exact: true })
+    await expect(start).toHaveValue(today)
+    await expect(start).toHaveAttribute('min', today)
+    await expect(start).toBeEditable()
+    if (afterType === 'sessions')
+      await allowed.getByLabel('종료일', { exact: true }).fill('2026-12-31')
+    await allowed.getByRole('checkbox').check()
+    await expect(allowed.getByRole('button', { name: '저장', exact: true })).toBeEnabled()
+  })
+}
+
+for (const status of ['active', 'upcoming', 'paused'] as const) {
+  test(`만료 전 ${status} 횟수권은 남은 횟수가 0이어도 유형 전환을 막는다`, async ({ page }) => {
+    const today = '2026-12-09'
+    const membership = previousPurchasePeriod(
+      'sessions',
+      '2026-12-31',
+      status === 'upcoming' ? '2026-12-10' : '2026-12-01',
+    )
+    const current: ManagedMember = {
+      ...member,
+      version: 2,
+      currentPeriodVersion: 1,
+      status,
+      membership: {
+        ...membership,
+        pauses: status === 'paused' ? [{ startDate: today, endDate: today }] : [],
+      },
+    }
+    await mockExpiredPurchase(page, () => ({ current, today }))
+    const dialog = await openExpiredPurchase(page, 'months')
+    await dialog.getByRole('checkbox').check()
+    await expect(
+      dialog.getByText(
+        status === 'paused'
+          ? '휴회 중에는 회원권을 추가 구매할 수 없습니다.'
+          : '다른 유형은 기존 회원권을 환불한 뒤 등록할 수 있습니다.',
+      ),
+    ).toBeVisible()
+    await expect(dialog.getByRole('button', { name: '저장', exact: true })).toBeDisabled()
+  })
+}
+
+for (const [beforeType, afterType] of [
+  ['months', 'sessions'],
+  ['sessions', 'months'],
+  ['months', 'months'],
+  ['sessions', 'sessions'],
+] as const) {
+  test(`만료 후 ${beforeType}→${afterType}의 과거 시작일과 실제 이용기간을 확인한다`, async ({
+    page,
+  }) => {
+    const today = '2026-12-09'
+    const endDate = '2026-12-07'
+    const backdated = '2026-12-08'
+    let current: ManagedMember = {
+      ...member,
+      version: 2,
+      currentPeriodVersion: 1,
+      status: 'expired',
+      membership: previousPurchasePeriod(beforeType, endDate),
+    }
+    await page.setViewportSize({ width: 390, height: 844 })
+    await mockExpiredPurchase(page, () => ({ current, today }))
+    let writes = 0
+    const newEnd = afterType === 'months' ? '2027-01-07' : '2026-12-31'
+    await page.route(`**/members/${member.id}/purchases`, (route) => {
+      writes += 1
+      const body: unknown = route.request().postDataJSON()
+      expect(parsePurchaseInput(body)).toMatchObject({
+        memberVersion: 2,
+        periodId: 'expired-purchase-period',
+        periodVersion: 1,
+        expectedToday: today,
+        ...(afterType === 'months'
+          ? { startDate: backdated }
+          : {
+              sessionPurchase: {
+                startDate: backdated,
+                endDate: newEnd,
+                initialRemainingSessions: 5,
+              },
+            }),
+      })
+      current = {
+        ...current,
+        version: 3,
+        status: 'active',
+        membership: {
+          ...previousPurchasePeriod(afterType, newEnd, backdated),
+          id: 'new-purchase-period',
+          terms:
+            afterType === 'months'
+              ? { type: 'months', weeklyAttendanceDays: 7 }
+              : { type: 'sessions', totalSessions: 5, remainingSessions: 5 },
+        },
+      }
+      return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 3 } })
+    })
+    const dialog = await openExpiredPurchase(page, afterType)
+    const start = dialog.getByLabel('시작일', { exact: true })
+    const startField = start.locator('xpath=../..')
+    const save = dialog.getByRole('button', { name: '저장', exact: true })
+    await expect(start).toHaveValue(today)
+    await expect(start).toHaveAttribute('min', backdated)
+    await expect(startField).toHaveText('시작일')
+    await expect(start).not.toHaveAttribute('aria-describedby')
+    if (afterType === 'sessions') await dialog.getByLabel('종료일', { exact: true }).fill(newEnd)
+    for (const invalidStart of ['2026-12-05', endDate]) {
+      await start.fill(invalidStart)
+      await dialog.getByRole('checkbox').check()
+      await expect(start).toHaveAttribute('aria-invalid', 'true')
+      await expect(start).toHaveAccessibleDescription(overlapMessage)
+      await expect(start).toHaveCSS('border-top-color', 'rgb(180, 35, 50)')
+      const error = startField.getByRole('alert')
+      await expect(error).toHaveText(overlapMessage)
+      await expect(error).toHaveCSS('color', 'rgb(180, 35, 50)')
+      await expect(save).toBeDisabled()
+      expect(writes).toBe(0)
+    }
+    await start.fill(backdated)
+    await expect(startField).toHaveText('시작일')
+    await expect(start).toHaveAttribute('aria-invalid', 'false')
+    await expect(dialog.getByText(`${backdated} ~ ${newEnd}`, { exact: true })).toBeVisible()
+    await expect(
+      dialog.getByText(`${backdated} ~ ${newEnd} (새 기간 등록)`, { exact: true }),
+    ).toBeVisible()
+    if (afterType === 'sessions') await expect(dialog.getByText('0회 + 5회 = 5회')).toBeVisible()
+    await dialog.getByRole('checkbox').check()
+    await save.click()
+    await expect(dialog).toHaveCount(0)
+    expect(writes).toBe(1)
+  })
+}
+
+for (const code of ['CONFLICT', 'MEMBERSHIP_PURCHASE_START_OVERLAP']) {
+  test(`만료 재등록 ${code} 뒤 최신 시작일 경계와 겹침 오류를 표시하고 입력을 유지한다`, async ({
+    page,
+  }) => {
+    const today = '2026-12-09'
+    let current: ManagedMember = {
+      ...member,
+      version: 2,
+      currentPeriodVersion: 1,
+      status: 'expired',
+      membership: previousPurchasePeriod('months', '2026-12-07'),
+    }
+    await mockExpiredPurchase(page, () => ({ current, today }))
+    const writes: { memberVersion: number; periodId: string; startDate: string }[] = []
+    await page.route(`**/members/${member.id}/purchases`, (route) => {
+      const payload: unknown = route.request().postDataJSON()
+      const body = parsePurchaseInput(payload)
+      if (!body.sessionPurchase || !body.periodId)
+        throw new Error('횟수권 구매 요청을 확인해 주세요.')
+      writes.push({
+        memberVersion: body.memberVersion,
+        periodId: body.periodId,
+        startDate: body.sessionPurchase.startDate,
+      })
+      if (writes.length > 1)
+        return route.fulfill({
+          json: { branchId: member.branchId, targetId: member.id, version: 4 },
+        })
+      current = {
+        ...current,
+        version: 3,
+        status: 'active',
+        membership: {
+          ...previousPurchasePeriod('sessions', '2026-12-12', '2026-12-08'),
+          id: 'concurrent-purchase-period',
+        },
+      }
+      return route.fulfill({ status: 409, json: { code } })
+    })
+    const dialog = await openExpiredPurchase(page, 'sessions')
+    const start = dialog.getByLabel('시작일', { exact: true })
+    const end = dialog.getByLabel('종료일', { exact: true })
+    const note = dialog.getByLabel('메모 (선택)', { exact: true })
+    const payment = dialog.getByRole('combobox', { name: '결제 수단', exact: true })
+    const save = dialog.getByRole('button', { name: '저장', exact: true })
+    const confirmation = dialog.getByRole('checkbox')
+    await start.fill('2026-12-08')
+    await end.fill('2026-12-31')
+    await note.fill('검증용 구매 초안')
+    await payment.selectOption('card')
+    await confirmation.check()
+    await save.click()
+    await expect(start).toHaveAttribute('min', '2026-12-13')
+    await expect(start).toHaveValue('2026-12-08')
+    await expect(start).toHaveAttribute('aria-invalid', 'true')
+    await expect(start).toHaveAccessibleDescription(overlapMessage)
+    await expect(start).toHaveCSS('border-top-color', 'rgb(180, 35, 50)')
+    await expect(start.locator('xpath=../..').getByRole('alert')).toHaveText(overlapMessage)
+    await expect(save).toBeDisabled()
+    await expect(end).toHaveValue('2026-12-31')
+    await expect(note).toHaveValue('검증용 구매 초안')
+    await expect(payment).toHaveValue('card')
+    await expect(confirmation).toBeChecked()
+    await expect(dialog.getByRole('combobox', { name: '상품', exact: true })).toHaveValue(
+      'expired-session-product',
+    )
+    await start.fill('2026-12-13')
+    await expect(start).not.toHaveAttribute('aria-describedby')
+    await confirmation.check()
+    await save.click()
+    await expect(dialog).toHaveCount(0)
+    expect(writes).toEqual([
+      { memberVersion: 2, periodId: 'expired-purchase-period', startDate: '2026-12-08' },
+      { memberVersion: 3, periodId: 'concurrent-purchase-period', startDate: '2026-12-13' },
+    ])
+  })
+}
+
+test('구매 409 뒤 최신 조회에 실패하면 초안을 유지하고 상품 조건을 다시 확인한다', async ({
+  page,
+}) => {
+  const today = '2026-12-09'
+  const current: ManagedMember = {
+    ...member,
+    version: 2,
+    currentPeriodVersion: 1,
+    status: 'expired',
+    membership: previousPurchasePeriod('sessions', '2026-12-07'),
+  }
+  await mockExpiredPurchase(page, () => ({ current, today }))
+  let productVersion = 1
+  let failDetail = false
+  await page.route(`**/api/admin/dojos/${member.branchId}/members/${member.id}`, (route) => {
+    if (failDetail) {
+      failDetail = false
+      return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+    }
+    return route.fulfill({
+      json: { branchId: member.branchId, member: current, today, environment: 'test' },
+    })
+  })
+  await page.route(`**/api/admin/dojos/${member.branchId}/products`, (route) => {
+    const products: ManagedProduct[] = expiredPurchaseProducts.map((product) =>
+      product.type === 'months' && productVersion === 2
+        ? { ...product, version: productVersion, salesTerms: '변경된 가상 약정' }
+        : product,
+    )
+    return route.fulfill({ json: { branchId: member.branchId, products } })
+  })
+  const versions: number[] = []
+  await page.route(`**/members/${member.id}/purchases`, (route) => {
+    const payload: unknown = route.request().postDataJSON()
+    const input = parsePurchaseInput(payload)
+    versions.push(input.productVersion)
+    if (input.productVersion === 1) {
+      productVersion = 2
+      failDetail = true
+      return route.fulfill({ status: 409, json: { code: 'CONFLICT' } })
+    }
+    expect(input).toMatchObject({ startDate: '2026-12-10', note: '가상 구매 초안' })
+    return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 3 } })
+  })
+  const dialog = await openExpiredPurchase(page, 'months')
+  const start = dialog.getByLabel('시작일', { exact: true })
+  const note = dialog.getByLabel('메모 (선택)', { exact: true })
+  const save = dialog.getByRole('button', { name: '저장', exact: true })
+  const confirmation = dialog.getByRole('checkbox')
+  await start.fill('2026-12-08')
+  await note.fill('가상 구매 초안')
+  await confirmation.check()
+  await save.click()
+  const reload = dialog.getByRole('button', { name: '최신 정보 다시 조회', exact: true })
+  await expect(reload).toBeVisible()
+  await expect(save).toBeDisabled()
+  await expect(start).toHaveValue('2026-12-08')
+  await expect(confirmation).not.toBeChecked()
+  await start.fill('2026-12-10')
+  await reload.click()
+  await expect(reload).toHaveCount(0)
+  await expect(start).toHaveValue('2026-12-10')
+  await expect(note).toHaveValue('가상 구매 초안')
+  await expect(dialog.getByText(/변경된 가상 약정/)).toBeVisible()
+  await expect(save).toBeDisabled()
+  await confirmation.check()
+  await save.click()
+  await expect(dialog).toHaveCount(0)
+  expect(versions).toEqual([1, 2])
+})
+
+for (const type of ['months', 'sessions'] as const) {
+  test(`같은 유형 ${type} 연장 중 KST 자정을 넘기면 유효한 시작일로 재등록을 확인한다`, async ({
+    page,
+  }) => {
+    let today = '2026-12-08'
+    let current: ManagedMember = {
+      ...member,
+      version: 2,
+      currentPeriodVersion: 1,
+      status: 'active',
+      membership: previousPurchasePeriod(type, today),
+    }
+    await mockExpiredPurchase(page, () => ({ current, today }))
+    const submittedDates: string[] = []
+    await page.route(`**/members/${member.id}/purchases`, (route) => {
+      const payload: unknown = route.request().postDataJSON()
+      const input = parsePurchaseInput(payload)
+      submittedDates.push(input.expectedToday)
+      if (input.expectedToday === '2026-12-08') {
+        today = '2026-12-09'
+        current = { ...current, status: 'expired' }
+        return route.fulfill({ status: 409, json: { code: 'CONFLICT' } })
+      }
+      expect(input.sessionPurchase?.startDate ?? input.startDate).toBe('2026-12-09')
+      return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 3 } })
+    })
+    const dialog = await openExpiredPurchase(page, type)
+    const start = dialog.getByLabel('시작일', { exact: true })
+    const end = dialog.getByLabel('종료일', { exact: true })
+    const note = dialog.getByLabel('메모 (선택)', { exact: true })
+    const save = dialog.getByRole('button', { name: '저장', exact: true })
+    const confirmation = dialog.getByRole('checkbox')
+    if (type === 'sessions') {
+      await expect(start).toHaveValue('2026-12-09')
+      await expect(start).not.toBeEditable()
+      await end.fill('2026-12-31')
+    }
+    await note.fill('자정 경계 초안')
+    await confirmation.check()
+    await save.click()
+    await expect(start).toBeEditable()
+    await expect(start).toHaveValue('2026-12-09')
+    await expect(start).toHaveAttribute('min', '2026-12-09')
+    await expect(dialog.getByText(overlapMessage, { exact: true })).toHaveCount(0)
+    await expect(note).toHaveValue('자정 경계 초안')
+    if (type === 'sessions') await expect(end).toHaveValue('2026-12-31')
+    await expect(confirmation).not.toBeChecked()
+    await expect(save).toBeDisabled()
+    await confirmation.check()
+    await save.click()
+    await expect(dialog).toHaveCount(0)
+    expect(submittedDates).toEqual(['2026-12-08', '2026-12-09'])
+  })
+}
 
 test('회원 전화번호는 목록·요약·작업 창·변경 이력에서 하이픈을 표시하고 입력과 메모는 보존한다', async ({
   page,

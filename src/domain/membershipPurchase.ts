@@ -23,8 +23,10 @@ export type PurchaseInput = {
   note: string
   expectedToday: string
   termsConfirmed: true
+  startDate?: string
   sessionPurchase?: SessionPurchaseInput
 }
+export const PURCHASE_START_OVERLAP_CODE = 'MEMBERSHIP_PURCHASE_START_OVERLAP'
 const MAX_PURCHASE_NOTE = 2_000
 const PURCHASE_FIELDS = [
   'productId',
@@ -36,6 +38,7 @@ const PURCHASE_FIELDS = [
   'note',
   'expectedToday',
   'termsConfirmed',
+  'startDate',
   'sessionPurchase',
 ]
 
@@ -105,6 +108,8 @@ export function parsePurchaseInput(value: unknown): PurchaseInput {
   const method = PAYMENT_METHODS.find((candidate) => candidate === value.method)
   if (!method || (value.periodId === null) !== (value.periodVersion === null))
     throw new RangeError('구매 입력을 확인해주세요.')
+  if ('startDate' in value && (typeof value.startDate !== 'string' || 'sessionPurchase' in value))
+    throw new RangeError('구매 시작일을 확인해 주세요.')
   return {
     productId: value.productId,
     productVersion: parseMemberVersion(value.productVersion),
@@ -115,6 +120,9 @@ export function parsePurchaseInput(value: unknown): PurchaseInput {
     note: value.note.trim(),
     expectedToday: addDays(value.expectedToday, 0),
     termsConfirmed: true,
+    ...('startDate' in value && typeof value.startDate === 'string'
+      ? { startDate: addDays(value.startDate, 0) }
+      : {}),
     ...('sessionPurchase' in value
       ? { sessionPurchase: parseSessionPurchase(value.sessionPurchase) }
       : {}),

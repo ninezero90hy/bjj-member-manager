@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { calculateMembershipEndDate, planMembershipPurchase, seoulDateAt } from './membership'
+import {
+  calculateMembershipEndDate,
+  MembershipPurchaseStartOverlap,
+  planMembershipPurchase,
+  seoulDateAt,
+} from './membership'
 const examples: [string, number, string][] = [
   ['2026-10-02', 1, '2026-11-01'],
   ['2026-10-02', 3, '2027-01-01'],
@@ -60,6 +65,23 @@ describe('달력 개월 구매 계획', () => {
   it('한국 자정에 오늘이 바뀐다', () => {
     expect(seoulDateAt(new Date('2026-10-03T14:59:59.999Z'))).toBe('2026-10-03')
     expect(seoulDateAt(new Date('2026-10-03T15:00:00.000Z'))).toBe('2026-10-04')
+  })
+  it('만료 후 이전 종료일 다음 날부터 과거 개월권 기간을 계산한다', () => {
+    const period = { startDate: '2025-01-01', endDate: '2025-01-30', status: 'active' as const }
+    expect(
+      planMembershipPurchase(period, { durationMonths: 1, startDate: '2025-01-31' }, '2026-12-09'),
+    ).toMatchObject({
+      extending: false,
+      periodStartDate: '2025-01-31',
+      periodEndDate: '2025-02-28',
+    })
+    expect(() =>
+      planMembershipPurchase(
+        period,
+        { durationMonths: 1, startDate: period.endDate },
+        '2026-12-09',
+      ),
+    ).toThrow(MembershipPurchaseStartOverlap)
   })
   it.each([0, -1, 1.5, Number.MAX_SAFE_INTEGER])(
     '무효 또는 범위 초과 개월 %s을 거절한다',
