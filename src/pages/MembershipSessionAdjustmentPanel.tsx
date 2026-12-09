@@ -32,9 +32,7 @@ export function MembershipSessionAdjustmentPanel({
   if (terms?.type !== 'sessions' || member.withdrawnAt || !periodId || !periodVersion) return null
   const remainingSessions = Number(remaining)
   const valid =
-    remaining !== '' &&
-    isValidRemainingSessionCount(remainingSessions, terms.totalSessions) &&
-    !!reason.trim()
+    remaining !== '' && isValidRemainingSessionCount(remainingSessions) && !!reason.trim()
   const title = '남은 횟수 변경'
   return (
     <>
@@ -50,7 +48,7 @@ export function MembershipSessionAdjustmentPanel({
       >
         <section aria-label={title}>
           <p>현재 남은 횟수 {terms.remainingSessions}회</p>
-          <p>변경 가능 범위 0~{terms.totalSessions}회</p>
+          <p>0 이상의 안전한 정수를 최종 남은 횟수로 입력해주세요.</p>
           <form
             className="registration-form"
             onSubmit={(event) => {
@@ -89,7 +87,7 @@ export function MembershipSessionAdjustmentPanel({
                   type="number"
                   required
                   min={0}
-                  max={terms.totalSessions}
+                  max={Number.MAX_SAFE_INTEGER}
                   step={1}
                   value={remaining}
                   onChange={(event) => setRemaining(event.target.value)}

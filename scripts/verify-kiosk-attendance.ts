@@ -993,15 +993,26 @@ export async function verifyTypedAttendance(database: D1Database, actor: MemberA
   console.log(
     '동일일 키오스크/관리자 마지막 1회 원자 차감과 과거 영수증, 구 행 합산·주 한도·다음 월요일, 구·신 기기 응답과 차단 시 미저장, 상품별 출석 집계 검증 통과.',
   )
-  await verifyAdjustedAttendance(database, actor)
+  await verifyAdjustedAttendance(database, actor, 2, 'both')
+  for (const target of [6, 26, 1] as const) {
+    for (const path of ['kiosk', 'admin'] as const) {
+      await verifyAdjustedAttendance(database, actor, target, path)
+    }
+  }
 }
 
 /** 관리자 잔여 정정 직후 두 인증 출석 경로가 같은 횟수권을 사용하는지 대조한다. */
-async function verifyAdjustedAttendance(database: D1Database, actor: MemberActor) {
+async function verifyAdjustedAttendance(
+  database: D1Database,
+  actor: MemberActor,
+  target: number,
+  path: 'both' | 'kiosk' | 'admin',
+) {
   const fixture = await attendanceFixture(database, actor)
   const dojoId = fixture.identity.branchId
   const origin = 'http://localhost:5173'
-  const lastFour = '5272'
+  const lastFour = String(5300 + target * 2 + (path === 'admin' ? 1 : 0))
+  const keyPrefix = `adjust-attendance-${target}-${path}`
   await database.batch([
     database
       .prepare('UPDATE members SET phone=?,phone_last4=? WHERE id=?')
@@ -1048,7 +1059,7 @@ async function verifyAdjustedAttendance(database: D1Database, actor: MemberActor
       request(
         `${memberUrl}/session-adjustments`,
         adminHeaders,
-        `adjust-attendance-remaining-${version}`,
+        `${keyPrefix}-remaining-${version}`,
         {
           memberVersion: version,
           periodId: fixture.periodId,
@@ -1072,7 +1083,7 @@ async function verifyAdjustedAttendance(database: D1Database, actor: MemberActor
   const checkIn = async (stage: 'zero' | 'restored') => {
     const kioskUrl = (path: string) => `${origin}/api/kiosk/${path}?branchId=${dojoId}`
     const lookup = await kioskLookupResponse(
-      request(kioskUrl('member-lookups'), kioskHeaders, `adjust-attendance-lookup-${stage}`, {
+      request(kioskUrl('member-lookups'), kioskHeaders, `${keyPrefix}-lookup-${stage}`, {
         lastFour,
       }),
       environment,
@@ -1083,22 +1094,28 @@ async function verifyAdjustedAttendance(database: D1Database, actor: MemberActor
     assert.equal(candidates.candidates.length, 1)
     const [selected] = candidates.candidates
     assert(selected)
-    return Promise.all([
-      kioskAttendanceResponse(
-        request(kioskUrl('check-ins'), kioskHeaders, `adjust-attendance-kiosk-${stage}`, {
-          selectionToken: selected.selectionToken,
-        }),
-        environment,
-        ATTENDANCE_NOW,
-      ),
-      adminAttendanceResponse(
-        request(`${memberUrl}/attendances`, adminHeaders, `adjust-attendance-admin-${stage}`, {
-          reason: '가상 수동 출석',
-        }),
-        environment,
-        dependencies,
-      ),
-    ])
+    const requests = []
+    if (path !== 'admin')
+      requests.push(
+        kioskAttendanceResponse(
+          request(kioskUrl('check-ins'), kioskHeaders, `${keyPrefix}-kiosk-${stage}`, {
+            selectionToken: selected.selectionToken,
+          }),
+          environment,
+          ATTENDANCE_NOW,
+        ),
+      )
+    if (path !== 'kiosk')
+      requests.push(
+        adminAttendanceResponse(
+          request(`${memberUrl}/attendances`, adminHeaders, `${keyPrefix}-admin-${stage}`, {
+            reason: '가상 수동 출석',
+          }),
+          environment,
+          dependencies,
+        ),
+      )
+    return Promise.all(requests)
   }
 
   assert.equal((await adjust(0, 1)).status, 200)
@@ -1112,19 +1129,42 @@ async function verifyAdjustedAttendance(database: D1Database, actor: MemberActor
   }
   assert.deepEqual(await read(), exhausted)
 
-  assert.equal((await adjust(2, 2)).status, 200)
-  const [kiosk, admin] = await checkIn('restored')
-  assert.equal(kiosk.status, 200)
-  assert.equal(admin.status, 200)
-  const kioskReceipt = parseKioskAttendance(await kiosk.json())
-  const adminReceipt = parseAttendanceReceipt(await admin.json(), dojoId)
-  assert.equal(kioskReceipt.attendanceId, adminReceipt.attendanceId)
-  assert.deepEqual([kioskReceipt.outcome, adminReceipt.outcome].sort(), [
-    'already_checked_in',
-    'created',
-  ])
-  assert.deepEqual(await read(), { remaining: 1, version: 4, attendances: 1 })
-  console.log(
-    '관리자 0회 조정 후 키오스크·관리자 인증 POST 모두 출석·차감 없음, 2회 복원 후 동시 POST 한 건·1회 차감 검증 통과.',
+  assert.equal((await adjust(target, 2)).status, 200)
+  const directory = await readAdminAttendanceMembers(
+    database,
+    actor,
+    dojoId,
+    { startDate: '2026-10-07', endDate: '2026-10-07' },
+    '',
+    true,
+    '2026-10-07',
+    ATTENDANCE_NOW,
+    fixture.memberId,
   )
+  assert.deepEqual(
+    directory.members.find((member) => member.memberId === fixture.memberId)?.contract,
+    { type: 'sessions', remainingSessions: target },
+  )
+  const receipts = await checkIn('restored')
+  for (const receipt of receipts) assert.equal(receipt.status, 200)
+  if (path === 'kiosk') {
+    const receipt = parseKioskAttendance(await receipts[0].json())
+    assert.equal(receipt.remainingSessions, target - 1)
+    assert.equal(receipt.outcome, 'created')
+  }
+  if (path === 'admin') {
+    const receipt = parseAttendanceReceipt(await receipts[0].json(), dojoId)
+    assert.equal(receipt.outcome, 'created')
+  }
+  if (path === 'both') {
+    const kioskReceipt = parseKioskAttendance(await receipts[0].json())
+    const adminReceipt = parseAttendanceReceipt(await receipts[1].json(), dojoId)
+    assert.equal(kioskReceipt.attendanceId, adminReceipt.attendanceId)
+    assert.deepEqual([kioskReceipt.outcome, adminReceipt.outcome].sort(), [
+      'already_checked_in',
+      'created',
+    ])
+  }
+  assert.deepEqual(await read(), { remaining: target - 1, version: 4, attendances: 1 })
+  console.log(`관리자 조정 ${target}→${target - 1}: ${path} 인증 출석·차감 검증 통과.`)
 }

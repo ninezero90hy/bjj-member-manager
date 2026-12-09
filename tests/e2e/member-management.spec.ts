@@ -548,6 +548,91 @@ test('구매 409 뒤 최신 조회에 실패하면 초안을 유지하고 상품
   expect(versions).toEqual([1, 2])
 })
 
+for (const previousInitial of [100, 0, 3, 5]) {
+  test(`횟수권 충돌 후 초기 ${previousInitial}회와 사유를 현재 상품 범위에 맞게 처리한다`, async ({
+    page,
+  }) => {
+    const today = '2026-10-07'
+    const current = { ...member, currentPeriodVersion: null }
+    await mockPurchaseDetail(page, () => ({ current, today }))
+    let productVersion = 1
+    const productId = 'expired-session-product'
+    await page.route(`**/api/admin/dojos/${member.branchId}/products`, (route) =>
+      route.fulfill({
+        json: {
+          branchId: member.branchId,
+          products: purchaseProducts.map((product) =>
+            product.id === productId
+              ? {
+                  ...product,
+                  version: productVersion,
+                  totalSessions: productVersion === 1 ? 101 : 5,
+                }
+              : product,
+          ),
+        },
+      }),
+    )
+    const writes: PurchaseInput[] = []
+    await page.route(`**/members/${member.id}/purchases`, (route) => {
+      const input = parsePurchaseInput(route.request().postDataJSON())
+      writes.push(input)
+      if (writes.length === 1) {
+        productVersion = 2
+        return route.fulfill({ status: 409, json: { code: 'CONFLICT' } })
+      }
+      return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 2 } })
+    })
+    const dialog = await openPurchaseWithProduct(page, 'sessions')
+    const initial = dialog.getByRole('combobox', { name: '초기 남은 횟수', exact: true })
+    await expect(initial).toHaveValue('101')
+    if (previousInitial !== 100) {
+      await initial.selectOption(String(previousInitial))
+    }
+    await dialog.getByRole('button', { name: '다음 횟수' }).click()
+    if (previousInitial === 100) {
+      await initial.selectOption('100')
+    }
+    const reason = dialog.getByRole('textbox', { name: '초기 남은 횟수 변경 사유', exact: true })
+    const note = dialog.getByRole('textbox', { name: '메모 (선택)', exact: true })
+    await reason.fill('충돌 전 가상 사유')
+    await dialog.getByLabel('종료일', { exact: true }).fill('2026-12-31')
+    await note.fill('유지할 가상 메모')
+    await dialog.getByRole('checkbox').check()
+    await dialog.getByRole('button', { name: '저장', exact: true }).click()
+    await expect(dialog.getByText('총 횟수').locator('..')).toContainText('5회')
+    await expect(dialog.getByRole('checkbox')).not.toBeChecked()
+    await expect(note).toHaveValue('유지할 가상 메모')
+    await expect(initial.locator('option')).toHaveText(['0회', '1회', '2회', '3회', '4회', '5회'])
+    if (previousInitial === 100) {
+      await expect(initial).toHaveValue('')
+      await expect(reason).toHaveCount(0)
+      await dialog.getByRole('checkbox').check()
+      await expect(dialog.getByRole('button', { name: '저장', exact: true })).toBeDisabled()
+      await initial.selectOption('0')
+      await expect(dialog.getByRole('checkbox')).not.toBeChecked()
+      await expect(reason).toHaveValue('')
+      await reason.fill('재선택 가상 사유')
+    }
+    if (previousInitial !== 100) {
+      await expect(initial).toHaveValue(String(previousInitial))
+    }
+    if (previousInitial === 0 || previousInitial === 3) {
+      await expect(reason).toHaveValue('충돌 전 가상 사유')
+    }
+    if (previousInitial === 5) await expect(reason).toHaveCount(0)
+    await dialog.getByRole('checkbox').check()
+    await dialog.getByRole('button', { name: '저장', exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(writes.map((input) => input.productVersion)).toEqual([1, 2])
+    expect(writes[0].sessionPurchase?.initialRemainingSessions).toBe(previousInitial)
+    expect(writes[1].sessionPurchase).toMatchObject({
+      initialRemainingSessions: previousInitial === 100 ? 0 : previousInitial,
+      initialRemainingReason: previousInitial === 100 ? '재선택 가상 사유' : '충돌 전 가상 사유',
+    })
+  })
+}
+
 test('409 뒤 구매 날짜가 같아도 횟수권 저장 결과가 바뀌면 약정을 다시 확인해야 한다', async ({
   page,
 }) => {
@@ -1071,6 +1156,13 @@ test('상품 약정과 횟수권 초기 잔여를 회원권 등록에서 확인�
             durationMonths: 1,
             weeklyAttendanceDays: 3,
           },
+          ...[99, 100, 101].map((total) => ({
+            ...common,
+            id: `session-${total}`,
+            name: `가상 ${total}회권`,
+            type: 'sessions',
+            totalSessions: total,
+          })),
           {
             ...common,
             id: 'session-fifteen',
@@ -1097,18 +1189,33 @@ test('상품 약정과 횟수권 초기 잔여를 회원권 등록에서 확인�
   await products.selectOption('month-three')
   await expect(dialog.getByText('3일 (상품 기준)', { exact: true })).toBeVisible()
   await expect(dialog.getByRole('combobox', { name: '주 출석 가능일' })).toHaveCount(0)
+  for (const total of [99, 100, 101]) {
+    await products.selectOption(`session-${total}`)
+    const field = dialog.getByRole('combobox', { name: '초기 남은 횟수', exact: true })
+    await expect(field).toHaveValue(String(total))
+    await field.selectOption('0')
+    if (total === 99) {
+      await expect(dialog.getByRole('button', { name: '다음 횟수' })).toHaveCount(0)
+      continue
+    }
+    await dialog.getByRole('button', { name: '다음 횟수' }).click()
+    await expect(field).toHaveValue('0')
+    await field.selectOption(String(total))
+    await dialog.getByRole('button', { name: '이전 횟수' }).click()
+    await expect(field).toHaveValue(String(total))
+  }
   await products.selectOption('session-fifteen')
   const initial = dialog.getByRole('combobox', { name: '초기 남은 횟수', exact: true })
   await expect(initial).toHaveValue('15')
-  await expect(initial.locator('option')).toHaveCount(15)
+  await expect(initial.locator('option')).toHaveCount(16)
   await dialog.getByLabel('시작일', { exact: true }).fill('2026-10-07')
   await dialog.getByLabel('종료일', { exact: true }).fill('2027-01-31')
-  await initial.selectOption('11')
+  await initial.selectOption('0')
   await dialog.getByRole('checkbox').check()
   const save = dialog.getByRole('button', { name: '저장', exact: true })
   await expect(save).toBeDisabled()
-  await dialog.getByLabel('초기 남은 횟수 변경 사유', { exact: true }).fill('가상 기존 4회 사용')
-  await expect(dialog.getByText('0회 + 11회 = 11회', { exact: true })).toBeVisible()
+  await dialog.getByLabel('초기 남은 횟수 변경 사유', { exact: true }).fill('가상 기존 횟수 사용')
+  await expect(dialog.getByText('0회 + 0회 = 0회', { exact: true })).toBeVisible()
   await save.click()
   await expect
     .poll(() => submitted)
@@ -1117,13 +1224,13 @@ test('상품 약정과 횟수권 초기 잔여를 회원권 등록에서 확인�
       sessionPurchase: {
         startDate: '2026-10-07',
         endDate: '2027-01-31',
-        initialRemainingSessions: 11,
-        initialRemainingReason: '가상 기존 4회 사용',
+        initialRemainingSessions: 0,
+        initialRemainingReason: '가상 기존 횟수 사용',
       },
     })
 })
 
-test('현재 횟수권의 이관·구매 합산 상한과 0회 저장 및 이력을 확인한다', async ({ page }) => {
+test('현재 횟수권의 명목 초과와 0회 저장 요청 및 이력을 확인한다', async ({ page }) => {
   const terms = { type: 'sessions', totalSessions: 27, remainingSessions: 15 } as const
   const membership: CurrentMembership = {
     id: 'synthetic-combined-period',
@@ -1192,36 +1299,38 @@ test('현재 횟수권의 이관·구매 합산 상한과 0회 저장 및 이력
   const remaining = dialog.getByRole('spinbutton', { name: '변경할 남은 횟수', exact: true })
   const save = dialog.getByRole('button', { name: '저장', exact: true })
   await openAdjustment()
-  await expect(dialog.getByText('변경 가능 범위 0~27회', { exact: true })).toBeVisible()
+  await expect(
+    dialog.getByText('0 이상의 안전한 정수를 최종 남은 횟수로 입력해주세요.', { exact: true }),
+  ).toBeVisible()
   await expect(remaining).toHaveValue('15')
-  await expect(remaining).toHaveAttribute('max', '27')
+  await expect(remaining).toHaveAttribute('max', '9007199254740991')
   await expect(remaining).toHaveAttribute('min', '0')
   await expect(save).toBeDisabled()
   await dialog.getByLabel('변경 사유', { exact: true }).fill(reason)
-  for (const invalid of ['28', '-1']) {
+  for (const invalid of ['-1', '1.5', '9007199254740992']) {
     await remaining.fill(invalid)
     await expect(save).toBeDisabled()
   }
   expect(submitted).toHaveLength(0)
-  await remaining.fill('27')
+  await remaining.fill('28')
   await save.click()
   await expect(dialog).toBeHidden()
 
   await page.reload()
   await openAdjustment()
-  await expect(remaining).toHaveValue('27')
+  await expect(remaining).toHaveValue('28')
   await remaining.fill('0')
   await dialog.getByLabel('변경 사유', { exact: true }).fill(reason)
   await save.click()
   await expect(dialog).toBeHidden()
   expect(submitted).toEqual([
-    { memberVersion: 1, periodId: membership.id, periodVersion: 3, remainingSessions: 27, reason },
+    { memberVersion: 1, periodId: membership.id, periodVersion: 3, remainingSessions: 28, reason },
     { memberVersion: 2, periodId: membership.id, periodVersion: 4, remainingSessions: 0, reason },
   ])
 
   await page.reload()
   const table = page.getByRole('table', { name: '횟수권 통합 이력', exact: true })
-  for (const change of ['15회 → 27회', '27회 → 0회']) {
+  for (const change of ['15회 → 28회', '28회 → 0회']) {
     const row = table.getByRole('row').filter({ hasText: change })
     await expect(row.getByRole('cell')).toHaveText([
       title,
@@ -1231,6 +1340,79 @@ test('현재 횟수권의 이관·구매 합산 상한과 0회 저장 및 이력
     ])
   }
 })
+
+for (const width of [1280, 390]) {
+  for (const [total, final] of [
+    [5, 3],
+    [5, 0],
+    [5, 6],
+    [15, 26],
+    [10, 27],
+  ] as const) {
+    test(`최종 잔여 ${total}→${final} 요청과 재조회 (${width}px)`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      const membership: CurrentMembership = {
+        id: 'synthetic-final-period',
+        productName: '가상 횟수권',
+        startDate: '2026-10-01',
+        endDate: '2027-04-30',
+        status: 'active',
+        pauses: [],
+        terms: { type: 'sessions', totalSessions: total, remainingSessions: total },
+      }
+      const profile = {
+        ...member,
+        status: 'active',
+        currentPeriodVersion: 3,
+        membership,
+      } satisfies ManagedMember
+      const memberPath = `/api/admin/dojos/${profile.branchId}/members/${profile.id}`
+      const submitted: unknown[] = []
+      await mockMemberDetail(page, profile)
+      await page.route(`**${memberPath}/session-adjustments`, (route) => {
+        const body: unknown = route.request().postDataJSON()
+        submitted.push(body)
+        const adjustment = parseMembershipSessionAdjustment(body)
+        profile.version += 1
+        profile.currentPeriodVersion += 1
+        profile.membership = {
+          ...membership,
+          terms: {
+            type: 'sessions',
+            totalSessions: total,
+            remainingSessions: adjustment.remainingSessions,
+          },
+        }
+        return route.fulfill({
+          json: { branchId: profile.branchId, targetId: profile.id, version: profile.version },
+        })
+      })
+      await page.goto(`/admin/suwon/members/${profile.id}`)
+      await openMembershipActions(page)
+      await page.getByRole('button', { name: '남은 횟수 변경', exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: '남은 횟수 변경', exact: true })
+      await dialog.getByLabel('변경할 남은 횟수', { exact: true }).fill(String(final))
+      await dialog.getByLabel('변경 사유', { exact: true }).fill('가상 최종 잔여')
+      await dialog.getByRole('button', { name: '저장', exact: true }).click()
+      await expect(dialog).toBeHidden()
+      expect(submitted).toEqual([
+        {
+          memberVersion: 1,
+          periodId: membership.id,
+          periodVersion: 3,
+          remainingSessions: final,
+          reason: '가상 최종 잔여',
+        },
+      ])
+      await page.reload()
+      await openMembershipActions(page)
+      await page.getByRole('button', { name: '남은 횟수 변경', exact: true }).click()
+      await expect(dialog.getByLabel('변경할 남은 횟수', { exact: true })).toHaveValue(
+        String(final),
+      )
+    })
+  }
+}
 
 test('개월권의 다른 처리 메뉴에는 남은 횟수 변경이 없다', async ({ page }) => {
   await mockMemberDetail(page, {

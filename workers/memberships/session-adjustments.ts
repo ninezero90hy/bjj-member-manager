@@ -2,7 +2,6 @@ import type { D1Database } from '@cloudflare/workers-types'
 import { parseMembershipSessionAdjustment } from '../../src/domain/membershipSessionAdjustment.ts'
 import { commitBusinessMutation, OWN_MUTATION } from '../business/mutation.ts'
 import type { MemberActor } from '../members/registration.ts'
-import { CURRENT_PERIOD_SESSION_TOTAL } from './session-total.ts'
 
 export const SESSION_ADJUSTMENT = 'membership_session_adjustment'
 
@@ -34,9 +33,8 @@ export function createMembershipSessionAdjustmentStore(database: D1Database) {
             ON p.dojo_id = m.dojo_id AND p.member_id = m.id AND p.id = m.current_period_id
             WHERE m.dojo_id = ? AND m.id = ? AND m.version = ? AND p.id = ? AND p.version = ?
               AND m.withdrawn_at IS NULL AND p.membership_type = 'sessions'
-              AND ? <= ${CURRENT_PERIOD_SESSION_TOTAL}
           )`,
-          bindings: [dojoId, memberId, memberVersion, periodId, periodVersion, remainingSessions],
+          bindings: [dojoId, memberId, memberVersion, periodId, periodVersion],
         },
         (operationId) => [
           database

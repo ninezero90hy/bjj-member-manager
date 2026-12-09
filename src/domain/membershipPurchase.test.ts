@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { parsePurchaseInput } from './membershipPurchase'
 import {
   calculateMembershipEndDate,
   MembershipPurchaseStartOverlap,
@@ -92,4 +93,39 @@ describe('달력 개월 구매 계획', () => {
     expect(() => calculateMembershipEndDate('9999-12-01', 1)).toThrow()
     expect(calculateMembershipEndDate('0001-01-01', 1)).toBe('0001-01-31')
   })
+})
+
+describe('횟수권 구매 입력', () => {
+  const input = {
+    productId: 'product',
+    productVersion: 1,
+    memberVersion: 1,
+    periodId: null,
+    periodVersion: null,
+    method: 'cash',
+    note: '',
+    expectedToday: '2026-10-07',
+    termsConfirmed: true,
+    sessionPurchase: { startDate: '2026-10-07', endDate: '2026-12-31' },
+  }
+  it('명시 0과 누락을 구분한다', () => {
+    expect(
+      parsePurchaseInput({
+        ...input,
+        sessionPurchase: { ...input.sessionPurchase, initialRemainingSessions: 0 },
+      }).sessionPurchase?.initialRemainingSessions,
+    ).toBe(0)
+    expect(parsePurchaseInput(input).sessionPurchase?.initialRemainingSessions).toBeUndefined()
+  })
+  it.each([-1, 0.5, Number.MAX_SAFE_INTEGER + 1, '', null])(
+    '무효 초기 횟수 %s를 거절한다',
+    (value) => {
+      expect(() =>
+        parsePurchaseInput({
+          ...input,
+          sessionPurchase: { ...input.sessionPurchase, initialRemainingSessions: value },
+        }),
+      ).toThrow()
+    },
+  )
 })

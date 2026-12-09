@@ -232,7 +232,7 @@ function parsePurchase(value: unknown): MembershipPurchaseHistory {
   if (purchase.durationMonths !== null)
     return { ...base, durationMonths: integer(purchase.durationMonths, 1) }
   const totalSessions = integer(purchase.totalSessions, 1)
-  const initialRemainingSessions = integer(purchase.initialRemainingSessions, 1)
+  const initialRemainingSessions = integer(purchase.initialRemainingSessions, 0)
   const initialRemainingReason = text(purchase.initialRemainingReason, true)
   if (
     initialRemainingSessions > totalSessions ||

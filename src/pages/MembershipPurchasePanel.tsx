@@ -62,18 +62,30 @@ function InitialSessionsField({
   onChange,
 }: {
   total: number
-  value: number
+  value: number | null
   onChange: (value: number) => void
 }) {
-  const [first, setFirst] = useState(1)
-  const count = Math.min(SESSION_OPTION_BATCH_SIZE, total - first + 1)
-  const choices = Array.from({ length: count }, (_, index) => first + index)
-  if (!choices.includes(value)) choices.push(value)
+  const [first, setFirst] = useState(0)
+  const currentFirst = Math.min(
+    first,
+    Math.floor(total / SESSION_OPTION_BATCH_SIZE) * SESSION_OPTION_BATCH_SIZE,
+  )
+  const count = Math.min(SESSION_OPTION_BATCH_SIZE, total - currentFirst + 1)
+  const choices = Array.from({ length: count }, (_, index) => currentFirst + index)
+  if (value !== null && value >= 0 && value <= total && !choices.includes(value))
+    choices.push(value)
   return (
     <div>
       <label>
         초기 남은 횟수
-        <SelectControl value={value} onChange={(event) => onChange(Number(event.target.value))}>
+        <SelectControl
+          required
+          value={value ?? ''}
+          ref={(element) => {
+            if (element && value === null) element.selectedIndex = -1
+          }}
+          onChange={(event) => onChange(Number(event.target.value))}
+        >
           {choices.map((choice) => (
             <option key={choice} value={choice}>
               {choice}회
@@ -81,21 +93,22 @@ function InitialSessionsField({
           ))}
         </SelectControl>
       </label>
-      {total > SESSION_OPTION_BATCH_SIZE && (
+      {value === null && <p className="form-error">초기 남은 횟수를 다시 선택해주세요.</p>}
+      {total >= SESSION_OPTION_BATCH_SIZE && (
         <div className="toolbar">
           <Button
             type="button"
             variant="outline"
-            disabled={first === 1}
-            onClick={() => setFirst(first - SESSION_OPTION_BATCH_SIZE)}
+            disabled={currentFirst === 0}
+            onClick={() => setFirst(currentFirst - SESSION_OPTION_BATCH_SIZE)}
           >
             이전 횟수
           </Button>
           <Button
             type="button"
             variant="outline"
-            disabled={total - first < SESSION_OPTION_BATCH_SIZE}
-            onClick={() => setFirst(first + SESSION_OPTION_BATCH_SIZE)}
+            disabled={total - currentFirst < SESSION_OPTION_BATCH_SIZE}
+            onClick={() => setFirst(currentFirst + SESSION_OPTION_BATCH_SIZE)}
           >
             다음 횟수
           </Button>
@@ -135,7 +148,7 @@ function PurchaseForm({
     confirmed: false,
     startDate: today,
     endDate: '',
-    initialRemainingSessions: 0,
+    initialRemainingSessions: undefined as number | null | undefined,
     initialRemainingReason: '',
   })
   const [confirmedSummaryKey, setConfirmedSummaryKey] = useState<string>()
@@ -169,13 +182,15 @@ function PurchaseForm({
       ? {
           startDate: startDate ?? '',
           endDate: selection.endDate,
-          initialRemainingSessions: selection.initialRemainingSessions || selected.totalSessions,
+          initialRemainingSessions: selection.initialRemainingSessions ?? selected.totalSessions,
           initialRemainingReason: selection.initialRemainingReason,
         }
       : undefined
   const mutation = useMembershipPurchaseMutation(member.branchId, member.id, applyConflict)
   function purchasePlan() {
     if (!selected || blockReason || hasStartOverlap) return undefined
+    if (selected.type === 'sessions' && selection.initialRemainingSessions === null)
+      return undefined
     const dates =
       selected.type === 'months'
         ? {
@@ -277,12 +292,21 @@ function PurchaseForm({
     const productChanged = latestProduct && latestProduct.version !== selection.productVersion
     const needsNewConfirmation = productChanged || (extending && expiredAfterRefresh)
     if (preserveStart || needsNewConfirmation)
-      setSelection((current) => ({
-        ...current,
-        ...(preserveStart ? { startDate: draftStart } : {}),
-        ...(productChanged ? { productVersion: latestProduct.version } : {}),
-        ...(needsNewConfirmation ? { confirmed: false } : {}),
-      }))
+      setSelection((current) => {
+        const invalidInitial =
+          productChanged &&
+          latestProduct.type === 'sessions' &&
+          current.initialRemainingSessions !== null &&
+          current.initialRemainingSessions !== undefined &&
+          current.initialRemainingSessions > latestProduct.totalSessions
+        return {
+          ...current,
+          ...(preserveStart ? { startDate: draftStart } : {}),
+          ...(productChanged ? { productVersion: latestProduct.version } : {}),
+          ...(invalidInitial ? { initialRemainingSessions: null, initialRemainingReason: '' } : {}),
+          ...(needsNewConfirmation ? { confirmed: false } : {}),
+        }
+      })
   }
   return (
     <AdminActionDialog
@@ -363,7 +387,7 @@ function PurchaseForm({
                     confirmed: false,
                     startDate: today,
                     endDate: '',
-                    initialRemainingSessions: 0,
+                    initialRemainingSessions: undefined,
                     initialRemainingReason: '',
                   })
                 }}
@@ -463,7 +487,11 @@ function PurchaseForm({
                 <InitialSessionsField
                   key={selected.id}
                   total={selected.totalSessions}
-                  value={sessionPurchase.initialRemainingSessions}
+                  value={
+                    selection.initialRemainingSessions === null
+                      ? null
+                      : sessionPurchase.initialRemainingSessions
+                  }
                   onChange={(value) =>
                     setSelection({
                       ...selection,
