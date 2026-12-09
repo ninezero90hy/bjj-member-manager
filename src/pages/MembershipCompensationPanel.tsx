@@ -16,16 +16,16 @@ export function MembershipCompensationPanel({
   onSaved: () => void
 }) {
   const [opened, setOpened] = useState(false)
-  const [input, setInput] = useState({ days: 1, reason: '', confirmed: false })
+  const [input, setInput] = useState({ days: '1', reason: '', confirmed: false })
   const mutation = useAdminMutation()
   function finishSave() {
     setOpened(false)
     onSaved()
   }
   function compensationPlan() {
-    if (!member.membership) return undefined
+    if (!member.membership || !/^\d+$/.test(input.days)) return undefined
     try {
-      return planMembershipCompensation(member.membership, input.days)
+      return planMembershipCompensation(member.membership, Number(input.days))
     } catch {
       return undefined
     }
@@ -79,7 +79,7 @@ export function MembershipCompensationPanel({
                 memberVersion: member.version,
                 periodId: member.membership.id,
                 periodVersion: member.currentPeriodVersion,
-                days: input.days,
+                days: plan.daysDelta,
                 reason: input.reason,
               }
               void mutation
@@ -105,11 +105,12 @@ export function MembershipCompensationPanel({
                 <Input
                   type="number"
                   min={1}
+                  max={Number.MAX_SAFE_INTEGER}
                   step={1}
                   required
                   value={input.days}
                   onChange={(event) =>
-                    setInput({ ...input, days: Number(event.target.value), confirmed: false })
+                    setInput({ ...input, days: event.target.value, confirmed: false })
                   }
                 />
               </label>
@@ -158,7 +159,10 @@ export function MembershipCompensationPanel({
                 size="lg"
                 variant="default"
                 type="submit"
-                disabled={mutation.busy || (!mutation.locked && (!plan || !input.confirmed))}
+                disabled={
+                  mutation.busy ||
+                  (!mutation.locked && input.days !== '' && (!plan || !input.confirmed))
+                }
               >
                 {mutation.locked ? '저장 결과 확인' : '저장'}
               </Button>
