@@ -13,7 +13,7 @@ import type {
   MembershipSessionAdjustmentHistory,
 } from '../../src/domain/types.ts'
 import { parseMembershipSessionAdjustment } from '../../src/domain/membershipSessionAdjustment.ts'
-import { parsePurchaseInput } from '../../src/domain/membershipPurchase.ts'
+import { parsePurchaseInput, type PurchaseInput } from '../../src/domain/membershipPurchase.ts'
 import type { ManagedProduct } from '../../src/domain/productManagement.ts'
 
 type MemberChangeResponseEntry = {
@@ -166,7 +166,7 @@ async function openMembershipActions(page: Page) {
 const purchaseButtonName = /^(회원권 등록|회원권 추가 구매|새 회원권 등록)$/
 
 const overlapMessage = '시작일이 이전 회원권 기간과 겹칩니다.'
-const expiredPurchaseProducts: ManagedProduct[] = [
+const purchaseProducts: ManagedProduct[] = [
   {
     id: 'expired-month-product',
     branchId: member.branchId,
@@ -209,7 +209,7 @@ function previousPurchasePeriod(
   }
 }
 
-async function mockExpiredPurchase(
+async function mockPurchaseDetail(
   page: Page,
   profile: () => { current: ManagedMember; today: string },
 ) {
@@ -221,15 +221,15 @@ async function mockExpiredPurchase(
     })
   })
   await page.route(`**/api/admin/dojos/${member.branchId}/products`, (route) =>
-    route.fulfill({ json: { branchId: member.branchId, products: expiredPurchaseProducts } }),
+    route.fulfill({ json: { branchId: member.branchId, products: purchaseProducts } }),
   )
 }
 
-async function openExpiredPurchase(page: Page, type: 'months' | 'sessions') {
+async function openPurchaseWithProduct(page: Page, type: 'months' | 'sessions') {
   await page.goto(`/admin/suwon/members/${member.id}`)
   await page.getByRole('button', { name: purchaseButtonName }).click()
   const dialog = page.getByRole('dialog')
-  const product = expiredPurchaseProducts.find((entry) => entry.type === type)
+  const product = purchaseProducts.find((entry) => entry.type === type)
   if (!product) throw new Error(`구매 상품 준비 누락: ${type}`)
   await dialog.getByRole('combobox', { name: '상품', exact: true }).selectOption(product.id)
   return dialog
@@ -251,8 +251,8 @@ for (const [beforeType, afterType] of [
       status: 'active',
       membership: previousPurchasePeriod(beforeType, endDate),
     }
-    await mockExpiredPurchase(page, () => ({ current, today }))
-    const blocked = await openExpiredPurchase(page, afterType)
+    await mockPurchaseDetail(page, () => ({ current, today }))
+    const blocked = await openPurchaseWithProduct(page, afterType)
     if (afterType === 'sessions')
       await blocked.getByLabel('종료일', { exact: true }).fill('2026-12-31')
     await blocked.getByRole('checkbox').check()
@@ -263,7 +263,7 @@ for (const [beforeType, afterType] of [
 
     today = '2026-12-09'
     current = { ...current, status: 'expired' }
-    const allowed = await openExpiredPurchase(page, afterType)
+    const allowed = await openPurchaseWithProduct(page, afterType)
     const start = allowed.getByLabel('시작일', { exact: true })
     await expect(start).toHaveValue(today)
     await expect(start).toHaveAttribute('min', today)
@@ -293,8 +293,8 @@ for (const status of ['active', 'upcoming', 'paused'] as const) {
         pauses: status === 'paused' ? [{ startDate: today, endDate: today }] : [],
       },
     }
-    await mockExpiredPurchase(page, () => ({ current, today }))
-    const dialog = await openExpiredPurchase(page, 'months')
+    await mockPurchaseDetail(page, () => ({ current, today }))
+    const dialog = await openPurchaseWithProduct(page, 'months')
     await dialog.getByRole('checkbox').check()
     await expect(
       dialog.getByText(
@@ -327,7 +327,7 @@ for (const [beforeType, afterType] of [
       membership: previousPurchasePeriod(beforeType, endDate),
     }
     await page.setViewportSize({ width: 390, height: 844 })
-    await mockExpiredPurchase(page, () => ({ current, today }))
+    await mockPurchaseDetail(page, () => ({ current, today }))
     let writes = 0
     const newEnd = afterType === 'months' ? '2027-01-07' : '2026-12-31'
     await page.route(`**/members/${member.id}/purchases`, (route) => {
@@ -363,7 +363,7 @@ for (const [beforeType, afterType] of [
       }
       return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 3 } })
     })
-    const dialog = await openExpiredPurchase(page, afterType)
+    const dialog = await openPurchaseWithProduct(page, afterType)
     const start = dialog.getByLabel('시작일', { exact: true })
     const startField = start.locator('xpath=../..')
     const save = dialog.getByRole('button', { name: '저장', exact: true })
@@ -411,7 +411,7 @@ for (const code of ['CONFLICT', 'MEMBERSHIP_PURCHASE_START_OVERLAP']) {
       status: 'expired',
       membership: previousPurchasePeriod('months', '2026-12-07'),
     }
-    await mockExpiredPurchase(page, () => ({ current, today }))
+    await mockPurchaseDetail(page, () => ({ current, today }))
     const writes: { memberVersion: number; periodId: string; startDate: string }[] = []
     await page.route(`**/members/${member.id}/purchases`, (route) => {
       const payload: unknown = route.request().postDataJSON()
@@ -438,7 +438,7 @@ for (const code of ['CONFLICT', 'MEMBERSHIP_PURCHASE_START_OVERLAP']) {
       }
       return route.fulfill({ status: 409, json: { code } })
     })
-    const dialog = await openExpiredPurchase(page, 'sessions')
+    const dialog = await openPurchaseWithProduct(page, 'sessions')
     const start = dialog.getByLabel('시작일', { exact: true })
     const end = dialog.getByLabel('종료일', { exact: true })
     const note = dialog.getByRole('textbox', { name: '메모 (선택)', exact: true })
@@ -488,7 +488,7 @@ test('구매 409 뒤 최신 조회에 실패하면 초안을 유지하고 상품
     status: 'expired',
     membership: previousPurchasePeriod('sessions', '2026-12-07'),
   }
-  await mockExpiredPurchase(page, () => ({ current, today }))
+  await mockPurchaseDetail(page, () => ({ current, today }))
   let productVersion = 1
   let failDetail = false
   await page.route(`**/api/admin/dojos/${member.branchId}/members/${member.id}`, (route) => {
@@ -501,7 +501,7 @@ test('구매 409 뒤 최신 조회에 실패하면 초안을 유지하고 상품
     })
   })
   await page.route(`**/api/admin/dojos/${member.branchId}/products`, (route) => {
-    const products: ManagedProduct[] = expiredPurchaseProducts.map((product) =>
+    const products: ManagedProduct[] = purchaseProducts.map((product) =>
       product.type === 'months' && productVersion === 2
         ? { ...product, version: productVersion, salesTerms: '변경된 가상 약정' }
         : product,
@@ -521,7 +521,7 @@ test('구매 409 뒤 최신 조회에 실패하면 초안을 유지하고 상품
     expect(input).toMatchObject({ startDate: '2026-12-10', note: '가상 구매 초안' })
     return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 3 } })
   })
-  const dialog = await openExpiredPurchase(page, 'months')
+  const dialog = await openPurchaseWithProduct(page, 'months')
   const start = dialog.getByLabel('시작일', { exact: true })
   const note = dialog.getByRole('textbox', { name: '메모 (선택)', exact: true })
   const save = dialog.getByRole('button', { name: '저장', exact: true })
@@ -548,6 +548,85 @@ test('구매 409 뒤 최신 조회에 실패하면 초안을 유지하고 상품
   expect(versions).toEqual([1, 2])
 })
 
+test('409 뒤 구매 날짜가 같아도 횟수권 저장 결과가 바뀌면 약정을 다시 확인해야 한다', async ({
+  page,
+}) => {
+  const today = '2027-01-20'
+  const previous = previousPurchasePeriod('months', '2027-01-10', '2027-01-01')
+  const concurrent: CurrentMembership = {
+    ...previousPurchasePeriod('sessions', '2027-01-29', '2027-01-11'),
+    id: 'concurrent-purchase-period',
+    terms: { type: 'sessions', totalSessions: 5, remainingSessions: 3 },
+  }
+  let current: ManagedMember = {
+    ...member,
+    version: 2,
+    currentPeriodVersion: 1,
+    status: 'expired',
+    membership: previous,
+  }
+  await mockPurchaseDetail(page, () => ({ current, today }))
+  const writes: PurchaseInput[] = []
+  await page.route(`**/members/${member.id}/purchases`, (route) => {
+    const payload: unknown = route.request().postDataJSON()
+    writes.push(parsePurchaseInput(payload))
+    if (writes.length === 1) {
+      current = {
+        ...current,
+        version: 3,
+        currentPeriodVersion: 2,
+        status: 'active',
+        membership: concurrent,
+      }
+      return route.fulfill({ status: 409, json: { code: 'CONFLICT' } })
+    }
+    return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 4 } })
+  })
+
+  const dialog = await openPurchaseWithProduct(page, 'sessions')
+  const start = dialog.getByLabel('시작일', { exact: true })
+  const end = dialog.getByLabel('종료일', { exact: true })
+  const confirmation = dialog.getByRole('checkbox')
+  const save = dialog.getByRole('button', { name: '저장', exact: true })
+  const purchasePeriod = dialog.getByText('2027-01-30 ~ 2027-02-28', { exact: true })
+  await start.fill('2027-01-30')
+  await end.fill('2027-02-28')
+  await expect(purchasePeriod).toBeVisible()
+  await expect(dialog.getByText('2027-01-30 ~ 2027-02-28 (새 기간 등록)')).toBeVisible()
+  await expect(dialog.getByText('0회 + 5회 = 5회')).toBeVisible()
+  await confirmation.check()
+  await save.click()
+
+  await expect(dialog.getByText('2027-01-11 ~ 2027-02-28 (기존 기간 연장)')).toBeVisible()
+  await expect(dialog.getByText('3회 + 5회 = 8회')).toBeVisible()
+  await expect(purchasePeriod).toBeVisible()
+  await expect(start).toHaveValue('2027-01-30')
+  await expect(start).toHaveAttribute('min', '2027-01-30')
+  await expect(end).toHaveValue('2027-02-28')
+  await expect(confirmation).toBeEnabled()
+  await expect(confirmation).not.toBeChecked()
+  await expect(save).toBeDisabled()
+  expect(writes).toHaveLength(1)
+
+  await confirmation.check()
+  await save.click()
+  await expect(dialog).toHaveCount(0)
+  const confirmedPurchase = {
+    productVersion: 1,
+    expectedToday: today,
+    termsConfirmed: true,
+    sessionPurchase: {
+      startDate: '2027-01-30',
+      endDate: '2027-02-28',
+      initialRemainingSessions: 5,
+    },
+  }
+  expect(writes).toMatchObject([
+    { ...confirmedPurchase, memberVersion: 2, periodVersion: 1, periodId: previous.id },
+    { ...confirmedPurchase, memberVersion: 3, periodVersion: 2, periodId: concurrent.id },
+  ])
+})
+
 test('개월권 연장 409 뒤 구매 시작일만 바뀌어도 약정을 다시 확인해야 한다', async ({ page }) => {
   const today = '2027-01-20'
   const membership = previousPurchasePeriod('months', '2027-01-28', '2027-01-01')
@@ -558,7 +637,7 @@ test('개월권 연장 409 뒤 구매 시작일만 바뀌어도 약정을 다시
     status: 'active',
     membership,
   }
-  await mockExpiredPurchase(page, () => ({ current, today }))
+  await mockPurchaseDetail(page, () => ({ current, today }))
   const versions: [number, number | null][] = []
   await page.route(`**/members/${member.id}/purchases`, (route) => {
     const payload: unknown = route.request().postDataJSON()
@@ -582,13 +661,16 @@ test('개월권 연장 409 뒤 구매 시작일만 바뀌어도 약정을 다시
     return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 4 } })
   })
 
-  const dialog = await openExpiredPurchase(page, 'months')
+  const dialog = await openPurchaseWithProduct(page, 'months')
   const confirmation = dialog.getByRole('checkbox')
   const save = dialog.getByRole('button', { name: '저장', exact: true })
+  const savedPeriod = dialog.getByText('2027-01-01 ~ 2027-02-28 (기존 기간 연장)', { exact: true })
   await expect(dialog.getByText('2027-01-29 ~ 2027-02-28', { exact: true })).toBeVisible()
+  await expect(savedPeriod).toBeVisible()
   await confirmation.check()
   await save.click()
   await expect(dialog.getByText('2027-01-30 ~ 2027-02-28', { exact: true })).toBeVisible()
+  await expect(savedPeriod).toBeVisible()
   await expect(confirmation).toBeEnabled()
   await expect(confirmation).not.toBeChecked()
   await expect(save).toBeDisabled()
@@ -614,7 +696,7 @@ for (const type of ['months', 'sessions'] as const) {
       status: 'active',
       membership: previousPurchasePeriod(type, today),
     }
-    await mockExpiredPurchase(page, () => ({ current, today }))
+    await mockPurchaseDetail(page, () => ({ current, today }))
     const submittedDates: string[] = []
     await page.route(`**/members/${member.id}/purchases`, (route) => {
       const payload: unknown = route.request().postDataJSON()
@@ -628,7 +710,7 @@ for (const type of ['months', 'sessions'] as const) {
       expect(input.sessionPurchase?.startDate ?? input.startDate).toBe('2026-12-09')
       return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 3 } })
     })
-    const dialog = await openExpiredPurchase(page, type)
+    const dialog = await openPurchaseWithProduct(page, type)
     const start = dialog.getByLabel('시작일', { exact: true })
     const end = dialog.getByLabel('종료일', { exact: true })
     const note = dialog.getByRole('textbox', { name: '메모 (선택)', exact: true })

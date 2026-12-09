@@ -20,7 +20,6 @@ import {
   membershipPurchaseStartOverlaps,
   minimumMembershipPurchaseStart,
   planMembershipPurchase,
-  type MembershipPurchasePlan,
 } from '../domain/membership'
 import { productManagement } from '../services/productManagement'
 import type { MemberProfile } from '../services/memberManagement'
@@ -139,7 +138,7 @@ function PurchaseForm({
     initialRemainingSessions: 0,
     initialRemainingReason: '',
   })
-  const [confirmedPlan, setConfirmedPlan] = useState<MembershipPurchasePlan>()
+  const [confirmedSummaryKey, setConfirmedSummaryKey] = useState<string>()
   const key = JSON.stringify([member.branchId, session?.admin.version, revision])
   const [state, setState] = useState<{ key: string; result?: ProductList; error?: string }>()
   const result = state?.key === key ? state.result : undefined
@@ -192,19 +191,36 @@ function PurchaseForm({
     }
   }
   const plan = purchasePlan()
-  const confirmedDatesChanged =
-    selection.confirmed &&
-    plan &&
-    (plan.calculatedStartDate !== confirmedPlan?.calculatedStartDate ||
-      plan.calculatedEndDate !== confirmedPlan?.calculatedEndDate)
-  if (confirmedDatesChanged) setSelection({ ...selection, confirmed: false })
-  const confirmed = selection.confirmed && !confirmedDatesChanged
+  const existingSessions =
+    plan?.extending && membership?.terms?.type === 'sessions'
+      ? membership.terms.remainingSessions
+      : 0
+  const purchaseSummary =
+    plan && selected
+      ? {
+          productId: selected.id,
+          productVersion: selected.version,
+          extendedPeriodId: plan.extending ? membership?.id : undefined,
+          retainedTerms: plan.extending ? membership?.terms : undefined,
+          currentPeriod: membership ? `${membership.startDate} ~ ${membership.endDate}` : '없음',
+          purchasePeriod: `${plan.calculatedStartDate} ~ ${plan.calculatedEndDate}`,
+          savedPeriod: `${plan.periodStartDate} ~ ${plan.periodEndDate} (${plan.extending ? '기존 기간 연장' : '새 기간 등록'})`,
+          sessionBalance: sessionPurchase
+            ? `${existingSessions}회 + ${sessionPurchase.initialRemainingSessions}회 = ${existingSessions + sessionPurchase.initialRemainingSessions}회`
+            : undefined,
+        }
+      : undefined
+  const summaryKey = purchaseSummary ? JSON.stringify(purchaseSummary) : undefined
+  const confirmationChanged =
+    selection.confirmed && summaryKey !== undefined && summaryKey !== confirmedSummaryKey
+  if (confirmationChanged) setSelection({ ...selection, confirmed: false })
+  const confirmed = selection.confirmed && !confirmationChanged
   const initialReasonRequired =
     selected?.type === 'sessions' &&
     !!sessionPurchase &&
     sessionPurchase.initialRemainingSessions !== selected.totalSessions
   const ready =
-    !!plan &&
+    !!purchaseSummary &&
     !mutation.reloadRequired &&
     member.withdrawnAt === null &&
     member.currentPeriodVersion !== undefined &&
@@ -212,8 +228,6 @@ function PurchaseForm({
     (selected?.type !== 'sessions' ||
       (sessionPurchase && sessionPurchase.initialRemainingSessions <= selected.totalSessions)) &&
     (!initialReasonRequired || !!selection.initialRemainingReason.trim())
-  const existingSessions =
-    extending && membership?.terms?.type === 'sessions' ? membership.terms.remainingSessions : 0
   useEffect(() => {
     if (!session) return
     const controller = new AbortController()
@@ -483,38 +497,26 @@ function PurchaseForm({
                 onChange={(event) => setSelection({ ...selection, note: event.target.value })}
               />
             </label>
-            {plan && (
+            {purchaseSummary && (
               <div className="purchase-period-review form-field-wide">
                 <h3>이용기간 확인</h3>
                 <dl className="detail-list">
                   <div>
                     <dt>현재 이용기간</dt>
-                    <dd>
-                      {member.membership
-                        ? `${member.membership.startDate} ~ ${member.membership.endDate}`
-                        : '없음'}
-                    </dd>
+                    <dd>{purchaseSummary.currentPeriod}</dd>
                   </div>
                   <div>
                     <dt>이번 구매 이용기간</dt>
-                    <dd>
-                      {plan.calculatedStartDate} ~ {plan.calculatedEndDate}
-                    </dd>
+                    <dd>{purchaseSummary.purchasePeriod}</dd>
                   </div>
                   <div className="purchase-period-result">
                     <dt>저장 후 전체 이용기간</dt>
-                    <dd>
-                      {plan.periodStartDate} ~ {plan.periodEndDate} (
-                      {plan.extending ? '기존 기간 연장' : '새 기간 등록'})
-                    </dd>
+                    <dd>{purchaseSummary.savedPeriod}</dd>
                   </div>
-                  {sessionPurchase && (
+                  {purchaseSummary.sessionBalance && (
                     <div>
                       <dt>저장 후 남은 횟수</dt>
-                      <dd>
-                        {existingSessions}회 + {sessionPurchase.initialRemainingSessions}회 ={' '}
-                        {existingSessions + sessionPurchase.initialRemainingSessions}회
-                      </dd>
+                      <dd>{purchaseSummary.sessionBalance}</dd>
                     </div>
                   )}
                 </dl>
@@ -550,7 +552,7 @@ function PurchaseForm({
                 checked={confirmed}
                 onChange={(event) => {
                   const checked = event.target.checked
-                  setConfirmedPlan(checked ? plan : undefined)
+                  setConfirmedSummaryKey(checked ? summaryKey : undefined)
                   setSelection({ ...selection, confirmed: checked })
                 }}
               />
