@@ -1611,8 +1611,21 @@ body
   .member-summary-actions {
     width: 100%;
   }
-  .member-summary-actions > :is(.button, [data-slot='button']) {
-    flex: 1 1 auto;
+  /* 기존 버튼이 줄을 바꾸던 너비를 유지한다. */
+  .member-summary-actions > [data-slot='button'] {
+    flex: 1 1 var(--member-purchase-button-basis, 169px);
+  }
+  .member-summary-actions[data-membership-status='none'] {
+    --member-purchase-button-basis: 138px;
+  }
+  .member-summary-actions:is(
+    [data-membership-status='expired'],
+    [data-membership-status='refunded']
+  ) {
+    --member-purchase-button-basis: 155px;
+  }
+  .member-summary-actions > .member-summary-edit-trigger {
+    flex-basis: 157px;
   }
   .member-other-actions {
     width: 100%;
@@ -1661,11 +1674,6 @@ body
   }
   .member-detail-tab-icon {
     display: none;
-  }
-}
-@media (max-width: 420px) {
-  .member-summary-actions > [data-slot='button'] {
-    flex-basis: 100%;
   }
 }
 .settings-workspace .page-heading {

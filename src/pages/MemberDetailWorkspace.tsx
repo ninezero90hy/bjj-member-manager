@@ -125,9 +125,13 @@ export function MemberDetailWorkspace({
               )}
             </div>
           </div>
-          <div className="member-summary-actions">
+          <div
+            className="member-summary-actions"
+            data-membership-status={member.membership ? member.status : 'none'}
+          >
             <MemberMembershipActions member={member} today={today} onSaved={onSaved}>
               <Button
+                className="member-summary-edit-trigger"
                 size="lg"
                 variant="outline"
                 type="button"
