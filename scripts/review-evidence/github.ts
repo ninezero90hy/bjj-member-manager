@@ -18,6 +18,7 @@ export type PullSnapshot = {
   number: number
   headSha: string
   baseSha: string
+  baseRef: string
   body: string
   changedFiles: number
   state: string
@@ -76,6 +77,7 @@ export async function readPull(
     number,
     headSha,
     baseSha,
+    baseRef: meaningfulText(base.ref),
     body: typeof pull.body === 'string' ? pull.body : '',
     changedFiles: integer(pull.changed_files),
     state: meaningfulText(pull.state),
@@ -229,54 +231,25 @@ export async function runEvidenceCheck(
   repository: EvidenceRepository,
   number: number,
   publish = false,
+  beforePublish: () => Promise<void> = async () => {},
 ) {
   const pull = await readPull(request, repository, number)
-  if (pull.state !== 'open')
-    return { success: false, summary: '열린 PR이 아니므로 새 결과 게시 없음' }
-  const checks = `${repositoryPath(repository)}/check-runs`
-  let checkId: number | undefined
-  if (publish) {
-    const externalId = `review-evidence-v1:${repository.owner}/${repository.name}:${number}:${pull.headSha}`
-    const listing = objectValue(
-      await request(
-        `${repositoryPath(repository)}/commits/${pull.headSha}/check-runs?check_name=review-evidence&filter=latest&per_page=100`,
-      ),
-    )
-    if (!Array.isArray(listing.check_runs)) throw new Error('기존 검사 결과 조회 실패')
-    const existing = listing.check_runs
-      .map(objectValue)
-      .find(
-        (entry) =>
-          entry.external_id === externalId && objectValue(entry.app).slug === 'github-actions',
-      )
-    if (existing) {
-      checkId = integer(existing.id)
-      await request(`${checks}/${checkId}`, 'PATCH', {
-        status: 'in_progress',
-        output: {
-          title: '리뷰 증거 재검사',
-          summary: '이전 성공을 재사용하지 않고 현재 증거를 확인합니다.',
-        },
-      })
-    }
-    if (!existing) {
-      const check = objectValue(
-        await request(checks, 'POST', {
-          name: 'review-evidence',
-          head_sha: pull.headSha,
-          external_id: externalId,
-          status: 'in_progress',
-        }),
-      )
-      checkId = integer(check.id)
-    }
+  if (pull.state !== 'open' || pull.baseRef !== 'main')
+    return { success: false, summary: '열린 main PR이 아니므로 새 결과 게시 없음' }
+  const statuses = `${repositoryPath(repository)}/statuses/${pull.headSha}`
+  const postStatus = async (state: 'pending' | 'success' | 'failure', description: string) => {
+    if (!publish) return
+    await beforePublish()
+    await request(statuses, 'POST', { context: 'review-evidence', state, description })
   }
+  await postStatus('pending', '현재 리뷰 증거 확인 중')
   try {
     const first = await assessPull(request, repository, pull)
     const current = await readPull(request, repository, number)
     if (
       current.headSha !== pull.headSha ||
       current.baseSha !== pull.baseSha ||
+      current.baseRef !== pull.baseRef ||
       current.body !== pull.body ||
       current.state !== 'open'
     )
@@ -287,26 +260,17 @@ export async function runEvidenceCheck(
     if (
       final.headSha !== pull.headSha ||
       final.baseSha !== pull.baseSha ||
+      final.baseRef !== pull.baseRef ||
       final.body !== pull.body ||
       final.state !== 'open'
     )
       throw new Error('결과 게시 직전 PR 상태 변경')
     // 댓글 이벤트 처리 후에도 병합과 완전히 원자적으로 묶이지 않는 한계는 문서에 남긴다.
-    if (checkId !== undefined)
-      await request(`${checks}/${checkId}`, 'PATCH', {
-        status: 'completed',
-        conclusion: 'success',
-        output: { title: '최신 리뷰 증거 확인', summary: first.summary },
-      })
+    await postStatus('success', '최신 리뷰 증거 필드·원문 확인')
     return { success: true, summary: first.summary }
   } catch (error) {
     const summary = error instanceof Error ? error.message : '증거 검사 실패'
-    if (checkId !== undefined)
-      await request(`${checks}/${checkId}`, 'PATCH', {
-        status: 'completed',
-        conclusion: 'failure',
-        output: { title: '리뷰 증거 누락·불일치', summary },
-      })
+    await postStatus('failure', '리뷰 증거 누락·불일치 또는 검증 실패')
     return { success: false, summary }
   }
 }

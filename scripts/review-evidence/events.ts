@@ -13,13 +13,12 @@ export async function eventPullNumbers(
   eventName: string,
   payload: unknown,
 ): Promise<number[]> {
-  const event = objectValue(payload)
-  if (eventName === 'pull_request_target') {
-    const pull = objectValue(event.pull_request)
-    if (typeof pull.number !== 'number' || !Number.isSafeInteger(pull.number) || pull.number <= 0)
-      throw new Error('PR 이벤트 번호 누락')
-  }
-  if (!['pull_request_target', 'issue_comment', 'issues', 'workflow_dispatch'].includes(eventName))
+  objectValue(payload)
+  if (
+    !['workflow_run', 'schedule', 'issue_comment', 'issues', 'workflow_dispatch'].includes(
+      eventName,
+    )
+  )
     throw new Error('지원하지 않는 증거 이벤트')
   const pulls = await githubPages(
     request,
