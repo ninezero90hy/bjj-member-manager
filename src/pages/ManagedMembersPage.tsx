@@ -21,6 +21,7 @@ import { SelectControl } from '../components/SelectControl'
 import { statusLabels } from '../config/statusLabels'
 import {
   MEMBER_STATES,
+  MAX_MEMBER_PRODUCT_FILTERS,
   parseMemberListSearch,
   type ManagedMember,
   type MemberListSearch,
@@ -31,6 +32,7 @@ import { useMemberRegistration } from '../hooks/useMemberRegistration'
 import { MemberDetailWorkspace, type MemberDetailTab } from './MemberDetailWorkspace'
 import type { HistoryTab } from './MemberHistoryPanel'
 import { PagePlaceholder } from '../components/PagePlaceholder'
+import { AttendanceProductFilter } from './AttendanceProductFilter'
 
 const memberStateLabels = { ...statusLabels, withdrawn: '탈퇴' }
 const DEFAULT_SEARCH: MemberListSearch = { q: '', status: 'all' }
@@ -49,6 +51,7 @@ function searchParameters(search: MemberListSearch) {
   const parameters = new URLSearchParams()
   if (search.q) parameters.set('q', search.q)
   if (search.status !== 'all') parameters.set('status', search.status)
+  if (search.productIds?.length) parameters.set('productIds', search.productIds.join(','))
   return parameters.toString()
 }
 
@@ -326,6 +329,12 @@ export function ManagedMembersPage() {
               onChange={(event) => setSearch({ ...search, q: event.target.value }, true)}
             />
           </label>
+          <AttendanceProductFilter
+            branchId={branch.id}
+            value={search.productIds ?? []}
+            onChange={(productIds) => setSearch({ ...search, productIds })}
+            maxSelections={MAX_MEMBER_PRODUCT_FILTERS}
+          />
           <label className="filter-field">
             <span>회원권 상태</span>
             <SelectControl

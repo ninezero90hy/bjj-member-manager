@@ -119,6 +119,76 @@ async function verifyMemberSearch(database: D1Database, actor: MemberActor, memb
       all.members.filter((member) => member.status === status).map((member) => member.id),
     )
   }
+  const oneMonth = 'rouge-suwon-month-1'
+  const threeMonths = 'rouge-suwon-month-3'
+  const selected = await queries.list(
+    actor,
+    SUWON,
+    { ...criteria, productIds: [oneMonth] },
+    today,
+    NOW,
+  )
+  assert(selected.members.some((member) => member.id === 'fixture-suwon-active'))
+  assert(selected.members.some((member) => member.id === 'fixture-suwon-expired'))
+  assert(!selected.members.some((member) => member.id === 'fixture-suwon-none'))
+  const paused = await queries.list(
+    actor,
+    SUWON,
+    { q: '휴회', status: 'paused', productIds: [oneMonth] },
+    today,
+    NOW,
+  )
+  assert(paused.members.some((member) => member.id === 'fixture-suwon-paused'))
+  const either = await queries.list(
+    actor,
+    SUWON,
+    { ...criteria, productIds: [oneMonth, threeMonths] },
+    today,
+    NOW,
+  )
+  assert(either.members.some((member) => member.id === 'fixture-suwon-duplicate'))
+  await database
+    .prepare(
+      `INSERT INTO membership_purchases
+    (id, dojo_id, member_id, period_id, product_id, product_name_snapshot, duration_months_snapshot,
+     sales_terms_snapshot_json, calculated_start_date, calculated_end_date, created_by_admin_id, purchased_at, created_at,
+     membership_type, weekly_attendance_days, total_sessions, initial_remaining_sessions, initial_remaining_reason)
+    SELECT 'z-filter-tie', dojo_id, member_id, period_id, ?, '동일 시각 최신 상품', duration_months_snapshot,
+     sales_terms_snapshot_json, calculated_start_date, calculated_end_date, created_by_admin_id, purchased_at, created_at,
+     membership_type, weekly_attendance_days, total_sessions, initial_remaining_sessions, initial_remaining_reason
+    FROM membership_purchases WHERE id = 'fixture-suwon-active-purchase'`,
+    )
+    .bind(threeMonths)
+    .run()
+  try {
+    const newest = await queries.list(
+      actor,
+      SUWON,
+      { ...criteria, productIds: [threeMonths] },
+      today,
+      NOW,
+    )
+    const newestMember = newest.members.find((member) => member.id === 'fixture-suwon-active')
+    assert.equal(newestMember?.membership?.productName, '동일 시각 최신 상품')
+    const earlier = await queries.list(
+      actor,
+      SUWON,
+      { ...criteria, productIds: [oneMonth] },
+      today,
+      NOW,
+    )
+    assert(!earlier.members.some((member) => member.id === 'fixture-suwon-active'))
+  } finally {
+    await database.prepare("DELETE FROM membership_purchases WHERE id = 'z-filter-tie'").run()
+  }
+  await assert.rejects(
+    queries.list(actor, SUWON, { ...criteria, productIds: ['rouge-gwangju-month-1'] }, today, NOW),
+    (error: unknown) => error instanceof AuthError && error.status === 400,
+  )
+  await assert.rejects(
+    queries.list({ ...actor, version: actor.version + 1 }, SUWON, criteria, today, NOW, true),
+    (error: unknown) => error instanceof AuthError && error.status === 403,
+  )
   const phone = await queries.list(actor, SUWON, { ...criteria, q: '010-1111' }, today, NOW)
   assert(phone.members.length >= 2)
   assert(phone.members.every((member) => member.phone.includes('0101111')))
@@ -223,6 +293,41 @@ async function verifyMemberSearch(database: D1Database, actor: MemberActor, memb
   )
   assert.equal(valid.status, 200)
   assert.equal(valid.headers.get('Cache-Control'), 'no-store')
+  const productResponse = await memberManagementResponse(
+    new Request(
+      `${ORIGIN}/api/admin/dojos/${SUWON}/members?q=${encodeURIComponent('휴회')}&status=paused&productIds=${oneMonth},${threeMonths}`,
+      { headers },
+    ),
+    environment,
+    dependencies,
+  )
+  assert.equal(productResponse.status, 200)
+  const productBody: unknown = await productResponse.json()
+  assert(isRecord(productBody) && Array.isArray(productBody.members))
+  assert.deepEqual(productBody.productIds, [oneMonth, threeMonths])
+  assert(
+    productBody.members.some(
+      (entry: unknown) => isRecord(entry) && entry.id === 'fixture-suwon-paused',
+    ),
+  )
+  for (const query of ['productIds=bad%21', 'productIds=rouge-gwangju-month-1']) {
+    const url = `${ORIGIN}/api/admin/dojos/${SUWON}/members?${query}`
+    assert.equal(
+      (await memberManagementResponse(new Request(url, { headers }), environment, dependencies))
+        .status,
+      400,
+    )
+    assert.equal(
+      (
+        await memberManagementResponse(
+          new Request(url, { headers: { ...headers, Cookie: '' } }),
+          environment,
+          dependencies,
+        )
+      ).status,
+      401,
+    )
+  }
   const tied = await memberManagementResponse(
     new Request(`${ORIGIN}/api/admin/dojos/${SUWON}/members?q=${encodeURIComponent('동명 가상')}`, {
       headers,
