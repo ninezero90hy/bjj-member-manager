@@ -229,6 +229,7 @@ async function attendance(page: Page) {
         ...rangeFor(rangeUrl),
         q,
         includeExpired: url.searchParams.get('includeExpired') !== 'false',
+        ...(url.searchParams.has('selectedMemberId') ? { excludedSelectedMemberId: null } : {}),
         members: dashboard.members
           .filter((member) => member.name.includes(q))
           .map((member) => ({
@@ -267,7 +268,26 @@ for (const viewport of [
     await page.setViewportSize(viewport)
     const panel = await attendance(page)
     const list = panel.getByRole('group', { name: '회원별 출석 목록', exact: true })
-    await expect.poll(() => list.evaluate((element) => element.clientHeight)).toBeGreaterThan(352)
+    const budget = await list.evaluate((element) => {
+      const panel = element.closest('.panel')!
+      const main = panel.closest('main')!
+      const footer = main.parentElement!.querySelector('footer')!
+      const bounds = element.getBoundingClientRect()
+      const after =
+        panel.getBoundingClientRect().bottom -
+        bounds.bottom +
+        Number.parseFloat(getComputedStyle(panel).marginBottom) +
+        Number.parseFloat(getComputedStyle(main).paddingBottom)
+      return Math.max(
+        352,
+        innerHeight - (bounds.top + scrollY) - footer.getBoundingClientRect().height - after,
+      )
+    })
+    await expect
+      .poll(async () => Math.abs((await list.evaluate((element) => element.clientHeight)) - budget))
+      .toBeLessThanOrEqual(1)
+    expect(await list.evaluate((element) => element.clientHeight)).toBeGreaterThanOrEqual(352)
+    if (viewport.height === 929) expect(budget).toBeGreaterThan(352)
     const before = await list.evaluate((element) => ({
       y: scrollY,
       top: element.scrollTop,
@@ -278,12 +298,13 @@ for (const viewport of [
         .getByRole('button', { name: '가상회원 00 출석 기록 보기', exact: true })
         .evaluate((element) => element.getBoundingClientRect().height),
     ).toBe(44)
-    await list.hover()
+    await list.hover({ position: { x: 20, y: 20 } })
+    const wheelStart = await list.evaluate((element) => ({ y: scrollY, top: element.scrollTop }))
     await page.mouse.wheel(0, 600)
     await expect
       .poll(() => list.evaluate((element) => element.scrollTop))
-      .toBeGreaterThan(before.top)
-    expect(await page.evaluate(() => scrollY)).toBe(before.y)
+      .toBeGreaterThan(wheelStart.top)
+    expect(await page.evaluate(() => scrollY)).toBe(wheelStart.y)
     const last = panel.getByRole('button', { name: '가상회원 39 출석 기록 보기', exact: true })
     await last.focus()
     await page.keyboard.press('Enter')
