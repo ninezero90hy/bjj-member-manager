@@ -115,6 +115,7 @@ export const featureGroups = [
     preview: [
       '큰 숫자 키패드',
       'Chrome 홈 화면 PWA 설치 설정·지점별 시작 주소·흰 배경 MAT 행성 아이콘·독립 창',
+      '일반 탭·PWA의 light/dark 공통 흰색 테마 요청',
       '키오스크 연결·저장·재확인 버튼 48px 이상 · 세로/가로 터치 에뮬레이션 검증',
       '뒤 4자리 중복 회원 선택',
       '회원권 상태·만료일 조회',
@@ -131,6 +132,7 @@ export const featureGroups = [
     ],
     planned: [
       '실제 태블릿 Chrome PWA 설치·재실행·전체 업무·터치·HTTPS 검증',
+      'Android 일반 탭·기존/신규 설치 PWA의 밝은 상단·대비·테마 갱신 확인',
       '출석 쓰기·재시도의 원격 무료 한도 검증',
     ],
   },
