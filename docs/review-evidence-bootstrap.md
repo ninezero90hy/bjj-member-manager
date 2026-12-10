@@ -16,9 +16,9 @@
 
 ## 실행 중 고정성·실패 중단
 
-workflow는 `github.workflow_sha`를 checkout하고 credentials를 보존하지 않는다. 설치·PR checkout·PR 코드 실행 없이 Node 기본 API로 검증기를 실행한다. CLI는 `GITHUB_SHA = GITHUB_WORKFLOW_SHA = REVIEW_CHECKOUT_SHA = approved_sha`와 정확한 workflow 경로/ref를 확인한다. dispatch는 main 또는 위 수리 branch만 허용하고 대상 PR 하나에만 게시한다.
+workflow는 `github.workflow_sha`를 checkout하고 credentials를 보존하지 않는다. 설치·PR checkout·PR 코드 실행 없이 Node 기본 API로 검증기를 실행한다. CLI는 `GITHUB_SHA = GITHUB_WORKFLOW_SHA = REVIEW_CHECKOUT_SHA = approved_sha`와 정확한 workflow 경로/ref를 확인한다. dispatch는 main 또는 위 수리 branch만 허용하고 승인된 대상 HEAD 하나에만 게시한다. status가 SHA/context를 공유하므로 같은 HEAD의 열린 main PR은 모두 검증하며, 형제 PR 하나라도 증거 실패면 단일 대상 실행도 failure다. 다른 HEAD에는 게시하지 않는다.
 
-게시 전마다 branch ref의 현재 tip=`S`, 대상 HEAD=`H`·열린 상태·main 대상을 다시 확인한다. 이후 증거 parser, 명세·원문 조회, HEAD/base/body 대조, 두 번의 fingerprint 검증, 최종 PR 대조를 그대로 수행한다. 같은 HEAD의 pending을 먼저 게시하고 실제 결과만 success/failure로 게시한다. branch·대상 변경이나 API 오류는 성공으로 대체하지 않는다. pending 이후 guard 실패·게시 실패면 pending이 남을 수 있으며 새 코드나 다른 PR에 성공을 복사하지 않는다.
+게시 전마다 branch ref의 현재 tip=`S`, 대상 HEAD=`H`·열린 상태·main 대상을 다시 확인한다. 이후 증거 parser, 명세·원문 조회, HEAD/base/body 대조, 두 번의 fingerprint 검증, 최종 PR 대조를 같은 HEAD의 모든 대상에 적용한다. 번호로 정렬한 대상 집합도 재조회해 형제 PR 추가·이탈·HEAD/본문/대상 변경을 탐지한다. 같은 HEAD의 pending을 먼저 게시하고 실제 전체 판정만 success/failure로 게시한다. branch·대상·형제 집합 변경이나 API 오류는 성공으로 대체하지 않는다. pending 이후 guard 실패·게시 실패면 pending이 남을 수 있으며 새 코드나 다른 HEAD에 성공을 복사하지 않는다.
 
 검증기는 승인 여부를 인증하는 실행체가 아니다. mutable branch의 workflow 자체가 바뀌면 그 안의 guard도 바뀔 수 있으므로 **외부 사전 대조와 실행의 `head_sha`·`workflow_sha` 대조가 필수**다. 코드 guard만으로 branch 변경자에 대한 불변 보안 경계를 만들었다고 주장하지 않는다. 마지막 GET과 POST 사이의 변경도 완전히 원자적으로 차단하지 못한다. 불일치가 관측되면 후속 게시·머지를 중단하고 해당 run과 status를 기록한다.
 

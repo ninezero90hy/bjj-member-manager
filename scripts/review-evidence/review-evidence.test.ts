@@ -12,6 +12,7 @@ import {
 } from './github.ts'
 import type { GithubRequest } from './github.ts'
 import { eventPullNumbers, inspectEvent, githubRequest } from './events.ts'
+import { trustedPublisher } from './trust.ts'
 
 const REPOSITORY = { owner: 'fixture-owner', name: 'fixture-repo' }
 const ROOT = '/repos/fixture-owner/fixture-repo'
@@ -114,6 +115,7 @@ function fixture() {
   ])
   const calls: { path: string; method: string; body: unknown }[] = []
   const statuses: Record<string, unknown>[] = []
+  const pulls = new Map([[50, pull]])
   let files: EvidenceFile[] = [README_FILE]
   let beforeRequest: ((path: string, method: string) => void) | undefined
   const request: GithubRequest = async (path, method = 'GET', body) => {
@@ -125,9 +127,14 @@ function fixture() {
       return structuredClone(status)
     }
     if (method !== 'GET') throw new Error('fixture에 없는 쓰기 요청')
-    if (path === `${ROOT}/pulls/50`) return structuredClone(pull)
+    const pullNumber = /^\/repos\/fixture-owner\/fixture-repo\/pulls\/([1-9][0-9]*)$/.exec(path)
+    if (pullNumber && pulls.has(Number(pullNumber[1])))
+      return structuredClone(pulls.get(Number(pullNumber[1])))
     if (path === `${ROOT}/pulls/50/files?per_page=100&page=1`) return structuredClone(files)
-    if (path === `${ROOT}/pulls?state=open&base=main&per_page=100&page=1`) return [{ number: 50 }]
+    if (path === `${ROOT}/pulls?state=open&base=main&per_page=100&page=1`)
+      return [...pulls.values()]
+        .filter((entry) => entry.state === 'open' && entry.base.ref === 'main')
+        .map((entry) => ({ number: entry.number }))
     if (path === `${ROOT}/compare/${OLD_HEAD}...${HEAD}`)
       return { merge_base_commit: { sha: OLD_HEAD } }
     if (path === `${ROOT}/contents/README.md?ref=${HEAD}`)
@@ -146,6 +153,7 @@ function fixture() {
   }
   return {
     pull,
+    pulls,
     sources,
     calls,
     statuses,
@@ -373,9 +381,10 @@ describe('갱신·삭제·늦은 실행', () => {
       const api = fixture()
       let reads = 0
       api.hook((path, method) => {
-        if (method !== 'GET' || path !== `${ROOT}/pulls/50`) return
+        // PR 집합 조회 횟수와 무관하게 첫 양축 원문 확인 뒤 두 번째 판정에서 변경한다.
+        if (method !== 'GET' || path !== `${ROOT}/issues/comments/101`) return
         reads += 1
-        if (reads !== 2) return
+        if (reads !== 3) return
         if (change === 'head') api.pull.head.sha = OLD_HEAD
         if (change === 'body') api.pull.body += '\n수정된 요구사항'
         if (change === 'source')
@@ -667,4 +676,187 @@ it('PR relay가 억제돼도 main의 독립 schedule이 원문 삭제를 다시 
   )
   expect(workflow).toContain('schedule:')
   expect(workflow).toContain("cron: '17 3 * * *'")
+})
+
+/** 서로 다른 PR의 본문·원문과 SHA별 공용 status를 실제 parser로 함께 검사한다. */
+function sharedHeadFixture(order = [51, 50]) {
+  const api = fixture()
+  const sibling = { ...structuredClone(api.pull), number: 51 }
+  const evidence = structuredClone(EVIDENCE)
+  evidence.reviews.standards.url = RAW.replace('101', '102')
+  evidence.reviews.spec.url = RAW.replace('101', '102')
+  sibling.body = block('review-evidence', evidence)
+  api.sources.set(`${ROOT}/issues/comments/102`, {
+    body: reportBody(),
+    html_url: RAW.replace('101', '102'),
+  })
+  api.pulls.clear()
+  for (const number of order) api.pulls.set(number, number === 50 ? api.pull : sibling)
+  return { ...api, sibling }
+}
+
+describe('같은 HEAD의 PR들이 공유하는 필수 status', () => {
+  it.each([
+    [51, 50],
+    [50, 51],
+  ])('처리 순서 %j에서도 형제 PR 실패를 성공으로 덮지 않는다', async (...order) => {
+    const api = sharedHeadFixture(order)
+    api.sibling.body = ''
+    const results = await inspectEvent(api.request, REPOSITORY, 'schedule', {}, true)
+    expect(results).toHaveLength(2)
+    expect(results.every((result) => !result.success)).toBe(true)
+    expect(api.statuses.at(-1)).toMatchObject({ sha: HEAD, state: 'failure' })
+    expect(api.statuses.some((entry) => entry.state === 'success')).toBe(false)
+  })
+
+  it('같은 HEAD의 모든 PR 증거가 정상이면 공용 status를 성공으로 게시한다', async () => {
+    const api = sharedHeadFixture()
+    expect((await runEvidenceCheck(api.request, REPOSITORY, 50, true)).success).toBe(true)
+    expect(api.statuses.at(-1)).toMatchObject({ sha: HEAD, state: 'success' })
+    expect(api.calls.some((call) => call.path === `${ROOT}/issues/comments/102`)).toBe(true)
+  })
+
+  it.each(['본문 누락', 'HEAD 만료', 'snapshot 만료', '원문 삭제', '출처 오류', 'API 오류'])(
+    '단일 대상 bootstrap도 형제 PR의 %s을 함께 실패 처리한다',
+    async (change) => {
+      const api = sharedHeadFixture()
+      if (change === '본문 누락') api.sibling.body = ''
+      if (change === 'HEAD 만료') api.sibling.body = api.sibling.body?.replace(HEAD, OLD_HEAD) ?? ''
+      if (change === 'snapshot 만료')
+        api.sources.set(`${ROOT}/issues/comments/102`, {
+          body: reportBody().replaceAll(SNAPSHOT, 'abcdef12'.repeat(8)),
+          html_url: RAW.replace('101', '102'),
+        })
+      if (change === '원문 삭제') api.sources.delete(`${ROOT}/issues/comments/102`)
+      if (change === '출처 오류')
+        api.sources.set(`${ROOT}/issues/comments/102`, { body: reportBody(), html_url: RAW })
+      if (change === 'API 오류')
+        api.hook((path) => {
+          if (path === `${ROOT}/pulls/51`) throw new Error('GitHub API 403')
+        })
+      const ref = 'refs/heads/cod98-review-evidence-status'
+      let guardReads = 0
+      const request: GithubRequest = async (path, method, body) => {
+        if (path === `${ROOT}/git/ref/heads/cod98-review-evidence-status`) {
+          guardReads += 1
+          return { ref, object: { sha: OLD_HEAD } }
+        }
+        return api.request(path, method, body)
+      }
+      const trusted = await trustedPublisher(
+        request,
+        REPOSITORY,
+        {
+          GITHUB_EVENT_NAME: 'workflow_dispatch',
+          GITHUB_REF: ref,
+          GITHUB_SHA: OLD_HEAD,
+          GITHUB_WORKFLOW_SHA: OLD_HEAD,
+          REVIEW_CHECKOUT_SHA: OLD_HEAD,
+          GITHUB_WORKFLOW_REF: `fixture-owner/fixture-repo/.github/workflows/review-evidence.yml@${ref}`,
+        },
+        { inputs: { approved_sha: OLD_HEAD, target_pr: '50', target_head_sha: HEAD } },
+      )
+      const result = await runEvidenceCheck(request, REPOSITORY, 50, true, trusted.beforePublish)
+      expect(result.success).toBe(false)
+      expect(api.statuses.map((entry) => entry.state)).toEqual(['pending', 'failure'])
+      expect(api.statuses.every((entry) => entry.sha === HEAD)).toBe(true)
+      expect(guardReads).toBe(3)
+    },
+  )
+
+  it('공유 HEAD 성공 뒤 한 형제 원문 삭제는 모든 대상 순서에서 failure로 남는다', async () => {
+    const api = sharedHeadFixture()
+    await runEvidenceCheck(api.request, REPOSITORY, 50, true)
+    api.sources.delete(`${ROOT}/issues/comments/102`)
+    const start = api.statuses.length
+    const results = await inspectEvent(api.request, REPOSITORY, 'schedule', {}, true)
+    expect(results.every((result) => !result.success)).toBe(true)
+    expect(api.statuses.slice(start).some((entry) => entry.state === 'success')).toBe(false)
+    expect(api.statuses.at(-1)?.state).toBe('failure')
+  })
+
+  it('다른 HEAD의 증거 실패는 정상 HEAD의 성공을 막거나 덮지 않는다', async () => {
+    const api = sharedHeadFixture()
+    api.sibling.head.sha = OLD_HEAD
+    api.sibling.body = ''
+    expect(await inspectEvent(api.request, REPOSITORY, 'schedule', {}, true)).toMatchObject([
+      { number: 51, success: false },
+      { number: 50, success: true },
+    ])
+    expect(api.statuses.filter((entry) => entry.sha === HEAD).at(-1)?.state).toBe('success')
+    expect(api.statuses.filter((entry) => entry.sha === OLD_HEAD).at(-1)?.state).toBe('failure')
+  })
+
+  it.each(['HEAD', 'base', 'closed', 'body', 'join', 'source'])(
+    '검사 도중 형제 PR의 %s 변경은 공용 success를 게시하지 않는다',
+    async (change) => {
+      const api = sharedHeadFixture()
+      let reads = 0
+      api.hook((path) => {
+        if (change === 'source') {
+          if (path !== `${ROOT}/pulls/50`) return
+          reads += 1
+          if (reads === 3)
+            api.sources.set(`${ROOT}/issues/comments/102`, {
+              body: reportBody() + '\n검토 원문 수정',
+              html_url: RAW.replace('101', '102'),
+            })
+          return
+        }
+        if (path !== `${ROOT}/issues/comments/101`) return
+        reads += 1
+        if (reads !== 2) return
+        if (change === 'HEAD') api.sibling.head.sha = OLD_HEAD
+        if (change === 'base') api.sibling.base.ref = 'other'
+        if (change === 'closed') api.sibling.state = 'closed'
+        if (change === 'body') api.sibling.body = ''
+        if (change === 'join')
+          api.pulls.set(52, { ...structuredClone(api.pull), number: 52, body: '' })
+      })
+      expect((await runEvidenceCheck(api.request, REPOSITORY, 50, true)).success).toBe(false)
+      expect(api.statuses.at(-1)).toMatchObject({ sha: HEAD, state: 'failure' })
+    },
+  )
+
+  it('집합 목록 순서만 바뀌면 동일한 전체 증거를 확인해 성공한다', async () => {
+    const api = sharedHeadFixture()
+    api.hook((path) => {
+      if (path !== `${ROOT}/issues/comments/101`) return
+      api.pulls.delete(51)
+      api.pulls.set(51, api.sibling)
+    })
+    expect((await runEvidenceCheck(api.request, REPOSITORY, 50, true)).success).toBe(true)
+  })
+
+  it('공유 대상 목록 API 오류는 기존 성공 뒤 pending/failure로 갱신한다', async () => {
+    const api = sharedHeadFixture()
+    await runEvidenceCheck(api.request, REPOSITORY, 50, true)
+    api.hook((path) => {
+      if (path.includes('/pulls?')) throw new Error('GitHub API 403')
+    })
+    expect((await runEvidenceCheck(api.request, REPOSITORY, 50, true)).success).toBe(false)
+    expect(api.statuses.at(-1)?.state).toBe('failure')
+  })
+
+  it('목록에서 승인 대상이 누락되면 형제만 정상이어도 성공하지 않는다', async () => {
+    const api = sharedHeadFixture()
+    const request: GithubRequest = async (path, method, body) => {
+      if (path.includes('/pulls?')) return [{ number: 51 }]
+      return api.request(path, method, body)
+    }
+    expect((await runEvidenceCheck(request, REPOSITORY, 50, true)).success).toBe(false)
+    expect(api.statuses.at(-1)?.state).toBe('failure')
+  })
+
+  it('두 번째 원문 검증 뒤 새 형제가 합류해도 최종 집합 대조에서 중단한다', async () => {
+    const api = sharedHeadFixture()
+    let reads = 0
+    api.hook((path) => {
+      if (path !== `${ROOT}/issues/comments/102`) return
+      reads += 1
+      if (reads === 4) api.pulls.set(52, { ...structuredClone(api.pull), number: 52, body: '' })
+    })
+    expect((await runEvidenceCheck(api.request, REPOSITORY, 50, true)).success).toBe(false)
+    expect(api.statuses.at(-1)?.state).toBe('failure')
+  })
 })

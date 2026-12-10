@@ -58,6 +58,24 @@ export async function githubPages(request: GithubRequest, path: string): Promise
   }
   throw new Error('GitHub 페이지 상한 초과: 검증 불완전')
 }
+/** 공용 status의 대상 집합을 빠뜨리지 않도록 열린 main PR 번호 전체를 확인한다. */
+export async function openMainPullNumbers(
+  request: GithubRequest,
+  repository: EvidenceRepository,
+): Promise<number[]> {
+  const pulls = await githubPages(
+    request,
+    `${repositoryPath(repository)}/pulls?state=open&base=main`,
+  )
+  const numbers = pulls.map((entry) => {
+    const pull = objectValue(entry)
+    if (typeof pull.number !== 'number' || !Number.isSafeInteger(pull.number) || pull.number <= 0)
+      throw new Error('PR 목록 번호 오류')
+    return pull.number
+  })
+  if (new Set(numbers).size !== numbers.length) throw new Error('중복 PR 목록 번호')
+  return numbers
+}
 /** 최신 PR HEAD·비교 기준·본문·변경 수를 조회해 이벤트의 오래된 정보를 대체한다. */
 export async function readPull(
   request: GithubRequest,
@@ -225,7 +243,40 @@ export async function assessPull(
   }
 }
 
-/** HEAD와 증거를 두 번 대조해 늦은 실행이 새 변경에 성공을 붙이지 않도록 한다. */
+/** 같은 SHA의 status를 공유하는 열린 main PR을 정렬해 집합·본문 경합을 대조한다. */
+async function readHeadPulls(
+  request: GithubRequest,
+  repository: EvidenceRepository,
+  headSha: string,
+) {
+  const pulls: PullSnapshot[] = []
+  for (const number of await openMainPullNumbers(request, repository)) {
+    const pull = await readPull(request, repository, number)
+    if (pull.headSha === headSha && pull.state === 'open' && pull.baseRef === 'main')
+      pulls.push(pull)
+  }
+  return pulls.sort((left, right) => left.number - right.number)
+}
+
+/** 형제 PR의 실패 위치를 보존하며 모든 증거의 fingerprint를 함께 대조한다. */
+async function assessHeadPulls(
+  request: GithubRequest,
+  repository: EvidenceRepository,
+  pulls: PullSnapshot[],
+) {
+  const results: { fingerprint: string; summary: string }[] = []
+  for (const pull of pulls) {
+    try {
+      results.push(await assessPull(request, repository, pull))
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '증거 검사 실패'
+      throw new Error(`PR #${pull.number}: ${message}`)
+    }
+  }
+  return results
+}
+
+/** 동일 HEAD의 모든 대상·원문을 재대조해 어느 진입점도 형제 PR 실패를 덮지 않는다. */
 export async function runEvidenceCheck(
   request: GithubRequest,
   repository: EvidenceRepository,
@@ -244,30 +295,26 @@ export async function runEvidenceCheck(
   }
   await postStatus('pending', '현재 리뷰 증거 확인 중')
   try {
-    const first = await assessPull(request, repository, pull)
-    const current = await readPull(request, repository, number)
-    if (
-      current.headSha !== pull.headSha ||
-      current.baseSha !== pull.baseSha ||
-      current.baseRef !== pull.baseRef ||
-      current.body !== pull.body ||
-      current.state !== 'open'
-    )
-      throw new Error('검사 도중 HEAD·PR 본문 변경')
-    const second = await assessPull(request, repository, current)
-    if (second.fingerprint !== first.fingerprint) throw new Error('검사 도중 원문·변경 범위 변경')
-    const final = await readPull(request, repository, number)
-    if (
-      final.headSha !== pull.headSha ||
-      final.baseSha !== pull.baseSha ||
-      final.baseRef !== pull.baseRef ||
-      final.body !== pull.body ||
-      final.state !== 'open'
-    )
-      throw new Error('결과 게시 직전 PR 상태 변경')
+    const pulls = await readHeadPulls(request, repository, pull.headSha)
+    if (JSON.stringify(pulls.find((entry) => entry.number === number)) !== JSON.stringify(pull))
+      throw new Error('검사 도중 HEAD·PR 본문 변경 또는 대상 목록 누락')
+    const snapshot = JSON.stringify(pulls)
+    const first = await assessHeadPulls(request, repository, pulls)
+    const current = await readHeadPulls(request, repository, pull.headSha)
+    if (JSON.stringify(current) !== snapshot)
+      throw new Error('검사 도중 공유 HEAD 대상·PR 본문 변경')
+    const second = await assessHeadPulls(request, repository, current)
+    if (second.some((result, index) => result.fingerprint !== first[index]?.fingerprint))
+      throw new Error('검사 도중 원문·변경 범위 변경')
+    const final = await readHeadPulls(request, repository, pull.headSha)
+    if (JSON.stringify(final) !== snapshot)
+      throw new Error('결과 게시 직전 공유 HEAD 대상·PR 상태 변경')
     // 댓글 이벤트 처리 후에도 병합과 완전히 원자적으로 묶이지 않는 한계는 문서에 남긴다.
     await postStatus('success', '최신 리뷰 증거 필드·원문 확인')
-    return { success: true, summary: first.summary }
+    return {
+      success: true,
+      summary: `같은 HEAD의 main PR ${pulls.length}건 증거 확인. ${first[0]?.summary}`,
+    }
   } catch (error) {
     const summary = error instanceof Error ? error.message : '증거 검사 실패'
     await postStatus('failure', '리뷰 증거 누락·불일치 또는 검증 실패')

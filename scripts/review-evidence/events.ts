@@ -1,4 +1,4 @@
-import { githubPages, repositoryPath, repositoryFromName, runEvidenceCheck } from './github.ts'
+import { openMainPullNumbers, repositoryFromName, runEvidenceCheck } from './github.ts'
 import type { GithubRequest } from './github.ts'
 import { objectValue } from './contracts.ts'
 import type { EvidenceRepository } from './contracts.ts'
@@ -20,16 +20,7 @@ export async function eventPullNumbers(
     )
   )
     throw new Error('지원하지 않는 증거 이벤트')
-  const pulls = await githubPages(
-    request,
-    `${repositoryPath(repository)}/pulls?state=open&base=main`,
-  )
-  return pulls.map((entry) => {
-    const pull = objectValue(entry)
-    if (typeof pull.number !== 'number' || !Number.isSafeInteger(pull.number) || pull.number <= 0)
-      throw new Error('PR 목록 번호 오류')
-    return pull.number
-  })
+  return openMainPullNumbers(request, repository)
 }
 
 /** API 호출은 GitHub 고정 출처·요청 시간·응답 크기를 제한하며 토큰은 로그로 출력하지 않는다. */
