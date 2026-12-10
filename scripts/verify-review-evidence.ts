@@ -2,9 +2,10 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { githubRequest, inspectEvent, repositoryFromName } from './review-evidence/events.ts'
+import { trustedPublisher } from './review-evidence/trust.ts'
 import { runEvidenceCheck } from './review-evidence/github.ts'
 
-/** 로컬은 GET만 사용하며 게시 모드는 신뢰된 main 워크플로의 고정 이벤트 입력만 허용한다. */
+/** 로컬은 GET만 사용하며 게시 모드는 workflow·checkout SHA와 bootstrap 대상을 대조한다. */
 export async function verifyReviewEvidence(arguments_: string[], environment: NodeJS.ProcessEnv) {
   const request = githubRequest(environment.GITHUB_TOKEN ?? '')
   const repository = repositoryFromName(environment.GITHUB_REPOSITORY ?? '')
@@ -19,6 +20,20 @@ export async function verifyReviewEvidence(arguments_: string[], environment: No
     throw new Error('워크플로 이벤트 필요')
   const eventName = environment.GITHUB_EVENT_NAME ?? ''
   const payload: unknown = JSON.parse(await readFile(environment.GITHUB_EVENT_PATH, 'utf8'))
+  const trusted = await trustedPublisher(request, repository, environment, payload)
+  if (trusted.number !== undefined)
+    return [
+      {
+        number: trusted.number,
+        ...(await runEvidenceCheck(
+          request,
+          repository,
+          trusted.number,
+          true,
+          trusted.beforePublish,
+        )),
+      },
+    ]
   return inspectEvent(request, repository, eventName, payload, true)
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
