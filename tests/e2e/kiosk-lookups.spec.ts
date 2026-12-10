@@ -335,22 +335,22 @@ test('응답 대기가 15초를 넘으면 자동 재전송 없이 같은 키로 
   await routes[0]!.fulfill({ json: SAVED, headers: FULL_NAME_HEADER }).catch(() => undefined)
   await expectPlayback(page, [])
 })
-async function selectedKiosk(page: Page, audioMode?: AudioStubMode) {
+async function selectedKiosk(page: Page, audioMode?: AudioStubMode, selection = RESULT) {
   const assets = await connectedKiosk(page, audioMode)
   await page.route('**/api/kiosk/member-lookups?branchId=*', (route) =>
     route.fulfill({
       json: {
         outcome: 'choose',
-        candidates: [{ displayName: RESULT.displayName, selectionToken: TOKEN_A }],
+        candidates: [{ displayName: selection.displayName, selectionToken: TOKEN_A }],
       },
     }),
   )
   await page.route('**/api/kiosk/member-selections?branchId=*', (route) =>
-    route.fulfill({ json: RESULT }),
+    route.fulfill({ json: selection }),
   )
   await page.goto('/kiosk/suwon')
   await enterDigits(page, '1001')
-  await expect(page.getByRole('heading', { name: '가상회원님' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: `${selection.displayName}님` })).toBeVisible()
   return assets
 }
 test('응답 유실·불완전 성공은 완료가 아니며 토큰 만료·자정 이후에도 같은 본문과 키로 확인한다', async ({
@@ -876,11 +876,6 @@ for (const { code, message, audible, status = 409 } of [
     message: '이번 주(월~일) 출석 한도에 도달했습니다. 운영자에게 문의해주세요.',
     audible: true,
   },
-  {
-    code: 'MEMBERSHIP_SESSIONS_EXHAUSTED',
-    message: '남은 횟수가 없어 출석할 수 없습니다. 운영자에게 문의해주세요.',
-    audible: true,
-  },
   { code: 'INVALID_INPUT', message: '출석 저장 결과를 확인하지 못했습니다', audible: false },
   {
     code: 'INVALID_INPUT',
@@ -929,6 +924,76 @@ for (const { code, message, audible, status = 409 } of [
     expect(requests).toEqual([{ selectionToken: TOKEN_A }])
   })
 }
+
+test('횟수권 0회 확정 거절은 같은 이용 불가 카드로 안내하고 두 가지 방식으로 초기화한다', async ({
+  page,
+}) => {
+  const routes: Route[] = []
+  await page.route('**/api/kiosk/check-ins?branchId=*', (route) => {
+    routes.push(route)
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await selectedKiosk(page, undefined, { ...RESULT, productName: '가상 5회권' })
+  await expect.poll(() => audioCalls(page, 'decode')).toHaveLength(2)
+  await expectPlayback(page, [])
+  for (const [index, reset] of ['manual', 'idle'].entries()) {
+    await page.getByRole('button', { name: '출석 저장', exact: true }).click()
+    await expect(page.getByRole('heading', { name: '출석 저장 확인', exact: true })).toBeVisible()
+    await expect(page.getByText('가상회원님', { exact: true })).toHaveCount(0)
+    await expect(page.getByText('가상 5회권', { exact: true })).toHaveCount(0)
+    await expect.poll(() => routes.length).toBe(index + 1)
+    const request = routes[index]!.request()
+    expect(request.headers()[KIOSK_RECEIPT_TERMS_HEADER.toLowerCase()]).toBe('1')
+    expect(request.postDataJSON()).toEqual({ selectionToken: TOKEN_A })
+    if (reset === 'idle') {
+      expect(request.headers()['idempotency-key']).not.toBe(
+        routes[0]!.request().headers()['idempotency-key'],
+      )
+      await routes[index]!.abort('failed')
+      const retry = page.getByRole('button', { name: '같은 요청으로 다시 확인' })
+      await expect(retry).toBeFocused()
+      await expect(page.getByText('가상회원님', { exact: true })).toHaveCount(0)
+      await expectPlayback(page, [UNAVAILABLE_SOUND])
+      await retry.press('Enter')
+      await expect.poll(() => routes.length).toBe(3)
+      const repeated = routes[2]!.request()
+      expect(repeated.headers()['idempotency-key']).toBe(request.headers()['idempotency-key'])
+      expect(repeated.postDataJSON()).toEqual(request.postDataJSON())
+    }
+    await routes.at(-1)!.fulfill({
+      status: 409,
+      json: { code: 'MEMBERSHIP_SESSIONS_EXHAUSTED' },
+    })
+    const result = page.locator('.kiosk-result')
+    await expect(result.getByRole('heading', { name: '가상회원님', exact: true })).toBeVisible()
+    await expect(result.locator('.kiosk-receipt-summary')).toContainText(/가상 5회권.*남은 0회/)
+    const notice = result.locator('.preview-notice')
+    await expect(notice).toContainText('현재 회원권으로는 출석할 수 없습니다.')
+    await expect(notice).toContainText('출석은 저장되지 않았습니다.')
+    await expect(page.getByRole('button', { name: '출석 저장', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '같은 요청으로 다시 확인' })).toHaveCount(0)
+    await expectPlayback(
+      page,
+      Array.from({ length: index + 1 }, () => UNAVAILABLE_SOUND),
+    )
+    const input = result.getByRole('button', { name: '다시 입력', exact: true })
+    await expect(input).toBeFocused()
+    if (reset === 'manual') await input.press('Enter')
+    if (reset === 'idle') await page.clock.fastForward(30000)
+    await expect(
+      page.getByRole('heading', { name: '출석 · 회원권 확인', exact: true }),
+    ).toBeVisible()
+    await expect(page.getByRole('button', { name: '숫자 1', exact: true })).toBeFocused()
+    await expect(page.getByText('가상회원님', { exact: true })).toHaveCount(0)
+    await expect(page.getByLabel('4자리 중 0자리 입력됨')).toBeVisible()
+    if (reset === 'manual') {
+      await page.setViewportSize({ width: 768, height: 1024 })
+      await enterDigits(page, '1001')
+      await expect(page.getByRole('heading', { name: '가상회원님', exact: true })).toBeVisible()
+    }
+  }
+  expect(routes).toHaveLength(3)
+})
 
 test('수동 재확인에서 아직 확정하지 못했던 현재 출석을 한 번 안내한다', async ({ page }) => {
   const routes: Route[] = []

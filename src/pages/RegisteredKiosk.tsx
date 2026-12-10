@@ -49,11 +49,12 @@ export function RegisteredKiosk({
   const selectedToken = useRef<string | undefined>(undefined)
   const { prepareSound, clearSound } = useKioskSounds()
   const attendance = useKioskAttendance(branch.id, onUnauthorized, prepareSound)
-  const { receipt, hasPending, clear: clearAttendance } = attendance
+  const { receipt, exhausted, hasPending, clear: clearAttendance } = attendance
   const pending = useRef<AbortController | undefined>(undefined)
   const stage = (() => {
     if (hasPending) return '출석 저장 확인'
     if (receipt) return attendanceHeading(receipt)
+    if (exhausted) return '출석 불가'
     if (selection) return '회원권 조회 결과'
     if (lookup) return lookupHeading(lookup)
     return '출석 · 회원권 확인'
@@ -79,7 +80,7 @@ export function RegisteredKiosk({
   }
   useEffect(() => () => pending.current?.abort(), [])
   useEffect(() => {
-    if (hasPending || (interaction === 0 && !receipt)) return
+    if (hasPending || (interaction === 0 && !receipt && !exhausted)) return
     const timer = setTimeout(
       () => {
         clearSound()
@@ -99,7 +100,7 @@ export function RegisteredKiosk({
       receipt ? KIOSK_RESULT_MS : KIOSK_IDLE_MS,
     )
     return () => clearTimeout(timer)
-  }, [interaction, receipt, hasPending, clearAttendance, clearSound])
+  }, [interaction, receipt, exhausted, hasPending, clearAttendance, clearSound])
   useEffect(() => {
     const input = (event: KeyboardEvent) => {
       if (
@@ -110,7 +111,8 @@ export function RegisteredKiosk({
         selection ||
         busy ||
         hasPending ||
-        receipt
+        receipt ||
+        exhausted
       )
         return
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)
@@ -130,7 +132,7 @@ export function RegisteredKiosk({
     }
     window.addEventListener('keydown', input)
     return () => window.removeEventListener('keydown', input)
-  }, [digits, lookup, selection, busy, hasPending, receipt, clearSound])
+  }, [digits, lookup, selection, busy, hasPending, receipt, exhausted, clearSound])
   const run = async (token?: string, candidateIndex?: number) => {
     if (busy) return
     const playSound = prepareSound()
@@ -292,20 +294,23 @@ export function RegisteredKiosk({
           )}
         </div>
       )
-    if (selection)
+    const membershipResult = selection ?? exhausted
+    if (membershipResult) {
+      const canSave = selection?.status === 'active'
       return (
         <div className="kiosk-result">
-          <h1>{selection.displayName}님</h1>
+          <h1>{membershipResult.displayName}님</h1>
           <p className="kiosk-receipt-summary">
-            {selection.productName ?? '등록된 상품 정보 없음'}
-            {selection.endDate && ` · ${selection.endDate}까지`}
+            {membershipResult.productName ?? '등록된 상품 정보 없음'}
+            {selection?.endDate && ` · ${selection.endDate}까지`}
+            {exhausted && ' · 남은 0회'}
           </p>
-          {selection.status !== 'active' && selection.status !== 'expired' && (
+          {selection && selection.status !== 'active' && selection.status !== 'expired' && (
             <Badge className={`status-badge status-${selection.status}`}>
               {statusLabels[selection.status]}
             </Badge>
           )}
-          {selection.status !== 'active' && (
+          {!canSave && (
             <p className="preview-notice">
               현재 회원권으로는 출석할 수 없습니다.
               <br />
@@ -313,7 +318,7 @@ export function RegisteredKiosk({
             </p>
           )}
           <div className="kiosk-actions">
-            {selection.status === 'active' && (
+            {selection && canSave && (
               <Button
                 ref={nextAction}
                 className="button button-primary kiosk-next-action kiosk-stage-primary"
@@ -326,14 +331,15 @@ export function RegisteredKiosk({
                   setDigits('')
                   setLastDigit(null)
                   setInteraction((value) => value + 1)
-                  void attendance.submit(token)
+                  const { displayName, productName } = selection
+                  void attendance.submit({ token, subject: { displayName, productName } })
                 }}
               >
                 출석 저장
               </Button>
             )}
             <Button
-              ref={selection.status !== 'active' ? nextAction : undefined}
+              ref={canSave ? undefined : nextAction}
               variant="outline"
               className="button button-outline kiosk-next-action"
               onClick={clear}
@@ -344,6 +350,7 @@ export function RegisteredKiosk({
           <p className="helper-text">30초간 입력이 없으면 처음 화면으로 돌아갑니다.</p>
         </div>
       )
+    }
     if (lookup)
       return (
         <div className="kiosk-selection">
