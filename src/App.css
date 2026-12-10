@@ -1540,6 +1540,10 @@ body
 .purchase-contract p {
   margin: 8px 0 0;
 }
+.purchase-contract.purchase-contract-compact p {
+  font-size: 14px;
+  line-height: 20px;
+}
 .membership-action-current,
 .membership-action-result {
   padding: 12px;
@@ -1613,16 +1617,13 @@ body
   }
   /* 기존 버튼이 줄을 바꾸던 너비를 유지한다. */
   .member-summary-actions > [data-slot='button'] {
-    flex: 1 1 var(--member-purchase-button-basis, 169px);
+    flex: 1 1 169px;
   }
-  .member-summary-actions[data-membership-status='none'] {
-    --member-purchase-button-basis: 138px;
+  .member-summary-actions > [data-summary-purchase='initial'] {
+    flex-basis: 138px;
   }
-  .member-summary-actions:is(
-    [data-membership-status='expired'],
-    [data-membership-status='refunded']
-  ) {
-    --member-purchase-button-basis: 155px;
+  .member-summary-actions > [data-summary-purchase='renewal'] {
+    flex-basis: 155px;
   }
   .member-summary-actions > .member-summary-edit-trigger {
     flex-basis: 157px;
