@@ -63,8 +63,7 @@ export function parseMembershipContractTerms(value: unknown): MembershipContract
     'remainingSessions' in value &&
     typeof value.remainingSessions === 'number' &&
     Number.isSafeInteger(value.remainingSessions) &&
-    value.remainingSessions >= 0 &&
-    value.remainingSessions <= value.totalSessions
+    value.remainingSessions >= 0
   )
     return {
       type: 'sessions',

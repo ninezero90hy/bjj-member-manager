@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { branches, findBranch, validateBranches } from '../config/branches'
 import { memberRepository } from './memberRepository'
 import { requiresAdminSessionRefresh } from './adminAuth'
-import type { BranchPreviewData, MemberHistory } from '../domain/types'
+import type { BranchPreviewData, MemberHistory, MembershipPurchaseHistory } from '../domain/types'
 
 const snapshot: BranchPreviewData = {
   branchId: 'rouge-suwon',
@@ -316,6 +316,30 @@ describe('read-only preview API client', () => {
       },
     )
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('횟수권 구매 이력의 0과 사유를 재조회하고 사유 없는 0을 거절한다', async () => {
+    const purchase = {
+      ...history.purchases[0],
+      durationMonths: null,
+      totalSessions: 5,
+      initialRemainingSessions: 0,
+      initialRemainingReason: '가상 기존 사용',
+    } satisfies MembershipPurchaseHistory
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(Response.json({ ...history, purchases: [purchase] }))
+        .mockResolvedValueOnce(
+          Response.json({ ...history, purchases: [{ ...purchase, initialRemainingReason: '' }] }),
+        ),
+    )
+    const saved = await memberRepository.history('rouge-suwon', 'fixture-member')
+    expect(saved.purchases[0]).toMatchObject(purchase)
+    await expect(memberRepository.history('rouge-suwon', 'fixture-member')).rejects.toThrow(
+      /응답 형식/,
+    )
   })
 
   it('sends the current administrator version for both member and history reads', async () => {

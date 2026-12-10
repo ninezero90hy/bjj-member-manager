@@ -83,6 +83,7 @@ async function verifySchema(database: D1Database) {
     { name: '0012_membership_product_types.sql' },
     { name: '0013_membership_contract_terms.sql' },
     { name: '0014_attendance_contract_snapshot.sql' },
+    { name: '0015_allow_zero_initial_sessions.sql' },
   ])
   const tables = await database
     .prepare(
