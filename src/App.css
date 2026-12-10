@@ -1291,6 +1291,19 @@ body
   justify-content: flex-start;
   width: 100%;
 }
+.membership-pause-return-actions:not(:empty) {
+  display: grid;
+  gap: 12px;
+  margin-block: 8px 12px;
+}
+.membership-pause-return-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 20px;
+}
 .membership-resolution-trigger {
   max-width: 100%;
   height: auto;
