@@ -28,7 +28,13 @@ import {
 async function nonfinancialSnapshot(database: D1Database) {
   const tables = (await readDatabaseSnapshot(database)).tables.filter(
     (table) =>
-      !['d1_migrations', 'sqlite_sequence', 'kiosk_credential_activation'].includes(table.name),
+      ![
+        'd1_migrations',
+        'sqlite_sequence',
+        'kiosk_credential_activation',
+        'gwangju_import_runs',
+        'gwangju_import_contracts',
+      ].includes(table.name),
   )
   const snapshots: { name: string; sha256: string }[] = []
   for (const { name } of tables) {
@@ -53,6 +59,7 @@ async function nonfinancialSnapshot(database: D1Database) {
             'amount_krw',
             'credential_no_expiry',
             'credential_confirmed_version',
+            'purchase_date_unknown',
           ].includes(column.name) &&
           !(
             ['membership_products', 'membership_periods', 'membership_purchases'].includes(name) &&
@@ -168,6 +175,16 @@ export async function verifyLegacyMoneyBackup(rehearsalRoot: string) {
       .prepare('SELECT count(*) AS total FROM kiosk_credential_activation')
       .first<{ total: number }>()
     assert.equal(activation?.total, 0)
+    for (const table of ['gwangju_import_runs', 'gwangju_import_contracts']) {
+      const imported = await database
+        .prepare(`SELECT count(*) AS total FROM ${table}`)
+        .first<{ total: number }>()
+      assert.equal(imported?.total, 0)
+    }
+    const unknownDates = await database
+      .prepare('SELECT count(*) AS total FROM membership_purchases WHERE purchase_date_unknown<>0')
+      .first<{ total: number }>()
+    assert.equal(unknownDates?.total, 0)
     const changed = await database
       .prepare(
         'SELECT count(*) AS total FROM kiosk_devices WHERE credential_no_expiry<>0 OR credential_confirmed_version IS NOT NULL',

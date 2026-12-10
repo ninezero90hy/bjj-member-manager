@@ -48,6 +48,23 @@ export function readSalesTermsSnapshot(value: unknown) {
   const serialized = text(value)
   const decoded: unknown = JSON.parse(serialized)
   const terms = record(decoded)
+  if (terms.version === 'gwangju-import-v1') {
+    if (
+      typeof terms.description !== 'string' ||
+      terms.startDayIncluded !== true ||
+      terms.weekendHolidayAutoExtension !== null ||
+      terms.minimumDaysGuaranteed !== null ||
+      'priceKrw' in terms
+    )
+      throw new Error(INVALID_HISTORY)
+    return {
+      version: terms.version,
+      description: terms.description,
+      startDayIncluded: true,
+      weekendHolidayAutoExtension: null,
+      minimumDaysGuaranteed: null,
+    }
+  }
   if (
     'priceKrw' in terms ||
     typeof terms.startDayIncluded !== 'boolean' ||

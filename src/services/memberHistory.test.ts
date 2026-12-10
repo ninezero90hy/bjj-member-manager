@@ -92,6 +92,28 @@ const history: MemberHistory = {
 }
 
 describe('인증된 회원 이력 검증', () => {
+  it('이관 구매의 미확인 구매일과 기록 시각 및 확인되지 않은 판매 조건을 구분한다', () => {
+    const imported = {
+      ...history,
+      purchases: [
+        {
+          ...history.purchases[0],
+          purchasedAt: null,
+          salesTermsSnapshotJson: JSON.stringify({
+            version: 'gwangju-import-v1',
+            description: '확정 기간 보존',
+            startDayIncluded: true,
+            weekendHolidayAutoExtension: null,
+            minimumDaysGuaranteed: null,
+          }),
+        },
+      ],
+    }
+    const parsed = parseManagedHistory(imported, history.branchId, history.memberId)
+    expect(parsed.purchases[0].purchasedAt).toBeNull()
+    expect(parsed.purchases[0].recordedAt).toBe(recording.recordedAt)
+  })
+
   it('환불과 원구매 날짜·메모·원문 조건·처리자·휴회 복귀·변경 상태를 그대로 보존한다', () => {
     expect(parseManagedHistory(history, history.branchId, history.memberId)).toEqual(history)
     expect(

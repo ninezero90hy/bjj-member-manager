@@ -51,7 +51,8 @@ const diagnosticsDirectory = diagnosticsEnabled ? requestDiagnosticsDirectory() 
 
 function canForwardPreviewHeader(name: string, value: string) {
   if (BROWSER_HEADER_NAMES.has(name) || name.startsWith('sec-')) return true
-  if (name === 'x-bjj-request') return value === '1'
+  if (['x-bjj-request', 'x-bjj-product-terms', 'x-bjj-unknown-purchase-date'].includes(name))
+    return value === '1'
   return name === 'x-bjj-admin-version' && /^\d+$/.test(value)
 }
 
