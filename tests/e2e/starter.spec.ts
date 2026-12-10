@@ -809,6 +809,8 @@ test('조기 복귀의 실제 휴회·미사용 일수 회수 이력과 복귀�
   await page.goto('/admin/suwon/members/fixture-suwon-returned-pause')
   await expect(page.getByRole('heading', { name: '가상 조기복귀', exact: true })).toBeVisible()
   await expect(page.locator('.status-badge').first()).toHaveText('이용 중')
+  await expect(page.getByText('가상 이력 · 조회 전용', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /휴회 취소|휴회 조기 복귀/ })).toHaveCount(0)
   await expect(page.locator('.detail-list').first()).toContainText('2026-10-01 ~ 2026-11-01')
 
   const purchase = page.getByRole('table', { name: '구매 이력', exact: true }).locator('tbody tr')

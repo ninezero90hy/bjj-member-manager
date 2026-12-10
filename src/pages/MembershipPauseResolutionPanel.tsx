@@ -1,6 +1,7 @@
 import { Button } from '../components/ui/button'
 import { Textarea } from '../components/ui/textarea'
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import { MemberDialogDescription } from '../components/shared'
 import type { ManagedMember } from '../domain/memberManagement'
@@ -8,10 +9,13 @@ import type { MembershipPauseHistory } from '../domain/types'
 import { planPauseResolution } from '../domain/membership'
 import { useAdminMutation } from '../hooks/useAdminMutation'
 import { saveMembershipPauseResolution } from '../services/membershipPauseResolution'
+
+/** 휴회별 초안과 저장 상태를 유지하며 취소 또는 조기 복귀의 작업 창을 연결한다. */
 export function MembershipPauseResolutionPanel({
   member,
   pause,
   today,
+  returnSlot,
   onSaved,
   open,
   onOpen,
@@ -20,6 +24,7 @@ export function MembershipPauseResolutionPanel({
   member: ManagedMember
   pause: MembershipPauseHistory
   today: string
+  returnSlot: HTMLDivElement | null
   onSaved: () => void
   open: boolean
   onOpen: () => void
@@ -89,22 +94,38 @@ export function MembershipPauseResolutionPanel({
         없습니다. 필요한 보상·오류는 직접 기간 조정으로 처리해주세요.
       </p>
     )
-  const label = action === 'cancel' ? '휴회 취소' : '휴회 조기 복귀'
+  const isEarlyReturn = action === 'return'
+  const label = isEarlyReturn ? '휴회 조기 복귀' : '휴회 취소'
+  const requestedPeriod = `${pause.requestedStartDate} ~ ${pause.requestedEndDate}`
+  const trigger = (
+    <Button
+      size="lg"
+      ref={opener}
+      className={isEarlyReturn ? 'tw:px-4' : 'membership-resolution-trigger'}
+      type="button"
+      variant="outline"
+      aria-label={isEarlyReturn ? `${label} ${requestedPeriod}` : undefined}
+      onClick={() => {
+        cancelAnimationFrame(focusFrame.current ?? 0)
+        onOpen()
+      }}
+    >
+      {isEarlyReturn ? label : `${label} ${requestedPeriod}`}
+    </Button>
+  )
   return (
     <>
-      <Button
-        size="lg"
-        ref={opener}
-        className="membership-resolution-trigger"
-        type="button"
-        variant="outline"
-        onClick={() => {
-          cancelAnimationFrame(focusFrame.current ?? 0)
-          onOpen()
-        }}
-      >
-        {label} {pause.requestedStartDate} ~ {pause.requestedEndDate}
-      </Button>
+      {!isEarlyReturn && trigger}
+      {/* 진입점만 표 위에 표시하고 휴회별 초안과 저장 상태는 이 패널에 둔다. */}
+      {isEarlyReturn &&
+        returnSlot &&
+        createPortal(
+          <div className="membership-pause-return-action">
+            <span className="muted">원신청 기간 {requestedPeriod}</span>
+            {trigger}
+          </div>,
+          returnSlot,
+        )}
       {open && (
         <AdminActionDialog
           open
