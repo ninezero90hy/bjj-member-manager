@@ -87,6 +87,18 @@ test('서버 한국 날짜·집계·포함 경계와 상세/연장 경로를 표
     page.getByRole('row').filter({ hasText: '오늘회원' }).getByText('오늘 만료', { exact: true }),
   ).toBeVisible()
   await expect(page.getByText('D-7', { exact: true })).toBeVisible()
+  await expect(
+    page
+      .getByRole('row')
+      .filter({ hasText: '오늘회원' })
+      .getByRole('cell', { name: '2026-10-07', exact: true }),
+  ).toBeVisible()
+  await expect(
+    page
+      .getByRole('row')
+      .filter({ hasText: '경계회원' })
+      .getByRole('cell', { name: '2026-10-14', exact: true }),
+  ).toBeVisible()
   await expect(page.getByRole('link', { name: '오늘회원', exact: true })).toHaveAttribute(
     'href',
     '/admin/suwon/members/today',

@@ -71,7 +71,9 @@ export function ManagedDashboardPage() {
                 <h2>만료 예정 회원</h2>
                 <Link to={`${adminPath}/members`}>회원 목록</Link>
               </div>
-              <div className="dashboard-expiry-scroll">
+              <div
+                className={`dashboard-expiry-scroll${result.members.length === 0 ? ' dashboard-expiry-empty' : ''}`}
+              >
                 {!result.members.length && (
                   <EmptyState title="7일 이내 만료 예정 회원이 없습니다">
                     전체 회원권 상태는 회원 목록에서 확인할 수 있습니다.

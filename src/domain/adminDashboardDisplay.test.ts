@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { parseAdminDashboard } from './adminDashboard'
+import { parseAdminDashboard, type AdminDashboard, type ExpiringMember } from './adminDashboard'
 
-const member = { id: 'same-0000', name: '동명회원', endDate: '2026-10-07' }
-const envelope = {
+const member: ExpiringMember = { id: 'same-0000', name: '동명회원', endDate: '2026-10-07' }
+const envelope: AdminDashboard = {
   branchId: 'rouge-suwon',
   today: '2026-10-07',
   expiryThrough: '2026-10-14',

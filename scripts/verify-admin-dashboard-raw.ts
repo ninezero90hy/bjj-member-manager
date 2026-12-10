@@ -17,9 +17,12 @@ function record(value: unknown): Record<string, unknown> {
   return Object.fromEntries(Object.entries(value))
 }
 function assertNoSyntheticPhone(value: unknown) {
-  if (typeof value === 'string') {
-    const digits = value.replace(/\D/g, '')
-    for (const phone of DASHBOARD_SYNTHETIC_PHONES) assert(!digits.includes(phone))
+  if (typeof value === 'string' || typeof value === 'number') {
+    const digits = String(value).replace(/\D/g, '')
+    for (const phone of DASHBOARD_SYNTHETIC_PHONES) {
+      assert(!digits.includes(phone))
+      if (typeof value === 'number') assert(digits !== String(Number(phone)))
+    }
     return
   }
   if (Array.isArray(value)) {
@@ -57,5 +60,11 @@ export function verifyRawAdminDashboardGuards(value: unknown) {
         members: [{ ...member, [key]: '합성 010-1234-0000' }],
       }),
     )
+  assert.throws(() =>
+    assertRawAdminDashboard({ ...envelope, members: [{ ...member, productName: 1012340000 }] }),
+  )
   assertRawAdminDashboard(value)
+  console.log(
+    '현황 raw: 파싱 전 envelope/회원 허용키·모든 값 검사, 금지키/허용필드의 합성전화 주입 거절 통과.',
+  )
 }

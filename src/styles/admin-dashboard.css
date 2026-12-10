@@ -4,6 +4,11 @@
   overflow-y: auto;
   overscroll-behavior-y: contain;
 }
+.dashboard-expiry-panel .dashboard-expiry-empty {
+  height: auto;
+  min-height: var(--dashboard-list-height, 0px);
+  overflow: visible;
+}
 .dashboard-expiry-panel .dashboard-expiry-table {
   width: 100%;
   min-width: 0;
@@ -76,6 +81,7 @@
 @media (max-width: 760px) {
   .dashboard-expiry-panel .dashboard-expiry-scroll {
     height: auto;
+    min-height: 0;
     overflow: visible;
   }
 }

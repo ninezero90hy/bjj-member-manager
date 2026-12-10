@@ -1,10 +1,10 @@
 import {
   resolveAttendanceRange,
   parseAttendanceRangeSearch,
-} from '../../src/domain/adminAttendance'
+} from '../../src/domain/adminAttendance.ts'
 import { expect, test, type Page } from '@playwright/test'
-import type { AdminSession } from '../../src/domain/admin'
-import type { AdminDashboard } from '../../src/domain/adminDashboard'
+import type { AdminSession } from '../../src/domain/admin.ts'
+import type { AdminDashboard } from '../../src/domain/adminDashboard.ts'
 
 const today = '2026-10-07'
 const dashboard: AdminDashboard = {
@@ -182,6 +182,21 @@ test('현황 짧은/빈/구응답·긴이름·같은뒤4·반응형 경계를 �
       .locator('.dashboard-expiry-scroll')
       .evaluate((element) => element.scrollHeight === element.clientHeight),
   ).toBe(true)
+  for (const height of [500, 450]) {
+    await page.setViewportSize({ width: 1280, height })
+    const empty = panel.locator('.dashboard-expiry-scroll')
+    await expect(empty).toHaveCSS('overflow-y', 'visible')
+    expect(await empty.evaluate((element) => element.scrollHeight === element.clientHeight)).toBe(
+      true,
+    )
+    const titleBottom = await panel
+      .getByRole('heading', { name: '7일 이내 만료 예정 회원이 없습니다' })
+      .evaluate((element) => element.getBoundingClientRect().bottom)
+    const footerTop = await page
+      .locator('footer')
+      .evaluate((element) => element.getBoundingClientRect().top)
+    expect(titleBottom).toBeLessThan(footerTop)
+  }
 })
 
 async function attendance(page: Page) {

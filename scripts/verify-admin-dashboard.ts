@@ -754,7 +754,11 @@ export async function verifyAdminDashboardHttp(database: D1Database, rootActor: 
     .prepare('UPDATE members SET withdrawn_at=? WHERE id=?')
     .bind(ATTENDANCE_NOW, fixture.memberId)
     .run()
+  await createAdminSessionStore(database).revoke(actor.credential, ATTENDANCE_NOW)
+  const revoked = await invoke()
+  assert.equal(revoked.status, 401)
+  assert.equal(revoked.headers.get('Cache-Control'), 'no-store')
   console.log(
-    '홈 HTTP 현재 지점/권한/버전·비활성/만료·Origin·입력·no-store·DB 실패·한국 자정·운영 TEST_TODAY 무시 검증 통과.',
+    '홈 HTTP 현재 지점/권한/버전·비활성/회수/만료·Origin·입력·no-store·DB 실패·한국 자정·운영 TEST_TODAY 무시 검증 통과.',
   )
 }
