@@ -33,10 +33,11 @@ import {
 type ProductList = Awaited<ReturnType<typeof productManagement.list>>
 const paymentLabels = { cash: '현금', card: '카드', bank_transfer: '계좌이체', other: '기타' }
 
-function purchaseTitle(member: ManagedMember) {
-  if (!member.membership) return '회원권 등록'
-  if (member.status === 'expired' || member.status === 'refunded') return '새 회원권 등록'
-  return '회원권 추가 구매'
+function purchasePresentation(member: ManagedMember) {
+  if (!member.membership) return { title: '회원권 등록', compactTerms: false }
+  if (member.status === 'expired' || member.status === 'refunded')
+    return { title: '새 회원권 등록', compactTerms: false }
+  return { title: '회원권 추가 구매', compactTerms: true }
 }
 
 function purchaseBlockReason(
@@ -308,10 +309,11 @@ function PurchaseForm({
         }
       })
   }
+  const { title, compactTerms } = purchasePresentation(member)
   return (
     <AdminActionDialog
       open={open}
-      title={purchaseTitle(member)}
+      title={title}
       description={<MemberDialogDescription name={member.name} phone={member.phone} />}
       closeDisabled={mutation.locked}
       onClose={onClose}
@@ -550,7 +552,13 @@ function PurchaseForm({
                 </dl>
               </div>
             )}
-            <div className="purchase-contract form-field-wide">
+            <div
+              className={
+                compactTerms
+                  ? 'purchase-contract purchase-contract-compact form-field-wide'
+                  : 'purchase-contract form-field-wide'
+              }
+            >
               <h3>판매 조건</h3>
               {selected && (
                 <p>
@@ -664,7 +672,7 @@ export function MembershipPurchasePanel({
           setOpened(true)
         }}
       >
-        {purchaseTitle(member)}
+        {purchasePresentation(member).title}
       </Button>
       {started && (
         <PurchaseForm

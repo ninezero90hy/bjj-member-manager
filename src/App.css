@@ -1519,6 +1519,10 @@ body
 .purchase-contract p {
   margin: 8px 0 0;
 }
+.purchase-contract.purchase-contract-compact p {
+  font-size: 14px;
+  line-height: 20px;
+}
 .membership-action-current,
 .membership-action-result {
   padding: 12px;
