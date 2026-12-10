@@ -128,6 +128,7 @@ export function MemberDetailWorkspace({
           <div className="member-summary-actions">
             <MemberMembershipActions member={member} today={today} onSaved={onSaved}>
               <Button
+                className="member-summary-edit-trigger"
                 size="lg"
                 variant="outline"
                 type="button"

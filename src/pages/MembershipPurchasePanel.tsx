@@ -34,10 +34,10 @@ type ProductList = Awaited<ReturnType<typeof productManagement.list>>
 const paymentLabels = { cash: '현금', card: '카드', bank_transfer: '계좌이체', other: '기타' }
 
 function purchasePresentation(member: ManagedMember) {
-  if (!member.membership) return { title: '회원권 등록', compactTerms: false }
+  if (!member.membership) return { title: '회원권 등록', variant: 'initial' }
   if (member.status === 'expired' || member.status === 'refunded')
-    return { title: '새 회원권 등록', compactTerms: false }
-  return { title: '회원권 추가 구매', compactTerms: true }
+    return { title: '새 회원권 등록', variant: 'renewal' }
+  return { title: '회원권 추가 구매', variant: 'additional' }
 }
 
 function purchaseBlockReason(
@@ -309,7 +309,7 @@ function PurchaseForm({
         }
       })
   }
-  const { title, compactTerms } = purchasePresentation(member)
+  const { title, variant } = purchasePresentation(member)
   return (
     <AdminActionDialog
       open={open}
@@ -554,7 +554,7 @@ function PurchaseForm({
             )}
             <div
               className={
-                compactTerms
+                variant === 'additional'
                   ? 'purchase-contract purchase-contract-compact form-field-wide'
                   : 'purchase-contract form-field-wide'
               }
@@ -662,17 +662,19 @@ export function MembershipPurchasePanel({
   if (member.withdrawnAt !== null) return null
   if (member.currentPeriodVersion === undefined)
     return <p>구매 전 최신 회원 정보를 다시 확인해주세요.</p>
+  const { title, variant } = purchasePresentation(member)
   return (
     <>
       <Button
         size="lg"
         variant="default"
+        data-summary-purchase={variant}
         onClick={() => {
           setStarted(true)
           setOpened(true)
         }}
       >
-        {purchasePresentation(member).title}
+        {title}
       </Button>
       {started && (
         <PurchaseForm
