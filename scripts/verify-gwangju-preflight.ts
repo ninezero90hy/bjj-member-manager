@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { verifyCleanupPreflight } from './gwangju-migration/cleanup-preflight-verification.ts'
 import { applyGwangjuMigration } from './gwangju-migration/apply.ts'
 import { syntheticApproval } from './gwangju-migration/synthetic-approval.ts'
 import { syntheticInput } from './gwangju-migration/synthetic.ts'
@@ -151,6 +152,7 @@ try {
     await db.prepare('DROP TABLE kiosk_selection_tokens').run()
     assert.equal(await observeGwangjuInventory(db, ['target-member'], ['target-product']), null)
   })
+  await verifyCleanupPreflight(directory)
   console.log(
     '합성 D1 읽기 전용 대조: 일치, 대상·보호자료 변조, 다른 지점 출석과 다형 감사 참조 차단 통과',
   )
