@@ -451,6 +451,39 @@ describe('fictional D1 preview HTTP boundary', () => {
     expect(reader.products).not.toHaveBeenCalled()
   })
 
+  it('구형 화면에는 구매일 미확인 이력을 거절하고 지원 화면에는 null을 반환한다', async () => {
+    const history = memberHistory()
+    history.purchases = [
+      {
+        id: 'synthetic-purchase',
+        periodId: 'synthetic-period',
+        productName: '가상 상품',
+        durationMonths: 1,
+        calculatedStartDate: '2026-01-01',
+        calculatedEndDate: '2026-12-31',
+        salesTerms: '',
+        purchasedAt: null,
+      },
+    ]
+    const reader = fixtureReader({ history: vi.fn(async () => history) })
+    const url = `${BRANCH_URL}/members/${MEMBER.id}/history`
+    const oldResponse = await previewResponse(new Request(url), PREVIEW_ENVIRONMENT, reader)
+    expect(oldResponse.status).toBe(409)
+    expect(await oldResponse.json()).toMatchObject({ code: 'HISTORY_CLIENT_OUTDATED' })
+    const response = await previewResponse(
+      new Request(url, {
+        headers: {
+          'X-Bjj-Product-Terms': '1',
+          'X-Bjj-Unknown-Purchase-Date': '1',
+        },
+      }),
+      PREVIEW_ENVIRONMENT,
+      reader,
+    )
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual(history)
+  })
+
   it('rejects an out-of-branch member instead of substituting its history', async () => {
     const response = await previewResponse(
       new Request(`${BRANCH_URL}/members/other-branch-member/history`),

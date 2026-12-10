@@ -86,7 +86,8 @@ function formatPeriod(startDate: string | null, endDate: string | null): string 
 function SalesTerms({ purchase }: { purchase: MembershipPurchaseHistory }) {
   if (!purchase.salesTermsSnapshotJson) return purchase.salesTerms.trim() || '-'
   const terms = readSalesTermsSnapshot(purchase.salesTermsSnapshotJson)
-  if (purchase.durationMonths === null) return terms.description || '-'
+  if (purchase.durationMonths === null || terms.version === 'gwangju-import-v1')
+    return terms.description || '-'
   return (
     <div>
       {terms.description || '-'}
@@ -149,7 +150,11 @@ const changeDetailColumns: HistoryColumn<MembershipChangeHistory>[] = [
 ]
 
 const purchaseColumns: HistoryColumn<MembershipPurchaseHistory>[] = [
-  { heading: '구매일', value: (purchase) => formatKoreanDateTime(purchase.purchasedAt) },
+  {
+    heading: '구매일',
+    value: (purchase) =>
+      purchase.purchasedAt === null ? '구매일 미확인' : formatKoreanDateTime(purchase.purchasedAt),
+  },
   {
     heading: '당시 상품',
     wrap: true,
@@ -363,7 +368,10 @@ const sessionHistoryColumns: HistoryColumn<SessionHistoryRow>[] = [
   { heading: '처리', value: (row) => <Badge className="status-badge">{row.title}</Badge> },
   { heading: '변경 내용', value: (row) => row.details, wrap: true },
   { heading: '처리 관리자', value: (row) => row.recordedBy ?? '-' },
-  { heading: '기록 시각', value: (row) => formatKoreanDateTime(row.recordedAt) },
+  {
+    heading: '기록 시각',
+    value: (row) => (row.recordedAt ? formatKoreanDateTime(row.recordedAt) : '-'),
+  },
 ]
 
 function sessionPauseHistoryDetail(
@@ -404,7 +412,7 @@ function SessionMembershipHistory({
         ]
           .filter(Boolean)
           .join(' · '),
-        recordedAt: purchase.recordedAt ?? purchase.purchasedAt,
+        recordedAt: purchase.recordedAt ?? purchase.purchasedAt ?? '',
         recordedBy: purchase.recordedBy,
       })),
     ...(history.sessionAdjustments ?? []).map((adjustment) => ({

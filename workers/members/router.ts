@@ -25,7 +25,11 @@ import { AuthError, authJson, readAuthBody, type AuthEnvironment } from '../auth
 import { createMemberRegistrationStore } from './registration.ts'
 import { createMemberQueryStore } from './queries.ts'
 import { PRODUCT_TERMS_HEADER } from '../../src/domain/productManagement.ts'
-import { createMemberHistoryStore, legacyMembershipHistory } from './history.ts'
+import {
+  createMemberHistoryStore,
+  legacyMembershipHistory,
+  requirePurchaseDateSupport,
+} from './history.ts'
 import { readCurrentBusinessInput } from '../business/input.ts'
 
 type MemberDependencies = BranchAccessDependencies & {
@@ -124,6 +128,7 @@ export async function memberManagementResponse(
           throw new AuthError('AUTH_NOT_CONFIGURED', '회원 데이터베이스 설정을 확인해주세요.', 503)
         const history = await historyStore.read(actor, branchId, memberId, page, now)
         if (!history) throw new AuthError('MEMBER_NOT_FOUND', '회원을 찾을 수 없습니다.', 404)
+        requirePurchaseDateSupport(request, history)
         return authJson(
           request.headers.get(PRODUCT_TERMS_HEADER) === '1'
             ? history

@@ -311,11 +311,38 @@ describe('read-only preview API client', () => {
       {
         cache: 'no-store',
         credentials: 'same-origin',
-        headers: new Headers({ 'X-Bjj-Request': '1', 'X-Bjj-Product-Terms': '1' }),
+        headers: new Headers({
+          'X-Bjj-Request': '1',
+          'X-Bjj-Product-Terms': '1',
+          'X-Bjj-Unknown-Purchase-Date': '1',
+        }),
         signal: expect.any(AbortSignal),
       },
     )
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('구매일 미확인과 일반 구매일을 구분하고 잘못된 구매일을 거절한다', async () => {
+    const imported = { ...history.purchases[0], id: 'imported-purchase', purchasedAt: null }
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          Response.json({ ...history, purchases: [imported, history.purchases[0]] }),
+        )
+        .mockResolvedValueOnce(
+          Response.json({ ...history, purchases: [{ ...imported, purchasedAt: false }] }),
+        ),
+    )
+    const saved = await memberRepository.history('rouge-suwon', 'fixture-member')
+    expect(saved.purchases.map((purchase) => purchase.purchasedAt)).toEqual([
+      null,
+      '2026-10-05T00:00:00.000Z',
+    ])
+    await expect(memberRepository.history('rouge-suwon', 'fixture-member')).rejects.toThrow(
+      /응답 형식/,
+    )
   })
 
   it('횟수권 구매 이력의 0과 사유를 재조회하고 사유 없는 0을 거절한다', async () => {

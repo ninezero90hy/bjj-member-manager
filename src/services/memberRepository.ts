@@ -1,4 +1,4 @@
-import { PRODUCT_TERMS_HEADER } from '../domain/productManagement.ts'
+import { PRODUCT_TERMS_HEADER, UNKNOWN_PURCHASE_DATE_HEADER } from '../domain/productManagement.ts'
 import { requestApi } from './apiRequest'
 import { parseMembershipContractTerms } from '../domain/membershipProductTerms.ts'
 import { addDays } from '../domain/membership.ts'
@@ -227,7 +227,7 @@ function parsePurchase(value: unknown): MembershipPurchaseHistory {
     calculatedStartDate: calculated.startDate,
     calculatedEndDate: calculated.endDate,
     salesTerms: text(purchase.salesTerms, true),
-    purchasedAt: instant(purchase.purchasedAt),
+    purchasedAt: purchase.purchasedAt === null ? null : instant(purchase.purchasedAt),
   }
   if (purchase.durationMonths !== null)
     return { ...base, durationMonths: integer(purchase.durationMonths, 1) }
@@ -407,7 +407,11 @@ export const memberRepository: MemberRepository = {
     return parseHistory(
       await request(`${branchPath(branchId)}/members/${encodeURIComponent(memberId)}/history`, {
         signal,
-        headers: { ...queryHeaders(adminVersion), [PRODUCT_TERMS_HEADER]: '1' },
+        headers: {
+          ...queryHeaders(adminVersion),
+          [PRODUCT_TERMS_HEADER]: '1',
+          [UNKNOWN_PURCHASE_DATE_HEADER]: '1',
+        },
       }),
       branchId,
       memberId,
