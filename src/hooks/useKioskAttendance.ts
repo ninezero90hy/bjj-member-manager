@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { saveKioskAttendance, type KioskAttendanceView } from '../services/kioskAttendance'
 import { AdminAuthError } from '../services/adminAuth'
+import type { KioskSelection } from '../domain/kioskLookup'
 import type { PrepareKioskSound } from './useKioskSounds'
-type PendingAttendance = { token: string; key: string }
+type AttendanceSubject = Pick<KioskSelection, 'displayName' | 'productName'>
+type AttendanceSelection = { token: string; subject: AttendanceSubject }
+type PendingAttendance = AttendanceSelection & { key: string }
 
 const MEMBERSHIP_REJECTIONS = new Set([
   'MEMBERSHIP_EXPIRED',
@@ -23,6 +26,7 @@ export function useKioskAttendance(
   const [hasPending, setHasPending] = useState(false),
     [busy, setBusy] = useState(false)
   const [receipt, setReceipt] = useState<KioskAttendanceView>(),
+    [exhausted, setExhausted] = useState<AttendanceSubject>(),
     [error, setError] = useState('')
   const clear = useCallback(() => {
     controller.current?.abort()
@@ -31,6 +35,7 @@ export function useKioskAttendance(
     setHasPending(false)
     setBusy(false)
     setReceipt(undefined)
+    setExhausted(undefined)
     setError('')
   }, [])
   useEffect(
@@ -40,11 +45,11 @@ export function useKioskAttendance(
     },
     [],
   )
-  const submit = async (token?: string) => {
+  const submit = async (selection?: AttendanceSelection) => {
     if (controller.current) return
     if (!pending.current) {
-      if (!token) return
-      pending.current = { token, key: crypto.randomUUID() }
+      if (!selection) return
+      pending.current = { ...selection, key: crypto.randomUUID() }
     }
     const playSound = prepareSound()
     const request = pending.current,
@@ -72,6 +77,10 @@ export function useKioskAttendance(
         setHasPending(false)
         if (failure.status === 409 && MEMBERSHIP_REJECTIONS.has(failure.code))
           playSound?.('unavailable')
+        if (failure.status === 409 && failure.code === 'MEMBERSHIP_SESSIONS_EXHAUSTED') {
+          setExhausted(request.subject)
+          return
+        }
       }
       setError(
         failure instanceof AdminAuthError
@@ -85,5 +94,5 @@ export function useKioskAttendance(
       }
     }
   }
-  return { hasPending, busy, receipt, error, submit, clear }
+  return { hasPending, busy, receipt, exhausted, error, submit, clear }
 }
