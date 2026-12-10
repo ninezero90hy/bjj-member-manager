@@ -49,10 +49,17 @@ export async function readAdminDashboard(
       .bind(...activeBindings, dojoId, today, expiryThrough, ...authority),
     session
       .prepare(
-        `WITH active AS (${ACTIVE_MEMBERS}) SELECT id,name,endDate FROM active
-      WHERE endDate<=? AND ${CURRENT_MEMBER_ACTOR} ORDER BY endDate,name,id`,
+        `WITH active AS (${ACTIVE_MEMBERS}) SELECT active.id,active.name,active.endDate,
+        m.phone_last4 AS phoneLast4, m.registered_date AS registeredDate,
+        (SELECT purchase.product_name_snapshot FROM membership_purchases purchase
+          WHERE purchase.dojo_id=m.dojo_id AND purchase.member_id=m.id
+            AND purchase.period_id=m.current_period_id
+          ORDER BY purchase.purchased_at DESC,purchase.id DESC LIMIT 1) AS productName
+      FROM active JOIN members m ON m.id=active.id AND m.dojo_id=?
+      WHERE active.endDate<=? AND ${CURRENT_MEMBER_ACTOR}
+      ORDER BY active.endDate,active.name,active.id`,
       )
-      .bind(...activeBindings, expiryThrough, ...authority),
+      .bind(...activeBindings, dojoId, expiryThrough, ...authority),
   ])
   if (results.some((result) => !result.success)) throw new Error('홈 조회가 실패했습니다.')
   const access = results[0].results[0]
