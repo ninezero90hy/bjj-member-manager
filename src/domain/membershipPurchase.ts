@@ -65,7 +65,7 @@ function parseSessionPurchase(value: unknown): SessionPurchaseInput {
   const result: SessionPurchaseInput = { startDate, endDate }
   if ('initialRemainingSessions' in value) {
     const initial = value.initialRemainingSessions
-    if (typeof initial !== 'number' || !Number.isSafeInteger(initial) || initial < 1)
+    if (typeof initial !== 'number' || !Number.isSafeInteger(initial) || initial < 0)
       throw new RangeError('초기 남은 횟수를 확인해주세요.')
     result.initialRemainingSessions = initial
   }

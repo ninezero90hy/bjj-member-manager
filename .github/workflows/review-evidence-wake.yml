@@ -1,0 +1,15 @@
+name: Review evidence wake
+
+on:
+  pull_request:
+    # 다른 대상 PR도 원문이 될 수 있으므로 branches 필터를 두지 않는다.
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+
+permissions: {}
+
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: echo 'Review evidence refresh requested'

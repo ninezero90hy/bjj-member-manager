@@ -214,6 +214,8 @@ export function createMembershipPurchaseStore(database: D1Database) {
       const carriedSessions = plan.extending ? (member.remainingSessions ?? 0) : 0
       const remainingSessions =
         initialRemainingSessions === null ? null : carriedSessions + initialRemainingSessions
+      if (remainingSessions !== null && !Number.isSafeInteger(remainingSessions))
+        throw new AuthError('INVALID_INPUT', '합산 남은 횟수가 지원 범위를 넘었습니다.')
       const carriedTotal = plan.extending ? (member.periodTotalSessions ?? 0) : 0
       if (totalSessions !== null && !Number.isSafeInteger(totalSessions + carriedTotal))
         throw new AuthError('INVALID_INPUT', '합산 총 횟수가 지원 범위를 넘었습니다.')

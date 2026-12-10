@@ -6,6 +6,7 @@ import {
 } from './membershipProductTerms.ts'
 
 export const PRODUCT_TERMS_HEADER = 'X-Bjj-Product-Terms'
+export const UNKNOWN_PURCHASE_DATE_HEADER = 'X-Bjj-Unknown-Purchase-Date'
 
 const MAX_PRODUCT_NAME = 100
 const MAX_SALES_TERMS = 2_000

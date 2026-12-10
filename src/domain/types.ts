@@ -64,7 +64,7 @@ export type MembershipPurchaseHistory = {
   calculatedStartDate: string
   calculatedEndDate: string
   salesTerms: string
-  purchasedAt: string
+  purchasedAt: string | null
   salesTermsSnapshotJson?: string
 } & Partial<HistoryRecording>
 

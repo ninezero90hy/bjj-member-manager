@@ -1,3 +1,4 @@
+import { UNKNOWN_PURCHASE_DATE_HEADER } from '../../src/domain/productManagement.ts'
 import { SESSION_ADJUSTMENT } from '../memberships/session-adjustments.ts'
 import type { D1Database } from '@cloudflare/workers-types'
 import type {
@@ -31,6 +32,19 @@ export function purchaseHistoryTerms(row: MembershipPurchaseHistory): Membership
   const { totalSessions, initialRemainingSessions, initialRemainingReason, ...purchase } = row
   if (purchase.durationMonths !== null) return purchase
   return { ...purchase, totalSessions, initialRemainingSessions, initialRemainingReason }
+}
+
+/** 구형 화면이 이관 시각을 구매일로 해석하지 않도록 갱신을 요구한다. */
+export function requirePurchaseDateSupport(request: Request, history: MemberHistory): void {
+  if (
+    request.headers.get(UNKNOWN_PURCHASE_DATE_HEADER) !== '1' &&
+    history.purchases.some((purchase) => purchase.purchasedAt === null)
+  )
+    throw new AuthError(
+      'HISTORY_CLIENT_OUTDATED',
+      '구매 이력을 확인하려면 화면을 새로고침해주세요.',
+      409,
+    )
 }
 
 /** 이전 SPA가 읽을 수 있는 개월권 이력과 결제의 형식을 보존한다. */
@@ -113,7 +127,8 @@ export function createMemberHistoryStore(database: D1Database) {
           h.initial_remaining_reason AS initialRemainingReason,
           h.calculated_start_date AS calculatedStartDate, h.calculated_end_date AS calculatedEndDate,
           CAST(COALESCE(json_extract(h.sales_terms_snapshot_json, '$.description'), '') AS TEXT) AS salesTerms,
-          h.sales_terms_snapshot_json AS salesTermsSnapshotJson, h.purchased_at AS purchasedAt, ${RECORDING_COLUMNS}`,
+          h.sales_terms_snapshot_json AS salesTermsSnapshotJson,
+          CASE WHEN h.purchase_date_unknown = 1 THEN NULL ELSE h.purchased_at END AS purchasedAt, ${RECORDING_COLUMNS}`,
           'membership_purchases',
           'h.purchased_at',
         ),

@@ -1,15 +1,22 @@
 import { describe, expect, it } from 'vitest'
+import { parseMembershipContractTerms } from './membershipProductTerms'
 import {
   isValidRemainingSessionCount,
   parseMembershipSessionAdjustment,
 } from './membershipSessionAdjustment'
 
 describe('남은 횟수 변경', () => {
-  it.each([12, 15, 27])('계약 총 %i회에서 0과 상한을 허용하고 범위 밖을 거절한다', (total) => {
-    expect(isValidRemainingSessionCount(0, total)).toBe(true)
-    expect(isValidRemainingSessionCount(total, total)).toBe(true)
-    expect(isValidRemainingSessionCount(total + 1, total)).toBe(false)
-    expect(isValidRemainingSessionCount(-1, total)).toBe(false)
+  it.each([12, 15, 27])('명목 %i회보다 큰 잔여도 허용한다', (total) => {
+    expect(isValidRemainingSessionCount(0)).toBe(true)
+    expect(isValidRemainingSessionCount(total)).toBe(true)
+    expect(isValidRemainingSessionCount(total + 1)).toBe(true)
+    expect(isValidRemainingSessionCount(-1)).toBe(false)
+  })
+
+  it('명목 15회와 현재 잔여 26회를 조회한다', () => {
+    expect(
+      parseMembershipContractTerms({ type: 'sessions', totalSessions: 15, remainingSessions: 26 }),
+    ).toEqual({ type: 'sessions', totalSessions: 15, remainingSessions: 26 })
   })
 
   const adjustment = {
