@@ -825,6 +825,7 @@ test('전체 상품과 태블릿의 마지막 행까지 표시하고 관리할 �
   await expect(devicesTable.locator('tbody tr')).toHaveCount(27)
   const deviceScroll = page.getByRole('region', { name: '출석 태블릿 표 스크롤' })
   const touch = await page.context().newCDPSession(page)
+  await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true })
   try {
     for (const tab of [
       {
@@ -859,14 +860,34 @@ test('전체 상품과 태블릿의 마지막 행까지 표시하고 관리할 �
       const bounds = await tab.list.boundingBox()
       if (!bounds) throw new Error('목록 스크롤 영역을 찾을 수 없습니다.')
       const x = Math.round(bounds.x + bounds.width / 2)
-      const y = Math.round(bounds.y + bounds.height / 2)
-      await touch.send('Input.synthesizeScrollGesture', {
-        x,
-        y,
-        yDistance: -3000,
-        speed: 2200,
-        gestureSourceType: 'touch',
-      })
+      const start = Math.round(bounds.y + bounds.height - 20)
+      const end = Math.round(bounds.y + 28)
+      // 스크롤 영역 안에서 터치를 시작하고 끝내 실제 마지막 행까지 이동한다.
+      for (let swipe = 0; swipe < 8; swipe += 1) {
+        const atEnd = await tab.list.evaluate(
+          (element) => element.scrollHeight - element.clientHeight - element.scrollTop <= 1,
+        )
+        if (atEnd) break
+        await touch.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          touchPoints: [{ x, y: start }],
+        })
+        await touch.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [{ x, y: start - 24 }],
+        })
+        await touch.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [{ x, y: end }],
+        })
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        await page.evaluate(
+          () =>
+            new Promise<void>((resolve) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+            ),
+        )
+      }
       await expect(tab.action).toBeInViewport({ ratio: 1 })
       await tab.action.click()
       await expect(tab.dialog).toBeVisible()
@@ -874,6 +895,7 @@ test('전체 상품과 태블릿의 마지막 행까지 표시하고 관리할 �
       await expect(tab.action).toBeFocused()
     }
   } finally {
+    await touch.send('Emulation.setTouchEmulationEnabled', { enabled: false })
     await touch.detach()
   }
   for (const viewport of [
