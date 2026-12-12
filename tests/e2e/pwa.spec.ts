@@ -15,51 +15,114 @@ const MANIFEST_CASES = [
   { name: 'MAT 성남점 출석', shortName: 'MAT 성남점', slug: 'seongnam' },
 ]
 
-for (const { name, shortName, slug } of MANIFEST_CASES) {
-  test(`PWA ${name}의 설치 계약과 Chromium 파싱을 유지한다`, async ({ page }) => {
-    const startUrl = slug ? `/kiosk/${slug}` : '/kiosk'
-    const manifestPath = slug ? `/pwa/kiosk-${slug}.webmanifest` : DEFAULT_MANIFEST
-    await page.goto(startUrl)
-    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', manifestPath)
-    const response = await page.request.get(manifestPath)
-    expect(response.status()).toBe(200)
-    expect(response.headers()['content-type']).toContain('json')
-    expect(await response.json()).toEqual({
-      id: slug ? startUrl : '/',
-      start_url: startUrl,
-      scope: '/',
-      name,
-      short_name: shortName,
-      description: 'MAT 도장 회원 관리와 출석',
-      lang: 'ko',
-      display: 'standalone',
-      orientation: 'any',
-      theme_color: '#11795e',
-      background_color: '#edf3ef',
-      prefer_related_applications: false,
-      icons: INSTALL_ICONS.map(({ src, size, purpose }) => ({
-        src,
-        sizes: `${size}x${size}`,
-        type: 'image/png',
-        purpose,
-      })),
+async function expectWhiteTheme(page: Page) {
+  const theme = page.locator('meta[name="theme-color"]')
+  await expect(theme).toHaveCount(1)
+  await expect(theme).toHaveAttribute('content', '#ffffff')
+  await expect(theme).not.toHaveAttribute('media')
+}
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test.describe(`${colorScheme} 모드의 흰색 테마`, () => {
+    test.use({ colorScheme })
+
+    for (const { name, shortName, slug } of MANIFEST_CASES) {
+      test(`PWA ${name}의 설치 계약과 Chromium 파싱을 유지한다`, async ({ page }) => {
+        const startUrl = slug ? `/kiosk/${slug}` : '/kiosk'
+        const manifestPath = slug ? `/pwa/kiosk-${slug}.webmanifest` : DEFAULT_MANIFEST
+        await page.goto(startUrl)
+        await expectWhiteTheme(page)
+        await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', manifestPath)
+        const response = await page.request.get(manifestPath)
+        expect(response.status()).toBe(200)
+        expect(response.headers()['content-type']).toContain('json')
+        expect(await response.json()).toEqual({
+          id: slug ? startUrl : '/',
+          start_url: startUrl,
+          scope: '/',
+          name,
+          short_name: shortName,
+          description: 'MAT 도장 회원 관리와 출석',
+          lang: 'ko',
+          display: 'standalone',
+          orientation: 'any',
+          theme_color: '#ffffff',
+          background_color: '#edf3ef',
+          prefer_related_applications: false,
+          icons: INSTALL_ICONS.map(({ src, size, purpose }) => ({
+            src,
+            sizes: `${size}x${size}`,
+            type: 'image/png',
+            purpose,
+          })),
+        })
+        const protocol = await page.context().newCDPSession(page)
+        await protocol.send('Page.enable')
+        expect(await protocol.send('Page.getAppManifest')).toMatchObject({
+          url: new URL(manifestPath, page.url()).href,
+          errors: [],
+        })
+        await protocol.detach()
+        await page.reload()
+        await expectWhiteTheme(page)
+        await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', manifestPath)
+        expect(await page.evaluate(() => window.isSecureContext)).toBe(true)
+        expect(
+          await page.evaluate(() =>
+            navigator.serviceWorker.getRegistrations().then((entries) => entries.length),
+          ),
+        ).toBe(0)
+        expect(await page.evaluate(() => caches.keys())).toEqual([])
+      })
+    }
+
+    test('PWA 직접 진입과 실제 SPA 지점 전환에서 흰색 테마와 설치 정보를 유지한다', async ({
+      page,
+    }) => {
+      await page.goto('/kiosk')
+      await expectWhiteTheme(page)
+      await page.getByRole('link', { name: '수원점', exact: true }).click()
+      await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
+        'href',
+        '/pwa/kiosk-suwon.webmanifest',
+      )
+      await expectWhiteTheme(page)
+      await page.reload()
+      await expectWhiteTheme(page)
+      await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
+        'href',
+        '/pwa/kiosk-suwon.webmanifest',
+      )
+
+      const initialDocument = await page.evaluateHandle(() => document)
+      await page.getByRole('link', { name: '관리자 화면으로 돌아가기' }).click()
+      await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', DEFAULT_MANIFEST)
+      await expectWhiteTheme(page)
+      for (const slug of ['gwangju', 'seongnam', 'suwon']) {
+        await page.getByRole('combobox', { name: '관리 지점' }).selectOption(slug)
+        await expect(page).toHaveURL(new RegExp(`/admin/${slug}$`))
+        await expectWhiteTheme(page)
+        await page.getByRole('link', { name: '태블릿 화면', exact: true }).click()
+        await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
+          'href',
+          `/pwa/kiosk-${slug}.webmanifest`,
+        )
+        await expectWhiteTheme(page)
+        await page.getByRole('link', { name: '관리자 화면으로 돌아가기' }).click()
+        await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', DEFAULT_MANIFEST)
+        await expectWhiteTheme(page)
+      }
+      expect(
+        await initialDocument.evaluate((originalDocument) => originalDocument === document),
+      ).toBe(true)
+      await initialDocument.dispose()
+
+      for (const path of ['/kiosk/unknown', '/admin', '/login']) {
+        await page.goto(path)
+        await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', DEFAULT_MANIFEST)
+        await expectWhiteTheme(page)
+      }
     })
-    const protocol = await page.context().newCDPSession(page)
-    await protocol.send('Page.enable')
-    expect(await protocol.send('Page.getAppManifest')).toMatchObject({
-      url: new URL(manifestPath, page.url()).href,
-      errors: [],
-    })
-    await protocol.detach()
-    await page.reload()
-    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', manifestPath)
-    expect(await page.evaluate(() => window.isSecureContext)).toBe(true)
-    expect(
-      await page.evaluate(() =>
-        navigator.serviceWorker.getRegistrations().then((entries) => entries.length),
-      ),
-    ).toBe(0)
-    expect(await page.evaluate(() => caches.keys())).toEqual([])
   })
 }
 
@@ -128,34 +191,4 @@ test('탭은 제공 ICO·투명 PNG를 연결하고 설치 PNG는 흰색 불투�
   }
   await expectPng(page, '/pwa/icon-192.png', 192)
   await expectPng(page, '/pwa/icon-512.png', 512)
-})
-
-test('PWA 지점 전환·잘못된 지점·관리자 이동은 현재 설치 정보를 갱신하고 공개 시작 주소만 사용한다', async ({
-  page,
-}) => {
-  await page.goto('/kiosk/suwon')
-  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
-    'href',
-    '/pwa/kiosk-suwon.webmanifest',
-  )
-  await page.getByRole('link', { name: '관리자 화면으로 돌아가기' }).click()
-  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
-    'href',
-    '/pwa/manifest.webmanifest',
-  )
-  await page.goto('/kiosk/gwangju')
-  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
-    'href',
-    '/pwa/kiosk-gwangju.webmanifest',
-  )
-  await page.goto('/kiosk/unknown')
-  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
-    'href',
-    '/pwa/manifest.webmanifest',
-  )
-  await page.goto('/admin')
-  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
-    'href',
-    '/pwa/manifest.webmanifest',
-  )
 })

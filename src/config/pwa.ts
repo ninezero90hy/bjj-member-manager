@@ -1,7 +1,7 @@
 import { branches, findBranch } from './branches.ts'
 
 export const DEFAULT_MANIFEST_PATH = '/pwa/manifest.webmanifest'
-const PWA_THEME_COLOR = '#11795e'
+const PWA_THEME_COLOR = '#ffffff'
 
 /** 공개 지점 설정으로만 설치 정보를 만들며 회원·인증 정보를 포함하지 않는다. */
 export function pwaManifests() {

@@ -1624,3 +1624,58 @@ for (const mode of ['registered', 'preview'] as const) {
     await expect(page.getByRole('heading', { name: '회원을 찾을 수 없습니다' })).toBeVisible()
   })
 }
+
+for (const width of [320, 384, 390, 430, 431, 1024]) {
+  test(`${width}px 키오스크 미리보기는 키패드와 화면 폭에 맞는 헤더 여백을 유지한다`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 721 })
+    await page.goto('/kiosk/suwon')
+    const keypad = page.locator('.keypad')
+    await expect(keypad).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+
+    const card = page.locator('.kiosk-card')
+    const geometry = await card.evaluate((element) => ({
+      bottom: element.getBoundingClientRect().bottom,
+      viewportHeight: window.visualViewport?.height ?? window.innerHeight,
+      scrollY: window.scrollY,
+    }))
+    await testInfo.attach('initial-geometry', {
+      body: JSON.stringify({ width, ...geometry }),
+      contentType: 'application/json',
+    })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    )
+    if (width === 384) {
+      expect(geometry.scrollY).toBe(0)
+      expect(geometry.bottom).toBeLessThanOrEqual(geometry.viewportHeight)
+      await page.screenshot({ path: testInfo.outputPath('initial-card.png') })
+    }
+    await page.locator('.kiosk-footer').scrollIntoViewIfNeeded()
+    await expect(page.getByRole('link', { name: '관리자 화면으로 돌아가기' })).toBeInViewport()
+    if (width === 384) await page.screenshot({ path: testInfo.outputPath('footer.png') })
+
+    const header = page.locator('.kiosk-header')
+    await expect(header).toHaveCSS('margin-bottom', width <= 430 ? '12px' : '24px')
+    const keys = keypad.getByRole('button')
+    await expect(keys).toHaveCount(12)
+    for (const key of await keys.all()) {
+      const bounds = await key.boundingBox()
+      if (!bounds) throw new Error('키패드 버튼의 실제 영역을 확인하지 못했습니다.')
+      expect(bounds.width).toBeGreaterThanOrEqual(48)
+      expect(bounds.height).toBeGreaterThanOrEqual(64)
+    }
+
+    for (const digit of '1001')
+      await page.getByRole('button', { name: `숫자 ${digit}`, exact: true }).click()
+    await expect(page.locator('.digit-slots')).toHaveAttribute(
+      'aria-label',
+      '4자리 중 4자리 입력됨',
+    )
+    await page.getByRole('button', { name: '회원 확인', exact: true }).click()
+    await expect(keypad).toHaveCount(0)
+    await expect(header).toHaveCSS('margin-bottom', '24px')
+  })
+}
