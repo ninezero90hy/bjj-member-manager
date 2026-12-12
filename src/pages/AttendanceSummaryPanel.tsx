@@ -335,13 +335,18 @@ export function AttendanceSummaryPanel({
       if (space.style.getPropertyValue('--attendance-available-height') !== next)
         space.style.setProperty('--attendance-available-height', next)
     }
-    const observer = new ResizeObserver(update)
+    let resizeFrame = 0
+    const observer = new ResizeObserver(() => {
+      window.cancelAnimationFrame(resizeFrame)
+      resizeFrame = window.requestAnimationFrame(update)
+    })
     for (const element of [main, footer, ...main.querySelectorAll('form, .page-heading')])
       observer.observe(element)
     window.addEventListener('resize', update)
     update()
     return () => {
       observer.disconnect()
+      window.cancelAnimationFrame(resizeFrame)
       window.removeEventListener('resize', update)
       space.style.removeProperty('--attendance-available-height')
     }
