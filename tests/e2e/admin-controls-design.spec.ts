@@ -144,6 +144,8 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
   )
   await search.focus()
   await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: /회원권 상품/ })).toBeFocused()
+  await page.keyboard.press('Tab')
   await expect(status).toBeFocused()
   expect(await status.evaluate((element) => getComputedStyle(element).outlineWidth)).toBe('3px')
   await status.selectOption('none')

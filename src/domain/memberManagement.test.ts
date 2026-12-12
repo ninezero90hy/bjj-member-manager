@@ -45,6 +45,24 @@ describe('서버 회원 검색 조건', () => {
       status: 'none',
     })
   })
+  it('상품 ID를 중복 제거하고 다른 검색 조건을 보존한다', () => {
+    expect(
+      parseMemberListSearch(new URLSearchParams('q=kim&status=expired&productIds=p2,p1,p2')),
+    ).toEqual({
+      q: 'kim',
+      status: 'expired',
+      productIds: ['p2', 'p1'],
+    })
+  })
+  it.each([
+    'productIds=',
+    'productIds=a,,b',
+    'productIds=a%20b',
+    'productIds=a&productIds=b',
+    `productIds=${Array.from({ length: 51 }, (_, index) => `p${index}`).join(',')}`,
+  ])('잘못된 상품 조건과 선택 한도 초과를 거절한다', (query) => {
+    expect(() => parseMemberListSearch(new URLSearchParams(query))).toThrow(RangeError)
+  })
   it('검색어·상태·페이지를 정리한다', () => {
     expect(parseMemberSearch(new URLSearchParams('q=+가상+&status=withdrawn&page=2'))).toEqual({
       q: '가상',

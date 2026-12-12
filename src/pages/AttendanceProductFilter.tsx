@@ -12,10 +12,12 @@ export function AttendanceProductFilter({
   branchId,
   value,
   onChange,
+  maxSelections,
 }: {
   branchId: string
   value: string[]
   onChange: (value: string[]) => void
+  maxSelections?: number
 }) {
   const { session, refreshSession } = useAdminAuth()
   const version = session?.admin.version
@@ -87,7 +89,8 @@ export function AttendanceProductFilter({
     }
     if (!open || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
     const options = [
-      ...(list.current?.querySelectorAll<HTMLButtonElement>('[role="option"]') ?? []),
+      ...(list.current?.querySelectorAll<HTMLButtonElement>('[role="option"]:not(:disabled)') ??
+        []),
     ]
     const current = options.findIndex((option) => option === document.activeElement)
     const next =
@@ -143,6 +146,21 @@ export function AttendanceProductFilter({
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
+          {value.length > 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                field.current?.focus()
+                onChange([])
+              }}
+            >
+              모두 해제
+            </Button>
+          )}
+          {maxSelections !== undefined && value.length >= maxSelections && (
+            <p>상품은 최대 {maxSelections}개까지 선택할 수 있습니다.</p>
+          )}
           {productState?.failed && (
             <div role="alert">
               상품 목록을 불러오지 못했습니다.
@@ -176,6 +194,9 @@ export function AttendanceProductFilter({
                   role="option"
                   tabIndex={-1}
                   aria-selected={selected}
+                  disabled={
+                    !selected && maxSelections !== undefined && value.length >= maxSelections
+                  }
                   onClick={() =>
                     onChange(
                       selected ? value.filter((id) => id !== product.id) : [...value, product.id],

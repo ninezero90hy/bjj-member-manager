@@ -29,6 +29,8 @@
 
 `GET /api/admin/dojos/:dojoId/members?q=가상&status=active`는 현재 세션·지점 권한·관리자 버전을 확인하고 primary에서 조건에 맞는 전체 회원을 이름·ID 순서로 검색한다. 검색어는 최대 100자다. 이전 링크의 page는 1~1000일 때 검증 후 무시하며, 새 목록 요청은 page를 보내지 않는다. 무효·중복 page와 미지원 조건은 거절한다. 이름과 정규화 전화번호의 부분 검색이며 SQL LIKE의 `%`·`_`·역슬래시는 문자 그대로 검색한다. 중복·미지원 파라미터와 무효 상태를 거절한다.
 
+선택적 `productIds`는 쉼표로 구분한 최대 50개 상품 ID이며 중복은 제거한다. 빈 값·잘못된 형식·반복 파라미터·한도 초과와 다른 지점의 상품은 거절한다. 판매 중지 상품도 선택할 수 있다. 현재 기간의 구매를 `purchased_at DESC, id DESC`로 고른 한 행의 상품 ID가 선택 중 하나와 일치해야 하며, 이름·전화번호 및 상태 조건과 함께 적용한다. 현재 기간에 구매가 없어 상품명이 표시되지 않는 회원은 선택 결과에서 제외한다. 상품 조건이 있으면 응답에도 `productIds`를 반환하고 클라이언트는 요청과 일치하는지 확인한다. 권한이 없으면 상품 조건 오류보다 권한 거절을 우선한다.
+
 상태는 all·active·expired·paused·withdrawn·refunded·upcoming·none이다. 탈퇴 → 회원권 없음 → 환불 → 시작 전 → 만료 → 실제 휴회 → 이용 중 순서로 판정하며 SQL 필터와 membership.ts의 포함 날짜 경계를 실제 D1에서 대조한다. 응답은 branchId·members·today이며 구 페이지 응답은 브라우저에서 거절한다. 각 회원은 registeredDate·withdrawnAt·version·현재 membership·status를 포함한다. 이력 전체를 재생해 현재 상태를 만들지 않는다.
 
 ## 인증된 회원 화면

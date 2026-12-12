@@ -27,7 +27,11 @@ type MemberRow = Omit<RegisteredMember, 'membership'> & {
   periodStatus: 'active' | 'refunded' | null
   pausesJson: string
 }
-type QueryRow = MemberRow | { allowed: number }
+type QueryRow = MemberRow | { allowed: number; unknownProducts?: number }
+
+const CURRENT_PURCHASE = `FROM membership_purchases purchase
+  WHERE purchase.dojo_id = m.dojo_id AND purchase.member_id = m.id AND purchase.period_id = p.id
+  ORDER BY purchased_at DESC, id DESC LIMIT 1`
 
 const CURRENT_MEMBER_COLUMNS = `m.id, m.dojo_id AS branchId, m.name, m.phone,
   m.belt, m.stripes, m.notes AS note, m.registered_date AS registeredDate,
@@ -36,9 +40,7 @@ const CURRENT_MEMBER_COLUMNS = `m.id, m.dojo_id AS branchId, m.name, m.phone,
   p.membership_type AS periodType, p.weekly_attendance_days AS weeklyAttendanceDays,
   p.remaining_sessions AS remainingSessions,
   CASE WHEN p.membership_type = 'sessions' THEN ${CURRENT_PERIOD_SESSION_TOTAL} END AS totalSessions,
-  (SELECT product_name_snapshot FROM membership_purchases purchase
-    WHERE purchase.dojo_id = m.dojo_id AND purchase.member_id = m.id AND purchase.period_id = p.id
-    ORDER BY purchased_at DESC, id DESC LIMIT 1) AS productName,
+  (SELECT product_name_snapshot ${CURRENT_PURCHASE}) AS productName,
   (SELECT json_group_array(json_object('startDate', actual_start_date, 'endDate', actual_end_date))
     FROM membership_pauses pause WHERE pause.dojo_id = m.dojo_id AND pause.member_id = m.id
       AND pause.period_id = p.id AND actual_start_date IS NOT NULL AND actual_end_date IS NOT NULL) AS pausesJson`
@@ -166,6 +168,7 @@ export function createMemberQueryStore(database: D1Database) {
       search: MemberListSearch,
       today: string,
       now: string,
+      invalidSearch = false,
     ): Promise<MemberList> {
       const session = database.withSession('first-primary')
       const authority = [
@@ -175,37 +178,56 @@ export function createMemberQueryStore(database: D1Database) {
         await credentialHash(actor.credential),
         now,
       ]
+      const productIds = search.productIds ?? []
+      const productsJson = JSON.stringify(productIds)
       const phoneQuery =
         /^[0-9 ()+-]+$/.test(search.q) && /\d/.test(search.q)
           ? search.q.replace(/\D/g, '')
           : search.q
-      const results = await session.batch<QueryRow>([
-        session.prepare(`SELECT ${CURRENT_MEMBER_ACTOR} AS allowed`).bind(...authority),
+      const statements = [
         session
           .prepare(
-            `SELECT ${CURRENT_MEMBER_COLUMNS} FROM members m ${CURRENT_MEMBER_JOIN}
+            `SELECT ${CURRENT_MEMBER_ACTOR} AS allowed,
+            (SELECT count(*) FROM json_each(?) requested WHERE NOT EXISTS (
+              SELECT 1 FROM membership_products product
+              WHERE product.dojo_id = ? AND product.id = requested.value
+            )) AS unknownProducts`,
+          )
+          .bind(...authority, productsJson, dojoId),
+      ]
+      if (!invalidSearch)
+        statements.push(
+          session
+            .prepare(
+              `SELECT ${CURRENT_MEMBER_COLUMNS} FROM members m ${CURRENT_MEMBER_JOIN}
           WHERE m.dojo_id = ? AND ${CURRENT_MEMBER_ACTOR}
             AND (m.name LIKE ? ESCAPE '\\' OR m.phone LIKE ? ESCAPE '\\')
             AND (? = 'all' OR (${CURRENT_MEMBER_STATUS}) = ?)
+            AND (? = '[]' OR (SELECT product_id ${CURRENT_PURCHASE}) IN (SELECT value FROM json_each(?)))
           ORDER BY m.name, m.id`,
-          )
-          .bind(
-            dojoId,
-            ...authority,
-            literalSearch(search.q),
-            literalSearch(phoneQuery),
-            search.status,
-            today,
-            today,
-            today,
-            today,
-            search.status,
-          ),
-      ])
+            )
+            .bind(
+              dojoId,
+              ...authority,
+              literalSearch(search.q),
+              literalSearch(phoneQuery),
+              search.status,
+              today,
+              today,
+              today,
+              today,
+              search.status,
+              productsJson,
+              productsJson,
+            ),
+        )
+      const results = await session.batch<QueryRow>(statements)
       if (results.some((result) => !result.success)) throw new Error('회원 조회가 실패했습니다.')
       const access = results[0].results[0]
       if (!access || !('allowed' in access) || access.allowed !== 1)
         throw new AuthError('FORBIDDEN', '현재 회원 조회 권한이 없습니다.', 403)
+      if (invalidSearch || access.unknownProducts !== 0)
+        throw new AuthError('INVALID_INPUT', '회원 검색 조건을 확인해주세요.')
       const rows = results[1].results
       const members = rows.map((row) => {
         if ('allowed' in row) throw new Error('회원 조회 형식이 잘못됐습니다.')
@@ -215,6 +237,7 @@ export function createMemberQueryStore(database: D1Database) {
         branchId: dojoId,
         members,
         today,
+        ...(productIds.length ? { productIds } : {}),
       }
     },
   }
