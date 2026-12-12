@@ -185,6 +185,8 @@ for (const width of [1280, 820]) {
 }
 
 test('회원 짧음·빈결과·760↔761·320/390·낮은창·확대 흐름', async ({ page }, testInfo) => {
+  const pageErrors: string[] = []
+  page.on('pageerror', (error) => pageErrors.push(error.message))
   const list = await memberDirectory(page)
   const input = page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })
   for (const viewport of [
@@ -261,6 +263,11 @@ test('회원 짧음·빈결과·760↔761·320/390·낮은창·확대 흐름', a
       fullPage: true,
     })
   }
+  await testInfo.attach('member-resize-page-errors.json', {
+    body: JSON.stringify(pageErrors),
+    contentType: 'application/json',
+  })
+  expect(pageErrors).toEqual([])
 })
 const dashboard: AdminDashboard = {
   branchId: 'rouge-suwon',
