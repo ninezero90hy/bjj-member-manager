@@ -41,7 +41,8 @@ export function useMemberDirectoryHeight(regionRef: RefObject<HTMLDivElement | n
     return () => {
       observer.disconnect()
       window.removeEventListener('resize', update)
-      region.style.removeProperty('--member-results-height')
+      // 효과 재연결 중 높이를 해제하면 복원한 표 scrollTop이 0으로 축소된다.
+      // 높이 값은 이 결과 DOM에만 속하며 모바일 전환 또는 DOM 제거 때 사라진다.
     }
   }, [regionRef])
 }

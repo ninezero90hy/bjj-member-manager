@@ -196,7 +196,10 @@ test('회원 짧음·빈결과·760↔761·320/390·낮은창·확대 흐름', a
   ]) {
     await page.setViewportSize(viewport)
     const last = list.getByRole('link', { name: '높이회원 24 상세 조회', exact: true })
-    await last.focus()
+    const previous = list.getByRole('link', { name: '높이회원 23 상세 조회', exact: true })
+    await previous.focus()
+    await previous.press('Tab')
+    await expect(last).toBeFocused()
     await expect(last).toBeInViewport()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width)
     const flow = await list.evaluate((element) => ({
@@ -246,6 +249,13 @@ test('회원 짧음·빈결과·760↔761·320/390·낮은창·확대 흐름', a
     await expect(input).toBeInViewport()
     await page.locator('footer').scrollIntoViewIfNeeded()
     await expect(page.locator('footer')).toBeInViewport()
+    await input.fill('높이회원')
+    await expect(page.getByRole('row')).toHaveCount(26)
+    const last = list.getByRole('link', { name: '높이회원 24 상세 조회', exact: true })
+    await list.getByRole('link', { name: '높이회원 23 상세 조회', exact: true }).focus()
+    await page.keyboard.press('Tab')
+    await expect(last).toBeFocused()
+    await expect(last).toBeInViewport()
     await page.screenshot({
       path: testInfo.outputPath(`members-css-zoom-${height}.png`),
       fullPage: true,
