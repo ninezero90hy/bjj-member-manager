@@ -26,11 +26,12 @@ export type RegisteredMember = Member & {
 export type MemberState = MembershipStatus | 'withdrawn'
 export type ManagedMember = RegisteredMember & { status: MemberState }
 export type MemberSearch = { q: string; status: MemberState | 'all'; page: number }
-export type MemberListSearch = Omit<MemberSearch, 'page'>
+export type MemberListSearch = Omit<MemberSearch, 'page'> & { productIds?: string[] }
 export type MemberList = {
   branchId: string
   members: ManagedMember[]
   today: string
+  productIds?: string[]
 }
 export const MEMBER_STATES: readonly MemberState[] = [
   'active',
@@ -43,6 +44,7 @@ export const MEMBER_STATES: readonly MemberState[] = [
 ]
 const MAX_MEMBER_PAGE = 1_000
 const MAX_MEMBER_SEARCH_LENGTH = 100
+export const MAX_MEMBER_PRODUCT_FILTERS = 50
 
 /** 탈퇴 상태를 우선하며 현재 기간·실제 휴회와 명시한 한국 날짜로 목록 상태를 구한다. */
 export function getMemberState(member: RegisteredMember, today: string): MemberState {
@@ -75,8 +77,19 @@ export function parseMemberSearch(parameters: URLSearchParams): MemberSearch {
 
 /** 기존 페이지 입력은 검증하되 회원 목록의 검색 조건에서는 제외한다. */
 export function parseMemberListSearch(parameters: URLSearchParams): MemberListSearch {
-  const { q, status } = parseMemberSearch(parameters)
-  return { q, status }
+  const values = parameters.getAll('productIds')
+  if (values.length > 1) throw new RangeError('회원권 상품 조회 조건을 확인해주세요.')
+  const remaining = new URLSearchParams(parameters)
+  remaining.delete('productIds')
+  const { q, status } = parseMemberSearch(remaining)
+  if (values.length === 0) return { q, status }
+  const ids = values[0].split(',')
+  if (
+    ids.length > MAX_MEMBER_PRODUCT_FILTERS ||
+    ids.some((id) => !/^[A-Za-z0-9_-]{1,100}$/.test(id))
+  )
+    throw new RangeError('회원권 상품 조회 조건을 확인해주세요.')
+  return { q, status, productIds: [...new Set(ids)] }
 }
 
 function invalidRegistration(): never {

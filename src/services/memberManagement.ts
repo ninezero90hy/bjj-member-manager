@@ -216,9 +216,18 @@ export const memberManagement = {
       q: search.q,
       status: search.status,
     })
+    if (search.productIds?.length) query.set('productIds', search.productIds.join(','))
     const result = record(
       await request(`${collectionPath(branchId)}?${query}`, version, { signal }),
     )
+    const expectedProducts = search.productIds ?? []
+    const returnedProducts = result.productIds ?? []
+    if (
+      !Array.isArray(returnedProducts) ||
+      returnedProducts.length !== expectedProducts.length ||
+      returnedProducts.some((id, index) => id !== expectedProducts[index])
+    )
+      throw new Error(INVALID_RESPONSE)
     const today = date(result.today)
     if (result.branchId !== branchId || !Array.isArray(result.members) || 'pagination' in result)
       throw new Error(INVALID_RESPONSE)

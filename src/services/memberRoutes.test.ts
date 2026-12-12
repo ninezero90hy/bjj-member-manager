@@ -90,7 +90,19 @@ describe('회원 목록·상세 브라우저 loader', () => {
     expect(memberManagement.find).not.toHaveBeenCalled()
   })
 
+  it('상품 조건을 URL에서 로더와 API 요청으로 전달한다', async () => {
+    const result = await loadMembersRoute(args('?q=kim&status=none&productIds=p1,p2'))
+    expect(result.search).toEqual({ q: 'kim', status: 'none', productIds: ['p1', 'p2'] })
+    expect(memberManagement.list).toHaveBeenCalledWith(
+      'synthetic-dojo',
+      result.search,
+      2,
+      expect.any(AbortSignal),
+    )
+  })
+
   it.each([
+    '?productIds=a,,b',
     '?page=0',
     '?q=one&q=two',
     '?status=unknown',
