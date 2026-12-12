@@ -2682,6 +2682,9 @@ body td > a {
   .kiosk-page {
     padding: 20px 14px;
   }
+  .kiosk-page:has(.keypad) .kiosk-header {
+    margin-bottom: 12px;
+  }
   .kiosk-card {
     padding: 27px 22px;
   }
