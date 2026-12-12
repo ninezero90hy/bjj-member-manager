@@ -187,6 +187,11 @@ for (const width of [1280, 820]) {
 test('회원 짧음·빈결과·760↔761·320/390·낮은창·확대 흐름', async ({ page }, testInfo) => {
   const pageErrors: string[] = []
   page.on('pageerror', (error) => pageErrors.push(error.message))
+  await page.addInitScript(() => {
+    const messages: string[] = []
+    window.addEventListener('error', (event) => messages.push(event.message))
+    Object.defineProperty(window, '__memberHeightWindowErrors', { value: messages })
+  })
   const list = await memberDirectory(page)
   const input = page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })
   for (const viewport of [
@@ -267,7 +272,20 @@ test('회원 짧음·빈결과·760↔761·320/390·낮은창·확대 흐름', a
     body: JSON.stringify(pageErrors),
     contentType: 'application/json',
   })
+  const windowErrors = await page.evaluate(() => {
+    const messages: unknown = Reflect.get(window, '__memberHeightWindowErrors')
+    if (!Array.isArray(messages)) throw new Error('브라우저 오류 수집을 확인할 수 없습니다.')
+    return messages.map((message: unknown) => {
+      if (typeof message !== 'string') throw new Error('브라우저 오류 형식을 확인해주세요.')
+      return message
+    })
+  })
+  await testInfo.attach('member-resize-window-errors.json', {
+    body: JSON.stringify(windowErrors),
+    contentType: 'application/json',
+  })
   expect(pageErrors).toEqual([])
+  expect(windowErrors).toEqual([])
 })
 const dashboard: AdminDashboard = {
   branchId: 'rouge-suwon',
