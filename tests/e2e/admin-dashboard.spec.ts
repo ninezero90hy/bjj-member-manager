@@ -83,8 +83,22 @@ test('서버 한국 날짜·집계·포함 경계와 상세/연장 경로를 표
   await expect(page.getByLabel('오늘 출석 인원')).toContainText('3명')
   await expect(page.getByLabel('이용 중 회원 수')).toContainText('4명')
   await expect(page.getByLabel('만료 예정 회원 수')).toContainText('2명')
-  await expect(page.getByText('종료일 2026-10-07 · 오늘 만료')).toBeVisible()
-  await expect(page.getByText('종료일 2026-10-14 · D-7')).toBeVisible()
+  await expect(
+    page.getByRole('row').filter({ hasText: '오늘회원' }).getByText('오늘 만료', { exact: true }),
+  ).toBeVisible()
+  await expect(page.getByText('D-7', { exact: true })).toBeVisible()
+  await expect(
+    page
+      .getByRole('row')
+      .filter({ hasText: '오늘회원' })
+      .getByRole('cell', { name: '2026-10-07', exact: true }),
+  ).toBeVisible()
+  await expect(
+    page
+      .getByRole('row')
+      .filter({ hasText: '경계회원' })
+      .getByRole('cell', { name: '2026-10-14', exact: true }),
+  ).toBeVisible()
   await expect(page.getByRole('link', { name: '오늘회원', exact: true })).toHaveAttribute(
     'href',
     '/admin/suwon/members/today',
@@ -100,7 +114,7 @@ test('서버 한국 날짜·집계·포함 경계와 상세/연장 경로를 표
     { width: 820, height: 1180 },
   ]) {
     await page.setViewportSize(viewport)
-    for (const row of await page.locator('.member-summary').all()) {
+    for (const row of await page.locator('.dashboard-expiry-table tbody tr').all()) {
       const name = await row.locator('a').nth(0).boundingBox()
       const renewal = await row.locator('a').nth(1).boundingBox()
       if (!name || !renewal) throw new Error('만료 회원의 상세/연장 링크가 표시되지 않았습니다')
@@ -132,16 +146,16 @@ test('기존 페이지 URL과 history에서 21명 전체를 표시하고 새 요
   })
   await page.goto('/admin/suwon?page=2')
   await expect(page.getByLabel('만료 예정 회원 수')).toContainText('21명')
-  await expect(page.locator('.member-summary')).toHaveCount(21)
+  await expect(page.locator('.dashboard-expiry-table tbody tr')).toHaveCount(21)
   await expect(page.getByRole('link', { name: '가상 만료 회원 20', exact: true })).toBeVisible()
   await expect(page.getByRole('navigation', { name: '만료 예정 회원 목록 페이지' })).toHaveCount(0)
   await page.goto('/admin/suwon?page=10000')
-  await expect(page.locator('.member-summary')).toHaveCount(21)
+  await expect(page.locator('.dashboard-expiry-table tbody tr')).toHaveCount(21)
   await page.goBack()
   await expect(page).toHaveURL(/page=2$/)
-  await expect(page.locator('.member-summary')).toHaveCount(21)
+  await expect(page.locator('.dashboard-expiry-table tbody tr')).toHaveCount(21)
   await page.goForward()
-  await expect(page.locator('.member-summary')).toHaveCount(21)
+  await expect(page.locator('.dashboard-expiry-table tbody tr')).toHaveCount(21)
   expect(requests.length).toBeGreaterThan(0)
   expect(requests.every((search) => search === '')).toBe(true)
 })
@@ -162,7 +176,7 @@ test('불완전한 구 페이지 응답은 빈 목록이나 성공으로 표시�
   await page.goto('/admin/suwon')
   await expect(page.getByRole('alert')).toBeVisible()
   await expect(page.getByLabel('만료 예정 회원 수')).toHaveCount(0)
-  await expect(page.locator('.member-summary')).toHaveCount(0)
+  await expect(page.locator('.dashboard-expiry-table tbody tr')).toHaveCount(0)
 })
 test('DB 실패와 빈 목록을 구분하고 새로고침으로 회복한다', async ({ page }) => {
   await session(page)

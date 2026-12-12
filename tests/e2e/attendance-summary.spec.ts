@@ -1912,7 +1912,7 @@ test('목록 휠과 문서 스크롤은 독립적으로 움직인다', async ({ 
 })
 
 for (const width of [761, 768]) {
-  test(`${width}px 짧은 상세의 여덟 행과 한 줄 유형 배지`, async ({ page }) => {
+  test(`${width}px 가용 높이와 352px 하한·여덟 행·한 줄 유형 배지`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     const panel = await openNavigationFixture(page, emptyRequests(), { rich: true })
     await applyRange(panel, LONG_CALENDAR_RANGE)
@@ -1926,15 +1926,28 @@ for (const width of [761, 768]) {
         0,
         8,
       )
+      const panel = element.closest('.panel')!
+      const main = panel.closest('main')!
+      const footer = main.parentElement!.querySelector('footer')!
+      const afterList =
+        panel.getBoundingClientRect().bottom -
+        bounds.bottom +
+        parseFloat(getComputedStyle(panel).marginBottom) +
+        parseFloat(getComputedStyle(main).paddingBottom)
       return {
         contentHeight,
+        availableHeight:
+          innerHeight - (bounds.top + scrollY) - footer.getBoundingClientRect().height - afterList,
         rows: rows.map((row) => {
           const box = row.getBoundingClientRect()
           return { height: box.height, top: box.top - bounds.top, bottom: box.bottom - bounds.top }
         }),
       }
     })
-    expect(Math.abs(measurement.contentHeight - 352)).toBeLessThanOrEqual(1)
+    expect(measurement.contentHeight).toBeGreaterThanOrEqual(352)
+    expect(
+      Math.abs(measurement.contentHeight - Math.max(352, measurement.availableHeight)),
+    ).toBeLessThanOrEqual(1)
     expect(measurement.rows).toHaveLength(8)
     for (const row of measurement.rows) {
       expect(row.height).toBe(44)
