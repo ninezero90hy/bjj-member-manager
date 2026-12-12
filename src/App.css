@@ -920,28 +920,19 @@ a.button-primary:not([data-slot='button']):hover {
 .attendance-product-popover [role='option'] small {
   flex-shrink: 0;
 }
-.attendance-expired-option {
-  display: grid;
-  align-content: center;
-  min-height: 44px;
-}
 .attendance-expired-field {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #50545c;
-  font-size: 14px;
-  line-height: 20px;
-  white-space: nowrap;
+  min-height: 44px;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  background: white;
+  padding: 0 12px;
   cursor: pointer;
 }
-.attendance-expired-reference {
-  color: #646b76;
-  font-size: 12px;
-  line-height: 18px;
-  white-space: nowrap;
-}
-.attendance-expired-field input {
+.attendance-range-filter .attendance-expired-field input {
+  flex-shrink: 0;
   width: 18px;
   height: 18px;
   margin: 0;

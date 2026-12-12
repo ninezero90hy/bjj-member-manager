@@ -1969,7 +1969,7 @@ for (const scenario of [
         startDate: TODAY,
         endDate: TODAY,
         q: '',
-        includeExpired: true,
+        includeExpired: false,
         members: [
           {
             memberId: 'synthetic-attendance-member',

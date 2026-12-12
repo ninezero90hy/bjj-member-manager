@@ -175,7 +175,7 @@ test('기간별 조회는 프리셋과 직접 날짜를 명시 적용하고 25�
   // 개발 StrictMode의 취소된 초기 요청 수와 별개로 모든 초기 조건은 오늘이어야 한다.
   expect(queries.length).toBeGreaterThan(0)
   for (const query of queries)
-    expect(queryConditions(query)).toMatchObject({ period: 'today', includeExpired: 'true' })
+    expect(queryConditions(query)).toMatchObject({ period: 'today', includeExpired: 'false' })
   for (const [preset, firstDate] of [
     ['1m', '2026-09-07'],
     ['3m', '2026-07-07'],
@@ -193,7 +193,7 @@ test('기간별 조회는 프리셋과 직접 날짜를 명시 적용하고 25�
     await apply.click()
     await expect
       .poll(() => queryConditions(queries.at(-1) ?? ''))
-      .toMatchObject({ period: preset, includeExpired: 'true' })
+      .toMatchObject({ period: preset, includeExpired: 'false' })
     expect(queries).toHaveLength(count + 1)
     await expect(panel).toHaveAttribute('aria-busy', 'false')
     await expect(panel.getByRole('button', { name: /출석 기록 보기$/ })).toHaveCount(25)
@@ -207,7 +207,7 @@ test('기간별 조회는 프리셋과 직접 날짜를 명시 적용하고 25�
   await apply.click()
   await expect
     .poll(() => queryConditions(queries.at(-1) ?? ''))
-    .toMatchObject({ startDate: '2026-10-01', endDate: '2026-10-08', includeExpired: 'true' })
+    .toMatchObject({ startDate: '2026-10-01', endDate: '2026-10-08', includeExpired: 'false' })
   expect(queries).toHaveLength(count + 1)
   await expect(panel).toHaveAttribute('aria-busy', 'false')
   await expect(panel.getByRole('button', { name: /출석 기록 보기$/ })).toHaveCount(25)
@@ -260,9 +260,7 @@ test('직접 범위의 역전·빈 날짜는 요청하지 않고 실패한 재�
   await apply.click()
   await expect(panel.getByRole('alert')).toContainText('출석 기록을 불러오지 못했습니다')
   await expect(panel.getByRole('button', { name: /출석 기록 보기$/ })).toHaveCount(0)
-  await expect(panel.getByText('등록된 회원과 출석 기록이 없습니다.', { exact: true })).toHaveCount(
-    0,
-  )
+  await expect(panel.getByText('검색 결과가 없습니다.', { exact: true })).toHaveCount(0)
   await expect(panel.getByText(/조회 기간: /)).toHaveCount(0)
   expect(queries).toHaveLength(initialRequests + 1)
   const windowErrors: unknown = await page.evaluate(async () => {
@@ -318,22 +316,18 @@ test('프리셋 재조회는 서버 자정을 반영하고 지연 응답은 새 
   await apply.click()
   await started
   await expect(panel.getByRole('status')).toContainText('불러오는 중')
-  await expect(panel.getByText('등록된 회원과 출석 기록이 없습니다.', { exact: true })).toHaveCount(
-    0,
-  )
+  await expect(panel.getByText('검색 결과가 없습니다.', { exact: true })).toHaveCount(0)
   await start.fill('2026-09-01')
   await end.fill('2026-09-30')
   release?.()
   await expect(panel).toHaveAttribute('aria-busy', 'false')
-  await expect(
-    panel.getByText('등록된 회원과 출석 기록이 없습니다.', { exact: true }),
-  ).toBeVisible()
+  await expect(panel.getByText('검색 결과가 없습니다.', { exact: true })).toBeVisible()
   await expect(period).toHaveValue('custom')
   await expect(start).toHaveValue('2026-09-01')
   await expect(end).toHaveValue('2026-09-30')
   expect(queryConditions(queries.at(-1) ?? '')).toMatchObject({
     period: '3m',
-    includeExpired: 'true',
+    includeExpired: 'false',
   })
 })
 test('회원 목록 최초 조회 실패는 자동 재시도나 빈 출석으로 표시하지 않고 명시 조회로 회복한다', async ({
@@ -350,9 +344,7 @@ test('회원 목록 최초 조회 실패는 자동 재시도나 빈 출석으로
   })
   await page.goto('/admin/suwon/attendance')
   await expect(page.getByRole('alert')).toContainText('출석 기록을 불러오지 못했습니다')
-  await expect(page.getByText('등록된 회원과 출석 기록이 없습니다.', { exact: true })).toHaveCount(
-    0,
-  )
+  await expect(page.getByText('검색 결과가 없습니다.', { exact: true })).toHaveCount(0)
   const failedRequests = queries.length
   expect(failedRequests).toBeGreaterThan(0)
   await page.clock.runFor(30_000)
@@ -366,7 +358,7 @@ test('회원 목록 최초 조회 실패는 자동 재시도나 빈 출석으로
   expect(queries).toHaveLength(failedRequests + 1)
   expect(queryConditions(queries.at(-1) ?? '')).toMatchObject({
     period: 'today',
-    includeExpired: 'true',
+    includeExpired: 'false',
   })
   await expect(page).toHaveURL(/\/admin\/suwon\/attendance$/)
 })
@@ -773,7 +765,7 @@ for (const mode of ['취소', '늦은 성공'] as const) {
         .click()
       await expect.poll(() => gwangjuResponses).toEqual([200])
       await expect(page).toHaveURL(/\/admin\/gwangju\/attendance$/)
-      const empty = page.getByText('등록된 회원과 출석 기록이 없습니다.', { exact: true })
+      const empty = page.getByText('검색 결과가 없습니다.', { exact: true })
       await expect(empty).toBeVisible()
       expect(suwonRequests).toBe(1)
       if (mode === '취소') await expect.poll(() => failedRequests).toEqual(['net::ERR_ABORTED'])
@@ -2008,9 +2000,7 @@ for (const device of ['desktop', 'mobile'] as const) {
             .map((event) => event.result),
         )
         .toEqual([200])
-      await expect(
-        page.getByText('등록된 회원과 출석 기록이 없습니다.', { exact: true }),
-      ).toBeVisible()
+      await expect(page.getByText('검색 결과가 없습니다.', { exact: true })).toBeVisible()
       if (device === 'mobile')
         await expect(page.locator('dialog[aria-label="관리자 메뉴"]')).not.toBeVisible()
       await expect

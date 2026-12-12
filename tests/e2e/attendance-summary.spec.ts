@@ -218,6 +218,7 @@ async function openCalendar(page: Page, requests = emptyRequests()) {
   await page.goto('/admin/suwon/attendance')
   const panel = attendancePanel(page)
   await expect(panel.getByLabel('시작일', { exact: true })).toHaveValue(CALENDAR_TODAY)
+  await panel.getByRole('checkbox', { name: '만료 회원 포함', exact: true }).check()
   await applyRange(panel)
   await expect(
     panel.getByRole('button', { name: '김민준 출석 기록 보기', exact: true }),
@@ -571,9 +572,24 @@ for (const width of [320, 390, 1280, 1440]) {
     await expect(panel.getByRole('heading', { name: '회원별 출석 목록' })).toBeVisible()
     await expect(panel.getByText(/^회원권 상태 기준일 /)).toHaveCount(0)
     await expect(panel.getByText(/^출석 조회 기간 \d{4}-/)).toHaveCount(0)
-    await expect(
-      panel.getByRole('checkbox', { name: '만료 회원 포함', exact: true }),
-    ).toHaveAccessibleDescription('현재 회원권 상태 기준')
+    const expiredCheckbox = panel.getByRole('checkbox', { name: '만료 회원 포함', exact: true })
+    const expiredControl = expiredCheckbox.locator('..')
+    await expect(panel.getByText('현재 회원권 상태 기준', { exact: true })).toHaveCount(0)
+    await expect(expiredControl).toHaveCSS('height', '44px')
+    await expect(expiredControl).toHaveCSS('border-top-width', '1px')
+    const expiredBox = await expiredControl.boundingBox()
+    expect(expiredBox).not.toBeNull()
+    if (expiredBox) {
+      expect(expiredBox.x).toBeGreaterThanOrEqual(0)
+      expect(expiredBox.x + expiredBox.width).toBeLessThanOrEqual(width)
+      if (width >= 1280) {
+        const queryBox = await panel
+          .getByRole('button', { name: '조회', exact: true })
+          .boundingBox()
+        expect(queryBox?.y).toBe(expiredBox.y)
+        expect(queryBox?.height).toBe(expiredBox.height)
+      }
+    }
     const choice = panel.getByRole('button', { name: '김민준 출석 기록 보기', exact: true }).first()
     await expect(choice).toHaveCSS('font-size', '14px')
     await expect(choice).toHaveCSS('line-height', '20px')
@@ -1214,9 +1230,12 @@ for (const change of ['branch', 'permission'] as const) {
         },
       }),
     )
+    const gwangjuQueries: string[] = []
     await page.route('**/api/admin/dojos/rouge-gwangju/attendances/members?*', (route) => {
+      const url = new URL(route.request().url())
+      gwangjuQueries.push(url.search)
       const response: AttendanceMembersResult = {
-        ...membersResponse(new URL(route.request().url())),
+        ...membersResponse(url),
         branchId: 'rouge-gwangju',
         members: [],
       }
@@ -1235,6 +1254,7 @@ for (const change of ['branch', 'permission'] as const) {
     await page.goto('/admin/suwon/attendance')
     const panel = attendancePanel(page)
     await expect(panel.getByLabel('시작일', { exact: true })).toHaveValue(CALENDAR_TODAY)
+    await panel.getByRole('checkbox', { name: '만료 회원 포함', exact: true }).check()
     await applyRange(panel)
     const gate = responseGate()
     const started = responseGate()
@@ -1307,8 +1327,12 @@ for (const change of ['branch', 'permission'] as const) {
     await expect(page).toHaveURL(/\/admin\/gwangju/)
     await page.getByRole('link', { name: '출석 기록', exact: true }).click()
     await expect(
-      attendancePanel(page).getByText('등록된 회원과 출석 기록이 없습니다.', { exact: true }),
+      attendancePanel(page).getByText('검색 결과가 없습니다.', { exact: true }),
     ).toBeVisible()
+    await expect(
+      attendancePanel(page).getByRole('checkbox', { name: '만료 회원 포함', exact: true }),
+    ).not.toBeChecked()
+    expect(queryConditions(gwangjuQueries[0])).toMatchObject({ includeExpired: 'false' })
     gate.resolve()
     await finished.promise
     await verifyLateOutcome()
@@ -1357,6 +1381,80 @@ test('조회 중에는 확정 제출을 막고 서버 자정 이후 응답은 �
   expect(requests.all).toHaveLength(0)
 })
 
+test('출석 첫 조회는 만료를 제외하고 체크 후 조회할 때만 결과를 바꾼다', async ({ page }) => {
+  const requests = emptyRequests()
+  await session(page)
+  await attendanceRoutes(page, requests)
+  await page.goto('/admin/suwon/attendance')
+  const panel = attendancePanel(page)
+  const checkbox = panel.getByRole('checkbox', { name: '만료 회원 포함', exact: true })
+  const submit = panel.getByRole('button', { name: '조회', exact: true })
+  const expired = panel.getByText('만료', { exact: true })
+  await expect(panel.getByRole('heading', { name: '회원별 출석 목록' })).toBeVisible()
+  await expect(checkbox).not.toBeChecked()
+  await expect(expired).toHaveCount(0)
+  expect(queryConditions(requests.list[0])).toMatchObject({ includeExpired: 'false' })
+  const initialRequests = requests.list.length
+
+  await submit.focus()
+  await page.keyboard.press('Shift+Tab')
+  await expect(checkbox).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(checkbox).toBeChecked()
+  await expect(expired).toHaveCount(0)
+  expect(requests.list).toHaveLength(initialRequests)
+  await submit.click()
+  await expect(expired).toBeVisible()
+  expect(queryConditions(requests.list.at(-1) ?? '').includeExpired).toBe('true')
+
+  await checkbox.uncheck()
+  await expect(expired).toBeVisible()
+  await submit.click()
+  await expect(expired).toHaveCount(0)
+  expect(queryConditions(requests.list.at(-1) ?? '').includeExpired).toBe('false')
+})
+
+for (const includeExpired of [true, false]) {
+  test(`주소에 명시된 만료 포함 ${includeExpired}와 이름을 첫 화면에 유지한다`, async ({
+    page,
+  }) => {
+    const requests = emptyRequests()
+    await session(page)
+    await attendanceRoutes(page, requests)
+    const query = new URLSearchParams({ includeExpired: String(includeExpired), q: '김민준' })
+    await page.goto(`/admin/suwon/attendance?${query}`)
+    const panel = attendancePanel(page)
+    await expect(panel.getByLabel('이름', { exact: true })).toHaveValue('김민준')
+    await expect(panel.getByRole('checkbox', { name: '만료 회원 포함', exact: true })).toBeChecked({
+      checked: includeExpired,
+    })
+    await expect(
+      panel.getByRole('button', { name: '김민준 출석 기록 보기', exact: true }),
+    ).toHaveCount(includeExpired ? 2 : 1)
+    expect(requests.list.map(queryConditions)).toMatchObject([
+      { includeExpired: String(includeExpired), q: '김민준' },
+    ])
+  })
+}
+
+test('만료 제외로 비어 있는 결과와 전체 조회의 미등록 안내를 구분한다', async ({ page }) => {
+  const requests = emptyRequests()
+  await session(page)
+  await attendanceRoutes(page, requests)
+  await page.route('**/api/admin/dojos/rouge-suwon/attendances/members?*', (route) => {
+    const url = new URL(route.request().url())
+    return route.fulfill({ json: { ...membersResponse(url), members: [] } })
+  })
+  await page.goto('/admin/suwon/attendance')
+  const panel = attendancePanel(page)
+  await expect(panel.getByText('검색 결과가 없습니다.', { exact: true })).toBeVisible()
+  await panel.getByRole('checkbox', { name: '만료 회원 포함', exact: true }).check()
+  await panel.getByRole('button', { name: '조회', exact: true }).click()
+  await expect(
+    panel.getByText('등록된 회원과 출석 기록이 없습니다.', { exact: true }),
+  ).toBeVisible()
+})
+
 // 이름·만료 여부는 서버 조회의 확정 조건이며 입력 중에는 이전 성공 결과를 유지한다.
 test('이름 입력과 지우기는 이전 결과를 유지하고 조회에서 기간·이름·만료 조건을 함께 확정한다', async ({
   page,
@@ -1369,7 +1467,7 @@ test('이름 입력과 지우기는 이전 결과를 유지하고 조회에서 �
   await expect(includeExpired).toBeChecked()
   expect(queryConditions(requests.list[0])).toMatchObject({
     period: 'today',
-    includeExpired: 'true',
+    includeExpired: 'false',
   })
   const previousRequests = requests.list.length
   await search.fill('민준')
@@ -1594,12 +1692,12 @@ async function openNavigationFixture(
       if (options.records) return count
       return member.count
     }
-    const rows = members.map((member) => ({
-      ...member,
-      count: countFor(member),
-    }))
+    const result = membersResponse(url)
+    const rows = members
+      .filter((member) => result.includeExpired || !member.expired)
+      .map((member) => ({ ...member, count: countFor(member) }))
     return route.fulfill({
-      json: { ...membersResponse(url), members: rows } satisfies AttendanceMembersResult,
+      json: { ...result, members: rows } satisfies AttendanceMembersResult,
     })
   })
   await page.route('**/api/admin/dojos/rouge-suwon/members/*/attendances/range?*', (route) => {
@@ -1616,6 +1714,10 @@ async function openNavigationFixture(
   })
   await page.goto('/admin/suwon/attendance')
   const panel = attendancePanel(page)
+  if (options.rich) {
+    await panel.getByRole('checkbox', { name: '만료 회원 포함', exact: true }).check()
+    await panel.getByRole('button', { name: '조회', exact: true }).click()
+  }
   await expect(panel.getByRole('button', { name: /가상회원.* 출석 기록 보기/ })).toHaveCount(
     options.memberCount ?? 35,
   )
