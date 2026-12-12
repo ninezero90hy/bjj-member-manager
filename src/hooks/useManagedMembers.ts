@@ -12,7 +12,8 @@ export function useManagedMembers(branchId: string, search: MemberListSearch, me
     loaded.branchId !== branchId ||
     loaded.memberId !== memberId ||
     loaded.search.q !== search.q.trim() ||
-    loaded.search.status !== search.status
+    loaded.search.status !== search.status ||
+    JSON.stringify(loaded.search.productIds ?? []) !== JSON.stringify(search.productIds ?? [])
   )
     return { loading: true }
   return { loading: false, result: loaded.result, error: loaded.error }

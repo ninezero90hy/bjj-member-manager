@@ -73,6 +73,27 @@ export async function verifyDeviceRuntime(
       .prepare('UPDATE members SET current_period_id=? WHERE id=?')
       .bind(runtimePeriod, runtimeMember),
   ])
+  await database
+    .prepare(
+      `INSERT INTO membership_purchases
+       (id, dojo_id, member_id, period_id, product_id, product_name_snapshot, duration_months_snapshot,
+        sales_terms_snapshot_json, calculated_start_date, calculated_end_date, created_by_admin_id, purchased_at, created_at,
+        membership_type, weekly_attendance_days, total_sessions, initial_remaining_sessions, initial_remaining_reason)
+       SELECT ?, dojo_id, ?, ?, product_id, product_name_snapshot, duration_months_snapshot,
+        sales_terms_snapshot_json, ?, ?, created_by_admin_id, ?, ?,
+        membership_type, weekly_attendance_days, total_sessions, initial_remaining_sessions, initial_remaining_reason
+       FROM membership_purchases WHERE id = 'fixture-suwon-active-purchase'`,
+    )
+    .bind(
+      crypto.randomUUID(),
+      runtimeMember,
+      runtimePeriod,
+      addDays(today, -1),
+      addDays(today, 30),
+      now.toISOString(),
+      now.toISOString(),
+    )
+    .run()
   const runtimeActor = { ...actor, credential }
   const worker = await unstable_dev(
     new URL('../tests/fixtures/device-runtime-worker.ts', import.meta.url).pathname,
@@ -112,6 +133,32 @@ export async function verifyDeviceRuntime(
     })
     assert.equal(memberDirectory.status, 200)
     assert.equal(memberDirectory.headers.get('Cache-Control'), 'no-store')
+    const productPath = `${membersPath}?q=HTTP%20synthetic&status=active&productIds=rouge-suwon-month-1`
+    const filtered = await runtimeFetch(productPath, { headers: adminHeaders })
+    assert.equal(filtered.status, 200)
+    const filteredBody: unknown = await filtered.json()
+    assert(
+      filteredBody &&
+        typeof filteredBody === 'object' &&
+        'members' in filteredBody &&
+        Array.isArray(filteredBody.members),
+    )
+    assert(
+      filteredBody.members.some(
+        (member: unknown) =>
+          member && typeof member === 'object' && 'id' in member && member.id === runtimeMember,
+      ),
+    )
+    assert('productIds' in filteredBody)
+    assert.deepEqual(filteredBody.productIds, ['rouge-suwon-month-1'])
+    for (const productIds of ['bad%21', 'rouge-gwangju-month-1']) {
+      const path = `${membersPath}?productIds=${productIds}`
+      assert.equal((await runtimeFetch(path, { headers: adminHeaders })).status, 400)
+      assert.equal(
+        (await runtimeFetch(path, { headers: { ...adminHeaders, Cookie: '' } })).status,
+        401,
+      )
+    }
     const removedExport = await runtimeFetch(`/api/admin/dojos/${dojo}/member-export`, {
       headers: adminHeaders,
     })

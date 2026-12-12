@@ -1,0 +1,91 @@
+.dashboard-expiry-panel .dashboard-expiry-scroll {
+  height: var(--dashboard-list-height, auto);
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+.dashboard-expiry-panel .dashboard-expiry-empty {
+  height: auto;
+  min-height: var(--dashboard-list-height, 0px);
+  overflow: visible;
+}
+.dashboard-expiry-panel .dashboard-expiry-table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+.dashboard-expiry-panel .dashboard-expiry-table th,
+.dashboard-expiry-panel .dashboard-expiry-table td {
+  height: 44px;
+  padding: 0 8px;
+  text-align: left;
+  vertical-align: middle;
+  border: 0;
+  box-shadow: inset 0 -1px 0 var(--ui-border);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.dashboard-expiry-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--ui-muted);
+}
+.dashboard-expiry-table th:first-child {
+  width: 21%;
+}
+.dashboard-expiry-table th:nth-child(4) {
+  width: 19%;
+}
+.dashboard-expiry-table a {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  max-width: 100%;
+  font-weight: 600;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1100px) {
+  .dashboard-expiry-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .dashboard-expiry-table tbody,
+  .dashboard-expiry-table tr {
+    display: block;
+  }
+  .dashboard-expiry-table tr {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--ui-border);
+  }
+  .dashboard-expiry-panel .dashboard-expiry-table td {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr);
+    align-items: center;
+    width: 100%;
+    height: auto;
+    min-height: 32px;
+    border: 0;
+  }
+  .dashboard-expiry-table td::before {
+    content: attr(data-label);
+    color: var(--ui-muted-foreground);
+  }
+}
+@media (max-width: 760px) {
+  .dashboard-expiry-panel .dashboard-expiry-scroll {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+}

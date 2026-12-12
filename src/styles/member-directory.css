@@ -1,0 +1,25 @@
+@media (min-width: 761px) {
+  .member-directory .member-results {
+    min-height: var(--member-results-height);
+  }
+
+  .member-directory .member-directory-scroll {
+    height: var(--member-results-height);
+    overflow-y: auto;
+    scroll-padding-top: 40px;
+  }
+
+  .member-directory-scroll thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #f7f7f8;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 1024px) {
+  .member-directory-scroll thead th:first-child,
+  .member-directory-scroll thead th:last-child {
+    z-index: 3;
+  }
+}

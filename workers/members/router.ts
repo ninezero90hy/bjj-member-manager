@@ -149,14 +149,17 @@ export async function memberManagementResponse(
         if (!member) throw new AuthError('MEMBER_NOT_FOUND', '회원을 찾을 수 없습니다.', 404)
         return authJson({ branchId, member, today, environment: environmentName })
       }
+      let search
+      let invalidSearch = false
+      try {
+        search = parseMemberListSearch(url.searchParams)
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error
+        invalidSearch = true
+        search = { q: '', status: 'all' as const }
+      }
       return authJson({
-        ...(await queries.list(
-          actor,
-          branchId,
-          parseMemberListSearch(url.searchParams),
-          today,
-          now,
-        )),
+        ...(await queries.list(actor, branchId, search, today, now, invalidSearch)),
         environment: environmentName,
       })
     }

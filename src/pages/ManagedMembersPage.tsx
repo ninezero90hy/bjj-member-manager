@@ -4,7 +4,7 @@ import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
 import { Table } from '../components/ui/table'
 import { Card } from '../components/ui/card'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { formatPhoneNumber } from '../domain/phone'
 import { ArrowLeft, ArrowRight, Search } from 'lucide-react'
 import {
@@ -12,6 +12,7 @@ import {
   useLocation,
   useNavigate,
   useNavigation,
+  useNavigationType,
   useParams,
   useRevalidator,
 } from 'react-router'
@@ -21,6 +22,7 @@ import { SelectControl } from '../components/SelectControl'
 import { statusLabels } from '../config/statusLabels'
 import {
   MEMBER_STATES,
+  MAX_MEMBER_PRODUCT_FILTERS,
   parseMemberListSearch,
   type ManagedMember,
   type MemberListSearch,
@@ -31,9 +33,14 @@ import { useMemberRegistration } from '../hooks/useMemberRegistration'
 import { MemberDetailWorkspace, type MemberDetailTab } from './MemberDetailWorkspace'
 import type { HistoryTab } from './MemberHistoryPanel'
 import { PagePlaceholder } from '../components/PagePlaceholder'
+import { AttendanceProductFilter } from './AttendanceProductFilter'
+import { useMemberDirectoryHeight } from '../hooks/useMemberDirectoryHeight'
+import '../styles/member-directory.css'
 
 const memberStateLabels = { ...statusLabels, withdrawn: '탈퇴' }
 const DEFAULT_SEARCH: MemberListSearch = { q: '', status: 'all' }
+let memberDirectoryReturn:
+  { key: string; href: string; top: number; left: number; windowY: number } | undefined
 
 function readSearch(search: string): MemberListSearch {
   const parameters = new URLSearchParams(search)
@@ -49,6 +56,7 @@ function searchParameters(search: MemberListSearch) {
   const parameters = new URLSearchParams()
   if (search.q) parameters.set('q', search.q)
   if (search.status !== 'all') parameters.set('status', search.status)
+  if (search.productIds?.length) parameters.set('productIds', search.productIds.join(','))
   return parameters.toString()
 }
 
@@ -60,7 +68,24 @@ function MemberStateBadge({ member }: { member: ManagedMember }) {
 /** 검색 대기에 회원 정보를 남기지 않고 직전 결과 영역의 높이만 보존한다. */
 function MemberResults({ pending, children }: { pending: boolean; children: ReactNode }) {
   const region = useRef<HTMLDivElement>(null)
+  const location = useLocation()
+  const navigationType = useNavigationType()
   const [settledHeight, setSettledHeight] = useState(0)
+  useMemberDirectoryHeight(region)
+  useLayoutEffect(() => {
+    const saved = memberDirectoryReturn
+    const list = region.current?.querySelector<HTMLElement>('.member-directory-scroll')
+    if (pending || navigationType !== 'POP' || saved?.key !== location.key || !list) return
+    const link = Array.from(list.querySelectorAll('a')).find(
+      (candidate) => candidate.getAttribute('href') === saved.href,
+    )
+    if (!link) return
+    list.scrollTop = saved.top
+    list.scrollLeft = saved.left
+    window.scrollTo(0, saved.windowY)
+    link.focus({ preventScroll: true })
+    memberDirectoryReturn = undefined
+  }, [pending, navigationType, location.key])
   useEffect(() => {
     if (pending || !region.current) return
     const observer = new ResizeObserver(([entry]) => {
@@ -74,8 +99,28 @@ function MemberResults({ pending, children }: { pending: boolean; children: Reac
     <div
       ref={region}
       className="member-results"
-      style={{ minHeight: pending ? settledHeight : undefined }}
+      style={{
+        minHeight: pending
+          ? `max(${settledHeight}px, var(--member-results-height, 0px))`
+          : undefined,
+      }}
       aria-busy={pending}
+      onClickCapture={(event) => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
+          return
+        if (!(event.target instanceof Element)) return
+        const link = event.target.closest('a')
+        const list = link?.closest('.member-directory-scroll')
+        const href = link?.getAttribute('href')
+        if (!list || !href) return
+        memberDirectoryReturn = {
+          key: location.key,
+          href,
+          top: list.scrollTop,
+          left: list.scrollLeft,
+          windowY: window.scrollY,
+        }
+      }}
     >
       {children}
     </div>
@@ -326,6 +371,12 @@ export function ManagedMembersPage() {
               onChange={(event) => setSearch({ ...search, q: event.target.value }, true)}
             />
           </label>
+          <AttendanceProductFilter
+            branchId={branch.id}
+            value={search.productIds ?? []}
+            onChange={(productIds) => setSearch({ ...search, productIds })}
+            maxSelections={MAX_MEMBER_PRODUCT_FILTERS}
+          />
           <label className="filter-field">
             <span>회원권 상태</span>
             <SelectControl

@@ -219,7 +219,14 @@ test('기간별 조회는 프리셋과 직접 날짜를 명시 적용하고 25�
 
 test('직접 범위의 역전·빈 날짜는 요청하지 않고 실패한 재조회에 기존 성공 결과를 남기지 않는다', async ({
   page,
-}) => {
+}, info) => {
+  const pageErrors: string[] = []
+  page.on('pageerror', (error) => pageErrors.push(error.message))
+  await page.addInitScript(() => {
+    const messages: string[] = []
+    window.addEventListener('error', (event) => messages.push(event.message))
+    Object.defineProperty(window, '__attendanceRangeWindowErrors', { value: messages })
+  })
   await session(page)
   const queries: string[] = []
   let failRefresh = false
@@ -258,6 +265,18 @@ test('직접 범위의 역전·빈 날짜는 요청하지 않고 실패한 재�
   )
   await expect(panel.getByText(/조회 기간: /)).toHaveCount(0)
   expect(queries).toHaveLength(initialRequests + 1)
+  const windowErrors: unknown = await page.evaluate(async () => {
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    )
+    return Reflect.get(window, '__attendanceRangeWindowErrors')
+  })
+  await info.attach('attendance-range-errors.json', {
+    body: JSON.stringify({ pageErrors, windowErrors }),
+    contentType: 'application/json',
+  })
+  expect(pageErrors).toEqual([])
+  expect(windowErrors).toEqual([])
 })
 
 test('프리셋 재조회는 서버 자정을 반영하고 지연 응답은 새 날짜 초안을 덮어쓰지 않는다', async ({

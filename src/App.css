@@ -1262,6 +1262,14 @@ body
 .member-other-actions > summary {
   list-style: none;
 }
+.member-summary-actions > [data-slot='button'],
+.member-summary-actions > .member-other-actions > summary {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  padding-inline: 16px;
+  font-size: 14px;
+  line-height: 20px;
+}
 .member-other-actions > summary::-webkit-details-marker {
   display: none;
 }
@@ -1532,6 +1540,10 @@ body
 .purchase-contract p {
   margin: 8px 0 0;
 }
+.purchase-contract.purchase-contract-compact p {
+  font-size: 14px;
+  line-height: 20px;
+}
 .membership-action-current,
 .membership-action-result {
   padding: 12px;
@@ -1603,8 +1615,18 @@ body
   .member-summary-actions {
     width: 100%;
   }
-  .member-summary-actions > :is(.button, [data-slot='button']) {
-    flex: 1 1 auto;
+  /* 기존 버튼이 줄을 바꾸던 너비를 유지한다. */
+  .member-summary-actions > [data-slot='button'] {
+    flex: 1 1 169px;
+  }
+  .member-summary-actions > [data-summary-purchase='initial'] {
+    flex-basis: 138px;
+  }
+  .member-summary-actions > [data-summary-purchase='renewal'] {
+    flex-basis: 155px;
+  }
+  .member-summary-actions > .member-summary-edit-trigger {
+    flex-basis: 157px;
   }
   .member-other-actions {
     width: 100%;

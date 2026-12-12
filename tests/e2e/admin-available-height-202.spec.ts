@@ -1,0 +1,652 @@
+import {
+  resolveAttendanceRange,
+  parseAttendanceRangeSearch,
+} from '../../src/domain/adminAttendance.ts'
+import { expect, test, type Page } from '@playwright/test'
+import type { AdminSession } from '../../src/domain/admin.ts'
+import type { AdminDashboard } from '../../src/domain/adminDashboard.ts'
+import type { ManagedMember, MemberList } from '../../src/domain/memberManagement.ts'
+import type { ManagedProduct } from '../../src/domain/productManagement.ts'
+
+const today = '2026-10-07'
+const directoryMembers: ManagedMember[] = Array.from({ length: 25 }, (_, index) => ({
+  id: `directory-height-${index}`,
+  branchId: 'rouge-suwon',
+  name: `높이회원 ${String(index).padStart(2, '0')}`,
+  phone: '01000000000',
+  registeredDate: today,
+  note: '',
+  belt: 'white',
+  stripes: 0,
+  version: 1,
+  withdrawnAt: null,
+  status: 'none',
+}))
+
+async function memberDirectory(page: Page) {
+  await session(page)
+  const product: ManagedProduct = {
+    id: 'height-product',
+    branchId: 'rouge-suwon',
+    name: '높이 검증 상품',
+    type: 'months',
+    durationMonths: 1,
+    weeklyAttendanceDays: 7,
+    isActive: true,
+    version: 1,
+    salesTerms: '',
+  }
+  await page.route('**/api/admin/dojos/rouge-suwon/products', (route) =>
+    route.fulfill({ json: { branchId: 'rouge-suwon', products: [product] } }),
+  )
+  await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) => {
+    const parameters = new URL(route.request().url()).searchParams
+    const q = parameters.get('q') ?? ''
+    const result: MemberList = {
+      branchId: 'rouge-suwon',
+      today,
+      members: directoryMembers.filter((member) => member.name.includes(q)),
+      productIds: parameters.get('productIds')?.split(','),
+    }
+    return route.fulfill({ json: { ...result, environment: 'test' } })
+  })
+  const member = directoryMembers.at(-1)!
+  await page.route(`**/api/admin/dojos/rouge-suwon/members/${member.id}`, (route) =>
+    route.fulfill({ json: { branchId: member.branchId, member, today, environment: 'test' } }),
+  )
+  await page.route(`**/members/${member.id}/history`, (route) =>
+    route.fulfill({
+      json: {
+        branchId: member.branchId,
+        memberId: member.id,
+        periods: [],
+        purchases: [],
+        payments: [],
+        refunds: [],
+        pauses: [],
+        changes: [],
+      },
+    }),
+  )
+  await page.route(`**/members/${member.id}/changes`, (route) =>
+    route.fulfill({ json: { branchId: member.branchId, memberId: member.id, entries: [] } }),
+  )
+  await page.goto('/admin/suwon/members')
+  await expect(page.getByRole('row')).toHaveCount(26)
+  return page.getByRole('region', { name: '회원 목록 표', exact: true })
+}
+
+for (const viewport of [
+  { width: 1920, height: 929 },
+  { width: 1280, height: 800 },
+]) {
+  test(`회원 표 가용높이·고정헤더·25행·키보드 ${viewport.width}`, async ({ page }, testInfo) => {
+    await page.setViewportSize(viewport)
+    const list = await memberDirectory(page)
+    const metrics = await list.evaluate((element) => {
+      const panel = element.closest('.panel')!
+      const main = element.closest('main')!
+      const footer = main.parentElement!.querySelector('footer')!
+      const style = getComputedStyle(panel)
+      const after =
+        Number.parseFloat(style.paddingBottom) +
+        Number.parseFloat(style.borderBottomWidth) +
+        Number.parseFloat(style.marginBottom) +
+        Number.parseFloat(getComputedStyle(main).paddingBottom)
+      return {
+        available:
+          innerHeight -
+          (element.getBoundingClientRect().top + scrollY) -
+          after -
+          footer.getBoundingClientRect().height,
+        height: element.getBoundingClientRect().height,
+        scrollHeight: element.scrollHeight,
+        clientHeight: element.clientHeight,
+        footerTop: footer.getBoundingClientRect().top,
+        panelBottom: panel.getBoundingClientRect().bottom,
+        gap:
+          Number.parseFloat(style.marginBottom) +
+          Number.parseFloat(getComputedStyle(main).paddingBottom),
+      }
+    })
+    expect(Math.abs(metrics.height - Math.max(88, metrics.available))).toBeLessThan(2)
+    expect(Math.abs(metrics.footerTop - metrics.panelBottom - metrics.gap)).toBeLessThan(2)
+    expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight)
+    if (viewport.height === 929) expect(metrics.clientHeight).toBeGreaterThan(44 * 8)
+    const header = list.getByRole('columnheader').first()
+    const top = await header.evaluate((element) => element.getBoundingClientRect().top)
+    const windowY = await page.evaluate(() => scrollY)
+    await list.focus()
+    await list.press('End')
+    const last = list.getByRole('link', { name: '높이회원 24 상세 조회', exact: true })
+    await last.focus()
+    await expect(last).toBeInViewport()
+    expect(await list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+    expect(await page.evaluate(() => scrollY)).toBe(windowY)
+    expect(
+      Math.abs((await header.evaluate((element) => element.getBoundingClientRect().top)) - top),
+    ).toBeLessThan(2)
+    await page.keyboard.press('Shift+Tab')
+    await expect(
+      list.getByRole('link', { name: '높이회원 23 상세 조회', exact: true }),
+    ).toBeFocused()
+    await expect(
+      page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }),
+    ).toBeInViewport()
+    await testInfo.attach('member-height-metrics.json', {
+      body: JSON.stringify(metrics),
+      contentType: 'application/json',
+    })
+    await page.screenshot({ path: testInfo.outputPath('members.png'), fullPage: true })
+  })
+}
+
+for (const width of [1280, 820]) {
+  test(`회원 상품·상태·검색 조합 상세→Back 표 위치와 초점 ${width}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 })
+    const list = await memberDirectory(page)
+    await page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }).fill('높이회원')
+    await page.getByRole('combobox', { name: '회원권 상태' }).selectOption('none')
+    await page.getByRole('button', { name: /회원권 상품/ }).click()
+    await page.getByRole('option', { name: '높이 검증 상품', exact: true }).click()
+    await page.getByRole('searchbox', { name: '상품명 검색' }).press('Escape')
+    await expect(page).toHaveURL(/productIds=height-product/)
+    await expect(page.getByRole('row')).toHaveCount(26)
+    const last = list.getByRole('link', { name: '높이회원 24 상세 조회', exact: true })
+    await last.focus()
+    await list.evaluate((element) => {
+      element.scrollLeft = element.scrollWidth
+    })
+    const before = await list.evaluate((element) => ({
+      top: element.scrollTop,
+      left: element.scrollLeft,
+    }))
+    const url = page.url()
+    await last.press('Enter')
+    await expect(page.getByRole('heading', { name: '높이회원 24', exact: true })).toBeVisible()
+    await page.goBack()
+    await expect(page).toHaveURL(url)
+    await expect(page.getByRole('row')).toHaveCount(26)
+    await expect(last).toBeFocused()
+    await expect
+      .poll(() =>
+        list.evaluate((element) => ({ top: element.scrollTop, left: element.scrollLeft })),
+      )
+      .toEqual(before)
+    await expect(page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })).toHaveValue(
+      '높이회원',
+    )
+    await expect(page.getByRole('combobox', { name: '회원권 상태' })).toHaveValue('none')
+    await testInfo.attach('member-back-scroll.json', {
+      body: JSON.stringify(before),
+      contentType: 'application/json',
+    })
+  })
+}
+
+test('회원 짧음·빈결과·760↔761·320/390·낮은창·확대 흐름', async ({ page }, testInfo) => {
+  const pageErrors: string[] = []
+  page.on('pageerror', (error) => pageErrors.push(error.message))
+  await page.addInitScript(() => {
+    const messages: string[] = []
+    window.addEventListener('error', (event) => messages.push(event.message))
+    Object.defineProperty(window, '__memberHeightWindowErrors', { value: messages })
+  })
+  const list = await memberDirectory(page)
+  const input = page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })
+  for (const viewport of [
+    { width: 761, height: 800 },
+    { width: 760, height: 800 },
+    { width: 320, height: 640 },
+    { width: 390, height: 844 },
+    { width: 1280, height: 450 },
+  ]) {
+    await page.setViewportSize(viewport)
+    const last = list.getByRole('link', { name: '높이회원 24 상세 조회', exact: true })
+    const previous = list.getByRole('link', { name: '높이회원 23 상세 조회', exact: true })
+    await previous.focus()
+    await previous.press('Tab')
+    await expect(last).toBeFocused()
+    await expect(last).toBeInViewport()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width)
+    const flow = await list.evaluate((element) => ({
+      height: element.clientHeight,
+      scroll: element.scrollHeight,
+      horizontal: element.scrollWidth > element.clientWidth,
+      lastPosition: getComputedStyle(element.querySelector('td:last-child')!).position,
+      firstPosition: getComputedStyle(element.querySelector('td:first-child')!).position,
+    }))
+    if (viewport.width <= 760) {
+      expect(flow.height).toBe(flow.scroll)
+      expect(flow.horizontal).toBe(true)
+      expect(flow.firstPosition).toBe('static')
+    }
+    if (viewport.width <= 1024) expect(flow.lastPosition).toBe('sticky')
+    if (viewport.width === 761) expect(flow.firstPosition).toBe('sticky')
+    if (viewport.height === 450)
+      expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(
+        viewport.height,
+      )
+    await testInfo.attach(`member-flow-${viewport.width}.json`, {
+      body: JSON.stringify(flow),
+      contentType: 'application/json',
+    })
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await input.fill('높이회원 00')
+  await expect(page.getByRole('row')).toHaveCount(2)
+  const shortHeight = await page
+    .locator('.member-results')
+    .evaluate((element) => element.getBoundingClientRect().height)
+  await input.fill('없는회원')
+  await expect(
+    page.getByRole('heading', { name: '검색 결과가 없습니다', exact: true }),
+  ).toBeVisible()
+  await expect
+    .poll(() =>
+      page.locator('.member-results').evaluate((element) => element.getBoundingClientRect().height),
+    )
+    .toBe(shortHeight)
+  for (const height of [800, 450]) {
+    await page.setViewportSize({ width: 1280, height })
+    await page.locator('.member-directory').evaluate((element) => {
+      element.style.zoom = '2'
+    })
+    await input.focus()
+    await expect(input).toBeInViewport()
+    await page.locator('footer').scrollIntoViewIfNeeded()
+    await expect(page.locator('footer')).toBeInViewport()
+    await input.fill('높이회원')
+    await expect(page.getByRole('row')).toHaveCount(26)
+    const last = list.getByRole('link', { name: '높이회원 24 상세 조회', exact: true })
+    await list.getByRole('link', { name: '높이회원 23 상세 조회', exact: true }).focus()
+    await page.keyboard.press('Tab')
+    await expect(last).toBeFocused()
+    await expect(last).toBeInViewport()
+    await page.screenshot({
+      path: testInfo.outputPath(`members-css-zoom-${height}.png`),
+      fullPage: true,
+    })
+  }
+  await testInfo.attach('member-resize-page-errors.json', {
+    body: JSON.stringify(pageErrors),
+    contentType: 'application/json',
+  })
+  const windowErrors = await page.evaluate(() => {
+    const messages: unknown = Reflect.get(window, '__memberHeightWindowErrors')
+    if (!Array.isArray(messages)) throw new Error('브라우저 오류 수집을 확인할 수 없습니다.')
+    return messages.map((message: unknown) => {
+      if (typeof message !== 'string') throw new Error('브라우저 오류 형식을 확인해주세요.')
+      return message
+    })
+  })
+  await testInfo.attach('member-resize-window-errors.json', {
+    body: JSON.stringify(windowErrors),
+    contentType: 'application/json',
+  })
+  expect(pageErrors).toEqual([])
+  expect(windowErrors).toEqual([])
+})
+const dashboard: AdminDashboard = {
+  branchId: 'rouge-suwon',
+  today,
+  expiryThrough: '2026-10-14',
+  attendanceCount: 3,
+  activeCount: 40,
+  expiringCount: 40,
+  members: Array.from({ length: 40 }, (_, index) => ({
+    id: `height-member-${index}`,
+    name: `가상회원 ${String(index).padStart(2, '0')}`,
+    endDate: index === 0 ? today : '2026-10-14',
+    phoneLast4: '0000',
+    registeredDate: '2024-02-29',
+    productName: index === 0 ? null : '가상 1개월권',
+  })),
+}
+async function session(page: Page) {
+  const current: AdminSession = {
+    admin: {
+      id: 'height-admin',
+      name: '가상관리자',
+      email: 'height@example.test',
+      role: 'branch_admin',
+      version: 1,
+    },
+    dojos: [{ id: 'rouge-suwon', slug: 'suwon', name: '수원점' }],
+    csrfToken: 'synthetic-height-csrf',
+    expiresAt: '2099-01-01T00:00:00.000Z',
+  }
+  await page.route('**/api/admin/auth/config', (route) =>
+    route.fulfill({
+      json: {
+        enabled: true,
+        configured: true,
+        previewEnabled: false,
+        clientId: 'synthetic-client',
+      },
+    }),
+  )
+  await page.route('**/api/admin/me', (route) => route.fulfill({ json: current }))
+}
+
+for (const viewport of [
+  { width: 1920, height: 929 },
+  { width: 1280, height: 800 },
+]) {
+  test(`현황 가용높이·고정 제목·7열·밀도·키보드 마지막행 ${viewport.width}`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize(viewport)
+    await session(page)
+    await page.route('**/dashboard', (route) => route.fulfill({ json: dashboard }))
+    await page.goto('/admin/suwon')
+    const panel = page.getByRole('region', { name: '만료 예정 회원', exact: true })
+    const list = panel.locator('.dashboard-expiry-scroll')
+    await expect(panel.getByRole('columnheader')).toHaveCount(7)
+    await expect(panel.getByRole('columnheader', { name: '상태', exact: true })).toHaveCount(0)
+    await expect(panel.getByRole('columnheader').last()).toHaveText('회원권 연장')
+    await expect(panel.getByRole('columnheader').last().locator('.sr-only')).toBeAttached()
+    await expect(panel.getByRole('row').nth(1)).toContainText('0000')
+    await expect(panel.getByRole('row').nth(1)).toContainText('—')
+    const metrics = await panel.evaluate((element) => {
+      const list = element.querySelector('.dashboard-expiry-scroll')!
+      const main = element.closest('main')!
+      const footer = main.parentElement!.querySelector('footer')!
+      const style = getComputedStyle(element)
+      const row = element.querySelector('tbody tr')!
+      return {
+        bottom: element.getBoundingClientRect().bottom,
+        footerTop: footer.getBoundingClientRect().top,
+        after:
+          Number.parseFloat(style.marginBottom) +
+          Number.parseFloat(getComputedStyle(main).paddingBottom),
+        listHeight: list.clientHeight,
+        scrollHeight: list.scrollHeight,
+        rowHeight: row.getBoundingClientRect().height,
+        fontSize: getComputedStyle(row).fontSize,
+      }
+    })
+    expect(Math.abs(metrics.footerTop - metrics.bottom - metrics.after)).toBeLessThan(2)
+    expect(metrics.listHeight).toBeGreaterThanOrEqual(88)
+    expect(metrics.scrollHeight).toBeGreaterThan(metrics.listHeight)
+    expect(metrics.rowHeight).toBe(44)
+    expect(metrics.fontSize).toBe('14px')
+    const y = await page.evaluate(() => scrollY)
+    const titleTop = await panel
+      .getByRole('heading')
+      .evaluate((element) => element.getBoundingClientRect().top)
+    const last = panel.getByRole('link', { name: '회원권 연장 · 가상회원 39', exact: true })
+    await last.focus()
+    await expect(last).toBeFocused()
+    expect(await list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+    expect(await page.evaluate(() => scrollY)).toBe(y)
+    expect(
+      await panel.getByRole('heading').evaluate((element) => element.getBoundingClientRect().top),
+    ).toBe(titleTop)
+    await expect(panel.getByRole('link', { name: '회원 목록', exact: true })).toBeInViewport()
+    await expect(last).toHaveAttribute('href', '/admin/suwon/members/height-member-39?purchase=1')
+    await page.keyboard.press('Shift+Tab')
+    await expect(panel.getByRole('link', { name: '가상회원 39', exact: true })).toBeFocused()
+    for (const target of [last, panel.getByRole('link', { name: '가상회원 39', exact: true })]) {
+      const bounds = await target.boundingBox()
+      expect(bounds?.width).toBeGreaterThanOrEqual(44)
+      expect(bounds?.height).toBeGreaterThanOrEqual(44)
+    }
+    await testInfo.attach('layout-metrics.json', {
+      body: JSON.stringify(metrics),
+      contentType: 'application/json',
+    })
+    await page.screenshot({ path: testInfo.outputPath('dashboard.png'), fullPage: true })
+  })
+}
+
+test('현황 짧은/빈/구응답·긴이름·같은뒤4·반응형 경계를 보존한다', async ({ page }, testInfo) => {
+  await session(page)
+  let response: AdminDashboard = {
+    ...dashboard,
+    activeCount: 2,
+    expiringCount: 2,
+    members: [
+      {
+        id: 'long-name',
+        name: '동명회원 길이가 매우 길어도 다른 열과 겹치지 않는 합성 이름',
+        endDate: today,
+        phoneLast4: '0000',
+        registeredDate: '2024-02-29',
+        productName: '아주 긴 가상 회원권 이름과 판매 당시 스냅샷',
+      },
+      { id: 'legacy', name: '동명회원', endDate: today },
+    ],
+  }
+  await page.route('**/dashboard', (route) => route.fulfill({ json: response }))
+  await page.goto('/admin/suwon')
+  const panel = page.getByRole('region', { name: '만료 예정 회원', exact: true })
+  await expect(panel.getByRole('row').last()).toContainText('—')
+  for (const viewport of [
+    { width: 1280, height: 500 },
+    { width: 761, height: 800 },
+    { width: 760, height: 800 },
+    { width: 390, height: 844 },
+    { width: 320, height: 640 },
+  ]) {
+    await page.setViewportSize(viewport)
+    await expect(
+      panel.getByRole('link', { name: '회원권 연장 · 동명회원', exact: true }),
+    ).toBeVisible()
+    await panel.getByRole('link', { name: '회원권 연장 · 동명회원', exact: true }).focus()
+    const dimensions = await panel.locator('.dashboard-expiry-scroll').evaluate((element) => ({
+      client: element.clientHeight,
+      scroll: element.scrollHeight,
+      overflow: getComputedStyle(element).overflowY,
+      documentWidth: document.documentElement.scrollWidth,
+      width: innerWidth,
+    }))
+    expect(dimensions.documentWidth).toBeLessThanOrEqual(dimensions.width)
+    if (viewport.width <= 760) {
+      expect(dimensions.overflow).toBe('visible')
+      expect(dimensions.scroll).toBe(dimensions.client)
+    }
+    await page.screenshot({
+      path: testInfo.outputPath(`dashboard-${viewport.width}-${viewport.height}.png`),
+      fullPage: true,
+    })
+  }
+  response = { ...dashboard, activeCount: 0, expiringCount: 0, members: [] }
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.reload()
+  await expect(
+    panel.getByRole('heading', { name: '7일 이내 만료 예정 회원이 없습니다' }),
+  ).toBeVisible()
+  expect(
+    await panel
+      .locator('.dashboard-expiry-scroll')
+      .evaluate((element) => element.scrollHeight === element.clientHeight),
+  ).toBe(true)
+  for (const height of [500, 450]) {
+    await page.setViewportSize({ width: 1280, height })
+    const empty = panel.locator('.dashboard-expiry-scroll')
+    await expect(empty).toHaveCSS('overflow-y', 'visible')
+    expect(await empty.evaluate((element) => element.scrollHeight === element.clientHeight)).toBe(
+      true,
+    )
+    const titleBottom = await panel
+      .getByRole('heading', { name: '7일 이내 만료 예정 회원이 없습니다' })
+      .evaluate((element) => element.getBoundingClientRect().bottom)
+    const footerTop = await page
+      .locator('footer')
+      .evaluate((element) => element.getBoundingClientRect().top)
+    expect(titleBottom).toBeLessThan(footerTop)
+  }
+})
+
+async function attendance(page: Page) {
+  await session(page)
+  await page.route('**/api/admin/dojos/rouge-suwon/products', (route) =>
+    route.fulfill({ json: { branchId: 'rouge-suwon', products: [] } }),
+  )
+  const rangeFor = (url: URL) =>
+    resolveAttendanceRange(parseAttendanceRangeSearch(url.searchParams, today), today)
+  await page.route('**/api/admin/dojos/rouge-suwon/attendances?*', (route) =>
+    route.fulfill({
+      json: {
+        branchId: 'rouge-suwon',
+        today,
+        ...rangeFor(new URL(route.request().url())),
+        entries: [],
+      },
+    }),
+  )
+  await page.route('**/api/admin/dojos/rouge-suwon/attendances/members?*', (route) => {
+    const url = new URL(route.request().url())
+    const rangeUrl = new URL(url)
+    for (const key of ['q', 'includeExpired', 'selectedMemberId', 'productIds'])
+      rangeUrl.searchParams.delete(key)
+    const q = url.searchParams.get('q') ?? ''
+    return route.fulfill({
+      json: {
+        branchId: 'rouge-suwon',
+        today,
+        ...rangeFor(rangeUrl),
+        q,
+        includeExpired: url.searchParams.get('includeExpired') !== 'false',
+        ...(url.searchParams.has('selectedMemberId') ? { excludedSelectedMemberId: null } : {}),
+        members: dashboard.members
+          .filter((member) => member.name.includes(q))
+          .map((member) => ({
+            memberId: member.id,
+            name: member.name,
+            phoneLast4: '0000',
+            count: 0,
+            expired: false,
+          })),
+      },
+    })
+  })
+  await page.route('**/api/admin/dojos/rouge-suwon/members/*/attendances/range?*', (route) => {
+    const url = new URL(route.request().url())
+    return route.fulfill({
+      json: {
+        branchId: 'rouge-suwon',
+        today,
+        ...rangeFor(url),
+        memberId: url.pathname.split('/')[6],
+        entries: [],
+      },
+    })
+  })
+  await page.goto('/admin/suwon/attendance')
+  const panel = page.getByRole('region', { name: '기간별 출석 기록', exact: true })
+  await expect(panel.getByRole('button', { name: /가상회원.*출석 기록 보기/ })).toHaveCount(40)
+  return panel
+}
+
+for (const viewport of [
+  { width: 1920, height: 929 },
+  { width: 1280, height: 800 },
+]) {
+  test(`출석 가용높이·352하한·44행·빈 결과 ${viewport.width}`, async ({ page }, testInfo) => {
+    await page.setViewportSize(viewport)
+    const panel = await attendance(page)
+    const list = panel.getByRole('group', { name: '회원별 출석 목록', exact: true })
+    const budget = await list.evaluate((element) => {
+      const panel = element.closest('.panel')!
+      const main = panel.closest('main')!
+      const footer = main.parentElement!.querySelector('footer')!
+      const bounds = element.getBoundingClientRect()
+      const after =
+        panel.getBoundingClientRect().bottom -
+        bounds.bottom +
+        Number.parseFloat(getComputedStyle(panel).marginBottom) +
+        Number.parseFloat(getComputedStyle(main).paddingBottom)
+      return Math.max(
+        352,
+        innerHeight - (bounds.top + scrollY) - footer.getBoundingClientRect().height - after,
+      )
+    })
+    await expect
+      .poll(async () => Math.abs((await list.evaluate((element) => element.clientHeight)) - budget))
+      .toBeLessThanOrEqual(1)
+    expect(await list.evaluate((element) => element.clientHeight)).toBeGreaterThanOrEqual(352)
+    if (viewport.height === 929) expect(budget).toBeGreaterThan(352)
+    const before = await list.evaluate((element) => ({
+      y: scrollY,
+      top: element.scrollTop,
+      height: element.clientHeight,
+    }))
+    expect(
+      await panel
+        .getByRole('button', { name: '가상회원 00 출석 기록 보기', exact: true })
+        .evaluate((element) => element.getBoundingClientRect().height),
+    ).toBe(44)
+    await list.hover({ position: { x: 20, y: 20 } })
+    const wheelStart = await list.evaluate((element) => ({ y: scrollY, top: element.scrollTop }))
+    await page.mouse.wheel(0, 600)
+    await expect
+      .poll(() => list.evaluate((element) => element.scrollTop))
+      .toBeGreaterThan(wheelStart.top)
+    expect(await page.evaluate(() => scrollY)).toBe(wheelStart.y)
+    const last = panel.getByRole('button', { name: '가상회원 39 출석 기록 보기', exact: true })
+    await last.focus()
+    await page.keyboard.press('Enter')
+    await expect(last).toHaveAttribute('aria-pressed', 'true')
+    const detail = panel.getByRole('region', { name: '선택 회원 출석 기록', exact: true })
+    await expect(detail).toContainText('기간 전체 총 0회')
+    await page.keyboard.press('Tab')
+    await expect(detail.getByRole('link', { name: '가상회원 39', exact: true })).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    await expect(last).toBeFocused()
+    await testInfo.attach('attendance-initial.json', {
+      body: JSON.stringify(before),
+      contentType: 'application/json',
+    })
+    await page.screenshot({ path: testInfo.outputPath('attendance.png'), fullPage: true })
+    await page.setViewportSize({ width: 1280, height: 450 })
+    await expect
+      .poll(() => list.evaluate((element) => element.clientHeight))
+      .toBeGreaterThanOrEqual(352)
+    expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(
+      true,
+    )
+    await panel.getByLabel('이름', { exact: true }).fill('없는회원')
+    await panel.getByRole('button', { name: '조회', exact: true }).click()
+    await expect(panel.getByText('검색 결과가 없습니다.', { exact: true })).toBeVisible()
+    expect(
+      await panel
+        .locator('.attendance-calendar-space')
+        .evaluate((element) => element.getBoundingClientRect().height),
+    ).toBeGreaterThanOrEqual(352)
+  })
+}
+
+test('출석 760↔761·320/390·긴달력·문서 흐름과 선택/초점', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const panel = await attendance(page)
+  await panel.getByLabel('시작일', { exact: true }).fill('2025-10-08')
+  await panel.getByLabel('종료일', { exact: true }).fill(today)
+  await panel.getByRole('button', { name: '조회', exact: true }).click()
+  const selected = panel.getByRole('button', { name: '가상회원 20 출석 기록 보기', exact: true })
+  await selected.click()
+  const detail = panel.getByRole('region', { name: '선택 회원 출석 기록', exact: true })
+  await expect(detail).toContainText('기간 전체 총 0회')
+  await detail.locator('summary').click()
+  const link = detail.getByRole('link', { name: '가상회원 20', exact: true })
+  await link.focus()
+  for (const width of [761, 760, 390, 320, 761]) {
+    await page.setViewportSize({ width, height: 800 })
+    await expect(link).toBeFocused()
+    await expect(selected).toHaveAttribute('aria-pressed', 'true')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    const flow = await detail.evaluate((element) => ({
+      overflow: getComputedStyle(element).overflowY,
+      inline: Boolean(element.closest('.attendance-calendar-member')),
+      height: element.getBoundingClientRect().height,
+    }))
+    expect(flow.overflow).toBe('visible')
+    expect(flow.inline).toBe(width <= 760)
+    await testInfo.attach(`flow-${width}.json`, {
+      body: JSON.stringify(flow),
+      contentType: 'application/json',
+    })
+    await page.screenshot({ path: testInfo.outputPath(`attendance-${width}.png`), fullPage: true })
+  }
+})

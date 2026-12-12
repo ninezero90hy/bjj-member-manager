@@ -1,3 +1,8 @@
+import { verifyDashboardDisplay } from './verify-admin-dashboard-display.ts'
+import {
+  assertRawAdminDashboard,
+  verifyRawAdminDashboardGuards,
+} from './verify-admin-dashboard-raw.ts'
 import { createMemberQueryStore } from '../workers/members/queries.ts'
 import { getMemberState } from '../src/domain/memberManagement.ts'
 import { daysUntil } from '../src/domain/membership.ts'
@@ -37,6 +42,9 @@ async function verifyDashboardExactSizes(database: D1Database, actor: MemberActo
         id: fixture.memberId,
         name: '출석검증회원',
         endDate: index === 0 ? today : '2040-01-08',
+        phoneLast4: '9918',
+        registeredDate: TODAY,
+        productName: null,
       }))
       .sort((a, b) => {
         if (a.endDate !== b.endDate) return a.endDate < b.endDate ? -1 : 1
@@ -67,6 +75,7 @@ async function verifyDashboardExactSizes(database: D1Database, actor: MemberActo
 
 /** 로컬 D1의 전체 집계·포함 경계·목록과 현재 권한 거절을 확인한다. */
 export async function verifyAdminDashboardQueries(database: D1Database, actor: MemberActor) {
+  await verifyDashboardDisplay(database, actor)
   await verifyDashboardExactSizes(database, actor)
   const read = () => readAdminDashboard(database, actor, DOJO, TODAY, ATTENDANCE_NOW)
   const before = await read()
@@ -79,6 +88,9 @@ export async function verifyAdminDashboardQueries(database: D1Database, actor: M
         id: fixture.memberId,
         name: '출석검증회원',
         endDate: index === 0 ? TODAY : '2026-10-14',
+        phoneLast4: '9918',
+        registeredDate: TODAY,
+        productName: null,
       })),
     ].sort((a, b) => {
       if (a.endDate !== b.endDate) return a.endDate < b.endDate ? -1 : 1
@@ -589,15 +601,20 @@ export async function verifyAdminDashboardHttp(database: D1Database, rootActor: 
   const response = await invoke('?page=1')
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('Cache-Control'), 'no-store')
+  const raw: unknown = await response.json()
+  assertRawAdminDashboard(raw)
+  verifyRawAdminDashboardGuards(raw)
   assert.deepEqual(
-    parseAdminDashboard(await response.json(), DOJO),
+    parseAdminDashboard(raw, DOJO),
     await readAdminDashboard(database, actor, DOJO, TODAY, ATTENDANCE_NOW),
   )
   const expected = await readAdminDashboard(database, actor, DOJO, TODAY, ATTENDANCE_NOW)
   for (const query of ['', '?page=2', '?page=10000']) {
     const legacy = await invoke(query)
     assert.equal(legacy.status, 200)
-    assert.deepEqual(parseAdminDashboard(await legacy.json(), DOJO), expected)
+    const legacyRaw: unknown = await legacy.json()
+    assertRawAdminDashboard(legacyRaw)
+    assert.deepEqual(parseAdminDashboard(legacyRaw, DOJO), expected)
   }
   for (const query of [
     '?date=2026-10-06',
@@ -737,7 +754,11 @@ export async function verifyAdminDashboardHttp(database: D1Database, rootActor: 
     .prepare('UPDATE members SET withdrawn_at=? WHERE id=?')
     .bind(ATTENDANCE_NOW, fixture.memberId)
     .run()
+  await createAdminSessionStore(database).revoke(actor.credential, ATTENDANCE_NOW)
+  const revoked = await invoke()
+  assert.equal(revoked.status, 401)
+  assert.equal(revoked.headers.get('Cache-Control'), 'no-store')
   console.log(
-    '홈 HTTP 현재 지점/권한/버전·비활성/만료·Origin·입력·no-store·DB 실패·한국 자정·운영 TEST_TODAY 무시 검증 통과.',
+    '홈 HTTP 현재 지점/권한/버전·비활성/회수/만료·Origin·입력·no-store·DB 실패·한국 자정·운영 TEST_TODAY 무시 검증 통과.',
   )
 }

@@ -308,6 +308,51 @@ export function AttendanceSummaryPanel({
     useAttendanceSelectionScroll(desktop && enabled, revision)
 
   useLayoutEffect(() => {
+    const space = spaceRef.current
+    const main = space?.closest('main')
+    const footer = main?.parentElement?.querySelector('footer')
+    if (!enabled || !desktop || !space || !main || !footer) return
+    const update = () => {
+      // 바닥글 위치는 콘텐츠에 따라 움직이므로 높이와 각 조상의 하단 여백만 사용한다.
+      let bottomSpacing = Number.parseFloat(getComputedStyle(main).paddingBottom)
+      let ancestor = space.parentElement
+      while (ancestor && ancestor !== main) {
+        const style = getComputedStyle(ancestor)
+        bottomSpacing +=
+          Number.parseFloat(style.paddingBottom) +
+          Number.parseFloat(style.borderBottomWidth) +
+          Number.parseFloat(style.marginBottom)
+        ancestor = ancestor.parentElement
+      }
+      const height = Math.max(
+        352,
+        window.innerHeight -
+          (space.getBoundingClientRect().top + window.scrollY) -
+          footer.getBoundingClientRect().height -
+          bottomSpacing,
+      )
+      const next = `${height}px`
+      if (space.style.getPropertyValue('--attendance-available-height') !== next)
+        space.style.setProperty('--attendance-available-height', next)
+    }
+    let resizeFrame = 0
+    const observer = new ResizeObserver(() => {
+      window.cancelAnimationFrame(resizeFrame)
+      resizeFrame = window.requestAnimationFrame(update)
+    })
+    for (const element of [main, footer, ...main.querySelectorAll('form, .page-heading')])
+      observer.observe(element)
+    window.addEventListener('resize', update)
+    update()
+    return () => {
+      observer.disconnect()
+      window.cancelAnimationFrame(resizeFrame)
+      window.removeEventListener('resize', update)
+      space.style.removeProperty('--attendance-available-height')
+    }
+  }, [desktop, enabled, result, spaceRef])
+
+  useLayoutEffect(() => {
     committedRevision.current = revision
   }, [revision])
 
@@ -614,7 +659,9 @@ export function AttendanceSummaryPanel({
           조회한 뒤 회원을 선택해주세요.
         </p>
       )}
-      <div ref={spaceRef}>{renderMembers()}</div>
+      <div ref={spaceRef} className="attendance-calendar-space">
+        {renderMembers()}
+      </div>
     </div>
   )
 }

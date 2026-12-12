@@ -22,8 +22,12 @@
 
 .attendance-calendar-list-area {
   position: relative;
-  min-height: 352px;
+  min-height: var(--attendance-available-height, 352px);
   min-width: 0;
+}
+
+.attendance-calendar-space {
+  min-height: var(--attendance-available-height, 352px);
 }
 
 .attendance-calendar-members {
@@ -272,6 +276,10 @@
   }
 
   .attendance-calendar-list-area {
+    min-height: 0;
+  }
+
+  .attendance-calendar-space {
     min-height: 0;
   }
 

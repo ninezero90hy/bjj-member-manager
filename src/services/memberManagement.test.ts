@@ -76,6 +76,19 @@ describe('인증 회원 API 계약', () => {
     })
     expect(new Headers(options?.headers).get('X-Bjj-Admin-Version')).toBe('2')
   })
+  it('선택 상품을 전송하고 응답의 상품 조건이 일치할 때만 표시한다', async () => {
+    const selected = { ...search, productIds: ['product-a', 'product-b'] }
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(Response.json({ ...directory, productIds: selected.productIds }))
+    vi.stubGlobal('fetch', fetchMock)
+    await memberManagement.list(member.branchId, selected, 1)
+    expect(fetchMock.mock.calls[0][0]).toContain('productIds=product-a%2Cproduct-b')
+    for (const productIds of [undefined, ['product-a'], ['product-b', 'product-a']]) {
+      fetchMock.mockResolvedValueOnce(Response.json({ ...directory, productIds }))
+      await expect(memberManagement.list(member.branchId, selected, 1)).rejects.toThrow()
+    }
+  })
   it.each([
     { ...directory, branchId: 'foreign' },
     { ...directory, members: [{ ...member, branchId: 'foreign' }] },

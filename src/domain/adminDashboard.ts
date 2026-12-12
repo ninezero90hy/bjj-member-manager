@@ -1,7 +1,14 @@
 import { addDays, daysUntil, dashboardExpiryThrough } from './membership.ts'
 
 const MAX_DASHBOARD_PAGE = 10000
-export type ExpiringMember = { id: string; name: string; endDate: string }
+export type ExpiringMember = {
+  id: string
+  name: string
+  endDate: string
+  phoneLast4?: string
+  registeredDate?: string
+  productName?: string | null
+}
 export type AdminDashboard = {
   branchId: string
   today: string
@@ -36,6 +43,21 @@ function count(value: unknown) {
   return value
 }
 
+function displayFields(member: Record<string, unknown>) {
+  const phoneLast4 = member.phoneLast4
+  if ('phoneLast4' in member && (typeof phoneLast4 !== 'string' || !/^\d{4}$/.test(phoneLast4)))
+    throw new RangeError('전화번호 뒤 네 자리를 확인해주세요.')
+  return {
+    ...('phoneLast4' in member ? { phoneLast4: text(phoneLast4) } : {}),
+    ...('registeredDate' in member
+      ? { registeredDate: addDays(text(member.registeredDate), 0) }
+      : {}),
+    ...('productName' in member
+      ? { productName: member.productName === null ? null : text(member.productName) }
+      : {}),
+  }
+}
+
 /** 지점·서버 날짜·포함 경계와 전체 집계를 검증한다. */
 export function parseAdminDashboard(value: unknown, branchId: string): AdminDashboard {
   const result = record(value)
@@ -58,7 +80,7 @@ export function parseAdminDashboard(value: unknown, branchId: string): AdminDash
       endDate = addDays(text(member.endDate), 0)
     if (daysUntil(endDate, today) < 0 || endDate > expiryThrough)
       throw new RangeError('만료 예정 날짜를 확인해주세요.')
-    return { id: text(member.id), name: text(member.name), endDate }
+    return { id: text(member.id), name: text(member.name), endDate, ...displayFields(member) }
   })
   if (
     members.length !== expiringCount ||
