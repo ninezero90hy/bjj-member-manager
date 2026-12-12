@@ -71,8 +71,12 @@ for (const width of [1280, 320, 390]) {
     await clear.focus()
     await clear.press('Enter')
     await expect(page.getByRole('searchbox', { name: '상품명 검색' })).toBeFocused()
-    await expect(page).toHaveURL(/q=kim.*status=expired/)
-    expect(new URL(page.url()).searchParams.has('productIds')).toBe(false)
+    await expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.get('q') === 'kim' &&
+        url.searchParams.get('status') === 'expired' &&
+        !url.searchParams.has('productIds'),
+    )
     await page.goBack()
     await expect(page).toHaveURL(/productIds=/)
     await page.reload()
