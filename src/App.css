@@ -29,7 +29,7 @@
 .login-panel p {
   color: var(--ui-muted-foreground);
   font-size: 14px;
-  line-height: 1.65;
+  line-height: 20px;
 }
 .login-panel .login-brand {
   display: flex;
@@ -296,12 +296,10 @@
 .account-edit-form p,
 .account-dojo-choices p {
   color: #646b76;
-  font-size: 16px;
-  line-height: 24px;
-}
-.account-edit-form > p {
   font-size: 14px;
   line-height: 20px;
+}
+.account-edit-form > p {
   font-weight: 400;
 }
 .account-detail {
@@ -626,8 +624,8 @@
 }
 .page-description {
   color: #646b76;
-  font-size: 16px;
-  line-height: 24px;
+  font-size: 14px;
+  line-height: 20px;
   margin-bottom: 0;
 }
 :is(a.button:not([data-slot='button']), summary.button) {
@@ -1262,14 +1260,6 @@ body
 .member-other-actions > summary {
   list-style: none;
 }
-.member-summary-actions > [data-slot='button'],
-.member-summary-actions > .member-other-actions > summary {
-  min-inline-size: 44px;
-  min-block-size: 44px;
-  padding-inline: 16px;
-  font-size: 14px;
-  line-height: 20px;
-}
 .member-other-actions > summary::-webkit-details-marker {
   display: none;
 }
@@ -1464,8 +1454,8 @@ body
 }
 .admin-action-dialog-heading p {
   margin: 8px 0 0;
-  font-size: 16px;
-  line-height: 24px;
+  font-size: 14px;
+  line-height: 20px;
   color: #50545c;
 }
 .button.admin-action-dialog-close {
@@ -1481,8 +1471,8 @@ body
 }
 .admin-action-dialog-body p {
   color: #50545c;
-  font-size: 16px;
-  line-height: 24px;
+  font-size: 14px;
+  line-height: 20px;
 }
 .admin-action-dialog-body .form-error {
   color: #b42332;
@@ -1753,6 +1743,57 @@ body .settings-device-register:hover:not(:disabled) {
 .settings-list-table.table-scroll {
   overflow-x: auto;
 }
+.settings-list .table-scroll:focus-visible {
+  outline-offset: -3px;
+}
+
+/* 상단 탐색과 작업 버튼은 그대로 두고 내용이 긴 표만 바닥글 위에서 스크롤한다. */
+@media (min-width: 1025px) and (min-height: 650px) {
+  .admin-shell:has(.settings-workspace) {
+    height: 100dvh;
+    min-height: 100dvh;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .admin-shell:has(.settings-workspace) .page-content,
+  .page-content > div:has(> .settings-workspace),
+  .settings-workspace,
+  .settings-workspace .settings-tabpanel:not([hidden]),
+  .settings-workspace .settings-list {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .admin-shell:has(.settings-workspace) .footer,
+  .settings-workspace > :is(.page-heading, .settings-tabs),
+  .settings-workspace .settings-list > :not(.settings-list-table) {
+    flex-shrink: 0;
+  }
+
+  .settings-workspace .settings-list-table {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .settings-workspace .settings-list-table > .table-scroll {
+    height: 100%;
+  }
+
+  .settings-workspace .settings-list .table-scroll {
+    overflow: auto;
+    overscroll-behavior-y: contain;
+    scroll-padding-block: 44px 6px;
+  }
+
+  .settings-workspace .settings-list th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+}
+
 .settings-devices-list .settings-list-table {
   border-radius: 8px;
 }
@@ -1785,8 +1826,8 @@ body .settings-device-register:hover:not(:disabled) {
   gap: 12px;
   margin: 20px 0 0;
   color: #50545c;
-  font-size: 16px;
-  line-height: 24px;
+  font-size: 12px;
+  line-height: 18px;
 }
 .settings-list-help svg {
   flex-shrink: 0;
@@ -1833,8 +1874,8 @@ body .settings-device-register:hover:not(:disabled) {
   margin: 0;
   padding-left: 20px;
   color: #50545c;
-  font-size: 16px;
-  line-height: 24px;
+  font-size: 14px;
+  line-height: 20px;
 }
 .device-credential-guide ol li::marker {
   color: var(--action-color);
@@ -2791,6 +2832,30 @@ body .select-control select[aria-invalid='true'] {
 .admin-shell .panel,
 .admin-shell .stat-card {
   box-shadow: none;
+}
+
+/* 관리자 화면과 분리된 로그인·모달에도 동일한 조작 크기를 적용한다. */
+:is(.admin-shell, .account-page, .admin-action-dialog, .login-page, .admin-error-surface) {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+:is(.admin-shell, .account-page, .admin-action-dialog, .login-page, .admin-error-surface)
+  :is([data-slot='button']:not([data-size='icon']), a.button, summary.button) {
+  min-height: 44px;
+  min-width: 44px;
+  padding-block: 6px;
+  padding-inline: var(--admin-button-padding-inline, 16px);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+:is(.admin-shell, .account-page, .admin-action-dialog) td {
+  --admin-button-padding-inline: 12px;
+}
+
+.admin-error-surface p:not(.eyebrow) {
+  line-height: 20px;
 }
 
 .attendance-tabs {

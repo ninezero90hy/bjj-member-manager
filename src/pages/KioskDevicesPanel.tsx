@@ -292,7 +292,12 @@ export function KioskDevicesPanel() {
       {result && !result.devices.length && (
         <p className="settings-list-empty">등록된 태블릿이 없습니다.</p>
       )}
-      <div className="table-scroll settings-list-table">
+      <div
+        className="table-scroll settings-list-table"
+        role="region"
+        aria-label="출석 태블릿 표 스크롤"
+        tabIndex={0}
+      >
         <Table aria-label="출석 태블릿 목록">
           <thead>
             <tr>

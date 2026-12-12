@@ -797,17 +797,96 @@ test('전체 상품과 태블릿의 마지막 행까지 표시하고 관리할 �
   await page.goto('/admin/suwon/settings')
   const productsTable = page.getByRole('table', { name: '회원권 상품 목록' })
   await expect(productsTable.locator('tbody tr')).toHaveCount(21)
-  await page.getByRole('button', { name: '상품 20 수정' }).click()
-  await expect(page.getByRole('dialog', { name: '상품 수정', exact: true })).toBeVisible()
-  await page
-    .getByRole('dialog', { name: '상품 수정', exact: true })
-    .getByRole('button', { name: '닫기' })
-    .click()
-  await page.getByRole('tab', { name: '출석 태블릿' }).click()
+  const productPanel = page.getByRole('region', { name: '회원권 상품 관리' })
+  const devicePanel = page.getByRole('region', { name: '출석 태블릿 관리' })
+  const productsTab = page.getByRole('tab', { name: '회원권 상품' })
+  const devicesTab = page.getByRole('tab', { name: '출석 태블릿' })
+  const footer = page.getByRole('contentinfo')
+  const bottom = (region: Locator) =>
+    region.evaluate((element) => Math.round(element.getBoundingClientRect().bottom))
+  for (const width of [1280, 1440, 1920]) {
+    const height = width === 1440 ? 760 : 900
+    await page.setViewportSize({ width, height })
+    await productsTab.click()
+    const productBottom = await bottom(productPanel)
+    const footerTop = await footer.evaluate((element) => element.getBoundingClientRect().top)
+    const mainBottomPadding = await page
+      .getByRole('main')
+      .evaluate((element) => Number.parseFloat(getComputedStyle(element).paddingBottom))
+    expect(productBottom).toBe(Math.round(footerTop - mainBottomPadding))
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(
+      height,
+    )
+    await devicesTab.click()
+    expect(await bottom(devicePanel)).toBe(productBottom)
+  }
+  const productScroll = page.getByRole('region', { name: '회원권 상품 표 스크롤' })
   const devicesTable = page.getByRole('table', { name: '출석 태블릿 목록' })
   await expect(devicesTable.locator('tbody tr')).toHaveCount(27)
-  await page.getByRole('button', { name: '태블릿 26 연결 코드 발급' }).click()
-  await expect(page.getByRole('dialog', { name: '태블릿 26 연결 코드 발급·교체' })).toBeVisible()
+  const deviceScroll = page.getByRole('region', { name: '출석 태블릿 표 스크롤' })
+  const touch = await page.context().newCDPSession(page)
+  try {
+    for (const tab of [
+      {
+        button: productsTab,
+        list: productScroll,
+        action: page.getByRole('button', { name: '상품 20 수정' }),
+        dialog: page.getByRole('dialog', { name: '상품 수정', exact: true }),
+      },
+      {
+        button: devicesTab,
+        list: deviceScroll,
+        action: page.getByRole('button', { name: '태블릿 26 연결 코드 발급' }),
+        dialog: page.getByRole('dialog', { name: '태블릿 26 연결 코드 발급·교체' }),
+      },
+    ]) {
+      await tab.button.click()
+      await tab.list.evaluate((element) => {
+        element.scrollTop = 0
+      })
+      await tab.list.focus()
+      await page.keyboard.press('End')
+      await expect(tab.action).toBeInViewport({ ratio: 1 })
+      await tab.list.evaluate((element) => {
+        element.scrollTop = 0
+      })
+      await tab.list.hover()
+      await page.mouse.wheel(0, 3000)
+      await expect(tab.action).toBeInViewport({ ratio: 1 })
+      await tab.list.evaluate((element) => {
+        element.scrollTop = 0
+      })
+      const bounds = await tab.list.boundingBox()
+      if (!bounds) throw new Error('목록 스크롤 영역을 찾을 수 없습니다.')
+      const x = Math.round(bounds.x + bounds.width / 2)
+      const y = Math.round(bounds.y + bounds.height / 2)
+      await touch.send('Input.synthesizeScrollGesture', {
+        x,
+        y,
+        yDistance: -3000,
+        speed: 2200,
+        gestureSourceType: 'touch',
+      })
+      await expect(tab.action).toBeInViewport({ ratio: 1 })
+      await tab.action.click()
+      await expect(tab.dialog).toBeVisible()
+      await tab.dialog.getByRole('button', { name: '닫기' }).click()
+      await expect(tab.action).toBeFocused()
+    }
+  } finally {
+    await touch.detach()
+  }
+  for (const viewport of [
+    { width: 1280, height: 480 },
+    { width: 320, height: 844 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport)
+    await expectNoHorizontalOverflow(page)
+    expect(await deviceScroll.evaluate((element) => element.scrollHeight)).toBeLessThanOrEqual(
+      await deviceScroll.evaluate((element) => element.clientHeight),
+    )
+  }
 })
 
 test('확정된 상품 저장 뒤 조회 실패는 저장을 재전송하지 않고 명시적으로 복구한다', async ({

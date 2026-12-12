@@ -234,7 +234,7 @@ export function DevelopmentPage() {
 
 export function NotFoundPage({ admin = false }: { admin?: boolean }) {
   return (
-    <main className="standalone-page">
+    <main className={admin ? 'standalone-page admin-error-surface' : 'standalone-page'}>
       <p className="eyebrow">404</p>
       <h1>페이지를 찾을 수 없습니다</h1>
       <p>주소를 확인하거나 도장 현황으로 이동해주세요.</p>

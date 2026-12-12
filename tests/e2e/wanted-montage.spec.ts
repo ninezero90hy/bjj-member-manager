@@ -443,7 +443,7 @@ for (const width of [1280, 390]) {
         const panel = page.locator('.login-panel')
         const explanation = panel.locator('.login-card > p:not(.login-brand, .login-error)')
         await expect(explanation).toHaveCSS('font-size', '14px')
-        await expect(explanation).toHaveCSS('line-height', '23.1px')
+        await expect(explanation).toHaveCSS('line-height', '20px')
         await expect(panel.locator('.login-brand')).toHaveCSS('font-size', '12px')
         const link = panel.getByRole('link', { name: '키오스크 지점 선택', exact: true })
         const bounds = await link.boundingBox()

@@ -360,16 +360,18 @@ export function ManagedMembersPage() {
         />
       )}
       <Card className="panel">
-        <div className="toolbar">
-          <label className="search-field">
-            <Search size={18} aria-hidden="true" />
-            <span className="sr-only">회원 이름 또는 전화번호 검색</span>
-            <Input
-              value={search.q}
-              maxLength={100}
-              placeholder="회원 이름 또는 전화번호 검색"
-              onChange={(event) => setSearch({ ...search, q: event.target.value }, true)}
-            />
+        <div className="toolbar member-filters">
+          <label className="date-filter-field member-search-filter">
+            <span>회원 이름 또는 전화번호 검색</span>
+            <span className="search-field">
+              <Search size={18} aria-hidden="true" />
+              <Input
+                value={search.q}
+                maxLength={100}
+                placeholder="이름 또는 전화번호"
+                onChange={(event) => setSearch({ ...search, q: event.target.value }, true)}
+              />
+            </span>
           </label>
           <AttendanceProductFilter
             branchId={branch.id}
@@ -377,7 +379,7 @@ export function ManagedMembersPage() {
             onChange={(productIds) => setSearch({ ...search, productIds })}
             maxSelections={MAX_MEMBER_PRODUCT_FILTERS}
           />
-          <label className="filter-field">
+          <label className="date-filter-field">
             <span>회원권 상태</span>
             <SelectControl
               aria-label="회원권 상태"

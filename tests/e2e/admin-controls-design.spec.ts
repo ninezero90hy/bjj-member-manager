@@ -130,7 +130,7 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
   await expectSelectAppearance(branch)
   const search = page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })
   const searchBoundary = await search.evaluate((element) => {
-    const field = element.closest('label')
+    const field = element.closest('.search-field')
     if (!field) throw new Error('검색 입력 경계 관측 실패')
     const panel = field.closest('[data-slot="card"].panel')
     if (!panel) throw new Error('검색 입력 표면 관측 실패')

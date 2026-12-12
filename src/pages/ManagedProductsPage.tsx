@@ -351,7 +351,7 @@ function ProductCatalog() {
         <p className="settings-list-empty">등록된 상품이 없습니다. 상품 등록을 눌러주세요.</p>
       )}
       <div className="settings-list-table">
-        <div className="table-scroll">
+        <div className="table-scroll" role="region" aria-label="회원권 상품 표 스크롤" tabIndex={0}>
           <Table aria-label="회원권 상품 목록">
             <thead>
               <tr>
