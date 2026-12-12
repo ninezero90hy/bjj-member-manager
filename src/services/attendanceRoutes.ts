@@ -7,6 +7,7 @@ import {
   type AttendanceSummary,
 } from '../domain/adminAttendance'
 import {
+  DEFAULT_ATTENDANCE_PAGE_MEMBER_FILTERS,
   matchesAttendanceMemberRange,
   parseAttendanceProductIds,
   type AttendanceMemberFilters,
@@ -51,7 +52,10 @@ export function attendanceRouteSearch({
   if (memberId) query.set('memberId', memberId)
   if (resource === 'members') {
     query.set('q', filters?.q.trim() ?? '')
-    query.set('includeExpired', String(filters?.includeExpired ?? true))
+    query.set(
+      'includeExpired',
+      String(filters?.includeExpired ?? DEFAULT_ATTENDANCE_PAGE_MEMBER_FILTERS.includeExpired),
+    )
     if (filters?.productIds?.length) query.set('productIds', filters.productIds.join(','))
     if (selectedMemberId) query.set('selectedMemberId', selectedMemberId)
   }
@@ -95,7 +99,8 @@ function parseRouteQuery(search: URLSearchParams): AttendanceRouteQuery {
   const selectedMemberId = search.get('selectedMemberId') ?? undefined
   if (selectedMemberId !== undefined && (resource !== 'members' || !selectedMemberId.trim()))
     throw new RangeError('출석 조회 회원을 확인해주세요.')
-  const includeExpired = search.get('includeExpired') ?? 'true'
+  const includeExpired =
+    search.get('includeExpired') ?? String(DEFAULT_ATTENDANCE_PAGE_MEMBER_FILTERS.includeExpired)
   if (includeExpired !== 'true' && includeExpired !== 'false')
     throw new RangeError('만료 회원 포함 조건을 확인해주세요.')
   const selection = new URLSearchParams(search)
@@ -139,7 +144,7 @@ async function loadMembersWithSelection(
     const result = await loadAttendanceMembers(
       branchId,
       selection,
-      query.filters ?? { q: '', includeExpired: true },
+      query.filters ?? DEFAULT_ATTENDANCE_PAGE_MEMBER_FILTERS,
       version,
       signal,
       query.selectedMemberId,
@@ -189,7 +194,7 @@ export async function loadAttendanceRoute({
     errorMessage: '출석 기록을 불러오지 못했습니다. 조회를 다시 눌러주세요.',
   }
   if (query.resource === 'members') {
-    const filters = query.filters ?? { q: '', includeExpired: true }
+    const filters = query.filters ?? DEFAULT_ATTENDANCE_PAGE_MEMBER_FILTERS
     const data = await loadAdminRouteQuery({
       ...options,
       load: ({ branchId, version, signal }) => {

@@ -13,10 +13,11 @@ import { AttendanceSummaryPanel } from './AttendanceSummaryPanel'
 import { AttendanceProductFilter } from './AttendanceProductFilter'
 import { AttendanceEntries } from './AttendanceEntries'
 import type { AttendanceEntry } from '../domain/adminAttendance'
-import type {
-  AttendanceMember,
-  AttendanceMemberFilters,
-  AttendanceMembersQueryResult,
+import {
+  DEFAULT_ATTENDANCE_PAGE_MEMBER_FILTERS,
+  type AttendanceMember,
+  type AttendanceMemberFilters,
+  type AttendanceMembersQueryResult,
 } from '../domain/attendanceMembers'
 import { useAttendanceMembers } from '../hooks/useAttendanceMembers'
 import { SelectControl } from '../components/SelectControl'
@@ -50,8 +51,7 @@ function BranchAttendancePanel() {
   const lastFocused = useRef<HTMLElement | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const loaded = useLoaderData<AttendanceRouteData>()
-  const initial =
-    loaded.resource === 'members' && loaded.filters?.productIds?.length ? loaded : undefined
+  const initial = loaded.resource === 'members' ? loaded : undefined
   const initialSelection = initial?.selection ?? { period: 'today' as const }
   const [selectedMember, setSelectedMember] = useState<AttendanceMember | null>(null)
   const [resolvedRange, setResolvedRange] = useState<{
@@ -66,7 +66,8 @@ function BranchAttendancePanel() {
     startDate: 'startDate' in initialSelection ? initialSelection.startDate : '',
     endDate: 'endDate' in initialSelection ? initialSelection.endDate : '',
     q: initial?.filters?.q ?? '',
-    includeExpired: initial?.filters?.includeExpired ?? true,
+    includeExpired:
+      initial?.filters?.includeExpired ?? DEFAULT_ATTENDANCE_PAGE_MEMBER_FILTERS.includeExpired,
     productIds: initial?.filters?.productIds ?? [],
     revision: 0,
   })
@@ -78,7 +79,7 @@ function BranchAttendancePanel() {
     revision: number
   }>({
     selection: initialSelection,
-    filters: initial?.filters ?? { q: '', includeExpired: true },
+    filters: initial?.filters ?? DEFAULT_ATTENDANCE_PAGE_MEMBER_FILTERS,
     selectedMemberId: initial?.selectedMemberId,
     draftRevision: 0,
     revision: initial?.revision ?? 0,
@@ -324,21 +325,18 @@ function BranchAttendancePanel() {
             value={displayedDraft.productIds}
             onChange={(productIds) => setDraft({ ...displayedDraft, productIds })}
           />
-          <div className="attendance-expired-option">
+          <div className="date-filter-field">
+            <span>회원권 상태</span>
             <label className="attendance-expired-field">
               <input
                 type="checkbox"
                 checked={displayedDraft.includeExpired}
-                aria-describedby="attendance-expired-reference"
                 onChange={(event) =>
                   setDraft({ ...displayedDraft, includeExpired: event.currentTarget.checked })
                 }
               />
               만료 회원 포함
             </label>
-            <span className="attendance-expired-reference" id="attendance-expired-reference">
-              현재 회원권 상태 기준
-            </span>
           </div>
           <Button
             className="attendance-query-button"

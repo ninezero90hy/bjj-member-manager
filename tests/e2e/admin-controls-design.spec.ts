@@ -205,7 +205,7 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
   for (const query of attendanceQueries)
     expect(Object.fromEntries(new URLSearchParams(query))).toMatchObject({
       period: 'today',
-      includeExpired: 'true',
+      includeExpired: 'false',
     })
   await expect(attendance.getByRole('navigation')).toHaveCount(0)
   await period.focus()
@@ -226,7 +226,7 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
   await apply.click()
   await expect
     .poll(() => Object.fromEntries(new URLSearchParams(attendanceQueries.at(-1) ?? '')))
-    .toMatchObject({ period: '1m', includeExpired: 'true' })
+    .toMatchObject({ period: '1m', includeExpired: 'false' })
   expect(attendanceQueries).toHaveLength(initialAttendanceRequests + 1)
   await expect(attendance).toHaveAttribute('aria-busy', 'false')
   await expect(attendance.getByRole('button', { name: /출석 기록 보기$/ })).toHaveCount(21)
@@ -239,7 +239,7 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
   await expect(attendance.getByText('0회', { exact: true })).toHaveCount(21)
   await expect
     .poll(() => Object.fromEntries(new URLSearchParams(attendanceQueries.at(-1) ?? '')))
-    .toMatchObject({ startDate: '2026-10-08', endDate: '2026-10-08', includeExpired: 'true' })
+    .toMatchObject({ startDate: '2026-10-08', endDate: '2026-10-08', includeExpired: 'false' })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({
     path: testInfo.outputPath('mat-admin-date-range-mobile.png'),

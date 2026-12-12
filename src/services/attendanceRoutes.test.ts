@@ -57,7 +57,7 @@ const MEMBERS_RESULT: AttendanceMembersResult = {
   includeExpired: true,
   members: [],
 }
-const DEFAULT_QUERY_KEY = 'resource=members&revision=0&period=today&q=&includeExpired=true'
+const DEFAULT_QUERY_KEY = 'resource=members&revision=0&period=today&q=&includeExpired=false'
 const SELECTED_MEMBERS_RESULT: AttendanceMembersResult = {
   ...MEMBERS_RESULT,
   startDate: '2026-07-07',
@@ -159,20 +159,24 @@ afterEach(() => vi.restoreAllMocks())
 
 describe('출석 브라우저 loader', () => {
   it('빈 URL은 오늘 회원별 출석만 한 번 조회하고 기본 조회 키와 인증 범위를 반환한다', async () => {
+    vi.mocked(attendanceMembers.loadAttendanceMembers).mockResolvedValueOnce({
+      ...MEMBERS_RESULT,
+      includeExpired: false,
+    })
     expect(await loadAttendanceRoute(args())).toEqual({
       epoch: 1,
       branchId: 'synthetic-dojo',
       resource: 'members',
-      filters: { q: '', includeExpired: true },
+      filters: { q: '', includeExpired: false },
       selection: { period: 'today' },
       revision: 0,
       queryKey: DEFAULT_QUERY_KEY,
-      result: MEMBERS_RESULT,
+      result: { ...MEMBERS_RESULT, includeExpired: false },
     })
     expect(attendanceMembers.loadAttendanceMembers).toHaveBeenCalledExactlyOnceWith(
       'synthetic-dojo',
       { period: 'today' },
-      { q: '', includeExpired: true },
+      { q: '', includeExpired: false },
       2,
       expect.any(AbortSignal),
       undefined,
@@ -438,7 +442,7 @@ describe('출석 브라우저 loader', () => {
       epoch: 1,
       branchId: 'synthetic-dojo',
       resource: 'members',
-      filters: { q: '', includeExpired: true },
+      filters: { q: '', includeExpired: false },
       selection: { period: 'today' },
       revision: 0,
       queryKey: DEFAULT_QUERY_KEY,
@@ -457,7 +461,7 @@ describe('출석 브라우저 loader', () => {
       epoch: 1,
       branchId: 'synthetic-dojo',
       resource: 'members',
-      filters: { q: '', includeExpired: true },
+      filters: { q: '', includeExpired: false },
       selection: { period: 'today' },
       revision: 0,
       queryKey: DEFAULT_QUERY_KEY,
@@ -473,7 +477,7 @@ describe('출석 브라우저 loader', () => {
     expect(await loadAttendanceRoute(args('', 'unassigned'))).toEqual({
       epoch: 1,
       resource: 'members',
-      filters: { q: '', includeExpired: true },
+      filters: { q: '', includeExpired: false },
       selection: { period: 'today' },
       revision: 0,
       queryKey: DEFAULT_QUERY_KEY,
