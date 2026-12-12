@@ -147,7 +147,14 @@ export function AttendanceProductFilter({
             onChange={(event) => setSearch(event.target.value)}
           />
           {value.length > 0 && (
-            <Button type="button" variant="outline" onClick={() => onChange([])}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                field.current?.focus()
+                onChange([])
+              }}
+            >
               모두 해제
             </Button>
           )}

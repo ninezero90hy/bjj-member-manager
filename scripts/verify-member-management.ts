@@ -121,6 +121,16 @@ async function verifyMemberSearch(database: D1Database, actor: MemberActor, memb
   }
   const oneMonth = 'rouge-suwon-month-1'
   const threeMonths = 'rouge-suwon-month-3'
+  const stoppedProduct = await database
+    .prepare('SELECT name, is_active AS isActive FROM membership_products WHERE id = ?')
+    .bind(oneMonth)
+    .first<{ name: string; isActive: number }>()
+  const otherProduct = await database
+    .prepare('SELECT name FROM membership_products WHERE id = ?')
+    .bind(threeMonths)
+    .first<{ name: string }>()
+  assert(stoppedProduct && otherProduct)
+  assert.equal(stoppedProduct.isActive, 0)
   const selected = await queries.list(
     actor,
     SUWON,
@@ -147,6 +157,35 @@ async function verifyMemberSearch(database: D1Database, actor: MemberActor, memb
     NOW,
   )
   assert(either.members.some((member) => member.id === 'fixture-suwon-duplicate'))
+  await database
+    .prepare('UPDATE membership_products SET name = ? WHERE id = ?')
+    .bind(stoppedProduct.name, threeMonths)
+    .run()
+  try {
+    const phoneAndProduct = await queries.list(
+      actor,
+      SUWON,
+      { ...criteria, q: '010-0000-1001', productIds: [oneMonth] },
+      today,
+      NOW,
+    )
+    const sameNameOtherProduct = await queries.list(
+      actor,
+      SUWON,
+      { ...criteria, q: '010-0000-1001', productIds: [threeMonths] },
+      today,
+      NOW,
+    )
+    assert(phoneAndProduct.members.some((member) => member.id === 'fixture-suwon-active'))
+    assert(!phoneAndProduct.members.some((member) => member.id === 'fixture-suwon-duplicate'))
+    assert(sameNameOtherProduct.members.some((member) => member.id === 'fixture-suwon-duplicate'))
+    assert(!sameNameOtherProduct.members.some((member) => member.id === 'fixture-suwon-active'))
+  } finally {
+    await database
+      .prepare('UPDATE membership_products SET name = ? WHERE id = ?')
+      .bind(otherProduct.name, threeMonths)
+      .run()
+  }
   await database
     .prepare(
       `INSERT INTO membership_purchases
