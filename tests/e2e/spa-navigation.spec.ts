@@ -983,6 +983,7 @@ for (const width of [1280, 1024, 761]) {
       await page.goto('/admin/suwon')
       await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toBeVisible()
       await expect(page.getByRole('link', { name: '관리자 계정', exact: true })).toBeVisible()
+      await page.evaluate(() => document.fonts.ready)
       const topbar = page.locator('.admin-shell > .topbar')
       const headerBox = await topbar.boundingBox()
       const menu = page.getByRole('navigation', { name: '관리자 메뉴' })

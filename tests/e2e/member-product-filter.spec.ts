@@ -13,7 +13,7 @@ const products = Array.from({ length: 51 }, (_, index) => ({
   salesTerms: '',
 }))
 
-for (const width of [1280, 320, 390]) {
+for (const width of [1920, 1280, 320, 390]) {
   test(`${width}px 회원 상품 필터의 URL·초점·팝오버`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await page.route('**/api/admin/auth/config', (route) =>
@@ -55,6 +55,23 @@ for (const width of [1280, 320, 390]) {
     const ids = [...Array.from({ length: 49 }, (_, index) => `p${index}`), 'p50']
     await page.goto(`/admin/suwon/members?q=kim&status=expired&productIds=${ids.join(',')}`)
     const trigger = page.getByRole('button', { name: /회원권 상품/ })
+    const search = page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })
+    const status = page.getByRole('combobox', { name: '회원권 상태' })
+    await expect(search).toBeVisible()
+    if (width >= 1280) {
+      const searchField = search.locator('..')
+      const searchBounds = await searchField.boundingBox()
+      const productBounds = await trigger.boundingBox()
+      const statusBounds = await status.boundingBox()
+      expect(searchBounds?.height).toBe(44)
+      expect(productBounds?.height).toBe(searchBounds?.height)
+      expect(statusBounds?.height).toBe(searchBounds?.height)
+      expect(productBounds?.y).toBe(searchBounds?.y)
+      expect(statusBounds?.y).toBe(searchBounds?.y)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    )
     await trigger.click()
     const popup = page.getByRole('listbox', { name: '회원권 상품 목록' })
     await expect(popup).toBeVisible()
