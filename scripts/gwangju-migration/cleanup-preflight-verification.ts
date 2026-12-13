@@ -58,7 +58,8 @@ const approvedRows: CleanupInventory['rows'] = {
   membership_periods: [
     {
       id: 'test-period',
-      rowHash: 'ee1db14cc63083c6e49c2944f655daf5f1b561a9e799e198bd329a47c3926517',
+      // 0017의 sessions_ended_on: null도 합성 기간의 전체 행 지문에 포함한다.
+      rowHash: 'c745466bb5d6786a7da5ad68e354390254c80657a688daf13aa2ca460fda219b',
     },
   ],
   membership_purchases: [
