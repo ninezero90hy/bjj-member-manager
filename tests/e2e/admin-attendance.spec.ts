@@ -2149,8 +2149,12 @@ test('출석 정렬은 조회 기간 마지막 출석을 쓰고 선택 상세와
   const selected = page.getByRole('button', { name: `${earlierName} 출석 기록 보기` })
   await selected.click()
   await expect(selected).toHaveAttribute('aria-pressed', 'true')
+  await expect(selected).toBeFocused()
+  const detail = page.getByRole('region', { name: '선택 회원 출석 기록', exact: true })
+  await expect(detail).toContainText('ID earlier')
   const beforeSort = listRequests
   const sort = page.getByRole('combobox', { name: '정렬', exact: true })
+  await sort.focus()
   for (const [value, name, count] of [
     ['registered', earlierName, '2회'],
     ['updated', '가상 늦은 출석', '1회'],
@@ -2161,6 +2165,8 @@ test('출석 정렬은 조회 기간 마지막 출석을 쓰고 선택 상세와
     await expect(choices.first()).toHaveAccessibleDescription(count)
     await expect(choices.first()).not.toContainText(/등록일|변경 시각|최근 출석/)
     await expect(selected).toHaveAttribute('aria-pressed', 'true')
+    await expect(sort).toBeFocused()
+    await expect(detail).toContainText('ID earlier')
   }
   const longLabel = selected.locator('.attendance-calendar-member-name > span').first()
   await expect(longLabel).toHaveCSS('text-overflow', 'ellipsis')
