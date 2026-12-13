@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test'
 
+test.use({ hasTouch: true })
+
 const branchId = 'rouge-suwon'
 const products = Array.from({ length: 51 }, (_, index) => ({
   id: `p${index}`,
@@ -88,10 +90,17 @@ for (const width of [1920, 1280, 320, 390]) {
     const selectionCount = page.getByText('50개 선택', { exact: true })
     await expect(selectionCount).toBeVisible()
     await expect(clear).toHaveCSS('border-top-width', '0px')
+    await expect(clear).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await expect(clear).toHaveCSS('text-decoration-line', 'underline')
+    await clear.hover()
+    await expect(clear).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await expect(clear).toHaveCSS('text-decoration-thickness', '2px')
     const productSearch = page.getByRole('searchbox', { name: '상품명 검색' })
     await productSearch.fill('상품 50')
     await productSearch.press('Tab')
     await expect(clear).toBeFocused()
+    await expect(clear).toHaveCSS('text-decoration-line', 'underline')
+    expect(await clear.evaluate((button) => button.matches(':focus-visible'))).toBe(true)
     await clear.press('Enter')
     await expect(productSearch).toBeFocused()
     await expect(productSearch).toHaveValue('상품 50')
@@ -118,7 +127,12 @@ for (const width of [1920, 1280, 320, 390]) {
     await trigger.click()
     await expect(page.getByText('3개 선택', { exact: true })).toBeVisible()
     const clearBounds = await clear.boundingBox()
+    const countBounds = await page.getByText('3개 선택', { exact: true }).boundingBox()
     expect(clearBounds?.height).toBeGreaterThanOrEqual(44)
+    if (!clearBounds || !countBounds)
+      throw new Error('선택 요약과 모두 해제 영역을 찾지 못했습니다.')
+    expect(countBounds.x + countBounds.width).toBeLessThanOrEqual(clearBounds.x)
+    expect(clearBounds.x + clearBounds.width).toBeLessThanOrEqual(width)
     if (width === 1920 || width === 390) {
       await page.locator('.attendance-product-popover').screenshot({
         path: testInfo.outputPath(`product-clear-${width}.png`),
@@ -127,7 +141,7 @@ for (const width of [1920, 1280, 320, 390]) {
     await popup.getByRole('option', { name: '상품 02', exact: true }).click()
     await popup.getByRole('option', { name: '상품 01', exact: true }).click()
     await expect(page.getByText('1개 선택', { exact: true })).toBeVisible()
-    await clear.click()
+    await (width <= 390 ? clear.tap() : clear.click())
     await expect(page.getByText('1개 선택', { exact: true })).toHaveCount(0)
     await expect(productSearch).toBeFocused()
   })
