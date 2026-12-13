@@ -17,7 +17,7 @@ export type CurrentMembership = {
   attendedWeekDays?: number
 }
 
-export type Member = {
+export type Member = import('./memberSort.ts').SortFields & {
   id: string
   branchId: string
   name: string

@@ -44,6 +44,12 @@ const CURRENT_MEMBER_COLUMNS = `m.id, m.dojo_id AS branchId, m.name, m.phone,
   (SELECT json_group_array(json_object('startDate', actual_start_date, 'endDate', actual_end_date))
     FROM membership_pauses pause WHERE pause.dojo_id = m.dojo_id AND pause.member_id = m.id
       AND pause.period_id = p.id AND actual_start_date IS NOT NULL AND actual_end_date IS NOT NULL) AS pausesJson`
+export const MEMBER_SORT_COLUMNS = `m.updated_at AS updatedAt,
+  (SELECT MAX(a.attendance_date) FROM attendances a
+    WHERE a.dojo_id=m.dojo_id AND a.member_id=m.id) AS lastAttendanceDate,
+  (SELECT COUNT(*) FROM attendances a
+    WHERE a.dojo_id=m.dojo_id AND a.member_id=m.id
+      AND a.attendance_date BETWEEN date(?, '-29 days') AND ?) AS attendanceCount`
 const CURRENT_MEMBER_JOIN = `LEFT JOIN membership_periods p
   ON p.id = m.current_period_id AND p.dojo_id = m.dojo_id AND p.member_id = m.id`
 // membership.ts와 같은 포함 경계이며 이력 재생 없이 현재 기간만 검색한다.
@@ -199,7 +205,7 @@ export function createMemberQueryStore(database: D1Database) {
         statements.push(
           session
             .prepare(
-              `SELECT ${CURRENT_MEMBER_COLUMNS} FROM members m ${CURRENT_MEMBER_JOIN}
+              `SELECT ${CURRENT_MEMBER_COLUMNS}, ${MEMBER_SORT_COLUMNS} FROM members m ${CURRENT_MEMBER_JOIN}
           WHERE m.dojo_id = ? AND ${CURRENT_MEMBER_ACTOR}
             AND (m.name LIKE ? ESCAPE '\\' OR m.phone LIKE ? ESCAPE '\\')
             AND (? = 'all' OR (${CURRENT_MEMBER_STATUS}) = ?)
@@ -207,6 +213,8 @@ export function createMemberQueryStore(database: D1Database) {
           ORDER BY m.name, m.id`,
             )
             .bind(
+              today,
+              today,
               dojoId,
               ...authority,
               literalSearch(search.q),

@@ -1,4 +1,10 @@
-import { beginMemberFilterNavigation } from '../services/adminInPageNavigation'
+import { MemberSortControl } from '../components/MemberSortControl'
+import { useMemberSort } from '../hooks/useMemberSort'
+import { effectiveMemberSort, sortEndDate, sortMembers, sortValueLabel } from '../domain/memberSort'
+import {
+  beginMemberFilterNavigation,
+  memberListReturnSearch,
+} from '../services/adminInPageNavigation'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
@@ -44,6 +50,7 @@ let memberDirectoryReturn:
 
 function readSearch(search: string): MemberListSearch {
   const parameters = new URLSearchParams(search)
+  parameters.delete('sort')
   try {
     const parsed = parseMemberListSearch(parameters)
     return { ...parsed, q: parameters.get('q') ?? '' }
@@ -254,7 +261,10 @@ export function ManagedMembersPage() {
   if (draft.key !== location.key) setDraft({ key: location.key, search })
   function setSearch(next: MemberListSearch, replace = false) {
     setDraft({ key: location.key, search: next })
-    const target = searchParameters(next)
+    const parameters = new URLSearchParams(searchParameters(next))
+    const currentSort = new URLSearchParams(location.search).get('sort')
+    if (currentSort) parameters.set('sort', currentSort)
+    const target = parameters.toString()
     const search = target ? `?${target}` : ''
     const state = beginMemberFilterNavigation(location.pathname, search)
     void navigate({ search }, { replace, preventScrollReset: true, state })
@@ -262,6 +272,13 @@ export function ManagedMembersPage() {
   const [registration, setRegistration] = useState<{ today: string; opened: boolean }>()
   const { loading, error, result } = useManagedMembers(branch.id, search)
   const directory = result && 'members' in result ? result : undefined
+  const { sort, setSort } = useMemberSort()
+  const sortable = (directory?.members ?? []).map((member) => ({
+    ...member,
+    endDate: sortEndDate(member, directory?.today),
+  }))
+  const effectiveSort = effectiveMemberSort(sortable, sort)
+  const sorted = sortMembers(sortable, effectiveSort, directory?.today ?? '')
 
   function renderMembers() {
     if (error)
@@ -297,10 +314,13 @@ export function ManagedMembersPage() {
             </tr>
           </thead>
           <tbody>
-            {directory.members.map((member) => (
+            {sorted.map((member) => (
               <tr key={member.id}>
                 <td>
                   <strong>{member.name}</strong>
+                  {effectiveSort !== 'default' && (
+                    <span className="helper-text"> {sortValueLabel(member, effectiveSort)}</span>
+                  )}
                 </td>
                 <td>{formatPhoneNumber(member.phone)}</td>
                 <td>{member.registeredDate}</td>
@@ -316,6 +336,7 @@ export function ManagedMembersPage() {
                     className="table-link"
                     aria-label={`${member.name} 상세 조회`}
                     to={`/admin/${branch.slug}/members/${member.id}`}
+                    state={{ memberList: { pathname: location.pathname, search: location.search } }}
                   >
                     상세
                     <ArrowRight size={14} aria-hidden="true" />
@@ -400,6 +421,7 @@ export function ManagedMembersPage() {
               ))}
             </SelectControl>
           </label>
+          <MemberSortControl members={sortable} sort={sort} onChange={setSort} disabled={loading} />
         </div>
         <MemberResults pending={loading}>{renderMembers()}</MemberResults>
       </Card>
@@ -409,6 +431,8 @@ export function ManagedMembersPage() {
 
 function ScopedManagedMemberDetailPage() {
   const branch = useBranch()
+  const location = useLocation()
+  const listPathname = `/admin/${branch.slug}/members`
   const { memberId } = useParams()
   const revalidator = useRevalidator()
   const [revision, setRevision] = useState(0)
@@ -422,7 +446,13 @@ function ScopedManagedMemberDetailPage() {
   const member = result.member
   return (
     <>
-      <Link className="back-link" to={`/admin/${branch.slug}/members`}>
+      <Link
+        className="back-link"
+        to={{
+          pathname: listPathname,
+          search: memberListReturnSearch(listPathname, location.state),
+        }}
+      >
         <ArrowLeft size={16} aria-hidden="true" />
         회원 목록
       </Link>

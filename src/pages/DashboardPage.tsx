@@ -1,3 +1,6 @@
+import { MemberSortControl } from '../components/MemberSortControl'
+import { useMemberSort } from '../hooks/useMemberSort'
+import { effectiveMemberSort, sortEndDate, sortMembers, sortValueLabel } from '../domain/memberSort'
 import { Card } from '../components/ui/card'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { ManagedDashboardPage } from './ManagedDashboardPage'
@@ -24,12 +27,19 @@ function PreviewDashboardPage() {
   const expiringMembers = activeMembers.filter(
     (member) => member.membership && daysUntil(member.membership.endDate, today) <= 7,
   )
+  const { sort, setSort } = useMemberSort()
+  const sortable = expiringMembers.map((member) => ({
+    ...member,
+    endDate: sortEndDate(member, today),
+  }))
+  const effectiveSort = effectiveMemberSort(sortable, sort)
+  const sorted = sortMembers(sortable, effectiveSort, today ?? '')
   function renderExpiringMembers() {
     if (loading) return <p className="muted">회원 정보를 불러오는 중입니다.</p>
     if (expiringMembers.length)
       return (
         <div className="member-summary-list">
-          {expiringMembers.map((member) => (
+          {sorted.map((member) => (
             <Link
               key={member.id}
               to={`${adminPath}/members/${member.id}`}
@@ -37,6 +47,9 @@ function PreviewDashboardPage() {
             >
               <div>
                 <strong>{member.name}</strong>
+                {effectiveSort !== 'default' && (
+                  <span>{sortValueLabel(member, effectiveSort)}</span>
+                )}
                 <span>
                   {member.membership?.productName} · {member.membership?.endDate}
                 </span>
@@ -117,6 +130,7 @@ function PreviewDashboardPage() {
               <ArrowRight size={15} aria-hidden="true" />
             </Link>
           </div>
+          <MemberSortControl members={sortable} sort={sort} onChange={setSort} />
           {renderExpiringMembers()}
         </section>
       </Card>

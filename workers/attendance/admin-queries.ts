@@ -14,6 +14,9 @@ import { CURRENT_MEMBER_ACTOR, type MemberActor } from '../members/registration.
 import { CURRENT_MEMBER_STATUS, literalSearch } from '../members/queries.ts'
 
 type AttendanceDirectoryRow = {
+  registeredDate: string
+  updatedAt: string
+  lastAttendanceDate: string | null
   memberId: string
   name: string
   phoneLast4: string
@@ -81,7 +84,7 @@ export async function readAdminAttendanceMembers(
     session
       .prepare(
         `WITH selected AS (
-          SELECT m.id,m.dojo_id,m.name,m.phone_last4,m.withdrawn_at,
+          SELECT m.id,m.dojo_id,m.name,m.phone_last4,m.withdrawn_at,m.registered_date,m.updated_at,
             CASE WHEN m.name LIKE ? ESCAPE '\\' THEN 1 ELSE 0 END AS matchesName,
             CASE WHEN (${CURRENT_MEMBER_STATUS})='expired' THEN 1 ELSE 0 END AS expired,
             p.membership_type AS contractType, p.weekly_attendance_days AS weeklyAttendanceDays,
@@ -91,7 +94,8 @@ export async function readAdminAttendanceMembers(
           WHERE m.dojo_id=? AND (m.name LIKE ? ESCAPE '\\' OR m.id=?) AND ${CURRENT_MEMBER_ACTOR}
         )
         SELECT m.id AS memberId,m.name,m.phone_last4 AS phoneLast4,
-          COUNT(a.id) AS count,m.expired,m.contractType,m.weeklyAttendanceDays,m.remainingSessions
+          COUNT(a.id) AS count, MAX(a.attendance_date) AS lastAttendanceDate,
+          m.registered_date AS registeredDate, m.updated_at AS updatedAt, m.expired,m.contractType,m.weeklyAttendanceDays,m.remainingSessions
         FROM selected m LEFT JOIN attendances a
           ON a.dojo_id=m.dojo_id AND a.member_id=m.id AND a.attendance_date>=? AND a.attendance_date<=?
         WHERE ((m.matchesName=1 AND (?=1 OR m.expired=0))

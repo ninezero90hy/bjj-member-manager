@@ -267,7 +267,7 @@ describe('fictional D1 preview HTTP boundary', () => {
         today: '2026-10-05',
       },
     })
-    expect(reader.members).toHaveBeenCalledWith(BRANCH_ID)
+    expect(reader.members).toHaveBeenCalledWith(BRANCH_ID, '2026-10-05')
     expect(reader.history).not.toHaveBeenCalled()
   })
 

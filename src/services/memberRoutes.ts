@@ -21,7 +21,9 @@ export async function loadMembersRoute({
   let inputError: string | undefined
   if (!memberId) {
     try {
-      search = parseMemberListSearch(new URL(request.url).searchParams)
+      const parameters = new URL(request.url).searchParams
+      parameters.delete('sort')
+      search = parseMemberListSearch(parameters)
     } catch (error) {
       inputError = error instanceof Error ? error.message : '회원 검색 조건을 확인해주세요.'
     }

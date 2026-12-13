@@ -6,6 +6,7 @@ import {
 } from './members/history.ts'
 import type { D1Database, D1Meta, D1PreparedStatement } from '@cloudflare/workers-types'
 import { addDays, todayInSeoul } from '../src/domain/membership.ts'
+import { MEMBER_SORT_COLUMNS } from './members/queries.ts'
 import { AuthError } from './auth/http.ts'
 import type {
   BranchPreviewData,
@@ -44,7 +45,7 @@ export type KioskPreviewMember = Pick<Member, 'id' | 'membership'> & {
 
 export type PreviewReader = {
   context(branchId: string): Promise<{ referenceDate: string | undefined; branchExists: boolean }>
-  members(branchId: string): Promise<Member[]>
+  members(branchId: string, today?: string): Promise<Member[]>
   products(branchId: string): Promise<MembershipProduct[]>
   kioskMembers(branchId: string, lastFour: string, today: string): Promise<KioskPreviewMember[]>
   history(branchId: string, memberId: string, page: number): Promise<MemberHistory | undefined>
@@ -231,6 +232,10 @@ function pauseIntervals(rows: PauseRow[]): Map<string, CurrentMembership['pauses
 function memberSummary(row: MemberRow, pauses: Map<string, CurrentMembership['pauses']>): Member {
   const membership = currentMembership(row, pauses)
   return {
+    registeredDate: row.registeredDate,
+    updatedAt: row.updatedAt,
+    lastAttendanceDate: row.lastAttendanceDate,
+    attendanceCount: row.attendanceCount,
     id: row.id,
     branchId: row.branchId,
     name: row.name,
@@ -302,16 +307,16 @@ export function createD1PreviewReader(
         return context
       }
     },
-    async members(branchId) {
+    async members(branchId, today = todayInSeoul()) {
       const [members, pauseRows] = await Promise.all([
         queryRows<MemberRow>(
           database
             .prepare(
-              `SELECT m.id, m.dojo_id AS branchId, m.name, m.phone, m.belt, m.stripes, m.notes AS note,
-              ${CURRENT_PERIOD_COLUMNS} FROM members m ${CURRENT_PERIOD_JOIN}
+              `SELECT m.id, m.dojo_id AS branchId, m.name, m.phone, m.belt, m.stripes, m.notes AS note, m.registered_date AS registeredDate,
+              ${MEMBER_SORT_COLUMNS}, ${CURRENT_PERIOD_COLUMNS} FROM members m ${CURRENT_PERIOD_JOIN}
               WHERE m.dojo_id = ? ORDER BY m.name, m.id`,
             )
-            .bind(branchId),
+            .bind(today, today, branchId),
         ),
         readPauses(branchId),
       ])
@@ -507,7 +512,7 @@ export async function previewResponse(
       )
     }
     const [members, products] = await Promise.all([
-      reader.members(route.branchId),
+      reader.members(route.branchId, today),
       reader.products(route.branchId),
     ])
     const branch: BranchPreviewData = {

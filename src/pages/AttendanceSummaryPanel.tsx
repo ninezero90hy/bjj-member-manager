@@ -1,3 +1,6 @@
+import { MemberSortControl } from '../components/MemberSortControl'
+import { useMemberSort } from '../hooks/useMemberSort'
+import { effectiveMemberSort, sortMembers, sortValueLabel } from '../domain/memberSort'
 import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../domain/membershipProductTerms'
 import type { AttendanceContract } from '../domain/adminAttendance'
 import { Button } from '../components/ui/button'
@@ -311,6 +314,7 @@ export function AttendanceSummaryPanel({
     const space = spaceRef.current
     const main = space?.closest('main')
     const footer = main?.parentElement?.querySelector('footer')
+    const heading = space?.parentElement?.querySelector('.attendance-calendar-heading')
     if (!enabled || !desktop || !space || !main || !footer) return
     const update = () => {
       // 바닥글 위치는 콘텐츠에 따라 움직이므로 높이와 각 조상의 하단 여백만 사용한다.
@@ -342,6 +346,7 @@ export function AttendanceSummaryPanel({
     })
     for (const element of [main, footer, ...main.querySelectorAll('form, .page-heading')])
       observer.observe(element)
+    if (heading) observer.observe(heading)
     window.addEventListener('resize', update)
     update()
     return () => {
@@ -492,7 +497,14 @@ export function AttendanceSummaryPanel({
       detailTabOrder.prepareTabExit(event.currentTarget, last)
     }
   }
-  const members = result.members
+  const { sort, setSort } = useMemberSort()
+  const sortable = result.members.map((member) => ({
+    ...member,
+    id: member.memberId,
+    attendanceCount: member.count,
+  }))
+  const effectiveSort = effectiveMemberSort(sortable, sort, { attendance: true })
+  const members = sortMembers(sortable, effectiveSort, result.today)
   const selectedId = selectedMember?.memberId
   const showSelectionNotice = Boolean(result.excludedSelectedMemberId && !selectedMember)
   const preparedDetails =
@@ -557,6 +569,10 @@ export function AttendanceSummaryPanel({
           >
             {members.map((member) => {
               const selected = member.memberId === selectedId
+              const sortValue = sortValueLabel(member, effectiveSort)
+              const descriptions = [`attendance-count-${member.memberId}`]
+              if (member.expired) descriptions.push(`attendance-expired-${member.memberId}`)
+              if (sortValue) descriptions.push(`attendance-sort-${member.memberId}`)
               const selectionKey = `${result.branchId}:${member.memberId}:${result.startDate}:${result.endDate}`
               function synchronizeCounts() {
                 if (synchronizationAttempts.current.has(selectionKey)) return
@@ -585,7 +601,7 @@ export function AttendanceSummaryPanel({
                       type="button"
                       className="attendance-calendar-member-choice"
                       aria-label={`${member.name} 출석 기록 보기`}
-                      aria-describedby={`attendance-count-${member.memberId}${member.expired ? ` attendance-expired-${member.memberId}` : ''}`}
+                      aria-describedby={descriptions.join(' ')}
                       aria-pressed={selected}
                       onClick={() => {
                         if (!selected || preparedDetails) reserveBeforeSelection()
@@ -597,6 +613,11 @@ export function AttendanceSummaryPanel({
                     >
                       <span className="attendance-calendar-member-name">
                         <span>{member.name}</span>
+                        {sortValue && (
+                          <span className="helper-text" id={`attendance-sort-${member.memberId}`}>
+                            {sortValue}
+                          </span>
+                        )}
                         {member.expired && (
                           <span
                             id={`attendance-expired-${member.memberId}`}
@@ -652,7 +673,10 @@ export function AttendanceSummaryPanel({
 
   return (
     <div className="attendance-calendar-panel">
-      <h3 className="attendance-calendar-list-heading">회원별 출석 목록</h3>
+      <div className="attendance-calendar-heading">
+        <h3 className="attendance-calendar-list-heading">회원별 출석 목록</h3>
+        <MemberSortControl members={sortable} sort={sort} onChange={setSort} attendance />
+      </div>
       {showSelectionNotice && (
         <p className="attendance-calendar-selection-notice" role="status">
           선택한 회원이 만료 회원 제외 조건으로 목록에서 제외되었습니다. 만료 회원을 포함해 다시

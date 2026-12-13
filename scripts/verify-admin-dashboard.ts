@@ -44,6 +44,9 @@ async function verifyDashboardExactSizes(database: D1Database, actor: MemberActo
         endDate: index === 0 ? today : '2040-01-08',
         phoneLast4: '9918',
         registeredDate: TODAY,
+        updatedAt: ATTENDANCE_NOW,
+        lastAttendanceDate: null,
+        attendanceCount: 0,
         productName: null,
       }))
       .sort((a, b) => {
@@ -90,6 +93,9 @@ export async function verifyAdminDashboardQueries(database: D1Database, actor: M
         endDate: index === 0 ? TODAY : '2026-10-14',
         phoneLast4: '9918',
         registeredDate: TODAY,
+        updatedAt: ATTENDANCE_NOW,
+        lastAttendanceDate: null,
+        attendanceCount: 0,
         productName: null,
       })),
     ].sort((a, b) => {

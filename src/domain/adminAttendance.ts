@@ -1,3 +1,4 @@
+import { parseSortFields, type SortFields } from './memberSort.ts'
 import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from './membershipProductTerms.ts'
 import { addDays, calendarMonthsBefore, todayInSeoul } from './membership.ts'
 
@@ -59,14 +60,14 @@ export type AttendanceMembers = {
   includeExpired: boolean
   excludedSelectedMemberId?: string | null
   productIds?: string[]
-  members: {
+  members: (SortFields & {
     memberId: string
     name: string
     phoneLast4: string
     count: number
     expired: boolean
     contract?: AttendanceContract
-  }[]
+  })[]
 }
 export type AttendanceMemberRange = AttendanceRange & { memberId: string }
 const ATTENDANCE_PRESET_MONTHS = { today: 0, '1m': 1, '3m': 3, '6m': 6, '12m': 12 }
@@ -359,6 +360,7 @@ export function parseAttendanceMembers(
     )
       throw new RangeError('출석 회원 집계를 확인해주세요.')
     return {
+      ...parseSortFields(row),
       memberId,
       name,
       phoneLast4,

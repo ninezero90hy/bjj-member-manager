@@ -5944,3 +5944,53 @@ test('회원 상세 전체 이력 201건: 회원 정보 변경과 가로 화면 
   expect(queries.length).toBeGreaterThanOrEqual(2)
   expect(queries.every((query) => query === '')).toBe(true)
 })
+
+test('회원 정렬은 응답 대기 중인 검색을 유지하고 상세에서 목록으로 돌아올 때 복원한다', async ({
+  page,
+}) => {
+  await mockMemberDetail(page)
+  const other = {
+    ...member,
+    id: 'synthetic-newer-member',
+    name: '가상 최근 등록',
+    registeredDate: '2026-10-08',
+  }
+  const queries: string[] = []
+  let releaseSearch: () => void = () => undefined
+  const pendingSearch = new Promise<void>((resolve) => {
+    releaseSearch = resolve
+  })
+  await page.route('**/api/admin/dojos/rouge-suwon/members?*', async (route) => {
+    const query = new URL(route.request().url()).searchParams.get('q') ?? ''
+    queries.push(query)
+    if (query) await pendingSearch
+    await route.fulfill({ json: { ...directory, members: [member, other] } })
+  })
+  await page.goto('/admin/suwon/members')
+  const rows = page.getByRole('row').filter({ has: page.getByRole('link', { name: /상세 조회$/ }) })
+  const sort = page.getByRole('combobox', { name: '정렬', exact: true })
+  const search = page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })
+  try {
+    await expect(rows.first()).toContainText(member.name)
+    const beforeSort = queries.length
+    await sort.selectOption('registered')
+    await expect(rows.first()).toContainText(other.name)
+    expect(queries).toHaveLength(beforeSort)
+    await search.fill('가상')
+    await expect.poll(() => queries.at(-1)).toBe('가상')
+    await expect(sort).toBeDisabled()
+  } finally {
+    releaseSearch()
+  }
+  await expect(sort).toBeEnabled()
+  await expect(sort).toHaveValue('registered')
+  await page.getByRole('link', { name: `${member.name} 상세 조회`, exact: true }).click()
+  const back = page.getByRole('main').getByRole('link', { name: '회원 목록', exact: true })
+  await back.click()
+  await expect(sort).toHaveValue('registered')
+  await expect(search).toHaveValue('가상')
+  await expect(rows.first()).toContainText(other.name)
+  await page.reload()
+  await expect(sort).toHaveValue('registered')
+  await expect(search).toHaveValue('가상')
+})

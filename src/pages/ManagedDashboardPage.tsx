@@ -1,3 +1,6 @@
+import { MemberSortControl } from '../components/MemberSortControl'
+import { useMemberSort } from '../hooks/useMemberSort'
+import { effectiveMemberSort, sortMembers, sortValueLabel } from '../domain/memberSort'
 import { Card } from '../components/ui/card'
 import { Link, useNavigation } from 'react-router'
 import { EmptyState, PageHeading } from '../components/shared'
@@ -14,6 +17,9 @@ export function ManagedDashboardPage() {
   const { result, loading, error } = useAdminDashboard(branch.id)
   const panelRef = useDashboardAvailableHeight(Boolean(result))
   const pending = navigation.state !== 'idle'
+  const { sort, setSort } = useMemberSort()
+  const effectiveSort = effectiveMemberSort(result?.members ?? [], sort, { expiryDefault: true })
+  const members = sortMembers(result?.members ?? [], effectiveSort, result?.today ?? '')
   const adminPath = `/admin/${branch.slug}`
   return (
     <>
@@ -71,6 +77,12 @@ export function ManagedDashboardPage() {
                 <h2>만료 예정 회원</h2>
                 <Link to={`${adminPath}/members`}>회원 목록</Link>
               </div>
+              <MemberSortControl
+                members={result.members}
+                sort={sort}
+                onChange={setSort}
+                expiryDefault
+              />
               <div
                 className={`dashboard-expiry-scroll${result.members.length === 0 ? ' dashboard-expiry-empty' : ''}`}
               >
@@ -95,11 +107,17 @@ export function ManagedDashboardPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {result.members.map((member) => (
+                      {members.map((member) => (
                         <tr key={member.id}>
                           <td data-label="회원">
                             <Link to={`${adminPath}/members/${encodeURIComponent(member.id)}`}>
                               {member.name}
+                              {effectiveSort !== 'default' && (
+                                <span className="helper-text">
+                                  {' '}
+                                  {sortValueLabel(member, effectiveSort)}
+                                </span>
+                              )}
                             </Link>
                           </td>
                           <td data-label="전화번호">{member.phoneLast4 ?? '—'}</td>

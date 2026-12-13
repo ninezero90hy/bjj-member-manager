@@ -338,3 +338,73 @@ test('보호 이동의 세션 확인 거절은 이전 집계를 폐기하고 대
   await expect(page.getByLabel('오늘 출석 인원')).toHaveCount(0)
   expect(dashboardRequests).toBe(before)
 })
+
+test('정렬과 뒤로 앞으로 이동은 기존 집계와 조회 결과를 유지한다', async ({ page }) => {
+  await session(page)
+  let reads = 0
+  await page.route('**/dashboard', (route) => {
+    reads += 1
+    return route.fulfill({
+      json: {
+        ...empty,
+        activeCount: 2,
+        expiringCount: 2,
+        members: [
+          {
+            id: 'one',
+            name: '가상 하나',
+            endDate: today,
+            registeredDate: '2020-01-01',
+            updatedAt: '2026-10-01T00:00:00Z',
+            lastAttendanceDate: null,
+            attendanceCount: 0,
+          },
+          {
+            id: 'two',
+            name: '가상 둘',
+            endDate: today,
+            registeredDate: '2026-01-01',
+            updatedAt: '2026-10-02T00:00:00Z',
+            lastAttendanceDate: '2026-10-06',
+            attendanceCount: 3,
+          },
+        ],
+      },
+    })
+  })
+  await page.goto('/admin/suwon')
+  const rows = page.locator('.dashboard-expiry-table tbody tr')
+  const sort = page.getByLabel('정렬')
+  await expect(rows.nth(0)).toContainText('가상 하나')
+  const initialReads = reads
+  await sort.selectOption('registered')
+  await expect(rows.nth(0)).toContainText('가상 둘')
+  await expect(page).toHaveURL(/sort=registered/)
+  await sort.selectOption('recent')
+  await expect(rows.nth(1)).toContainText('출석 기록 없음')
+  await page.goBack()
+  await expect(sort).toHaveValue('registered')
+  await expect(rows.nth(0)).toContainText('가상 둘')
+  const movedMember = rows.nth(0).locator('a').first()
+  await movedMember.focus()
+  await page.goBack()
+  await expect(page.getByRole('link', { name: '가상 둘', exact: true })).toBeFocused()
+  await expect(sort).toHaveValue('default')
+  await expect(rows.nth(0)).toContainText('가상 하나')
+  await page.goForward()
+  await expect(rows.nth(0)).toContainText('가상 둘')
+  expect(reads).toBe(initialReads)
+  await expect(page.getByLabel('만료 예정 회원 수')).toContainText('2명')
+})
+
+test('구 응답에서 출석 데이터가 없으면 출석 없음으로 표시하지 않는다', async ({ page }) => {
+  await session(page)
+  await page.route('**/dashboard', (route) => route.fulfill({ json: allExpiryMembers }))
+  await page.goto('/admin/suwon?sort=recent')
+  await expect(page.getByLabel('정렬')).toHaveValue('default')
+  await expect(
+    page.getByText('이 정렬에 필요한 정보가 없어 기본 순서를 표시합니다.', { exact: false }),
+  ).toBeVisible()
+  await expect(page.getByText('출석 기록 없음')).toHaveCount(0)
+  await expect(page.locator('.dashboard-expiry-table tbody tr')).toHaveCount(21)
+})

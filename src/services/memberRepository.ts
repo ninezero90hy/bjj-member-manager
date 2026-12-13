@@ -1,3 +1,4 @@
+import { parseSortFields } from '../domain/memberSort'
 import { PRODUCT_TERMS_HEADER, UNKNOWN_PURCHASE_DATE_HEADER } from '../domain/productManagement.ts'
 import { requestApi } from './apiRequest'
 import { parseMembershipContractTerms } from '../domain/membershipProductTerms.ts'
@@ -151,6 +152,7 @@ export function parseMember(value: unknown, branchId: string): Member {
   const stripes = integer(member.stripes)
   if (stripes > 4) throw new Error(INVALID_RESPONSE)
   return {
+    ...parseSortFields(member),
     id: text(member.id),
     branchId,
     name: text(member.name),
