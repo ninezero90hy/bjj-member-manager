@@ -891,9 +891,10 @@ a.button-primary:not([data-slot='button']):hover {
 .attendance-range-filter {
   display: grid;
   grid-template-columns:
-    minmax(106px, 1fr) repeat(2, minmax(132px, 1fr)) minmax(120px, 1.2fr)
-    minmax(145px, 1.4fr) max-content minmax(205px, 1fr) max-content;
+    minmax(106px, 144px) repeat(2, minmax(132px, 152px)) minmax(120px, 156px)
+    minmax(145px, 194px) max-content minmax(205px, 224px) max-content;
   align-items: end;
+  justify-content: end;
   gap: 12px;
   margin: 16px 0 24px;
   width: 100%;
@@ -1023,6 +1024,11 @@ a.button-primary:not([data-slot='button']):hover {
     height: 44px;
   }
 }
+@media (min-width: 1461px) {
+  .attendance-range-filter .member-sort-help {
+    justify-self: end;
+  }
+}
 @media (max-width: 1460px) {
   .attendance-range-filter {
     grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(205px, 1.2fr) minmax(0, 1fr);
@@ -1040,8 +1046,13 @@ a.button-primary:not([data-slot='button']):hover {
   .attendance-range-filter .member-sort-control .date-filter-field {
     grid-column: 1 / -1;
   }
+  .attendance-range-filter .member-sort-help {
+    order: 0;
+  }
   .attendance-query-button {
-    justify-self: end;
+    grid-column: 1 / -1;
+    justify-self: stretch;
+    order: 1;
   }
 }
 @media (max-width: 380px) {

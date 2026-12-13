@@ -1125,6 +1125,7 @@ test.describe('가상 키오스크 복귀 링크의 터치 동작', () => {
 test('가상 회원과 도장 현황은 기존 순서를 기본으로 두고 별도 등록순을 적용한다', async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1920, height: 960 })
   const branchId = 'rouge-suwon'
   const snapshot: BranchPreviewData = {
     branchId,
@@ -1164,6 +1165,14 @@ test('가상 회원과 도장 현황은 기존 순서를 기본으로 두고 별
   const sort = page.getByRole('combobox', { name: '정렬', exact: true })
   const rows = page.locator('tbody tr')
   await expect(rows.first()).toContainText('가상 가나다')
+  const directoryFilters = await page.locator('.member-directory .toolbar').boundingBox()
+  const search = page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })
+  const searchBounds = await search.boundingBox()
+  const status = await page.getByRole('combobox', { name: '회원권 상태' }).boundingBox()
+  if (!directoryFilters || !searchBounds || !status)
+    throw new Error('가상 회원 필터를 확인할 수 없습니다.')
+  expect(searchBounds.x).toBeGreaterThan(directoryFilters.x + 40)
+  expect(status.x + status.width).toBeCloseTo(directoryFilters.x + directoryFilters.width, 0)
   await sort.selectOption('registered')
   await expect(rows.first().getByRole('cell', { name: '가상 마바사', exact: true })).toBeVisible()
   await page.getByRole('link', { name: '가상 마바사 상세 조회' }).click()
@@ -1173,6 +1182,14 @@ test('가상 회원과 도장 현황은 기존 순서를 기본으로 두고 별
   await page.goto('/admin/suwon')
   const expiries = page.getByRole('link', { name: /가상 (가나다|마바사)/ })
   await expect(expiries.first()).toContainText('가상 가나다')
+  const dashboardSort = await sort.boundingBox()
+  const membersLink = await page
+    .getByRole('main')
+    .getByRole('link', { name: '회원 목록' })
+    .boundingBox()
+  if (!dashboardSort || !membersLink)
+    throw new Error('가상 도장 현황의 정렬·링크를 확인할 수 없습니다.')
+  expect(dashboardSort.x + dashboardSort.width).toBeCloseTo(membersLink.x + membersLink.width, 0)
   await sort.selectOption('registered')
   await expect(expiries.first()).toContainText('가상 마바사')
   await expect(expiries.first()).not.toContainText('등록일')

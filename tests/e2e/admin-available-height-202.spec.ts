@@ -739,6 +739,9 @@ function searchResponseGate() {
 }
 
 async function searchBoundaries(page: Page, card: Locator, filters: Locator) {
+  await page.evaluate(async () => {
+    await document.fonts.ready
+  })
   const heading = page.locator('main').getByRole('heading', { level: 1 })
   return Promise.all(
     [heading, filters, card].map((element) =>
@@ -813,9 +816,6 @@ visibleScrollbarTest.describe('검색 레이아웃 #216 · 폭을 차지하는 �
           await route.fallback()
         })
 
-        await page.evaluate(async () => {
-          await document.fonts.ready
-        })
         const initial = await searchBoundaries(page, card, filters)
         async function expectAligned() {
           expect(await searchBoundaries(page, card, filters)).toEqual(initial)

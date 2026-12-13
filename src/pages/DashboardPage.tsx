@@ -11,6 +11,7 @@ import { PageHeading, StatusBadge } from '../components/shared'
 import { daysUntil, getMembershipStatus } from '../domain/membership'
 import { useMembers } from '../hooks/useMembers'
 import { featureGroups } from '../config/features'
+import '../styles/admin-dashboard.css'
 
 export function DashboardPage() {
   const { mode } = useAdminAuth()
@@ -119,7 +120,7 @@ function PreviewDashboardPage() {
         </Card>
       </div>
       <Card asChild>
-        <section className="panel">
+        <section className="panel dashboard-expiry-panel">
           <div className="section-heading">
             <h2>만료 예정 회원</h2>
             <Link to={`${adminPath}/members`}>

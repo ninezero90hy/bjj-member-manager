@@ -25,6 +25,7 @@ import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
 import { Table } from '../components/ui/table'
 import { Input } from '../components/ui/input'
+import '../styles/member-directory.css'
 
 function isMembershipStatus(value: string): value is MembershipStatus {
   return Object.hasOwn(statusLabels, value)
@@ -162,8 +163,8 @@ function PreviewMembersPage() {
         }
       />
       <Card className="panel">
-        <div className="toolbar">
-          <label className="search-field">
+        <div className="toolbar member-filters member-preview-filters">
+          <label className="search-field member-search-filter">
             <Search size={18} aria-hidden="true" />
             <span className="sr-only">회원 이름 또는 전화번호 검색</span>
             <Input
@@ -173,7 +174,7 @@ function PreviewMembersPage() {
             />
           </label>
           <MemberSortControl members={sortable} sort={sort} onChange={setSort} />
-          <label className="filter-field">
+          <label className="date-filter-field">
             <span>회원권 상태</span>
             <SelectControl
               value={status}

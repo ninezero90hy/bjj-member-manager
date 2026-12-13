@@ -54,6 +54,12 @@
 .dashboard-expiry-table td:first-child > a {
   gap: 4px;
 }
+@media (min-width: 761px) {
+  .dashboard-expiry-panel > .member-sort-control {
+    display: grid;
+    justify-items: end;
+  }
+}
 @media (max-width: 1100px) {
   .dashboard-expiry-table thead {
     position: absolute;

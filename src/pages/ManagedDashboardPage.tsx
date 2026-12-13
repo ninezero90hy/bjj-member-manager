@@ -7,7 +7,6 @@ import { EmptyState, PageHeading } from '../components/shared'
 import { useBranch } from '../hooks/useBranch'
 import { useAdminDashboard } from '../hooks/useAdminDashboard'
 import { useDashboardAvailableHeight } from '../hooks/useDashboardAvailableHeight'
-import '../styles/admin-dashboard.css'
 import { daysUntil } from '../domain/membership'
 
 /** 인증 홈에서 출석·회원권 집계와 만료 예정 회원의 상세·연장 링크를 표시한다. */

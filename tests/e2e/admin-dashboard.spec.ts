@@ -50,6 +50,7 @@ async function session(page: Page, twoBranches = false) {
   await page.route('**/api/admin/me', (route) => route.fulfill({ json: current }))
 }
 test('서버 한국 날짜·집계·포함 경계와 상세/연장 경로를 표시한다', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1920, height: 960 })
   await session(page)
   await page.route('**/dashboard', (route) =>
     route.fulfill({
@@ -108,6 +109,12 @@ test('서버 한국 날짜·집계·포함 경계와 상세/연장 경로를 표
     '/admin/suwon/members/boundary?purchase=1',
   )
   await expect(page.getByText('샘플 회원', { exact: true })).toHaveCount(0)
+  const expiry = page.getByRole('region', { name: '만료 예정 회원', exact: true })
+  const sort = await expiry.getByRole('combobox', { name: '정렬', exact: true }).boundingBox()
+  const link = await expiry.getByRole('link', { name: '회원 목록', exact: true }).boundingBox()
+  if (!sort || !link) throw new Error('만료 예정 회원의 정렬과 링크가 표시되지 않았습니다.')
+  expect(sort.x + sort.width).toBeCloseTo(link.x + link.width, 0)
+  expect(sort.y).toBeGreaterThan(link.y + link.height)
   for (const viewport of [
     { width: 1280, height: 900 },
     { width: 390, height: 844 },

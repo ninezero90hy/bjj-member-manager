@@ -40,7 +40,6 @@ import type { HistoryTab } from './MemberHistoryPanel'
 import { PagePlaceholder } from '../components/PagePlaceholder'
 import { AttendanceProductFilter } from './AttendanceProductFilter'
 import { useMemberDirectoryHeight } from '../hooks/useMemberDirectoryHeight'
-import '../styles/member-directory.css'
 
 const memberStateLabels = { ...statusLabels, withdrawn: '탈퇴' }
 const DEFAULT_SEARCH: MemberListSearch = { q: '', status: 'all' }

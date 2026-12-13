@@ -2095,8 +2095,8 @@ for (const device of ['desktop', 'mobile'] as const) {
   })
 }
 
-for (const width of [320, 390, 820, 1041, 1280, 1440, 1920]) {
-  test(`#247 ${width}px 출석 필터와 정렬의 배치 및 키보드 순서`, async ({ page }) => {
+for (const width of [320, 390, 760, 820, 1041, 1280, 1440, 1461, 1920]) {
+  test(`#247 및 #255 ${width}px 출석 필터와 정렬의 배치 및 키보드 순서`, async ({ page }) => {
     await page.setViewportSize({ width, height: 940 })
     await session(page)
     await page.route('**/api/admin/dojos/rouge-suwon/products', (route) =>
@@ -2165,10 +2165,26 @@ for (const width of [320, 390, 820, 1041, 1280, 1440, 1920]) {
     }
     const top = bounds[0]?.y ?? 0
     expect(bounds[6]?.width).toBeGreaterThanOrEqual(205)
+    const queryBounds = bounds.at(-1)
+    if (!queryBounds) throw new Error('조회 버튼의 배치를 측정할 수 없습니다.')
     if (width === 1920) {
       for (const bound of bounds) expect(bound?.y).toBeCloseTo(top)
+      expect(bounds[0]?.x).toBeGreaterThan(form.x + 40)
+      expect(queryBounds.x + queryBounds.width).toBeCloseTo(form.x + form.width, 0)
     }
-    if (width < 1920) expect(bounds.at(-1)?.y).toBeGreaterThan(top)
+    if (width <= 760) {
+      const help = await panel.locator('.member-sort-help').boundingBox()
+      const selection = bounds[6]
+      if (!help || !selection) throw new Error('정렬 안내의 배치를 측정할 수 없습니다.')
+      expect(queryBounds.x).toBeCloseTo(form.x, 0)
+      expect(queryBounds.width).toBeCloseTo(form.width, 0)
+      expect(help.y).toBeGreaterThan(selection.y + selection.height)
+      expect(queryBounds.y).toBeGreaterThan(help.y + help.height)
+    }
+    if (width <= 1440) expect(queryBounds.y).toBeGreaterThan(top)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    )
     await expect(panel.getByRole('heading', { name: '회원별 출석 목록' })).toBeVisible()
     await expect(panel.locator('.attendance-calendar-heading').getByRole('combobox')).toHaveCount(0)
     await product.click()

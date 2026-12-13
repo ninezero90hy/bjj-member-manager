@@ -71,6 +71,15 @@ for (const width of [1920, 1280, 320, 390]) {
       expect(productBounds?.y).toBe(searchBounds?.y)
       expect(statusBounds?.y).toBe(searchBounds?.y)
     }
+    if (width === 1920) {
+      const filters = await page.locator('.member-filters').boundingBox()
+      const searchBounds = await search.boundingBox()
+      const sort = await page.getByRole('combobox', { name: '정렬', exact: true }).boundingBox()
+      if (!filters || !searchBounds || !sort)
+        throw new Error('회원 필터 배치를 확인할 수 없습니다.')
+      expect(searchBounds.x).toBeGreaterThan(filters.x + 40)
+      expect(sort.x + sort.width).toBeCloseTo(filters.x + filters.width, 0)
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     )
