@@ -1662,7 +1662,11 @@ test('상품 약정과 횟수권 초기 잔여를 회원권 등록에서 확인�
     })
 })
 
-async function verifyPurchaseCancellation(page: Page, productType: 'months' | 'sessions') {
+async function verifyPurchaseCancellation(
+  page: Page,
+  productType: 'months' | 'sessions',
+  previous?: 'months' | 'sessions' | 'imported',
+) {
   const sessionPurchase = productType === 'sessions'
   const productName = sessionPurchase ? '가상 취소 대상 횟수권' : '가상 취소 대상 1개월권'
   const membership: CurrentMembership = {
@@ -1713,6 +1717,28 @@ async function verifyPurchaseCancellation(page: Page, productType: 'months' | 's
     salesTerms: '가상 판매 조건',
     purchasedAt: '2026-10-07T00:00:00.000Z',
   } as const
+  const previousPeriod = {
+    id: 'synthetic-earlier-period',
+    startDate: '2026-09-07',
+    endDate: '2026-10-06',
+    status: 'active' as const,
+    ...(previous === 'months' ? {} : { type: 'sessions' as const }),
+  }
+  const previousPurchase = {
+    ...recording,
+    id: 'synthetic-earlier-purchase',
+    periodId: previousPeriod.id,
+    productName: previous === 'sessions' ? '가상 이전 횟수권' : '가상 이전 개월권',
+    durationMonths: previous === 'sessions' ? null : 1,
+    ...(previous === 'sessions'
+      ? { totalSessions: 10, initialRemainingSessions: 10, initialRemainingReason: '' }
+      : {}),
+    calculatedStartDate: previousPeriod.startDate,
+    calculatedEndDate: previousPeriod.endDate,
+    salesTerms: '가상 이전 판매 조건',
+    salesTermsSnapshotJson: purchase.salesTermsSnapshotJson,
+    purchasedAt: '2026-09-07T00:00:00.000Z',
+  }
   let history: MemberHistory = {
     branchId: profile.branchId,
     memberId: profile.id,
@@ -1723,8 +1749,9 @@ async function verifyPurchaseCancellation(page: Page, productType: 'months' | 's
         endDate: membership.endDate,
         status: 'active',
       },
+      ...(previous ? [previousPeriod] : []),
     ],
-    purchases: [purchase],
+    purchases: previous && previous !== 'imported' ? [purchase, previousPurchase] : [purchase],
     payments: [
       {
         ...recording,
@@ -1754,9 +1781,11 @@ async function verifyPurchaseCancellation(page: Page, productType: 'months' | 's
   await page.route(`**${path}/history`, (route) => route.fulfill({ json: history }))
   let block = true
   const reason = '문의 중 상품을 잘못 저장함'
+  let eligibilityRequests = 0
   const attempts: { body: unknown; key?: string }[] = []
   await page.route(`**${path}/purchases/${purchase.id}/cancel`, (route) => {
-    if (route.request().method() === 'GET')
+    if (route.request().method() === 'GET') {
+      eligibilityRequests += 1
       return route.fulfill({
         json: block
           ? {
@@ -1766,6 +1795,7 @@ async function verifyPurchaseCancellation(page: Page, productType: 'months' | 's
             }
           : { status: 'eligible', hasPayment: true },
       })
+    }
     const body: unknown = route.request().postDataJSON()
     attempts.push({ body, key: route.request().headers()['idempotency-key'] })
     if (attempts.length === 1)
@@ -1802,6 +1832,13 @@ async function verifyPurchaseCancellation(page: Page, productType: 'months' | 's
     await purchaseTab.click()
   }
   const open = historyPanel.getByRole('button', { name: title, exact: true })
+  if (previous) {
+    const currentRow = historyPanel.getByRole('row').filter({ hasText: productName })
+    await expect(currentRow.getByRole('cell', { name: '조회 전용', exact: true })).toBeVisible()
+    await expect(open).toHaveCount(0)
+    expect(eligibilityRequests).toBe(0)
+    return
+  }
   const dialog = page.getByRole('dialog', { name: title, exact: true })
   await open.click()
   await expect(
@@ -1850,6 +1887,12 @@ for (const productType of ['months', 'sessions'] as const) {
     page,
   }) => {
     await verifyPurchaseCancellation(page, productType)
+  })
+}
+
+for (const previous of ['months', 'sessions', 'imported'] as const) {
+  test(`#226 이전 이용기간이 있으면 현재 구매는 조회 전용이다 (${previous})`, async ({ page }) => {
+    await verifyPurchaseCancellation(page, previous === 'months' ? 'sessions' : 'months', previous)
   })
 }
 
