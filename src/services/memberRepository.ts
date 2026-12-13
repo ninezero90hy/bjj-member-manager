@@ -125,17 +125,28 @@ function parseMembership(value: unknown): CurrentMembership | undefined {
   const membership = record(value)
   if (!Array.isArray(membership.pauses)) throw new Error(INVALID_RESPONSE)
   const pauses: readonly unknown[] = membership.pauses
+  const period = dateRange(membership.startDate, membership.endDate)
+  const terms =
+    membership.terms === undefined ? undefined : parseMembershipContractTerms(membership.terms)
+  const sessionsEndedOn =
+    membership.sessionsEndedOn === undefined ? undefined : localDate(membership.sessionsEndedOn)
+  if (
+    sessionsEndedOn &&
+    (sessionsEndedOn !== period.endDate ||
+      terms?.type !== 'sessions' ||
+      terms.remainingSessions !== 0)
+  )
+    throw new Error(INVALID_RESPONSE)
   return {
     id: text(membership.id),
     productName: membership.productName === null ? null : text(membership.productName),
-    ...dateRange(membership.startDate, membership.endDate),
+    ...period,
     status: membershipState(membership.status),
     ...(membership.attendedWeekDays === undefined
       ? {}
       : { attendedWeekDays: integer(membership.attendedWeekDays) }),
-    ...(membership.terms === undefined
-      ? {}
-      : { terms: parseMembershipContractTerms(membership.terms) }),
+    ...(terms ? { terms } : {}),
+    ...(sessionsEndedOn ? { sessionsEndedOn } : {}),
     pauses: pauses.map((pause) => {
       const interval = record(pause)
       return dateRange(interval.startDate, interval.endDate)

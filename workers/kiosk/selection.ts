@@ -10,8 +10,10 @@ type SelectionRow = {
   periodId: string | null
   startDate: string | null
   endDate: string | null
-  periodStatus: 'active' | 'refunded' | null
+  periodStatus: CurrentMembership['status'] | null
   productName: string | null
+  periodType: 'months' | 'sessions' | null
+  remainingSessions: number | null
   pausesJson: string
 }
 /** 동일 기기·지점·기기 버전·유효 조회 토큰만 선택하며 현재 이용기간을 다시 읽는다. */
@@ -26,6 +28,7 @@ export async function selectKioskMember(
   const row = await session
     .prepare(
       `SELECT m.name,p.id AS periodId,p.start_date AS startDate,p.end_date AS endDate,p.status AS periodStatus,
+    p.membership_type AS periodType,p.remaining_sessions AS remainingSessions,
     (SELECT product_name_snapshot FROM membership_purchases purchase WHERE purchase.dojo_id=m.dojo_id AND purchase.member_id=m.id AND purchase.period_id=p.id ORDER BY purchased_at DESC,id DESC LIMIT 1) AS productName,
     (SELECT json_group_array(json_object('startDate',actual_start_date,'endDate',actual_end_date)) FROM membership_pauses pause WHERE pause.dojo_id=m.dojo_id AND pause.member_id=m.id AND pause.period_id=p.id AND actual_start_date IS NOT NULL AND actual_end_date IS NOT NULL) AS pausesJson
     FROM kiosk_selection_tokens token JOIN members m ON m.id=token.member_id AND m.dojo_id=token.dojo_id
@@ -74,22 +77,30 @@ export async function selectKioskMember(
         throw new Error('휴회 조회 실패')
       return { startDate: addDays(entry.startDate, 0), endDate: addDays(entry.endDate, 0) }
     })
-    const current: CurrentMembership = {
-      id: row.periodId,
+    const period = {
       startDate: addDays(row.startDate, 0),
       endDate: addDays(row.endDate, 0),
       status: row.periodStatus,
       productName: row.productName,
       pauses,
     }
-    return current
+    if (row.periodType !== 'sessions') return period
+    if (row.remainingSessions === null) throw new Error('횟수권 잔여 조회 실패')
+    return {
+      ...period,
+      terms: { type: row.periodType, remainingSessions: row.remainingSessions },
+    }
   })()
+  const status = getMembershipStatus({ membership }, today)
   return {
     displayName: row.name,
     today,
-    status: getMembershipStatus({ membership }, today),
+    status,
     productName: membership?.productName ?? null,
     endDate: membership?.endDate ?? null,
-    remainingDays: membership ? Math.max(0, daysUntil(membership.endDate, today) + 1) : 0,
+    remainingDays:
+      membership && status !== 'expired'
+        ? Math.max(0, daysUntil(membership.endDate, today) + 1)
+        : 0,
   }
 }

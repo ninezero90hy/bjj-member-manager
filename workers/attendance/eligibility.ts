@@ -29,6 +29,16 @@ type EligibilityRow = {
   productName: string | null
   pausesJson: string
 }
+/** 기간·휴회·환불을 먼저 확인하고 횟수와 당일 중복은 출석 약정 검사에서 판단한다. */
+export function evaluateAttendanceBaseEligibility(
+  membership: CurrentMembership | undefined,
+  today: string,
+) {
+  if (!membership) return evaluateAttendanceMembership(undefined, today)
+  const { terms: _terms, ...period } = membership
+  return evaluateAttendanceMembership(period, today)
+}
+
 export type AttendanceEligibility = {
   memberId: string
   memberVersion: number
@@ -110,7 +120,7 @@ export async function requireAttendanceEligibility(
     }
     return current
   })()
-  const decision = evaluateAttendanceMembership(membership, today)
+  const decision = evaluateAttendanceBaseEligibility(membership, today)
   if (!decision.allowed)
     throw new AuthError(decision.code, '현재 회원권으로 출석할 수 없습니다.', 409)
   if (!membership || row.periodVersion === null) throw new Error('기간 조회 실패')

@@ -1,9 +1,4 @@
-import type {
-  CurrentMembership,
-  Member,
-  MembershipPauseInterval,
-  MembershipStatus,
-} from './types.ts'
+import type { CurrentMembership, MembershipPauseInterval, MembershipStatus } from './types.ts'
 
 const DAY_IN_MILLISECONDS = 86_400_000
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
@@ -71,9 +66,23 @@ export function todayInSeoul(now = new Date()): string {
   return `${getPart('year')}-${getPart('month')}-${getPart('day')}`
 }
 
-/** 환불 여부와 이용기간·실제 휴회 날짜를 바탕으로 오늘의 회원권 상태를 구한다. */
+export type MembershipSessionBalance = {
+  terms?: { type: 'months' } | { type: 'sessions'; remainingSessions: number }
+}
+type MembershipStatusInput = Pick<
+  CurrentMembership,
+  'startDate' | 'endDate' | 'status' | 'pauses'
+> &
+  MembershipSessionBalance
+
+/** 0회인 횟수권을 개월권과 약정 정보가 없는 이전 응답에서 구분한다. */
+export function hasExhaustedMembershipSessions(membership: MembershipSessionBalance | undefined) {
+  return membership?.terms?.type === 'sessions' && membership.terms.remainingSessions === 0
+}
+
+/** 환불·사용 가능 기간·잔여 횟수·실제 휴회를 기준으로 오늘의 회원권 상태를 구한다. */
 export function getMembershipStatus(
-  member: Pick<Member, 'membership'>,
+  member: { membership?: MembershipStatusInput },
   today: string = todayInSeoul(),
 ): MembershipStatus {
   const todayTime = parseDate(today).getTime()
@@ -101,7 +110,7 @@ export function getMembershipStatus(
   })
 
   if (todayTime < startTime) return 'upcoming'
-  if (todayTime > endTime) return 'expired'
+  if (todayTime > endTime || hasExhaustedMembershipSessions(membership)) return 'expired'
   if (pauses.some((pause) => pause.startTime <= todayTime && todayTime <= pause.endTime)) {
     return 'paused'
   }
@@ -304,12 +313,50 @@ export type MembershipPurchasePlan = {
   daysDelta: number
 }
 
-/** 종료일 당일까지의 미환불 기간은 같은 유형의 추가 구매에 사용한다. */
-export function membershipPurchaseExtendsPeriod(
-  membership: Pick<CurrentMembership, 'endDate' | 'status'> | undefined,
+export type MembershipPurchasePeriod = Pick<
+  CurrentMembership,
+  'startDate' | 'endDate' | 'status' | 'sessionsEndedOn'
+> &
+  MembershipSessionBalance
+
+/** 기간 시작 후 잔여가 소진된 횟수권은 같은 기간으로 연장하지 않는다. */
+export function isExhaustedSessionPurchasePeriod(
+  membership: MembershipPurchasePeriod | undefined,
   today: string,
 ): boolean {
-  return membership?.status === 'active' && membership.endDate >= today
+  return (
+    membership?.status === 'active' &&
+    membership.startDate <= today &&
+    hasExhaustedMembershipSessions(membership)
+  )
+}
+
+/** 소진일의 즉시 개월권 전환은 별도 계약으로 계산한다. 날짜 만료 재등록은 기존 규칙을 따른다. */
+export function membershipPurchaseBaseForProduct(
+  membership: MembershipPurchasePeriod | undefined,
+  type: 'months' | 'sessions' | undefined,
+  today: string,
+): MembershipPurchasePeriod | undefined {
+  if (
+    type === 'months' &&
+    membership &&
+    membership.endDate >= today &&
+    isExhaustedSessionPurchasePeriod(membership, today)
+  )
+    return undefined
+  return membership
+}
+
+/** 유효한 미환불 기간의 같은 유형 구매만 기존 이용기간으로 연장한다. */
+export function membershipPurchaseExtendsPeriod(
+  membership: MembershipPurchasePeriod | undefined,
+  today: string,
+): boolean {
+  return (
+    membership?.status === 'active' &&
+    membership.endDate >= today &&
+    !isExhaustedSessionPurchasePeriod(membership, today)
+  )
 }
 
 /** 미환불 기간에 이어지는 구매는 기존 종료일 다음 날부터 시작할 수 있다. */
@@ -333,7 +380,7 @@ export function membershipPurchaseStartOverlaps(
 
 /** 현재·시작 전 기간은 마지막 이용일 다음 날부터 추가 구매하고 만료·환불 기간은 보존한 채 새 기간을 계산한다. */
 export function planMembershipPurchase(
-  membership: Pick<CurrentMembership, 'startDate' | 'endDate' | 'status'> | undefined,
+  membership: MembershipPurchasePeriod | undefined,
   purchase:
     | number
     | { durationMonths: number; startDate?: string }

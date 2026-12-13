@@ -15,6 +15,7 @@ export type CurrentMembership = {
   pauses: MembershipPauseInterval[]
   terms?: MembershipContractTerms
   attendedWeekDays?: number
+  sessionsEndedOn?: string
 }
 
 export type Member = import('./memberSort.ts').SortFields & {
@@ -156,6 +157,21 @@ export type AttendanceSessionHistory = {
   recordedBy: string
   remainingSessions: number
 }
+
+export type MembershipSessionEndHistory = {
+  id: string
+  periodId: string
+  beforeEndDate: string
+  endedOn: string
+  beforeRemainingSessions: number
+  reason: string
+  recordedAt: string
+  recordedBy: string
+} & (
+  | { source: 'attendance'; attendanceId: string }
+  | { source: 'adjustment'; adjustmentId: string; recordedById: string }
+)
+
 export type MemberHistory = {
   branchId: string
   memberId: string
@@ -167,4 +183,5 @@ export type MemberHistory = {
   changes: MembershipChangeHistory[]
   sessionAdjustments?: MembershipSessionAdjustmentHistory[]
   sessionAttendances?: AttendanceSessionHistory[]
+  sessionEnds?: MembershipSessionEndHistory[]
 }

@@ -2,7 +2,7 @@ import type { D1Database } from '@cloudflare/workers-types'
 import { parseAdminDashboard, type ExpiringMember } from '../../src/domain/adminDashboard.ts'
 import { dashboardExpiryThrough } from '../../src/domain/membership.ts'
 import { AuthError, credentialHash } from '../auth/http.ts'
-import { MEMBER_SORT_COLUMNS } from '../members/queries.ts'
+import { CURRENT_PERIOD_SESSIONS_EXHAUSTED, MEMBER_SORT_COLUMNS } from '../members/queries.ts'
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from '../members/registration.ts'
 
 // 현재 기간·실제 휴회만 판정하며 membership.ts의 포함 경계를 따른다.
@@ -10,7 +10,7 @@ const ACTIVE_MEMBERS = `SELECT m.id, m.name, p.end_date AS endDate
   FROM members m JOIN membership_periods p
     ON p.id=m.current_period_id AND p.member_id=m.id AND p.dojo_id=m.dojo_id
   WHERE m.dojo_id=? AND m.withdrawn_at IS NULL AND p.status='active'
-    AND p.start_date<=? AND p.end_date>=?
+    AND p.start_date<=? AND p.end_date>=? AND NOT ${CURRENT_PERIOD_SESSIONS_EXHAUSTED}
     AND NOT EXISTS (SELECT 1 FROM membership_pauses pause
       WHERE pause.dojo_id=m.dojo_id AND pause.member_id=m.id AND pause.period_id=p.id
         AND pause.actual_start_date<=? AND pause.actual_end_date>=?)`

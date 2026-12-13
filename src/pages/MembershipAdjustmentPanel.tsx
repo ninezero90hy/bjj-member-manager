@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
 import { MemberDialogDescription } from '../components/shared'
+import { hasExhaustedMembershipSessions } from '../domain/membership'
 import { useMemberAdminMutation } from '../hooks/useMemberAdminMutation'
 import { saveMembershipAdjustment } from '../services/membershipPurchase'
 export function MembershipAdjustmentPanel({
@@ -30,7 +31,8 @@ export function MembershipAdjustmentPanel({
   if (
     !member.membership ||
     member.currentPeriodVersion === null ||
-    member.currentPeriodVersion === undefined
+    member.currentPeriodVersion === undefined ||
+    hasExhaustedMembershipSessions(member.membership)
   )
     return null
   return (

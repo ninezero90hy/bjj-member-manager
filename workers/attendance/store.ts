@@ -4,7 +4,7 @@ import {
   ATTENDANCE_CONTRACT_PRODUCT,
   ATTENDANCE_CONTRACT_VALUES,
   SAME_DAY_ATTENDANCE,
-  debitAttendanceSession,
+  recordAttendanceSessionUse,
 } from './contract.ts'
 import type { D1Database, D1DatabaseSession } from '@cloudflare/workers-types'
 import { parseKioskAttendance, type KioskAttendance } from '../../src/domain/kioskAttendance.ts'
@@ -141,7 +141,7 @@ export async function persistAttendance(
         today,
         operationId,
       ),
-    debitAttendanceSession(session, identity.branchId, eligible.memberId, attendanceId, now),
+    ...recordAttendanceSessionUse(session, identity.branchId, eligible.memberId, attendanceId, now),
     session
       .prepare(
         `UPDATE idempotency_requests SET response_json=(SELECT json_patch(json_set(

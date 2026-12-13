@@ -17,6 +17,7 @@ import {
 import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../domain/membershipProductTerms'
 import {
   MEMBERSHIP_PURCHASE_START_OVERLAP,
+  membershipPurchaseBaseForProduct,
   membershipPurchaseExtendsPeriod,
   membershipPurchaseStartOverlaps,
   minimumMembershipPurchaseStart,
@@ -56,14 +57,14 @@ function InitialSessionsField({
   value: number | null
   onChange: (value: number) => void
 }) {
-  const [first, setFirst] = useState(0)
+  const [first, setFirst] = useState(1)
   const currentFirst = Math.min(
     first,
-    Math.floor(total / SESSION_OPTION_BATCH_SIZE) * SESSION_OPTION_BATCH_SIZE,
+    Math.floor((total - 1) / SESSION_OPTION_BATCH_SIZE) * SESSION_OPTION_BATCH_SIZE + 1,
   )
   const count = Math.min(SESSION_OPTION_BATCH_SIZE, total - currentFirst + 1)
   const choices = Array.from({ length: count }, (_, index) => currentFirst + index)
-  if (value !== null && value >= 0 && value <= total && !choices.includes(value))
+  if (value !== null && value >= 1 && value <= total && !choices.includes(value))
     choices.push(value)
   return (
     <div>
@@ -85,12 +86,12 @@ function InitialSessionsField({
         </SelectControl>
       </label>
       {value === null && <p className="form-error">초기 남은 횟수를 다시 선택해주세요.</p>}
-      {total >= SESSION_OPTION_BATCH_SIZE && (
+      {total > SESSION_OPTION_BATCH_SIZE && (
         <div className="toolbar">
           <Button
             type="button"
             variant="outline"
-            disabled={currentFirst === 0}
+            disabled={currentFirst === 1}
             onClick={() => setFirst(currentFirst - SESSION_OPTION_BATCH_SIZE)}
           >
             이전 횟수
@@ -151,9 +152,9 @@ function PurchaseForm({
   const error = state?.key === key ? state.error : undefined
   const membership = member.membership
   const currentType = membership?.terms?.type ?? 'months'
-  const extending = membershipPurchaseExtendsPeriod(membership, today)
+  const currentCanExtend = membershipPurchaseExtendsPeriod(membership, today)
   const paused = member.status === 'paused'
-  const requiredProductType = extending && !paused ? currentType : undefined
+  const requiredProductType = currentCanExtend && !paused ? currentType : undefined
   const productNotice = requiredProductType
     ? purchaseProductNotices[requiredProductType]
     : undefined
@@ -165,35 +166,38 @@ function PurchaseForm({
   const selected = availableProducts.find(
     (product) => product.id === selection.id && product.version === selection.productVersion,
   )
-  const minimumStart = minimumMembershipPurchaseStart(membership)
+  const purchaseBase = membershipPurchaseBaseForProduct(membership, selected?.type, today)
+  const extending = membershipPurchaseExtendsPeriod(purchaseBase, today)
+  const minimumStart = minimumMembershipPurchaseStart(purchaseBase)
   const showStartDate =
     selected?.type === 'sessions' ||
     (selected?.type === 'months' &&
-      ((membership?.status === 'active' && !extending) || conflict?.preserveStart))
+      ((purchaseBase?.status === 'active' && !extending) || conflict?.preserveStart))
   const readonlyStart = extending && !conflict?.preserveStart
   const startDate = readonlyStart ? minimumStart : selection.startDate
   const hasStartOverlap =
     showStartDate &&
-    (conflict?.startOverlaps || membershipPurchaseStartOverlaps(membership, startDate ?? ''))
-  const outsideDateRange = extending && minimumStart === undefined
+    (conflict?.startOverlaps || membershipPurchaseStartOverlaps(purchaseBase, startDate ?? ''))
+  const outsideDateRange = purchaseBase?.status === 'active' && minimumStart === undefined
   const pauseNotice = paused ? '휴회 중에는 회원권을 추가 구매할 수 없습니다.' : undefined
   const blockReason =
     pauseNotice ??
     (outsideDateRange ? '추가 구매 시작일이 지원 날짜 범위를 벗어납니다.' : undefined)
+  const initialRemaining =
+    selection.initialRemainingSessions === 0 ? null : selection.initialRemainingSessions
   const sessionPurchase =
     selected?.type === 'sessions'
       ? {
           startDate: startDate ?? '',
           endDate: selection.endDate,
-          initialRemainingSessions: selection.initialRemainingSessions ?? selected.totalSessions,
+          initialRemainingSessions: initialRemaining ?? selected.totalSessions,
           initialRemainingReason: selection.initialRemainingReason,
         }
       : undefined
   const mutation = useMembershipPurchaseMutation(member.branchId, member.id, applyConflict)
   function purchasePlan() {
     if (!selected || blockReason || hasStartOverlap) return undefined
-    if (selected.type === 'sessions' && selection.initialRemainingSessions === null)
-      return undefined
+    if (selected.type === 'sessions' && initialRemaining === null) return undefined
     const dates =
       selected.type === 'months'
         ? {
@@ -203,7 +207,7 @@ function PurchaseForm({
         : sessionPurchase
     if (!dates) return undefined
     try {
-      return planMembershipPurchase(membership, dates, today)
+      return planMembershipPurchase(purchaseBase, dates, today)
     } catch {
       return undefined
     }
@@ -285,7 +289,17 @@ function PurchaseForm({
     const displayedStart = showStartDate ? startDate : undefined
     const attemptedStart = requestedByUser ? displayedStart : submittedStart
     const expiredAfterRefresh = profile?.member.status === 'expired'
-    const draftStart = attemptedStart ?? (expiredAfterRefresh ? profile.today : undefined)
+    const refreshedBase = profile
+      ? membershipPurchaseBaseForProduct(profile.member.membership, selected?.type, profile.today)
+      : undefined
+    const refreshedMinimum = minimumMembershipPurchaseStart(refreshedBase)
+    const refreshedDefault =
+      profile && refreshedMinimum && refreshedMinimum > profile.today
+        ? refreshedMinimum
+        : profile?.today
+    const closedAfterOpen = readonlyStart && Boolean(profile?.member.membership?.sessionsEndedOn)
+    const carriedStart = closedAfterOpen ? undefined : attemptedStart
+    const draftStart = carriedStart ?? (expiredAfterRefresh ? refreshedDefault : undefined)
     const serverStartOverlap =
       startOverlaps && selection.id === productId && draftStart === submittedStart
     const preserveStart =
@@ -293,7 +307,7 @@ function PurchaseForm({
       (serverStartOverlap ||
         !readonlyStart ||
         expiredAfterRefresh ||
-        membershipPurchaseStartOverlaps(profile?.member.membership, draftStart))
+        membershipPurchaseStartOverlaps(refreshedBase, draftStart))
     setConflict((previous) => ({
       profile: profile ?? previous?.profile,
       preserveStart,
@@ -310,7 +324,8 @@ function PurchaseForm({
           latestProduct.type === 'sessions' &&
           current.initialRemainingSessions !== null &&
           current.initialRemainingSessions !== undefined &&
-          current.initialRemainingSessions > latestProduct.totalSessions
+          (current.initialRemainingSessions < 1 ||
+            current.initialRemainingSessions > latestProduct.totalSessions)
         return {
           ...current,
           ...(preserveStart ? { startDate: draftStart } : {}),
@@ -396,12 +411,18 @@ function PurchaseForm({
                     )
                     if (conflict)
                       setConflict({ ...conflict, preserveStart: false, startOverlaps: false })
+                    const productBase = membershipPurchaseBaseForProduct(
+                      membership,
+                      product?.type,
+                      today,
+                    )
+                    const firstAllowed = minimumMembershipPurchaseStart(productBase)
                     setSelection({
                       ...selection,
                       id: product?.id ?? '',
                       productVersion: product?.version ?? 0,
                       confirmed: false,
-                      startDate: today,
+                      startDate: firstAllowed && firstAllowed > today ? firstAllowed : today,
                       endDate: '',
                       initialRemainingSessions: undefined,
                       initialRemainingReason: '',
@@ -511,9 +532,7 @@ function PurchaseForm({
                   key={selected.id}
                   total={selected.totalSessions}
                   value={
-                    selection.initialRemainingSessions === null
-                      ? null
-                      : sessionPurchase.initialRemainingSessions
+                    initialRemaining === null ? null : sessionPurchase.initialRemainingSessions
                   }
                   onChange={(value) =>
                     setSelection({

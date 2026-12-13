@@ -138,6 +138,39 @@ describe('인증된 회원 이력 검증', () => {
       cancelledHistory,
     )
   })
+  it('횟수권 종료 원인에 따라 마지막 출석과 관리자 조정 기록을 구분한다', () => {
+    const endedHistory: MemberHistory = {
+      ...history,
+      sessionEnds: [
+        {
+          id: 'attendance-period',
+          periodId: 'attendance-period',
+          source: 'attendance',
+          attendanceId: 'attendance',
+          beforeEndDate: '2026-10-31',
+          endedOn: '2026-10-07',
+          beforeRemainingSessions: 1,
+          reason: '마지막 출석으로 남은 횟수를 모두 사용했습니다.',
+          recordedAt: recording.recordedAt,
+          recordedBy: '시스템',
+        },
+        {
+          id: 'adjustment-period',
+          periodId: 'adjustment-period',
+          source: 'adjustment',
+          adjustmentId: 'adjustment',
+          beforeEndDate: '2026-10-31',
+          endedOn: '2026-10-07',
+          beforeRemainingSessions: 3,
+          reason: '가상 잔여 조정 사유',
+          ...recording,
+        },
+      ],
+    }
+    expect(parseManagedHistory(endedHistory, history.branchId, history.memberId)).toEqual(
+      endedHistory,
+    )
+  })
   it.each([
     null,
     { ...cancellation, cancelledAt: '2026-02-30T00:00:00.000Z' },

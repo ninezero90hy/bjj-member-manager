@@ -7,7 +7,7 @@ import {
 import { AuthError } from '../auth/http.ts'
 import { commitBusinessMutation, OWN_MUTATION } from '../business/mutation.ts'
 import type { MemberActor } from '../members/registration.ts'
-import { readMembershipForMutation } from './current.ts'
+import { MEMBERSHIP_PERIOD_DATES_EDITABLE, readMembershipForMutation } from './current.ts'
 /** 휴회·전체 보상 일수·감사·현재 버전을 함께 저장하고 구매 조건과 원문은 보존한다. */
 export function createMembershipPauseStore(database: D1Database) {
   return {
@@ -80,6 +80,7 @@ export function createMembershipPauseStore(database: D1Database) {
         {
           sql: `EXISTS (SELECT 1 FROM members m JOIN membership_periods p ON p.dojo_id = m.dojo_id AND p.member_id = m.id AND p.id = m.current_period_id
           WHERE m.dojo_id = ? AND m.id = ? AND m.version = ? AND p.id = ? AND p.version = ? AND p.status = 'active' AND m.withdrawn_at IS NULL
+          AND ${MEMBERSHIP_PERIOD_DATES_EDITABLE}
           AND p.start_date <= ? AND p.end_date >= ? AND ? BETWEEN p.start_date AND p.end_date
           AND NOT EXISTS(SELECT 1 FROM membership_pauses h WHERE h.dojo_id=p.dojo_id AND h.member_id=p.member_id AND h.period_id=p.id AND h.actual_start_date IS NOT NULL AND h.actual_start_date <= ? AND h.actual_end_date >= ?)
           AND (SELECT count(*) FROM membership_purchases purchase WHERE purchase.dojo_id=p.dojo_id AND purchase.member_id=p.member_id AND purchase.period_id=p.id) = ?)`,

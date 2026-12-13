@@ -7,7 +7,12 @@ import { useState } from 'react'
 import { ArrowLeft, ArrowRight, Search } from 'lucide-react'
 import { Link, useLocation, useParams } from 'react-router'
 import { memberListReturnSearch } from '../services/adminInPageNavigation'
-import { AdminStatusBadge, EmptyState, PageHeading } from '../components/shared'
+import {
+  AdminStatusBadge,
+  EmptyState,
+  MemberDirectoryStatus,
+  PageHeading,
+} from '../components/shared'
 import { statusLabels } from '../config/statusLabels'
 import { daysUntil, getMembershipStatus } from '../domain/membership'
 import type { MembershipProduct, MembershipStatus } from '../domain/types'
@@ -87,7 +92,7 @@ function PreviewMembersPage() {
               <th>벨트</th>
               <th>회원권</th>
               <th>종료일</th>
-              <th>상태</th>
+              <th className="member-directory-state-column">상태</th>
               <th>
                 <span className="sr-only">상세 조회</span>
               </th>
@@ -101,6 +106,12 @@ function PreviewMembersPage() {
                   {effectiveSort !== 'default' && (
                     <span className="helper-text"> {sortValueLabel(member, effectiveSort)}</span>
                   )}
+                  <span className="member-directory-mobile-status">
+                    <MemberDirectoryStatus
+                      status={getMembershipStatus(member, today)}
+                      terms={member.membership?.terms}
+                    />
+                  </span>
                 </td>
                 <td>{formatPhoneNumber(member.phone)}</td>
                 <td>
@@ -110,8 +121,11 @@ function PreviewMembersPage() {
                   <span className="table-text">{member.membership?.productName ?? '—'}</span>
                 </td>
                 <td>{member.membership?.endDate ?? '—'}</td>
-                <td>
-                  <AdminStatusBadge status={getMembershipStatus(member, today)} />
+                <td className="member-directory-state-column">
+                  <MemberDirectoryStatus
+                    status={getMembershipStatus(member, today)}
+                    terms={member.membership?.terms}
+                  />
                 </td>
                 <td>
                   <Link

@@ -4,7 +4,7 @@ import {
   ATTENDANCE_CONTRACT_PRODUCT,
   ATTENDANCE_CONTRACT_VALUES,
   SAME_DAY_ATTENDANCE,
-  debitAttendanceSession,
+  recordAttendanceSessionUse,
   requireAttendanceContract,
 } from './contract.ts'
 import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types'
@@ -16,14 +16,11 @@ import {
   type AttendanceCorrection,
   type AttendanceReceipt,
 } from '../../src/domain/adminAttendance.ts'
-import {
-  evaluateAttendanceMembership,
-  membershipAttendanceWeek,
-  todayInSeoul,
-} from '../../src/domain/membership.ts'
+import { membershipAttendanceWeek, todayInSeoul } from '../../src/domain/membership.ts'
 import { AuthError, credentialHash } from '../auth/http.ts'
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from '../members/registration.ts'
 import { createMemberQueryStore } from '../members/queries.ts'
+import { evaluateAttendanceBaseEligibility } from './eligibility.ts'
 
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{16,100}$/
 const RESULT_LIFETIME_MS = 24 * 60 * 60 * 1000
@@ -201,7 +198,7 @@ export async function persistAdminAttendance(
           today,
           operationId,
         ),
-      debitAttendanceSession(session, dojoId, memberId, attendanceId, now),
+      ...recordAttendanceSessionUse(session, dojoId, memberId, attendanceId, now),
     )
     writes.push(
       session
@@ -283,7 +280,7 @@ export async function persistAdminAttendance(
   if (!saved && !correction) {
     const current = await createMemberQueryStore(database).find(actor, dojoId, memberId, today, now)
     if (current?.membership && !current.withdrawnAt) {
-      const eligibility = evaluateAttendanceMembership(current.membership, today)
+      const eligibility = evaluateAttendanceBaseEligibility(current.membership, today)
       if (!eligibility.allowed)
         throw new AuthError(eligibility.code, '현재 회원권으로 출석할 수 없습니다.', 409)
       await requireAttendanceContract(session, dojoId, memberId, current.membership.id, today)
@@ -331,7 +328,7 @@ export function createAdminAttendanceStore(database: D1Database) {
       )
       if (!member || member.withdrawnAt)
         throw new AuthError('MEMBER_NOT_FOUND', '출석 가능한 회원을 찾을 수 없습니다.', 404)
-      const eligibility = evaluateAttendanceMembership(member.membership, today)
+      const eligibility = evaluateAttendanceBaseEligibility(member.membership, today)
       if (!eligibility.allowed)
         throw new AuthError(eligibility.code, '현재 회원권으로 출석할 수 없습니다.', 409)
       if (!member.membership || !member.currentPeriodVersion) throw new Error('현재 기간 없음')

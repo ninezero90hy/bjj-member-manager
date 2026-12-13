@@ -7,7 +7,7 @@ import {
 import { AuthError } from '../auth/http.ts'
 import { commitBusinessMutation, OWN_MUTATION } from '../business/mutation.ts'
 import type { MemberActor } from '../members/registration.ts'
-import { readMembershipForMutation } from './current.ts'
+import { MEMBERSHIP_PERIOD_DATES_EDITABLE, readMembershipForMutation } from './current.ts'
 /** 보상은 현재 마지막 이용일에 일수를 더하며 원문·환불 중지 상태와 보관 기간을 유지한다. */
 export function createMembershipCompensationStore(database: D1Database) {
   return {
@@ -55,7 +55,8 @@ export function createMembershipCompensationStore(database: D1Database) {
         receipt,
         {
           sql: `EXISTS (SELECT 1 FROM members m JOIN membership_periods p ON p.dojo_id = m.dojo_id AND p.member_id = m.id AND p.id = m.current_period_id
-          WHERE m.dojo_id = ? AND m.id = ? AND m.version = ? AND p.id = ? AND p.version = ? AND p.status = ?)`,
+          WHERE m.dojo_id = ? AND m.id = ? AND m.version = ? AND p.id = ? AND p.version = ? AND p.status = ?
+            AND ${MEMBERSHIP_PERIOD_DATES_EDITABLE})`,
           bindings: [
             dojoId,
             memberId,

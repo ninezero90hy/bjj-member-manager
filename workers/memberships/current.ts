@@ -1,6 +1,10 @@
 import type { D1Database } from '@cloudflare/workers-types'
 import { AuthError, credentialHash } from '../auth/http.ts'
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from '../members/registration.ts'
+
+export const MEMBERSHIP_PERIOD_DATES_EDITABLE = `(p.membership_type = 'months'
+  OR (p.membership_type = 'sessions' AND p.remaining_sessions > 0 AND p.sessions_ended_on IS NULL))`
+
 export type CurrentMutationPeriod = {
   id: string
   version: number

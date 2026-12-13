@@ -3,6 +3,8 @@ import { parsePurchaseInput, type PurchaseInput } from './membershipPurchase'
 import {
   calculateMembershipEndDate,
   MembershipPurchaseStartOverlap,
+  membershipPurchaseBaseForProduct,
+  membershipPurchaseExtendsPeriod,
   planMembershipPurchase,
   seoulDateAt,
 } from './membership'
@@ -63,6 +65,60 @@ describe('달력 개월 구매 계획', () => {
       ).extending,
     ).toBe(false)
   })
+  it('마지막 이용일 당일에 소진된 횟수권의 다음 날 구매는 새 기간을 만든다', () => {
+    const exhausted = {
+      startDate: '2026-10-01',
+      endDate: '2026-12-13',
+      sessionsEndedOn: '2026-12-13',
+      status: 'active',
+      terms: { type: 'sessions', remainingSessions: 0 },
+    } as const
+    const today = '2026-12-13'
+    const dates = { startDate: '2026-12-14', endDate: '2027-01-10' }
+    const sessionBase = membershipPurchaseBaseForProduct(exhausted, 'sessions', today)
+    expect(planMembershipPurchase(sessionBase, dates, today)).toMatchObject({
+      extending: false,
+      calculatedStartDate: '2026-12-14',
+      periodStartDate: '2026-12-14',
+    })
+    expect(() =>
+      planMembershipPurchase(sessionBase, { ...dates, startDate: today }, today),
+    ).toThrow(MembershipPurchaseStartOverlap)
+    expect(
+      planMembershipPurchase(
+        membershipPurchaseBaseForProduct(exhausted, 'months', today),
+        1,
+        today,
+      ),
+    ).toMatchObject({ extending: false, periodStartDate: today })
+  })
+
+  it('기존 잔여 0회는 확인된 종료일을 쓰고, 시작 전과 잔여 양수는 연장 경계를 유지한다', () => {
+    const period = {
+      startDate: '2026-12-01',
+      endDate: '2026-12-20',
+      status: 'active',
+      terms: { type: 'sessions', remainingSessions: 0 },
+    } as const
+    const today = '2026-12-13'
+    expect(() =>
+      planMembershipPurchase(period, { startDate: '2026-12-14', endDate: '2027-01-10' }, today),
+    ).toThrow(MembershipPurchaseStartOverlap)
+    expect(
+      planMembershipPurchase(period, { startDate: '2026-12-21', endDate: '2027-01-10' }, today)
+        .extending,
+    ).toBe(false)
+    expect(membershipPurchaseExtendsPeriod({ ...period, startDate: '2026-12-14' }, today)).toBe(
+      true,
+    )
+    expect(
+      membershipPurchaseExtendsPeriod(
+        { ...period, terms: { type: 'sessions', remainingSessions: 1 } },
+        today,
+      ),
+    ).toBe(true)
+  })
+
   it('한국 자정에 오늘이 바뀐다', () => {
     expect(seoulDateAt(new Date('2026-10-03T14:59:59.999Z'))).toBe('2026-10-03')
     expect(seoulDateAt(new Date('2026-10-03T15:00:00.000Z'))).toBe('2026-10-04')

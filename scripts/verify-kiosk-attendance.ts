@@ -17,7 +17,7 @@ import { memberManagementResponse } from '../workers/members/router.ts'
 import { kioskLookupResponse } from '../workers/kiosk/router.ts'
 import { sessionCsrf } from '../workers/auth/access.ts'
 import { parseAttendanceReceipt } from '../src/domain/adminAttendance.ts'
-import { parseKioskLookup } from '../src/domain/kioskLookup.ts'
+import { parseKioskLookup, parseKioskSelection } from '../src/domain/kioskLookup.ts'
 import { KIOSK_RECEIPT_TERMS_HEADER, parseKioskAttendance } from '../src/domain/kioskAttendance.ts'
 export const ATTENDANCE_NOW = '2026-10-07T00:00:00.000Z'
 /** 출석 검증마다 서로 다른 회원·기기와 해시 선택 토큰을 격리 D1에 준비한다. */
@@ -821,6 +821,8 @@ export async function verifyTypedAttendance(database: D1Database, actor: MemberA
   assert.equal(kiosk.attendanceId, admin.attendanceId)
   assert.deepEqual([kiosk.outcome, admin.outcome].sort(), ['already_checked_in', 'created'])
   assert.equal(kiosk.remainingSessions, 0)
+  assert.equal(kiosk.endDate, today)
+  assert.equal(kiosk.remainingDays, 1)
   assert.equal(
     (
       await database
@@ -843,8 +845,7 @@ export async function verifyTypedAttendance(database: D1Database, actor: MemberA
         nextDate,
         nextNow,
       ),
-    (error: unknown) =>
-      error instanceof AuthError && error.code === 'MEMBERSHIP_SESSIONS_EXHAUSTED',
+    (error: unknown) => error instanceof AuthError && error.code === 'MEMBERSHIP_EXPIRED',
   )
   assert.equal(
     (
@@ -939,9 +940,9 @@ export async function verifyTypedAttendance(database: D1Database, actor: MemberA
     GOOGLE_CLIENT_ID: 'local-test',
     AUTH_ORIGIN: 'http://localhost:5173',
   }
-  for (const { fixture, code } of [
-    { fixture: sessions, code: 'MEMBERSHIP_SESSIONS_EXHAUSTED' },
-    { fixture: monthly, code: 'MEMBERSHIP_WEEKLY_LIMIT' },
+  for (const { fixture, code, legacyCode } of [
+    { fixture: sessions, code: 'MEMBERSHIP_EXPIRED', legacyCode: 'MEMBERSHIP_EXPIRED' },
+    { fixture: monthly, code: 'MEMBERSHIP_WEEKLY_LIMIT', legacyCode: 'ATTENDANCE_CHANGED' },
   ]) {
     await database
       .prepare('UPDATE kiosk_selection_tokens SET expires_at=? WHERE token_hash=?')
@@ -966,7 +967,7 @@ export async function verifyTypedAttendance(database: D1Database, actor: MemberA
       assert.equal(response.status, 409)
       const body = await response.json()
       assert(body && typeof body === 'object' && 'code' in body)
-      assert.equal(body.code, supportsTerms ? code : 'ATTENDANCE_CHANGED')
+      assert.equal(body.code, supportsTerms ? code : legacyCode)
     }
     const denied = await database
       .prepare('SELECT id FROM attendances WHERE member_id=? AND attendance_date=?')
@@ -1087,6 +1088,7 @@ export async function verifyTypedAttendance(database: D1Database, actor: MemberA
   console.log(
     '동일일 키오스크/관리자 마지막 1회 원자 차감과 과거 영수증, 구 행 합산·주 한도·다음 월요일, 구·신 기기 응답과 차단 시 미저장, 상품별 출석 집계 검증 통과.',
   )
+  await verifyAdjustedAttendance(database, actor, 0, 'both')
   await verifyAdjustedAttendance(database, actor, 2, 'both')
   for (const target of [6, 26, 1] as const) {
     for (const path of ['kiosk', 'admin'] as const) {
@@ -1174,10 +1176,10 @@ async function verifyAdjustedAttendance(
       )
       .bind(fixture.periodId)
       .first<{ remaining: number; version: number; attendances: number }>()
-  const checkIn = async (stage: 'zero' | 'restored') => {
+  const checkIn = async () => {
     const kioskUrl = (path: string) => `${origin}/api/kiosk/${path}?branchId=${dojoId}`
     const lookup = await kioskLookupResponse(
-      request(kioskUrl('member-lookups'), kioskHeaders, `${keyPrefix}-lookup-${stage}`, {
+      request(kioskUrl('member-lookups'), kioskHeaders, `${keyPrefix}-lookup`, {
         lastFour,
       }),
       environment,
@@ -1188,11 +1190,25 @@ async function verifyAdjustedAttendance(
     assert.equal(candidates.candidates.length, 1)
     const [selected] = candidates.candidates
     assert(selected)
+    if (target === 0) {
+      const details = await kioskLookupResponse(
+        request(kioskUrl('member-selections'), kioskHeaders, `${keyPrefix}-select`, {
+          selectionToken: selected.selectionToken,
+        }),
+        environment,
+        ATTENDANCE_NOW,
+      )
+      assert.equal(details.status, 200)
+      const period = parseKioskSelection(await details.json())
+      assert.equal(period.status, 'expired')
+      assert.equal(period.endDate, '2026-10-07')
+      assert.equal(period.remainingDays, 0)
+    }
     const requests = []
     if (path !== 'admin')
       requests.push(
         kioskAttendanceResponse(
-          request(kioskUrl('check-ins'), kioskHeaders, `${keyPrefix}-kiosk-${stage}`, {
+          request(kioskUrl('check-ins'), kioskHeaders, `${keyPrefix}-kiosk`, {
             selectionToken: selected.selectionToken,
           }),
           environment,
@@ -1202,7 +1218,7 @@ async function verifyAdjustedAttendance(
     if (path !== 'kiosk')
       requests.push(
         adminAttendanceResponse(
-          request(`${memberUrl}/attendances`, adminHeaders, `${keyPrefix}-admin-${stage}`, {
+          request(`${memberUrl}/attendances`, adminHeaders, `${keyPrefix}-admin`, {
             reason: '가상 수동 출석',
           }),
           environment,
@@ -1212,18 +1228,19 @@ async function verifyAdjustedAttendance(
     return Promise.all(requests)
   }
 
-  assert.equal((await adjust(0, 1)).status, 200)
-  const exhausted = { remaining: 0, version: 2, attendances: 0 }
-  assert.deepEqual(await read(), exhausted)
-  for (const denied of await checkIn('zero')) {
-    assert.equal(denied.status, 409)
-    const body: unknown = await denied.json()
-    assert(isRecord(body))
-    assert.equal(body.code, 'MEMBERSHIP_SESSIONS_EXHAUSTED')
+  assert.equal((await adjust(target, 1)).status, 200)
+  assert.deepEqual(await read(), { remaining: target, version: 2, attendances: 0 })
+  if (target === 0) {
+    for (const denied of await checkIn()) {
+      assert.equal(denied.status, 409)
+      const body: unknown = await denied.json()
+      assert(isRecord(body))
+      assert.equal(body.code, 'MEMBERSHIP_SESSIONS_EXHAUSTED')
+    }
+    assert.equal((await adjust(2, 2)).status, 409)
+    assert.deepEqual(await read(), { remaining: 0, version: 2, attendances: 0 })
+    return
   }
-  assert.deepEqual(await read(), exhausted)
-
-  assert.equal((await adjust(target, 2)).status, 200)
   const directory = await readAdminAttendanceMembers(
     database,
     actor,
@@ -1239,7 +1256,7 @@ async function verifyAdjustedAttendance(
     directory.members.find((member) => member.memberId === fixture.memberId)?.contract,
     { type: 'sessions', remainingSessions: target },
   )
-  const receipts = await checkIn('restored')
+  const receipts = await checkIn()
   for (const receipt of receipts) assert.equal(receipt.status, 200)
   if (path === 'kiosk') {
     const receipt = parseKioskAttendance(await receipts[0].json())
@@ -1259,6 +1276,6 @@ async function verifyAdjustedAttendance(
       'created',
     ])
   }
-  assert.deepEqual(await read(), { remaining: target - 1, version: 4, attendances: 1 })
+  assert.deepEqual(await read(), { remaining: target - 1, version: 3, attendances: 1 })
   console.log(`관리자 조정 ${target}→${target - 1}: ${path} 인증 출석·차감 검증 통과.`)
 }

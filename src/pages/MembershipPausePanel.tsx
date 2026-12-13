@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
 import { MemberDialogDescription } from '../components/shared'
-import { evaluatePauseRequest } from '../domain/membership'
+import { evaluatePauseRequest, hasExhaustedMembershipSessions } from '../domain/membership'
 import { useMemberAdminMutation } from '../hooks/useMemberAdminMutation'
 import { saveMembershipPause } from '../services/membershipPause'
 export function MembershipPausePanel({
@@ -60,7 +60,8 @@ export function MembershipPausePanel({
     member.withdrawnAt !== null ||
     !member.membership ||
     member.currentPeriodVersion === undefined ||
-    member.currentPeriodVersion === null
+    member.currentPeriodVersion === null ||
+    hasExhaustedMembershipSessions(member.membership)
   )
     return null
   return (

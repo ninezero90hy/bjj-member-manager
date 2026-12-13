@@ -15,6 +15,7 @@ import type {
   MembershipPauseHistory,
   MembershipChangeHistory,
   MembershipSessionAdjustmentHistory,
+  MembershipSessionEndHistory,
 } from '../../src/domain/types.ts'
 import { AuthError, credentialHash } from '../auth/http.ts'
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from './registration.ts'
@@ -23,6 +24,13 @@ type PurchaseHistoryRow = MembershipPurchaseHistory & {
   cancelledAt: string | null
   cancellationReason: string | null
   cancelledBy: string | null
+}
+
+type SessionEndRow = Omit<MembershipSessionEndHistory, 'source'> & {
+  source: MembershipSessionEndHistory['source']
+  attendanceId: string | null
+  adjustmentId: string | null
+  recordedById: string | null
 }
 
 type HistoryRow =
@@ -36,6 +44,15 @@ type HistoryRow =
   | ({ rowType: 'change' } & MembershipChangeHistory)
   | ({ rowType: 'sessionAdjustment' } & MembershipSessionAdjustmentHistory)
   | ({ rowType: 'sessionAttendance' } & AttendanceSessionHistory)
+  | ({ rowType: 'sessionEnd' } & SessionEndRow)
+
+function sessionEndFromRow(row: SessionEndRow): MembershipSessionEndHistory {
+  const { source, attendanceId, adjustmentId, recordedById, ...entry } = row
+  if (source === 'attendance' && attendanceId) return { ...entry, source, attendanceId }
+  if (source === 'adjustment' && adjustmentId && recordedById)
+    return { ...entry, source, adjustmentId, recordedById }
+  throw new Error('횟수권 이용 종료 이력을 확인할 수 없습니다.')
+}
 
 /** 개월권의 기존 응답 형식을 보존하고 횟수권에만 구매 횟수를 전달한다. */
 export function purchaseHistoryTerms(row: MembershipPurchaseHistory): MembershipPurchaseHistory {
@@ -62,6 +79,7 @@ export function legacyMembershipHistory(history: MemberHistory): MemberHistory {
   const {
     sessionAdjustments: _sessionAdjustments,
     sessionAttendances: _sessionAttendances,
+    sessionEnds: _sessionEnds,
     ...common
   } = history
   const sessionPeriods = new Set(
@@ -183,6 +201,18 @@ export function createMemberHistoryStore(database: D1Database) {
           'membership_period_changes',
           'h.created_at',
         ),
+        statement(
+          'sessionEnd',
+          `h.id, h.period_id AS periodId, h.source, h.attendance_id AS attendanceId,
+          h.adjustment_id AS adjustmentId, h.before_end_date AS beforeEndDate, h.ended_on AS endedOn,
+          h.before_remaining_sessions AS beforeRemainingSessions, h.reason,
+          h.admin_id AS recordedById, h.created_at AS recordedAt,
+          CASE WHEN h.source = 'attendance' THEN '시스템'
+            ELSE COALESCE((SELECT NULLIF(trim(display_name), '') FROM admins WHERE id=h.admin_id),
+              h.admin_id) END AS recordedBy`,
+          'membership_session_ends',
+          'h.created_at',
+        ),
         session
           .prepare(
             `SELECT 'sessionAdjustment' AS rowType, h.id, h.target_id AS periodId,
@@ -230,11 +260,15 @@ export function createMemberHistoryStore(database: D1Database) {
       const sessionAttendances = rows
         .filter((row) => row.rowType === 'sessionAttendance')
         .map(({ rowType: _type, ...entry }) => entry)
+      const sessionEnds = rows
+        .filter((row) => row.rowType === 'sessionEnd')
+        .map(({ rowType: _type, ...entry }) => sessionEndFromRow(entry))
       return {
         branchId: dojoId,
         memberId,
         ...(sessionAdjustments.length ? { sessionAdjustments } : {}),
         ...(sessionAttendances.length ? { sessionAttendances } : {}),
+        ...(sessionEnds.length ? { sessionEnds } : {}),
         periods,
         purchases: rows
           .filter((row) => row.rowType === 'purchase')
