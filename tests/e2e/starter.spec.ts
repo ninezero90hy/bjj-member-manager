@@ -900,12 +900,28 @@ test('직접 기간 조정의 전후 날짜·사유와 원구매·이전 기간 
     .getByRole('row')
     .filter({ has: page.getByRole('cell', { name: '2026-10-01 ~ 2026-10-31', exact: true }) })
   await expect(currentPurchase.getByRole('cell').nth(0)).toContainText('2026년 10월 01일')
-  await expect(currentPurchase.getByRole('cell').nth(3)).toContainText('시작일 포함·달력 개월')
   const priorPurchase = purchases
     .getByRole('row')
     .filter({ has: page.getByRole('cell', { name: '2026-07-01 ~ 2026-07-31', exact: true }) })
   await expect(priorPurchase.getByRole('cell').nth(0)).toContainText('2026년 07월 01일')
-  await expect(priorPurchase.getByRole('cell').nth(3)).toContainText('기존 확정 종료일 보존')
+  await expect(currentPurchase.getByRole('cell')).toHaveCount(3)
+  await expect(priorPurchase.getByRole('cell')).toHaveCount(3)
+  const savedHistory = await page.request.get(
+    '/api/preview/branches/rouge-suwon/members/fixture-suwon-adjusted-period/history',
+  )
+  expect(savedHistory.status()).toBe(200)
+  expect(await savedHistory.json()).toMatchObject({
+    purchases: expect.arrayContaining([
+      expect.objectContaining({
+        id: 'fixture-suwon-adjusted-period-purchase',
+        salesTerms: expect.stringContaining('시작일 포함·달력 개월'),
+      }),
+      expect.objectContaining({
+        id: 'fixture-suwon-adjusted-period-prior-purchase',
+        salesTerms: expect.stringContaining('기존 확정 종료일 보존'),
+      }),
+    ]),
+  })
   const payments = page.getByRole('table', { name: '결제 이력', exact: true })
   await expect(payments.locator('tbody tr')).toHaveCount(2)
   await expect(payments.locator('tbody tr').nth(0).getByRole('cell').nth(0)).toContainText(
