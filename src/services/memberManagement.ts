@@ -141,7 +141,7 @@ export const memberManagement = {
       if (
         typeof row.id !== 'string' ||
         !row.id.trim() ||
-        !['member_edit', 'member_withdraw'].includes(String(row.operation)) ||
+        (row.operation !== 'member_edit' && row.operation !== 'member_withdraw') ||
         typeof row.beforeJson !== 'string' ||
         typeof row.afterJson !== 'string' ||
         typeof row.recordedBy !== 'string' ||
@@ -229,7 +229,11 @@ export const memberManagement = {
     )
       throw new Error(INVALID_RESPONSE)
     const today = date(result.today)
-    if (result.branchId !== branchId || !Array.isArray(result.members) || 'pagination' in result)
+    if (
+      result.branchId !== branchId ||
+      !Array.isArray(result.members) ||
+      ['pagination', 'page', 'pageSize', 'hasMore'].some((key) => key in result)
+    )
       throw new Error(INVALID_RESPONSE)
     const entries: unknown[] = result.members
     const members = entries.map((member) => managedMember(member, branchId, today))

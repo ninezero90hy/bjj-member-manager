@@ -3000,7 +3000,7 @@ test('미확정 등록은 같은 키로 확인하고 성공 후 직접 상세와
 test('서버 검색·상태에 맞는 전체 목록과 조회 오류를 표시한다', async ({ page }) => {
   await mockSession(page)
   let failed = false
-  const parameters: string[] = []
+  const parameters: URLSearchParams[] = []
   const members = Array.from({ length: 25 }, (_, index) => ({
     ...member,
     id: `synthetic-list-${index}`,
@@ -3008,7 +3008,7 @@ test('서버 검색·상태에 맞는 전체 목록과 조회 오류를 표시�
   }))
   await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) => {
     const query = new URL(route.request().url()).searchParams
-    parameters.push(query.toString())
+    parameters.push(query)
     if (failed) return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
     return route.fulfill({ json: { ...directory, members } })
   })
@@ -3017,10 +3017,15 @@ test('서버 검색·상태에 맞는 전체 목록과 조회 오류를 표시�
   await expect(page.getByRole('cell', { name: '가상 회원 24', exact: true })).toBeVisible()
   await expect(page.getByRole('navigation', { name: '회원 목록 페이지' })).toHaveCount(0)
   await page.getByLabel('회원권 상태', { exact: true }).selectOption('none')
-  await expect.poll(() => parameters.some((query) => query.includes('status=none'))).toBe(true)
+  await expect.poll(() => parameters.at(-1)?.get('status')).toBe('none')
   await page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }).fill('010-1111')
-  await expect.poll(() => parameters.some((query) => query.includes('q=010-1111'))).toBe(true)
-  expect(parameters.every((query) => !new URLSearchParams(query).has('page'))).toBe(true)
+  await expect
+    .poll(() => {
+      const latest = parameters.at(-1)
+      return [latest?.get('q'), latest?.get('status')]
+    })
+    .toEqual(['010-1111', 'none'])
+  expect(parameters.every((query) => !query.has('page'))).toBe(true)
   await expect(page.getByRole('cell', { name: '가상 회원 24', exact: true })).toBeVisible()
   failed = true
   await page.getByLabel('회원권 상태', { exact: true }).selectOption('all')

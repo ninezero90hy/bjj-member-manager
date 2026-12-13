@@ -31,6 +31,48 @@ try {
           "INSERT INTO admins (id,google_sub,role,created_at,updated_at) VALUES ('synthetic-admin','synthetic-sub','super_admin',?,?)",
         )
         .bind(now, now),
+    ])
+    for (const fixture of [
+      {
+        name: 'member',
+        insert: db
+          .prepare(
+            "INSERT INTO members (id,dojo_id,name,phone,phone_last4,registered_date,created_at,updated_at) VALUES ('only-member','rouge-gwangju','가상 회원','01000000001','0001','2026-01-01',?,?)",
+          )
+          .bind(now, now),
+        remove: db.prepare(
+          "DELETE FROM members WHERE dojo_id = 'rouge-gwangju' AND id = 'only-member'",
+        ),
+      },
+      {
+        name: 'product',
+        insert: db
+          .prepare(
+            "INSERT INTO membership_products (id,dojo_id,name,duration_months,created_at,updated_at) VALUES ('only-product','rouge-gwangju','가상 상품',1,?,?)",
+          )
+          .bind(now, now),
+        remove: db.prepare(
+          "DELETE FROM membership_products WHERE dojo_id = 'rouge-gwangju' AND id = 'only-product'",
+        ),
+      },
+    ]) {
+      await fixture.insert.run()
+      const before = await readDatabaseSnapshot(db)
+      await assert.rejects(
+        applyGwangjuMigration(
+          db,
+          syntheticInput(),
+          `occupied-${fixture.name}-run`,
+          'synthetic-admin',
+          now,
+          syntheticApproval(),
+        ),
+        /격리 이관 batch에 실패했습니다/,
+      )
+      assert.deepEqual(await readDatabaseSnapshot(db), before)
+      await fixture.remove.run()
+    }
+    await db.batch([
       db
         .prepare(
           "INSERT INTO members (id,dojo_id,name,phone,phone_last4,registered_date,created_at,updated_at) VALUES ('target-member','rouge-gwangju','가상 회원','01000000001','0001','2026-01-01',?,?),('protected-gwangju','rouge-gwangju','가상 회원','01000000001','0001','2026-01-01',?,?),('protected-suwon','rouge-suwon','가상 회원','01000000001','0001','2026-01-01',?,?)",

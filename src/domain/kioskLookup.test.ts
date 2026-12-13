@@ -8,10 +8,13 @@ it('후보는 토큰·전체 이름만 허용하고 구분 불가·누락·추�
   for (const candidates of [
     [{ ...candidate, phone: '01012345678' }],
     [{ displayName: '가상회원' }],
-    [candidate, candidate],
+    [candidate, { ...candidate, displayName: '다른 가상회원' }],
   ])
     expect(() => parseKioskLookup({ outcome: 'choose', candidates })).toThrow()
   expect(() => parseKioskLookup({ outcome: 'manager_required', candidates: [candidate] })).toThrow()
+})
+it('문자열이 아닌 조회 결과는 관리자 확인 상태로 변환하지 않는다', () => {
+  expect(() => parseKioskLookup({ outcome: ['not_found'], candidates: [] })).toThrow()
 })
 it('표기가 다른 동일 이름의 후보를 거절하고 구분 가능한 원래 이름을 보존한다', () => {
   for (const names of [

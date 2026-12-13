@@ -346,6 +346,8 @@ describe('administrator approval and permission mutation', () => {
   it('passes the expected version and explicit account state into an update', async () => {
     const dependencies = dependenciesFixture()
     const input = { ...UPDATE_INPUT, enabled: false }
+    const updated = { ...MANAGED_ADMIN, enabled: false, version: input.version + 1 }
+    vi.mocked(dependencies.management.update).mockResolvedValueOnce(updated)
     const response = await adminManagementResponse(
       await managementRequest('PATCH', `${COLLECTION}/${MANAGED_ADMIN.id}`, input),
       ENVIRONMENT,
@@ -359,7 +361,7 @@ describe('administrator approval and permission mutation', () => {
       input,
       NOW.toISOString(),
     )
-    expect(await response.json()).toEqual({ admin: MANAGED_ADMIN })
+    expect(await response.json()).toEqual({ admin: updated })
   })
 
   it.each([

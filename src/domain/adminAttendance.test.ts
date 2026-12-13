@@ -9,6 +9,7 @@ import type {
   AttendanceMembers,
 } from './adminAttendance'
 import { expect, test } from 'vitest'
+import { addDays } from './membership'
 import {
   parseAttendanceList,
   parseAttendanceChanges,
@@ -263,12 +264,17 @@ test('회원 기간 조회는 선택한 ID의 모든 기록·사유·버전을 �
   const selected: AttendanceMemberRange = {
     ...range,
     memberId: 'member',
-    entries: Array.from({ length: 25 }, (_, index) => ({
-      ...entry,
-      id: `selected-${index}`,
-      reason: `사유 ${index}`,
-      version: index + 1,
-    })),
+    entries: Array.from({ length: 25 }, (_, index) => {
+      const attendanceDate = addDays(range.endDate, -index)
+      return {
+        ...entry,
+        id: `selected-${index}`,
+        attendanceDate,
+        checkedInAt: `${attendanceDate}T00:00:00.000Z`,
+        reason: `사유 ${index}`,
+        version: index + 1,
+      }
+    }),
   }
   expect(parseAttendanceMemberRange(selected, 'dojo', 'member', { period: '1m' })).toEqual(selected)
   const empty: AttendanceMemberRange = { ...selected, entries: [] }
@@ -444,25 +450,33 @@ test.each([0, 20, 21])('회원 출석과 감사의 전체 응답 %i건을 독립
     memberId: 'member',
     date: null,
     today: '2026-10-07',
-    entries: Array.from({ length: count }, (_, index) => ({ ...entry, id: `attendance-${index}` })),
+    entries: Array.from({ length: count }, (_, index) => {
+      const attendanceDate = addDays(entry.attendanceDate, -index)
+      return {
+        ...entry,
+        id: `attendance-${index}`,
+        attendanceDate,
+        checkedInAt: `${attendanceDate}T00:00:00.000Z`,
+      }
+    }),
   }
   const changes: AttendanceChanges = {
     branchId: 'dojo',
     memberId: 'member',
-    entries: Array.from({ length: count }, (_, index) => ({
+    entries: attendance.entries.map((saved, index) => ({
       id: `audit-${index}`,
-      attendanceId: 'saved',
+      attendanceId: saved.id,
       operation: 'attendance.created',
       beforeJson: null,
       afterJson: JSON.stringify({
-        id: 'saved',
+        id: saved.id,
         memberId: 'member',
-        checkedInAt: entry.checkedInAt,
+        checkedInAt: saved.checkedInAt,
       }),
       reason: '',
       recordedById: null,
       recordedBy: '기기',
-      recordedAt: entry.checkedInAt,
+      recordedAt: saved.checkedInAt,
     })),
   }
   expect(parseAttendanceList(attendance, 'dojo', 'member', null)).toEqual(attendance)

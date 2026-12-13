@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest'
 import { parseKioskAttendance, type KioskAttendance } from './kioskAttendance'
-import { todayInSeoul } from './membership'
 const RECEIPT: KioskAttendance = {
   attendanceId: 'saved-id',
   attendanceDate: '2026-10-07',
@@ -37,7 +36,16 @@ test.each([
 ])('미확인·개인정보·날짜/일수 불일치 응답은 성공으로 파싱하지 않는다 %#', (receipt: unknown) => {
   expect(() => parseKioskAttendance(receipt)).toThrow()
 })
-test('한국 자정은 클라이언트 날짜와 무관하게 서버 시각의 날짜로 나눈다', () => {
-  expect(todayInSeoul(new Date('2026-10-07T14:59:59.999Z'))).toBe('2026-10-07')
-  expect(todayInSeoul(new Date('2026-10-07T15:00:00.000Z'))).toBe('2026-10-08')
+test('출석 완료 응답의 날짜는 저장 시각을 한국 시간으로 변환한 날짜와 일치한다', () => {
+  const beforeMidnight = { ...RECEIPT, checkedInAt: '2026-10-07T14:59:59.999Z' }
+  const atMidnight = { ...RECEIPT, checkedInAt: '2026-10-07T15:00:00.000Z' }
+  expect(parseKioskAttendance(beforeMidnight)).toEqual(beforeMidnight)
+  expect(() => parseKioskAttendance(atMidnight)).toThrow('출석 응답 확인 실패')
+  const nextDay = {
+    ...atMidnight,
+    attendanceDate: '2026-10-08',
+    startDate: '2026-10-08',
+    endDate: '2026-10-08',
+  }
+  expect(parseKioskAttendance(nextDay)).toEqual(nextDay)
 })

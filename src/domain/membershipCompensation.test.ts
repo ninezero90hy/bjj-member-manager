@@ -25,8 +25,8 @@ it('보상은 월말·윤년·연도 경계에 실제 일수를 더하고 원래
     planMembershipCompensation(
       { startDate: '2028-02-01', endDate: '2028-02-28', status: 'refunded' },
       2,
-    ).endDate,
-  ).toBe('2028-03-01')
+    ),
+  ).toMatchObject({ endDate: '2028-03-01', status: 'refunded' })
   expect(
     planMembershipCompensation(
       { startDate: '2026-12-01', endDate: '2026-12-31', status: 'active' },

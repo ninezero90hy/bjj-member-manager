@@ -13,7 +13,7 @@ it('명시적 활성화는 기준 시각에 유효한 미해제 자격만 한 �
     const validUntil = new Date(Date.now() + 60_000).toISOString()
     const expiredAt = new Date(Date.now() - 1_000).toISOString()
     insert.run('valid', 'hash-valid', validUntil, null)
-    insert.run('boundary', 'hash-boundary', expiredAt, null)
+    insert.run('expired', 'hash-expired', expiredAt, null)
     insert.run('unissued', 'random-hash', null, null)
     insert.run('revoked', 'hash-revoked', validUntil, expiredAt)
     database.exec(
@@ -32,18 +32,40 @@ it('명시적 활성화는 기준 시각에 유효한 미해제 자격만 한 �
         .prepare('INSERT INTO kiosk_credential_activation VALUES (1, ?)')
         .run(new Date(Date.now() - 2_000).toISOString()),
     ).toThrow()
+    // SQLite가 확정한 활성화 시각과 만료 시각이 정확히 같도록 설정한다.
+    database.exec(`CREATE TRIGGER seed_equal_expiry
+      BEFORE INSERT ON kiosk_credential_activation
+      BEGIN
+        INSERT INTO kiosk_devices (id, credential_hash, credential_expires_at, version)
+        VALUES ('boundary', 'hash-boundary', NEW.activated_at, 7);
+      END`)
     database.prepare('INSERT INTO kiosk_credential_activation(id) VALUES (1)').run()
     expect(
       database.prepare('SELECT id FROM kiosk_devices WHERE credential_no_expiry=1').all(),
     ).toEqual([{ id: 'valid' }])
+    database.exec('DROP TRIGGER seed_equal_expiry')
+    expect(
+      database
+        .prepare(
+          `SELECT d.credential_expires_at = a.activated_at AS expiry_at_activation, d.credential_no_expiry, d.version
+         FROM kiosk_devices d CROSS JOIN kiosk_credential_activation a WHERE d.id='boundary'`,
+        )
+        .get(),
+    ).toEqual({
+      expiry_at_activation: 1,
+      credential_no_expiry: 0,
+      version: 7,
+    })
     expect(() =>
       database.prepare('INSERT INTO kiosk_credential_activation(id) VALUES (1)').run(),
     ).toThrow()
     expect(
       database
-        .prepare('SELECT credential_hash, credential_expires_at FROM kiosk_devices WHERE id=?')
+        .prepare(
+          'SELECT credential_hash, credential_expires_at, version FROM kiosk_devices WHERE id=?',
+        )
         .get('valid'),
-    ).toEqual({ credential_hash: 'hash-valid', credential_expires_at: validUntil })
+    ).toEqual({ credential_hash: 'hash-valid', credential_expires_at: validUntil, version: 1 })
   } finally {
     database.close()
   }

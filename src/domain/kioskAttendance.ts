@@ -1,4 +1,4 @@
-import { addDays, daysUntil } from './membership.ts'
+import { addDays, daysUntil, seoulDateAt } from './membership.ts'
 export const KIOSK_RECEIPT_NAME_HEADER = 'X-Bjj-Kiosk-Receipt-Format'
 export const KIOSK_RECEIPT_TERMS_HEADER = 'X-Bjj-Kiosk-Receipt-Terms'
 export const KIOSK_FULL_NAME_FORMAT = 'full-name-v1'
@@ -65,6 +65,7 @@ export function parseKioskAttendance(value: unknown): KioskAttendance {
   addDays(receipt.startDate, 0)
   addDays(receipt.endDate, 0)
   if (
+    seoulDateAt(new Date(receipt.checkedInAt)) !== receipt.attendanceDate ||
     receipt.startDate > receipt.attendanceDate ||
     receipt.endDate < receipt.attendanceDate ||
     receipt.remainingDays !== daysUntil(receipt.endDate, receipt.attendanceDate) + 1

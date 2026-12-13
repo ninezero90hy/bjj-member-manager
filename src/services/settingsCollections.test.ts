@@ -32,9 +32,9 @@ const device: KioskDevice = {
 const resources = [
   {
     field: 'products',
-    item: product,
     list: productManagement.list,
     endpoint: 'products',
+    listError: '상품 목록을 확인할 수 없습니다.',
     response: (count: number) =>
       ({
         branchId: 'dojo',
@@ -46,9 +46,9 @@ const resources = [
   },
   {
     field: 'devices',
-    item: device,
     list: deviceManagement.list,
     endpoint: 'kiosk-devices',
+    listError: '기기 목록을 확인할 수 없습니다.',
     response: (count: number) =>
       ({
         branchId: 'dojo',
@@ -68,50 +68,63 @@ const resources = [
 
 afterEach(() => vi.unstubAllGlobals())
 
-describe.each(resources)('$field 전체 목록 경계', ({ field, item, list, endpoint, response }) => {
-  it.each([0, 20, 21])('%i개 전체를 순서와 ID 그대로 받고 page 없이 요청한다', async (count) => {
-    const body = response(count)
-    const fetch = vi.fn().mockResolvedValue(Response.json(body))
-    vi.stubGlobal('fetch', fetch)
-    const result = await list('dojo', 2)
-    const { branchId, ...expected } = body
-    expect(branchId).toBe('dojo')
-    if ('deviceStates' in expected) {
-      expect(result).toEqual({
-        devices: expected.devices,
-        deviceStates: Object.fromEntries(expected.deviceStates.map((state) => [state.id, state])),
-        persistenceEnabled: expected.persistenceEnabled,
-      })
-    }
-    if (!('deviceStates' in expected)) expect(result).toEqual(expected)
-    expect(fetch.mock.calls[0][0]).toBe(`/api/admin/dojos/dojo/${endpoint}`)
-  })
-  it('구 페이지 DTO와 중복 ID, 다른 지점, 잘린 JSON을 거절한다', async () => {
-    const entries: unknown[] = [
-      {
-        branchId: 'dojo',
-        [field]: Array.from({ length: 20 }, (_, index) => ({ ...item, id: `${item.id}-${index}` })),
-        pagination: { page: 1, pageSize: 20, hasMore: false },
-      },
-      { branchId: 'dojo', [field]: [item], page: 1, pageSize: 20, hasMore: false },
-      { branchId: 'dojo', [field]: [item, item] },
-      { branchId: 'dojo', [field]: [{ ...item, id: 'invalid/id' }] },
-      { branchId: 'foreign', [field]: [] },
-      { branchId: 'dojo', [field]: [{ ...item, branchId: 'foreign' }] },
-    ]
-    for (const entry of entries) {
-      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(entry)))
+describe.each(resources)(
+  '$field 전체 목록 경계',
+  ({ field, list, endpoint, listError, response }) => {
+    it.each([0, 20, 21])('%i개 전체를 순서와 ID 그대로 받고 page 없이 요청한다', async (count) => {
+      const body = response(count)
+      const fetch = vi.fn().mockResolvedValue(Response.json(body))
+      vi.stubGlobal('fetch', fetch)
+      const result = await list('dojo', 2)
+      const { branchId, ...expected } = body
+      expect(branchId).toBe('dojo')
+      if ('deviceStates' in expected) {
+        expect(result).toEqual({
+          devices: expected.devices,
+          deviceStates: Object.fromEntries(expected.deviceStates.map((state) => [state.id, state])),
+          persistenceEnabled: expected.persistenceEnabled,
+        })
+      }
+      if (!('deviceStates' in expected)) expect(result).toEqual(expected)
+      expect(fetch.mock.calls[0][0]).toBe(`/api/admin/dojos/dojo/${endpoint}`)
+    })
+    it('구 페이지 DTO와 중복 ID, 다른 지점, 잘린 JSON을 거절한다', async () => {
+      const full = response(1)
+      const items = 'devices' in full ? full.devices : full.products
+      const item = items[0]
+      const invalidId = 'invalid/id'
+      const invalidDeviceStates =
+        'devices' in full
+          ? { deviceStates: full.deviceStates.map((state) => ({ ...state, id: invalidId })) }
+          : {}
+      const entries: unknown[] = [
+        { ...response(20), pagination: { page: 1, pageSize: 20, hasMore: false } },
+        { ...full, page: 1, pageSize: 20, hasMore: false },
+        { ...full, [field]: [{ ...item, id: invalidId }], ...invalidDeviceStates },
+        { ...response(0), branchId: 'foreign' },
+        { ...full, [field]: [{ ...item, branchId: 'foreign' }] },
+      ]
+      for (const entry of entries) {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(entry)))
+        await expect(list('dojo', 2)).rejects.toThrow()
+      }
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue(Response.json({ ...full, [field]: [item, item] })),
+      )
+      await expect(list('dojo', 2)).rejects.toThrow(listError)
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn()
+          .mockResolvedValue(
+            new Response('{', { headers: { 'Content-Type': 'application/json' } }),
+          ),
+      )
       await expect(list('dojo', 2)).rejects.toThrow()
-    }
-    vi.stubGlobal(
-      'fetch',
-      vi
-        .fn()
-        .mockResolvedValue(new Response('{', { headers: { 'Content-Type': 'application/json' } })),
-    )
-    await expect(list('dojo', 2)).rejects.toThrow()
-  })
-})
+    })
+  },
+)
 
 it('기기 상태의 누락·중복·다른 ID와 불법 상태를 거절한다', async () => {
   const valid = { id: device.id, status: 'unissued', legacyExpired: false }

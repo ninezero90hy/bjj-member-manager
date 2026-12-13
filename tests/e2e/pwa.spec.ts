@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 const DEFAULT_MANIFEST = '/pwa/manifest.webmanifest'
+const TAB_ICON = '/favicon-64.png'
 const APPLE_ICON = '/pwa/mat-apple-180.png'
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
 const INSTALL_ICONS = [
@@ -160,9 +161,11 @@ test('탭은 제공 ICO·투명 PNG를 연결하고 설치 PNG는 흰색 불투�
     const entry = 6 + index * 16
     expect([ico[entry], ico[entry + 1]]).toEqual([size, size])
   }
-  await expectPng(page, '/favicon-64.png', 64)
-
-  for (const { src, size } of [...INSTALL_ICONS, { src: APPLE_ICON, size: 180 }]) {
+  for (const { src, size } of [
+    { src: TAB_ICON, size: 64 },
+    ...INSTALL_ICONS,
+    { src: APPLE_ICON, size: 180 },
+  ]) {
     await expectPng(page, src, size)
     const pixels = await page.evaluate(
       async ({ src, size }) => {
@@ -183,11 +186,28 @@ test('탭은 제공 ICO·투명 PNG를 연결하고 설치 PNG는 흰색 불투�
           context.getImageData(0, 0, 1, size),
           context.getImageData(size - 1, 0, 1, size),
         ].every(({ data }) => data.every((channel) => channel === 255))
-        return { opaque, whiteEdge, hasMark: data.some((channel) => channel < 255) }
+        const clearCorners = [
+          context.getImageData(0, 0, 1, 1),
+          context.getImageData(size - 1, 0, 1, 1),
+          context.getImageData(0, size - 1, 1, 1),
+          context.getImageData(size - 1, size - 1, 1, 1),
+        ].every(({ data }) => data[3] === 0)
+        const hasVisiblePixels = data.some((channel, index) => index % 4 === 3 && channel > 0)
+        return {
+          opaque,
+          whiteEdge,
+          hasMark: data.some((channel) => channel < 255),
+          clearCorners,
+          hasVisiblePixels,
+        }
       },
       { src, size },
     )
-    expect(pixels, src).toEqual({ opaque: true, whiteEdge: true, hasMark: true })
+    if (src === TAB_ICON) {
+      expect(pixels, src).toMatchObject({ clearCorners: true, hasVisiblePixels: true })
+      continue
+    }
+    expect(pixels, src).toMatchObject({ opaque: true, whiteEdge: true, hasMark: true })
   }
   await expectPng(page, '/pwa/icon-192.png', 192)
   await expectPng(page, '/pwa/icon-512.png', 512)

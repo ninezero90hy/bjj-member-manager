@@ -11,6 +11,7 @@ const CONFIGURATION: AdminAuthConfiguration = {
   configured: true,
   previewEnabled: false,
 }
+const TEST_NOW = new Date('2026-12-13T00:00:00.000Z')
 const SESSION: AdminSession = {
   admin: {
     id: 'synthetic-shared-admin',
@@ -21,7 +22,7 @@ const SESSION: AdminSession = {
   },
   dojos: [{ id: 'synthetic-dojo', slug: 'synthetic', name: '가상 지점' }],
   csrfToken: 'synthetic-shared-csrf',
-  expiresAt: '2027-01-01T00:00:00.000Z',
+  expiresAt: '2026-12-13T08:00:00.000Z',
 }
 
 function deferred<Value>() {
@@ -33,6 +34,7 @@ function deferred<Value>() {
 }
 
 beforeEach(() => {
+  vi.setSystemTime(TEST_NOW)
   const values = new Map<string, string>([['bjj.admin.logout.guard', 'clear'.padEnd(128, ' ')]])
   vi.stubGlobal('window', {
     localStorage: {
