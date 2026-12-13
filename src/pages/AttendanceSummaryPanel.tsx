@@ -678,8 +678,8 @@ export function AttendanceSummaryPanel({
           조회한 뒤 회원을 선택해주세요.
         </p>
       )}
+      <MemberSortControl members={sortable} sort={sort} onChange={setSort} attendance />
       <div ref={spaceRef} className="attendance-calendar-space">
-        <MemberSortControl members={sortable} sort={sort} onChange={setSort} attendance />
         {renderMembers()}
       </div>
     </div>
