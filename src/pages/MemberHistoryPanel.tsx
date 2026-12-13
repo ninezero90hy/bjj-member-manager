@@ -404,12 +404,14 @@ function PurchaseHistory({
     opener: HTMLButtonElement
   }>()
   const periodVersion = member?.currentPeriodVersion
+  const hasPreviousPeriod = history.periods.some((period) => period.id !== member?.membership?.id)
   const canManage =
     authenticated &&
     member?.withdrawnAt === null &&
     member.status !== 'expired' &&
     member.status !== 'refunded' &&
     typeof periodVersion === 'number' &&
+    !hasPreviousPeriod &&
     onSaved
 
   function purchaseStatus(purchase: MembershipPurchaseHistory) {
