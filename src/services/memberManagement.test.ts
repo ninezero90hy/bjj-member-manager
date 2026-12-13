@@ -3,6 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { memberManagement, type MemberDirectory } from './memberManagement'
 import { requiresAdminSessionRefresh } from './adminAuth'
 import type { ManagedMember } from '../domain/memberManagement'
+import type {
+  PurchaseCancellation,
+  PurchaseCancellationEligibility,
+} from '../domain/purchaseCancellation'
 
 const member: ManagedMember = {
   id: 'synthetic-member',
@@ -246,4 +250,110 @@ it.each([
       1,
     ),
   ).rejects.toThrow()
+})
+
+describe('구매 기록 취소 API 계약', () => {
+  const purchaseId = 'purchase / 1'
+  const path =
+    '/api/admin/dojos/rouge-suwon/members/synthetic-member/purchases/purchase%20%2F%201/cancel'
+  const input: PurchaseCancellation = {
+    memberVersion: 5,
+    periodVersion: 4,
+    reason: '  가상 오등록  ',
+    paymentNotReceived: true,
+  }
+
+  it('대상 구매의 취소 가능 여부와 서버의 차단 근거를 읽는다', async () => {
+    const eligible: PurchaseCancellationEligibility = { status: 'eligible', hasPayment: true }
+    const blocked: PurchaseCancellationEligibility = {
+      status: 'blocked',
+      code: 'ATTENDANCE_EXISTS',
+      detail: { label: '구매 후 출석', value: '1회' },
+    }
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(eligible))
+      .mockResolvedValueOnce(Response.json(blocked))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(
+      memberManagement.purchaseCancellationEligibility(member.branchId, member.id, purchaseId, 3),
+    ).resolves.toEqual(eligible)
+    await expect(
+      memberManagement.purchaseCancellationEligibility(member.branchId, member.id, purchaseId, 3),
+    ).resolves.toEqual(blocked)
+    const [url, options] = fetchMock.mock.calls[0]
+    expect(url).toBe(path)
+    expect(options).toMatchObject({ cache: 'no-store', credentials: 'same-origin' })
+    expect(new Headers(options?.headers).get('X-Bjj-Admin-Version')).toBe('3')
+    expect(options?.method ?? 'GET').toBe('GET')
+  })
+
+  it.each([
+    { status: 'eligible', hasPayment: 'false' },
+    { status: 'blocked', code: 'UNKNOWN_REASON' },
+    { status: 'blocked', code: 'ATTENDANCE_EXISTS', detail: { label: '구매 후 출석', value: 1 } },
+  ])('잘못된 응답은 취소 가능으로 표시하지 않는다', async (response: unknown) => {
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(Response.json(response)))
+    await expect(
+      memberManagement.purchaseCancellationEligibility(member.branchId, member.id, purchaseId, 3),
+    ).rejects.toThrow()
+  })
+
+  it('취소 입력과 권한·멱등 헤더를 보내고 서버 차단 코드를 보존한다', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(Response.json({ code: 'ATTENDANCE_EXISTS' }, { status: 409 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(
+      memberManagement.cancelPurchase(
+        member.branchId,
+        member.id,
+        purchaseId,
+        input,
+        'purchase-cancellation-key',
+        'csrf',
+        3,
+      ),
+    ).rejects.toMatchObject({
+      status: 409,
+      code: 'ATTENDANCE_EXISTS',
+    })
+    const [url, options] = fetchMock.mock.calls[0]
+    expect(url).toBe(path)
+    expect(options).toMatchObject({
+      method: 'POST',
+      body: JSON.stringify({ ...input, reason: '가상 오등록' }),
+    })
+    const headers = new Headers(options?.headers)
+    expect(headers.get('X-Bjj-Request')).toBe('1')
+    expect(headers.get('X-Bjj-Admin-Version')).toBe('3')
+    expect(headers.get('X-CSRF-Token')).toBe('csrf')
+    expect(headers.get('Idempotency-Key')).toBe('purchase-cancellation-key')
+  })
+
+  it('다른 회원의 취소 영수증을 저장 확정으로 인정하지 않는다', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>().mockResolvedValue(
+        Response.json({
+          branchId: member.branchId,
+          targetId: 'foreign',
+          version: input.memberVersion + 1,
+        }),
+      ),
+    )
+    await expect(
+      memberManagement.cancelPurchase(
+        member.branchId,
+        member.id,
+        purchaseId,
+        input,
+        'purchase-cancellation-key',
+        'csrf',
+        3,
+      ),
+    ).rejects.toThrow()
+  })
 })

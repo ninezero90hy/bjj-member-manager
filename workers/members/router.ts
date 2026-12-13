@@ -1,3 +1,5 @@
+import { parsePurchaseCancellation } from '../../src/domain/purchaseCancellation.ts'
+import { createPurchaseCancellationStore } from '../memberships/purchase-cancellations.ts'
 import { createMembershipSessionAdjustmentStore } from '../memberships/session-adjustments.ts'
 import { parseMembershipPauseResolution } from '../../src/domain/membershipPauseResolution.ts'
 import { createMembershipPauseResolutionStore } from '../memberships/pause-resolutions.ts'
@@ -57,7 +59,9 @@ export async function memberManagementResponse(
         url.pathname,
       )
     if (!match) return authJson({ code: 'NOT_FOUND', message: '경로를 찾을 수 없습니다.' }, 404)
-    if (match[4] && match[3] !== 'pauses')
+    const cancellationPurchaseId =
+      match[3] === 'purchases' && match[5] === 'cancel' ? match[4] : undefined
+    if (match[4] && match[3] !== 'pauses' && !cancellationPurchaseId)
       return authJson({ code: 'NOT_FOUND', message: '경로를 찾을 수 없습니다.' }, 404)
     const memberId = match[2]
     if (match[3] === 'membership-period' && request.method !== 'PATCH')
@@ -72,7 +76,9 @@ export async function memberManagementResponse(
       match[3] === 'compensations' ||
       match[3] === 'refunds' ||
       match[3] === 'pauses'
-    const methods = allowedMemberMethods(memberId, withdrawalRequest)
+    const methods = cancellationPurchaseId
+      ? ['GET', 'POST']
+      : allowedMemberMethods(memberId, withdrawalRequest)
     if (historyRequest && request.method !== 'GET')
       return authJson({ code: 'METHOD_NOT_ALLOWED', message: '조회 전용입니다.' }, 405)
     if (!methods.includes(request.method))
@@ -98,6 +104,39 @@ export async function memberManagementResponse(
       adminId: current.session.admin.id,
       version: current.session.admin.version,
       credential: current.credential,
+    }
+    if (cancellationPurchaseId && memberId) {
+      if (!environment.DB)
+        throw new AuthError('AUTH_NOT_CONFIGURED', '회원 데이터베이스 설정을 확인해주세요.', 503)
+      const today =
+        environment.APP_ENV === 'test' && environment.TEST_TODAY
+          ? addDays(environment.TEST_TODAY, 0)
+          : todayInSeoul(new Date(now))
+      const cancellations = createPurchaseCancellationStore(environment.DB)
+      if (request.method === 'GET')
+        return authJson(
+          await cancellations.eligibility(
+            actor,
+            branchId,
+            memberId,
+            cancellationPurchaseId,
+            today,
+            now,
+          ),
+        )
+      await assertSessionCsrf(request, current.credential)
+      return authJson(
+        await cancellations.cancel(
+          actor,
+          branchId,
+          memberId,
+          cancellationPurchaseId,
+          parsePurchaseCancellation(await readCurrentBusinessInput(request)),
+          request.headers.get('Idempotency-Key') ?? '',
+          today,
+          now,
+        ),
+      )
     }
     if (request.method === 'GET') {
       if (historyRequest && memberId) {

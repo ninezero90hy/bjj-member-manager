@@ -1550,6 +1550,160 @@ test('상품 약정과 횟수권 초기 잔여를 회원권 등록에서 확인�
     })
 })
 
+test('구매 기록 취소는 미수납 확인을 요구하고 취소 결과를 이력에 보존한다', async ({ page }) => {
+  const productName = '가상 취소 대상 1개월권'
+  const membership: CurrentMembership = {
+    id: 'synthetic-cancel-period',
+    productName,
+    startDate: '2026-10-07',
+    endDate: '2026-11-06',
+    status: 'active',
+    pauses: [],
+  }
+  let profile: ManagedMember = {
+    ...member,
+    status: 'active',
+    version: 2,
+    currentPeriodVersion: 1,
+    membership,
+  }
+  const recording = {
+    recordedBy: '가상 관리자',
+    recordedById: 'synthetic-member-admin',
+    recordedAt: '2026-10-07T00:00:00.000Z',
+  }
+  const purchase = {
+    ...recording,
+    salesTermsSnapshotJson: JSON.stringify({
+      version: 'calendar-months-v1',
+      description: '가상 판매 조건',
+      startDayIncluded: true,
+      weekendHolidayAutoExtension: false,
+      minimumDaysGuaranteed: false,
+    }),
+    id: 'synthetic-cancel-purchase',
+    periodId: membership.id,
+    productName,
+    durationMonths: 1,
+    calculatedStartDate: membership.startDate,
+    calculatedEndDate: membership.endDate,
+    salesTerms: '가상 판매 조건',
+    purchasedAt: '2026-10-07T00:00:00.000Z',
+  } as const
+  let history: MemberHistory = {
+    branchId: profile.branchId,
+    memberId: profile.id,
+    periods: [
+      {
+        id: membership.id,
+        startDate: membership.startDate,
+        endDate: membership.endDate,
+        status: 'active',
+      },
+    ],
+    purchases: [purchase],
+    payments: [
+      {
+        ...recording,
+        id: 'synthetic-cancel-payment',
+        purchaseId: purchase.id,
+        method: 'cash',
+        paidAt: recording.recordedAt,
+        note: '',
+      },
+    ],
+    refunds: [],
+    pauses: [],
+    changes: [],
+  }
+  await mockMemberDetail(page, profile)
+  const path = `/api/admin/dojos/${member.branchId}/members/${member.id}`
+  await page.route(`**${path}`, (route) =>
+    route.fulfill({
+      json: {
+        branchId: member.branchId,
+        member: profile,
+        today: directory.today,
+        environment: 'test',
+      },
+    }),
+  )
+  await page.route(`**${path}/history`, (route) => route.fulfill({ json: history }))
+  let block = true
+  const reason = '문의 중 상품을 잘못 저장함'
+  const attempts: { body: unknown; key?: string }[] = []
+  await page.route(`**${path}/purchases/${purchase.id}/cancel`, (route) => {
+    if (route.request().method() === 'GET')
+      return route.fulfill({
+        json: block
+          ? {
+              status: 'blocked',
+              code: 'ATTENDANCE_EXISTS',
+              detail: { label: '구매 후 출석', value: '1회' },
+            }
+          : { status: 'eligible', hasPayment: true },
+      })
+    const body: unknown = route.request().postDataJSON()
+    attempts.push({ body, key: route.request().headers()['idempotency-key'] })
+    if (attempts.length === 1)
+      return route.fulfill({
+        status: 503,
+        json: { code: 'DATABASE_UNAVAILABLE', message: '저장 결과 확인 대기' },
+      })
+    profile = { ...member, version: 3 }
+    history = {
+      ...history,
+      purchases: [
+        {
+          ...purchase,
+          cancellation: {
+            cancelledAt: '2026-10-07T00:00:00.000Z',
+            cancelledBy: '가상 관리자',
+            reason,
+          },
+        },
+      ],
+    }
+    return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 3 } })
+  })
+  await page.goto(`/admin/suwon/members/${member.id}`)
+  const title = '구매 기록 취소'
+  const historyPanel = page.getByRole('region', { name: '회원권 이력', exact: true })
+  const open = historyPanel.getByRole('button', { name: title, exact: true })
+  const dialog = page.getByRole('dialog', { name: title, exact: true })
+  await open.click()
+  await expect(
+    dialog.getByText('출석 기록이 있어 취소할 수 없습니다.', { exact: true }),
+  ).toBeVisible()
+  await expect(dialog.getByText('구매 후 출석', { exact: true })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: title, exact: true })).toHaveCount(0)
+  await dialog.getByRole('button', { name: '닫기', exact: true }).last().click()
+  block = false
+  await open.click()
+  const save = dialog.getByRole('button', { name: title, exact: true })
+  await dialog.getByRole('textbox', { name: '취소 사유' }).fill(reason)
+  await expect(save).toBeDisabled()
+  await dialog.getByRole('checkbox', { name: '이 구매로 받은 돈이 없음을 확인했습니다.' }).check()
+  await save.click()
+  await dialog.getByRole('button', { name: '저장 결과 확인' }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(attempts).toHaveLength(2)
+  expect(attempts[0].key).toBeTruthy()
+  expect(attempts[1]).toEqual(attempts[0])
+  expect(attempts[0].body).toEqual({
+    memberVersion: 2,
+    periodVersion: 1,
+    reason,
+    paymentNotReceived: true,
+  })
+  await expect(historyPanel.getByText('취소됨', { exact: true })).toBeVisible()
+  await expect(historyPanel.getByText(reason, { exact: false })).toBeVisible()
+  await expect(
+    historyPanel.getByRole('cell', { name: `${productName} · 1개월`, exact: true }),
+  ).toBeVisible()
+  await expect(open).toHaveCount(0)
+})
+
 test('현재 횟수권의 명목 초과와 0회 저장 요청 및 이력을 확인한다', async ({ page }) => {
   const terms = { type: 'sessions', totalSessions: 27, remainingSessions: 15 } as const
   const membership: CurrentMembership = {

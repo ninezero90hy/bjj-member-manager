@@ -16,6 +16,11 @@ const termsFields = {
   additionalCondition: '원문 보존 검사',
 }
 const terms = JSON.stringify(termsFields)
+const cancellation = {
+  cancelledAt: '2026-10-07T02:00:00.000Z',
+  reason: '문의 중 오등록',
+  cancelledBy: '가상 취소 관리자',
+}
 const history: MemberHistory = {
   branchId: 'rouge-suwon',
   memberId: 'synthetic-member',
@@ -123,6 +128,27 @@ describe('인증된 회원 이력 검증', () => {
       parseManagedHistory(history, history.branchId, history.memberId).purchases[0]
         .salesTermsSnapshotJson,
     ).toBe(terms)
+  })
+  it('원구매와 결제를 보존하며 취소 시각·사유·관리자를 별도로 읽는다', () => {
+    const cancelledHistory: MemberHistory = {
+      ...history,
+      purchases: [{ ...history.purchases[0], cancellation }],
+    }
+    expect(parseManagedHistory(cancelledHistory, history.branchId, history.memberId)).toEqual(
+      cancelledHistory,
+    )
+  })
+  it.each([
+    null,
+    { ...cancellation, cancelledAt: '2026-02-30T00:00:00.000Z' },
+    { ...cancellation, reason: '' },
+    { ...cancellation, cancelledBy: 1 },
+  ])('취소 기록이 유효하지 않은 인증 이력을 표시하지 않는다', (metadata: unknown) => {
+    const response = {
+      ...history,
+      purchases: [{ ...history.purchases[0], cancellation: metadata }],
+    }
+    expect(() => parseManagedHistory(response, history.branchId, history.memberId)).toThrow()
   })
   it.each(['periods', 'purchases', 'payments', 'refunds', 'pauses', 'changes'] as const)(
     '%s 전체 21건을 검증하고 보존한다',

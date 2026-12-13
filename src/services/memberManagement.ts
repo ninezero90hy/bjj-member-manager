@@ -15,6 +15,12 @@ import {
 import { AdminAuthError } from './adminAuth'
 import { parseMember } from './memberRepository'
 import { parseManagedHistory } from './memberHistory'
+import {
+  isPurchaseCancellationBlock,
+  parsePurchaseCancellation,
+  type PurchaseCancellation,
+  type PurchaseCancellationEligibility,
+} from '../domain/purchaseCancellation'
 
 type MemberEnvironment = 'development' | 'test' | 'production'
 export type MemberDirectory = MemberList & { environment: MemberEnvironment }
@@ -90,6 +96,9 @@ function managedMember(value: unknown, branchId: string, today: string): Managed
 
 const collectionPath = (branchId: string) =>
   `/api/admin/dojos/${encodeURIComponent(branchId)}/members`
+
+const purchaseCancellationPath = (branchId: string, memberId: string, purchaseId: string) =>
+  `${collectionPath(branchId)}/${encodeURIComponent(memberId)}/purchases/${encodeURIComponent(purchaseId)}/cancel`
 
 async function request(path: string, version: number, options: RequestInit = {}): Promise<unknown> {
   const headers = new Headers(options.headers)
@@ -195,6 +204,56 @@ export const memberManagement = {
       result.branchId !== branchId ||
       result.targetId !== memberId ||
       result.version !== validated.version + 1
+    )
+      throw new Error(INVALID_RESPONSE)
+  },
+  async purchaseCancellationEligibility(
+    branchId: string,
+    memberId: string,
+    purchaseId: string,
+    version: number,
+    signal?: AbortSignal,
+  ): Promise<PurchaseCancellationEligibility> {
+    const result = record(
+      await request(purchaseCancellationPath(branchId, memberId, purchaseId), version, { signal }),
+    )
+    if (result.status === 'eligible' && typeof result.hasPayment === 'boolean')
+      return { status: 'eligible', hasPayment: result.hasPayment }
+    if (result.status !== 'blocked' || !isPurchaseCancellationBlock(result.code))
+      throw new Error(INVALID_RESPONSE)
+    if (result.detail === undefined) return { status: 'blocked', code: result.code }
+    const { label, value } = record(result.detail)
+    if (typeof label !== 'string' || !label.trim() || typeof value !== 'string' || !value.trim())
+      throw new Error(INVALID_RESPONSE)
+    return { status: 'blocked', code: result.code, detail: { label, value } }
+  },
+  async cancelPurchase(
+    branchId: string,
+    memberId: string,
+    purchaseId: string,
+    input: PurchaseCancellation,
+    key: string,
+    csrfToken: string,
+    version: number,
+    signal?: AbortSignal,
+  ) {
+    const validated = parsePurchaseCancellation(input)
+    const result = record(
+      await request(purchaseCancellationPath(branchId, memberId, purchaseId), version, {
+        method: 'POST',
+        signal,
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': csrfToken,
+          'Idempotency-Key': key,
+        },
+        body: JSON.stringify(validated),
+      }),
+    )
+    if (
+      result.branchId !== branchId ||
+      result.targetId !== memberId ||
+      result.version !== validated.memberVersion + 1
     )
       throw new Error(INVALID_RESPONSE)
   },

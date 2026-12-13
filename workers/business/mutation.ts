@@ -3,7 +3,7 @@ import { AuthError, credentialHash, isRecord } from '../auth/http.ts'
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from '../members/registration.ts'
 
 const RESULT_LIFETIME_MS = 24 * 60 * 60 * 1_000
-const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{16,100}$/
+export const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{16,100}$/
 export type MutationReceipt = { branchId: string; targetId: string; version: number }
 export const OWN_MUTATION = 'EXISTS (SELECT 1 FROM idempotency_requests WHERE id = ?)'
 

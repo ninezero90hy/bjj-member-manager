@@ -1,3 +1,7 @@
+import {
+  PURCHASE_CANCELLED,
+  PURCHASE_CANCELLATION_AUDIT_PREFIX,
+} from '../memberships/purchase-cancellations.ts'
 import { UNKNOWN_PURCHASE_DATE_HEADER } from '../../src/domain/productManagement.ts'
 import { SESSION_ADJUSTMENT } from '../memberships/session-adjustments.ts'
 import type { D1Database } from '@cloudflare/workers-types'
@@ -15,11 +19,17 @@ import type {
 import { AuthError, credentialHash } from '../auth/http.ts'
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from './registration.ts'
 
+type PurchaseHistoryRow = MembershipPurchaseHistory & {
+  cancelledAt: string | null
+  cancellationReason: string | null
+  cancelledBy: string | null
+}
+
 type HistoryRow =
   | { rowType: 'access'; allowed: number }
   | { rowType: 'member'; id: string }
   | ({ rowType: 'period' } & MembershipPeriodHistory)
-  | ({ rowType: 'purchase' } & MembershipPurchaseHistory)
+  | ({ rowType: 'purchase' } & PurchaseHistoryRow)
   | ({ rowType: 'payment' } & PaymentHistory)
   | ({ rowType: 'refund' } & MembershipRefundHistory)
   | ({ rowType: 'pause' } & MembershipPauseHistory)
@@ -75,6 +85,12 @@ export function legacyMembershipHistory(history: MemberHistory): MemberHistory {
   }
 }
 
+const PURCHASE_CANCELLATION = `FROM audit_logs cancellation
+  WHERE cancellation.id='${PURCHASE_CANCELLATION_AUDIT_PREFIX}' || h.id
+    AND cancellation.dojo_id=h.dojo_id AND cancellation.member_id=h.member_id
+    AND cancellation.operation='${PURCHASE_CANCELLED}' AND cancellation.target_type='membership_purchase'
+    AND cancellation.target_id=h.id`
+
 const RECORDING_COLUMNS = `h.created_by_admin_id AS recordedById,
   (SELECT COALESCE(NULLIF(trim(display_name), ''), id) FROM admins WHERE id = h.created_by_admin_id) AS recordedBy,
   h.created_at AS recordedAt`
@@ -128,7 +144,11 @@ export function createMemberHistoryStore(database: D1Database) {
           h.calculated_start_date AS calculatedStartDate, h.calculated_end_date AS calculatedEndDate,
           CAST(COALESCE(json_extract(h.sales_terms_snapshot_json, '$.description'), '') AS TEXT) AS salesTerms,
           h.sales_terms_snapshot_json AS salesTermsSnapshotJson,
-          CASE WHEN h.purchase_date_unknown = 1 THEN NULL ELSE h.purchased_at END AS purchasedAt, ${RECORDING_COLUMNS}`,
+          CASE WHEN h.purchase_date_unknown = 1 THEN NULL ELSE h.purchased_at END AS purchasedAt, ${RECORDING_COLUMNS},
+          (SELECT cancellation.created_at ${PURCHASE_CANCELLATION}) AS cancelledAt,
+          (SELECT cancellation.reason ${PURCHASE_CANCELLATION}) AS cancellationReason,
+          (SELECT COALESCE((SELECT NULLIF(trim(display_name), '') FROM admins WHERE id=cancellation.actor_admin_id),
+            cancellation.actor_admin_id) ${PURCHASE_CANCELLATION}) AS cancelledBy`,
           'membership_purchases',
           'h.purchased_at',
         ),
@@ -218,7 +238,14 @@ export function createMemberHistoryStore(database: D1Database) {
         periods,
         purchases: rows
           .filter((row) => row.rowType === 'purchase')
-          .map(({ rowType: _type, ...entry }) => purchaseHistoryTerms(entry)),
+          .map(({ rowType: _type, cancelledAt, cancellationReason, cancelledBy, ...entry }) =>
+            purchaseHistoryTerms({
+              ...entry,
+              ...(cancelledAt && cancellationReason && cancelledBy
+                ? { cancellation: { cancelledAt, reason: cancellationReason, cancelledBy } }
+                : {}),
+            }),
+          ),
         payments: rows
           .filter((row) => row.rowType === 'payment')
           .map(({ rowType: _type, ...entry }) => entry),
