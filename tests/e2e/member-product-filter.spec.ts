@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test'
 
+test.use({ hasTouch: true })
+
 const branchId = 'rouge-suwon'
 const products = Array.from({ length: 51 }, (_, index) => ({
   id: `p${index}`,
@@ -139,7 +141,7 @@ for (const width of [1920, 1280, 320, 390]) {
     await popup.getByRole('option', { name: '상품 02', exact: true }).click()
     await popup.getByRole('option', { name: '상품 01', exact: true }).click()
     await expect(page.getByText('1개 선택', { exact: true })).toBeVisible()
-    await clear.click()
+    await (width <= 390 ? clear.tap() : clear.click())
     await expect(page.getByText('1개 선택', { exact: true })).toHaveCount(0)
     await expect(productSearch).toBeFocused()
   })
