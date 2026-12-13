@@ -13,11 +13,13 @@ export function AttendanceProductFilter({
   value,
   onChange,
   maxSelections,
+  showSelectionSummary = false,
 }: {
   branchId: string
   value: string[]
   onChange: (value: string[]) => void
   maxSelections?: number
+  showSelectionSummary?: boolean
 }) {
   const { session, refreshSession } = useAdminAuth()
   const version = session?.admin.version
@@ -108,6 +110,18 @@ export function AttendanceProductFilter({
   const visible = products.filter((product) =>
     product.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
   )
+  const clearSelection = (
+    <Button
+      type="button"
+      variant={showSelectionSummary ? 'ghost' : 'outline'}
+      onClick={() => {
+        field.current?.focus()
+        onChange([])
+      }}
+    >
+      모두 해제
+    </Button>
+  )
   return (
     <div
       className="date-filter-field attendance-product-field"
@@ -146,18 +160,15 @@ export function AttendanceProductFilter({
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
-          {value.length > 0 && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                field.current?.focus()
-                onChange([])
-              }}
-            >
-              모두 해제
-            </Button>
-          )}
+          {value.length > 0 &&
+            (showSelectionSummary ? (
+              <div className="attendance-product-selection-summary">
+                <span>{value.length}개 선택</span>
+                {clearSelection}
+              </div>
+            ) : (
+              clearSelection
+            ))}
           {maxSelections !== undefined && value.length >= maxSelections && (
             <p>상품은 최대 {maxSelections}개까지 선택할 수 있습니다.</p>
           )}
