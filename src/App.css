@@ -599,9 +599,7 @@ html:has(.admin-shell :is(.member-directory, .attendance-range-filter)) body {
 }
 .page-content {
   width: 100%;
-  max-width: 1460px;
   padding: 24px 28px 40px;
-  margin: 0 auto;
   flex: 1;
 }
 .preview-notice {
