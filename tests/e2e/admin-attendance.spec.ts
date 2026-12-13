@@ -2097,6 +2097,7 @@ test('출석 정렬은 조회 기간 마지막 출석을 쓰고 선택 상세와
   page,
 }) => {
   await session(page)
+  const earlierName = '가상 이른 출석 ' + '가나다라마바사아자차카타파하'.repeat(5)
   let listRequests = 0
   await page.route('**/api/admin/dojos/rouge-suwon/attendances/members?*', (route) => {
     listRequests += 1
@@ -2106,11 +2107,13 @@ test('출석 정렬은 조회 기간 마지막 출석을 쓰고 선택 상세와
         members: [
           {
             memberId: 'earlier',
-            name: '가상 이른 출석',
+            name: earlierName,
             phoneLast4: '1111',
             count: 2,
             expired: false,
             lastAttendanceDate: '2026-10-06',
+            registeredDate: '2026-01-01',
+            updatedAt: '2026-10-06T00:00:00.000Z',
           },
           {
             memberId: 'later',
@@ -2119,6 +2122,8 @@ test('출석 정렬은 조회 기간 마지막 출석을 쓰고 선택 상세와
             count: 1,
             expired: false,
             lastAttendanceDate: date,
+            registeredDate: '2025-12-31',
+            updatedAt: '2026-10-07T00:00:00.000Z',
           },
         ],
       },
@@ -2129,7 +2134,7 @@ test('출석 정렬은 조회 기간 마지막 출석을 쓰고 선택 상세와
     const entries = ['2026-10-05', '2026-10-06'].map((attendanceDate) => ({
       id: `earlier-${attendanceDate}`,
       memberId: 'earlier',
-      name: '가상 이른 출석',
+      name: earlierName,
       attendanceDate,
       checkedInAt: `${attendanceDate}T00:00:00.000Z`,
       version: 1,
@@ -2140,14 +2145,32 @@ test('출석 정렬은 조회 기간 마지막 출석을 쓰고 선택 상세와
   })
   await page.goto('/admin/suwon/attendance?period=1m')
   const choices = page.getByRole('button', { name: /출석 기록 보기$/ })
-  await expect(choices.first()).toHaveAccessibleName('가상 이른 출석 출석 기록 보기')
-  const selected = page.getByRole('button', { name: '가상 이른 출석 출석 기록 보기' })
+  await expect(choices.first()).toHaveAccessibleName(`${earlierName} 출석 기록 보기`)
+  const selected = page.getByRole('button', { name: `${earlierName} 출석 기록 보기` })
   await selected.click()
   await expect(selected).toHaveAttribute('aria-pressed', 'true')
+  await expect(selected).toBeFocused()
+  const detail = page.getByRole('region', { name: '선택 회원 출석 기록', exact: true })
+  await expect(detail).toContainText('ID earlier')
   const beforeSort = listRequests
-  await page.getByRole('combobox', { name: '정렬', exact: true }).selectOption('recent')
-  await expect(choices.first()).toHaveAccessibleName('가상 늦은 출석 출석 기록 보기')
-  await expect(choices.first()).toHaveAccessibleDescription(/최근 출석 2026-10-07/)
-  await expect(selected).toHaveAttribute('aria-pressed', 'true')
+  const sort = page.getByRole('combobox', { name: '정렬', exact: true })
+  await sort.focus()
+  for (const [value, name, count] of [
+    ['registered', earlierName, '2회'],
+    ['updated', '가상 늦은 출석', '1회'],
+    ['recent', '가상 늦은 출석', '1회'],
+  ]) {
+    await sort.selectOption(value)
+    await expect(choices.first()).toHaveAccessibleName(`${name} 출석 기록 보기`)
+    await expect(choices.first()).toHaveAccessibleDescription(count)
+    await expect(choices.first()).not.toContainText(/등록일|변경 시각|최근 출석/)
+    await expect(selected).toHaveAttribute('aria-pressed', 'true')
+    await expect(sort).toBeFocused()
+    await expect(detail).toContainText('ID earlier')
+  }
+  const longLabel = selected.locator('.attendance-calendar-member-name > span').first()
+  await expect(longLabel).toHaveCSS('text-overflow', 'ellipsis')
+  expect(await longLabel.evaluate((name) => name.scrollWidth > name.clientWidth)).toBe(true)
+  await expect(selected).toHaveAccessibleDescription('2회')
   expect(listRequests).toBe(beforeSort)
 })

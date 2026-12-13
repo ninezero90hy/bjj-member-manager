@@ -1,4 +1,3 @@
-import { formatKoreanDateTime } from './dateTime.ts'
 import { addDays } from './membership.ts'
 
 export type MemberSort =
@@ -147,15 +146,4 @@ export function sortMembers<T extends SortableMember>(
     if (!left || !right) return tie(a, b)
     return (sort === 'oldest' ? left.localeCompare(right) : right.localeCompare(left)) || tie(a, b)
   })
-}
-
-/** 선택한 기준을 목록에서 확인할 수 있도록 보조 표시한다. */
-export function sortValueLabel(member: SortableMember, sort: MemberSort): string | undefined {
-  if (sort === 'registered') return `등록일 ${member.registeredDate ?? '—'}`
-  if (sort === 'updated' && member.updatedAt)
-    return `변경 시각 ${formatKoreanDateTime(member.updatedAt)}`
-  if (sort === 'recent' || sort === 'oldest')
-    return member.lastAttendanceDate ? `최근 출석 ${member.lastAttendanceDate}` : '출석 기록 없음'
-  if (sort === 'count') return `출석 ${member.attendanceCount ?? '—'}일`
-  if (sort === 'expiry') return `종료일 ${member.endDate ?? '없음'}`
 }

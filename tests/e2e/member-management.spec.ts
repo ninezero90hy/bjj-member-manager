@@ -6285,7 +6285,10 @@ test('회원 정렬은 응답 대기 중인 검색을 유지하고 상세에서 
     await expect(rows.first()).toContainText(member.name)
     const beforeSort = queries.length
     await sort.selectOption('registered')
-    await expect(rows.first()).toContainText(other.name)
+    await expect(rows.first().getByRole('cell', { name: other.name, exact: true })).toBeVisible()
+    await expect(
+      rows.first().getByRole('cell', { name: other.registeredDate, exact: true }),
+    ).toBeVisible()
     expect(queries).toHaveLength(beforeSort)
     await search.fill('가상')
     await expect.poll(() => queries.at(-1)).toBe('가상')

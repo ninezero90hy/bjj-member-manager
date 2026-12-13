@@ -1,6 +1,6 @@
 import { MemberSortControl } from '../components/MemberSortControl'
 import { useMemberSort } from '../hooks/useMemberSort'
-import { effectiveMemberSort, sortEndDate, sortMembers, sortValueLabel } from '../domain/memberSort'
+import { effectiveMemberSort, sortEndDate, sortMembers } from '../domain/memberSort'
 import { Card } from '../components/ui/card'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { ManagedDashboardPage } from './ManagedDashboardPage'
@@ -47,9 +47,6 @@ function PreviewDashboardPage() {
             >
               <div>
                 <strong className="person-name">{member.name}</strong>
-                {effectiveSort !== 'default' && (
-                  <span>{sortValueLabel(member, effectiveSort)}</span>
-                )}
                 <span>
                   {member.membership?.productName} · {member.membership?.endDate}
                 </span>
