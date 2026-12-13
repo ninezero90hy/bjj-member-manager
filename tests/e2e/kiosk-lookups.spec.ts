@@ -1679,3 +1679,219 @@ for (const width of [320, 384, 390, 430, 431, 1024]) {
     await expect(header).toHaveCSS('margin-bottom', '24px')
   })
 }
+
+test.describe('키오스크 이름 표시', () => {
+  test.use({ hasTouch: true })
+
+  const longNamePrefix = '가나다라마바사아자카타파하'.repeat(10)
+  const longNames = [longNamePrefix + '첫번째', longNamePrefix + '두번째']
+
+  for (const viewport of [
+    { width: 320, height: 640 },
+    { width: 390, height: 844 },
+    { width: 768, height: 1024 },
+    { width: 1024, height: 768 },
+  ]) {
+    test(`${viewport.width}×${viewport.height} 긴 후보 이름을 한 줄에 표시하고 끝을 구분한다`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport)
+      await connectedKiosk(page)
+      await page.route('**/api/kiosk/member-lookups?branchId=*', (route) =>
+        route.fulfill({
+          json: {
+            outcome: 'choose',
+            candidates: longNames.map((displayName, index) => ({
+              displayName,
+              selectionToken: [TOKEN_A, TOKEN_B][index],
+            })),
+          },
+        }),
+      )
+      let selectedToken: unknown
+      await page.route('**/api/kiosk/member-selections?branchId=*', (route) => {
+        selectedToken = route.request().postDataJSON().selectionToken
+        return route.fulfill({ json: { ...RESULT, displayName: longNames[1] } })
+      })
+      await page.goto('/kiosk/suwon')
+      await enterDigits(page, '1001')
+      const first = page.getByRole('button', { name: longNames[0] + ' 선택', exact: true })
+      const second = page.getByRole('button', { name: longNames[1] + ' 선택', exact: true })
+      await expect(first).toBeFocused()
+      for (const button of [first, second]) {
+        const layout = await button.evaluate((element) => {
+          const name = element.querySelector('.candidate-name')!
+          const action = element.lastElementChild!
+          const nameBounds = name.getBoundingClientRect()
+          const buttonBounds = element.getBoundingClientRect()
+          return {
+            withinButton:
+              nameBounds.top >= buttonBounds.top && nameBounds.bottom <= buttonBounds.bottom,
+            overlapsAction: nameBounds.right > action.getBoundingClientRect().left,
+            oneLine: nameBounds.height <= Number.parseFloat(getComputedStyle(name).lineHeight) + 1,
+            touchHeight: buttonBounds.height >= 48,
+          }
+        })
+        expect(layout).toEqual({
+          withinButton: true,
+          overlapsAction: false,
+          oneLine: true,
+          touchHeight: true,
+        })
+      }
+      await expect(first.locator('.candidate-name-end')).toHaveText('첫번째')
+      await expect(second.locator('.candidate-name-end')).toHaveText('두번째')
+      const showNames = page.getByText('이름 전체 보기', { exact: true })
+      await showNames.focus()
+      await page.keyboard.press('Enter')
+      await expect(page.locator('.kiosk-candidate-full-names li').nth(1)).toHaveText(longNames[1])
+      expect(selectedToken).toBeUndefined()
+      await showNames.tap()
+      await second.tap()
+      expect(selectedToken).toBe(TOKEN_B)
+      await expect(
+        page.getByRole('heading', { name: longNames[1] + '님', exact: true }),
+      ).toBeVisible()
+      await expect(page.locator('.kiosk-candidate-full-names')).toHaveCount(0)
+    })
+  }
+})
+
+for (const mode of ['registered', 'preview'] as const) {
+  test(`${mode} 키오스크는 1자와 7자 이름을 확대해도 후보·결과에 전부 표시한다`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 })
+    if (mode === 'registered') await connectedKiosk(page)
+    if (mode === 'preview') {
+      await page.addInitScript(() => {
+        Object.defineProperty(Intl, 'Segmenter', { value: undefined })
+      })
+      await page.goto('/admin/suwon/members')
+      await expect(page.getByRole('heading', { name: '회원 관리', exact: true })).toBeVisible()
+    }
+    await page.clock.pauseAt(new Date('2026-10-07T03:00:01Z'))
+    const names = [
+      '김',
+      '가나다라마바사'.normalize('NFD'),
+      'WWWWWWW',
+      '가W나W다W라',
+      '일반 긴이름 AB',
+    ]
+    await page.route('**/api/kiosk/member-lookups?branchId=*', (route) =>
+      route.fulfill({
+        json: {
+          outcome: 'choose',
+          candidates: names.map((displayName, index) => ({
+            displayName,
+            selectionToken: String(index).repeat(43),
+          })),
+        },
+      }),
+    )
+    await page.route('**/api/kiosk/member-selections?branchId=*', (route) => {
+      const { selectionToken } = route.request().postDataJSON()
+      return route.fulfill({
+        json: { ...RESULT, displayName: names[Number(selectionToken[0])] },
+      })
+    })
+    await page.route('**/api/kiosk/check-ins?branchId=*', (route) =>
+      route.fulfill({
+        headers: FULL_NAME_HEADER,
+        json: { ...SAVED, displayName: names[2], remainingSessions: 4 },
+      }),
+    )
+    await page.route('**/api/preview/branches/rouge-suwon/kiosk', (route) =>
+      route.fulfill({
+        json: names.map((displayName, index) => ({
+          id: `synthetic-${index}`,
+          displayName,
+          membership: null,
+          today: '2026-10-07',
+        })),
+      }),
+    )
+    await page.goto('/kiosk/suwon')
+    await enterDigits(page, '1001')
+    const nameButtons = page.locator('.candidate-name')
+    for (const viewport of [
+      { width: 320, height: 640 },
+      { width: 390, height: 844 },
+      { width: 768, height: 1024 },
+      { width: 1024, height: 768 },
+    ]) {
+      await page.setViewportSize(viewport)
+      for (const name of await nameButtons.all()) {
+        expect(await name.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+          true,
+        )
+      }
+      await expect(page.getByText('이름 전체 보기', { exact: true })).toHaveCount(0)
+    }
+
+    await expect(nameButtons.last().locator('.candidate-name-end')).toHaveCSS('white-space', 'pre')
+
+    await page.setViewportSize({ width: 320, height: 640 })
+    const normalSize = await nameButtons
+      .nth(2)
+      .evaluate((element) => getComputedStyle(element).fontSize)
+    await page.addStyleTag({
+      content: `
+        .kiosk-card .candidate-name { font-size: calc(2 * ${normalSize}); }
+        .kiosk-card .candidate-action, .kiosk-result .kiosk-receipt-summary { font-size: 24px; }
+        .kiosk-card .kiosk-result h1 { font-size: 46px; }
+      `,
+    })
+    const shortText = page.locator('.candidate-name.kiosk-short-name')
+    await expect(shortText).toHaveCount(4)
+    for (const name of await shortText.all()) {
+      expect(
+        await name.evaluate((element) => {
+          const button = element.closest('button')!
+          const range = document.createRange()
+          range.selectNodeContents(element)
+          const buttonBounds = button.getBoundingClientRect()
+          const actionBounds = button.querySelector('.candidate-action')!.getBoundingClientRect()
+          return Array.from(range.getClientRects()).every(
+            (rect) =>
+              rect.left >= buttonBounds.left &&
+              rect.right <= actionBounds.left &&
+              rect.top >= buttonBounds.top &&
+              rect.bottom <= buttonBounds.bottom,
+          )
+        }),
+      ).toBe(true)
+    }
+
+    await page.getByRole('button', { name: names[2] + ' 선택', exact: true }).click()
+    await expect(page.getByRole('heading', { name: names[2] + '님', exact: true })).toBeVisible()
+    await expect(page.locator('.kiosk-result-name .kiosk-short-name')).toHaveText(names[2])
+    expect(
+      await page.locator('.kiosk-result-name').evaluate((element) => {
+        const range = document.createRange()
+        range.selectNodeContents(element)
+        const bounds = element.closest('h1')!.getBoundingClientRect()
+        return Array.from(range.getClientRects()).every(
+          (rect) => rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1,
+        )
+      }),
+    ).toBe(true)
+    if (mode === 'preview') {
+      await expect(page.getByRole('button', { name: '출석 저장' })).toHaveCount(0)
+      await page.clock.fastForward(5000)
+      await expect(page.locator('.kiosk-result-name')).toHaveCount(0)
+      return
+    }
+    await page.getByRole('button', { name: '출석 저장', exact: true }).click()
+    await expect(page.locator('.kiosk-receipt-summary')).toContainText(names[2])
+    await expect(page.locator('.kiosk-receipt-summary')).toContainText('남은 4회')
+    expect(
+      await page.locator('.kiosk-receipt-summary').evaluate((element) => {
+        const name = element.querySelector('.kiosk-short-name')!
+        return name.scrollWidth <= name.clientWidth && element.scrollWidth <= element.clientWidth
+      }),
+    ).toBe(true)
+    await page.clock.fastForward(5000)
+    await expect(page.locator('.kiosk-result-name')).toHaveCount(0)
+  })
+}

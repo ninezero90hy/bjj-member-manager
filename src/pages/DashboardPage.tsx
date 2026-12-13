@@ -46,7 +46,7 @@ function PreviewDashboardPage() {
               className="member-summary"
             >
               <div>
-                <strong>{member.name}</strong>
+                <strong className="person-name">{member.name}</strong>
                 {effectiveSort !== 'default' && (
                   <span>{sortValueLabel(member, effectiveSort)}</span>
                 )}

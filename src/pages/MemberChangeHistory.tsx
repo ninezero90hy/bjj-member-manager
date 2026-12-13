@@ -82,7 +82,9 @@ function MemberChangeTable({ entries }: { entries: MemberChange[] }) {
                           {formatKoreanDateTime(entry.recordedAt)}
                         </time>
                       </td>
-                      <td rowSpan={comparisons.length}>{entry.recordedBy}</td>
+                      <td rowSpan={comparisons.length}>
+                        <span className="person-name history-person-name">{entry.recordedBy}</span>
+                      </td>
                       <td rowSpan={comparisons.length}>
                         {entry.withdrawn ? '탈퇴 처리' : '기본 정보 수정'}
                       </td>
@@ -96,7 +98,13 @@ function MemberChangeTable({ entries }: { entries: MemberChange[] }) {
                         : 'member-change-value'
                     }
                   >
-                    {comparison.before}
+                    {comparison.key === 'name' ? (
+                      <span className="person-name history-person-name" title={comparison.before}>
+                        {comparison.before}
+                      </span>
+                    ) : (
+                      comparison.before
+                    )}
                   </td>
                   <td
                     className={
@@ -105,7 +113,13 @@ function MemberChangeTable({ entries }: { entries: MemberChange[] }) {
                         : 'member-change-value'
                     }
                   >
-                    {comparison.after}
+                    {comparison.key === 'name' ? (
+                      <span className="person-name history-person-name" title={comparison.after}>
+                        {comparison.after}
+                      </span>
+                    ) : (
+                      comparison.after
+                    )}
                   </td>
                 </tr>
               ))}

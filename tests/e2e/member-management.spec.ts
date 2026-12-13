@@ -6093,3 +6093,69 @@ test('회원 정렬은 응답 대기 중인 검색을 유지하고 상세에서 
   await expect(sort).toHaveValue('registered')
   await expect(search).toHaveValue('가상')
 })
+
+for (const width of [390, 1280]) {
+  test(`${width}px 회원 목록·상세·수정 모달에서 긴 이름이 넘칠 때만 줄여 표시한다`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const longMember = { ...member, name: '가나다라마바사아자카타파하'.repeat(7) }
+    await mockMemberDetail(page, longMember)
+    await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) =>
+      route.fulfill({
+        json: { ...directory, members: [longMember, { ...member, id: 'short-member' }] },
+      }),
+    )
+    const priorName = '가상 이전 이름' + longMember.name
+    await page.route(`**/members/${longMember.id}/changes`, (route) =>
+      route.fulfill({
+        json: {
+          branchId: longMember.branchId,
+          memberId: longMember.id,
+          entries: [
+            {
+              id: 'synthetic-name-change',
+              operation: 'member_edit',
+              beforeJson: JSON.stringify({ name: priorName }),
+              afterJson: JSON.stringify({ name: longMember.name }),
+              recordedBy: '가상 기록 관리자',
+              recordedAt: '2026-10-07T00:10:00.000Z',
+            },
+          ],
+        },
+      }),
+    )
+    await page.goto('/admin/suwon/members')
+    const longCell = page.getByRole('row').filter({ hasText: longMember.name }).locator('strong')
+    const shortCell = page.getByRole('row').filter({ hasText: member.name }).locator('strong')
+    const isEllipsized = (element: Element) =>
+      getComputedStyle(element).textOverflow === 'ellipsis' &&
+      element.scrollWidth > element.clientWidth
+    await expect(longCell).toHaveText(longMember.name)
+    expect(await longCell.evaluate(isEllipsized)).toBe(true)
+    expect(await shortCell.evaluate(isEllipsized)).toBe(false)
+    await page.getByRole('link', { name: longMember.name + ' 상세 조회', exact: true }).click()
+    const heading = page.getByRole('heading', { name: longMember.name, exact: true })
+    await expect(heading).toBeVisible()
+    expect(await heading.evaluate(isEllipsized)).toBe(true)
+    await page.getByRole('button', { name: '회원 정보 수정', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: '회원 정보 수정', exact: true })
+    await expect(dialog).toHaveAccessibleDescription(longMember.name + ' · 010-1111-5678')
+    const descriptionName = dialog.locator('.person-name')
+    expect(await descriptionName.evaluate(isEllipsized)).toBe(true)
+    const phone = dialog.locator('.member-dialog-phone')
+    expect(await phone.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+    await expect(dialog.getByRole('textbox', { name: '이름', exact: true })).toHaveValue(
+      longMember.name,
+    )
+    await dialog.getByRole('button', { name: '닫기', exact: true }).click()
+    const changes = page.getByRole('table', { name: '회원 정보 변경 내역', exact: true })
+    for (const name of [priorName, longMember.name]) {
+      const changeValue = changes.locator('.member-change-value .person-name').filter({
+        hasText: new RegExp('^' + name + '$'),
+      })
+      await expect(changeValue).toHaveText(name)
+      expect(await changeValue.evaluate(isEllipsized)).toBe(true)
+    }
+  })
+}

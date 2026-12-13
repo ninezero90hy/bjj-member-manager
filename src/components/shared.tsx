@@ -4,14 +4,21 @@ import { statusLabels } from '../config/statusLabels'
 import { formatPhoneNumber } from '../domain/phone'
 import { Badge } from './ui/badge'
 
-/** 회원 작업 모달에서 긴 이름은 줄바꿈하고 전화번호는 한 묶음으로 표시한다. */
+export function PersonNameDescription({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <span className="person-name-description">
+      <span className="person-name">{name}</span>
+      <span>{' · '}</span>
+      {children}
+    </span>
+  )
+}
+
 export function MemberDialogDescription({ name, phone }: { name: string; phone: string }) {
   return (
-    <>
-      {name}
-      {' · '}
+    <PersonNameDescription name={name}>
       <span className="member-dialog-phone">{formatPhoneNumber(phone)}</span>
-    </>
+    </PersonNameDescription>
   )
 }
 
@@ -31,7 +38,7 @@ export function PageHeading({
   action,
 }: {
   eyebrow: string
-  title: string
+  title: ReactNode
   description?: string
   action?: ReactNode
 }) {

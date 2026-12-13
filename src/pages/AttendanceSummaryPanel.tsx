@@ -247,7 +247,7 @@ function SelectedMemberAttendance({
     >
       <h3>
         <Link ref={memberLinkRef} to={`/admin/${branch.slug}/members/${member.memberId}`}>
-          {member.name}
+          <span className="person-name">{member.name}</span>
         </Link>
       </h3>
       {details.result && !mismatch && !details.loading && !details.error && (

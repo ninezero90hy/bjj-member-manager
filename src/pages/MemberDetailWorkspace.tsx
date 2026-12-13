@@ -112,7 +112,7 @@ export function MemberDetailWorkspace({
           <div className="member-summary-identity">
             <div>
               <div className="member-summary-title">
-                <h1>{member.name}</h1>
+                <h1 className="person-name">{member.name}</h1>
                 {member.status === 'withdrawn' ? (
                   <span className="status-badge">탈퇴</span>
                 ) : (

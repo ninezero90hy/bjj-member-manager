@@ -18,6 +18,7 @@ import { useKioskAttendance } from '../hooks/useKioskAttendance'
 import { useKioskSounds } from '../hooks/useKioskSounds'
 import { useKioskActionFocus } from '../hooks/useKioskActionFocus'
 import type { KioskAttendanceView } from '../services/kioskAttendance'
+import { KioskCandidateNames, KioskResultName } from './KioskCandidateNames'
 
 function lookupHeading(lookup: KioskLookup) {
   if (lookup.outcome === 'manager_required') return '안내 데스크에 확인해주세요'
@@ -238,7 +239,12 @@ export function RegisteredKiosk({
           <Check className="kiosk-receipt-check" size={36} aria-hidden="true" />
           <h1>{attendanceHeading(receipt)}</h1>
           <p className="kiosk-receipt-summary">
-            {receipt.displayName && `${receipt.displayName}님 · `}
+            {receipt.displayName && (
+              <>
+                <KioskResultName name={receipt.displayName} />
+                {' · '}
+              </>
+            )}
             {formatKoreanTime(receipt.checkedInAt)}
             {receipt.remainingSessions !== undefined && ` · 남은 ${receipt.remainingSessions}회`}
           </p>
@@ -299,7 +305,9 @@ export function RegisteredKiosk({
       const canSave = selection?.status === 'active'
       return (
         <div className="kiosk-result">
-          <h1>{membershipResult.displayName}님</h1>
+          <h1 aria-label={membershipResult.displayName + '님'}>
+            <KioskResultName name={membershipResult.displayName} />
+          </h1>
           <p className="kiosk-receipt-summary">
             {membershipResult.productName ?? '등록된 상품 정보 없음'}
             {selection?.endDate && ` · ${selection.endDate}까지`}
@@ -360,22 +368,17 @@ export function RegisteredKiosk({
               같은 이름의 회원이 있거나 후보가 많습니다. 관리자의 확인이 필요합니다.
             </p>
           )}
-          <div className="kiosk-candidates">
-            {lookup.candidates.map((candidate, index) => (
-              <Button
-                ref={index === 0 ? nextAction : undefined}
-                variant="outline"
-                className="candidate-button kiosk-next-action"
-                key={candidate.selectionToken}
-                disabled={busy}
-                data-selection-pending={busy && pendingCandidate === index ? true : undefined}
-                onClick={() => void run(candidate.selectionToken, index)}
-              >
-                <span className="candidate-name">{candidate.displayName}</span>
-                <span>선택</span>
-              </Button>
-            ))}
-          </div>
+          <KioskCandidateNames
+            candidates={lookup.candidates.map(({ displayName, selectionToken }) => ({
+              key: selectionToken,
+              name: displayName,
+            }))}
+            nextAction={nextAction}
+            disabled={busy}
+            pendingIndex={pendingCandidate}
+            onSelect={(index) => void run(lookup.candidates[index].selectionToken, index)}
+            onInteraction={() => setInteraction((value) => value + 1)}
+          />
           <div className="kiosk-actions">
             <Button
               ref={lookup.candidates.length === 0 ? nextAction : undefined}
