@@ -3,10 +3,14 @@ import { Button } from '../components/ui/button'
 
 const FULL_NAME_LENGTH = 7
 const CANDIDATE_NAME_END_LENGTH = 3
-const nameSegmenter = new Intl.Segmenter('ko', { granularity: 'grapheme' })
+const nameSegmenter =
+  typeof Intl.Segmenter === 'function'
+    ? new Intl.Segmenter('ko', { granularity: 'grapheme' })
+    : undefined
 
 function nameCharacters(name: string) {
-  return Array.from(nameSegmenter.segment(name), ({ segment }) => segment)
+  if (nameSegmenter) return Array.from(nameSegmenter.segment(name), ({ segment }) => segment)
+  return Array.from(name.normalize('NFC'))
 }
 
 function CandidateName({ name }: { name: string }) {
@@ -60,11 +64,13 @@ export function KioskCandidateNames({
   const list = useRef<HTMLDivElement>(null)
   const [overflowing, setOverflowing] = useState(false)
   useEffect(() => {
-    const names = list.current?.querySelectorAll<HTMLElement>('.candidate-name-start')
-    if (!names) return
+    const container = list.current
+    if (!container) return
+    const names = container.querySelectorAll<HTMLElement>('.candidate-name-start')
     const check = () =>
       setOverflowing(Array.from(names).some((name) => name.scrollWidth > name.clientWidth))
     const observer = new ResizeObserver(check)
+    observer.observe(container)
     for (const name of names) observer.observe(name)
     return () => observer.disconnect()
   }, [candidates])

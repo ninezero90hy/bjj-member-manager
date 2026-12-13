@@ -6106,6 +6106,25 @@ for (const width of [390, 1280]) {
         json: { ...directory, members: [longMember, { ...member, id: 'short-member' }] },
       }),
     )
+    const priorName = '가상 이전 이름' + longMember.name
+    await page.route(`**/members/${longMember.id}/changes`, (route) =>
+      route.fulfill({
+        json: {
+          branchId: longMember.branchId,
+          memberId: longMember.id,
+          entries: [
+            {
+              id: 'synthetic-name-change',
+              operation: 'member_edit',
+              beforeJson: JSON.stringify({ name: priorName }),
+              afterJson: JSON.stringify({ name: longMember.name }),
+              recordedBy: '가상 기록 관리자',
+              recordedAt: '2026-10-07T00:10:00.000Z',
+            },
+          ],
+        },
+      }),
+    )
     await page.goto('/admin/suwon/members')
     const longCell = page.getByRole('row').filter({ hasText: longMember.name }).locator('strong')
     const shortCell = page.getByRole('row').filter({ hasText: member.name }).locator('strong')
@@ -6129,5 +6148,14 @@ for (const width of [390, 1280]) {
     await expect(dialog.getByRole('textbox', { name: '이름', exact: true })).toHaveValue(
       longMember.name,
     )
+    await dialog.getByRole('button', { name: '닫기', exact: true }).click()
+    const changes = page.getByRole('table', { name: '회원 정보 변경 내역', exact: true })
+    for (const name of [priorName, longMember.name]) {
+      const changeValue = changes.locator('.member-change-value .person-name').filter({
+        hasText: new RegExp('^' + name + '$'),
+      })
+      await expect(changeValue).toHaveText(name)
+      expect(await changeValue.evaluate(isEllipsized)).toBe(true)
+    }
   })
 }

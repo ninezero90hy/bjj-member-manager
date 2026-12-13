@@ -1763,8 +1763,21 @@ for (const mode of ['registered', 'preview'] as const) {
   }) => {
     await page.setViewportSize({ width: 320, height: 640 })
     if (mode === 'registered') await connectedKiosk(page)
+    if (mode === 'preview') {
+      await page.addInitScript(() => {
+        Object.defineProperty(Intl, 'Segmenter', { value: undefined })
+      })
+      await page.goto('/admin/suwon/members')
+      await expect(page.getByRole('heading', { name: '회원 관리', exact: true })).toBeVisible()
+    }
     await page.clock.pauseAt(new Date('2026-10-07T03:00:01Z'))
-    const names = ['김', '가나다라마바사', 'WWWWWWW', '가W나W다W라', '8자도보이는이름']
+    const names = [
+      '김',
+      '가나다라마바사'.normalize('NFD'),
+      'WWWWWWW',
+      '가W나W다W라',
+      '8자도보이는이름',
+    ]
     await page.route('**/api/kiosk/member-lookups?branchId=*', (route) =>
       route.fulfill({
         json: {

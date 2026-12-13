@@ -98,7 +98,13 @@ function MemberChangeTable({ entries }: { entries: MemberChange[] }) {
                         : 'member-change-value'
                     }
                   >
-                    {comparison.before}
+                    {comparison.key === 'name' ? (
+                      <span className="person-name history-person-name" title={comparison.before}>
+                        {comparison.before}
+                      </span>
+                    ) : (
+                      comparison.before
+                    )}
                   </td>
                   <td
                     className={
@@ -107,7 +113,13 @@ function MemberChangeTable({ entries }: { entries: MemberChange[] }) {
                         : 'member-change-value'
                     }
                   >
-                    {comparison.after}
+                    {comparison.key === 'name' ? (
+                      <span className="person-name history-person-name" title={comparison.after}>
+                        {comparison.after}
+                      </span>
+                    ) : (
+                      comparison.after
+                    )}
                   </td>
                 </tr>
               ))}
