@@ -12,7 +12,7 @@ import { Table } from '../components/ui/table'
 import { Card } from '../components/ui/card'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { formatPhoneNumber } from '../domain/phone'
-import { ArrowLeft, ArrowRight, Search } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Info, Search } from 'lucide-react'
 import {
   Link,
   useLocation,
@@ -157,8 +157,11 @@ function MemberRegistrationForm({
       closeDisabled={registration.locked}
       onClose={onClose}
     >
-      <section aria-label="회원 등록">
-        <p className="helper-text">회원 등록 후 회원권을 구매할 수 있습니다.</p>
+      <section aria-label="회원 등록" className="member-registration-content">
+        <p className="member-registration-notice">
+          <Info size={14} aria-hidden="true" />
+          <span>회원 등록 후 회원권을 구매할 수 있습니다.</span>
+        </p>
         <form
           className="registration-form"
           onSubmit={(event) => {
@@ -191,11 +194,7 @@ function MemberRegistrationForm({
                 value={input.phone}
                 onChange={(event) => setInput({ ...input, phone: event.target.value })}
                 aria-label="전화번호"
-                aria-describedby="registration-phone-help"
               />
-              <span id="registration-phone-help" className="helper-text">
-                가족과 같은 번호를 사용할 수 있습니다.
-              </span>
             </label>
             <label>
               등록일
