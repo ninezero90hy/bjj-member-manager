@@ -314,6 +314,7 @@ export function AttendanceSummaryPanel({
     const space = spaceRef.current
     const main = space?.closest('main')
     const footer = main?.parentElement?.querySelector('footer')
+    const heading = space?.parentElement?.querySelector('.attendance-calendar-heading')
     if (!enabled || !desktop || !space || !main || !footer) return
     const update = () => {
       // 바닥글 위치는 콘텐츠에 따라 움직이므로 높이와 각 조상의 하단 여백만 사용한다.
@@ -345,6 +346,7 @@ export function AttendanceSummaryPanel({
     })
     for (const element of [main, footer, ...main.querySelectorAll('form, .page-heading')])
       observer.observe(element)
+    if (heading) observer.observe(heading)
     window.addEventListener('resize', update)
     update()
     return () => {
@@ -671,14 +673,16 @@ export function AttendanceSummaryPanel({
 
   return (
     <div className="attendance-calendar-panel">
-      <h3 className="attendance-calendar-list-heading">회원별 출석 목록</h3>
+      <div className="attendance-calendar-heading">
+        <h3 className="attendance-calendar-list-heading">회원별 출석 목록</h3>
+        <MemberSortControl members={sortable} sort={sort} onChange={setSort} attendance />
+      </div>
       {showSelectionNotice && (
         <p className="attendance-calendar-selection-notice" role="status">
           선택한 회원이 만료 회원 제외 조건으로 목록에서 제외되었습니다. 만료 회원을 포함해 다시
           조회한 뒤 회원을 선택해주세요.
         </p>
       )}
-      <MemberSortControl members={sortable} sort={sort} onChange={setSort} attendance />
       <div ref={spaceRef} className="attendance-calendar-space">
         {renderMembers()}
       </div>
