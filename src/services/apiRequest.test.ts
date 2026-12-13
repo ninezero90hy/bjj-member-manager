@@ -91,11 +91,15 @@ it.each(['headers', 'body'])(
       (error: unknown) => error,
     )
     expect(requestActivity.getSnapshot()).toBe(true)
-    await vi.advanceTimersByTimeAsync(API_RESPONSE_TIMEOUT_MS)
+    const expectedDeadlineMs = 15_000
+    await vi.advanceTimersByTimeAsync(expectedDeadlineMs - 1)
+    expect(request.mock.calls[0][1]?.signal?.aborted).toBe(false)
+    expect(requestActivity.getSnapshot()).toBe(true)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(request.mock.calls[0][1]?.signal?.aborted).toBe(true)
     expect(await failure).toBeInstanceOf(ApiUnavailableError)
     expect(requestActivity.getSnapshot()).toBe(false)
     expect(request).toHaveBeenCalledTimes(1)
-    expect(request.mock.calls[0][1]?.signal?.aborted).toBe(true)
     expect(vi.getTimerCount()).toBe(0)
   },
 )

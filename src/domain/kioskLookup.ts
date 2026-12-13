@@ -33,7 +33,9 @@ export function parseKioskLookup(value: unknown): KioskLookup {
   if (
     !record(value) ||
     !keys(value, ['outcome', 'candidates']) ||
-    !['choose', 'not_found', 'manager_required'].includes(String(value.outcome)) ||
+    (value.outcome !== 'choose' &&
+      value.outcome !== 'not_found' &&
+      value.outcome !== 'manager_required') ||
     !Array.isArray(value.candidates) ||
     value.candidates.length > 10
   )

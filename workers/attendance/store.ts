@@ -59,7 +59,7 @@ function confirmedResult(
   const fullNameReceipt =
     stored.id.startsWith(FULL_NAME_RESULT_PREFIX) &&
     GENERATED_UUID.test(stored.id.slice(FULL_NAME_RESULT_PREFIX.length))
-  return { ...parseKioskAttendance(decoded), replayed, fullNameReceipt }
+  return { ...parseKioskAttendance(decoded, replayed), replayed, fullNameReceipt }
 }
 /** 최신 조건을 batch 안에서 재검사하고 일일 출석·생성 감사·기기 멱등 결과를 함께 확정한다. */
 export async function persistAttendance(
@@ -71,6 +71,7 @@ export async function persistAttendance(
   eligible: AttendanceEligibility,
   today: string,
   now: string,
+  checkedInAt = now,
 ): Promise<ConfirmedAttendance> {
   const session = database.withSession('first-primary')
   const week = membershipAttendanceWeek(today)
@@ -128,7 +129,7 @@ export async function persistAttendance(
         identity.branchId,
         eligible.memberId,
         today,
-        now,
+        checkedInAt,
         identity.id,
         now,
         week.startDate,
@@ -194,6 +195,7 @@ export async function checkInKiosk(
   key: string,
   today: string,
   now: string,
+  checkedInAt = now,
 ) {
   if (!/^[A-Za-z0-9_-]{16,100}$/.test(key))
     throw new AuthError('INVALID_INPUT', '요청 키를 확인해주세요.')
@@ -206,5 +208,15 @@ export async function checkInKiosk(
   if (stored) return confirmedResult(stored, hash, true)
   const { session: limited } = await reserveKioskRequest(database, identity, now)
   const eligible = await requireAttendanceEligibility(limited, identity, tokenHash, today, now)
-  return persistAttendance(database, identity, tokenHash, key, hash, eligible, today, now)
+  return persistAttendance(
+    database,
+    identity,
+    tokenHash,
+    key,
+    hash,
+    eligible,
+    today,
+    now,
+    checkedInAt,
+  )
 }

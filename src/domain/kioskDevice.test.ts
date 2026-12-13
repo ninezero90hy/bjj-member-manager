@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import {
   parseDeviceName,
   parseDeviceVersion,
@@ -42,10 +42,22 @@ it('기기 응답은 지점·시각과 최소 필드를 검증한다', () => {
     expect(() => parseKioskDevice(value, 'dojo')).toThrow()
 })
 
-it('자격 증명 발급은 256비트 무작위 코드와 확인한 버전만 사용한다', () => {
-  const token = newDeviceCredential()
-  expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/)
-  expect(newDeviceCredential()).not.toBe(token)
+it('자격 증명 발급은 Web Crypto에서 받은 32바이트 전부를 인코딩한다', () => {
+  const bytes = Uint8Array.from({ length: 32 }, (_, index) => 224 + index)
+  const random = vi.spyOn(crypto, 'getRandomValues').mockImplementation((buffer) => {
+    if (buffer instanceof Uint8Array) buffer.set(bytes)
+    return buffer
+  })
+  try {
+    expect(newDeviceCredential()).toBe('4OHi4-Tl5ufo6err7O3u7_Dx8vP09fb3-Pn6-_z9_v8')
+    expect(random).toHaveBeenCalledExactlyOnceWith(bytes)
+  } finally {
+    random.mockRestore()
+  }
+})
+
+it('발급 요청은 43자 코드와 확인한 버전만 받는다', () => {
+  const token = 'a'.repeat(43)
   expect(parseDeviceCredential({ version: 1, credential: token })).toEqual({
     version: 1,
     credential: token,

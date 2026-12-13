@@ -349,6 +349,7 @@ describe('real GIS flow with synthetic test transport', () => {
     expect(fetch).toHaveBeenCalledTimes(3)
     fixture.nodes.session.click()
     await vi.advanceTimersByTimeAsync(1)
+    const pollingStartedAt = Date.now()
     fixture.nodes.ttl.click()
     await vi.advanceTimersByTimeAsync(5_000)
     expect(fetch.mock.calls.filter(([path]) => path === '/api/admin/me')).toHaveLength(1)
@@ -372,8 +373,15 @@ describe('real GIS flow with synthetic test transport', () => {
       'private-synthetic-google-credential',
     ])
       expect(report).not.toContain(privateValue)
-    await vi.advanceTimersByTimeAsync(12 * 60 * 1_000)
+    const deadline = pollingStartedAt + 12 * 60 * 1_000
+    await vi.advanceTimersByTimeAsync(deadline - Date.now() - 10_000)
+    const requestsBeforeLastPoll = fetch.mock.calls.length
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(fetch).toHaveBeenCalledTimes(requestsBeforeLastPoll + 1)
+    expect(fixture.nodes.ttl.textContent).toBe('TTL 대기 조회 중지')
+    await vi.advanceTimersByTimeAsync(5_000)
     const finalRequests = fetch.mock.calls.length
+    expect(finalRequests).toBe(requestsBeforeLastPoll + 1)
     await vi.advanceTimersByTimeAsync(60_000)
     expect(fetch).toHaveBeenCalledTimes(finalRequests)
     expect(fixture.nodes.ttl.textContent).toBe('TTL 대기 조회 시작')

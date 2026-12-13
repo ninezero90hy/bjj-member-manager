@@ -207,7 +207,9 @@ try {
         NOW,
         syntheticApproval(),
       ),
+      /이관 기준일은 기록 시각의 한국 날짜와 일치해야 합니다/,
     )
+    assert.deepEqual(await readDatabaseSnapshot(database), baseline)
     const failureTriggers = [
       `CREATE TRIGGER synthetic_failure AFTER INSERT ON membership_purchases
        WHEN (SELECT count(*) FROM membership_purchases WHERE dojo_id='rouge-gwangju') = 306

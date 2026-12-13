@@ -16,27 +16,32 @@ const input: PurchaseInput = {
   termsConfirmed: true,
 }
 afterEach(() => vi.unstubAllGlobals())
-it('구매 결과의 다른 회원·버전은 확정 성공으로 인정하지 않는다', async () => {
-  vi.stubGlobal(
-    'fetch',
-    vi
-      .fn()
-      .mockResolvedValue(
-        new Response(JSON.stringify({ branchId: 'dojo', targetId: 'foreign', version: 2 })),
-      ),
-  )
+it.each([
+  { branchId: 'elsewhere', targetId: 'member', version: 2 },
+  { branchId: 'dojo', targetId: 'foreign', version: 2 },
+  { branchId: 'dojo', targetId: 'member', version: 1 },
+])('구매 응답의 지점·회원·확정 버전 중 하나만 달라도 거절한다', async (receipt) => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(receipt)))
   await expect(
     saveMembershipPurchase('dojo', 'member', input, 'synthetic-purchase-key', 'csrf', 1),
   ).rejects.toThrow()
 })
-it('구매 충돌과 서버 오류를 보존해 재조회 또는 같은 키 재시도로 넘긴다', async () => {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockResolvedValue(Response.json({ code: 'CONFLICT' }, { status: 409 })),
-  )
-  await expect(
-    saveMembershipPurchase('dojo', 'member', input, 'synthetic-purchase-key', 'csrf', 1),
-  ).rejects.toBeInstanceOf(AdminAuthError)
+
+it.each([
+  [409, 'CONFLICT'],
+  [503, 'DATABASE_UNAVAILABLE'],
+])('구매 오류 %s는 재조회나 같은 키 재시도를 위해 코드와 상태를 보존한다', async (status, code) => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ code }, { status })))
+  const error: unknown = await saveMembershipPurchase(
+    'dojo',
+    'member',
+    input,
+    'synthetic-purchase-key',
+    'csrf',
+    1,
+  ).catch((error: unknown) => error)
+  expect(error).toBeInstanceOf(AdminAuthError)
+  expect(error).toMatchObject({ code, status })
 })
 
 it('새 구매 스냅샷을 기존 보존 이력 조회 형식으로 다시 읽는다', () => {
@@ -52,5 +57,11 @@ it('새 구매 스냅샷을 기존 보존 이력 조회 형식으로 다시 읽�
   })
   expect(readSalesTermsSnapshot(serialized).description).toContain('도복 대여 약정')
   const snapshot: unknown = JSON.parse(serialized)
+  expect(snapshot).toMatchObject({
+    durationUnit: 'month',
+    durationMonths: 3,
+    endDayIncluded: true,
+    salesTerms: '도복 대여 약정',
+  })
   expect(snapshot).not.toHaveProperty('priceKrw')
 })

@@ -112,6 +112,9 @@ describe('인증된 회원 이력 검증', () => {
     const parsed = parseManagedHistory(imported, history.branchId, history.memberId)
     expect(parsed.purchases[0].purchasedAt).toBeNull()
     expect(parsed.purchases[0].recordedAt).toBe(recording.recordedAt)
+    expect(parsed.purchases[0].salesTermsSnapshotJson).toBe(
+      imported.purchases[0].salesTermsSnapshotJson,
+    )
   })
 
   it('환불과 원구매 날짜·메모·원문 조건·처리자·휴회 복귀·변경 상태를 그대로 보존한다', () => {

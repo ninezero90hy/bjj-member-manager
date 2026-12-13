@@ -1447,7 +1447,10 @@ async function verifyTypedMembershipPurchases(database: D1Database, actor: Membe
     'typed-refund-to-month',
     NOW,
   )
-  assert.notEqual((await read(sessionMember.id))?.membership?.id, adjusted.membership.id)
+  const renewed = await read(sessionMember.id)
+  assert(renewed?.membership)
+  assert.notEqual(renewed.membership.id, adjusted.membership.id)
+  assert.deepEqual(renewed.membership.terms, { type: 'months', weeklyAttendanceDays: 7 })
   const finalHistory = await history.read(actor, SUWON, sessionMember.id, 1, NOW)
   assert.equal(
     finalHistory?.purchases.filter((purchase) => purchase.periodId === adjusted.membership?.id)
@@ -2377,7 +2380,16 @@ async function verifyMembershipPurchases(database: D1Database, actor: MemberActo
   assert(!Object.hasOwn(firstHistory.payments[0], 'amount'))
   assert.equal(firstHistory.payments[0].purchaseId, firstHistory.purchases[0].id)
   assert.match(firstHistory.purchases[0].salesTerms, /보존할 도복 대여 약정/)
-  assert(firstHistory.purchases[0].salesTermsSnapshotJson?.includes('weekendHolidayAutoExtension'))
+  const serializedConditions = firstHistory.purchases[0].salesTermsSnapshotJson
+  assert(serializedConditions)
+  const conditions: unknown = JSON.parse(serializedConditions)
+  assert(isRecord(conditions))
+  assert.equal(conditions.durationUnit, 'month')
+  assert.equal(conditions.durationMonths, 1)
+  assert.equal(conditions.startDayIncluded, true)
+  assert.equal(conditions.endDayIncluded, true)
+  assert.equal(conditions.weekendHolidayAutoExtension, false)
+  assert.equal(conditions.minimumDaysGuaranteed, false)
   const afterFirst = await counts()
   assert.deepEqual(
     await purchases.purchase(actor, SUWON, member.id, input, 'purchase-first-key', NOW),
@@ -2542,7 +2554,8 @@ async function verifyMembershipPurchases(database: D1Database, actor: MemberActo
     NOW,
   )
   const afterRefund = await queries.find(actor, SUWON, member.id, input.expectedToday, NOW)
-  assert.notEqual(afterRefund?.membership?.id, refundedPeriodId)
+  assert(afterRefund?.membership)
+  assert.notEqual(afterRefund.membership.id, refundedPeriodId)
   const afterRefundHistory = await historyStore.read(actor, SUWON, member.id, 1, NOW)
   assert.deepEqual(afterRefundHistory?.refunds, refundHistory?.refunds)
   assert(

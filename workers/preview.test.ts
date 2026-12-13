@@ -297,14 +297,18 @@ describe('fictional D1 preview HTTP boundary', () => {
     })
   })
 
-  it('ignores the test date in development', async () => {
-    const response = await previewResponse(
-      new Request(BRANCH_URL),
-      { ...PREVIEW_ENVIRONMENT, TEST_TODAY: 'not-a-date' },
-      fixtureReader(),
-    )
-    expect(await response.json()).toMatchObject({ metadata: { today: '2026-10-05' } })
-  })
+  it.each(['2028-02-29', 'not-a-date'])(
+    'ignores test date %s in development',
+    async (TEST_TODAY) => {
+      const response = await previewResponse(
+        new Request(BRANCH_URL),
+        { ...PREVIEW_ENVIRONMENT, TEST_TODAY },
+        fixtureReader(),
+      )
+      expect(response.status).toBe(200)
+      expect(await response.json()).toMatchObject({ metadata: { today: '2026-10-05' } })
+    },
+  )
 
   it.each(['0000-01-01', '2027-02-29', '2027-13-01', '2026-10-05T00:00:00Z', ''])(
     'rejects invalid test date %s before any DB reads',

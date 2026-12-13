@@ -86,12 +86,22 @@ describe('광주 이관 입력 대조', () => {
   it('만료 0회 무구매와 정확한 두 조정이 아니면 거절한다', () => {
     const notExpired = syntheticInput()
     notExpired.contracts[0].endDate = notExpired.referenceDate
-    expect(() => planGwangjuMigration(notExpired, syntheticApproval())).toThrow()
+    const notExpiredApproval = syntheticApproval()
+    notExpiredApproval.contracts[0].endDate = notExpired.referenceDate
+    expect(() => planGwangjuMigration(notExpired, notExpiredApproval)).toThrow(
+      '무구매 계약은 만료된 잔여 0회여야 합니다.',
+    )
     const remaining = syntheticInput()
     remaining.contracts[12].remainingSessions = 7
-    expect(() => planGwangjuMigration(remaining, syntheticApproval())).toThrow()
+    const remainingApproval = syntheticApproval()
+    remainingApproval.contracts[12].remainingSessions = 7
+    expect(() => planGwangjuMigration(remaining, remainingApproval)).toThrow(
+      '구매·무구매 또는 초과 잔여 집계가 일치하지 않습니다.',
+    )
     const invalidDate = syntheticInput()
     invalidDate.contracts[0].startDate = '2026-02-30'
-    expect(() => planGwangjuMigration(invalidDate, syntheticApproval())).toThrow()
+    expect(() => planGwangjuMigration(invalidDate, syntheticApproval())).toThrow(
+      '이관 날짜를 확인해주세요.',
+    )
   })
 })

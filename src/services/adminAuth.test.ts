@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiUnavailableError } from './apiRequest'
 import type { AdminSession } from '../domain/admin'
 import { adminAuth } from './adminAuth'
 
@@ -184,18 +183,11 @@ describe('관리자 인증 API 클라이언트', () => {
         'fetch',
         vi.fn().mockResolvedValue(new Response('private debug details', { status })),
       )
-      await expect(adminAuth.session()).rejects.toEqual(
-        expect.objectContaining({
-          status,
-          name: 'ApiUnavailableError',
-        }),
-      )
-      try {
-        await adminAuth.session()
-      } catch (error) {
-        expect(error).toBeInstanceOf(ApiUnavailableError)
-        expect(String(error)).not.toContain('private debug details')
-      }
+      await expect(adminAuth.session()).rejects.toMatchObject({
+        status,
+        name: 'ApiUnavailableError',
+        message: '서비스 응답을 확인하지 못했습니다. 연결 상태를 확인한 뒤 다시 시도해주세요.',
+      })
     },
   )
 })

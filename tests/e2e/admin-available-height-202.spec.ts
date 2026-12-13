@@ -9,6 +9,7 @@ import type { ManagedMember, MemberList } from '../../src/domain/memberManagemen
 import type { ManagedProduct } from '../../src/domain/productManagement.ts'
 
 const today = '2026-10-07'
+const directoryProductId = 'height-product'
 const directoryMembers: ManagedMember[] = Array.from({ length: 25 }, (_, index) => ({
   id: `directory-height-${index}`,
   branchId: 'rouge-suwon',
@@ -20,13 +21,22 @@ const directoryMembers: ManagedMember[] = Array.from({ length: 25 }, (_, index) 
   stripes: 0,
   version: 1,
   withdrawnAt: null,
-  status: 'none',
+  status: 'active',
+  currentPeriodVersion: 1,
+  membership: {
+    id: `directory-height-period-${index}`,
+    productName: '높이 검증 상품',
+    startDate: today,
+    endDate: '2026-11-06',
+    status: 'active',
+    pauses: [],
+  },
 }))
 
-async function memberDirectory(page: Page) {
+async function memberDirectory(page: Page, includeFilterDecoys = false) {
   await session(page)
   const product: ManagedProduct = {
-    id: 'height-product',
+    id: directoryProductId,
     branchId: 'rouge-suwon',
     name: '높이 검증 상품',
     type: 'months',
@@ -36,17 +46,67 @@ async function memberDirectory(page: Page) {
     version: 1,
     salesTerms: '',
   }
+  const otherProduct = { ...product, id: 'other-height-product', name: '다른 검증 상품' }
+  const entries = directoryMembers.map((member) => ({ member, productId: product.id }))
+  if (includeFilterDecoys) {
+    const decoy = directoryMembers[0]
+    entries.unshift(
+      { member: { ...decoy, id: 'filter-name', name: '다른이름' }, productId: product.id },
+      {
+        member: {
+          ...decoy,
+          id: 'filter-status',
+          name: '높이회원 만료',
+          status: 'expired',
+          membership: {
+            id: 'filter-expired-period',
+            productName: product.name,
+            startDate: '2026-09-01',
+            endDate: '2026-09-30',
+            status: 'active',
+            pauses: [],
+          },
+        },
+        productId: product.id,
+      },
+      {
+        member: {
+          ...decoy,
+          id: 'filter-product',
+          name: '높이회원 다른상품',
+          membership: {
+            id: 'filter-other-period',
+            productName: otherProduct.name,
+            startDate: today,
+            endDate: '2026-11-06',
+            status: 'active',
+            pauses: [],
+          },
+        },
+        productId: otherProduct.id,
+      },
+    )
+  }
   await page.route('**/api/admin/dojos/rouge-suwon/products', (route) =>
-    route.fulfill({ json: { branchId: 'rouge-suwon', products: [product] } }),
+    route.fulfill({ json: { branchId: 'rouge-suwon', products: [product, otherProduct] } }),
   )
   await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) => {
     const parameters = new URL(route.request().url()).searchParams
     const q = parameters.get('q') ?? ''
+    const status = parameters.get('status') ?? 'all'
+    const productIds = parameters.get('productIds')?.split(',')
     const result: MemberList = {
       branchId: 'rouge-suwon',
       today,
-      members: directoryMembers.filter((member) => member.name.includes(q)),
-      productIds: parameters.get('productIds')?.split(','),
+      members: entries
+        .filter(
+          ({ member, productId }) =>
+            member.name.includes(q) &&
+            (status === 'all' || member.status === status) &&
+            (!productIds || productIds.includes(productId)),
+        )
+        .map(({ member }) => member),
+      productIds,
     }
     return route.fulfill({ json: { ...result, environment: 'test' } })
   })
@@ -72,7 +132,7 @@ async function memberDirectory(page: Page) {
     route.fulfill({ json: { branchId: member.branchId, memberId: member.id, entries: [] } }),
   )
   await page.goto('/admin/suwon/members')
-  await expect(page.getByRole('row')).toHaveCount(26)
+  await expect(page.getByRole('row')).toHaveCount(entries.length + 1)
   return page.getByRole('region', { name: '회원 목록 표', exact: true })
 }
 
@@ -144,14 +204,33 @@ for (const viewport of [
 for (const width of [1280, 820]) {
   test(`회원 상품·상태·검색 조합 상세→Back 표 위치와 초점 ${width}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 })
-    const list = await memberDirectory(page)
+    const list = await memberDirectory(page, true)
     await page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }).fill('높이회원')
-    await page.getByRole('combobox', { name: '회원권 상태' }).selectOption('none')
+    await page.getByRole('combobox', { name: '회원권 상태' }).selectOption('active')
+    const filters = new URLSearchParams({ q: '높이회원', status: 'active' })
+    const matchesFilters = ({ searchParams }: URL) =>
+      searchParams.size === filters.size &&
+      [...filters].every(([key, value]) => searchParams.get(key) === value)
+    await expect(page).toHaveURL(matchesFilters)
     await page.getByRole('button', { name: /회원권 상품/ }).click()
-    await page.getByRole('option', { name: '높이 검증 상품', exact: true }).click()
+    filters.set('productIds', directoryProductId)
+    await Promise.all([
+      page.waitForResponse((response) => {
+        const url = new URL(response.url())
+        return (
+          url.pathname === '/api/admin/dojos/rouge-suwon/members' &&
+          response.ok() &&
+          matchesFilters(url)
+        )
+      }),
+      page.getByRole('option', { name: '높이 검증 상품', exact: true }).click(),
+    ])
     await page.getByRole('searchbox', { name: '상품명 검색' }).press('Escape')
-    await expect(page).toHaveURL(/productIds=height-product/)
+    await expect(page).toHaveURL(matchesFilters)
     await expect(page.getByRole('row')).toHaveCount(26)
+    await expect(
+      page.getByRole('row', { name: /다른이름|높이회원 만료|높이회원 다른상품/ }),
+    ).toHaveCount(0)
     const last = list.getByRole('link', { name: '높이회원 24 상세 조회', exact: true })
     await last.focus()
     await list.evaluate((element) => {
@@ -161,11 +240,10 @@ for (const width of [1280, 820]) {
       top: element.scrollTop,
       left: element.scrollLeft,
     }))
-    const url = page.url()
     await last.press('Enter')
     await expect(page.getByRole('heading', { name: '높이회원 24', exact: true })).toBeVisible()
     await page.goBack()
-    await expect(page).toHaveURL(url)
+    await expect(page).toHaveURL(matchesFilters)
     await expect(page.getByRole('row')).toHaveCount(26)
     await expect(last).toBeFocused()
     await expect
@@ -176,7 +254,7 @@ for (const width of [1280, 820]) {
     await expect(page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })).toHaveValue(
       '높이회원',
     )
-    await expect(page.getByRole('combobox', { name: '회원권 상태' })).toHaveValue('none')
+    await expect(page.getByRole('combobox', { name: '회원권 상태' })).toHaveValue('active')
     await testInfo.attach('member-back-scroll.json', {
       body: JSON.stringify(before),
       contentType: 'application/json',

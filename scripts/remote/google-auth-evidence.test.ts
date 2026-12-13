@@ -388,34 +388,54 @@ describe('actual Google authentication evidence summaries', () => {
     expect(JSON.stringify(report)).not.toContain(PRIVATE_MARKER)
   })
 
-  it('supports explicit tail files in either flag order and saves incomplete trace reports before exit 1', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'bjj-auth-tail-evidence-test-'))
-    try {
-      const fixture = cacheLifecycleFixture()
-      const inputPaths = ['harness', 'invocations', 'roots', 'traces', 'tail'].map((name) =>
-        join(directory, `${name}.json`),
-      )
-      const tails = fixture.invocations.map((entry) =>
-        liveTail(entry.rayId, { cpuMs: entry.cpuMs }),
-      )
-      const inputs = [fixture.harness, fixture.invocations, fixture.roots, fixture.traces, tails]
-      await Promise.all(
-        inputPaths.map((path, index) => writeFile(path, JSON.stringify(inputs[index]))),
-      )
-      const tailPath = inputPaths[4]!
-      const outputPath = join(directory, 'attempt.json')
+  describe('explicit tail files in the CLI', () => {
+    async function withTailFiles(
+      check: (paths: {
+        inputPaths: string[]
+        tailPath: string
+        outputPath: string
+      }) => Promise<void>,
+    ) {
+      const directory = await mkdtemp(join(tmpdir(), 'bjj-auth-tail-evidence-test-'))
+      try {
+        const fixture = cacheLifecycleFixture()
+        const inputPaths = ['harness', 'invocations', 'roots', 'traces', 'tail'].map((name) =>
+          join(directory, `${name}.json`),
+        )
+        const tails = fixture.invocations.map((entry) =>
+          liveTail(entry.rayId, { cpuMs: entry.cpuMs }),
+        )
+        const inputs = [fixture.harness, fixture.invocations, fixture.roots, fixture.traces, tails]
+        await Promise.all(
+          inputPaths.map((path, index) => writeFile(path, JSON.stringify(inputs[index]))),
+        )
+        await check({
+          inputPaths,
+          tailPath: inputPaths[4]!,
+          outputPath: join(directory, 'attempt.json'),
+        })
+      } finally {
+        await rm(directory, { recursive: true, force: true })
+      }
+    }
+
+    function runTailCli(inputPaths: string[], outputPath: string, flags: string[]) {
       const scriptPath = fileURLToPath(
         new URL('../verify-google-auth-evidence.ts', import.meta.url),
       )
-      const baseArguments = [scriptPath, ...inputPaths.slice(0, 4), VERSION, outputPath]
-      for (const flags of [
-        ['--tail-invocations', tailPath, '--require-cache-lifecycle'],
-        ['--require-cache-lifecycle', '--tail-invocations', tailPath],
-      ]) {
-        const result = spawnSync(process.execPath, [...baseArguments, ...flags], {
-          encoding: 'utf8',
-        })
-        expect(result.status).toBe(0)
+      return spawnSync(
+        process.execPath,
+        [scriptPath, ...inputPaths.slice(0, 4), VERSION, outputPath, ...flags],
+        { encoding: 'utf8' },
+      )
+    }
+
+    it.each([true, false])('supports both flag orders (tail first: %s)', async (tailFirst) => {
+      await withTailFiles(async ({ inputPaths, tailPath, outputPath }) => {
+        const flags = tailFirst
+          ? ['--tail-invocations', tailPath, '--require-cache-lifecycle']
+          : ['--require-cache-lifecycle', '--tail-invocations', tailPath]
+        expect(runTailCli(inputPaths, outputPath, flags).status).toBe(0)
         const saved: unknown = JSON.parse(await readFile(outputPath, 'utf8'))
         expect(saved).toMatchObject({
           cpu: {
@@ -424,41 +444,44 @@ describe('actual Google authentication evidence summaries', () => {
           },
           googleKeyCache: { lifecycleConfirmed: true },
         })
-      }
-      await Promise.all([writeFile(inputPaths[1]!, '[]'), writeFile(inputPaths[2]!, '[]')])
-      const incomplete = spawnSync(
-        process.execPath,
-        [...baseArguments, '--tail-invocations', tailPath],
-        { encoding: 'utf8' },
-      )
-      expect(incomplete.status).toBe(1)
-      expect(incomplete.stderr).toContain('미완료 계측 회차')
-      const saved: unknown = JSON.parse(await readFile(outputPath, 'utf8'))
-      expect(saved).toMatchObject({
-        cpu: { matched: 3, selectedSourceCounts: { liveTailFallback: 3 } },
-        googleKeyFetch: { completeCoverage: false },
       })
-      for (const flags of [
-        ['--tail-invocations'],
-        ['--tail-invocations', tailPath, '--tail-invocations', tailPath],
-        ['--require-cache-lifecycle', '--require-cache-lifecycle'],
-      ]) {
-        const invalid = spawnSync(process.execPath, [...baseArguments, ...flags], {
-          encoding: 'utf8',
+    })
+
+    it('saves an incomplete trace report before exit 1', async () => {
+      await withTailFiles(async ({ inputPaths, tailPath, outputPath }) => {
+        await Promise.all([writeFile(inputPaths[1]!, '[]'), writeFile(inputPaths[2]!, '[]')])
+        const incomplete = runTailCli(inputPaths, outputPath, ['--tail-invocations', tailPath])
+        expect(incomplete.status).toBe(1)
+        expect(incomplete.stderr).toContain('미완료 계측 회차')
+        const saved: unknown = JSON.parse(await readFile(outputPath, 'utf8'))
+        expect(saved).toMatchObject({
+          cpu: { matched: 3, selectedSourceCounts: { liveTailFallback: 3 } },
+          googleKeyFetch: { completeCoverage: false },
         })
-        expect(invalid.status).toBe(1)
-      }
-      await writeFile(tailPath, `{"credential":"${PRIVATE_MARKER}",`)
-      const malformed = spawnSync(
-        process.execPath,
-        [...baseArguments, '--tail-invocations', tailPath],
-        { encoding: 'utf8' },
-      )
-      expect(malformed.status).toBe(1)
-      expect(`${malformed.stdout}${malformed.stderr}`).not.toContain(PRIVATE_MARKER)
-    } finally {
-      await rm(directory, { recursive: true, force: true })
-    }
+      })
+    })
+
+    it.each(
+      [
+        ['--tail-invocations'],
+        ['--tail-invocations', 'tail-file', '--tail-invocations', 'tail-file'],
+        ['--require-cache-lifecycle', '--require-cache-lifecycle'],
+      ].map((flags) => ({ name: flags.join(' '), flags })),
+    )('rejects invalid flags $name', async ({ flags }) => {
+      await withTailFiles(async ({ inputPaths, tailPath, outputPath }) => {
+        const args = flags.map((flag) => (flag === 'tail-file' ? tailPath : flag))
+        expect(runTailCli(inputPaths, outputPath, args).status).toBe(1)
+      })
+    })
+
+    it('rejects malformed tail files without printing their contents', async () => {
+      await withTailFiles(async ({ inputPaths, tailPath, outputPath }) => {
+        await writeFile(tailPath, `{"credential":"${PRIVATE_MARKER}",`)
+        const malformed = runTailCli(inputPaths, outputPath, ['--tail-invocations', tailPath])
+        expect(malformed.status).toBe(1)
+        expect(`${malformed.stdout}${malformed.stderr}`).not.toContain(PRIVATE_MARKER)
+      })
+    })
   })
 
   it('proves initial, fresh reuse and TTL refresh on one cache using complete child traces', () => {

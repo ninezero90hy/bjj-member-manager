@@ -97,6 +97,9 @@ describe('인증 회원 API 계약', () => {
     { ...directory, members: [{ ...member, registeredDate: '2026-02-30' }] },
     { ...directory, pagination: { page: 1, pageSize: 20, hasMore: true } },
     { ...directory, pagination: { page: 1, pageSize: 20, hasMore: false } },
+    { ...directory, page: 1 },
+    { ...directory, pageSize: 20 },
+    { ...directory, hasMore: false },
     { ...directory, environment: 'unknown' },
   ])('범위·날짜·상태·구 페이지 응답이 잘못된 외부 목록을 표시하지 않는다', async (response) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(response)))
@@ -132,6 +135,7 @@ describe('인증 회원 API 계약', () => {
       { ...body, pageSize: 20 },
       { ...body, entries: [entries[0], entries[0]] },
       { ...body, entries: [{ ...entries[0], id: '' }] },
+      { ...body, entries: [{ ...entries[0], operation: ['member_withdraw'] }] },
       { ...body, memberId: 'other' },
     ]) {
       fetchMock.mockResolvedValueOnce(Response.json(invalid))
@@ -139,7 +143,7 @@ describe('인증 회원 API 계약', () => {
     }
   })
   it('상세는 지정 회원 ID를 직접 조회하고 다른 ID는 거절한다', async () => {
-    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () =>
       Response.json({
         branchId: member.branchId,
         member,
@@ -183,10 +187,13 @@ describe('인증 회원 API 계약', () => {
         1,
       ),
     ).toEqual(registered)
-    const options = fetchMock.mock.calls.map(([, options]) => options)
-    expect(options[0]?.body).toBe(options[1]?.body)
-    expect(new Headers(options[1]?.headers).get('Idempotency-Key')).toBe('synthetic-request-key')
-    expect(new Headers(options[1]?.headers).get('X-CSRF-Token')).toBe('synthetic-csrf')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    for (const [, options] of fetchMock.mock.calls) {
+      expect(options?.body).toBe(JSON.stringify({ ...input, phone: '01011115678' }))
+      const headers = new Headers(options?.headers)
+      expect(headers.get('Idempotency-Key')).toBe('synthetic-request-key')
+      expect(headers.get('X-CSRF-Token')).toBe('synthetic-csrf')
+    }
   })
   it('등록 응답의 저장 입력이 최초 요청과 다르면 성공으로 표시하지 않는다', async () => {
     vi.stubGlobal(
@@ -222,18 +229,12 @@ describe('인증 회원 API 계약', () => {
   })
 })
 
-it('회원 변경 응답의 ID와 확정 버전이 입력과 다르면 성공으로 표시하지 않는다', async () => {
-  vi.stubGlobal(
-    'fetch',
-    vi
-      .fn()
-      .mockResolvedValue(
-        new Response(
-          JSON.stringify({ branchId: 'rouge-suwon', targetId: 'foreign-member', version: 2 }),
-          { status: 200 },
-        ),
-      ),
-  )
+it.each([
+  { branchId: 'elsewhere', targetId: 'member-1', version: 2 },
+  { branchId: 'rouge-suwon', targetId: 'foreign-member', version: 2 },
+  { branchId: 'rouge-suwon', targetId: 'member-1', version: 1 },
+])('회원 변경 응답의 지점·회원·확정 버전 중 하나만 달라도 거절한다', async (receipt) => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(receipt)))
   await expect(
     memberManagement.change(
       'rouge-suwon',

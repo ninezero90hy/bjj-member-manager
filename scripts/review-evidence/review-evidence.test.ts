@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { parseEvidence, verifySmallChange, objectValue } from './contracts.ts'
 import type { FullEvidence, SmallEvidence, EvidenceFile } from './contracts.ts'
 import {
@@ -476,9 +476,25 @@ it('무권한 relay는 모든 대상 PR 수정을 깨우고 publisher는 PR 코�
   expect(workflow).not.toContain('pull_request_target:')
 })
 
-it('인증 요청은 외부 주소·redirect·무한 대기를 허용하지 않는다', async () => {
+it('인증 요청은 외부 주소를 거절하고 GitHub 조회에 redirect 차단과 제한 시간을 적용한다', async () => {
   const request = githubRequest('synthetic-token')
-  await expect(request('https://evil.test/')).rejects.toThrow('경로')
+  const fetch = vi.fn().mockResolvedValue(Response.json({ ok: true }))
+  vi.stubGlobal('fetch', fetch)
+  const signal = new AbortController().signal
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(signal)
+  try {
+    await expect(request('https://example.test/')).rejects.toThrow('경로')
+    expect(fetch).not.toHaveBeenCalled()
+    await expect(request(ROOT)).resolves.toEqual({ ok: true })
+    expect(timeout).toHaveBeenCalledExactlyOnceWith(15_000)
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      `https://api.github.com${ROOT}`,
+      expect.objectContaining({ redirect: 'error', signal }),
+    )
+  } finally {
+    timeout.mockRestore()
+    vi.unstubAllGlobals()
+  }
 })
 it('신뢰 워크플로는 main 코드만 실행하고 증거는 PR HEAD에 별도 게시한다', async () => {
   const workflow = await readFile(

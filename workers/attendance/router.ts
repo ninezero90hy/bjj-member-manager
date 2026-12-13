@@ -1,4 +1,4 @@
-import { addDays, todayInSeoul } from '../../src/domain/membership.ts'
+import { addDays, attendanceInstantOnSeoulDate, seoulDateAt } from '../../src/domain/membership.ts'
 import {
   AuthError,
   authConfiguration,
@@ -48,10 +48,15 @@ export async function kioskAttendanceResponse(
       throw new AuthError('AUTH_NOT_CONFIGURED', '기기 설정을 확인해주세요.', 503)
     const credential = readAuthCookie(request, DEVICE_COOKIE, configuration) ?? ''
     const identity = await requireDeviceIdentity(environment.DB, credential, now, branchId)
+    const attendanceInstant = new Date(now)
+    const actualDay = seoulDateAt(attendanceInstant)
     const today =
       environment.APP_ENV === 'test' && environment.TEST_TODAY
         ? addDays(environment.TEST_TODAY, 0)
-        : todayInSeoul(new Date(now))
+        : actualDay
+    // 고정 테스트 날짜는 출석 시각에만 적용하고 권한·토큰·요청 시각은 실제 값을 사용한다.
+    const checkedInAt =
+      today === actualDay ? now : attendanceInstantOnSeoulDate(attendanceInstant, today)
     const { fullNameReceipt, remainingSessions, ...receipt } = await checkInKiosk(
       environment.DB,
       identity,
@@ -59,6 +64,7 @@ export async function kioskAttendanceResponse(
       request.headers.get('Idempotency-Key') ?? '',
       today,
       now,
+      checkedInAt,
     )
     const typedReceipt =
       supportsContractTerms && remainingSessions !== undefined

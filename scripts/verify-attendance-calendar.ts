@@ -208,15 +208,19 @@ export async function verifyAttendanceCalendarRuntime(
     november.map((entry) => entry.attendanceDate).sort(),
     NOVEMBER_2025_DAYS.map((day) => `2025-11-${String(day).padStart(2, '0')}`),
   )
+  const seededDates = CALENDAR_ENTRIES.filter((entry) => entry.memberId === 'calendar-long')
+    .map((entry) => entry.attendanceDate)
+    .sort()
+    .reverse()
+  assert.deepEqual(
+    long.entries.map((entry) => entry.attendanceDate),
+    seededDates,
+  )
   const monthCounts = new Map<string, number>()
   for (const entry of long.entries) {
     const month = entry.attendanceDate.slice(0, 7)
     monthCounts.set(month, (monthCounts.get(month) ?? 0) + 1)
   }
-  assert.equal(
-    [...monthCounts.values()].reduce((sum, count) => sum + count, 0),
-    395,
-  )
   const longSummaryResponse = await runtimeFetch(
     `${base}/attendances/summary${query(LONG_CALENDAR_RANGE)}`,
     { headers },

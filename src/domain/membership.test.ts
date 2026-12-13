@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   addDays,
+  attendanceInstantOnSeoulDate,
   calendarMonthsBefore,
   daysUntil,
   evaluateAttendanceMembership,
@@ -9,6 +10,7 @@ import {
   getRenewalStartDate,
   maskName,
   phoneLastFour,
+  seoulDateAt,
   todayInSeoul,
 } from './membership'
 import type { AttendanceMembershipEvaluation } from './membership'
@@ -48,6 +50,15 @@ afterEach(() => {
 })
 
 describe('membership calendar dates', () => {
+  it.each([
+    ['2026-10-07T15:00:00.123Z', '2026-10-07', '2026-10-06T15:00:00.123Z'],
+    ['2026-10-07T14:30:00Z', '1988-07-01', '1988-07-01T00:00:00.000Z'],
+  ])('keeps a fixed attendance instant within its Seoul date', (now, date, expected) => {
+    const checkedInAt = attendanceInstantOnSeoulDate(new Date(now), date)
+    expect(checkedInAt).toBe(expected)
+    expect(seoulDateAt(new Date(checkedInAt))).toBe(date)
+  })
+
   it('handles leap days, month boundaries, and reverse arithmetic', () => {
     expect(addDays('2024-02-28', 1)).toBe('2024-02-29')
     expect(addDays('2024-02-28', 2)).toBe('2024-03-01')
