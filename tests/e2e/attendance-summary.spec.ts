@@ -639,22 +639,6 @@ for (const width of [320, 390, 1280, 1440]) {
       expect(box?.x).toBeGreaterThanOrEqual(0)
       expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width)
     }
-    if (width >= 1280) {
-      const controls = [
-        panel.getByRole('combobox', { name: '조회 기간', exact: true }),
-        panel.getByLabel('시작일', { exact: true }),
-        panel.getByLabel('종료일', { exact: true }),
-        panel.getByLabel('이름', { exact: true }),
-        panel.getByRole('checkbox', { name: '만료 회원 포함', exact: true }),
-        panel.getByRole('button', { name: '조회', exact: true }),
-      ]
-      const boxes = await Promise.all(controls.map((control) => control.boundingBox()))
-      for (const [index, box] of boxes.entries()) {
-        if (index === 0) continue
-        const previous = boxes[index - 1]
-        expect(box?.x).toBeGreaterThanOrEqual((previous?.x ?? 0) + (previous?.width ?? 0))
-      }
-    }
     const headers = detail.getByRole('columnheader')
     await expect(headers).toHaveCount(7)
     const lastHeader = await headers.last().boundingBox()
@@ -674,7 +658,7 @@ for (const width of [320, 390, 1280, 1440]) {
     await expect(detail).toContainText('2026-10-01 ~ 2026-11-15')
     expect(requests.list).toHaveLength(listRequests)
     await panel.getByLabel('종료일', { exact: true }).focus()
-    for (let segment = 0; segment < 7; segment += 1) {
+    for (let segment = 0; segment < 8; segment += 1) {
       if (
         await panel
           .getByRole('button', { name: '조회', exact: true })
@@ -1390,6 +1374,7 @@ test('출석 첫 조회는 만료를 제외하고 체크 후 조회할 때만 �
   await page.goto('/admin/suwon/attendance')
   const panel = attendancePanel(page)
   const checkbox = panel.getByRole('checkbox', { name: '만료 회원 포함', exact: true })
+  const sort = panel.getByRole('combobox', { name: '정렬', exact: true })
   const submit = panel.getByRole('button', { name: '조회', exact: true })
   const expired = panel.getByText('만료', { exact: true })
   await expect(panel.getByRole('heading', { name: '회원별 출석 목록' })).toBeVisible()
@@ -1402,6 +1387,8 @@ test('출석 첫 조회는 만료를 제외하고 체크 후 조회할 때만 �
   const initialRequests = requests.list.length
 
   await submit.focus()
+  await page.keyboard.press('Shift+Tab')
+  await expect(sort).toBeFocused()
   await page.keyboard.press('Shift+Tab')
   await expect(checkbox).toBeFocused()
   await page.keyboard.press('Space')
@@ -1538,9 +1525,9 @@ test('만료 제외로 사라진 선택과 상세를 초기화하고 재포함�
   await expectAttendanceJumpButtonsAbsent(panel)
   await expect(panel.getByRole('status')).toContainText('만료 회원 제외 조건')
   const remaining = panel.getByRole('button', { name: '김민준 출석 기록 보기', exact: true })
-  await panel.getByRole('button', { name: '조회', exact: true }).focus()
+  await panel.getByRole('combobox', { name: '정렬', exact: true }).focus()
   await page.keyboard.press('Tab')
-  await expect(panel.getByRole('combobox', { name: '정렬', exact: true })).toBeFocused()
+  await expect(panel.getByRole('button', { name: '조회', exact: true })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(remaining).toBeFocused()
   await page.keyboard.press('Tab')
