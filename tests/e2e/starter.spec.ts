@@ -47,6 +47,33 @@ test.beforeEach(async ({ page }) => {
   await page.clock.install({ time: new Date(`${FIXTURE_REFERENCE_DATE}T03:00:00Z`) })
 })
 
+test('가상 회원 목록은 지연된 회원 조회가 끝난 뒤에만 실제 인원수를 표시한다', async ({ page }) => {
+  let release: () => void = () => undefined
+  const responseGate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/api/preview/branches/rouge-suwon', async (route) => {
+    await responseGate
+    await route.continue()
+  })
+  try {
+    await page.goto('/admin/suwon/members')
+    const loading = page.getByRole('status').filter({ hasText: '회원 정보를 불러오는 중입니다.' })
+    await expect(loading).toBeVisible()
+    await expect(page.getByText(/총 \d+명 · 가상 회원 데이터/)).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: '검색 결과가 없습니다' })).toHaveCount(0)
+    release()
+    await expect(page.getByText('총 13명 · 가상 회원 데이터')).toBeVisible()
+    await expect(loading).toHaveCount(0)
+    await expect(page.getByRole('link', { name: '가상 정상 상세 조회', exact: true })).toBeVisible()
+    await page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }).fill('없는 합성 회원')
+    await expect(page.getByText('총 0명 · 가상 회원 데이터')).toBeVisible()
+    await expect(page.getByRole('heading', { name: '검색 결과가 없습니다' })).toBeVisible()
+  } finally {
+    release()
+  }
+})
+
 test('회원 검색·상태 필터와 상세의 현재 기간·과거 이력 분리', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
