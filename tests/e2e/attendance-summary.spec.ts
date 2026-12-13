@@ -576,7 +576,7 @@ for (const width of [320, 390, 1280, 1440]) {
     const expiredControl = expiredCheckbox.locator('..')
     await expect(panel.getByText('현재 회원권 상태 기준', { exact: true })).toHaveCount(0)
     await expect(expiredControl).toHaveCSS('height', '44px')
-    await expect(expiredControl).toHaveCSS('border-top-width', '1px')
+    await expect(expiredControl).toHaveCSS('border-top-width', '0px')
     const expiredBox = await expiredControl.boundingBox()
     expect(expiredBox).not.toBeNull()
     if (expiredBox) {
