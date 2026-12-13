@@ -1780,6 +1780,7 @@ async function verifyPurchaseCancellation(
   )
   await page.route(`**${path}/history`, (route) => route.fulfill({ json: history }))
   let block = true
+  let changedAfterOpening = false
   const reason = '문의 중 상품을 잘못 저장함'
   let eligibilityRequests = 0
   const attempts: { body: unknown; key?: string }[] = []
@@ -1795,6 +1796,9 @@ async function verifyPurchaseCancellation(
             }
           : { status: 'eligible', hasPayment: true },
       })
+    }
+    if (changedAfterOpening) {
+      return route.fulfill({ status: 409, json: { code: 'ATTENDANCE_EXISTS' } })
     }
     const body: unknown = route.request().postDataJSON()
     attempts.push({ body, key: route.request().headers()['idempotency-key'] })
@@ -1850,9 +1854,22 @@ async function verifyPurchaseCancellation(
   block = false
   await open.click()
   const save = dialog.getByRole('button', { name: title, exact: true })
-  await dialog.getByRole('textbox', { name: '취소 사유' }).fill(reason)
+  const reasonInput = dialog.getByRole('textbox', { name: '취소 사유' })
+  const notPaid = dialog.getByRole('checkbox', { name: '이 구매로 받은 돈이 없음을 확인했습니다.' })
+  await reasonInput.fill(reason)
   await expect(save).toBeDisabled()
-  await dialog.getByRole('checkbox', { name: '이 구매로 받은 돈이 없음을 확인했습니다.' }).check()
+  await notPaid.check()
+  changedAfterOpening = true
+  await save.click()
+  await expect(dialog.getByRole('alert')).toHaveText('출석 기록이 있어 취소할 수 없습니다.')
+  await expect(save).toHaveCount(0)
+  await expect(historyPanel.getByText('취소됨', { exact: true })).toHaveCount(0)
+  await dialog.getByRole('button', { name: '닫기', exact: true }).last().click()
+
+  changedAfterOpening = false
+  await open.click()
+  await reasonInput.fill(reason)
+  await notPaid.check()
   await save.click()
   await dialog.getByRole('button', { name: '저장 결과 확인' }).click()
   await expect(dialog).toHaveCount(0)
@@ -1886,14 +1903,24 @@ for (const productType of ['months', 'sessions'] as const) {
   test(`구매 기록 취소는 미수납 확인을 요구하고 취소 결과를 이력에 보존한다 (${productType})`, async ({
     page,
   }) => {
+    await page.setViewportSize({ width: productType === 'months' ? 1280 : 390, height: 900 })
     await verifyPurchaseCancellation(page, productType)
   })
 }
 
-for (const previous of ['months', 'sessions', 'imported'] as const) {
-  test(`#226 이전 이용기간이 있으면 현재 구매는 조회 전용이다 (${previous})`, async ({ page }) => {
-    await verifyPurchaseCancellation(page, previous === 'months' ? 'sessions' : 'months', previous)
-  })
+for (const width of [1280, 390]) {
+  for (const previous of ['months', 'sessions', 'imported'] as const) {
+    test(`#226 이전 이용기간이 있으면 현재 구매는 조회 전용이다 (${previous}, ${width}px)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await verifyPurchaseCancellation(
+        page,
+        previous === 'months' ? 'sessions' : 'months',
+        previous,
+      )
+    })
+  }
 }
 
 function sessionAdjustmentResult(
