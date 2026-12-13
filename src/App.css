@@ -960,6 +960,13 @@ a.button-primary:not([data-slot='button']):hover {
 .attendance-product-selection-summary [data-slot='button'] {
   min-height: 44px;
   padding-inline: 8px;
+  background-color: transparent;
+  font-size: inherit;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+}
+.attendance-product-selection-summary [data-slot='button']:hover {
+  text-decoration-thickness: 2px;
 }
 .attendance-product-popover [role='listbox'] {
   margin-top: 4px;

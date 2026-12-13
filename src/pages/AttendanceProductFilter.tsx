@@ -113,7 +113,7 @@ export function AttendanceProductFilter({
   const clearSelection = (
     <Button
       type="button"
-      variant={showSelectionSummary ? 'ghost' : 'outline'}
+      variant={showSelectionSummary ? 'link' : 'outline'}
       onClick={() => {
         field.current?.focus()
         onChange([])
