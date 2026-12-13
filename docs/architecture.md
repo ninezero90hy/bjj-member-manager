@@ -266,36 +266,38 @@ interface ApiError {
 
 ## 운영 REST 경로
 
-| 요청                                                                   | 목적                                             | 권한        |
-| ---------------------------------------------------------------------- | ------------------------------------------------ | ----------- |
-| `GET /api/admin/dojos/:dojoId/dashboard`                               | 실제 홈 지표·전체 만료 목록                      | 관리자      |
-| `GET /api/admin/dojos/:dojoId/members?q=김&status=active`              | 회원 검색                                        | 관리자      |
-| `POST /api/admin/dojos/:dojoId/members`                                | 회원 등록                                        | 관리자      |
-| `GET /api/admin/dojos/:dojoId/members/:id`                             | 회원 상세·현재 이용기간                          | 관리자      |
-| `PATCH /api/admin/dojos/:dojoId/members/:id`                           | 회원 기본 정보 수정                              | 관리자      |
-| `POST /api/admin/dojos/:dojoId/members/:id/withdraw`                   | 회원 탈퇴 기록                                   | 관리자      |
-| `GET /api/admin/dojos/:dojoId/members/:id/history`                     | 이용기간·구매·결제·이력                          | 관리자      |
-| `POST /api/admin/dojos/:dojoId/members/:id/purchases`                  | 회원권 신규 구매·연장                            | 관리자      |
-| `POST /api/admin/dojos/:dojoId/members/:id/pauses`                     | 휴회·마지막 이용일 조정                          | 관리자      |
-| `POST /api/admin/dojos/:dojoId/members/:id/pauses/:pauseId/cancel`     | 시작 전 휴회 취소·일수 회수                      | 관리자      |
-| `POST /api/admin/dojos/:dojoId/members/:id/pauses/:pauseId/return`     | 오늘부터 조기 복귀·미사용 일수 회수              | 관리자      |
-| `PATCH /api/admin/dojos/:dojoId/members/:id/membership-period`         | 사유를 남기는 직접 기간 변경                     | 관리자      |
-| `POST /api/admin/dojos/:dojoId/members/:id/refunds`                    | 단일 환불 기록·현재 회원권 이용 중지             | 관리자      |
-| `GET /api/admin/dojos/:dojoId/attendances?period=1m`                   | 기간별 전체 출석 · 직접 startDate/endDate도 허용 | 관리자      |
-| `GET /api/admin/dojos/:dojoId/attendances/summary?period=1m`           | 기간의 회원별 횟수·마지막 출석·총 횟수           | 관리자      |
-| `GET /api/admin/dojos/:dojoId/attendances/members?period=1m`           | 이름·현재 만료 조건과 기간별 회원 출석 횟수      | 관리자      |
-| `GET /api/admin/dojos/:dojoId/members/:id/attendances/range?period=1m` | 선택 회원의 같은 기간 전체 출석                  | 관리자      |
-| `GET /api/admin/dojos/:dojoId/members/:id/attendances`                 | 회원별 출석                                      | 관리자      |
-| `POST /api/admin/dojos/:dojoId/members/:id/attendances`                | 사유를 남기는 수동 출석                          | 관리자      |
-| `PATCH /api/admin/dojos/:dojoId/members/:id/attendances/:attendanceId` | 사유를 남기는 정정                               | 관리자      |
-| `GET /api/admin/dojos/:dojoId/products`                                | 회원권 상품 목록                                 | 관리자      |
-| `POST /api/admin/dojos/:dojoId/products`                               | 상품 추가                                        | 관리자      |
-| `PATCH /api/admin/dojos/:dojoId/products/:id`                          | 상품 수정·판매 중지                              | 관리자      |
-| `POST /api/admin/dojos/:dojoId/kiosk-devices`                          | 기기 등록                                        | 관리자      |
-| `DELETE /api/admin/dojos/:dojoId/kiosk-devices/:id`                    | 기기 권한 해제                                   | 관리자      |
-| `POST /api/kiosk/member-lookups`                                       | 뒤 4자리 후보 조회                               | 등록된 기기 |
-| `POST /api/kiosk/member-selections`                                    | 현재 회원권 최소 조회                            | 등록된 기기 |
-| `POST /api/kiosk/check-ins`                                            | 본인 선택·출석 저장                              | 등록된 기기 |
+| 요청                                                                     | 목적                                             | 권한        |
+| ------------------------------------------------------------------------ | ------------------------------------------------ | ----------- |
+| `GET /api/admin/dojos/:dojoId/dashboard`                                 | 실제 홈 지표·전체 만료 목록                      | 관리자      |
+| `GET /api/admin/dojos/:dojoId/members?q=김&status=active`                | 회원 검색                                        | 관리자      |
+| `POST /api/admin/dojos/:dojoId/members`                                  | 회원 등록                                        | 관리자      |
+| `GET /api/admin/dojos/:dojoId/members/:id`                               | 회원 상세·현재 이용기간                          | 관리자      |
+| `PATCH /api/admin/dojos/:dojoId/members/:id`                             | 회원 기본 정보 수정                              | 관리자      |
+| `POST /api/admin/dojos/:dojoId/members/:id/withdraw`                     | 회원 탈퇴 기록                                   | 관리자      |
+| `GET /api/admin/dojos/:dojoId/members/:id/history`                       | 이용기간·구매·결제·이력                          | 관리자      |
+| `POST /api/admin/dojos/:dojoId/members/:id/purchases`                    | 회원권 신규 구매·연장                            | 관리자      |
+| `GET /api/admin/dojos/:dojoId/members/:id/purchases/:purchaseId/cancel`  | 구매 기록 취소 가능 여부와 사유 조회             | 관리자      |
+| `POST /api/admin/dojos/:dojoId/members/:id/purchases/:purchaseId/cancel` | 미사용 첫 구매의 기록 취소, 원본 및 감사 보존    | 관리자      |
+| `POST /api/admin/dojos/:dojoId/members/:id/pauses`                       | 휴회·마지막 이용일 조정                          | 관리자      |
+| `POST /api/admin/dojos/:dojoId/members/:id/pauses/:pauseId/cancel`       | 시작 전 휴회 취소·일수 회수                      | 관리자      |
+| `POST /api/admin/dojos/:dojoId/members/:id/pauses/:pauseId/return`       | 오늘부터 조기 복귀·미사용 일수 회수              | 관리자      |
+| `PATCH /api/admin/dojos/:dojoId/members/:id/membership-period`           | 사유를 남기는 직접 기간 변경                     | 관리자      |
+| `POST /api/admin/dojos/:dojoId/members/:id/refunds`                      | 단일 환불 기록·현재 회원권 이용 중지             | 관리자      |
+| `GET /api/admin/dojos/:dojoId/attendances?period=1m`                     | 기간별 전체 출석 · 직접 startDate/endDate도 허용 | 관리자      |
+| `GET /api/admin/dojos/:dojoId/attendances/summary?period=1m`             | 기간의 회원별 횟수·마지막 출석·총 횟수           | 관리자      |
+| `GET /api/admin/dojos/:dojoId/attendances/members?period=1m`             | 이름·현재 만료 조건과 기간별 회원 출석 횟수      | 관리자      |
+| `GET /api/admin/dojos/:dojoId/members/:id/attendances/range?period=1m`   | 선택 회원의 같은 기간 전체 출석                  | 관리자      |
+| `GET /api/admin/dojos/:dojoId/members/:id/attendances`                   | 회원별 출석                                      | 관리자      |
+| `POST /api/admin/dojos/:dojoId/members/:id/attendances`                  | 사유를 남기는 수동 출석                          | 관리자      |
+| `PATCH /api/admin/dojos/:dojoId/members/:id/attendances/:attendanceId`   | 사유를 남기는 정정                               | 관리자      |
+| `GET /api/admin/dojos/:dojoId/products`                                  | 회원권 상품 목록                                 | 관리자      |
+| `POST /api/admin/dojos/:dojoId/products`                                 | 상품 추가                                        | 관리자      |
+| `PATCH /api/admin/dojos/:dojoId/products/:id`                            | 상품 수정·판매 중지                              | 관리자      |
+| `POST /api/admin/dojos/:dojoId/kiosk-devices`                            | 기기 등록                                        | 관리자      |
+| `DELETE /api/admin/dojos/:dojoId/kiosk-devices/:id`                      | 기기 권한 해제                                   | 관리자      |
+| `POST /api/kiosk/member-lookups`                                         | 뒤 4자리 후보 조회                               | 등록된 기기 |
+| `POST /api/kiosk/member-selections`                                      | 현재 회원권 최소 조회                            | 등록된 기기 |
+| `POST /api/kiosk/check-ins`                                              | 본인 선택·출석 저장                              | 등록된 기기 |
 
 홈 API는 클라이언트 날짜를 받지 않으며 서버 한국 날짜의 오늘 출석·이용 중 회원·오늘부터 7일 뒤까지 양끝 포함 만료 목록을 한 primary 배치로 반환한다. 실제 휴회·환불·탈퇴와 저장된 하루 한 건 출석을 구분한다. [홈 집계 계약](admin-dashboard.md)을 따른다.
 

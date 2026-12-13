@@ -1701,6 +1701,9 @@ test('구매 기록 취소는 미수납 확인을 요구하고 취소 결과를 
   await expect(
     historyPanel.getByRole('cell', { name: `${productName} · 1개월`, exact: true }),
   ).toBeVisible()
+  await expect(
+    page.getByRole('region', { name: '회원 요약' }).getByText('회원권 없음', { exact: true }),
+  ).toBeVisible()
   await expect(open).toHaveCount(0)
 })
 

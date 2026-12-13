@@ -45,14 +45,15 @@ type CancellationCandidate = {
 type CancellationReadRow = Partial<CancellationCandidate> & {
   allowed?: number
   requestId?: string
-  actorId?: string
-  keyHash?: string
+  durableDojoId?: string
+  durableMemberId?: string
+  durablePurchaseId?: string
   payloadHash?: string
   receiptVersion?: number
 }
 
 const CANCELLATION_CANDIDATE = `WITH candidate AS (
-  SELECT b.id AS purchaseId, b.dojo_id AS dojoId, b.member_id AS memberId, b.period_id AS periodId,
+  SELECT ? AS today, b.id AS purchaseId, b.dojo_id AS dojoId, b.member_id AS memberId, b.period_id AS periodId,
     b.created_at AS boughtAt, b.purchase_date_unknown AS unknownDate,
     b.calculated_start_date AS boughtStart, b.calculated_end_date AS boughtEnd,
     b.initial_remaining_sessions AS initialSessions, p.membership_type AS periodType,
@@ -87,7 +88,7 @@ SELECT t.*, CASE
   WHEN EXISTS (SELECT 1 FROM audit_logs a WHERE a.id='${PURCHASE_CANCELLATION_AUDIT_PREFIX}' || t.purchaseId
     AND a.dojo_id=t.dojoId AND a.member_id=t.memberId AND a.operation='${PURCHASE_CANCELLED}'
     AND a.target_type='membership_purchase' AND a.target_id=t.purchaseId) THEN 'ALREADY_CANCELLED'
-  WHEN t.currentPeriodId IS NOT t.periodId OR t.withdrawnAt IS NOT NULL OR t.endDate < ?
+  WHEN t.currentPeriodId IS NOT t.periodId OR t.withdrawnAt IS NOT NULL OR t.endDate < t.today
     THEN 'HISTORICAL_PURCHASE'
   WHEN EXISTS (SELECT 1 FROM membership_refunds r WHERE r.dojo_id=t.dojoId AND r.member_id=t.memberId
     AND r.period_id=t.periodId) OR t.periodStatus='refunded' THEN 'REFUND_EXISTS'
@@ -115,6 +116,11 @@ SELECT t.*, CASE
       WHERE json_type(a.before_json,'$.periodId')='null'
         AND json_extract(a.after_json,'$.periodId')=t.periodId
         AND json_type(a.after_json,'$.extending')='false'
+        AND json_extract(a.after_json,'$.periodStartDate')=t.startDate
+        AND json_extract(a.after_json,'$.periodEndDate')=t.endDate
+        AND json_extract(a.after_json,'$.membershipType')=t.periodType
+        AND json_type(a.after_json,'$.remainingSessions') IS NOT NULL
+        AND json_extract(a.after_json,'$.remainingSessions') IS t.remainingSessions
         AND json_type(a.after_json,'$.paymentId') IS NOT NULL
         AND json_extract(a.after_json,'$.paymentId') IS t.paymentId
         AND a.created_at=t.boughtAt)
@@ -133,9 +139,15 @@ SELECT t.*, CASE t.block
   WHEN 'SESSION_EXTENSION' THEN (SELECT json_extract(a.before_json,'$.remainingSessions') || '회 → ' ||
     json_extract(a.after_json,'$.remainingSessions') || '회' FROM purchase_audit a
     ORDER BY a.created_at DESC,a.id LIMIT 1)
-  WHEN 'PREVIOUS_MEMBERSHIP' THEN (SELECT previous.product_name_snapshot FROM membership_purchases previous
-    WHERE previous.dojo_id=t.dojoId AND previous.member_id=t.memberId AND previous.period_id<>t.periodId
-    ORDER BY previous.purchased_at DESC,previous.id LIMIT 1)
+  WHEN 'PREVIOUS_MEMBERSHIP' THEN (
+    SELECT COALESCE((SELECT previous.product_name_snapshot FROM membership_purchases previous
+      WHERE previous.dojo_id=t.dojoId AND previous.member_id=t.memberId AND previous.period_id=p.id
+      ORDER BY previous.purchased_at DESC,previous.id LIMIT 1), '이전 이용기간') ||
+        CASE WHEN p.status='refunded' THEN ' · 환불'
+          WHEN p.end_date<t.today THEN ' · 만료'
+          WHEN p.start_date>t.today THEN ' · 시작 전' ELSE '' END
+    FROM membership_periods p WHERE p.dojo_id=t.dojoId AND p.member_id=t.memberId AND p.id<>t.periodId
+    ORDER BY p.created_at DESC,p.id LIMIT 1)
   WHEN 'UNVERIFIABLE_PURCHASE' THEN CASE WHEN t.unknownDate=1 THEN '미확인' END
   WHEN 'PAUSE_EXISTS' THEN '휴회 등록'
   WHEN 'COMPENSATION_EXISTS' THEN '보상 일수 연장'
@@ -188,6 +200,9 @@ function candidateFrom(
   }
 }
 
+const DURABLE_KEY_MATCH = `actor_admin_id=? AND operation='${PURCHASE_CANCELLED}'
+  AND target_type='membership_purchase' AND json_extract(after_json,'$.keyHash')=?`
+
 /** 취소 사실은 구매별 감사 행 한 건으로 보존하고 현재 기간 연결만 원자적으로 해제한다. */
 export function createPurchaseCancellationStore(database: D1Database) {
   async function read(
@@ -198,6 +213,7 @@ export function createPurchaseCancellationStore(database: D1Database) {
     today: string,
     now: string,
     key = '',
+    keyHash: string | null = null,
   ) {
     const session = database.withSession('first-primary')
     const authority = [
@@ -215,21 +231,17 @@ export function createPurchaseCancellationStore(database: D1Database) {
         AND ${CURRENT_MEMBER_ACTOR}`,
         )
         .bind(actor.adminId, key, ...authority),
-      session.prepare(CANCELLATION_CANDIDATE).bind(dojoId, memberId, purchaseId, today),
+      session
+        .prepare(`SELECT * FROM (${CANCELLATION_CANDIDATE}) WHERE ${CURRENT_MEMBER_ACTOR}`)
+        .bind(today, dojoId, memberId, purchaseId, ...authority),
       session
         .prepare(
-          `SELECT actor_admin_id AS actorId, json_extract(after_json,'$.keyHash') AS keyHash,
+          `SELECT dojo_id AS durableDojoId, member_id AS durableMemberId, target_id AS durablePurchaseId,
         json_extract(after_json,'$.payloadHash') AS payloadHash, json_extract(after_json,'$.memberVersion') AS receiptVersion
-        FROM audit_logs WHERE id=? AND dojo_id=? AND member_id=? AND target_id=?
-        AND target_type='membership_purchase' AND operation=?`,
+        FROM audit_logs WHERE ${DURABLE_KEY_MATCH} AND ${CURRENT_MEMBER_ACTOR}
+        ORDER BY created_at DESC,id LIMIT 1`,
         )
-        .bind(
-          `${PURCHASE_CANCELLATION_AUDIT_PREFIX}${purchaseId}`,
-          dojoId,
-          memberId,
-          purchaseId,
-          PURCHASE_CANCELLED,
-        ),
+        .bind(actor.adminId, keyHash, ...authority),
     ])
     if (results.some((result) => !result.success))
       throw new Error('구매 기록을 조회하지 못했습니다.')
@@ -276,9 +288,23 @@ export function createPurchaseCancellationStore(database: D1Database) {
     ) {
       if (!IDEMPOTENCY_KEY_PATTERN.test(key))
         throw new AuthError('INVALID_INPUT', '저장 재시도 키를 확인해주세요.')
-      const loaded = await read(actor, dojoId, memberId, purchaseId, today, now, key)
+      const keyHash = await credentialHash(key)
+      const loaded = await read(actor, dojoId, memberId, purchaseId, today, now, key, keyHash)
       const payload = { memberId, purchaseId, ...input }
       const receipt = { branchId: dojoId, targetId: memberId, version: input.memberVersion + 1 }
+      const payloadHash = await credentialHash(JSON.stringify(payload))
+      const cancelled = loaded.cancelled
+      if (cancelled?.durablePurchaseId) {
+        if (
+          cancelled.durableDojoId !== dojoId ||
+          cancelled.durableMemberId !== memberId ||
+          cancelled.durablePurchaseId !== purchaseId ||
+          cancelled.payloadHash !== payloadHash ||
+          cancelled.receiptVersion !== receipt.version
+        )
+          throw new AuthError('CONFLICT', '같은 요청 키의 취소 내용이 다릅니다.', 409)
+        return receipt
+      }
       if (loaded.replay)
         return commitBusinessMutation(
           database,
@@ -292,15 +318,6 @@ export function createPurchaseCancellationStore(database: D1Database) {
           { sql: '0', bindings: [] },
           () => [],
         )
-
-      const keyHash = await credentialHash(key)
-      const payloadHash = await credentialHash(JSON.stringify(payload))
-      const cancelled = loaded.cancelled
-      if (cancelled?.actorId === actor.adminId && cancelled.keyHash === keyHash) {
-        if (cancelled.payloadHash !== payloadHash || cancelled.receiptVersion !== receipt.version)
-          throw new AuthError('CONFLICT', '같은 요청 키의 취소 내용이 다릅니다.', 409)
-        return receipt
-      }
 
       const current = candidateFrom(loaded.candidate, purchaseId)
       if (current.block)
@@ -317,77 +334,91 @@ export function createPurchaseCancellationStore(database: D1Database) {
       if (current.paymentId !== null && !input.paymentNotReceived)
         throw new AuthError('INVALID_INPUT', '이 구매로 받은 돈이 없는지 확인해주세요.')
 
-      return commitBusinessMutation(
-        database,
-        actor,
-        dojoId,
-        key,
-        now,
-        PURCHASE_CANCELLED,
-        payload,
-        receipt,
-        {
-          sql: `EXISTS (SELECT 1 FROM (${CANCELLATION_CANDIDATE}) candidate
-            WHERE block IS NULL AND memberVersion=? AND periodVersion=? AND paymentId IS ?)`,
-          bindings: [
-            dojoId,
-            memberId,
-            purchaseId,
-            today,
-            input.memberVersion,
-            input.periodVersion,
-            current.paymentId,
-          ],
-        },
-        (operationId) => [
-          database
-            .prepare(
-              `UPDATE members SET current_period_id=NULL,version=version+1,updated_at=?
-            WHERE dojo_id=? AND id=? AND current_period_id=? AND version=? AND ${OWN_MUTATION}`,
-            )
-            .bind(now, dojoId, memberId, current.periodId, current.memberVersion, operationId),
-          // 필수 갱신이 예상 밖의 0행이면 감사 ID의 NOT NULL 제약으로 예약까지 함께 되돌린다.
-          database
-            .prepare(
-              `INSERT INTO audit_logs
-            (id,dojo_id,member_id,actor_admin_id,operation,target_type,target_id,before_json,after_json,reason,created_at)
-            SELECT CASE WHEN EXISTS (SELECT 1 FROM members WHERE dojo_id=? AND id=? AND version=?
-              AND current_period_id IS NULL) THEN ? END,?,?,?,?,'membership_purchase',?,?,?,?,?
-            WHERE ${OWN_MUTATION}`,
-            )
-            .bind(
+      try {
+        return await commitBusinessMutation(
+          database,
+          actor,
+          dojoId,
+          key,
+          now,
+          PURCHASE_CANCELLED,
+          payload,
+          receipt,
+          {
+            sql: `EXISTS (SELECT 1 FROM (${CANCELLATION_CANDIDATE}) candidate
+              WHERE block IS NULL AND memberVersion=? AND periodVersion=? AND paymentId IS ?
+                AND NOT EXISTS (SELECT 1 FROM audit_logs WHERE ${DURABLE_KEY_MATCH}))`,
+            bindings: [
+              today,
               dojoId,
               memberId,
-              receipt.version,
-              `${PURCHASE_CANCELLATION_AUDIT_PREFIX}${purchaseId}`,
-              dojoId,
-              memberId,
-              actor.adminId,
-              PURCHASE_CANCELLED,
               purchaseId,
-              JSON.stringify({
-                periodId: current.periodId,
-                periodVersion: current.periodVersion,
-                startDate: current.startDate,
-                endDate: current.endDate,
-                remainingSessions: current.remainingSessions,
-                memberVersion: current.memberVersion,
-              }),
-              JSON.stringify({
-                periodId: null,
-                cancelledPeriodId: current.periodId,
-                paymentId: current.paymentId,
-                paymentNotReceived: input.paymentNotReceived,
-                memberVersion: receipt.version,
-                keyHash,
-                payloadHash,
-              }),
-              input.reason,
-              now,
-              operationId,
-            ),
-        ],
-      )
+              input.memberVersion,
+              input.periodVersion,
+              current.paymentId,
+              actor.adminId,
+              keyHash,
+            ],
+          },
+          (operationId) => [
+            database
+              .prepare(
+                `UPDATE members SET current_period_id=NULL,version=version+1,updated_at=?
+              WHERE dojo_id=? AND id=? AND current_period_id=? AND version=? AND ${OWN_MUTATION}`,
+              )
+              .bind(now, dojoId, memberId, current.periodId, current.memberVersion, operationId),
+            // 필수 갱신이 예상 밖의 0행이면 감사 ID의 NOT NULL 제약으로 예약까지 함께 되돌린다.
+            database
+              .prepare(
+                `INSERT INTO audit_logs
+              (id,dojo_id,member_id,actor_admin_id,operation,target_type,target_id,before_json,after_json,reason,created_at)
+              SELECT CASE WHEN EXISTS (SELECT 1 FROM members WHERE dojo_id=? AND id=? AND version=?
+                AND current_period_id IS NULL) THEN ? END,?,?,?,?,'membership_purchase',?,?,?,?,?
+              WHERE ${OWN_MUTATION}`,
+              )
+              .bind(
+                dojoId,
+                memberId,
+                receipt.version,
+                `${PURCHASE_CANCELLATION_AUDIT_PREFIX}${purchaseId}`,
+                dojoId,
+                memberId,
+                actor.adminId,
+                PURCHASE_CANCELLED,
+                purchaseId,
+                JSON.stringify({
+                  periodId: current.periodId,
+                  periodVersion: current.periodVersion,
+                  startDate: current.startDate,
+                  endDate: current.endDate,
+                  remainingSessions: current.remainingSessions,
+                  memberVersion: current.memberVersion,
+                }),
+                JSON.stringify({
+                  periodId: null,
+                  cancelledPeriodId: current.periodId,
+                  paymentId: current.paymentId,
+                  paymentNotReceived: input.paymentNotReceived,
+                  memberVersion: receipt.version,
+                  keyHash,
+                  payloadHash,
+                }),
+                input.reason,
+                now,
+                operationId,
+              ),
+          ],
+        )
+      } catch (error) {
+        if (!(error instanceof AuthError) || error.code !== 'CONFLICT') throw error
+        const observed = await read(actor, dojoId, memberId, purchaseId, today, now, key, keyHash)
+        if (!observed.replay && !observed.cancelled?.durablePurchaseId) {
+          const latest = candidateFrom(observed.candidate, purchaseId)
+          if (latest.block)
+            throw new AuthError(latest.block, '이 구매 기록을 취소할 수 없습니다.', 409)
+        }
+        throw error
+      }
     },
   }
 }

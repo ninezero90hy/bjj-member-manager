@@ -383,7 +383,12 @@ function PurchaseHistory({
   }>()
   const periodVersion = member?.currentPeriodVersion
   const canManage =
-    authenticated && member?.withdrawnAt === null && typeof periodVersion === 'number' && onSaved
+    authenticated &&
+    member?.withdrawnAt === null &&
+    member.status !== 'expired' &&
+    member.status !== 'refunded' &&
+    typeof periodVersion === 'number' &&
+    onSaved
 
   function purchaseStatus(purchase: MembershipPurchaseHistory) {
     const { cancellation } = purchase
