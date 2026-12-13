@@ -1888,7 +1888,12 @@ for (const width of [1280, 390, 820]) {
       expect(
         await page.locator('.panel').evaluate((element) => element.getBoundingClientRect().height),
       ).toBeGreaterThanOrEqual(height - 1)
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+      expect(
+        await page.evaluate(() => {
+          const root = document.documentElement
+          return root.scrollWidth <= root.clientWidth
+        }),
+      ).toBe(true)
       pending.release()
       await expect(page.getByRole('row')).toHaveCount(21)
       await expect(input).toBeFocused()
