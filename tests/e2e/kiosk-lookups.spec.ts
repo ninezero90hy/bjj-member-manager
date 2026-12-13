@@ -1776,7 +1776,7 @@ for (const mode of ['registered', 'preview'] as const) {
       '가나다라마바사'.normalize('NFD'),
       'WWWWWWW',
       '가W나W다W라',
-      '8자도보이는이름',
+      '일반 긴이름 AB',
     ]
     await page.route('**/api/kiosk/member-lookups?branchId=*', (route) =>
       route.fulfill({
@@ -1828,6 +1828,8 @@ for (const mode of ['registered', 'preview'] as const) {
       }
       await expect(page.getByText('이름 전체 보기', { exact: true })).toHaveCount(0)
     }
+
+    await expect(nameButtons.last().locator('.candidate-name-end')).toHaveCSS('white-space', 'pre')
 
     await page.setViewportSize({ width: 320, height: 640 })
     const normalSize = await nameButtons
