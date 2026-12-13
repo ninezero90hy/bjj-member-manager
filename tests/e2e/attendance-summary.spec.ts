@@ -576,7 +576,7 @@ for (const width of [320, 390, 1280, 1440]) {
     const expiredControl = expiredCheckbox.locator('..')
     await expect(panel.getByText('현재 회원권 상태 기준', { exact: true })).toHaveCount(0)
     await expect(expiredControl).toHaveCSS('height', '44px')
-    await expect(expiredControl).toHaveCSS('border-top-width', '1px')
+    await expect(expiredControl).toHaveCSS('border-top-width', '0px')
     const expiredBox = await expiredControl.boundingBox()
     expect(expiredBox).not.toBeNull()
     if (expiredBox) {
@@ -1381,7 +1381,9 @@ test('조회 중에는 확정 제출을 막고 서버 자정 이후 응답은 �
   expect(requests.all).toHaveLength(0)
 })
 
-test('출석 첫 조회는 만료를 제외하고 체크 후 조회할 때만 결과를 바꾼다', async ({ page }) => {
+test('출석 첫 조회는 만료를 제외하고 체크 후 조회할 때만 결과를 바꾼다', async ({
+  page,
+}, testInfo) => {
   const requests = emptyRequests()
   await session(page)
   await attendanceRoutes(page, requests)
@@ -1391,7 +1393,10 @@ test('출석 첫 조회는 만료를 제외하고 체크 후 조회할 때만 �
   const submit = panel.getByRole('button', { name: '조회', exact: true })
   const expired = panel.getByText('만료', { exact: true })
   await expect(panel.getByRole('heading', { name: '회원별 출석 목록' })).toBeVisible()
+  const checkboxLabel = panel.locator('label.attendance-expired-field')
   await expect(checkbox).not.toBeChecked()
+  await expect(checkboxLabel).toHaveCSS('border-top-width', '0px')
+  await expect(checkboxLabel).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(expired).toHaveCount(0)
   expect(queryConditions(requests.list[0])).toMatchObject({ includeExpired: 'false' })
   const initialRequests = requests.list.length
@@ -1412,6 +1417,22 @@ test('출석 첫 조회는 만료를 제외하고 체크 후 조회할 때만 �
   await submit.click()
   await expect(expired).toHaveCount(0)
   expect(queryConditions(requests.list.at(-1) ?? '').includeExpired).toBe('false')
+
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    const bounds = await checkboxLabel.boundingBox()
+    expect(bounds?.height).toBeGreaterThanOrEqual(44)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    )
+    await checkboxLabel.click({ position: { x: 40, y: 22 } })
+    await expect(checkbox).toBeChecked()
+    await panel.locator('.attendance-range-filter').screenshot({
+      path: testInfo.outputPath(`expired-filter-${width}.png`),
+    })
+    await checkboxLabel.click({ position: { x: 40, y: 22 } })
+    await expect(checkbox).not.toBeChecked()
+  }
 })
 
 for (const includeExpired of [true, false]) {

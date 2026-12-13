@@ -943,10 +943,6 @@ a.button-primary:not([data-slot='button']):hover {
   align-items: center;
   gap: 8px;
   min-height: 44px;
-  border: 1px solid var(--control-border);
-  border-radius: 8px;
-  background: white;
-  padding: 0 12px;
   cursor: pointer;
 }
 .attendance-range-filter .attendance-expired-field input {
