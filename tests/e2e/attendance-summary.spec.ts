@@ -1374,6 +1374,7 @@ test('출석 첫 조회는 만료를 제외하고 체크 후 조회할 때만 �
   await page.goto('/admin/suwon/attendance')
   const panel = attendancePanel(page)
   const checkbox = panel.getByRole('checkbox', { name: '만료 회원 포함', exact: true })
+  const sort = panel.getByRole('combobox', { name: '정렬', exact: true })
   const submit = panel.getByRole('button', { name: '조회', exact: true })
   const expired = panel.getByText('만료', { exact: true })
   await expect(panel.getByRole('heading', { name: '회원별 출석 목록' })).toBeVisible()
@@ -1386,6 +1387,8 @@ test('출석 첫 조회는 만료를 제외하고 체크 후 조회할 때만 �
   const initialRequests = requests.list.length
 
   await submit.focus()
+  await page.keyboard.press('Shift+Tab')
+  await expect(sort).toBeFocused()
   await page.keyboard.press('Shift+Tab')
   await expect(checkbox).toBeFocused()
   await page.keyboard.press('Space')

@@ -198,6 +198,7 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
   const attendance = page.getByRole('region', { name: '기간별 출석 기록', exact: true })
   const period = attendance.getByRole('combobox', { name: '조회 기간', exact: true })
   const endDate = attendance.getByLabel('종료일', { exact: true })
+  const sort = attendance.getByRole('combobox', { name: '정렬', exact: true })
   const apply = attendance.getByRole('button', { name: '조회', exact: true })
   await expectSelectAppearance(period, '16px')
   await expect(attendance.getByRole('button', { name: /출석 기록 보기$/ })).toHaveCount(21)
@@ -215,9 +216,11 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
   await endDate.focus()
   // native date의 월·일·연도 세그먼트와 달력 버튼도 키보드 탐색에 포함한다.
   for (let remainingSegments = 7; remainingSegments > 0; remainingSegments -= 1) {
-    if (await apply.evaluate((element) => element === document.activeElement)) break
+    if (await sort.evaluate((element) => element === document.activeElement)) break
     await page.keyboard.press('Tab')
   }
+  await expect(sort).toBeFocused()
+  await page.keyboard.press('Tab')
   await expect(apply).toBeFocused()
   expect((await apply.boundingBox())?.height).toBeGreaterThanOrEqual(MIN_CONTROL_HEIGHT)
   await period.selectOption('1m')
