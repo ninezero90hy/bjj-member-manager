@@ -246,7 +246,9 @@ test('중립 입력·버튼의 기본 스타일과 native 등록 모달의 포�
     expect((await input.boundingBox())?.height).toBeGreaterThanOrEqual(44)
   }
   await expect(field).toHaveCSS('outline-style', 'solid')
-  await expect(field).toHaveCSS('outline-width', '3px')
+  await expect(field).toHaveCSS('outline-width', '1px')
+  await expect(field).toHaveCSS('outline-offset', '-1px')
+  await expect(field).toHaveCSS('box-shadow', 'none')
   await dialog.press('Escape')
   await expect(dialog).not.toBeVisible()
   await expect(trigger).toBeFocused()
@@ -275,6 +277,8 @@ test('중립 필드의 식별 경계와 이름·전화·날짜·메모 포커스
         outlineWidth: style.outlineWidth,
         outlineStyle: style.outlineStyle,
         outlineColor: style.outlineColor,
+        outlineOffset: style.outlineOffset,
+        boxShadow: style.boxShadow,
       }
     })
     expect(appearance.background).toBe('rgb(255, 255, 255)')
@@ -282,7 +286,9 @@ test('중립 필드의 식별 경계와 이름·전화·날짜·메모 포커스
     expect(appearance.borderWidth).toBe('1px')
     expect(contrastRatio(appearance.borderColor, background)).toBeGreaterThanOrEqual(3)
     expect(appearance.outlineStyle).toBe('solid')
-    expect(appearance.outlineWidth).toBe('3px')
+    expect(appearance.outlineWidth).toBe('1px')
+    expect(appearance.outlineOffset).toBe('-1px')
+    expect(appearance.boxShadow).toBe('none')
     expect(contrastRatio(appearance.outlineColor, background)).toBeGreaterThanOrEqual(3)
   }
 })
