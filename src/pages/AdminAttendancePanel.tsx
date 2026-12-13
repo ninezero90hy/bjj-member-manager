@@ -1,4 +1,7 @@
 import { useLoaderData } from 'react-router'
+import { MemberSortControl } from '../components/MemberSortControl'
+import { effectiveMemberSort, sortMembers } from '../domain/memberSort'
+import { useMemberSort } from '../hooks/useMemberSort'
 import type { AttendanceRouteData } from '../services/attendanceRoutes'
 import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
@@ -125,6 +128,16 @@ function BranchAttendancePanel() {
       ? lastResult
       : undefined
   const summaryResult = current.result ?? scopedResult?.result
+  const summaryEnabled = !current.loading && (!current.error || current.invalidProductFilter)
+  const { sort, setSort } = useMemberSort()
+  const sortableMembers =
+    summaryResult?.members.map((member) => ({
+      ...member,
+      id: member.memberId,
+      attendanceCount: member.count,
+    })) ?? []
+  const effectiveSort = effectiveMemberSort(sortableMembers, sort, { attendance: true })
+  const sortedMembers = sortMembers(sortableMembers, effectiveSort, summaryResult?.today ?? '')
   useLayoutEffect(() => {
     if (!current.loading && !current.error) return
     const previous = lastFocused.current
@@ -338,6 +351,13 @@ function BranchAttendancePanel() {
               만료 회원 포함
             </label>
           </div>
+          <MemberSortControl
+            members={sortableMembers}
+            sort={sort}
+            onChange={setSort}
+            attendance
+            disabled={!summaryResult || !summaryEnabled}
+          />
           <Button
             className="attendance-query-button"
             size="lg"
@@ -360,10 +380,11 @@ function BranchAttendancePanel() {
         {summaryResult && (
           <AttendanceSummaryPanel
             result={summaryResult}
+            members={sortedMembers}
             revision={
               current.result ? applied.revision : (scopedResult?.revision ?? applied.revision)
             }
-            enabled={!current.loading && (!current.error || current.invalidProductFilter)}
+            enabled={summaryEnabled}
             selectedMember={selectedMember}
             onSelect={setSelectedMember}
             onRefreshSummary={refreshSummary}

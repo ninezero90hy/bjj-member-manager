@@ -890,7 +890,9 @@ a.button-primary:not([data-slot='button']):hover {
 }
 .attendance-range-filter {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.2fr) minmax(0, 1.4fr) auto auto;
+  grid-template-columns:
+    minmax(106px, 1fr) repeat(2, minmax(132px, 1fr)) minmax(120px, 1.2fr)
+    minmax(145px, 1.4fr) max-content minmax(205px, 1fr) max-content;
   align-items: end;
   gap: 12px;
   margin: 16px 0 24px;
@@ -900,6 +902,14 @@ a.button-primary:not([data-slot='button']):hover {
   width: 100%;
   margin: 0;
   min-width: 0;
+}
+.attendance-range-filter .member-sort-control {
+  display: contents;
+}
+.attendance-range-filter .member-sort-help {
+  grid-column: 1 / -1;
+  order: 1;
+  margin: 0;
 }
 .attendance-range-filter input:not([type='checkbox']) {
   min-width: 0;
@@ -998,6 +1008,7 @@ a.button-primary:not([data-slot='button']):hover {
 }
 .attendance-range-error {
   grid-column: 1 / -1;
+  order: 2;
   margin: 0;
 }
 @media (min-width: 761px) {
@@ -1005,15 +1016,21 @@ a.button-primary:not([data-slot='button']):hover {
     height: 44px;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 1460px) {
+  .attendance-range-filter {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.2fr);
+  }
+}
+@media (max-width: 1040px) {
   .attendance-range-filter {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-    width: 100%;
   }
+}
+@media (max-width: 760px) {
   .attendance-period-field,
   .attendance-name-field,
-  .attendance-product-field {
+  .attendance-product-field,
+  .attendance-range-filter .member-sort-control .date-filter-field {
     grid-column: 1 / -1;
   }
   .attendance-query-button {
@@ -1021,8 +1038,8 @@ a.button-primary:not([data-slot='button']):hover {
   }
 }
 @media (max-width: 380px) {
-  .attendance-range-filter .date-filter-field {
-    grid-column: 1 / -1;
+  .attendance-range-filter {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .search-field {

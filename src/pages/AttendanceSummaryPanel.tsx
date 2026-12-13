@@ -1,6 +1,3 @@
-import { MemberSortControl } from '../components/MemberSortControl'
-import { useMemberSort } from '../hooks/useMemberSort'
-import { effectiveMemberSort, sortMembers } from '../domain/memberSort'
 import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../domain/membershipProductTerms'
 import type { AttendanceContract } from '../domain/adminAttendance'
 import { Button } from '../components/ui/button'
@@ -275,6 +272,7 @@ function attendanceContractLabel(contract: AttendanceContract) {
 
 export function AttendanceSummaryPanel({
   result,
+  members,
   revision,
   enabled = true,
   selectedMember,
@@ -282,6 +280,7 @@ export function AttendanceSummaryPanel({
   onRefreshSummary,
 }: {
   result: AttendanceMembersQueryResult
+  members: AttendanceMember[]
   revision: number
   enabled?: boolean
   selectedMember: AttendanceMember | null
@@ -497,14 +496,6 @@ export function AttendanceSummaryPanel({
       detailTabOrder.prepareTabExit(event.currentTarget, last)
     }
   }
-  const { sort, setSort } = useMemberSort()
-  const sortable = result.members.map((member) => ({
-    ...member,
-    id: member.memberId,
-    attendanceCount: member.count,
-  }))
-  const effectiveSort = effectiveMemberSort(sortable, sort, { attendance: true })
-  const members = sortMembers(sortable, effectiveSort, result.today)
   const selectedId = selectedMember?.memberId
   const showSelectionNotice = Boolean(result.excludedSelectedMemberId && !selectedMember)
   const preparedDetails =
@@ -668,7 +659,6 @@ export function AttendanceSummaryPanel({
     <div className="attendance-calendar-panel">
       <div className="attendance-calendar-heading">
         <h3 className="attendance-calendar-list-heading">회원별 출석 목록</h3>
-        <MemberSortControl members={sortable} sort={sort} onChange={setSort} attendance />
       </div>
       {showSelectionNotice && (
         <p className="attendance-calendar-selection-notice" role="status">

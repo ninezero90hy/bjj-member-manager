@@ -2093,6 +2093,93 @@ for (const device of ['desktop', 'mobile'] as const) {
   })
 }
 
+for (const width of [320, 390, 820, 1280, 1920]) {
+  test(`#247 ${width}px 출석 필터와 정렬의 배치 및 키보드 순서`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 940 })
+    await session(page)
+    await page.route('**/api/admin/dojos/rouge-suwon/attendances/members?*', (route) =>
+      route.fulfill({ json: attendanceMembers(new URL(route.request().url())) }),
+    )
+    await page.route('**/api/admin/dojos/rouge-suwon/products', (route) =>
+      route.fulfill({
+        json: {
+          branchId: suwon.id,
+          products: [
+            {
+              id: 'synthetic-attendance-sort-product',
+              branchId: suwon.id,
+              name: '가상 출석 상품',
+              type: 'months',
+              durationMonths: 1,
+              weeklyAttendanceDays: 7,
+              isActive: true,
+              version: 1,
+              salesTerms: '',
+            },
+          ],
+        },
+      }),
+    )
+    await page.goto('/admin/suwon/attendance')
+    const panel = page.getByRole('region', { name: '기간별 출석 기록', exact: true })
+    const sort = panel.getByRole('combobox', { name: '정렬', exact: true })
+    const product = panel.getByRole('button', { name: /회원권 상품, 전체/ })
+    const expired = panel.getByRole('checkbox', { name: '만료 회원 포함' })
+    const filterControls = [
+      panel.getByRole('combobox', { name: '조회 기간', exact: true }),
+      panel.getByLabel('시작일', { exact: true }),
+      panel.getByLabel('종료일', { exact: true }),
+      panel.getByRole('searchbox', { name: '이름', exact: true }),
+      product,
+      expired,
+      sort,
+      panel.getByRole('button', { name: '조회', exact: true }),
+    ]
+    await expect(sort).toBeEnabled()
+    await expect(sort).toHaveAccessibleDescription('최근 변경순에는 회원권 변경도 포함됩니다.')
+    await filterControls[0].focus()
+    for (const [index, control] of filterControls.entries()) {
+      if (index === 0) continue
+      const previous = filterControls[index - 1]
+      await page.keyboard.press('Tab')
+      // Chromium은 기본 날짜 입력 내부의 날짜 조각도 Tab으로 이동한다.
+      if (index === 2 || index === 3) {
+        for (let segment = 0; segment < 4; segment += 1) {
+          if (!(await previous.evaluate((field) => field === document.activeElement))) break
+          await page.keyboard.press('Tab')
+        }
+      }
+      await expect(control).toBeFocused()
+    }
+    const bounds = await Promise.all(
+      filterControls.map((control, index) =>
+        (index === 5 ? control.locator('..') : control).boundingBox(),
+      ),
+    )
+    const form = await panel.locator('.attendance-range-filter').boundingBox()
+    if (!form || bounds.some((bound) => !bound)) throw new Error('필터 배치를 측정할 수 없습니다.')
+    for (const bound of bounds) {
+      if (!bound) throw new Error('필터를 찾을 수 없습니다.')
+      expect(bound.height).toBeGreaterThanOrEqual(44)
+      expect(bound.x).toBeGreaterThanOrEqual(form.x)
+      expect(bound.x + bound.width).toBeLessThanOrEqual(form.x + form.width + 1)
+    }
+    const top = bounds[0]?.y ?? 0
+    if (width === 1920) {
+      for (const bound of bounds) expect(bound?.y).toBeCloseTo(top)
+    }
+    if (width < 1920) expect(bounds.at(-1)?.y).toBeGreaterThan(top)
+    await expect(panel.getByRole('heading', { name: '회원별 출석 목록' })).toBeVisible()
+    await expect(panel.locator('.attendance-calendar-heading').getByRole('combobox')).toHaveCount(0)
+    await product.click()
+    await expect(panel.getByRole('option', { name: '가상 출석 상품' })).toBeVisible()
+    const search = panel.getByRole('searchbox', { name: '상품명 검색' })
+    await expect(search).toBeFocused()
+    await search.press('Escape')
+    await expect(product).toBeFocused()
+  })
+}
+
 test('출석 정렬은 조회 기간 마지막 출석을 쓰고 선택 상세와 받은 목록을 유지한다', async ({
   page,
 }) => {
@@ -2153,6 +2240,8 @@ test('출석 정렬은 조회 기간 마지막 출석을 쓰고 선택 상세와
   const detail = page.getByRole('region', { name: '선택 회원 출석 기록', exact: true })
   await expect(detail).toContainText('ID earlier')
   const beforeSort = listRequests
+  const nameFilter = page.getByRole('searchbox', { name: '이름', exact: true })
+  await nameFilter.fill('가상 적용 전 검색')
   const sort = page.getByRole('combobox', { name: '정렬', exact: true })
   await sort.focus()
   for (const [value, name, count] of [
@@ -2167,6 +2256,7 @@ test('출석 정렬은 조회 기간 마지막 출석을 쓰고 선택 상세와
     await expect(selected).toHaveAttribute('aria-pressed', 'true')
     await expect(sort).toBeFocused()
     await expect(detail).toContainText('ID earlier')
+    await expect(nameFilter).toHaveValue('가상 적용 전 검색')
   }
   const longLabel = selected.locator('.attendance-calendar-member-name > span').first()
   await expect(longLabel).toHaveCSS('text-overflow', 'ellipsis')
