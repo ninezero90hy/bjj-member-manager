@@ -16,6 +16,7 @@
 }
 
 .attendance-calendar-heading {
+  align-items: flex-start;
   justify-content: space-between;
   margin-bottom: 16px;
 }

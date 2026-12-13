@@ -1519,6 +1519,8 @@ test('만료 제외로 사라진 선택과 상세를 초기화하고 재포함�
   const remaining = panel.getByRole('button', { name: '김민준 출석 기록 보기', exact: true })
   await panel.getByRole('button', { name: '조회', exact: true }).focus()
   await page.keyboard.press('Tab')
+  await expect(panel.getByRole('combobox', { name: '정렬', exact: true })).toBeFocused()
+  await page.keyboard.press('Tab')
   await expect(remaining).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(panel.getByRole('button', { name: '박서연 출석 기록 보기' })).toBeFocused()
