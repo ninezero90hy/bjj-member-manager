@@ -387,10 +387,16 @@ export function planMembershipPurchase(
 /** 주입한 서버 시각을 한국 날짜로 변환하여 저장의 자정 경계를 일관되게 판정한다. */
 export function seoulDateAt(instant: Date): string {
   if (!Number.isFinite(instant.getTime())) throw new RangeError('서버 시각을 확인해주세요.')
-  const parts = SEOUL_DATE_FORMATTER.formatToParts(instant)
-  const part = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((item) => item.type === type)?.value
-  return addDays(`${part('year')}-${part('month')}-${part('day')}`, 0)
+  return addDays(todayInSeoul(instant).padStart(10, '0'), 0)
+}
+
+/** 고정 출석 시험 날짜의 기록 시각을 만들고, 역사적 시간대 차이로 날짜가 바뀌면 날짜를 우선한다. */
+export function attendanceInstantOnSeoulDate(instant: Date, date: string): string {
+  const shifted = new Date(
+    instant.getTime() + daysUntil(date, seoulDateAt(instant)) * DAY_IN_MILLISECONDS,
+  )
+  if (todayInSeoul(shifted).padStart(10, '0') === date) return shifted.toISOString()
+  return parseDate(date).toISOString()
 }
 
 /** 현재 기간의 보상 일수만 더하고 시작일·환불 중지 상태를 바꾸지 않는 전후 계획을 구한다. */

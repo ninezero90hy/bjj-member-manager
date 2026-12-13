@@ -1,4 +1,4 @@
-import { addDays, daysUntil, seoulDateAt } from '../../src/domain/membership.ts'
+import { addDays, attendanceInstantOnSeoulDate, seoulDateAt } from '../../src/domain/membership.ts'
 import {
   AuthError,
   authConfiguration,
@@ -55,7 +55,8 @@ export async function kioskAttendanceResponse(
         ? addDays(environment.TEST_TODAY, 0)
         : actualDay
     // 고정 테스트 날짜는 출석 시각에만 적용하고 권한·토큰·요청 시각은 실제 값을 사용한다.
-    attendanceInstant.setUTCDate(attendanceInstant.getUTCDate() + daysUntil(today, actualDay))
+    const checkedInAt =
+      today === actualDay ? now : attendanceInstantOnSeoulDate(attendanceInstant, today)
     const { fullNameReceipt, remainingSessions, ...receipt } = await checkInKiosk(
       environment.DB,
       identity,
@@ -63,7 +64,7 @@ export async function kioskAttendanceResponse(
       request.headers.get('Idempotency-Key') ?? '',
       today,
       now,
-      attendanceInstant.toISOString(),
+      checkedInAt,
     )
     const typedReceipt =
       supportsContractTerms && remainingSessions !== undefined

@@ -1,4 +1,4 @@
-import { membershipAttendanceWeek } from '../src/domain/membership.ts'
+import { membershipAttendanceWeek, phoneLastFour } from '../src/domain/membership.ts'
 import { createAdminAttendanceStore } from '../workers/attendance/admin-store.ts'
 import {
   readAdminAttendanceMembers,
@@ -21,7 +21,11 @@ import { parseKioskLookup } from '../src/domain/kioskLookup.ts'
 import { KIOSK_RECEIPT_TERMS_HEADER, parseKioskAttendance } from '../src/domain/kioskAttendance.ts'
 export const ATTENDANCE_NOW = '2026-10-07T00:00:00.000Z'
 /** 출석 검증마다 서로 다른 회원·기기와 해시 선택 토큰을 격리 D1에 준비한다. */
-export async function attendanceFixture(database: D1Database, actor: MemberActor) {
+export async function attendanceFixture(
+  database: D1Database,
+  actor: MemberActor,
+  phone = '01099119918',
+) {
   const memberId = crypto.randomUUID(),
     periodId = crypto.randomUUID()
   const deviceId = crypto.randomUUID(),
@@ -49,8 +53,8 @@ export async function attendanceFixture(database: D1Database, actor: MemberActor
       memberId,
       'rouge-suwon',
       '출석검증회원',
-      '01099119918',
-      '9918',
+      phone,
+      phoneLastFour(phone),
       '2026-10-07',
       ATTENDANCE_NOW,
       ATTENDANCE_NOW,
@@ -79,7 +83,8 @@ export async function attendanceFixture(database: D1Database, actor: MemberActor
 
 /** 고정 업무 날짜와 실제 요청 시각이 다를 때도 신규 저장과 과거 결과 확인을 보장한다. */
 export async function verifyFixedKioskAttendanceDay(database: D1Database, actor: MemberActor) {
-  const fixture = await attendanceFixture(database, actor)
+  // 다음 시나리오에서 같은 뒷자리의 회원 선택으로 분류되지 않도록 번호를 분리한다.
+  const fixture = await attendanceFixture(database, actor, '01099119917')
   const today = '2026-10-07'
   const now = '2026-10-07T15:00:00.123Z'
   const recordedAt = '2026-10-06T15:00:00.123Z'
