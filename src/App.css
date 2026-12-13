@@ -1082,7 +1082,7 @@ a.button-primary:not([data-slot='button']):hover {
     [data-slot='input']:not([type='checkbox'], [type='radio']),
     textarea
   )[aria-invalid='true']:focus-visible {
-  outline-color: var(--admin-input-focus-color, var(--ui-destructive));
+  outline-offset: -3px;
 }
 .admin-shell .search-field input:focus-visible {
   outline: none;

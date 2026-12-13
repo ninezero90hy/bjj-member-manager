@@ -240,7 +240,9 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
   await page.keyboard.press('Tab')
   await expect(date).toBeFocused()
   await expect(date).toHaveCSS('outline-width', '1px')
-  await expect(date).toHaveCSS('outline-color', 'rgb(185, 28, 28)')
+  await expect(date).toHaveCSS('outline-color', 'rgb(82, 82, 91)')
+  await expect(date).toHaveCSS('outline-offset', '-3px')
+  await expect(date).toHaveCSS('border-top-color', 'rgb(180, 35, 50)')
   expect(attendanceQueries).toHaveLength(initialAttendanceRequests + 1)
 
   await date.fill('2026-10-08')
