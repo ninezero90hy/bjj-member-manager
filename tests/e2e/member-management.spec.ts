@@ -474,7 +474,15 @@ for (const [beforeType, afterType] of [
       }
       return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 3 } })
     })
-    const dialog = await openPurchaseWithProduct(page, afterType)
+    await page.goto(`/admin/suwon/members/${member.id}`)
+    const historyTabs = page.getByRole('tablist', { name: '회원권 이력 종류', exact: true })
+    const sessionsTab = historyTabs.getByRole('tab', { name: '횟수권 통합 이력', exact: true })
+    const purchaseTab = historyTabs.getByRole('tab', { name: '구매 이력', exact: true })
+    if (beforeType === 'sessions') await sessionsTab.click()
+    await page.getByRole('button', { name: purchaseButtonName }).click()
+    const dialog = page.getByRole('dialog')
+    const product = afterType === 'months' ? purchaseProducts[0] : purchaseProducts[1]
+    await dialog.getByRole('combobox', { name: '상품', exact: true }).selectOption(product.id)
     const start = dialog.getByLabel('시작일', { exact: true })
     const startField = start.locator('xpath=../..')
     const save = dialog.getByRole('button', { name: '저장', exact: true })
@@ -507,6 +515,12 @@ for (const [beforeType, afterType] of [
     await save.click()
     await expect(dialog).toHaveCount(0)
     expect(writes).toBe(1)
+    await expect(historyTabs.getByRole('tab')).toHaveCount(afterType === 'sessions' ? 7 : 6)
+    if (beforeType === 'sessions' && afterType === 'sessions') {
+      await expect(sessionsTab).toHaveAttribute('aria-selected', 'true')
+      return
+    }
+    await expect(purchaseTab).toHaveAttribute('aria-selected', 'true')
   })
 }
 
@@ -1550,8 +1564,9 @@ test('상품 약정과 횟수권 초기 잔여를 회원권 등록에서 확인�
     })
 })
 
-test('구매 기록 취소는 미수납 확인을 요구하고 취소 결과를 이력에 보존한다', async ({ page }) => {
-  const productName = '가상 취소 대상 1개월권'
+async function verifyPurchaseCancellation(page: Page, productType: 'months' | 'sessions') {
+  const sessionPurchase = productType === 'sessions'
+  const productName = sessionPurchase ? '가상 취소 대상 횟수권' : '가상 취소 대상 1개월권'
   const membership: CurrentMembership = {
     id: 'synthetic-cancel-period',
     productName,
@@ -1559,6 +1574,9 @@ test('구매 기록 취소는 미수납 확인을 요구하고 취소 결과를 
     endDate: '2026-11-06',
     status: 'active',
     pauses: [],
+    terms: sessionPurchase
+      ? { type: 'sessions', totalSessions: 10, remainingSessions: 10 }
+      : { type: 'months', weeklyAttendanceDays: 7 },
   }
   let profile: ManagedMember = {
     ...member,
@@ -1584,7 +1602,14 @@ test('구매 기록 취소는 미수납 확인을 요구하고 취소 결과를 
     id: 'synthetic-cancel-purchase',
     periodId: membership.id,
     productName,
-    durationMonths: 1,
+    ...(sessionPurchase
+      ? {
+          durationMonths: null,
+          totalSessions: 10,
+          initialRemainingSessions: 10,
+          initialRemainingReason: '',
+        }
+      : { durationMonths: 1 }),
     calculatedStartDate: membership.startDate,
     calculatedEndDate: membership.endDate,
     salesTerms: '가상 판매 조건',
@@ -1669,6 +1694,15 @@ test('구매 기록 취소는 미수납 확인을 요구하고 취소 결과를 
   await page.goto(`/admin/suwon/members/${member.id}`)
   const title = '구매 기록 취소'
   const historyPanel = page.getByRole('region', { name: '회원권 이력', exact: true })
+  const historyTabs = historyPanel.getByRole('tablist', { name: '회원권 이력 종류' })
+  const purchaseTab = historyTabs.getByRole('tab', { name: '구매 이력', exact: true })
+  const sessionsTab = historyTabs.getByRole('tab', { name: '횟수권 통합 이력', exact: true })
+  await expect(sessionsTab).toHaveCount(sessionPurchase ? 1 : 0)
+  if (sessionPurchase) {
+    await sessionsTab.click()
+    await expect(historyPanel.getByText('현재 남은 횟수', { exact: true })).toBeVisible()
+    await purchaseTab.click()
+  }
   const open = historyPanel.getByRole('button', { name: title, exact: true })
   const dialog = page.getByRole('dialog', { name: title, exact: true })
   await open.click()
@@ -1699,13 +1733,27 @@ test('구매 기록 취소는 미수납 확인을 요구하고 취소 결과를 
   await expect(historyPanel.getByText('취소됨', { exact: true })).toBeVisible()
   await expect(historyPanel.getByText(reason, { exact: false })).toBeVisible()
   await expect(
-    historyPanel.getByRole('cell', { name: `${productName} · 1개월`, exact: true }),
+    historyPanel.getByRole('cell', {
+      name: `${productName} · ${sessionPurchase ? '총 10회 · 초기 10회' : '1개월'}`,
+      exact: true,
+    }),
   ).toBeVisible()
   await expect(
     page.getByRole('region', { name: '회원 요약' }).getByText('회원권 없음', { exact: true }),
   ).toBeVisible()
   await expect(open).toHaveCount(0)
-})
+  await expect(sessionsTab).toHaveCount(0)
+  await expect(purchaseTab).toHaveAttribute('aria-selected', 'true')
+  await expect(historyPanel.getByRole('heading', { name: '구매 이력', exact: true })).toBeFocused()
+}
+
+for (const productType of ['months', 'sessions'] as const) {
+  test(`구매 기록 취소는 미수납 확인을 요구하고 취소 결과를 이력에 보존한다 (${productType})`, async ({
+    page,
+  }) => {
+    await verifyPurchaseCancellation(page, productType)
+  })
+}
 
 test('현재 횟수권의 명목 초과와 0회 저장 요청 및 이력을 확인한다', async ({ page }) => {
   const terms = { type: 'sessions', totalSessions: 27, remainingSessions: 15 } as const
@@ -1806,7 +1854,34 @@ test('현재 횟수권의 명목 초과와 0회 저장 요청 및 이력을 확�
   ])
 
   await page.reload()
+  const historyTabs = page.getByRole('tablist', { name: '회원권 이력 종류', exact: true })
+  const purchaseTab = historyTabs.getByRole('tab', { name: '구매 이력', exact: true })
+  const sessionsTab = historyTabs.getByRole('tab', { name: '횟수권 통합 이력', exact: true })
   const table = page.getByRole('table', { name: '횟수권 통합 이력', exact: true })
+  await expect(purchaseTab).toHaveAttribute('aria-selected', 'true')
+  await expect(historyTabs.getByRole('tab')).toHaveCount(7)
+  await expect(table).toHaveCount(0)
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    await purchaseTab.focus()
+    await purchaseTab.press('ArrowRight')
+    await expect(sessionsTab).toBeFocused()
+    await expect(sessionsTab).toBeInViewport()
+    await expect(sessionsTab).toHaveAttribute('aria-selected', 'true')
+    const panel = page.getByRole('tabpanel', { name: '횟수권 통합 이력', exact: true })
+    await expect(panel.getByText('0회', { exact: true })).toBeVisible()
+    await expect(panel.getByText('현재 이용기간', { exact: true })).toBeVisible()
+    await expect(table).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    )
+    await sessionsTab.press('End')
+    await expect(
+      historyTabs.getByRole('tab', { name: '기간 변경 이력', exact: true }),
+    ).toBeFocused()
+    await expect(table).toHaveCount(0)
+  }
+  await sessionsTab.click()
   for (const change of ['15회 → 28회', '28회 → 0회']) {
     const row = table.getByRole('row').filter({ hasText: change })
     await expect(row.getByRole('cell')).toHaveText([
@@ -3393,8 +3468,16 @@ test('인증 상세에서 현재·이전 기간과 원구매·환불·휴회·�
   await expect(purchases.getByRole('columnheader', { name: '구매 금액', exact: true })).toHaveCount(
     0,
   )
-  await purchases.getByText('당시 기간 계산 기준', { exact: true }).click()
-  await expect(purchases.getByText('최소 일수 보장 없음', { exact: true })).toBeVisible()
+  await expect(
+    purchases.getByRole('columnheader', { name: '당시 판매 조건', exact: true }),
+  ).toHaveCount(0)
+  await expect(purchases.getByText('당시 기간 계산 기준', { exact: true })).toHaveCount(0)
+  await expect(
+    purchases.getByRole('columnheader', { name: '당시 상품', exact: true }),
+  ).toBeVisible()
+  await expect(
+    purchases.getByRole('columnheader', { name: '당시 계산한 이용기간', exact: true }),
+  ).toBeVisible()
   await openMembershipHistory(page, '환불 이력')
   const refunds = panel.getByRole('table', { name: '환불 이력', exact: true })
   await expect(refunds.getByRole('columnheader', { name: '환불 금액', exact: true })).toHaveCount(0)
