@@ -1408,3 +1408,71 @@ test('태블릿 연결 코드 교체 충돌은 새 코드를 표시하거나 다
   await expect(form.getByRole('button', { name: '최신 정보 다시 조회', exact: true })).toBeFocused()
   expect(writes).toBe(1)
 })
+
+test('관리자 공통 입력의 초점은 상품 수정과 상품 검색에서 1px 한 겹이다', async ({
+  page,
+}, testInfo) => {
+  await mockSettingsSession(page)
+  await mockSettingsLists(page)
+  await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) =>
+    route.fulfill({
+      json: { branchId: SUWON.id, today: '2026-10-07', members: [], environment: 'test' },
+    }),
+  )
+
+  async function expectSingleFocus(field: Locator) {
+    await expect(field).toBeFocused()
+    const style = await field.evaluate((element) => {
+      const {
+        outlineWidth,
+        outlineStyle,
+        outlineOffset,
+        outlineColor,
+        boxShadow,
+        backgroundColor,
+      } = getComputedStyle(element)
+      return { outlineWidth, outlineStyle, outlineOffset, outlineColor, boxShadow, backgroundColor }
+    })
+    expect(style).toMatchObject({
+      outlineWidth: '1px',
+      outlineStyle: 'solid',
+      outlineOffset: '-1px',
+      boxShadow: 'none',
+    })
+    expect(contrastRatio(style.outlineColor, style.backgroundColor)).toBeGreaterThanOrEqual(3)
+  }
+
+  await page.goto('/admin/suwon/settings')
+  await page.getByRole('button', { name: `${PRODUCT.name} 수정`, exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '상품 수정', exact: true })
+  const productName = dialog.getByRole('textbox', { name: '상품명', exact: true })
+  await expectSingleFocus(productName)
+  await dialog.screenshot({ path: testInfo.outputPath('product-edit-thin-focus.png') })
+  const terms = dialog.getByRole('textbox', { name: '별도 약정 혜택·판매 조건', exact: true })
+  await terms.focus()
+  await expectSingleFocus(terms)
+  await dialog.press('Escape')
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/admin/suwon/members')
+  const memberSearch = page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })
+  const memberSearchField = page.locator('.search-field').filter({ has: memberSearch })
+  const beforeFocus = await memberSearchField.boundingBox()
+  await memberSearch.click()
+  await expect(memberSearch).toHaveCSS('outline-style', 'none')
+  await expect(memberSearch).toHaveCSS('box-shadow', 'none')
+  await expect(memberSearchField).toHaveCSS('outline-width', '1px')
+  expect(await memberSearchField.boundingBox()).toEqual(beforeFocus)
+  const trigger = page.getByRole('button', { name: '회원권 상품, 전체', exact: true })
+  await trigger.click()
+  const productSearch = page.getByRole('searchbox', { name: '상품명 검색', exact: true })
+  await expectSingleFocus(productSearch)
+  await productSearch.screenshot({ path: testInfo.outputPath('product-search-thin-focus.png') })
+
+  await page.emulateMedia({ forcedColors: 'active' })
+  await expect(productSearch).toHaveCSS('outline-style', 'solid')
+  await expect(productSearch).toHaveCSS('outline-width', '1px')
+  await expect(productSearch).toHaveCSS('box-shadow', 'none')
+  await productSearch.press('Escape')
+  await expect(trigger).toBeFocused()
+})
