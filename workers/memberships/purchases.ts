@@ -19,6 +19,7 @@ import {
 import { AuthError, credentialHash } from '../auth/http.ts'
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from '../members/registration.ts'
 import { commitBusinessMutation, OWN_MUTATION } from '../business/mutation.ts'
+import { activeDeviceCredential } from '../devices/policy.ts'
 
 const PURCHASE_OPERATION = 'membership_purchase'
 type PurchaseRow = {
@@ -224,6 +225,13 @@ export function createMembershipPurchaseStore(database: D1Database) {
       )
         throw new Error('계약 남은 횟수를 확인할 수 없습니다.')
       const carriedSessions = plan.extending ? (member.remainingSessions ?? 0) : 0
+      const attendanceCompatibleRenewal =
+        terms.type === 'sessions' &&
+        plan.extending &&
+        carriedSessions > 0 &&
+        period !== undefined &&
+        period.startDate <= today &&
+        !period.sessionsEndedOn
       const remainingSessions =
         initialRemainingSessions === null ? null : carriedSessions + initialRemainingSessions
       if (remainingSessions !== null && !Number.isSafeInteger(remainingSessions))
@@ -312,6 +320,27 @@ export function createMembershipPurchaseStore(database: D1Database) {
                 `UPDATE members SET current_period_id = ?, version = version + 1, updated_at = ? WHERE dojo_id = ? AND id = ? AND version = ? AND ${OWN_MUTATION}`,
               )
               .bind(periodId, now, dojoId, memberId, validated.memberVersion, operationId),
+            ...(attendanceCompatibleRenewal
+              ? [
+                  database
+                    .prepare(
+                      `UPDATE kiosk_selection_tokens SET member_version = ?
+                    WHERE dojo_id = ? AND member_id = ? AND member_version = ? AND expires_at > ?
+                      AND device_id IN (SELECT id FROM kiosk_devices WHERE dojo_id = ? AND ${activeDeviceCredential()})
+                      AND ${OWN_MUTATION}`,
+                    )
+                    .bind(
+                      receipt.version,
+                      dojoId,
+                      memberId,
+                      validated.memberVersion,
+                      now,
+                      dojoId,
+                      now,
+                      operationId,
+                    ),
+                ]
+              : []),
             database
               .prepare(
                 `INSERT INTO membership_purchases (id, dojo_id, member_id, period_id, product_id, product_name_snapshot, duration_months_snapshot,
@@ -415,6 +444,7 @@ export function createMembershipPurchaseStore(database: D1Database) {
                   initialRemainingSessions,
                   remainingSessions,
                   memberVersion: receipt.version,
+                  ...(attendanceCompatibleRenewal ? { attendanceCompatibleRenewal } : {}),
                 }),
                 now,
                 operationId,

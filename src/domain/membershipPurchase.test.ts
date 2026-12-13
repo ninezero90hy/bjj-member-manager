@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { parsePurchaseInput, type PurchaseInput } from './membershipPurchase'
 import {
   calculateMembershipEndDate,
+  defaultMembershipPurchaseStart,
   MembershipPurchaseStartOverlap,
   membershipPurchaseBaseForProduct,
   membershipPurchaseExtendsPeriod,
+  membershipPurchaseIsPaused,
   planMembershipPurchase,
   seoulDateAt,
 } from './membership'
@@ -117,6 +119,25 @@ describe('달력 개월 구매 계획', () => {
         today,
       ),
     ).toBe(true)
+  })
+
+  it('기존 0회 계약은 실제 휴회가 있으면 구매를 제한하고 시작 초안은 계약 경계를 지킨다', () => {
+    const today = '2026-12-13'
+    const imported = {
+      id: 'legacy-session-period',
+      productName: null,
+      startDate: '2026-12-01',
+      endDate: '2026-12-20',
+      status: 'active',
+      terms: { type: 'sessions', totalSessions: 5, remainingSessions: 0 },
+      pauses: [{ startDate: today, endDate: today }],
+    } as const
+    const membership = { ...imported, pauses: [...imported.pauses] }
+    expect(membershipPurchaseIsPaused(membership, today)).toBe(true)
+    expect(membershipPurchaseIsPaused(membership, '2026-12-14')).toBe(false)
+    expect(membershipPurchaseIsPaused({ ...membership, sessionsEndedOn: today }, today)).toBe(false)
+    expect(defaultMembershipPurchaseStart(membership, today)).toBe('2026-12-21')
+    expect(defaultMembershipPurchaseStart(undefined, today)).toBe(today)
   })
 
   it('한국 자정에 오늘이 바뀐다', () => {

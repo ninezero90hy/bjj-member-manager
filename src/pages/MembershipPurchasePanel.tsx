@@ -17,8 +17,10 @@ import {
 import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../domain/membershipProductTerms'
 import {
   MEMBERSHIP_PURCHASE_START_OVERLAP,
+  defaultMembershipPurchaseStart,
   membershipPurchaseBaseForProduct,
   membershipPurchaseExtendsPeriod,
+  membershipPurchaseIsPaused,
   membershipPurchaseStartOverlaps,
   minimumMembershipPurchaseStart,
   planMembershipPurchase,
@@ -153,7 +155,7 @@ function PurchaseForm({
   const membership = member.membership
   const currentType = membership?.terms?.type ?? 'months'
   const currentCanExtend = membershipPurchaseExtendsPeriod(membership, today)
-  const paused = member.status === 'paused'
+  const paused = membershipPurchaseIsPaused(membership, today)
   const requiredProductType = currentCanExtend && !paused ? currentType : undefined
   const productNotice = requiredProductType
     ? purchaseProductNotices[requiredProductType]
@@ -292,11 +294,9 @@ function PurchaseForm({
     const refreshedBase = profile
       ? membershipPurchaseBaseForProduct(profile.member.membership, selected?.type, profile.today)
       : undefined
-    const refreshedMinimum = minimumMembershipPurchaseStart(refreshedBase)
-    const refreshedDefault =
-      profile && refreshedMinimum && refreshedMinimum > profile.today
-        ? refreshedMinimum
-        : profile?.today
+    const refreshedDefault = profile
+      ? defaultMembershipPurchaseStart(refreshedBase, profile.today)
+      : undefined
     const closedAfterOpen = readonlyStart && Boolean(profile?.member.membership?.sessionsEndedOn)
     const carriedStart = closedAfterOpen ? undefined : attemptedStart
     const draftStart = carriedStart ?? (expiredAfterRefresh ? refreshedDefault : undefined)
@@ -416,13 +416,12 @@ function PurchaseForm({
                       product?.type,
                       today,
                     )
-                    const firstAllowed = minimumMembershipPurchaseStart(productBase)
                     setSelection({
                       ...selection,
                       id: product?.id ?? '',
                       productVersion: product?.version ?? 0,
                       confirmed: false,
-                      startDate: firstAllowed && firstAllowed > today ? firstAllowed : today,
+                      startDate: defaultMembershipPurchaseStart(productBase, today),
                       endDate: '',
                       initialRemainingSessions: undefined,
                       initialRemainingReason: '',

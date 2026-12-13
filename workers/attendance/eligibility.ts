@@ -1,4 +1,4 @@
-import { requireAttendanceContract } from './contract.ts'
+import { requireAttendanceContract, SAME_DAY_ATTENDANCE } from './contract.ts'
 import type { D1DatabaseSession } from '@cloudflare/workers-types'
 import { addDays, daysUntil, evaluateAttendanceMembership } from '../../src/domain/membership.ts'
 import type { CurrentMembership } from '../../src/domain/types.ts'
@@ -17,6 +17,29 @@ export const CURRENT_SELECTION = `FROM kiosk_selection_tokens token
 export const NO_CURRENT_PAUSE = `NOT EXISTS(SELECT 1 FROM membership_pauses pause
  WHERE pause.dojo_id=m.dojo_id AND pause.member_id=m.id AND pause.period_id=p.id
  AND pause.status<>'cancelled' AND pause.actual_start_date<=? AND pause.actual_end_date>=?)`
+
+/** 같은 기간에 잔여가 있던 횟수권의 연장 한 건만 조회와 저장 사이의 버전 변경으로 허용한다. */
+export const ATTENDANCE_VERSION_ALLOWED = `(
+  (m.version=? AND (p.version=? OR ${SAME_DAY_ATTENDANCE}))
+  OR (m.version=?+1 AND p.version=?+1 AND p.membership_type='sessions'
+    AND p.remaining_sessions>0 AND p.sessions_ended_on IS NULL AND m.updated_at=p.updated_at
+    AND EXISTS(SELECT 1 FROM audit_logs renewal
+      WHERE renewal.dojo_id=m.dojo_id AND renewal.member_id=m.id AND renewal.created_at=m.updated_at
+        AND renewal.operation='membership_purchase' AND renewal.target_type='membership_period'
+        AND renewal.target_id=p.id AND json_extract(renewal.after_json,'$.attendanceCompatibleRenewal')=1
+        AND json_extract(renewal.before_json,'$.memberVersion')=m.version-1
+        AND json_extract(renewal.before_json,'$.periodVersion')=p.version-1))
+)`
+
+/** 조회한 회원·기간 버전과 당일 중복의 바인딩 순서를 두 저장 경로에서 유지한다. */
+export function attendanceVersionBindings(
+  memberVersion: number,
+  periodVersion: number,
+  today: string,
+) {
+  return [memberVersion, periodVersion, today, memberVersion, periodVersion]
+}
+
 type EligibilityRow = {
   memberId: string
   memberVersion: number

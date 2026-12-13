@@ -367,6 +367,25 @@ export function minimumMembershipPurchaseStart(
   return undefined
 }
 
+/** 실제 휴회가 남아 있는 계약은 이전 잔여 0회 자료도 구매를 제한한다. */
+export function membershipPurchaseIsPaused(
+  membership: CurrentMembership | undefined,
+  today: string,
+): boolean {
+  if (!membership || membership.sessionsEndedOn || membership.status !== 'active') return false
+  if (today < membership.startDate || today > membership.endDate) return false
+  return membership.pauses.some((pause) => pause.startDate <= today && today <= pause.endDate)
+}
+
+/** 구매 화면의 시작일 초안은 오늘과 첫 허용일 중 늦은 날짜다. */
+export function defaultMembershipPurchaseStart(
+  membership: MembershipPurchasePeriod | undefined,
+  today: string,
+): string {
+  const minimum = minimumMembershipPurchaseStart(membership)
+  return minimum && minimum > today ? minimum : today
+}
+
 export const MEMBERSHIP_PURCHASE_START_OVERLAP = '시작일이 이전 회원권 기간과 겹칩니다.'
 export class MembershipPurchaseStartOverlap extends RangeError {}
 

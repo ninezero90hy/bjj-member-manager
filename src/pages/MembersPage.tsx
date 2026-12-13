@@ -50,12 +50,14 @@ function PreviewMembersPage() {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<MembershipStatus | 'all'>('all')
   const normalizedQuery = query.trim().replace(/-/g, '').toLowerCase()
-  const filtered = members.filter(
-    (member) =>
-      (status === 'all' || getMembershipStatus(member, today) === status) &&
-      (member.name.toLowerCase().includes(normalizedQuery) ||
-        member.phone.replace(/-/g, '').includes(normalizedQuery)),
-  )
+  const filtered = members
+    .map((member) => ({ ...member, membershipStatus: getMembershipStatus(member, today) }))
+    .filter(
+      (member) =>
+        (status === 'all' || member.membershipStatus === status) &&
+        (member.name.toLowerCase().includes(normalizedQuery) ||
+          member.phone.replace(/-/g, '').includes(normalizedQuery)),
+    )
   const { sort, setSort } = useMemberSort()
   const sortable = filtered.map((member) => ({
     ...member,
@@ -106,12 +108,14 @@ function PreviewMembersPage() {
                   {effectiveSort !== 'default' && (
                     <span className="helper-text"> {sortValueLabel(member, effectiveSort)}</span>
                   )}
-                  <span className="member-directory-mobile-status">
-                    <MemberDirectoryStatus
-                      status={getMembershipStatus(member, today)}
-                      terms={member.membership?.terms}
-                    />
-                  </span>
+                  {member.membership?.terms?.type === 'sessions' && (
+                    <span className="member-directory-mobile-status" aria-hidden="true">
+                      <MemberDirectoryStatus
+                        status={member.membershipStatus}
+                        terms={member.membership.terms}
+                      />
+                    </span>
+                  )}
                 </td>
                 <td>{formatPhoneNumber(member.phone)}</td>
                 <td>
@@ -123,7 +127,7 @@ function PreviewMembersPage() {
                 <td>{member.membership?.endDate ?? '—'}</td>
                 <td className="member-directory-state-column">
                   <MemberDirectoryStatus
-                    status={getMembershipStatus(member, today)}
+                    status={member.membershipStatus}
                     terms={member.membership?.terms}
                   />
                 </td>

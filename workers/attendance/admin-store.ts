@@ -20,15 +20,20 @@ import { membershipAttendanceWeek, todayInSeoul } from '../../src/domain/members
 import { AuthError, credentialHash } from '../auth/http.ts'
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from '../members/registration.ts'
 import { createMemberQueryStore } from '../members/queries.ts'
-import { evaluateAttendanceBaseEligibility } from './eligibility.ts'
+import {
+  ATTENDANCE_VERSION_ALLOWED,
+  NO_CURRENT_PAUSE,
+  attendanceVersionBindings,
+  evaluateAttendanceBaseEligibility,
+} from './eligibility.ts'
 
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{16,100}$/
 const RESULT_LIFETIME_MS = 24 * 60 * 60 * 1000
 const OWN_ATTENDANCE = 'EXISTS(SELECT 1 FROM idempotency_requests WHERE id=?)'
 /** 수동 출석 예약 직전 현재 회원·기간 버전과 실제 이용 가능한 날짜를 다시 검사한다. */
 export const CURRENT_ADMIN_ATTENDANCE_MEMBER = `EXISTS(SELECT 1 FROM members m JOIN membership_periods p ON p.id=m.current_period_id AND p.dojo_id=m.dojo_id AND p.member_id=m.id
- WHERE m.dojo_id=? AND m.id=? AND m.withdrawn_at IS NULL AND m.version=? AND p.id=? AND (p.version=? OR ${SAME_DAY_ATTENDANCE}) AND p.status='active' AND p.start_date<=? AND p.end_date>=?
- AND NOT EXISTS(SELECT 1 FROM membership_pauses pause WHERE pause.dojo_id=m.dojo_id AND pause.member_id=m.id AND pause.period_id=p.id AND pause.status<>'cancelled' AND pause.actual_start_date<=? AND pause.actual_end_date>=?) AND ${ATTENDANCE_CONTRACT_ALLOWED})`
+ WHERE m.dojo_id=? AND m.id=? AND m.withdrawn_at IS NULL AND p.id=? AND ${ATTENDANCE_VERSION_ALLOWED} AND p.status='active' AND p.start_date<=? AND p.end_date>=?
+ AND ${NO_CURRENT_PAUSE} AND ${ATTENDANCE_CONTRACT_ALLOWED})`
 
 /** 조회와 경합 검증에 동일한 현재 회원 출석 예약 조건을 구성한다. */
 export function adminAttendanceMemberCondition(
@@ -45,10 +50,8 @@ export function adminAttendanceMemberCondition(
     bindings: [
       dojoId,
       memberId,
-      memberVersion,
       periodId,
-      periodVersion,
-      today,
+      ...attendanceVersionBindings(memberVersion, periodVersion, today),
       today,
       today,
       today,

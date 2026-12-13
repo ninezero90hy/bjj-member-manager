@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
-import type { D1Database } from '@cloudflare/workers-types'
+import type {
+  D1Database,
+  D1PreparedStatement,
+  D1SessionConstraint,
+} from '@cloudflare/workers-types'
 import { parseAttendanceReceipt } from '../src/domain/adminAttendance.ts'
+import { KIOSK_RECEIPT_TERMS_HEADER, parseKioskAttendance } from '../src/domain/kioskAttendance.ts'
+import { parseKioskLookup, parseKioskSelection } from '../src/domain/kioskLookup.ts'
 import {
   PURCHASE_START_OVERLAP_CODE,
   type PurchaseInput,
@@ -9,14 +15,21 @@ import { PRODUCT_TERMS_HEADER } from '../src/domain/productManagement.ts'
 import type { MembershipSessionEndHistory } from '../src/domain/types.ts'
 import { readAdminAttendanceMembers } from '../workers/attendance/admin-queries.ts'
 import { adminAttendanceResponse } from '../workers/attendance/admin-router.ts'
+import { kioskAttendanceResponse } from '../workers/attendance/router.ts'
 import { sessionCsrf } from '../workers/auth/access.ts'
+import { isRecord, randomCredential } from '../workers/auth/http.ts'
 import { createAdminSessionStore } from '../workers/auth/sessions.ts'
 import { readAdminDashboard } from '../workers/dashboard/queries.ts'
+import { rotateDeviceCredential } from '../workers/devices/credentials.ts'
+import { createDeviceStore } from '../workers/devices/store.ts'
+import { kioskLookupResponse } from '../workers/kiosk/router.ts'
+import { createMemberChangeStore } from '../workers/members/changes.ts'
 import { createMemberHistoryStore } from '../workers/members/history.ts'
 import { createMemberQueryStore } from '../workers/members/queries.ts'
 import { createMemberRegistrationStore, type MemberActor } from '../workers/members/registration.ts'
 import { memberManagementResponse } from '../workers/members/router.ts'
 import { createMembershipPurchaseStore } from '../workers/memberships/purchases.ts'
+import { createMembershipSessionAdjustmentStore } from '../workers/memberships/session-adjustments.ts'
 import { createProductStore } from '../workers/products/store.ts'
 import { readDatabaseSnapshot } from './database/local-backup.ts'
 
@@ -29,6 +42,312 @@ const RESTART_DATE = '2026-12-14'
 const BEFORE_MIDNIGHT = '2026-12-13T14:59:59.999Z'
 const AT_MIDNIGHT = '2026-12-13T15:00:00.000Z'
 const ADJUSTMENT_REASON = '가상 잔여 횟수 정정'
+const EXTENSION_START = '2026-12-21'
+const EXTENSION_END = '2027-01-31'
+
+function sessionTestEnvironment(database: D1Database) {
+  return {
+    APP_ENV: 'test',
+    AUTH_ENABLED: 'true',
+    AUTH_ORIGIN: ORIGIN,
+    GOOGLE_CLIENT_ID: 'synthetic-local-client',
+    DB: database,
+  }
+}
+
+/** 자격 조회 뒤 첫 출석 쓰기 배치 직전에 별도 primary 쓰기를 확정한다. */
+function interceptAttendanceWrite(database: D1Database, beforeWrite: () => Promise<void>) {
+  let intercepted = false
+  const interleaved = new Proxy(database, {
+    get(database, property, receiver) {
+      if (property !== 'withSession') return Reflect.get(database, property, receiver)
+      return (constraint: D1SessionConstraint) => {
+        const session = database.withSession(constraint)
+        let preparedAttendance = false
+        return new Proxy(session, {
+          get(session, property, receiver) {
+            if (property === 'prepare')
+              return (sql: string) => {
+                if (sql.trimStart().startsWith('INSERT INTO attendances('))
+                  preparedAttendance = true
+                return session.prepare(sql)
+              }
+            if (property === 'batch')
+              return async (statements: D1PreparedStatement[]) => {
+                if (preparedAttendance && !intercepted) {
+                  intercepted = true
+                  await beforeWrite()
+                }
+                return session.batch(statements)
+              }
+            return Reflect.get(session, property, receiver)
+          },
+        })
+      }
+    },
+  })
+  return { database: interleaved, intercepted: () => intercepted }
+}
+
+/** 실제 D1의 양수 횟수권 연장과 두 출석 경로의 쓰기 순서를 바꿔 검증한다. */
+async function verifyAttendanceDuringRenewal(
+  database: D1Database,
+  actor: MemberActor,
+  productId: string,
+) {
+  const purchases = createMembershipPurchaseStore(database)
+  const members = createMemberRegistrationStore(database)
+  const queries = createMemberQueryStore(database)
+  const history = createMemberHistoryStore(database)
+  const device = await createDeviceStore(database).register(
+    actor,
+    DOJO,
+    { name: '횟수권 연장 경합 가상 태블릿' },
+    'session-renewal-race-device',
+    BEFORE_MIDNIGHT,
+  )
+  const deviceCredential = randomCredential()
+  await rotateDeviceCredential(
+    database,
+    actor,
+    DOJO,
+    device.targetId,
+    { version: 1, credential: deviceCredential },
+    'session-renewal-race-credential',
+    BEFORE_MIDNIGHT,
+  )
+  const csrf = await sessionCsrf(actor.credential)
+  const scenarios = [
+    ['kiosk-token', 'kiosk', 'before-request', null],
+    ['kiosk-write', 'kiosk', 'at-write', null],
+    ['admin-write', 'admin', 'at-write', null],
+    ['kiosk-member-edit', 'kiosk', 'before-request', 'member-edit'],
+    ['admin-session-adjustment', 'admin', 'at-write', 'session-adjustment'],
+  ] as const
+  for (const [index, [scenario, source, timing, interveningChange]] of scenarios.entries()) {
+    const key = `session-renewal-race-${scenario}`
+    const lastFour = String(4160 + index)
+    const member = await members.register(
+      actor,
+      DOJO,
+      {
+        name: `연장 경합 가상 회원 ${scenario}`,
+        phone: `0101000${lastFour}`,
+        registeredDate: FIRST_DATE,
+        note: '',
+      },
+      `${key}-register`,
+      BEFORE_MIDNIGHT,
+    )
+    const initialPurchase: PurchaseInput = {
+      productId,
+      productVersion: 1,
+      memberVersion: member.version,
+      periodId: null,
+      periodVersion: null,
+      method: 'cash',
+      note: '연장 경합 가상 결제',
+      expectedToday: END_DATE,
+      sessionPurchase: {
+        startDate: FIRST_DATE,
+        endDate: ORIGINAL_END,
+        initialRemainingSessions: 1,
+        initialRemainingReason: '가상 마지막 잔여',
+      },
+      termsConfirmed: true,
+    }
+    await purchases.purchase(
+      actor,
+      DOJO,
+      member.id,
+      initialPurchase,
+      `${key}-initial`,
+      BEFORE_MIDNIGHT,
+    )
+    const readCurrent = async () => {
+      const current = await queries.find(actor, DOJO, member.id, END_DATE, BEFORE_MIDNIGHT)
+      assert(current?.membership && current.currentPeriodVersion, scenario)
+      return {
+        membership: current.membership,
+        memberVersion: current.version,
+        periodId: current.membership.id,
+        periodVersion: current.currentPeriodVersion,
+      }
+    }
+    const initial = await readCurrent()
+    assert.equal(initial.membership.terms?.type, 'sessions')
+    assert.equal(initial.membership.terms.remainingSessions, 1)
+    const renewedBalance = interveningChange === 'session-adjustment' ? 7 : 6
+    const kioskRequest = (path: string, body: unknown) =>
+      new Request(`${ORIGIN}/api/kiosk/${path}?branchId=${DOJO}`, {
+        method: 'POST',
+        headers: {
+          Origin: ORIGIN,
+          Cookie: `bjj_kiosk=${deviceCredential}`,
+          'Content-Type': 'application/json',
+          'Idempotency-Key': `${key}-attendance`,
+          [KIOSK_RECEIPT_TERMS_HEADER]: '1',
+        },
+        body: JSON.stringify(body),
+      })
+    const memberSelection = async () => {
+      const environment = sessionTestEnvironment(database)
+      const lookup = await kioskLookupResponse(
+        kioskRequest('member-lookups', { lastFour }),
+        environment,
+        BEFORE_MIDNIGHT,
+      )
+      assert.equal(lookup.status, 200)
+      const result = parseKioskLookup(await lookup.json())
+      assert.equal(result.candidates.length, 1)
+      const selectionToken = result.candidates[0].selectionToken
+      const response = await kioskLookupResponse(
+        kioskRequest('member-selections', { selectionToken }),
+        { ...environment, TEST_TODAY: END_DATE },
+        BEFORE_MIDNIGHT,
+      )
+      assert.equal(response.status, 200)
+      return { selectionToken, selected: parseKioskSelection(await response.json()) }
+    }
+    const selection = source === 'kiosk' ? await memberSelection() : null
+    if (selection) {
+      assert.equal(selection.selected.status, 'active')
+      assert.equal(selection.selected.endDate, ORIGINAL_END)
+    }
+    const extend = async () => {
+      if (interveningChange === 'member-edit')
+        await createMemberChangeStore(database).edit(
+          actor,
+          DOJO,
+          member.id,
+          {
+            name: member.name,
+            phone: member.phone,
+            registeredDate: member.registeredDate,
+            note: '별도로 수정한 가상 메모',
+            version: initial.memberVersion,
+          },
+          `${key}-edit`,
+          BEFORE_MIDNIGHT,
+        )
+      if (interveningChange === 'session-adjustment')
+        await createMembershipSessionAdjustmentStore(database).adjust(
+          actor,
+          DOJO,
+          member.id,
+          {
+            periodId: initial.periodId,
+            periodVersion: initial.periodVersion,
+            memberVersion: initial.memberVersion,
+            remainingSessions: 2,
+            reason: '별도로 수정한 가상 잔여',
+          },
+          `${key}-adjust`,
+          BEFORE_MIDNIGHT,
+        )
+      const { memberVersion, periodId, periodVersion } = await readCurrent()
+      await purchases.purchase(
+        actor,
+        DOJO,
+        member.id,
+        {
+          ...initialPurchase,
+          memberVersion,
+          periodId,
+          periodVersion,
+          sessionPurchase: { startDate: EXTENSION_START, endDate: EXTENSION_END },
+        },
+        `${key}-extend`,
+        BEFORE_MIDNIGHT,
+      )
+      const expanded = await readCurrent()
+      assert.equal(expanded.periodId, initial.periodId)
+      assert.equal(expanded.membership.endDate, EXTENSION_END)
+      assert.deepEqual(expanded.membership.terms, {
+        type: 'sessions',
+        totalSessions: 10,
+        remainingSessions: renewedBalance,
+      })
+    }
+    if (timing === 'before-request') await extend()
+    const interleaved = interceptAttendanceWrite(database, extend)
+    const attend = (binding: D1Database) => {
+      const environment = sessionTestEnvironment(binding)
+      if (selection)
+        return kioskAttendanceResponse(
+          kioskRequest('check-ins', { selectionToken: selection.selectionToken }),
+          environment,
+          BEFORE_MIDNIGHT,
+        )
+      return adminAttendanceResponse(
+        new Request(`${ORIGIN}/api/admin/dojos/${DOJO}/members/${member.id}/attendances`, {
+          method: 'POST',
+          headers: {
+            Origin: ORIGIN,
+            Cookie: `bjj_admin=${actor.credential}`,
+            'X-Bjj-Request': '1',
+            'X-Bjj-Admin-Version': String(actor.version),
+            'X-CSRF-Token': csrf,
+            'Content-Type': 'application/json',
+            'Idempotency-Key': `${key}-attendance`,
+          },
+          body: JSON.stringify({ reason: '가상 연장 경합 출석' }),
+        }),
+        environment,
+        { now: () => new Date(BEFORE_MIDNIGHT) },
+      )
+    }
+    const response = await attend(timing === 'at-write' ? interleaved.database : database)
+    assert.equal(interleaved.intercepted(), timing === 'at-write', scenario)
+    if (interveningChange) {
+      assert.equal(response.status, 409, scenario)
+      const error: unknown = await response.json()
+      assert(isRecord(error))
+      assert.equal(error.code, source === 'kiosk' ? 'SELECTION_EXPIRED' : 'CONFLICT', scenario)
+    }
+    const remainingSessions = interveningChange ? renewedBalance : renewedBalance - 1
+    if (!interveningChange) {
+      assert.equal(response.status, 200, scenario)
+      const parseReceipt = (body: unknown) =>
+        source === 'kiosk' ? parseKioskAttendance(body) : parseAttendanceReceipt(body, DOJO)
+      const original = parseReceipt(await response.json())
+      assert.equal(original.outcome, 'created')
+      if (source === 'kiosk') {
+        assert('endDate' in original)
+        assert.equal(original.remainingSessions, remainingSessions)
+        assert.equal(original.endDate, EXTENSION_END)
+      }
+      const replay = await attend(database)
+      assert.equal(replay.status, 200)
+      assert.deepEqual(parseReceipt(await replay.json()), { ...original, replayed: true })
+    }
+
+    const latest = await readCurrent()
+    assert.equal(latest.periodId, initial.periodId)
+    assert.equal(latest.membership.endDate, EXTENSION_END)
+    assert.equal(latest.membership.sessionsEndedOn, undefined)
+    assert.deepEqual(latest.membership.terms, {
+      type: 'sessions',
+      totalSessions: 10,
+      remainingSessions,
+    })
+    const records = await history.read(actor, DOJO, member.id, 1, BEFORE_MIDNIGHT)
+    assert(records)
+    assert.equal(records.purchases.length, 2)
+    assert.equal(
+      records.purchases.find((purchase) => purchase.calculatedStartDate === EXTENSION_START)
+        ?.periodId,
+      initial.periodId,
+    )
+    assert.equal(records.sessionEnds?.length ?? 0, 0)
+    assert.equal(records.sessionAttendances?.length ?? 0, interveningChange ? 0 : 1, scenario)
+    if (!interveningChange)
+      assert.equal(records.sessionAttendances?.[0]?.remainingSessions, remainingSessions)
+  }
+  console.log(
+    '횟수권 연장 경합: 기존 기기 토큰·진행 중 기기/관리자 출석에서 합산 잔여 1회 차감, 멱등 재확인, 회원 수정·잔여 조정이 섞인 경합 차단 확인.',
+  )
+}
 
 /** 횟수 소진 이력 저장에 실패하면 출석·잔여·감사·멱등도 같은 배치에서 되돌린다. */
 async function verifyEndRollback(database: D1Database, finish: () => Promise<Response>) {
@@ -125,13 +444,7 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
       BEFORE_MIDNIGHT,
     )
     assert(beforeDashboard.members.some((candidate) => candidate.id === member.id))
-    const environment = {
-      APP_ENV: 'test',
-      AUTH_ENABLED: 'true',
-      AUTH_ORIGIN: ORIGIN,
-      GOOGLE_CLIENT_ID: 'synthetic-local-client',
-      DB: database,
-    }
+    const environment = sessionTestEnvironment(database)
     const memberUrl = `${ORIGIN}/api/admin/dojos/${DOJO}/members/${member.id}`
     const headers = {
       Origin: ORIGIN,
@@ -408,5 +721,6 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
   console.log(
     '인증 D1 횟수 소진: 출석·조정 원자 롤백, 즉시 만료·쓰기 차단, 한국 자정 재구매·첫 차감과 이전 구매·종료 이력 보존 확인.',
   )
+  await verifyAttendanceDuringRenewal(database, actor, sessionProduct.targetId)
   return savedEnds
 }

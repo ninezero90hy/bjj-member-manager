@@ -316,12 +316,14 @@ export function ManagedMembersPage() {
                   {effectiveSort !== 'default' && (
                     <span className="helper-text"> {sortValueLabel(member, effectiveSort)}</span>
                   )}
-                  <span className="member-directory-mobile-status">
-                    <MemberDirectoryStatus
-                      status={member.status}
-                      terms={member.membership?.terms}
-                    />
-                  </span>
+                  {member.membership?.terms?.type === 'sessions' && (
+                    <span className="member-directory-mobile-status" aria-hidden="true">
+                      <MemberDirectoryStatus
+                        status={member.status}
+                        terms={member.membership.terms}
+                      />
+                    </span>
+                  )}
                 </td>
                 <td>{formatPhoneNumber(member.phone)}</td>
                 <td>{member.registeredDate}</td>

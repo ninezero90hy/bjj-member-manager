@@ -65,10 +65,6 @@
     display: block;
     margin-top: 4px;
   }
-
-  .member-directory-state-column {
-    display: none;
-  }
 }
 
 @media (max-width: 380px) {
