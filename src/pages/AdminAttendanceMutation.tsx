@@ -1,3 +1,4 @@
+import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
@@ -5,7 +6,7 @@ import { AdminActionDialog } from '../components/AdminActionDialog'
 import { attendanceTimeInput, attendanceCorrectionInstant } from '../domain/adminAttendance'
 import { useState } from 'react'
 import type { AttendanceEntry, AttendanceReceipt } from '../domain/adminAttendance'
-import { useAdminMutation } from '../hooks/useAdminMutation'
+import { useAttendanceAdminMutation } from '../hooks/useAttendanceAdminMutation'
 import { saveAdminAttendance } from '../services/adminAttendance'
 
 /** 불명확한 요청은 입력과 키를 잠그고 최초 저장 결과 확인을 현재 출석 승인과 구분한다. */
@@ -25,7 +26,7 @@ export function AdminAttendanceMutation({
   const [reason, setReason] = useState('')
   const [time, setTime] = useState(attendanceTimeInput(entry.checkedInAt))
   const [receipt, setReceipt] = useState<AttendanceReceipt>()
-  const mutation = useAdminMutation()
+  const mutation = useAttendanceAdminMutation(branchId, memberId, entry)
   function resultMessage() {
     if (!receipt) return null
     if (receipt.replayed)
@@ -101,11 +102,13 @@ export function AdminAttendanceMutation({
             />
           </label>
         </fieldset>
-        {mutation.error && (
-          <p className="form-error" role="alert">
-            {mutation.error}
-          </p>
-        )}
+        <AdminMutationFeedback
+          mutation={mutation}
+          onRefresh={() => {
+            onClose()
+            onSaved()
+          }}
+        />
         {resultMessage()}
         <div className="form-actions">
           {!receipt && (
@@ -123,7 +126,12 @@ export function AdminAttendanceMutation({
             size="lg"
             type="submit"
             variant="default"
-            disabled={mutation.busy || Boolean(receipt) || (!mutation.locked && !reason.trim())}
+            disabled={
+              mutation.busy ||
+              mutation.refreshRequired ||
+              Boolean(receipt) ||
+              (!mutation.locked && !reason.trim())
+            }
           >
             {mutation.locked ? '같은 출석 요청 다시 확인' : '저장'}
           </Button>

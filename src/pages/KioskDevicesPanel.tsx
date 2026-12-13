@@ -1,3 +1,4 @@
+import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { DeviceCredentialPanel } from './DeviceCredentialPanel'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import { Button } from '../components/ui/button'
@@ -9,7 +10,7 @@ import { useEffect, useRef, useState, type ComponentProps, type RefObject } from
 import { formatKoreanDateTime } from '../domain/dateTime'
 import { useBranch } from '../hooks/useBranch'
 import { useAdminAuth } from '../hooks/useAdminAuth'
-import { useAdminMutation } from '../hooks/useAdminMutation'
+import { useDeviceAdminMutation } from '../hooks/useDeviceAdminMutation'
 import { useAdminRouteFetcher } from '../hooks/useAdminRouteFetcher'
 import { deviceManagement } from '../services/deviceManagement'
 import { settingsRouteSearch } from '../services/settingsRoutes'
@@ -50,6 +51,9 @@ function DeviceAction({
   open,
   onClose,
   onSaved,
+  onConflictRefresh,
+  refreshingConflict,
+  conflictRefreshFailed,
   openerRef,
 }: {
   branchId: string
@@ -57,11 +61,14 @@ function DeviceAction({
   open: boolean
   onClose: () => void
   onSaved: () => void
+  onConflictRefresh: () => void
+  refreshingConflict: boolean
+  conflictRefreshFailed: boolean
   openerRef: RefObject<HTMLButtonElement | null>
 }) {
   const [name, setName] = useState('')
   const [confirmed, setConfirmed] = useState(false)
-  const mutation = useAdminMutation()
+  const mutation = useDeviceAdminMutation(device)
   const ActionDialog = device ? RevokeDialog : AdminActionDialog
   function actionLabel() {
     if (mutation.locked) return '저장 결과 확인'
@@ -84,7 +91,7 @@ function DeviceAction({
           </>
         )
       }
-      closeDisabled={mutation.locked}
+      closeDisabled={mutation.locked || mutation.busy || refreshingConflict}
       onClose={onClose}
     >
       <form
@@ -135,17 +142,19 @@ function DeviceAction({
             {device ? '기기 해제를 확인했습니다' : '등록할 지점과 기기 이름을 확인했습니다'}
           </label>
         </fieldset>
-        {mutation.error && (
-          <p className="form-error" role="alert">
-            {mutation.error}
-          </p>
-        )}
+        <AdminMutationFeedback
+          mutation={mutation}
+          open={open}
+          onRefresh={onConflictRefresh}
+          refreshing={refreshingConflict}
+          refreshFailed={conflictRefreshFailed}
+        />
         <div className="admin-action-footer">
           <Button
             size="lg"
             variant="outline"
             type="button"
-            disabled={mutation.locked}
+            disabled={mutation.locked || mutation.busy || refreshingConflict}
             onClick={onClose}
           >
             취소
@@ -155,7 +164,7 @@ function DeviceAction({
             variant={device ? 'outline' : 'default'}
             className={device ? 'device-danger' : undefined}
             type="submit"
-            disabled={mutation.busy}
+            disabled={mutation.busy || mutation.refreshRequired}
           >
             {actionLabel()}
           </Button>
@@ -182,6 +191,7 @@ export function KioskDevicesPanel() {
   const [opened, setOpened] = useState(false)
   const editorOpener = useRef<HTMLButtonElement>(null)
   const [savedEpoch, setSavedEpoch] = useState<number>()
+  const [conflictRefresh, setConflictRefresh] = useState(false)
   const retryPending = useRef(false)
   const retryButton = useRef<HTMLButtonElement>(null)
   const saveNotice = useRef<HTMLParagraphElement>(null)
@@ -207,9 +217,16 @@ export function KioskDevicesPanel() {
     setSavedEpoch(savedAtEpoch)
     setRevision((current) => current + 1)
   }
+  const conflictRefreshComplete = conflictRefresh && !state.loading && Boolean(result)
+  function refreshAfterConflict() {
+    setConflictRefresh(true)
+    setRevision((current) => current + 1)
+  }
   function openEditor(selected: DeviceEditor) {
+    setConflictRefresh(false)
     setSavedEpoch(undefined)
-    if (!editor || editorScope(editor) !== editorScope(selected)) setEditor(selected)
+    if (conflictRefreshComplete || !editor || editorScope(editor) !== editorScope(selected))
+      setEditor(selected)
     setOpened(true)
   }
   return (
@@ -234,7 +251,8 @@ export function KioskDevicesPanel() {
           </Button>
         </div>
       </div>
-      {editor?.branchId === branch.id &&
+      {!conflictRefreshComplete &&
+        editor?.branchId === branch.id &&
         editor.epoch === epoch &&
         mode === 'authenticated' &&
         editor.kind === 'credential' && (
@@ -246,9 +264,13 @@ export function KioskDevicesPanel() {
             openerRef={editorOpener}
             onClose={() => setOpened(false)}
             onSaved={() => reload(editor.epoch)}
+            onConflictRefresh={refreshAfterConflict}
+            refreshingConflict={conflictRefresh && state.loading}
+            conflictRefreshFailed={conflictRefresh && Boolean(error)}
           />
         )}
-      {editor?.branchId === branch.id &&
+      {!conflictRefreshComplete &&
+        editor?.branchId === branch.id &&
         editor.epoch === epoch &&
         mode === 'authenticated' &&
         editor.kind !== 'credential' && (
@@ -260,6 +282,9 @@ export function KioskDevicesPanel() {
             openerRef={editorOpener}
             onClose={() => setOpened(false)}
             onSaved={() => reload(editor.epoch)}
+            onConflictRefresh={refreshAfterConflict}
+            refreshingConflict={conflictRefresh && state.loading}
+            conflictRefreshFailed={conflictRefresh && Boolean(error)}
           />
         )}
       {saved && (

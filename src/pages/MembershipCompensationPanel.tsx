@@ -1,3 +1,4 @@
+import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
@@ -6,7 +7,7 @@ import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
 import { MemberDialogDescription } from '../components/shared'
 import { planMembershipCompensation } from '../domain/membership'
-import { useAdminMutation } from '../hooks/useAdminMutation'
+import { useMemberAdminMutation } from '../hooks/useMemberAdminMutation'
 import { saveMembershipCompensation } from '../services/membershipCompensation'
 export function MembershipCompensationPanel({
   member,
@@ -17,7 +18,7 @@ export function MembershipCompensationPanel({
 }) {
   const [opened, setOpened] = useState(false)
   const [input, setInput] = useState({ days: '1', reason: '', confirmed: false })
-  const mutation = useAdminMutation()
+  const mutation = useMemberAdminMutation(member)
   function finishSave() {
     setOpened(false)
     onSaved()
@@ -46,7 +47,7 @@ export function MembershipCompensationPanel({
         open={opened}
         title="보상 일수 연장"
         description={<MemberDialogDescription name={member.name} phone={member.phone} />}
-        closeDisabled={mutation.locked}
+        closeDisabled={mutation.locked || mutation.busy}
         onClose={() => setOpened(false)}
       >
         <section aria-label="보상 일수 연장">
@@ -140,17 +141,20 @@ export function MembershipCompensationPanel({
                 보상 일수·사유·변경 전후 날짜를 확인했습니다
               </label>
             </fieldset>
-            {mutation.error && (
-              <p className="form-error" role="alert">
-                {mutation.error}
-              </p>
-            )}
+            <AdminMutationFeedback
+              mutation={mutation}
+              open={opened}
+              onRefresh={() => {
+                setOpened(false)
+                onSaved()
+              }}
+            />
             <div className="toolbar admin-action-footer">
               <Button
                 size="lg"
                 type="button"
                 variant="outline"
-                disabled={mutation.locked}
+                disabled={mutation.locked || mutation.busy}
                 onClick={() => setOpened(false)}
               >
                 취소
@@ -161,6 +165,7 @@ export function MembershipCompensationPanel({
                 type="submit"
                 disabled={
                   mutation.busy ||
+                  mutation.refreshRequired ||
                   (!mutation.locked && input.days !== '' && (!plan || !input.confirmed))
                 }
               >

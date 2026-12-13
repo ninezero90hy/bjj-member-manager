@@ -2018,6 +2018,23 @@ body .settings-device-register:hover:not(:disabled) {
 .registration-form .helper-text {
   margin: 0;
 }
+.purchase-product-field {
+  display: grid;
+  gap: 8px;
+}
+.admin-action-dialog-body .purchase-product-notice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: #245db0;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.purchase-product-notice svg {
+  flex: none;
+}
 .registration-form .registration-fields textarea:not([aria-hidden]) {
   min-height: 96px;
   resize: vertical;
@@ -3303,4 +3320,43 @@ body .table-text {
   max-width: 24rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.admin-save-conflict-dialog {
+  width: min(24rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  margin: auto;
+  padding: 24px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  background: var(--ui-background);
+  color: var(--ui-foreground);
+  pointer-events: auto;
+}
+
+.admin-save-conflict-dialog::backdrop {
+  background: #17171959;
+}
+
+.admin-save-conflict-dialog h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+  line-height: 1.4;
+}
+
+.admin-save-conflict-dialog p {
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.admin-save-conflict-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
+.admin-save-conflict-actions button {
+  min-height: 44px;
 }

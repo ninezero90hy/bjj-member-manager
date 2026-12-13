@@ -1303,3 +1303,108 @@ for (const type of ['months', 'sessions'] as const) {
     })
   }
 }
+
+for (const code of ['CONFLICT', 'VERSION_CONFLICT']) {
+  test(`상품 ${code} 뒤 조회가 실패하면 320px에서도 초안을 보존하고 최신 내용만 다시 조회한다`, async ({
+    page,
+  }, testInfo) => {
+    await mockSettingsSession(page)
+    await mockSettingsLists(page)
+    let writes = 0
+    let deviceReads = 0
+    let rejectLookup = false
+    let product = PRODUCT
+    await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices', (route) => {
+      deviceReads += 1
+      return route.fallback()
+    })
+    await page.route('**/api/admin/dojos/rouge-suwon/products', (route) => {
+      if (rejectLookup) {
+        rejectLookup = false
+        return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+      }
+      return route.fulfill({ json: { branchId: SUWON.id, products: [product] } })
+    })
+    await page.route(`**/products/${PRODUCT.id}`, (route) => {
+      writes += 1
+      rejectLookup = true
+      product = { ...product, name: '먼저 저장된 가상 상품', version: 2 }
+      return route.fulfill({ status: 409, json: { code } })
+    })
+    await page.setViewportSize({ width: 320, height: 680 })
+    await page.goto('/admin/suwon/settings')
+    await page.getByRole('button', { name: `${PRODUCT.name} 수정`, exact: true }).click()
+    const form = page.getByRole('dialog', { name: '상품 수정', exact: true })
+    await form.getByLabel('상품명', { exact: true }).fill('보존할 상품 초안')
+    await form.getByRole('button', { name: '저장', exact: true }).click()
+    const warning = page.getByRole('alertdialog', { name: '이번 변경은 저장되지 않았어요.' })
+    const lookupError = '최신 내용을 불러오지 못했어요. 잠시 후 다시 조회해 주세요.'
+    if (code === 'VERSION_CONFLICT') {
+      await expect(warning).toHaveAccessibleDescription(lookupError)
+      await expectNoHorizontalOverflow(page)
+      await page.screenshot({ path: testInfo.outputPath('219-reload-failure-320.png') })
+      await warning.getByRole('button', { name: '확인', exact: true }).click()
+    }
+    if (code === 'CONFLICT') {
+      await expect(form.getByRole('alert')).toHaveText(lookupError)
+      await expect(warning).toHaveCount(0)
+    }
+    await expect(form.getByLabel('상품명', { exact: true })).toHaveValue('보존할 상품 초안')
+    await expect(form.getByRole('button', { name: '저장', exact: true })).toBeDisabled()
+    const refresh = form.getByRole('button', { name: '최신 정보 다시 조회', exact: true })
+    const deviceReadsBeforeRefresh = deviceReads
+    await refresh.click()
+    if (code === 'CONFLICT') {
+      await expect(warning).toHaveAccessibleDescription(
+        '다른 화면에서 먼저 저장한 내용이 있어요. 최신 내용을 확인한 뒤 다시 저장해 주세요.',
+      )
+      await warning.getByRole('button', { name: '확인', exact: true }).click()
+      rejectLookup = true
+      await refresh.click()
+      await expect(form.getByRole('alert')).toHaveText(lookupError)
+      await expect(form.getByLabel('상품명', { exact: true })).toHaveValue('보존할 상품 초안')
+      await expect(warning).toHaveCount(0)
+      await refresh.click()
+    }
+    await expect(form).toHaveCount(0)
+    expect(deviceReads).toBe(deviceReadsBeforeRefresh)
+    await expect(page.getByRole('cell', { name: product.name, exact: true })).toBeVisible()
+    expect(writes).toBe(1)
+  })
+}
+
+test('태블릿 연결 코드 교체 충돌은 새 코드를 표시하거나 다시 저장하지 않는다', async ({ page }) => {
+  await mockSettingsSession(page)
+  await mockSettingsLists(page)
+  let device = DEVICE
+  let writes = 0
+  await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices', (route) =>
+    route.fulfill({
+      json: {
+        branchId: SUWON.id,
+        devices: [device],
+        deviceStates: deviceStates([device]),
+        persistenceEnabled: true,
+      },
+    }),
+  )
+  await page.route(`**/kiosk-devices/${DEVICE.id}/credentials`, (route) => {
+    writes += 1
+    device = { ...device, version: 2 }
+    return route.fulfill({ status: 409, json: { code: 'CONFLICT' } })
+  })
+  await page.goto('/admin/suwon/settings')
+  await page.getByRole('tab', { name: '출석 태블릿', exact: true }).click()
+  await page.getByRole('button', { name: `${DEVICE.name} 연결 코드 발급`, exact: true }).click()
+  const form = page.getByRole('dialog', { name: `${DEVICE.name} 연결 코드 발급·교체`, exact: true })
+  await form.getByRole('checkbox').check()
+  await form.getByRole('button', { name: '연결 코드 발급 확정', exact: true }).click()
+  const warning = page.getByRole('alertdialog', { name: '이번 변경은 저장되지 않았어요.' })
+  await warning.getByRole('button', { name: '확인', exact: true }).click()
+  await expect(form.getByRole('textbox', { name: '태블릿 연결 코드', exact: true })).toHaveCount(0)
+  await expect(
+    form.getByRole('button', { name: '연결 코드 발급 확정', exact: true }),
+  ).toBeDisabled()
+  await expect(form.getByRole('button', { name: '최신 정보 다시 조회', exact: true })).toBeFocused()
+  expect(writes).toBe(1)
+})

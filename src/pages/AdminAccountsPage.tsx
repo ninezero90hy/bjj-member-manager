@@ -5,6 +5,8 @@ import type { FormEvent } from 'react'
 import { Link, useLoaderData, useLocation, useNavigation, useRevalidator } from 'react-router'
 import { SelectControl } from '../components/SelectControl'
 import { AdminActionDialog } from '../components/AdminActionDialog'
+import { AdminSaveConflictDialog } from '../components/AdminSaveConflictDialog'
+import type { AdminSaveConflict } from '../domain/adminSaveConflict'
 import { PageSkeleton } from '../components/PagePlaceholder'
 import { isAccessNoticeDestination, isAdminNavigation } from '../services/adminRouteNavigation'
 import type { Branch } from '../config/branches'
@@ -17,6 +19,7 @@ import type {
 } from '../domain/adminManagement'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { AdminAuthError } from '../services/adminAuth'
+import { ProtectedAccessRejected, ProtectedSessionRejected } from '../services/apiRequest'
 import { adminManagement } from '../services/adminManagement'
 import type { AccountsRouteData } from '../services/accountsRoutes'
 
@@ -98,6 +101,7 @@ type AccountSaveState = {
   error: string
   refreshRequired: boolean
   hideDirectory: boolean
+  conflict?: AdminSaveConflict
 }
 
 type AccountFormActions = {
@@ -105,6 +109,7 @@ type AccountFormActions = {
   locked: boolean
   onClose: () => void
   onRefresh: () => void
+  onConfirmConflict: () => void
 }
 
 function AccountActions({
@@ -112,9 +117,11 @@ function AccountActions({
   locked,
   onClose,
   onRefresh,
+  onConfirmConflict,
   savingLabel,
   submitLabel,
 }: AccountFormActions & { savingLabel: string; submitLabel: string }) {
+  const refreshButton = useRef<HTMLButtonElement>(null)
   return (
     <>
       {state.error && (
@@ -122,9 +129,25 @@ function AccountActions({
           {state.error}
         </p>
       )}
+      {state.conflict && (
+        <AdminSaveConflictDialog
+          conflict={state.conflict}
+          onConfirm={() => {
+            onConfirmConflict()
+            requestAnimationFrame(() => refreshButton.current?.focus())
+          }}
+        />
+      )}
       <div className="admin-action-footer">
         {state.refreshRequired && (
-          <Button size="lg" variant="outline" type="button" disabled={locked} onClick={onRefresh}>
+          <Button
+            ref={refreshButton}
+            size="lg"
+            variant="outline"
+            type="button"
+            disabled={locked}
+            onClick={onRefresh}
+          >
             목록 다시 조회
           </Button>
         )}
@@ -240,6 +263,29 @@ function AccountForm({
   )
 }
 
+async function readAccountConflict(
+  error: unknown,
+  signal: AbortSignal,
+): Promise<AdminSaveConflict | undefined> {
+  if (
+    !(error instanceof AdminAuthError) ||
+    error.status !== 409 ||
+    (error.code !== 'ADMIN_CONFLICT' && error.code !== 'VERSION_CONFLICT')
+  )
+    return
+  try {
+    await adminManagement.list(signal)
+    return 'changed'
+  } catch (failure) {
+    if (
+      !signal.aborted &&
+      !(failure instanceof ProtectedAccessRejected) &&
+      !(failure instanceof ProtectedSessionRejected)
+    )
+      return 'reload-failed'
+  }
+}
+
 /** 승인과 권한 변경 후 목록을 재조회하며 자신의 권한 변경은 세션에도 즉시 반영한다. */
 function AdminDirectoryPanel({
   session,
@@ -327,6 +373,10 @@ function AdminDirectoryPanel({
     [],
   )
 
+  function dismissConflict() {
+    setSaveState((current) => ({ ...current, conflict: undefined }))
+  }
+
   async function save(operation: (signal: AbortSignal) => Promise<ManagedAdmin>, self: boolean) {
     if (
       submitting.current ||
@@ -355,11 +405,15 @@ function AdminDirectoryPanel({
           setSelectedRequestId('')
           setSelectedAdminId('')
         }
+        if (hideDirectory) setSaveState({ saving: true, error: '', refreshRequired, hideDirectory })
+        const conflict = await readAccountConflict(error, controller.signal)
+        if (controller.signal.aborted) return
         setSaveState({
           saving: false,
-          error: failureMessage(error),
+          error: conflict ? '' : failureMessage(error),
           refreshRequired,
           hideDirectory,
+          conflict,
         })
         return
       }
@@ -411,11 +465,18 @@ function AdminDirectoryPanel({
       )}
       {saveState.refreshRequired && !selectedRequestId && !selectedAdminId && (
         <div>
-          <p role="alert">
-            {current?.error ||
-              saveState.error ||
-              '변경 결과를 확인하려면 목록을 다시 조회해주세요.'}
-          </p>
+          {saveState.conflict && (
+            <AdminSaveConflictDialog
+              conflict={saveState.conflict}
+              onConfirm={() => {
+                dismissConflict()
+                scheduleFocus(refreshButton.current)
+              }}
+            />
+          )}
+          {(current?.error || saveState.error) && (
+            <p role="alert">{current?.error || saveState.error}</p>
+          )}
           <Button
             size="lg"
             ref={refreshButton}
@@ -529,6 +590,7 @@ function AdminDirectoryPanel({
                 locked={locked}
                 onClose={closeDialog}
                 onRefresh={() => void refreshList()}
+                onConfirmConflict={dismissConflict}
                 onApprove={(approval) =>
                   void save(
                     (signal) => adminManagement.approve(approval, session.csrfToken, signal),
@@ -554,6 +616,7 @@ function AdminDirectoryPanel({
                 locked={locked}
                 onClose={closeDialog}
                 onRefresh={() => void refreshList()}
+                onConfirmConflict={dismissConflict}
                 onUpdate={(id, update) =>
                   void save(
                     (signal) => adminManagement.update(id, update, session.csrfToken, signal),

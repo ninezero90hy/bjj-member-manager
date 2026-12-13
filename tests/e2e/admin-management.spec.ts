@@ -141,13 +141,18 @@ test('버전 충돌은 저장 성공으로 표시하지 않고 새로고침 후 
   await page.route('**/api/admin/admins/synthetic-branch', (route) =>
     route.fulfill({
       status: 409,
-      json: { code: 'VERSION_CONFLICT', message: '다른 관리자가 먼저 변경했습니다.' },
+      json: { code: 'ADMIN_CONFLICT', message: '다른 관리자가 먼저 변경했습니다.' },
     }),
   )
   await page.goto('/admin/accounts')
   await page.getByRole('button', { name: '가상 지점 관리자 권한 설정' }).click()
   await page.getByRole('button', { name: '권한 변경 저장' }).click()
-  await expect(page.getByRole('alert')).toContainText('목록을 다시 확인한 뒤 변경해주세요')
+  const alert = page.getByRole('alertdialog', { name: '이번 변경은 저장되지 않았어요.' })
+  await expect(alert).toContainText('다른 화면에서 먼저 저장한 내용이 있어요.')
+  await expect(alert.getByRole('button', { name: '확인', exact: true })).toBeFocused()
+  await alert.getByRole('button', { name: '확인', exact: true }).click()
+  await expect(alert).toHaveCount(0)
+  await expect(page.getByRole('alert')).toHaveCount(0)
   await expect(page.getByText('관리자 권한을 저장했습니다.')).toHaveCount(0)
   await page
     .getByRole('dialog', { name: '관리자 권한 변경' })
@@ -831,4 +836,78 @@ test('확정 입력 오류를 취소하면 다른 대상과 재열기에 오류�
   await page.getByRole('dialog').getByRole('button', { name: '취소' }).click()
   await opener.click()
   await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0)
+})
+
+test('관리자 승인 불가와 별도 같은 이메일 계정은 기존 안내를 표시한다', async ({ page }) => {
+  await mockSession(page)
+  let directory = initialDirectory()
+  let writes = 0
+  await page.route('**/api/admin/admins', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: directory })
+    writes += 1
+    const [request] = directory.requests
+    directory = {
+      ...directory,
+      requests: [],
+      admins: [
+        ...directory.admins,
+        {
+          ...branchAdmin,
+          id: 'synthetic-same-email',
+          name: '별도 가상 계정',
+          email: request.email,
+        },
+      ],
+    }
+    return route.fulfill({
+      status: 409,
+      json: { code: 'REQUEST_UNAVAILABLE', message: '승인할 수 없는 신청입니다.' },
+    })
+  })
+  await page.goto('/admin/accounts')
+  await page.getByRole('button', { name: '가상 신청자 승인 설정' }).click()
+  const form = page.getByRole('form', { name: '관리자 승인', exact: true })
+  await form.getByRole('button', { name: '관리자 승인 저장', exact: true }).click()
+  const warning = page.getByRole('alertdialog', { name: '이번 변경은 저장되지 않았어요.' })
+  await expect(form.getByRole('alert')).toContainText('승인할 수 없는 신청입니다.')
+  await expect(warning).toHaveCount(0)
+  expect(writes).toBe(1)
+})
+
+test('확정 관리자 버전 충돌 뒤 목록 조회 실패는 B안에서 안내하고 저장을 차단한다', async ({
+  page,
+}) => {
+  await mockSession(page)
+  const directory = initialDirectory()
+  let writes = 0
+  let rejectNextRead = false
+  await page.route('**/api/admin/admins', (route) => {
+    if (rejectNextRead) {
+      rejectNextRead = false
+      return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+    }
+    return route.fulfill({ json: directory })
+  })
+  await page.route('**/api/admin/admins/synthetic-branch', (route) => {
+    writes += 1
+    rejectNextRead = true
+    return route.fulfill({
+      status: 409,
+      json: { code: 'ADMIN_CONFLICT', message: '관리자 정보가 변경되었습니다.' },
+    })
+  })
+  await page.goto('/admin/accounts')
+  await page.getByRole('button', { name: '가상 지점 관리자 권한 설정' }).click()
+  const form = page.getByRole('form', { name: '관리자 권한 변경', exact: true })
+  await form.getByRole('checkbox', { name: '수원점' }).uncheck()
+  await form.getByRole('button', { name: '권한 변경 저장', exact: true }).click()
+  const notice = page.getByRole('alertdialog', { name: '이번 변경은 저장되지 않았어요.' })
+  await expect(notice).toHaveAccessibleDescription(
+    '최신 내용을 불러오지 못했어요. 잠시 후 다시 조회해 주세요.',
+  )
+  await notice.getByRole('button', { name: '확인', exact: true }).click()
+  await expect(form.getByRole('checkbox', { name: '수원점' })).not.toBeChecked()
+  await expect(form.getByRole('button', { name: '권한 변경 저장', exact: true })).toBeDisabled()
+  await expect(form.getByRole('button', { name: '목록 다시 조회', exact: true })).toBeFocused()
+  expect(writes).toBe(1)
 })

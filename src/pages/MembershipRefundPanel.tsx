@@ -1,3 +1,4 @@
+import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
@@ -5,7 +6,7 @@ import { useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
 import { MemberDialogDescription } from '../components/shared'
-import { useAdminMutation } from '../hooks/useAdminMutation'
+import { useMemberAdminMutation } from '../hooks/useMemberAdminMutation'
 import { saveMembershipRefund } from '../services/membershipRefund'
 export function MembershipRefundPanel({
   member,
@@ -22,7 +23,7 @@ export function MembershipRefundPanel({
     reason: '',
     confirmed: false,
   })
-  const mutation = useAdminMutation()
+  const mutation = useMemberAdminMutation(member)
   function finishSave() {
     setOpened(false)
     onSaved()
@@ -44,7 +45,7 @@ export function MembershipRefundPanel({
         open={opened}
         title="환불 처리"
         description={<MemberDialogDescription name={member.name} phone={member.phone} />}
-        closeDisabled={mutation.locked}
+        closeDisabled={mutation.locked || mutation.busy}
         onClose={() => setOpened(false)}
       >
         <section aria-label="환불 처리">
@@ -137,17 +138,20 @@ export function MembershipRefundPanel({
                 확인했습니다
               </label>
             </fieldset>
-            {mutation.error && (
-              <p className="form-error" role="alert">
-                {mutation.error}
-              </p>
-            )}
+            <AdminMutationFeedback
+              mutation={mutation}
+              open={opened}
+              onRefresh={() => {
+                setOpened(false)
+                onSaved()
+              }}
+            />
             <div className="toolbar admin-action-footer">
               <Button
                 size="lg"
                 type="button"
                 variant="outline"
-                disabled={mutation.locked}
+                disabled={mutation.locked || mutation.busy}
                 onClick={() => setOpened(false)}
               >
                 취소
@@ -156,7 +160,11 @@ export function MembershipRefundPanel({
                 size="lg"
                 variant="default"
                 type="submit"
-                disabled={mutation.busy || (!mutation.locked && !input.confirmed)}
+                disabled={
+                  mutation.busy ||
+                  mutation.refreshRequired ||
+                  (!mutation.locked && !input.confirmed)
+                }
               >
                 {mutation.locked ? '저장 결과 확인' : '저장'}
               </Button>
