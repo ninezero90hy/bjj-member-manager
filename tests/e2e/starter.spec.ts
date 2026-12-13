@@ -71,9 +71,22 @@ test('회원 검색·상태 필터와 상세의 현재 기간·과거 이력 분
   await expect(periods.getByRole('row').filter({ hasText: '이전 관리 기간' })).toContainText(
     '2026-07-01 ~ 2026-07-31',
   )
-  await expect(page.getByRole('table', { name: '구매 이력', exact: true })).toContainText(
-    '기존 확정 종료일 보존',
+  const purchases = page.getByRole('table', { name: '구매 이력', exact: true })
+  await expect(
+    purchases.getByRole('columnheader', { name: '당시 판매 조건', exact: true }),
+  ).toHaveCount(0)
+  await expect(purchases.getByText('2026-07-01 ~ 2026-07-31', { exact: true })).toBeVisible()
+  const savedHistory = await page.request.get(
+    '/api/preview/branches/rouge-suwon/members/fixture-suwon-active/history',
   )
+  expect(savedHistory.status()).toBe(200)
+  expect(await savedHistory.json()).toMatchObject({
+    purchases: expect.arrayContaining([
+      expect.objectContaining({
+        salesTerms: expect.stringContaining('기존 확정 종료일 보존'),
+      }),
+    ]),
+  })
   await expect(page.getByRole('heading', { name: '회원권 상품', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: '회원권 기간 계산', exact: true })).toHaveCount(0)
   await expect(page.getByLabel('시작일', { exact: true })).toHaveCount(0)

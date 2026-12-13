@@ -24,7 +24,6 @@ import { memberRepository } from '../services/memberRepository'
 import { requiresAdminSessionRefresh } from '../services/adminAuth'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { memberManagement } from '../services/memberManagement'
-import { readSalesTermsSnapshot } from '../services/memberHistory'
 import { formatKoreanDateTime } from '../domain/dateTime'
 
 type MemberHistoryPanelProps = {
@@ -50,8 +49,10 @@ type HistoryColumn<Row> = { heading: string; value: (row: Row) => ReactNode; wra
 type HistoryActionTab = '구매 이력' | '휴회 이력'
 type HistoryActionFocus = { version: number; scope: string; tab: HistoryActionTab }
 
+const SESSION_HISTORY_TAB = '횟수권 통합 이력'
 const historyTabs = [
   '구매 이력',
+  SESSION_HISTORY_TAB,
   '결제 이력',
   '이용기간 이력',
   '휴회 이력',
@@ -85,26 +86,6 @@ const changeKindLabels: Record<MembershipChangeHistory['kind'], string> = {
 function formatPeriod(startDate: string | null, endDate: string | null): string {
   if (!startDate || !endDate) return '-'
   return `${startDate} ~ ${endDate}`
-}
-
-function SalesTerms({ purchase }: { purchase: MembershipPurchaseHistory }) {
-  if (!purchase.salesTermsSnapshotJson) return purchase.salesTerms.trim() || '-'
-  const terms = readSalesTermsSnapshot(purchase.salesTermsSnapshotJson)
-  if (purchase.durationMonths === null || terms.version === 'gwangju-import-v1')
-    return terms.description || '-'
-  return (
-    <div>
-      {terms.description || '-'}
-      <details>
-        <summary>당시 기간 계산 기준</summary>
-        <ul>
-          <li>시작일 {terms.startDayIncluded ? '포함' : '제외'}</li>
-          <li>주말·공휴일 자동 연장 {terms.weekendHolidayAutoExtension ? '있음' : '없음'}</li>
-          <li>최소 일수 보장 {terms.minimumDaysGuaranteed ? '있음' : '없음'}</li>
-        </ul>
-      </details>
-    </div>
-  )
 }
 
 /** 인증 이력에만 처리자와 기록 시각을 표시하며 가상 미리보기의 빈 값을 보충하지 않는다. */
@@ -171,11 +152,6 @@ const purchaseColumns: HistoryColumn<MembershipPurchaseHistory>[] = [
   {
     heading: '당시 계산한 이용기간',
     value: (purchase) => formatPeriod(purchase.calculatedStartDate, purchase.calculatedEndDate),
-  },
-  {
-    heading: '당시 판매 조건',
-    value: (purchase) => <SalesTerms purchase={purchase} />,
-    wrap: true,
   },
 ]
 const paymentColumns: HistoryColumn<PaymentHistory>[] = [
@@ -740,7 +716,7 @@ function ScopedMemberHistoryPanel({
   today,
   onSaved,
   compact = false,
-  selectedTab,
+  selectedTab: requestedTab,
   onSelectTab,
   pendingFocus,
   onFocusHandled,
@@ -754,6 +730,13 @@ function ScopedMemberHistoryPanel({
 }) {
   const { mode, epoch } = useAdminAuth()
   const authenticated = mode === 'authenticated'
+  const managedTabs = authenticated && Boolean(managedMember)
+  const membership = managedMember?.membership
+  const sessionMembership = membership?.terms?.type === 'sessions' ? membership : undefined
+  const selectableTabs: readonly HistoryTab[] = sessionMembership
+    ? historyTabs
+    : historyTabs.filter((tab) => tab !== SESSION_HISTORY_TAB)
+  const selectedTab = selectableTabs.includes(requestedTab) ? requestedTab : '구매 이력'
   const focusScope = JSON.stringify([branchId, memberId, epoch])
   const [revision, setRevision] = useState(0)
   const state = useMemberHistory(branchId, memberId, revision)
@@ -782,20 +765,24 @@ function ScopedMemberHistoryPanel({
     focusScope,
     onFocusHandled,
   ])
-  const managedTabs = authenticated && Boolean(managedMember)
+  useEffect(() => {
+    if (!managedTabs || state?.status !== 'ready' || selectedTab === requestedTab) return
+    onSelectTab(selectedTab)
+    if (document.activeElement === document.body) tabButtons.current.get(selectedTab)?.focus()
+  }, [managedTabs, onSelectTab, requestedTab, selectedTab, state?.status])
 
   function navigateTabs(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    const lastIndex = historyTabs.length - 1
+    const lastIndex = selectableTabs.length - 1
     const destinations: Record<string, number> = {
-      ArrowLeft: (index + lastIndex) % historyTabs.length,
-      ArrowRight: (index + 1) % historyTabs.length,
+      ArrowLeft: (index + lastIndex) % selectableTabs.length,
+      ArrowRight: (index + 1) % selectableTabs.length,
       Home: 0,
       End: lastIndex,
     }
     const nextIndex = destinations[event.key]
     if (nextIndex === undefined) return
     event.preventDefault()
-    const nextTab = historyTabs[nextIndex]
+    const nextTab = selectableTabs[nextIndex]
     if (!nextTab) return
     onSelectTab(nextTab)
     tabButtons.current.get(nextTab)?.focus()
@@ -832,8 +819,17 @@ function ScopedMemberHistoryPanel({
     const canResolvePauses = authenticated && managedMember && today && onSaved
     return (
       <>
-        {managedMember?.membership?.terms?.type === 'sessions' && (
-          <SessionMembershipHistory history={state.history} membership={managedMember.membership} />
+        {sessionMembership && (
+          <HistoryGroup
+            title={SESSION_HISTORY_TAB}
+            compact={false}
+            selectedTab={managedTabs ? selectedTab : undefined}
+            prefix={prefix}
+          >
+            {(!managedTabs || selectedTab === SESSION_HISTORY_TAB) && (
+              <SessionMembershipHistory history={state.history} membership={sessionMembership} />
+            )}
+          </HistoryGroup>
         )}
         <HistoryRecords
           history={state.history}
@@ -895,7 +891,7 @@ function ScopedMemberHistoryPanel({
         </div>
         {managedTabs && state?.status === 'ready' && (
           <TabsList className="member-history-tabs" role="tablist" aria-label="회원권 이력 종류">
-            {historyTabs.map((tab, index) => (
+            {selectableTabs.map((tab, index) => (
               <TabsTrigger
                 key={tab}
                 ref={(button) => {
@@ -905,11 +901,11 @@ function ScopedMemberHistoryPanel({
                   }
                   tabButtons.current.delete(tab)
                 }}
-                id={`${prefix}-tab-${index}`}
+                id={`${prefix}-tab-${historyTabs.indexOf(tab)}`}
                 type="button"
                 role="tab"
                 className="member-detail-tab"
-                aria-controls={`${prefix}-panel-${index}`}
+                aria-controls={`${prefix}-panel-${historyTabs.indexOf(tab)}`}
                 aria-selected={selectedTab === tab}
                 tabIndex={selectedTab === tab ? 0 : -1}
                 onClick={() => onSelectTab(tab)}
