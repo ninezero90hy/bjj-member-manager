@@ -27,16 +27,19 @@
 }
 
 .member-filters .search-field {
-  height: 44px;
   min-width: 0;
   max-width: none;
+}
+
+.member-search-filter .search-field {
+  height: 44px;
 }
 
 .member-filters .search-field svg {
   flex-shrink: 0;
 }
 
-.member-filters .search-field input {
+.member-search-filter .search-field input {
   height: 100%;
   min-height: 0;
   padding-block: 0;
