@@ -20,7 +20,7 @@ function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
 }
 /** 저장된 출석과 최소 기간 정보만 허용하며 불완전한 성공 응답은 완료로 표시하지 않는다. */
-export function parseKioskAttendance(value: unknown): KioskAttendance {
+export function parseKioskAttendance(value: unknown, readingStoredReplay = false): KioskAttendance {
   if (!record(value)) throw new Error('출석 응답 확인 실패')
   const receipt = value
   const fields = [
@@ -64,8 +64,9 @@ export function parseKioskAttendance(value: unknown): KioskAttendance {
   addDays(receipt.attendanceDate, 0)
   addDays(receipt.startDate, 0)
   addDays(receipt.endDate, 0)
+  const newAttendance = receipt.outcome === 'created' && !receipt.replayed && !readingStoredReplay
   if (
-    seoulDateAt(new Date(receipt.checkedInAt)) !== receipt.attendanceDate ||
+    (newAttendance && seoulDateAt(new Date(receipt.checkedInAt)) !== receipt.attendanceDate) ||
     receipt.startDate > receipt.attendanceDate ||
     receipt.endDate < receipt.attendanceDate ||
     receipt.remainingDays !== daysUntil(receipt.endDate, receipt.attendanceDate) + 1

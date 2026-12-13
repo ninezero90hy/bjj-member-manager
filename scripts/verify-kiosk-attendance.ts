@@ -77,8 +77,97 @@ export async function attendanceFixture(database: D1Database, actor: MemberActor
   return { memberId, periodId, deviceId, credential, token, tokenHash, identity }
 }
 
+/** 고정 업무 날짜와 실제 요청 시각이 다를 때도 신규 저장과 과거 결과 확인을 보장한다. */
+export async function verifyFixedKioskAttendanceDay(database: D1Database, actor: MemberActor) {
+  const fixture = await attendanceFixture(database, actor)
+  const today = '2026-10-07'
+  const now = '2026-10-07T15:00:00.123Z'
+  const recordedAt = '2026-10-06T15:00:00.123Z'
+  const environment = {
+    DB: database,
+    APP_ENV: 'test',
+    TEST_TODAY: today,
+    AUTH_ENABLED: 'true',
+    GOOGLE_CLIENT_ID: 'local-test',
+    AUTH_ORIGIN: 'http://localhost:5173',
+  }
+  await database
+    .prepare('UPDATE kiosk_selection_tokens SET expires_at=? WHERE token_hash=?')
+    .bind('2026-10-07T15:00:30.000Z', fixture.tokenHash)
+    .run()
+  const request = (key = 'fixed-kiosk-day-first-key') =>
+    new Request(`${environment.AUTH_ORIGIN}/api/kiosk/check-ins?branchId=rouge-suwon`, {
+      method: 'POST',
+      headers: {
+        Origin: environment.AUTH_ORIGIN,
+        Cookie: `bjj_kiosk=${fixture.credential}`,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': key,
+      },
+      body: JSON.stringify({ selectionToken: fixture.token }),
+    })
+
+  const first = await kioskAttendanceResponse(request(), environment, now)
+  const rows = await database
+    .prepare(
+      'SELECT attendance_date AS day,checked_in_at AS time,created_at AS createdAt FROM attendances WHERE member_id=?',
+    )
+    .bind(fixture.memberId)
+    .all()
+  const replay = await kioskAttendanceResponse(request(), environment, now)
+  assert.equal(
+    first.status,
+    200,
+    JSON.stringify({ first: first.status, replay: replay.status, records: rows.results }),
+  )
+  const receipt = parseKioskAttendance(await first.json())
+  assert.equal(receipt.checkedInAt, recordedAt)
+  assert.equal(receipt.attendanceDate, today)
+  assert.equal(receipt.outcome, 'created')
+  assert.deepEqual(rows.results, [{ day: today, time: recordedAt, createdAt: now }])
+  assert.equal(replay.status, 200)
+  assert.deepEqual(parseKioskAttendance(await replay.json()), { ...receipt, replayed: true })
+
+  await database.batch([
+    database
+      .prepare('UPDATE attendances SET checked_in_at=? WHERE id=?')
+      .bind(now, receipt.attendanceId),
+    database
+      .prepare(
+        "UPDATE idempotency_requests SET response_json=json_set(response_json,'$.checkedInAt',?) WHERE requester_kiosk_device_id=?",
+      )
+      .bind(now, fixture.deviceId),
+  ])
+  const legacy = await kioskAttendanceResponse(request(), environment, now)
+  assert.equal(legacy.status, 200)
+  assert.deepEqual(parseKioskAttendance(await legacy.json()), {
+    ...receipt,
+    checkedInAt: now,
+    replayed: true,
+  })
+  const duplicate = await kioskAttendanceResponse(
+    request('fixed-kiosk-day-new-key'),
+    environment,
+    now,
+  )
+  assert.equal(duplicate.status, 200)
+  assert.deepEqual(parseKioskAttendance(await duplicate.json()), {
+    ...receipt,
+    checkedInAt: now,
+    outcome: 'already_checked_in',
+  })
+  const createdCount = await database
+    .prepare(
+      "SELECT count(*) AS total FROM audit_logs WHERE member_id=? AND operation='attendance.created'",
+    )
+    .bind(fixture.memberId)
+    .first<{ total: number }>()
+  assert.equal(createdCount?.total, 1)
+}
+
 /** 실제 D1에서 하루 한 건·최초 시각·과거 결과 확인·전체 롤백을 검사한다. */
 export async function verifyAttendanceStorage(database: D1Database, actor: MemberActor) {
+  await verifyFixedKioskAttendanceDay(database, actor)
   const fixture = await attendanceFixture(database, actor)
   const today = '2026-10-07',
     key = 'attendance-first-request'

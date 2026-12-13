@@ -41,6 +41,14 @@ test('출석 완료 응답의 날짜는 저장 시각을 한국 시간으로 변
   const atMidnight = { ...RECEIPT, checkedInAt: '2026-10-07T15:00:00.000Z' }
   expect(parseKioskAttendance(beforeMidnight)).toEqual(beforeMidnight)
   expect(() => parseKioskAttendance(atMidnight)).toThrow('출석 응답 확인 실패')
+  expect(parseKioskAttendance({ ...atMidnight, replayed: true })).toEqual({
+    ...atMidnight,
+    replayed: true,
+  })
+  expect(parseKioskAttendance({ ...atMidnight, outcome: 'already_checked_in' })).toEqual({
+    ...atMidnight,
+    outcome: 'already_checked_in',
+  })
   const nextDay = {
     ...atMidnight,
     attendanceDate: '2026-10-08',
