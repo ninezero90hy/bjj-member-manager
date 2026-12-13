@@ -5,6 +5,7 @@ import {
   parseAttendanceRangeSearch,
   resolveAttendanceRange,
   type AttendanceEntry,
+  type AttendanceMemberRange,
   type AttendanceRange,
 } from '../../src/domain/adminAttendance.ts'
 import type { AdminSession } from '../../src/domain/admin.ts'
@@ -2222,12 +2223,12 @@ test('출석 정렬은 조회 기간 마지막 출석을 쓰고 선택 상세와
             updatedAt: '2026-10-05T00:00:00.000Z',
           })),
         ],
-      },
+      } satisfies AttendanceMembersResult,
     })
   })
   await page.route('**/members/earlier/attendances/range?*', (route) => {
     const range = attendanceRange(new URL(route.request().url()))
-    const entries = ['2026-10-05', '2026-10-06'].map((attendanceDate) => ({
+    const entries = ['2026-10-05', '2026-10-06'].map<AttendanceEntry>((attendanceDate) => ({
       id: `earlier-${attendanceDate}`,
       memberId: 'earlier',
       name: earlierName,
@@ -2237,7 +2238,9 @@ test('출석 정렬은 조회 기간 마지막 출석을 쓰고 선택 상세와
       source: 'kiosk',
       reason: '',
     }))
-    return route.fulfill({ json: { ...range, memberId: 'earlier', entries } })
+    return route.fulfill({
+      json: { ...range, memberId: 'earlier', entries } satisfies AttendanceMemberRange,
+    })
   })
   await page.goto('/admin/suwon/attendance?period=1m')
   const choices = page.getByRole('button', { name: /출석 기록 보기$/ })
