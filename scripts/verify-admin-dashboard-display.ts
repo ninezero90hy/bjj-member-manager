@@ -90,6 +90,9 @@ export async function verifyDashboardDisplay(database: D1Database, actor: Member
           endDate: today,
           phoneLast4: '0000',
           registeredDate: '2024-02-29',
+          updatedAt: now,
+          lastAttendanceDate: null,
+          attendanceCount: 0,
           productName: index === 0 ? `${dojoId} 판매 당시 이름` : null,
         },
       )

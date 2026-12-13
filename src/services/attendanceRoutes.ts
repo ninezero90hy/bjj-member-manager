@@ -111,6 +111,7 @@ function parseRouteQuery(search: URLSearchParams): AttendanceRouteQuery {
   selection.delete('includeExpired')
   selection.delete('selectedMemberId')
   selection.delete('productIds')
+  selection.delete('sort')
   const productIds = parseAttendanceProductIds(search.get('productIds'))
   return {
     resource,

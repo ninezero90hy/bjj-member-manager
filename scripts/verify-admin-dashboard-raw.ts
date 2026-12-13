@@ -9,7 +9,17 @@ const ENVELOPE_KEYS = [
   'expiringCount',
   'members',
 ]
-const MEMBER_KEYS = ['id', 'name', 'endDate', 'phoneLast4', 'registeredDate', 'productName']
+const MEMBER_KEYS = [
+  'id',
+  'name',
+  'endDate',
+  'phoneLast4',
+  'registeredDate',
+  'productName',
+  'updatedAt',
+  'lastAttendanceDate',
+  'attendanceCount',
+]
 export const DASHBOARD_SYNTHETIC_PHONES = ['01099119918', '01012340000', '01088883333']
 
 function record(value: unknown): Record<string, unknown> {

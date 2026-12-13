@@ -1,3 +1,14 @@
+/** 현재 지점의 목록 검색 조건만 상세 화면의 복귀 링크에 사용한다. */
+export function memberListReturnSearch(pathname: string, state: unknown): string {
+  if (!state || typeof state !== 'object' || !('memberList' in state)) return ''
+  const list = state.memberList
+  if (!list || typeof list !== 'object' || !('pathname' in list) || list.pathname !== pathname)
+    return ''
+  if (!('search' in list) || typeof list.search !== 'string' || !list.search.startsWith('?'))
+    return ''
+  return list.search
+}
+
 type Intent = { token: string; pathname: string; search: string }
 let current: Intent | undefined
 

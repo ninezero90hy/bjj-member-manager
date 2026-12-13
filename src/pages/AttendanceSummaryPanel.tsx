@@ -1,3 +1,6 @@
+import { MemberSortControl } from '../components/MemberSortControl'
+import { useMemberSort } from '../hooks/useMemberSort'
+import { effectiveMemberSort, sortMembers, sortValueLabel } from '../domain/memberSort'
 import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../domain/membershipProductTerms'
 import type { AttendanceContract } from '../domain/adminAttendance'
 import { Button } from '../components/ui/button'
@@ -492,7 +495,14 @@ export function AttendanceSummaryPanel({
       detailTabOrder.prepareTabExit(event.currentTarget, last)
     }
   }
-  const members = result.members
+  const { sort, setSort } = useMemberSort()
+  const sortable = result.members.map((member) => ({
+    ...member,
+    id: member.memberId,
+    attendanceCount: member.count,
+  }))
+  const effectiveSort = effectiveMemberSort(sortable, sort, { attendance: true })
+  const members = sortMembers(sortable, effectiveSort, result.today)
   const selectedId = selectedMember?.memberId
   const showSelectionNotice = Boolean(result.excludedSelectedMemberId && !selectedMember)
   const preparedDetails =
@@ -557,6 +567,10 @@ export function AttendanceSummaryPanel({
           >
             {members.map((member) => {
               const selected = member.memberId === selectedId
+              const sortValue = sortValueLabel(member, effectiveSort)
+              const descriptions = [`attendance-count-${member.memberId}`]
+              if (member.expired) descriptions.push(`attendance-expired-${member.memberId}`)
+              if (sortValue) descriptions.push(`attendance-sort-${member.memberId}`)
               const selectionKey = `${result.branchId}:${member.memberId}:${result.startDate}:${result.endDate}`
               function synchronizeCounts() {
                 if (synchronizationAttempts.current.has(selectionKey)) return
@@ -585,7 +599,7 @@ export function AttendanceSummaryPanel({
                       type="button"
                       className="attendance-calendar-member-choice"
                       aria-label={`${member.name} 출석 기록 보기`}
-                      aria-describedby={`attendance-count-${member.memberId}${member.expired ? ` attendance-expired-${member.memberId}` : ''}`}
+                      aria-describedby={descriptions.join(' ')}
                       aria-pressed={selected}
                       onClick={() => {
                         if (!selected || preparedDetails) reserveBeforeSelection()
@@ -597,6 +611,11 @@ export function AttendanceSummaryPanel({
                     >
                       <span className="attendance-calendar-member-name">
                         <span>{member.name}</span>
+                        {sortValue && (
+                          <span className="helper-text" id={`attendance-sort-${member.memberId}`}>
+                            {sortValue}
+                          </span>
+                        )}
                         {member.expired && (
                           <span
                             id={`attendance-expired-${member.memberId}`}
@@ -660,6 +679,7 @@ export function AttendanceSummaryPanel({
         </p>
       )}
       <div ref={spaceRef} className="attendance-calendar-space">
+        <MemberSortControl members={sortable} sort={sort} onChange={setSort} attendance />
         {renderMembers()}
       </div>
     </div>

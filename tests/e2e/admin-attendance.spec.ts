@@ -2092,3 +2092,62 @@ for (const device of ['desktop', 'mobile'] as const) {
     }
   })
 }
+
+test('출석 정렬은 조회 기간 마지막 출석을 쓰고 선택 상세와 받은 목록을 유지한다', async ({
+  page,
+}) => {
+  await session(page)
+  let listRequests = 0
+  await page.route('**/api/admin/dojos/rouge-suwon/attendances/members?*', (route) => {
+    listRequests += 1
+    return route.fulfill({
+      json: {
+        ...attendanceMembers(new URL(route.request().url())),
+        members: [
+          {
+            memberId: 'earlier',
+            name: '가상 이른 출석',
+            phoneLast4: '1111',
+            count: 2,
+            expired: false,
+            lastAttendanceDate: '2026-10-06',
+          },
+          {
+            memberId: 'later',
+            name: '가상 늦은 출석',
+            phoneLast4: '2222',
+            count: 1,
+            expired: false,
+            lastAttendanceDate: date,
+          },
+        ],
+      },
+    })
+  })
+  await page.route('**/members/earlier/attendances/range?*', (route) => {
+    const range = attendanceRange(new URL(route.request().url()))
+    const entries = ['2026-10-05', '2026-10-06'].map((attendanceDate) => ({
+      id: `earlier-${attendanceDate}`,
+      memberId: 'earlier',
+      name: '가상 이른 출석',
+      attendanceDate,
+      checkedInAt: `${attendanceDate}T00:00:00.000Z`,
+      version: 1,
+      source: 'kiosk',
+      reason: '',
+    }))
+    return route.fulfill({ json: { ...range, memberId: 'earlier', entries } })
+  })
+  await page.goto('/admin/suwon/attendance?period=1m')
+  const choices = page.getByRole('button', { name: /출석 기록 보기$/ })
+  await expect(choices.first()).toHaveAccessibleName('가상 이른 출석 출석 기록 보기')
+  const selected = page.getByRole('button', { name: '가상 이른 출석 출석 기록 보기' })
+  await selected.click()
+  await expect(selected).toHaveAttribute('aria-pressed', 'true')
+  const beforeSort = listRequests
+  await page.getByRole('combobox', { name: '정렬', exact: true }).selectOption('recent')
+  await expect(choices.first()).toHaveAccessibleName('가상 늦은 출석 출석 기록 보기')
+  await expect(choices.first()).toHaveAccessibleDescription(/최근 출석 2026-10-07/)
+  await expect(selected).toHaveAttribute('aria-pressed', 'true')
+  expect(listRequests).toBe(beforeSort)
+})

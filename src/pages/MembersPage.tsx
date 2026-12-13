@@ -1,8 +1,12 @@
+import { MemberSortControl } from '../components/MemberSortControl'
+import { useMemberSort } from '../hooks/useMemberSort'
+import { effectiveMemberSort, sortEndDate, sortMembers, sortValueLabel } from '../domain/memberSort'
 import { useBranch } from '../hooks/useBranch'
 import { SelectControl } from '../components/SelectControl'
 import { useState } from 'react'
 import { ArrowLeft, ArrowRight, Search } from 'lucide-react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
+import { memberListReturnSearch } from '../services/adminInPageNavigation'
 import { AdminStatusBadge, EmptyState, PageHeading } from '../components/shared'
 import { statusLabels } from '../config/statusLabels'
 import { daysUntil, getMembershipStatus } from '../domain/membership'
@@ -35,6 +39,7 @@ export function MemberDetailPage() {
 
 function PreviewMembersPage() {
   const branch = useBranch()
+  const location = useLocation()
   const adminPath = `/admin/${branch.slug}`
   const { members, loading, error, today } = useMembers()
   const [query, setQuery] = useState('')
@@ -46,6 +51,13 @@ function PreviewMembersPage() {
       (member.name.toLowerCase().includes(normalizedQuery) ||
         member.phone.replace(/-/g, '').includes(normalizedQuery)),
   )
+  const { sort, setSort } = useMemberSort()
+  const sortable = filtered.map((member) => ({
+    ...member,
+    endDate: sortEndDate(member, today),
+  }))
+  const effectiveSort = effectiveMemberSort(sortable, sort)
+  const sorted = sortMembers(sortable, effectiveSort, today ?? '')
   function renderMemberList() {
     if (error) return null
     if (loading)
@@ -82,10 +94,13 @@ function PreviewMembersPage() {
             </tr>
           </thead>
           <tbody>
-            {filtered.map((member) => (
+            {sorted.map((member) => (
               <tr key={member.id}>
                 <td>
                   <strong>{member.name}</strong>
+                  {effectiveSort !== 'default' && (
+                    <span className="helper-text"> {sortValueLabel(member, effectiveSort)}</span>
+                  )}
                 </td>
                 <td>{formatPhoneNumber(member.phone)}</td>
                 <td>
@@ -102,6 +117,7 @@ function PreviewMembersPage() {
                   <Link
                     className="table-link"
                     to={`${adminPath}/members/${member.id}`}
+                    state={{ memberList: { pathname: location.pathname, search: location.search } }}
                     aria-label={`${member.name} 상세 조회`}
                   >
                     상세
@@ -141,6 +157,7 @@ function PreviewMembersPage() {
               placeholder="회원 이름 또는 전화번호 검색"
             />
           </label>
+          <MemberSortControl members={sortable} sort={sort} onChange={setSort} />
           <label className="filter-field">
             <span>회원권 상태</span>
             <SelectControl
@@ -178,7 +195,9 @@ function PreviewMembersPage() {
 
 function PreviewMemberDetailPage() {
   const branch = useBranch()
-  const adminPath = `/admin/${branch.slug}`
+  const location = useLocation()
+  const pathname = `/admin/${branch.slug}/members`
+  const list = { pathname, search: memberListReturnSearch(pathname, location.state) }
   const { memberId } = useParams()
   const { members, products, loading, error, today } = useMembers()
   const member = members.find((item) => item.id === memberId)
@@ -187,13 +206,13 @@ function PreviewMemberDetailPage() {
   if (!member)
     return (
       <EmptyState title="회원을 찾을 수 없습니다">
-        <Link to={`${adminPath}/members`}>회원 목록으로 돌아가기</Link>
+        <Link to={list}>회원 목록으로 돌아가기</Link>
       </EmptyState>
     )
   const status = getMembershipStatus(member, today)
   return (
     <>
-      <Link className="back-link" to={`${adminPath}/members`}>
+      <Link className="back-link" to={list}>
         <ArrowLeft size={16} aria-hidden="true" />
         회원 목록
       </Link>

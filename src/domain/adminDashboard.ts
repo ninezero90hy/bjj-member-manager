@@ -1,7 +1,8 @@
+import { parseSortFields, type SortFields } from './memberSort.ts'
 import { addDays, daysUntil, dashboardExpiryThrough } from './membership.ts'
 
 const MAX_DASHBOARD_PAGE = 10000
-export type ExpiringMember = {
+export type ExpiringMember = SortFields & {
   id: string
   name: string
   endDate: string
@@ -48,6 +49,7 @@ function displayFields(member: Record<string, unknown>) {
   if ('phoneLast4' in member && (typeof phoneLast4 !== 'string' || !/^\d{4}$/.test(phoneLast4)))
     throw new RangeError('전화번호 뒤 네 자리를 확인해주세요.')
   return {
+    ...parseSortFields(member),
     ...('phoneLast4' in member ? { phoneLast4: text(phoneLast4) } : {}),
     ...('registeredDate' in member
       ? { registeredDate: addDays(text(member.registeredDate), 0) }

@@ -13,7 +13,9 @@ export async function loadDashboardRoute({
 }: LoaderFunctionArgs): Promise<DashboardRouteData> {
   let inputError: string | undefined
   try {
-    parseDashboardSearch(new URL(request.url).searchParams)
+    const parameters = new URL(request.url).searchParams
+    parameters.delete('sort')
+    parseDashboardSearch(parameters)
   } catch (error) {
     inputError = error instanceof Error ? error.message : '홈 조회 조건을 확인해주세요.'
   }

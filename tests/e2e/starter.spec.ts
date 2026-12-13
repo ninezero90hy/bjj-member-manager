@@ -1065,3 +1065,61 @@ test.describe('가상 키오스크 복귀 링크의 터치 동작', () => {
     expect(writes).toHaveLength(0)
   })
 })
+
+test('가상 회원과 도장 현황은 기존 순서를 기본으로 두고 별도 등록순을 적용한다', async ({
+  page,
+}) => {
+  const branchId = 'rouge-suwon'
+  const snapshot: BranchPreviewData = {
+    branchId,
+    members: [
+      { id: 'older', name: '가상 가나다', registeredDate: '2025-03-01' },
+      { id: 'newer', name: '가상 마바사', registeredDate: '2025-04-01' },
+    ].map((member) => ({
+      ...member,
+      branchId,
+      phone: '01000001009',
+      belt: 'white',
+      stripes: 0,
+      note: '',
+      membership: {
+        id: `period-${member.id}`,
+        productName: '가상 상품',
+        startDate: '2026-10-01',
+        endDate: '2026-10-08',
+        status: 'active',
+        pauses: [],
+      },
+    })),
+    products: [],
+    metadata: {
+      source: 'd1',
+      environment: 'test',
+      dataset: 'synthetic-v1',
+      loadedAt: '2026-10-05T03:00:00.000Z',
+      referenceDate: FIXTURE_REFERENCE_DATE,
+      today: FIXTURE_REFERENCE_DATE,
+    },
+  }
+  await page.route('**/api/preview/branches/rouge-suwon', (route) =>
+    route.fulfill({ json: snapshot }),
+  )
+  await page.goto('/admin/suwon/members')
+  const sort = page.getByRole('combobox', { name: '정렬', exact: true })
+  const rows = page.locator('tbody tr')
+  await expect(rows.first()).toContainText('가상 가나다')
+  await sort.selectOption('registered')
+  await expect(rows.first()).toContainText('가상 마바사')
+  await page.getByRole('link', { name: '가상 마바사 상세 조회' }).click()
+  await page.getByRole('main').getByRole('link', { name: '회원 목록', exact: true }).click()
+  await expect(sort).toHaveValue('registered')
+  await expect(rows.first()).toContainText('가상 마바사')
+  await page.goto('/admin/suwon')
+  const expiries = page.getByRole('link', { name: /가상 (가나다|마바사)/ })
+  await expect(expiries.first()).toContainText('가상 가나다')
+  await sort.selectOption('registered')
+  await expect(expiries.first()).toContainText('가상 마바사')
+  await page.goBack()
+  await expect(sort).toHaveValue('default')
+  await expect(expiries.first()).toContainText('가상 가나다')
+})

@@ -2,6 +2,7 @@ import type { D1Database } from '@cloudflare/workers-types'
 import { parseAdminDashboard, type ExpiringMember } from '../../src/domain/adminDashboard.ts'
 import { dashboardExpiryThrough } from '../../src/domain/membership.ts'
 import { AuthError, credentialHash } from '../auth/http.ts'
+import { MEMBER_SORT_COLUMNS } from '../members/queries.ts'
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from '../members/registration.ts'
 
 // 현재 기간·실제 휴회만 판정하며 membership.ts의 포함 경계를 따른다.
@@ -50,7 +51,7 @@ export async function readAdminDashboard(
     session
       .prepare(
         `WITH active AS (${ACTIVE_MEMBERS}) SELECT active.id,active.name,active.endDate,
-        m.phone_last4 AS phoneLast4, m.registered_date AS registeredDate,
+        m.phone_last4 AS phoneLast4, m.registered_date AS registeredDate, ${MEMBER_SORT_COLUMNS},
         (SELECT purchase.product_name_snapshot FROM membership_purchases purchase
           WHERE purchase.dojo_id=m.dojo_id AND purchase.member_id=m.id
             AND purchase.period_id=m.current_period_id
@@ -59,7 +60,7 @@ export async function readAdminDashboard(
       WHERE active.endDate<=? AND ${CURRENT_MEMBER_ACTOR}
       ORDER BY active.endDate,active.name,active.id`,
       )
-      .bind(...activeBindings, dojoId, expiryThrough, ...authority),
+      .bind(...activeBindings, today, today, dojoId, expiryThrough, ...authority),
   ])
   if (results.some((result) => !result.success)) throw new Error('홈 조회가 실패했습니다.')
   const access = results[0].results[0]

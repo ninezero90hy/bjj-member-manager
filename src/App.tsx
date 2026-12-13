@@ -3,6 +3,7 @@ import {
   createRoutesFromElements,
   matchPath,
   Navigate,
+  type ShouldRevalidateFunctionArgs,
   Outlet,
   Route,
   useLocation,
@@ -87,6 +88,30 @@ connectProtectedNavigationGate(
     (adminSession.hasUncommittedNavigation() && !adminSession.isApprovedRouteSignal(signal)),
 )
 
+function isSortOnly({ currentUrl, nextUrl, formMethod }: ShouldRevalidateFunctionArgs) {
+  if (
+    formMethod ||
+    currentUrl.pathname !== nextUrl.pathname ||
+    currentUrl.search === nextUrl.search
+  )
+    return false
+  const route =
+    matchPath('/admin/:branchSlug', currentUrl.pathname) ??
+    matchPath('/admin/:branchSlug/members', currentUrl.pathname) ??
+    matchPath('/admin/:branchSlug/attendance', currentUrl.pathname)
+  if (!route || route.params.branchSlug === 'accounts') return false
+  const current = new URLSearchParams(currentUrl.search)
+  const next = new URLSearchParams(nextUrl.search)
+  current.delete('sort')
+  next.delete('sort')
+  return current.toString() === next.toString()
+}
+
+function revalidateUnlessSortOnly(args: ShouldRevalidateFunctionArgs) {
+  if (isSortOnly(args)) return false
+  return args.defaultShouldRevalidate
+}
+
 const routerHolder: { current?: ReturnType<typeof createBrowserRouter> } = {}
 const router = createBrowserRouter(
   createRoutesFromElements(
@@ -116,25 +141,43 @@ const router = createBrowserRouter(
             : adminSession.ready(request.signal))
           return { epoch: state.epoch }
         }}
-        shouldRevalidate={({ currentUrl, nextUrl, defaultShouldRevalidate }) =>
-          currentUrl.pathname !== nextUrl.pathname ||
-          currentUrl.search !== nextUrl.search ||
-          defaultShouldRevalidate
-        }
+        shouldRevalidate={(args) => {
+          if (isSortOnly(args)) return false
+          return (
+            args.currentUrl.pathname !== args.nextUrl.pathname ||
+            args.currentUrl.search !== args.nextUrl.search ||
+            args.defaultShouldRevalidate
+          )
+        }}
         element={<AdminAuthGate />}
       >
         <Route path="/admin/accounts" loader={loadAccountsRoute} element={<AdminAccountsPage />} />
         <Route path="/admin" element={<AdminLandingPage />} />
         <Route id={ADMIN_BRANCH_ROUTE_ID} path="/admin/:branchSlug" element={<AdminLayout />}>
           <Route errorElement={<RouteErrorPage admin />}>
-            <Route index loader={loadDashboardRoute} element={<DashboardPage />} />
-            <Route path="members" loader={loadMembersRoute} element={<MembersPage />} />
+            <Route
+              index
+              loader={loadDashboardRoute}
+              shouldRevalidate={revalidateUnlessSortOnly}
+              element={<DashboardPage />}
+            />
+            <Route
+              path="members"
+              loader={loadMembersRoute}
+              shouldRevalidate={revalidateUnlessSortOnly}
+              element={<MembersPage />}
+            />
             <Route
               path="members/:memberId"
               loader={loadMembersRoute}
               element={<MemberDetailPage />}
             />
-            <Route path="attendance" loader={loadAttendanceRoute} element={<AttendancePage />} />
+            <Route
+              path="attendance"
+              loader={loadAttendanceRoute}
+              shouldRevalidate={revalidateUnlessSortOnly}
+              element={<AttendancePage />}
+            />
             <Route path="settings" loader={loadSettingsRoute} element={<SettingsPage />} />
             <Route path="development" element={<DevelopmentPage />} />
           </Route>
