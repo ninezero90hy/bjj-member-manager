@@ -900,6 +900,19 @@ a.button-primary:not([data-slot='button']):hover {
   left: auto;
   right: 0;
 }
+.attendance-product-selection-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-inline-start: 6px;
+  color: #50545c;
+  font-size: 12px;
+}
+.attendance-product-selection-summary [data-slot='button'] {
+  min-height: 44px;
+  padding-inline: 8px;
+}
 .attendance-product-popover [role='listbox'] {
   margin-top: 4px;
   max-height: 220px;

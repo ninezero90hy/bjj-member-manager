@@ -14,7 +14,7 @@ const products = Array.from({ length: 51 }, (_, index) => ({
 }))
 
 for (const width of [1920, 1280, 320, 390]) {
-  test(`${width}px 회원 상품 필터의 URL·초점·팝오버`, async ({ page }) => {
+  test(`${width}px 회원 상품 필터의 URL·초점·팝오버`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 })
     await page.route('**/api/admin/auth/config', (route) =>
       route.fulfill({
@@ -85,9 +85,24 @@ for (const width of [1920, 1280, 320, 390]) {
     await previous.press('ArrowDown')
     await expect(page.getByRole('option', { name: /상품 50/ })).toBeFocused()
     const clear = page.getByRole('button', { name: '모두 해제' })
-    await clear.focus()
+    const selectionCount = page.getByText('50개 선택', { exact: true })
+    await expect(selectionCount).toBeVisible()
+    await expect(clear).toHaveCSS('border-top-width', '0px')
+    const productSearch = page.getByRole('searchbox', { name: '상품명 검색' })
+    await productSearch.fill('상품 50')
+    await productSearch.press('Tab')
+    await expect(clear).toBeFocused()
     await clear.press('Enter')
-    await expect(page.getByRole('searchbox', { name: '상품명 검색' })).toBeFocused()
+    await expect(productSearch).toBeFocused()
+    await expect(productSearch).toHaveValue('상품 50')
+    await expect(trigger).toHaveAccessibleName('회원권 상품, 전체')
+    await expect(popup).toBeVisible()
+    await expect(page.getByRole('option', { name: /상품 50/ })).toHaveAttribute(
+      'aria-selected',
+      'false',
+    )
+    await expect(selectionCount).toHaveCount(0)
+    await expect(clear).toHaveCount(0)
     await expect(page).toHaveURL(
       (url) =>
         url.searchParams.get('q') === 'kim' &&
@@ -98,5 +113,22 @@ for (const width of [1920, 1280, 320, 390]) {
     await expect(page).toHaveURL(/productIds=/)
     await page.reload()
     await expect(page.getByRole('button', { name: /회원권 상품.*선택됨/ })).toBeVisible()
+
+    await page.goto('/admin/suwon/members?q=kim&status=expired&productIds=p0,p1,p2')
+    await trigger.click()
+    await expect(page.getByText('3개 선택', { exact: true })).toBeVisible()
+    const clearBounds = await clear.boundingBox()
+    expect(clearBounds?.height).toBeGreaterThanOrEqual(44)
+    if (width === 1920 || width === 390) {
+      await page.locator('.attendance-product-popover').screenshot({
+        path: testInfo.outputPath(`product-clear-${width}.png`),
+      })
+    }
+    await popup.getByRole('option', { name: '상품 02', exact: true }).click()
+    await popup.getByRole('option', { name: '상품 01', exact: true }).click()
+    await expect(page.getByText('1개 선택', { exact: true })).toBeVisible()
+    await clear.click()
+    await expect(page.getByText('1개 선택', { exact: true })).toHaveCount(0)
+    await expect(productSearch).toBeFocused()
   })
 }

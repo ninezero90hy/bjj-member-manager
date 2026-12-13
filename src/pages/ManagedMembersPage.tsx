@@ -399,6 +399,7 @@ export function ManagedMembersPage() {
             value={search.productIds ?? []}
             onChange={(productIds) => setSearch({ ...search, productIds })}
             maxSelections={MAX_MEMBER_PRODUCT_FILTERS}
+            showSelectionSummary
           />
           <label className="date-filter-field">
             <span>회원권 상태</span>
