@@ -21,7 +21,7 @@ export function MemberMembershipActions({
   onSaved: () => void
   children: ReactNode
 }) {
-  const scope = `${member.branchId}:${member.id}:${member.version}`
+  const scope = `${member.branchId}:${member.id}:${member.version}:${member.currentPeriodVersion}`
   const hasCurrentPeriod =
     member.membership &&
     member.currentPeriodVersion !== undefined &&

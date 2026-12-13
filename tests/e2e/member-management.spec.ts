@@ -166,6 +166,26 @@ async function openMembershipActions(page: Page) {
 const purchaseButtonName = /^(회원권 등록|회원권 추가 구매|새 회원권 등록)$/
 
 const overlapMessage = '시작일이 이전 회원권 기간과 겹칩니다.'
+const purchaseConflictTitle = '이번 변경은 저장되지 않았어요.'
+const purchaseConflictMessage =
+  '다른 화면에서 먼저 저장한 내용이 있어요. 최신 내용을 확인한 뒤 다시 저장해 주세요.'
+const purchaseReloadFailure = '최신 내용을 불러오지 못했어요. 잠시 후 다시 조회해 주세요.'
+
+function purchaseSaveConflict(page: Page) {
+  return page.getByRole('alertdialog', { name: purchaseConflictTitle, exact: true })
+}
+
+async function confirmPurchaseSaveConflict(page: Page, message = purchaseConflictMessage) {
+  const alert = purchaseSaveConflict(page)
+  await expect(alert).toHaveAccessibleDescription(message)
+  const confirm = alert.getByRole('button', { name: '확인', exact: true })
+  await expect(confirm).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(confirm).toBeFocused()
+  await confirm.click()
+  await expect(alert).toHaveCount(0)
+}
+
 const purchaseProducts: ManagedProduct[] = [
   {
     id: 'expired-month-product',
@@ -225,10 +245,14 @@ async function mockPurchaseDetail(
   )
 }
 
-async function openPurchaseWithProduct(page: Page, type: 'months' | 'sessions') {
+async function openPurchase(page: Page) {
   await page.goto(`/admin/suwon/members/${member.id}`)
   await page.getByRole('button', { name: purchaseButtonName }).click()
-  const dialog = page.getByRole('dialog')
+  return page.getByRole('dialog')
+}
+
+async function openPurchaseWithProduct(page: Page, type: 'months' | 'sessions') {
+  const dialog = await openPurchase(page)
   const product = purchaseProducts.find((entry) => entry.type === type)
   if (!product) throw new Error(`구매 상품 준비 누락: ${type}`)
   await dialog.getByRole('combobox', { name: '상품', exact: true }).selectOption(product.id)
@@ -252,26 +276,44 @@ for (const [beforeType, afterType] of [
       membership: previousPurchasePeriod(beforeType, endDate),
     }
     await mockPurchaseDetail(page, () => ({ current, today }))
-    const blocked = await openPurchaseWithProduct(page, afterType)
-    if (afterType === 'sessions')
-      await blocked.getByLabel('종료일', { exact: true }).fill('2026-12-31')
-    await blocked.getByRole('checkbox').check()
-    await expect(
-      blocked.getByText('다른 유형은 기존 회원권을 환불한 뒤 등록할 수 있습니다.'),
-    ).toBeVisible()
-    await expect(blocked.getByRole('button', { name: '저장', exact: true })).toBeDisabled()
+    const extensionDialog = await openPurchase(page)
+    const products = extensionDialog.getByRole('combobox', { name: '상품', exact: true })
+    const allowedProduct = beforeType === 'months' ? purchaseProducts[0] : purchaseProducts[1]
+    const typeLabel = beforeType === 'months' ? '개월권' : '횟수권'
+    await expect(products.getByRole('option')).toHaveText([
+      '상품을 선택해주세요',
+      new RegExp(allowedProduct.name),
+    ])
+    await expect(products).toHaveAccessibleDescription(
+      `현재 이용기간에는 ${typeLabel}만 추가 구매할 수 있습니다.`,
+    )
+    await expect(extensionDialog.getByRole('button', { name: '저장', exact: true })).toBeDisabled()
+    await products.selectOption(allowedProduct.id)
+    if (beforeType === 'sessions')
+      await extensionDialog.getByLabel('종료일', { exact: true }).fill('2026-12-31')
+    await extensionDialog.getByRole('checkbox').check()
+    await expect(extensionDialog.getByRole('button', { name: '저장', exact: true })).toBeEnabled()
 
     today = '2026-12-09'
     current = { ...current, status: 'expired' }
-    const allowed = await openPurchaseWithProduct(page, afterType)
-    const start = allowed.getByLabel('시작일', { exact: true })
+    const renewalDialog = await openPurchaseWithProduct(page, afterType)
+    const renewalProducts = renewalDialog.getByRole('combobox', { name: '상품', exact: true })
+    await expect(renewalProducts.getByRole('option')).toHaveText([
+      '상품을 선택해주세요',
+      /가상 1개월권/,
+      /가상 5회권/,
+    ])
+    await expect(
+      renewalDialog.getByText(/현재 이용기간에는 .*만 추가 구매할 수 있습니다\./),
+    ).toHaveCount(0)
+    const start = renewalDialog.getByLabel('시작일', { exact: true })
     await expect(start).toHaveValue(today)
     await expect(start).toHaveAttribute('min', today)
     await expect(start).toBeEditable()
     if (afterType === 'sessions')
-      await allowed.getByLabel('종료일', { exact: true }).fill('2026-12-31')
-    await allowed.getByRole('checkbox').check()
-    await expect(allowed.getByRole('button', { name: '저장', exact: true })).toBeEnabled()
+      await renewalDialog.getByLabel('종료일', { exact: true }).fill('2026-12-31')
+    await renewalDialog.getByRole('checkbox').check()
+    await expect(renewalDialog.getByRole('button', { name: '저장', exact: true })).toBeEnabled()
   })
 }
 
@@ -294,16 +336,85 @@ for (const status of ['active', 'upcoming', 'paused'] as const) {
       },
     }
     await mockPurchaseDetail(page, () => ({ current, today }))
-    const dialog = await openPurchaseWithProduct(page, 'months')
-    await dialog.getByRole('checkbox').check()
-    await expect(
-      dialog.getByText(
-        status === 'paused'
-          ? '휴회 중에는 회원권을 추가 구매할 수 없습니다.'
-          : '다른 유형은 기존 회원권을 환불한 뒤 등록할 수 있습니다.',
-      ),
-    ).toBeVisible()
+    const dialog = await openPurchase(page)
+    const products = dialog.getByRole('combobox', { name: '상품', exact: true })
+    if (status === 'paused') {
+      await products.selectOption(purchaseProducts[1].id)
+      await dialog.getByRole('checkbox').check()
+      await expect(dialog.getByText('휴회 중에는 회원권을 추가 구매할 수 없습니다.')).toBeVisible()
+      await expect(
+        dialog.getByText(/현재 이용기간에는 .*만 추가 구매할 수 있습니다\./),
+      ).toHaveCount(0)
+    }
+    if (status !== 'paused') {
+      await expect(products.getByRole('option')).toHaveText(['상품을 선택해주세요', /가상 5회권/])
+      await expect(products).toHaveAccessibleDescription(
+        '현재 이용기간에는 횟수권만 추가 구매할 수 있습니다.',
+      )
+    }
     await expect(dialog.getByRole('button', { name: '저장', exact: true })).toBeDisabled()
+  })
+}
+
+test('#218 허용 유형이 모두 판매 중지면 다른 활성 상품을 표시하지 않고 빈 목록을 안내한다', async ({
+  page,
+}) => {
+  const today = '2026-12-09'
+  const current: ManagedMember = {
+    ...member,
+    currentPeriodVersion: 1,
+    status: 'active',
+    membership: previousPurchasePeriod('sessions', '2026-12-10'),
+  }
+  await mockPurchaseDetail(page, () => ({ current, today }))
+  await page.route(`**/api/admin/dojos/${member.branchId}/products`, (route) =>
+    route.fulfill({
+      json: {
+        branchId: member.branchId,
+        products: [purchaseProducts[0], { ...purchaseProducts[1], isActive: false }],
+      },
+    }),
+  )
+
+  const dialog = await openPurchase(page)
+  const products = dialog.getByRole('combobox', { name: '상품', exact: true })
+  await expect(
+    dialog.getByText('등록 가능한 상품이 없습니다. 기본 설정에서 확인해주세요.'),
+  ).toBeVisible()
+  await expect(products.getByRole('option')).toHaveText(['상품을 선택해주세요'])
+  await expect(products).toHaveAccessibleDescription(
+    '현재 이용기간에는 횟수권만 추가 구매할 수 있습니다.',
+  )
+  await expect(dialog.getByRole('button', { name: '저장', exact: true })).toBeDisabled()
+})
+
+for (const status of ['none', 'refunded'] as const) {
+  test(`#218 ${status} 회원의 새 등록에서 두 판매 유형을 선택할 수 있다`, async ({ page }) => {
+    const today = '2026-12-09'
+    const membership =
+      status === 'refunded'
+        ? { ...previousPurchasePeriod('sessions', '2026-12-31'), status: 'refunded' as const }
+        : undefined
+    const current: ManagedMember = {
+      ...member,
+      currentPeriodVersion: status === 'refunded' ? 1 : null,
+      status,
+      membership,
+    }
+    await mockPurchaseDetail(page, () => ({ current, today }))
+    const dialog = await openPurchase(page)
+    const products = dialog.getByRole('combobox', { name: '상품', exact: true })
+    await expect(products.getByRole('option')).toHaveText([
+      '상품을 선택해주세요',
+      /가상 1개월권/,
+      /가상 5회권/,
+    ])
+    await expect(dialog.getByText(/현재 이용기간에는 .*만 추가 구매할 수 있습니다\./)).toHaveCount(
+      0,
+    )
+    await products.selectOption(purchaseProducts[0].id)
+    await products.selectOption(purchaseProducts[1].id)
+    await expect(products).toHaveValue(purchaseProducts[1].id)
   })
 }
 
@@ -451,7 +562,9 @@ for (const code of ['CONFLICT', 'MEMBERSHIP_PURCHASE_START_OVERLAP']) {
     await payment.selectOption('card')
     await confirmation.check()
     await save.click()
+    if (code === 'CONFLICT') await confirmPurchaseSaveConflict(page)
     await expect(start).toHaveAttribute('min', '2026-12-13')
+    await expect(purchaseSaveConflict(page)).toHaveCount(0)
     await expect(start).toHaveValue('2026-12-08')
     await expect(start).toHaveAttribute('aria-invalid', 'true')
     await expect(start).toHaveAccessibleDescription(overlapMessage)
@@ -530,8 +643,10 @@ test('구매 409 뒤 최신 조회에 실패하면 초안을 유지하고 상품
   await note.fill('가상 구매 초안')
   await confirmation.check()
   await save.click()
+  await confirmPurchaseSaveConflict(page, purchaseReloadFailure)
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
   const reload = dialog.getByRole('button', { name: '최신 정보 다시 조회', exact: true })
-  await expect(reload).toBeVisible()
+  await expect(reload).toBeFocused()
   await expect(save).toBeDisabled()
   await expect(start).toHaveValue('2026-12-08')
   await expect(confirmation).not.toBeChecked()
@@ -546,6 +661,58 @@ test('구매 409 뒤 최신 조회에 실패하면 초안을 유지하고 상품
   await save.click()
   await expect(dialog).toHaveCount(0)
   expect(versions).toEqual([1, 2])
+})
+
+test('구매 충돌 뒤 첫 조회가 실패해도 다시 조회해서 회원권 변경을 확인하면 B안으로 안내한다', async ({
+  page,
+}) => {
+  const today = '2026-12-09'
+  let current: ManagedMember = {
+    ...member,
+    version: 2,
+    currentPeriodVersion: 1,
+    status: 'active',
+    membership: previousPurchasePeriod('months', '2026-12-12'),
+  }
+  await mockPurchaseDetail(page, () => ({ current, today }))
+  let failDetail = false
+  await page.route(`**/api/admin/dojos/${member.branchId}/members/${member.id}`, (route) => {
+    if (failDetail) {
+      failDetail = false
+      return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+    }
+    return route.fallback()
+  })
+  let writes = 0
+  await page.route(`**/members/${member.id}/purchases`, (route) => {
+    writes += 1
+    current = {
+      ...current,
+      currentPeriodVersion: 2,
+      membership: previousPurchasePeriod('months', '2026-12-13'),
+    }
+    failDetail = true
+    return route.fulfill({ status: 409, json: { code: 'CONFLICT' } })
+  })
+  const dialog = await openPurchaseWithProduct(page, 'months')
+  const note = dialog.getByRole('textbox', { name: '메모 (선택)', exact: true })
+  const save = dialog.getByRole('button', { name: '저장', exact: true })
+  const confirmation = dialog.getByRole('checkbox')
+  await note.fill('구매 재조회 가상 초안')
+  await confirmation.check()
+  await save.click()
+
+  const reload = dialog.getByRole('button', { name: '최신 정보 다시 조회', exact: true })
+  await expect(reload).toBeVisible()
+  await expect(purchaseSaveConflict(page)).toHaveCount(0)
+  await expect(save).toBeDisabled()
+  await reload.click()
+  await confirmPurchaseSaveConflict(page)
+  await expect(reload).toHaveCount(0)
+  await expect(note).toHaveValue('구매 재조회 가상 초안')
+  await expect(confirmation).not.toBeChecked()
+  await expect(save).toBeDisabled()
+  expect(writes).toBe(1)
 })
 
 for (const previousInitial of [100, 0, 3, 5]) {
@@ -600,6 +767,7 @@ for (const previousInitial of [100, 0, 3, 5]) {
     await note.fill('유지할 가상 메모')
     await dialog.getByRole('checkbox').check()
     await dialog.getByRole('button', { name: '저장', exact: true }).click()
+    await confirmPurchaseSaveConflict(page)
     await expect(dialog.getByText('총 횟수').locator('..')).toContainText('5회')
     await expect(dialog.getByRole('checkbox')).not.toBeChecked()
     await expect(note).toHaveValue('유지할 가상 메모')
@@ -632,6 +800,152 @@ for (const previousInitial of [100, 0, 3, 5]) {
     })
   })
 }
+
+test('#218 KST 자정 충돌 뒤 조회가 실패해도 초안을 보존하고 최신 날짜에 두 유형을 열어 준다', async ({
+  page,
+}) => {
+  const endDate = '2026-12-08'
+  let today = endDate
+  let current: ManagedMember = {
+    ...member,
+    version: 2,
+    currentPeriodVersion: 1,
+    status: 'active',
+    membership: previousPurchasePeriod('months', endDate),
+  }
+  await mockPurchaseDetail(page, () => ({ current, today }))
+  let failDetail = false
+  await page.route(`**/api/admin/dojos/${member.branchId}/members/${member.id}`, (route) => {
+    if (failDetail) {
+      failDetail = false
+      return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+    }
+    return route.fallback()
+  })
+  const writes: PurchaseInput[] = []
+  await page.route(`**/members/${member.id}/purchases`, (route) => {
+    const payload: unknown = route.request().postDataJSON()
+    writes.push(parsePurchaseInput(payload))
+    if (writes.length === 1) {
+      today = '2026-12-09'
+      current = { ...current, status: 'expired' }
+      failDetail = true
+      return route.fulfill({
+        status: 409,
+        json: {
+          code: 'CONFLICT',
+          message: '한국 날짜가 변경됐습니다. 구매 기간을 다시 확인해주세요.',
+        },
+      })
+    }
+    return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 3 } })
+  })
+
+  const dialog = await openPurchaseWithProduct(page, 'months')
+  const products = dialog.getByRole('combobox', { name: '상품', exact: true })
+  const note = dialog.getByRole('textbox', { name: '메모 (선택)', exact: true })
+  const confirmation = dialog.getByRole('checkbox')
+  const save = dialog.getByRole('button', { name: '저장', exact: true })
+  await expect(products.getByRole('option')).toHaveCount(2)
+  await note.fill('자정 전 가상 구매 초안')
+  await confirmation.check()
+  await save.click()
+
+  const reload = dialog.getByRole('button', { name: '최신 정보 다시 조회', exact: true })
+  await expect(reload).toBeVisible()
+  await expect(purchaseSaveConflict(page)).toHaveCount(0)
+  await expect(note).toHaveValue('자정 전 가상 구매 초안')
+  await expect(save).toBeDisabled()
+  expect(writes).toHaveLength(1)
+
+  await reload.click()
+  await expect(reload).toHaveCount(0)
+  await expect(purchaseSaveConflict(page)).toHaveCount(0)
+  await expect(dialog.getByRole('alert')).toHaveText(
+    '이용 날짜가 바뀌었어요. 구매 조건을 확인한 뒤 다시 저장해 주세요.',
+  )
+  await expect(products).toBeFocused()
+  await expect(products.getByRole('option')).toHaveCount(3)
+  await expect(products).toHaveValue(purchaseProducts[0].id)
+  await expect(dialog.getByText(/현재 이용기간에는 .*만 추가 구매할 수 있습니다\./)).toHaveCount(0)
+  await expect(dialog.getByLabel('시작일', { exact: true })).toHaveValue('2026-12-09')
+  await expect(confirmation).not.toBeChecked()
+  await expect(save).toBeDisabled()
+  await confirmation.check()
+  await save.click()
+  await expect(dialog).toHaveCount(0)
+  expect(writes).toMatchObject([
+    { expectedToday: endDate, note: '자정 전 가상 구매 초안' },
+    { expectedToday: '2026-12-09', startDate: '2026-12-09', note: '자정 전 가상 구매 초안' },
+  ])
+})
+
+test('#218 계약 갱신으로 허용 유형이 바뀌면 이전 상품을 지우고 저장을 막는다', async ({
+  page,
+}, testInfo) => {
+  const today = '2026-12-09'
+  let current: ManagedMember = {
+    ...member,
+    version: 2,
+    currentPeriodVersion: 1,
+    status: 'expired',
+    membership: previousPurchasePeriod('months', '2026-12-08'),
+  }
+  await mockPurchaseDetail(page, () => ({ current, today }))
+  const writes: PurchaseInput[] = []
+  await page.route(`**/members/${member.id}/purchases`, (route) => {
+    const payload: unknown = route.request().postDataJSON()
+    writes.push(parsePurchaseInput(payload))
+    current = {
+      ...current,
+      version: 3,
+      currentPeriodVersion: 2,
+      status: 'active',
+      membership: previousPurchasePeriod('sessions', '2026-12-31'),
+    }
+    return route.fulfill({ status: 409, json: { code: 'CONFLICT' } })
+  })
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  const dialog = await openPurchaseWithProduct(page, 'months')
+  const products = dialog.getByRole('combobox', { name: '상품', exact: true })
+  const note = dialog.getByRole('textbox', { name: '메모 (선택)', exact: true })
+  const confirmation = dialog.getByRole('checkbox')
+  const save = dialog.getByRole('button', { name: '저장', exact: true })
+  await note.fill('계약 변경 전 가상 구매 초안')
+  await confirmation.check()
+  await save.click()
+  await confirmPurchaseSaveConflict(page)
+
+  await expect(products.getByRole('option')).toHaveText(['상품을 선택해주세요', /가상 5회권/])
+  await expect(products).toHaveValue('')
+  const close = dialog.getByRole('button', { name: '닫기', exact: true })
+  await close.focus()
+  await page.keyboard.press('Tab')
+  await expect(products).toBeFocused()
+  await expect(products).toHaveAccessibleDescription(
+    '현재 이용기간에는 횟수권만 추가 구매할 수 있습니다.',
+  )
+  const notice = dialog.getByText('현재 이용기간에는 횟수권만 추가 구매할 수 있습니다.')
+  await expect(notice).toBeVisible()
+  expect(
+    await products.evaluate((select) => {
+      const notice = document.getElementById(select.getAttribute('aria-describedby') ?? '')
+      if (!notice) throw new Error('상품 제한 안내를 찾을 수 없습니다.')
+      const selectStyle = getComputedStyle(select)
+      const outlineEdge =
+        select.getBoundingClientRect().bottom +
+        parseFloat(selectStyle.outlineWidth) +
+        parseFloat(selectStyle.outlineOffset)
+      return notice.getBoundingClientRect().top - outlineEdge
+    }),
+  ).toBeGreaterThanOrEqual(0)
+  await dialog.screenshot({ path: testInfo.outputPath('purchase-options-focused-mobile.png') })
+  await expect(note).toHaveValue('계약 변경 전 가상 구매 초안')
+  await expect(confirmation).not.toBeChecked()
+  await expect(save).toBeDisabled()
+  expect(writes).toHaveLength(1)
+})
 
 test('409 뒤 구매 날짜가 같아도 횟수권 저장 결과가 바뀌면 약정을 다시 확인해야 한다', async ({
   page,
@@ -681,6 +995,7 @@ test('409 뒤 구매 날짜가 같아도 횟수권 저장 결과가 바뀌면 �
   await expect(dialog.getByText('0회 + 5회 = 5회')).toBeVisible()
   await confirmation.check()
   await save.click()
+  await confirmPurchaseSaveConflict(page)
 
   await expect(dialog.getByText('2027-01-11 ~ 2027-02-28 (기존 기간 연장)')).toBeVisible()
   await expect(dialog.getByText('3회 + 5회 = 8회')).toBeVisible()
@@ -754,6 +1069,7 @@ test('개월권 연장 409 뒤 구매 시작일만 바뀌어도 약정을 다시
   await expect(savedPeriod).toBeVisible()
   await confirmation.check()
   await save.click()
+  await confirmPurchaseSaveConflict(page)
   await expect(dialog.getByText('2027-01-30 ~ 2027-02-28', { exact: true })).toBeVisible()
   await expect(savedPeriod).toBeVisible()
   await expect(confirmation).toBeEnabled()
@@ -811,6 +1127,10 @@ for (const type of ['months', 'sessions'] as const) {
     await save.click()
     await expect(start).toBeEditable()
     await expect(start).toHaveValue('2026-12-09')
+    await expect(purchaseSaveConflict(page)).toHaveCount(0)
+    await expect(dialog.getByRole('alert')).toHaveText(
+      '이용 날짜가 바뀌었어요. 구매 조건을 확인한 뒤 다시 저장해 주세요.',
+    )
     await expect(start).toHaveAttribute('min', '2026-12-09')
     await expect(dialog.getByText(overlapMessage, { exact: true })).toHaveCount(0)
     await expect(note).toHaveValue('자정 경계 초안')
@@ -3087,12 +3407,26 @@ test('수정 충돌 후 최신 조회하고 전화번호 저장·탈퇴 상태�
   await expectDialogActions(page, panel, true)
   await panel.getByLabel('전화번호', { exact: true }).fill('01099991234')
   await panel.getByRole('button', { name: '저장', exact: true }).click()
-  await expect(panel.getByRole('alert')).toContainText('다른 변경')
-  await expect(panel.getByRole('button', { name: '닫기', exact: true })).toBeEnabled()
-  await expect(panel.getByRole('button', { name: '취소', exact: true })).toBeEnabled()
-  await panel.getByRole('button', { name: '취소', exact: true }).click()
+  const warning = page.getByRole('alertdialog', { name: '이번 변경은 저장되지 않았어요.' })
+  const confirm = warning.getByRole('button', { name: '확인', exact: true })
+  await expect(warning).toHaveAccessibleDescription(
+    '다른 화면에서 먼저 저장한 내용이 있어요. 최신 내용을 확인한 뒤 다시 저장해 주세요.',
+  )
+  await expect(confirm).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(confirm).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(confirm).toBeFocused()
+  await confirm.click()
+  await expect(warning).toHaveCount(0)
+  await expect(panel.getByRole('alert')).toHaveCount(0)
+  await expect(panel.getByLabel('전화번호', { exact: true })).toHaveValue('01099991234')
+  await expect(panel.getByRole('button', { name: '저장', exact: true })).toBeDisabled()
+  const refresh = panel.getByRole('button', { name: '최신 정보 다시 조회', exact: true })
+  await expect(refresh).toBeFocused()
+  expect(attempts).toBe(1)
+  await refresh.click()
   await expect(panel).not.toBeVisible()
-  await page.reload()
   await expect(page.getByRole('heading', { name: '다른 관리자의 변경', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '회원 정보 수정', exact: true }).click()
   await panel.getByLabel('전화번호', { exact: true }).fill('01099991234')
@@ -3425,7 +3759,7 @@ test('현재 기간 추가 구매의 전후 날짜를 확인하고 충돌은 성
   page,
 }) => {
   await mockSession(page)
-  const current: ManagedMember = {
+  let current: ManagedMember = {
     ...member,
     version: 2,
     currentPeriodVersion: 1,
@@ -3481,12 +3815,15 @@ test('현재 기간 추가 구매의 전후 날짜를 확인하고 충돌은 성
       },
     }),
   )
+  let writes = 0
   await page.route('**/members/synthetic-registered-member/purchases', (route) => {
     expect(route.request().postDataJSON()).toMatchObject({
       memberVersion: 2,
       periodId: 'synthetic-period',
       periodVersion: 1,
     })
+    writes += 1
+    current = { ...current, version: 3 }
     return route.fulfill({ status: 409, json: { code: 'CONFLICT' } })
   })
   await page.goto('/admin/suwon/members/synthetic-registered-member')
@@ -3499,9 +3836,12 @@ test('현재 기간 추가 구매의 전후 날짜를 확인하고 충돌은 성
   ).toBeVisible()
   await form.getByRole('checkbox').check()
   await form.getByRole('button', { name: '저장', exact: true }).click()
-  await expect(form.getByRole('alert')).toContainText('다른 변경')
+  await confirmPurchaseSaveConflict(page)
+  await expect(form.getByRole('combobox', { name: '상품', exact: true })).toBeFocused()
+  await expect(form.getByRole('alert')).toHaveCount(0)
   await expectMemberPeriodEnd(page, '2026-10-31')
   await expect(memberPeriodEnd(page)).not.toHaveText('2026-11-30')
+  expect(writes).toBe(1)
 })
 
 test('환불된 현재 기간을 직접 조정해도 이용 중지 안내를 유지한다', async ({ page }) => {
@@ -3941,6 +4281,9 @@ test('환불 버전 충돌은 성공으로 표시하지 않고 최신 회원을 
   await form.getByRole('checkbox').check()
   await form.getByRole('button', { name: '저장', exact: true }).click()
   await expect(form.getByRole('alert')).toContainText('최신')
+  await expect(
+    page.getByRole('alertdialog', { name: '이번 변경은 저장되지 않았어요.' }),
+  ).toHaveCount(0)
   await expect(form.getByLabel('실제 환불일', { exact: true })).toBeEnabled()
   await expect(
     page.getByText(
@@ -4719,8 +5062,8 @@ for (const scenario of [
         serverToday = scenario.today
         current = {
           ...current,
-          version: 2,
-          currentPeriodVersion: 2,
+          version: scenario.name === '서버 날짜 변경' ? 1 : 2,
+          currentPeriodVersion: scenario.name === '서버 날짜 변경' ? 1 : 2,
           status: scenario.name === '서버 날짜 변경' ? 'paused' : 'active',
         }
         history = {
@@ -4741,7 +5084,15 @@ for (const scenario of [
     const form = page.getByRole('dialog', { name: '휴회 취소', exact: true })
     await form.getByRole('checkbox').check()
     await form.getByRole('button', { name: '저장', exact: true }).click()
-    await expect(form.getByRole('alert')).toContainText('최신')
+    const warning = page.getByRole('alertdialog', { name: '이번 변경은 저장되지 않았어요.' })
+    if (scenario.name === '서버 날짜 변경') {
+      await expect(form.getByRole('alert')).toContainText('최신')
+      await expect(warning).toHaveCount(0)
+    }
+    if (scenario.name !== '서버 날짜 변경') {
+      await warning.getByRole('button', { name: '확인', exact: true }).click()
+      await expect(form.getByRole('alert')).toHaveCount(0)
+    }
     await expect(form.getByLabel('취소·복귀 사유(선택)', { exact: true })).toBeEnabled()
     await page.reload()
     await openMembershipHistory(page, '휴회 이력')

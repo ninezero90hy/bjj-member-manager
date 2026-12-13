@@ -1,3 +1,4 @@
+import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import { MemberDialogDescription } from '../components/shared'
@@ -9,7 +10,7 @@ import {
   isValidRemainingSessionCount,
   MAX_SESSION_ADJUSTMENT_REASON,
 } from '../domain/membershipSessionAdjustment'
-import { useAdminMutation } from '../hooks/useAdminMutation'
+import { useMemberAdminMutation } from '../hooks/useMemberAdminMutation'
 import { saveMembershipSessionAdjustment } from '../services/membershipCompensation'
 
 /** 횟수권의 잔여 변경은 현재 약정과 사유를 확인하는 전용 처리로 연다. */
@@ -26,7 +27,7 @@ export function MembershipSessionAdjustmentPanel({
     terms?.type === 'sessions' ? String(terms.remainingSessions) : '',
   )
   const [reason, setReason] = useState('')
-  const mutation = useAdminMutation()
+  const mutation = useMemberAdminMutation(member)
   const periodId = member.membership?.id
   const periodVersion = member.currentPeriodVersion
   if (terms?.type !== 'sessions' || member.withdrawnAt || !periodId || !periodVersion) return null
@@ -43,7 +44,7 @@ export function MembershipSessionAdjustmentPanel({
         open={open}
         title={title}
         description={<MemberDialogDescription name={member.name} phone={member.phone} />}
-        closeDisabled={mutation.locked}
+        closeDisabled={mutation.locked || mutation.busy}
         onClose={() => setOpen(false)}
       >
         <section aria-label={title}>
@@ -103,17 +104,20 @@ export function MembershipSessionAdjustmentPanel({
                 />
               </label>
             </fieldset>
-            {mutation.error && (
-              <p role="alert" className="form-error">
-                {mutation.error}
-              </p>
-            )}
+            <AdminMutationFeedback
+              mutation={mutation}
+              open={open}
+              onRefresh={() => {
+                setOpen(false)
+                onSaved()
+              }}
+            />
             <div className="toolbar admin-action-footer">
               <Button
                 size="lg"
                 type="button"
                 variant="outline"
-                disabled={mutation.locked}
+                disabled={mutation.locked || mutation.busy}
                 onClick={() => setOpen(false)}
               >
                 취소
@@ -121,7 +125,7 @@ export function MembershipSessionAdjustmentPanel({
               <Button
                 size="lg"
                 type="submit"
-                disabled={mutation.busy || (!mutation.locked && !valid)}
+                disabled={mutation.busy || mutation.refreshRequired || (!mutation.locked && !valid)}
               >
                 {mutation.locked ? '저장 결과 확인' : '저장'}
               </Button>

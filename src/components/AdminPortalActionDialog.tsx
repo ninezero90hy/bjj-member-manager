@@ -75,6 +75,9 @@ export function AdminPortalActionDialog({
   function changeOpen(nextOpen: boolean) {
     if (!nextOpen && !closeDisabled) onClose()
   }
+  function handleEscape(event: KeyboardEvent) {
+    if (closeDisabled || content.current?.querySelector('dialog:modal')) event.preventDefault()
+  }
   const closeButton = (
     <Button
       type="button"
@@ -95,9 +98,7 @@ export function AdminPortalActionDialog({
           ref={content}
           onOpenAutoFocus={focusInitial}
           onCloseAutoFocus={restoreFocus}
-          onEscapeKeyDown={(event) => {
-            if (closeDisabled) event.preventDefault()
-          }}
+          onEscapeKeyDown={handleEscape}
         >
           <header className="admin-action-dialog-heading">
             <div>
@@ -118,9 +119,7 @@ export function AdminPortalActionDialog({
         onCloseAutoFocus={restoreFocus}
         onPointerDownOutside={(event) => event.preventDefault()}
         onInteractOutside={(event) => event.preventDefault()}
-        onEscapeKeyDown={(event) => {
-          if (closeDisabled) event.preventDefault()
-        }}
+        onEscapeKeyDown={handleEscape}
       >
         <header className="admin-action-dialog-heading">
           <div>

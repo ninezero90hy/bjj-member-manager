@@ -1327,9 +1327,20 @@ test('행과 조회 세대가 바뀌어도 불명확 정정은 최초 대상·�
       },
     })
   })
+  await page.route(`**/members/member/attendances?date=${date}`, (route) =>
+    route.fulfill({
+      json: {
+        branchId: profile.branchId,
+        memberId: profile.id,
+        date,
+        today: date,
+        entries: [{ ...storedEntry, version: 2 }],
+      },
+    }),
+  )
   await page.route('**/members/member/attendances/saved', (route) => {
     firstRequests.push({ url: route.request().url(), body: route.request().postData() })
-    return route.fulfill({ status: 409, json: { code: 'VERSION_CONFLICT' } })
+    return route.fulfill({ status: 409, json: { code: 'CONFLICT' } })
   })
   await page.route('**/members/member/attendances/last', async (route) => {
     requests.push({
@@ -1364,7 +1375,13 @@ test('행과 조회 세대가 바뀌어도 불명확 정정은 최초 대상·�
     await dialog.getByLabel('정정할 한국 시각').fill('09:02:00')
     await dialog.getByLabel('출석 정정 사유').fill('첫 행 정정')
     await dialog.getByRole('button', { name: '저장', exact: true }).click()
-    await expect(dialog.getByRole('alert')).toContainText('최신 정보를 다시 불러온 뒤')
+    await page
+      .getByRole('alertdialog', { name: '이번 변경은 저장되지 않았어요.' })
+      .getByRole('button', { name: '확인', exact: true })
+      .click()
+    await expect(dialog.getByRole('alert')).toHaveCount(0)
+    await expect(dialog.getByLabel('출석 정정 사유')).toHaveValue('첫 행 정정')
+    await expect(dialog.getByRole('button', { name: '저장', exact: true })).toBeDisabled()
     expect(firstRequests).toHaveLength(1)
     expect(firstRequests[0].url).toContain('/attendances/saved')
     expect(JSON.parse(firstRequests[0].body ?? '')).toEqual({

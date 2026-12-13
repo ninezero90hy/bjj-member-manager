@@ -711,7 +711,7 @@ function ScopedMemberHistoryPanel({
             canResolvePauses &&
             state.history.pauses.map((pause) => (
               <MembershipPauseResolutionPanel
-                key={`${pause.id}:${managedMember.version}:${pauseDraftGeneration}`}
+                key={`${pause.id}:${managedMember.version}:${managedMember.currentPeriodVersion}:${pauseDraftGeneration}`}
                 member={managedMember}
                 pause={pause}
                 today={today}

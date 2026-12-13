@@ -1,11 +1,12 @@
-import { TriangleAlert } from 'lucide-react'
+import { Info, TriangleAlert } from 'lucide-react'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
 import { useSearchParams } from 'react-router'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { SelectControl } from '../components/SelectControl'
 import { AdminActionDialog } from '../components/AdminActionDialog'
+import { AdminSaveConflictDialog } from '../components/AdminSaveConflictDialog'
 import type { ManagedMember } from '../domain/memberManagement'
 import { MemberDialogDescription } from '../components/shared'
 import {
@@ -32,27 +33,16 @@ import {
 
 type ProductList = Awaited<ReturnType<typeof productManagement.list>>
 const paymentLabels = { cash: '현금', card: '카드', bank_transfer: '계좌이체', other: '기타' }
+const purchaseProductNotices = {
+  months: '현재 이용기간에는 개월권만 추가 구매할 수 있습니다.',
+  sessions: '현재 이용기간에는 횟수권만 추가 구매할 수 있습니다.',
+}
 
 function purchasePresentation(member: ManagedMember) {
   if (!member.membership) return { title: '회원권 등록', variant: 'initial' }
   if (member.status === 'expired' || member.status === 'refunded')
     return { title: '새 회원권 등록', variant: 'renewal' }
   return { title: '회원권 추가 구매', variant: 'additional' }
-}
-
-function purchaseBlockReason(
-  member: ManagedMember,
-  today: string,
-  selectedType?: 'months' | 'sessions',
-) {
-  if (member.status === 'paused') return '휴회 중에는 회원권을 추가 구매할 수 없습니다.'
-  if (
-    selectedType &&
-    membershipPurchaseExtendsPeriod(member.membership, today) &&
-    selectedType !== (member.membership?.terms?.type ?? 'months')
-  )
-    return '다른 유형은 기존 회원권을 환불한 뒤 등록할 수 있습니다.'
-  return undefined
 }
 
 const SESSION_OPTION_BATCH_SIZE = 100
@@ -134,6 +124,8 @@ function PurchaseForm({
 }) {
   const { session, refreshSession } = useAdminAuth()
   const [revision, setRevision] = useState(0)
+  const productField = useRef<HTMLSelectElement>(null)
+  const reloadButton = useRef<HTMLButtonElement>(null)
   const [conflict, setConflict] = useState<{
     profile?: MemberProfile
     preserveStart: boolean
@@ -157,13 +149,22 @@ function PurchaseForm({
   const [state, setState] = useState<{ key: string; result?: ProductList; error?: string }>()
   const result = state?.key === key ? state.result : undefined
   const error = state?.key === key ? state.error : undefined
-  const availableProducts = result?.products.filter((product) => product.isActive) ?? []
-  const selected = availableProducts.find(
-    (product) => product.id === selection.id && product.version === selection.productVersion,
-  )
   const membership = member.membership
   const currentType = membership?.terms?.type ?? 'months'
   const extending = membershipPurchaseExtendsPeriod(membership, today)
+  const paused = member.status === 'paused'
+  const requiredProductType = extending && !paused ? currentType : undefined
+  const productNotice = requiredProductType
+    ? purchaseProductNotices[requiredProductType]
+    : undefined
+  const availableProducts =
+    result?.products.filter(
+      (product) =>
+        product.isActive && (!requiredProductType || product.type === requiredProductType),
+    ) ?? []
+  const selected = availableProducts.find(
+    (product) => product.id === selection.id && product.version === selection.productVersion,
+  )
   const minimumStart = minimumMembershipPurchaseStart(membership)
   const showStartDate =
     selected?.type === 'sessions' ||
@@ -174,10 +175,11 @@ function PurchaseForm({
   const hasStartOverlap =
     showStartDate &&
     (conflict?.startOverlaps || membershipPurchaseStartOverlaps(membership, startDate ?? ''))
+  const outsideDateRange = extending && minimumStart === undefined
+  const pauseNotice = paused ? '휴회 중에는 회원권을 추가 구매할 수 없습니다.' : undefined
   const blockReason =
-    extending && minimumStart === undefined
-      ? '추가 구매 시작일이 지원 날짜 범위를 벗어납니다.'
-      : purchaseBlockReason(member, today, selected?.type)
+    pauseNotice ??
+    (outsideDateRange ? '추가 구매 시작일이 지원 날짜 범위를 벗어납니다.' : undefined)
   const sessionPurchase =
     selected?.type === 'sessions'
       ? {
@@ -229,8 +231,16 @@ function PurchaseForm({
   const summaryKey = purchaseSummary ? JSON.stringify(purchaseSummary) : undefined
   const confirmationChanged =
     selection.confirmed && summaryKey !== undefined && summaryKey !== confirmedSummaryKey
-  if (confirmationChanged) setSelection({ ...selection, confirmed: false })
-  const confirmed = selection.confirmed && !confirmationChanged
+  const selectionUnavailable = Boolean(
+    result && !mutation.reloadRequired && selection.id && !selected,
+  )
+  if (confirmationChanged || selectionUnavailable)
+    setSelection({
+      ...selection,
+      ...(selectionUnavailable ? { id: '', productVersion: 0 } : {}),
+      confirmed: false,
+    })
+  const confirmed = selection.confirmed && !confirmationChanged && !selectionUnavailable
   const initialReasonRequired =
     selected?.type === 'sessions' &&
     !!sessionPurchase &&
@@ -238,6 +248,7 @@ function PurchaseForm({
   const ready =
     !!purchaseSummary &&
     !mutation.reloadRequired &&
+    !mutation.saveConflict &&
     member.withdrawnAt === null &&
     member.currentPeriodVersion !== undefined &&
     confirmed &&
@@ -315,7 +326,7 @@ function PurchaseForm({
       open={open}
       title={title}
       description={<MemberDialogDescription name={member.name} phone={member.phone} />}
-      closeDisabled={mutation.locked}
+      closeDisabled={mutation.locked || !!mutation.saveConflict}
       onClose={onClose}
     >
       <section aria-label="회원권 구매">
@@ -371,40 +382,50 @@ function PurchaseForm({
             className="registration-fields"
             disabled={mutation.locked || mutation.reloading}
           >
-            <label>
-              상품
-              <SelectControl
-                required
-                value={selection.id}
-                onChange={(event) => {
-                  const product = availableProducts.find(
-                    (candidate) => candidate.id === event.target.value,
-                  )
-                  if (conflict)
-                    setConflict({ ...conflict, preserveStart: false, startOverlaps: false })
-                  setSelection({
-                    ...selection,
-                    id: product?.id ?? '',
-                    productVersion: product?.version ?? 0,
-                    confirmed: false,
-                    startDate: today,
-                    endDate: '',
-                    initialRemainingSessions: undefined,
-                    initialRemainingReason: '',
-                  })
-                }}
-              >
-                <option value="">상품을 선택해주세요</option>
-                {availableProducts.map((product) => (
-                  <option key={product.id} value={product.id}>
-                    {product.name} ·{' '}
-                    {product.type === 'months'
-                      ? `${product.durationMonths}개월`
-                      : `${product.totalSessions}회`}
-                  </option>
-                ))}
-              </SelectControl>
-            </label>
+            <div className="purchase-product-field">
+              <label>
+                상품
+                <SelectControl
+                  ref={productField}
+                  required
+                  value={selected?.id ?? ''}
+                  aria-describedby={productNotice ? 'purchase-product-restriction' : undefined}
+                  onChange={(event) => {
+                    const product = availableProducts.find(
+                      (candidate) => candidate.id === event.target.value,
+                    )
+                    if (conflict)
+                      setConflict({ ...conflict, preserveStart: false, startOverlaps: false })
+                    setSelection({
+                      ...selection,
+                      id: product?.id ?? '',
+                      productVersion: product?.version ?? 0,
+                      confirmed: false,
+                      startDate: today,
+                      endDate: '',
+                      initialRemainingSessions: undefined,
+                      initialRemainingReason: '',
+                    })
+                  }}
+                >
+                  <option value="">상품을 선택해주세요</option>
+                  {availableProducts.map((product) => (
+                    <option key={product.id} value={product.id}>
+                      {product.name} ·{' '}
+                      {product.type === 'months'
+                        ? `${product.durationMonths}개월`
+                        : `${product.totalSessions}회`}
+                    </option>
+                  ))}
+                </SelectControl>
+              </label>
+              {productNotice && (
+                <p className="purchase-product-notice" id="purchase-product-restriction">
+                  <Info size={14} aria-hidden="true" />
+                  <span>{productNotice}</span>
+                </p>
+              )}
+            </div>
             <label>
               결제 수단
               <SelectControl
@@ -597,6 +618,11 @@ function PurchaseForm({
                 : '구매 기간·실제 결제·판매 조건과 시작일 포함·토요일/공휴일 자동 연장 제외 조건을 회원 계약에 명시했음을 확인했습니다'}
             </label>
           </fieldset>
+          {mutation.dateChanged && !hasStartOverlap && (
+            <p className="form-error" role="alert">
+              이용 날짜가 바뀌었어요. 구매 조건을 확인한 뒤 다시 저장해 주세요.
+            </p>
+          )}
           {mutation.error && !hasStartOverlap && (
             <p className="form-error" role="alert">
               {mutation.error}
@@ -608,8 +634,16 @@ function PurchaseForm({
               <Button
                 type="button"
                 variant="outline"
+                ref={reloadButton}
                 disabled={mutation.reloading}
-                onClick={() => void mutation.reload()}
+                onClick={() => {
+                  void mutation.reload().then(() => {
+                    requestAnimationFrame(() => {
+                      if (document.activeElement === document.body)
+                        (reloadButton.current ?? productField.current)?.focus()
+                    })
+                  })
+                }}
               >
                 최신 정보 다시 조회
               </Button>
@@ -636,6 +670,15 @@ function PurchaseForm({
           </div>
         </form>
       </section>
+      {open && mutation.saveConflict && (
+        <AdminSaveConflictDialog
+          conflict={mutation.saveConflict}
+          onConfirm={() => {
+            mutation.dismissSaveConflict()
+            requestAnimationFrame(() => (reloadButton.current ?? productField.current)?.focus())
+          }}
+        />
+      )}
     </AdminActionDialog>
   )
 }

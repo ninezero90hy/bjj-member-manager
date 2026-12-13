@@ -1,3 +1,4 @@
+import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { Button } from '../components/ui/button'
 import { Badge } from '../components/ui/badge'
 import { Table } from '../components/ui/table'
@@ -11,7 +12,7 @@ import { AdminActionDialog } from '../components/AdminActionDialog'
 import { PageHeading } from '../components/shared'
 import { useBranch } from '../hooks/useBranch'
 import { useAdminAuth } from '../hooks/useAdminAuth'
-import { useAdminMutation } from '../hooks/useAdminMutation'
+import { useProductAdminMutation } from '../hooks/useProductAdminMutation'
 import { useAdminRouteFetcher } from '../hooks/useAdminRouteFetcher'
 import { productManagement } from '../services/productManagement'
 import { settingsRouteSearch } from '../services/settingsRoutes'
@@ -73,6 +74,9 @@ function ProductForm({
   open,
   onClose,
   onSaved,
+  onConflictRefresh,
+  refreshingConflict,
+  conflictRefreshFailed,
 }: {
   branchId: string
   branchName: string
@@ -80,9 +84,12 @@ function ProductForm({
   open: boolean
   onClose: () => void
   onSaved: () => void
+  onConflictRefresh: () => void
+  refreshingConflict: boolean
+  conflictRefreshFailed: boolean
 }) {
   const [draft, setDraft] = useState(() => productFormDraft(product))
-  const mutation = useAdminMutation()
+  const mutation = useProductAdminMutation(branchId, product)
   const weeklyDaysHint = useId()
   const quantityInput = useRef<HTMLInputElement>(null)
   const title = product ? '상품 수정' : '상품 등록'
@@ -91,7 +98,7 @@ function ProductForm({
       open={open}
       title={title}
       description={product ? `${branchName} · ${product.name}` : branchName}
-      closeDisabled={mutation.locked}
+      closeDisabled={mutation.locked || mutation.busy || refreshingConflict}
       onClose={onClose}
     >
       <section aria-label={title}>
@@ -229,22 +236,29 @@ function ProductForm({
             달력 개월·시작일 포함. 새 구매 계약에 토요일·공휴일 자동 연장 제외 조건을 명시하세요.
             기존 계약·확정 종료일은 유지됩니다.
           </p>
-          {mutation.error && (
-            <p className="form-error" role="alert">
-              {mutation.error}
-            </p>
-          )}
+          <AdminMutationFeedback
+            mutation={mutation}
+            open={open}
+            onRefresh={onConflictRefresh}
+            refreshing={refreshingConflict}
+            refreshFailed={conflictRefreshFailed}
+          />
           <div className="toolbar admin-action-footer">
             <Button
               size="lg"
               variant="outline"
               type="button"
-              disabled={mutation.locked}
+              disabled={mutation.locked || mutation.busy || refreshingConflict}
               onClick={onClose}
             >
               취소
             </Button>
-            <Button size="lg" variant="default" disabled={mutation.busy} type="submit">
+            <Button
+              size="lg"
+              variant="default"
+              disabled={mutation.busy || mutation.refreshRequired}
+              type="submit"
+            >
               {mutation.locked ? '저장 결과 확인' : '저장'}
             </Button>
           </div>
@@ -265,6 +279,7 @@ function ProductCatalog() {
     epoch: number
   }>()
   const [savedEpoch, setSavedEpoch] = useState<number>()
+  const [conflictRefresh, setConflictRefresh] = useState(false)
   const retryPending = useRef(false)
   const retryButton = useRef<HTMLButtonElement>(null)
   const saveNotice = useRef<HTMLParagraphElement>(null)
@@ -284,9 +299,16 @@ function ProductCatalog() {
     if (error) retryButton.current?.focus()
     if (result && saved) saveNotice.current?.focus()
   }, [state.loading, error, result, saved])
+  const conflictRefreshComplete = conflictRefresh && !state.loading && Boolean(result)
+  function refreshAfterConflict() {
+    setConflictRefresh(true)
+    setRevision((current) => current + 1)
+  }
   function openEditor(product?: ManagedProduct) {
+    setConflictRefresh(false)
     setSavedEpoch(undefined)
     if (
+      !conflictRefreshComplete &&
       editor &&
       editor.epoch === epoch &&
       editor.product?.id === product?.id &&
@@ -313,7 +335,7 @@ function ProductCatalog() {
           <Plus size={18} aria-hidden="true" /> 상품 등록
         </Button>
       </div>
-      {editor && editor.epoch === epoch && mode === 'authenticated' && (
+      {!conflictRefreshComplete && editor && editor.epoch === epoch && mode === 'authenticated' && (
         <ProductForm
           key={`${editor.product?.id ?? 'new'}:${editor.product?.version ?? 'new'}`}
           branchId={branch.id}
@@ -322,6 +344,9 @@ function ProductCatalog() {
           open={editor.opened}
           onClose={closeEditor}
           onSaved={() => finishSave(editor.epoch)}
+          onConflictRefresh={refreshAfterConflict}
+          refreshingConflict={conflictRefresh && state.loading}
+          conflictRefreshFailed={conflictRefresh && Boolean(error)}
         />
       )}
       {saved && (

@@ -1,3 +1,4 @@
+import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { Button } from '../components/ui/button'
 import { Textarea } from '../components/ui/textarea'
 import { useEffect, useRef, useState } from 'react'
@@ -7,7 +8,7 @@ import { MemberDialogDescription } from '../components/shared'
 import type { ManagedMember } from '../domain/memberManagement'
 import type { MembershipPauseHistory } from '../domain/types'
 import { planPauseResolution } from '../domain/membership'
-import { useAdminMutation } from '../hooks/useAdminMutation'
+import { useMemberAdminMutation } from '../hooks/useMemberAdminMutation'
 import { saveMembershipPauseResolution } from '../services/membershipPauseResolution'
 
 /** 휴회별 초안과 저장 상태를 유지하며 취소 또는 조기 복귀의 작업 창을 연결한다. */
@@ -31,7 +32,7 @@ export function MembershipPauseResolutionPanel({
   onClose: () => void
 }) {
   const [input, setInput] = useState({ reason: '', confirmed: false })
-  const mutation = useAdminMutation()
+  const mutation = useMemberAdminMutation(member)
   const opener = useRef<HTMLButtonElement>(null)
   const focusFrame = useRef<number | undefined>(undefined)
   useEffect(() => () => cancelAnimationFrame(focusFrame.current ?? 0), [])
@@ -131,7 +132,7 @@ export function MembershipPauseResolutionPanel({
           open
           title={label}
           description={<MemberDialogDescription name={member.name} phone={member.phone} />}
-          closeDisabled={mutation.locked}
+          closeDisabled={mutation.locked || mutation.busy}
           onClose={closeDialog}
         >
           <section aria-label={`${label} ${pause.requestedStartDate}`}>
@@ -218,17 +219,20 @@ export function MembershipPauseResolutionPanel({
                   회수 일수·실제 휴회·변경 전후 날짜를 확인했습니다
                 </label>
               </fieldset>
-              {mutation.error && (
-                <p className="form-error" role="alert">
-                  {mutation.error}
-                </p>
-              )}
+              <AdminMutationFeedback
+                mutation={mutation}
+                open={open}
+                onRefresh={() => {
+                  closeDialog()
+                  onSaved()
+                }}
+              />
               <div className="toolbar admin-action-footer">
                 <Button
                   size="lg"
                   type="button"
                   variant="outline"
-                  disabled={mutation.locked}
+                  disabled={mutation.locked || mutation.busy}
                   onClick={closeDialog}
                 >
                   취소
@@ -237,7 +241,11 @@ export function MembershipPauseResolutionPanel({
                   size="lg"
                   variant="default"
                   type="submit"
-                  disabled={mutation.busy || (!mutation.locked && !input.confirmed)}
+                  disabled={
+                    mutation.busy ||
+                    mutation.refreshRequired ||
+                    (!mutation.locked && !input.confirmed)
+                  }
                 >
                   {mutation.locked ? '같은 요청 다시 확인' : '저장'}
                 </Button>

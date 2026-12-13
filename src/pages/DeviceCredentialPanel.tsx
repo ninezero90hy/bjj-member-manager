@@ -1,3 +1,4 @@
+import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { CircleAlert } from 'lucide-react'
 import { AdminPortalActionDialog } from '../components/AdminPortalActionDialog'
@@ -6,7 +7,7 @@ import { Button } from '../components/ui/button'
 import { Textarea } from '../components/ui/textarea'
 import type { KioskDevice } from '../domain/kioskDevice'
 import { newDeviceCredential } from '../domain/kioskDevice'
-import { useAdminMutation } from '../hooks/useAdminMutation'
+import { useDeviceAdminMutation } from '../hooks/useDeviceAdminMutation'
 import { deviceManagement } from '../services/deviceManagement'
 /** 발급 확인 때 만든 원문을 요청 재확인과 현재 화면에서만 유지하고 닫기·지점 이동 시 폐기한다. */
 export function DeviceCredentialPanel({
@@ -15,6 +16,9 @@ export function DeviceCredentialPanel({
   open,
   onClose,
   onSaved,
+  onConflictRefresh,
+  refreshingConflict,
+  conflictRefreshFailed,
   openerRef,
 }: {
   device: KioskDevice
@@ -22,9 +26,12 @@ export function DeviceCredentialPanel({
   open: boolean
   onClose: () => void
   onSaved: () => void
+  onConflictRefresh: () => void
+  refreshingConflict: boolean
+  conflictRefreshFailed: boolean
   openerRef: RefObject<HTMLButtonElement | null>
 }) {
-  const mutation = useAdminMutation()
+  const mutation = useDeviceAdminMutation(device)
   const [confirmed, setConfirmed] = useState(false)
   const [credential, setCredential] = useState('')
   const [saved, setSaved] = useState(false)
@@ -143,22 +150,29 @@ export function DeviceCredentialPanel({
           />
           기기와 기존 코드 교체를 확인했습니다
         </label>
-        {mutation.error && (
-          <p className="form-error" role="alert">
-            {mutation.error}
-          </p>
-        )}
+        <AdminMutationFeedback
+          mutation={mutation}
+          open={open}
+          onRefresh={onConflictRefresh}
+          refreshing={refreshingConflict}
+          refreshFailed={conflictRefreshFailed}
+        />
         <div className="admin-action-footer">
           <Button
             size="lg"
             variant="outline"
             type="button"
-            disabled={mutation.locked}
+            disabled={mutation.locked || mutation.busy || refreshingConflict}
             onClick={closeDialog}
           >
             취소
           </Button>
-          <Button size="lg" variant="default" type="submit" disabled={mutation.busy}>
+          <Button
+            size="lg"
+            variant="default"
+            type="submit"
+            disabled={mutation.busy || mutation.refreshRequired}
+          >
             {mutation.locked ? '저장 결과 확인' : '연결 코드 발급 확정'}
           </Button>
         </div>
@@ -176,7 +190,7 @@ export function DeviceCredentialPanel({
           ? `${device.name}에 연결 코드를 입력해주세요.`
           : '기존 코드를 사용하는 태블릿은 즉시 연결이 해제됩니다. 새 코드를 해당 태블릿에 직접 전달해주세요.'
       }
-      closeDisabled={mutation.locked}
+      closeDisabled={mutation.locked || mutation.busy || refreshingConflict}
       busy={mutation.busy}
       onClose={closeDialog}
     >
