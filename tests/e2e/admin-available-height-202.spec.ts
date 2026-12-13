@@ -2,7 +2,7 @@ import {
   resolveAttendanceRange,
   parseAttendanceRangeSearch,
 } from '../../src/domain/adminAttendance.ts'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { AdminSession } from '../../src/domain/admin.ts'
 import type { AdminDashboard } from '../../src/domain/adminDashboard.ts'
 import type { ManagedMember, MemberList } from '../../src/domain/memberManagement.ts'
@@ -14,7 +14,7 @@ const directoryMembers: ManagedMember[] = Array.from({ length: 25 }, (_, index) 
   id: `directory-height-${index}`,
   branchId: 'rouge-suwon',
   name: `높이회원 ${String(index).padStart(2, '0')}`,
-  phone: '01000000000',
+  phone: `010000000${String(index).padStart(2, '0')}`,
   registeredDate: today,
   note: '',
   belt: 'white',
@@ -33,25 +33,26 @@ const directoryMembers: ManagedMember[] = Array.from({ length: 25 }, (_, index) 
   },
 }))
 
+const heightProduct: ManagedProduct = {
+  id: directoryProductId,
+  branchId: 'rouge-suwon',
+  name: '높이 검증 상품',
+  type: 'months',
+  durationMonths: 1,
+  weeklyAttendanceDays: 7,
+  isActive: true,
+  version: 1,
+  salesTerms: '',
+}
+
 async function memberDirectory(page: Page, includeFilterDecoys = false) {
   await session(page)
-  const product: ManagedProduct = {
-    id: directoryProductId,
-    branchId: 'rouge-suwon',
-    name: '높이 검증 상품',
-    type: 'months',
-    durationMonths: 1,
-    weeklyAttendanceDays: 7,
-    isActive: true,
-    version: 1,
-    salesTerms: '',
-  }
-  const otherProduct = { ...product, id: 'other-height-product', name: '다른 검증 상품' }
-  const entries = directoryMembers.map((member) => ({ member, productId: product.id }))
+  const otherProduct = { ...heightProduct, id: 'other-height-product', name: '다른 검증 상품' }
+  const entries = directoryMembers.map((member) => ({ member, productId: heightProduct.id }))
   if (includeFilterDecoys) {
     const decoy = directoryMembers[0]
     entries.unshift(
-      { member: { ...decoy, id: 'filter-name', name: '다른이름' }, productId: product.id },
+      { member: { ...decoy, id: 'filter-name', name: '다른이름' }, productId: heightProduct.id },
       {
         member: {
           ...decoy,
@@ -60,14 +61,14 @@ async function memberDirectory(page: Page, includeFilterDecoys = false) {
           status: 'expired',
           membership: {
             id: 'filter-expired-period',
-            productName: product.name,
+            productName: heightProduct.name,
             startDate: '2026-09-01',
             endDate: '2026-09-30',
             status: 'active',
             pauses: [],
           },
         },
-        productId: product.id,
+        productId: heightProduct.id,
       },
       {
         member: {
@@ -88,7 +89,7 @@ async function memberDirectory(page: Page, includeFilterDecoys = false) {
     )
   }
   await page.route('**/api/admin/dojos/rouge-suwon/products', (route) =>
-    route.fulfill({ json: { branchId: 'rouge-suwon', products: [product, otherProduct] } }),
+    route.fulfill({ json: { branchId: 'rouge-suwon', products: [heightProduct, otherProduct] } }),
   )
   await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) => {
     const parameters = new URL(route.request().url()).searchParams
@@ -101,7 +102,7 @@ async function memberDirectory(page: Page, includeFilterDecoys = false) {
       members: entries
         .filter(
           ({ member, productId }) =>
-            member.name.includes(q) &&
+            (member.name.includes(q) || member.phone.includes(q)) &&
             (status === 'all' || member.status === status) &&
             (!productIds || productIds.includes(productId)),
         )
@@ -286,7 +287,7 @@ test('회원 짧음·빈결과·760↔761·320/390·낮은창·확대 흐름', a
     await previous.press('Tab')
     await expect(last).toBeFocused()
     await expect(last).toBeInViewport()
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width)
+    await expectNoDocumentHorizontalOverflow(page)
     const flow = await list.evaluate((element) => ({
       height: element.clientHeight,
       scroll: element.scrollHeight,
@@ -557,10 +558,10 @@ test('현황 짧은/빈/구응답·긴이름·같은뒤4·반응형 경계를 �
   }
 })
 
-async function attendance(page: Page) {
+async function attendance(page: Page, products: ManagedProduct[] = []) {
   await session(page)
   await page.route('**/api/admin/dojos/rouge-suwon/products', (route) =>
-    route.fulfill({ json: { branchId: 'rouge-suwon', products: [] } }),
+    route.fulfill({ json: { branchId: 'rouge-suwon', products } }),
   )
   const rangeFor = (url: URL) =>
     resolveAttendanceRange(parseAttendanceRangeSearch(url.searchParams, today), today)
@@ -727,4 +728,258 @@ test('출석 760↔761·320/390·긴달력·문서 흐름과 선택/초점', asy
     })
     await page.screenshot({ path: testInfo.outputPath(`attendance-${width}.png`), fullPage: true })
   }
+})
+
+function searchResponseGate() {
+  let resolve: (() => void) | undefined
+  const promise = new Promise<void>((release) => {
+    resolve = release
+  })
+  return { promise, release: () => resolve?.() }
+}
+
+async function searchBoundaries(page: Page, card: Locator, filters: Locator) {
+  const heading = page.locator('main').getByRole('heading', { level: 1 })
+  return Promise.all(
+    [heading, filters, card].map((element) =>
+      element.evaluate((node) => {
+        const { x, width } = node.getBoundingClientRect()
+        return { x, width }
+      }),
+    ),
+  )
+}
+
+async function expectNoDocumentHorizontalOverflow(page: Page) {
+  const width = await page.evaluate(() => {
+    const root = document.documentElement
+    return { content: root.scrollWidth, visible: root.clientWidth }
+  })
+  expect(width.content).toBeLessThanOrEqual(width.visible)
+}
+
+const visibleScrollbarTest = test.extend({
+  context: async ({ playwright, baseURL, isMobile, hasTouch }, runTest) => {
+    const browser = await playwright.chromium.launch({
+      executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined,
+      ignoreDefaultArgs: ['--hide-scrollbars'],
+    })
+    try {
+      const context = await browser.newContext({ baseURL, isMobile, hasTouch })
+      await runTest(context)
+    } finally {
+      await browser.close()
+    }
+  },
+})
+
+visibleScrollbarTest.describe('검색 레이아웃 #216 · 폭을 차지하는 스크롤바', () => {
+  visibleScrollbarTest.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      document.addEventListener('DOMContentLoaded', () => {
+        const style = document.createElement('style')
+        style.textContent = 'html::-webkit-scrollbar { width: 15px; height: 15px; }'
+        document.head.append(style)
+      })
+    })
+  })
+
+  for (const viewport of [
+    { width: 1916, height: 929 },
+    { width: 1280, height: 800 },
+    { width: 390, height: 844 },
+    { width: 320, height: 844 },
+  ]) {
+    visibleScrollbarTest(
+      `회원 관리 이름·전화번호·상품·상태·오류 조회에서 너비 유지 ${viewport.width}`,
+      async ({ page }) => {
+        await page.setViewportSize(viewport)
+        await memberDirectory(page)
+        const directory = page.locator('.member-directory')
+        const card = directory.locator('.panel')
+        const filters = card.locator('.member-filters')
+        const results = card.locator('.member-results')
+        const input = filters.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })
+        const status = filters.getByRole('combobox', { name: '회원권 상태' })
+        const product = filters.getByRole('button', { name: /회원권 상품/ })
+        let response: Promise<void> | undefined
+        await page.route('**/api/admin/dojos/rouge-suwon/members?*', async (route) => {
+          const q = new URL(route.request().url()).searchParams.get('q')
+          if (response) await response
+          if (q === '가상오류') {
+            await route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+            return
+          }
+          await route.fallback()
+        })
+
+        await page.evaluate(async () => {
+          await document.fonts.ready
+        })
+        const initial = await searchBoundaries(page, card, filters)
+        async function expectAligned() {
+          expect(await searchBoundaries(page, card, filters)).toEqual(initial)
+          await expectNoDocumentHorizontalOverflow(page)
+        }
+        async function search(
+          changeQuery: () => Promise<unknown>,
+          expectResult: () => Promise<void>,
+        ) {
+          const gate = searchResponseGate()
+          response = gate.promise
+          try {
+            await changeQuery()
+            await expect(results).toHaveAttribute('aria-busy', 'true')
+            await expectAligned()
+            if (viewport.width >= 1280) {
+              const overflow = await page.evaluate(
+                () => document.documentElement.scrollHeight - innerHeight,
+              )
+              expect(overflow).toBe(0)
+            }
+          } finally {
+            gate.release()
+            response = undefined
+          }
+          await expect(results).toHaveAttribute('aria-busy', 'false')
+          await expectResult()
+          await expectAligned()
+        }
+
+        await search(
+          () => input.fill('높이회원 00'),
+          () => expect(page.getByRole('row')).toHaveCount(2),
+        )
+        await search(
+          () => input.fill('01000000024'),
+          () => expect(page.getByRole('link', { name: '높이회원 24 상세 조회' })).toBeVisible(),
+        )
+        await search(
+          () => status.selectOption('active'),
+          async () => {
+            await expect(page).toHaveURL(/[?&]status=active(?:&|$)/)
+            await expect(page.getByRole('row')).toHaveCount(2)
+          },
+        )
+        await product.click()
+        const productSearch = filters.getByRole('searchbox', { name: '상품명 검색' })
+        await productSearch.fill('존재하지 않는 상품')
+        await expect(filters.getByText('일치하는 상품이 없습니다.')).toBeVisible()
+        await expectAligned()
+        await productSearch.fill('')
+        await search(
+          () => filters.getByRole('option', { name: '높이 검증 상품', exact: true }).click(),
+          () => expect(page).toHaveURL(/productIds=height-product/),
+        )
+        await search(
+          () => filters.getByRole('button', { name: '모두 해제', exact: true }).click(),
+          () => expect(page).not.toHaveURL(/productIds=/),
+        )
+        await productSearch.press('Escape')
+        await expect(product).toBeFocused()
+        await search(
+          () => input.fill('없는 회원'),
+          () => expect(card.getByRole('heading', { name: '검색 결과가 없습니다' })).toBeVisible(),
+        )
+        await search(
+          () => input.fill('가상오류'),
+          () => expect(card.getByRole('alert')).toContainText('회원 정보를 불러오지 못했습니다'),
+        )
+        await search(
+          () => input.fill(''),
+          () => expect(page.getByRole('row')).toHaveCount(26),
+        )
+      },
+    )
+  }
+
+  for (const width of [320, 390]) {
+    visibleScrollbarTest(
+      `출석 기록의 이름·상품명 검색과 문서 가로 넘침 ${width}`,
+      async ({ page }) => {
+        await page.setViewportSize({ width, height: 844 })
+        const card = await attendance(page, [heightProduct])
+        const filters = card.locator('.attendance-range-filter')
+        const initial = await searchBoundaries(page, card, filters)
+        const name = filters.getByRole('searchbox', { name: '이름', exact: true })
+        const query = filters.getByRole('button', { name: '조회', exact: true })
+        const product = filters.getByRole('button', { name: /회원권 상품/ })
+        expect(await page.evaluate(() => innerWidth - document.body.clientWidth)).toBeGreaterThan(0)
+        await expectNoDocumentHorizontalOverflow(page)
+        const pending = searchResponseGate()
+        await page.route('**/api/admin/dojos/rouge-suwon/attendances/members?*', async (route) => {
+          if (new URL(route.request().url()).searchParams.get('q') === '없는 가상 회원')
+            await pending.promise
+          await route.fallback()
+        })
+        try {
+          await name.fill('없는 가상 회원')
+          await query.click()
+          await expect(card).toHaveAttribute('aria-busy', 'true')
+          expect(await searchBoundaries(page, card, filters)).toEqual(initial)
+          await expectNoDocumentHorizontalOverflow(page)
+        } finally {
+          pending.release()
+        }
+        await expect(card.getByText('검색 결과가 없습니다.', { exact: true })).toBeVisible()
+        expect(await searchBoundaries(page, card, filters)).toEqual(initial)
+        await expectNoDocumentHorizontalOverflow(page)
+
+        await product.click()
+        const productSearch = filters.getByRole('searchbox', { name: '상품명 검색' })
+        await productSearch.fill('존재하지 않는 상품')
+        await expect(filters.getByText('일치하는 상품이 없습니다.')).toBeVisible()
+        expect(await searchBoundaries(page, card, filters)).toEqual(initial)
+        await productSearch.press('Escape')
+        await expect(product).toBeFocused()
+        await name.fill('')
+        await query.click()
+        await expect(card.getByRole('button', { name: /가상회원.*출석 기록 보기/ })).toHaveCount(40)
+        expect(await searchBoundaries(page, card, filters)).toEqual(initial)
+        await expectNoDocumentHorizontalOverflow(page)
+      },
+    )
+  }
+
+  visibleScrollbarTest(
+    '미리보기 회원 관리에서 검색 결과가 비어도 본문이 이동하지 않는다',
+    async ({ page }) => {
+      await page.setViewportSize({ width: 1916, height: 700 })
+      await page.route('**/api/admin/auth/config', (route) =>
+        route.fulfill({ json: { enabled: false, configured: false, previewEnabled: true } }),
+      )
+      await page.goto('/admin/suwon/members')
+      const card = page.locator('.member-directory .panel')
+      const filters = card.locator('.toolbar')
+      const input = filters.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })
+      await expect(card.getByRole('row').first()).toBeVisible()
+      const initial = await searchBoundaries(page, card, filters)
+      await input.fill('미리보기에서 검색 결과가 없는 회원')
+      await expect(card.getByRole('heading', { name: '검색 결과가 없습니다' })).toBeVisible()
+      expect(await searchBoundaries(page, card, filters)).toEqual(initial)
+      await expectNoDocumentHorizontalOverflow(page)
+    },
+  )
+})
+
+visibleScrollbarTest.describe('검색 레이아웃 #216 · 오버레이 스크롤바', () => {
+  visibleScrollbarTest.use({ isMobile: true, hasTouch: true })
+
+  visibleScrollbarTest('회원 관리의 검색 결과가 달라져도 본문 폭 유지', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await memberDirectory(page)
+    const card = page.locator('.member-directory .panel')
+    const filters = card.locator('.member-filters')
+    const initial = await searchBoundaries(page, card, filters)
+    const viewport = await page.evaluate(() => ({
+      reserved: innerWidth - document.body.clientWidth,
+      overflow: document.documentElement.scrollHeight - innerHeight,
+    }))
+    expect(viewport.reserved).toBe(0)
+    expect(viewport.overflow).toBeGreaterThan(0)
+    await filters.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }).fill('없는 회원')
+    await expect(card.getByRole('heading', { name: '검색 결과가 없습니다' })).toBeVisible()
+    expect(await searchBoundaries(page, card, filters)).toEqual(initial)
+    await expectNoDocumentHorizontalOverflow(page)
+  })
 })

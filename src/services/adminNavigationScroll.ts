@@ -1,5 +1,6 @@
 import type { createBrowserRouter } from 'react-router'
 import { isAdminNavigation } from './adminRouteNavigation'
+import { isMemberFilterNavigation } from './adminInPageNavigation'
 
 const SCROLL_ROUNDING_RESERVE_PX = 2
 
@@ -18,8 +19,14 @@ export function preserveAdminNavigationScroll(router: ReturnType<typeof createBr
       return
     }
     if (previousBodyMinHeight !== undefined) return
+    const { scrollY, innerHeight } = window
+    if (
+      scrollY <= 0 &&
+      isMemberFilterNavigation(state.location.pathname, state.navigation.location)
+    )
+      return
     previousBodyMinHeight = document.body.style.minHeight
-    document.body.style.minHeight = `${window.scrollY + window.innerHeight + SCROLL_ROUNDING_RESERVE_PX}px`
+    document.body.style.minHeight = `${scrollY + innerHeight + SCROLL_ROUNDING_RESERVE_PX}px`
   })
   return () => {
     unsubscribe()

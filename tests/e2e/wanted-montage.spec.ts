@@ -402,7 +402,7 @@ for (const width of [1280, 390]) {
     expect(headerBounds).not.toBeNull()
     if (!headerBounds) throw new Error('콘솔 헤더 배치 관측 실패')
     expect(headerBounds.x).toBe(0)
-    expect(headerBounds.width).toBe(width)
+    expect(headerBounds.width).toBe(await page.evaluate(() => document.body.clientWidth))
     if (width === 1280) {
       const sidebarBounds = await page.locator('.sidebar').boundingBox()
       if (!sidebarBounds) throw new Error('콘솔 메뉴 배치 관측 실패')
