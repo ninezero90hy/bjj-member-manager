@@ -269,7 +269,7 @@ export function AdminLayout({
             )}
             {!returning && session && (
               <div className="admin-session-control" data-return-protected>
-                <span>{session.admin.name}</span>
+                <span className="person-name">{session.admin.name}</span>
                 <Button size="lg" variant="outline" onClick={() => void logout()}>
                   로그아웃
                 </Button>

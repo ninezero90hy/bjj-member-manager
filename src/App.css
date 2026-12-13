@@ -178,10 +178,40 @@
   line-height: 20px;
   font-weight: 600;
 }
+.person-name,
+.member-directory-scroll td:first-child strong {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.history-person-name {
+  max-width: clamp(12ch, 18vw, 40ch);
+}
+.person-name-description {
+  display: flex;
+  min-width: 0;
+  column-gap: 0.25em;
+}
+.person-name-description > :not(.person-name) {
+  flex-shrink: 0;
+}
+.person-name-description .account-email {
+  min-width: 0;
+  flex-shrink: 1;
+  overflow-wrap: anywhere;
+}
 .admin-session-control {
+  min-width: 0;
+  max-width: 48%;
   display: flex;
   align-items: center;
   gap: 12px;
+}
+.admin-session-control button {
+  flex-shrink: 0;
 }
 .account-page {
   --action-hover: var(--ui-foreground);
@@ -227,6 +257,7 @@
 }
 .account-directory-row > div {
   min-width: 0;
+  flex: 1;
   overflow-wrap: anywhere;
 }
 .account-directory-row strong,
@@ -757,6 +788,13 @@ a.button-primary:not([data-slot='button']):hover {
   line-height: 20px;
   overflow-wrap: anywhere;
 }
+.member-summary > div,
+.page-heading > div:has(.person-name) {
+  min-width: 0;
+}
+.member-summary > .status-badge {
+  flex-shrink: 0;
+}
 .member-summary a {
   display: inline-flex;
   align-items: center;
@@ -1018,10 +1056,7 @@ a.button-primary:not([data-slot='button']):hover {
   outline-offset: 2px;
 }
 .member-directory-scroll td:first-child strong {
-  display: block;
   width: 10rem;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 .member-directory-scroll table {
   min-width: 900px;
@@ -1254,12 +1289,14 @@ body
 .member-summary-heading h1 {
   margin: 0;
   font-size: 24px;
-  overflow-wrap: anywhere;
 }
 .member-summary-identity {
   display: flex;
   align-items: center;
   gap: 16px;
+  min-width: 0;
+}
+.member-summary-identity > div {
   min-width: 0;
 }
 .member-summary-phone {
@@ -1331,8 +1368,10 @@ body
 .member-summary-title {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 12px;
+}
+.member-summary-title .status-badge {
+  flex-shrink: 0;
 }
 .member-summary-grid {
   display: grid;
@@ -2477,6 +2516,7 @@ body td > a {
 }
 .kiosk-candidates {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   margin: 25px 0;
 }
@@ -2494,7 +2534,8 @@ body td > a {
   color: var(--action-color);
   touch-action: manipulation;
 }
-.candidate-button span {
+.candidate-button .candidate-action {
+  flex: 0 0 auto;
   font-size: 12px;
 }
 .candidate-button:hover {
@@ -2532,15 +2573,67 @@ body td > a {
   outline-offset: 2px;
 }
 
-.candidate-button .candidate-name {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-size: inherit;
+.kiosk-card .candidate-button {
+  height: auto;
+  column-gap: 8px;
 }
 
-.candidate-button span + span {
+.candidate-name {
+  min-width: 0;
+  font-size: inherit;
+  line-height: 1.4;
+}
+
+.candidate-name-split {
+  display: inline-flex;
+  max-width: 100%;
+}
+
+.candidate-name-start,
+.kiosk-result-name-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.candidate-name-end {
   flex: 0 0 auto;
-  margin-left: 8px;
+}
+
+.kiosk-short-name {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.kiosk-candidate-full-names {
+  min-width: 0;
+  color: var(--kiosk-primary);
+  text-align: left;
+}
+
+.kiosk-candidate-full-names summary {
+  align-content: center;
+  min-height: 48px;
+  padding: 8px;
+  cursor: pointer;
+}
+
+.kiosk-candidate-full-names summary:focus-visible {
+  outline: 2px solid var(--kiosk-focus);
+  outline-offset: 2px;
+}
+
+.kiosk-candidate-full-names li {
+  padding-block: 4px;
+  overflow-wrap: anywhere;
+}
+
+.kiosk-result-name {
+  display: inline-flex;
+  max-width: 100%;
+  vertical-align: bottom;
 }
 
 .kiosk-result h1 {

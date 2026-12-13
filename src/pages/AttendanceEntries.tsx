@@ -54,7 +54,9 @@ export function AttendanceEntries({
             <tr key={entry.id}>
               {showMember && (
                 <td>
-                  <Link to={`/admin/${branch.slug}/members/${entry.memberId}`}>{entry.name}</Link>
+                  <Link to={`/admin/${branch.slug}/members/${entry.memberId}`}>
+                    <span className="person-name">{entry.name}</span>
+                  </Link>
                 </td>
               )}
               <td>{entry.attendanceDate}</td>

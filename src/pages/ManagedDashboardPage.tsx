@@ -111,7 +111,7 @@ export function ManagedDashboardPage() {
                         <tr key={member.id}>
                           <td data-label="회원">
                             <Link to={`${adminPath}/members/${encodeURIComponent(member.id)}`}>
-                              {member.name}
+                              <span className="person-name">{member.name}</span>
                               {effectiveSort !== 'default' && (
                                 <span className="helper-text">
                                   {' '}

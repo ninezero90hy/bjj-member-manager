@@ -82,7 +82,9 @@ function MemberChangeTable({ entries }: { entries: MemberChange[] }) {
                           {formatKoreanDateTime(entry.recordedAt)}
                         </time>
                       </td>
-                      <td rowSpan={comparisons.length}>{entry.recordedBy}</td>
+                      <td rowSpan={comparisons.length}>
+                        <span className="person-name history-person-name">{entry.recordedBy}</span>
+                      </td>
                       <td rowSpan={comparisons.length}>
                         {entry.withdrawn ? '탈퇴 처리' : '기본 정보 수정'}
                       </td>

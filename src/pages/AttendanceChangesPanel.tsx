@@ -68,7 +68,9 @@ export function AttendanceChangesPanel({
                   <td>
                     <div className="attendance-audit-reason">{entry.reason || '태블릿 출석'}</div>
                   </td>
-                  <td>{entry.recordedBy}</td>
+                  <td>
+                    <span className="person-name history-person-name">{entry.recordedBy}</span>
+                  </td>
                   <td>{formatKoreanDateTime(entry.recordedAt)}</td>
                   <td>
                     <details className="attendance-audit-details">

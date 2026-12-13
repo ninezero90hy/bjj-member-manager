@@ -99,7 +99,11 @@ function withRecording<Row extends Partial<HistoryRecording>>(
     {
       heading: '처리 관리자',
       wrap: true,
-      value: (row) => <span title={row.recordedById}>{row.recordedBy ?? '-'}</span>,
+      value: (row) => (
+        <span className="person-name history-person-name" title={row.recordedById}>
+          {row.recordedBy ?? '-'}
+        </span>
+      ),
     },
     {
       heading: '기록 시각',
@@ -109,7 +113,12 @@ function withRecording<Row extends Partial<HistoryRecording>>(
 }
 
 const pauseResolutionColumns: HistoryColumn<MembershipPauseHistory>[] = [
-  { heading: '취소·복귀 관리자', value: (row) => row.resolvedBy ?? '-', wrap: true },
+  {
+    heading: '취소·복귀 관리자',
+    value: (row) => (
+      <span className="person-name history-person-name">{row.resolvedBy ?? '-'}</span>
+    ),
+  },
   {
     heading: '취소·복귀 시각',
     value: (row) => (row.resolvedAt ? formatKoreanDateTime(row.resolvedAt) : '-'),
@@ -379,7 +388,10 @@ function PurchaseHistory({
             </time>
           </div>
           <div>취소 사유 {cancellation.reason}</div>
-          <div>취소 관리자 {cancellation.cancelledBy}</div>
+          <div className="person-name-description">
+            <span>취소 관리자 </span>
+            <span className="person-name">{cancellation.cancelledBy}</span>
+          </div>
         </>
       )
     }
@@ -461,7 +473,12 @@ type SessionHistoryRow = {
 const sessionHistoryColumns: HistoryColumn<SessionHistoryRow>[] = [
   { heading: '처리', value: (row) => <Badge className="status-badge">{row.title}</Badge> },
   { heading: '변경 내용', value: (row) => row.details, wrap: true },
-  { heading: '처리 관리자', value: (row) => row.recordedBy ?? '-' },
+  {
+    heading: '처리 관리자',
+    value: (row) => (
+      <span className="person-name history-person-name">{row.recordedBy ?? '-'}</span>
+    ),
+  },
   {
     heading: '기록 시각',
     value: (row) => (row.recordedAt ? formatKoreanDateTime(row.recordedAt) : '-'),

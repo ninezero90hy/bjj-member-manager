@@ -16,6 +16,7 @@ import { hasIndistinguishableKioskNames } from '../domain/kioskLookup'
 import { daysUntil, getMembershipStatus } from '../domain/membership'
 import { memberRepository } from '../services/memberRepository'
 import type { KioskMember } from '../services/memberRepository'
+import { KioskCandidateNames, KioskResultName } from './KioskCandidateNames'
 
 const KIOSK_SAMPLE_HINTS: Readonly<Record<string, string>> = {
   suwon: '샘플 번호: 1004 / 중복 회원: 1001 / 환불: 1007',
@@ -189,7 +190,9 @@ function BranchKiosk({ branch }: { branch: Branch }) {
     if (selected && selectedStatus)
       return (
         <div className="kiosk-result">
-          <h1>{selected.displayName}님</h1>
+          <h1 aria-label={selected.displayName + '님'}>
+            <KioskResultName name={selected.displayName} />
+          </h1>
           <p className="kiosk-instruction">회원권 정보를 확인해주세요.</p>
           <Badge className={`status-badge status-${selectedStatus}`}>
             {statusLabels[selectedStatus]}
@@ -243,21 +246,15 @@ function BranchKiosk({ branch }: { branch: Branch }) {
               return '입력한 번호를 확인하거나 안내 데스크에 문의해주세요.'
             })()}
           </p>
-          <div className="kiosk-candidates">
-            {!ambiguous &&
-              matches.map((member, index) => (
-                <Button
-                  ref={index === 0 ? nextAction : undefined}
-                  variant="outline"
-                  className="candidate-button kiosk-next-action"
-                  key={member.id}
-                  onClick={() => setSelected(member)}
-                >
-                  <span className="candidate-name">{member.displayName}</span>
-                  <span>선택</span>
-                </Button>
-              ))}
-          </div>
+          <KioskCandidateNames
+            candidates={
+              ambiguous
+                ? []
+                : matches.map(({ id, displayName }) => ({ key: id, name: displayName }))
+            }
+            nextAction={nextAction}
+            onSelect={(index) => setSelected(matches[index])}
+          />
           <Button
             ref={ambiguous || matches.length === 0 ? nextAction : undefined}
             variant="outline"

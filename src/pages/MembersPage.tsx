@@ -216,7 +216,10 @@ function PreviewMemberDetailPage() {
         <ArrowLeft size={16} aria-hidden="true" />
         회원 목록
       </Link>
-      <PageHeading eyebrow="MEMBER PROFILE" title={member.name} />
+      <PageHeading
+        eyebrow="MEMBER PROFILE"
+        title={<span className="person-name">{member.name}</span>}
+      />
       <div className="detail-grid">
         <Card className="panel">
           <div className="section-heading">

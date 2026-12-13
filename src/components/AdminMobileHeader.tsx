@@ -189,7 +189,7 @@ export function AdminMobileHeader({
           )}
           {!returning && menu === 'account' && session && (
             <section className="mobile-account-panel" aria-label="현재 계정">
-              <p>{session.admin.name}</p>
+              <p className="person-name">{session.admin.name}</p>
               <Button
                 size="lg"
                 variant="outline"

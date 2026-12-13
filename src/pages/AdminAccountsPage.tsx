@@ -1,3 +1,4 @@
+import { PersonNameDescription } from '../components/shared'
 import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -517,7 +518,7 @@ function AdminDirectoryPanel({
               {directory.requests.map((request) => (
                 <div className="account-directory-row" key={request.id}>
                   <div>
-                    <strong>{request.name}</strong>
+                    <strong className="person-name">{request.name}</strong>
                     <span>{request.email}</span>
                   </div>
                   <Button
@@ -547,7 +548,7 @@ function AdminDirectoryPanel({
               {directory.admins.map((admin) => (
                 <div className="account-directory-row" key={admin.id}>
                   <div>
-                    <strong>{admin.name}</strong>
+                    <strong className="person-name">{admin.name}</strong>
                     <span>{admin.email || '이메일 미등록 계정'}</span>
                     <span>
                       {admin.role === 'super_admin'
@@ -578,7 +579,11 @@ function AdminDirectoryPanel({
             <AdminActionDialog
               open
               title="관리자 승인"
-              description={`${selectedRequest.name} · ${selectedRequest.email}`}
+              description={
+                <PersonNameDescription name={selectedRequest.name}>
+                  <span className="account-email">{selectedRequest.email}</span>
+                </PersonNameDescription>
+              }
               closeDisabled={locked}
               onClose={closeDialog}
             >
@@ -604,7 +609,13 @@ function AdminDirectoryPanel({
             <AdminActionDialog
               open
               title="관리자 권한 변경"
-              description={`${selectedAdmin.name} · ${selectedAdmin.email || '이메일 미등록 계정'}`}
+              description={
+                <PersonNameDescription name={selectedAdmin.name}>
+                  <span className="account-email">
+                    {selectedAdmin.email || '이메일 미등록 계정'}
+                  </span>
+                </PersonNameDescription>
+              }
               closeDisabled={locked}
               onClose={closeDialog}
             >
