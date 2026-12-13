@@ -9,6 +9,7 @@ import {
 } from '../../src/domain/adminAttendance.ts'
 import type { AdminSession } from '../../src/domain/admin.ts'
 import type { AdminDashboard } from '../../src/domain/adminDashboard.ts'
+import type { ManagedProduct } from '../../src/domain/productManagement.ts'
 import { test, expect, type Page, type Request } from '@playwright/test'
 const date = '2026-10-07'
 const suwon = { id: 'rouge-suwon', slug: 'suwon', name: '수원점' }
@@ -2093,13 +2094,10 @@ for (const device of ['desktop', 'mobile'] as const) {
   })
 }
 
-for (const width of [320, 390, 820, 1041, 1280, 1920]) {
+for (const width of [320, 390, 820, 1041, 1280, 1440, 1920]) {
   test(`#247 ${width}px 출석 필터와 정렬의 배치 및 키보드 순서`, async ({ page }) => {
     await page.setViewportSize({ width, height: 940 })
     await session(page)
-    await page.route('**/api/admin/dojos/rouge-suwon/attendances/members?*', (route) =>
-      route.fulfill({ json: attendanceMembers(new URL(route.request().url())) }),
-    )
     await page.route('**/api/admin/dojos/rouge-suwon/products', (route) =>
       route.fulfill({
         json: {
@@ -2117,7 +2115,7 @@ for (const width of [320, 390, 820, 1041, 1280, 1920]) {
               salesTerms: '',
             },
           ],
-        },
+        } satisfies { branchId: string; products: ManagedProduct[] },
       }),
     )
     await page.goto('/admin/suwon/attendance')
@@ -2213,6 +2211,16 @@ test('출석 정렬은 조회 기간 마지막 출석을 쓰고 선택 상세와
             registeredDate: '2025-12-31',
             updatedAt: '2026-10-07T00:00:00.000Z',
           },
+          ...Array.from({ length: 24 }, (_, index) => ({
+            memberId: `example-empty-attendance-${index}`,
+            name: `가상 조회 회원 ${String(index + 1).padStart(2, '0')}`,
+            phoneLast4: '3333',
+            count: 0,
+            expired: false,
+            lastAttendanceDate: null,
+            registeredDate: '2025-01-01',
+            updatedAt: '2026-10-05T00:00:00.000Z',
+          })),
         ],
       },
     })
@@ -2240,9 +2248,16 @@ test('출석 정렬은 조회 기간 마지막 출석을 쓰고 선택 상세와
   await expect(selected).toBeFocused()
   const detail = page.getByRole('region', { name: '선택 회원 출석 기록', exact: true })
   await expect(detail).toContainText('ID earlier')
+  await expect(detail).toContainText('기간 전체 총 2회')
+  await expect(detail.getByRole('columnheader')).toHaveCount(7)
   const beforeSort = listRequests
   const nameFilter = page.getByRole('searchbox', { name: '이름', exact: true })
   await nameFilter.fill('가상 적용 전 검색')
+  const memberList = page.locator('.attendance-calendar-members')
+  await memberList.evaluate((list) => {
+    list.scrollTop = 160
+  })
+  await expect.poll(() => memberList.evaluate((list) => list.scrollTop)).toBe(160)
   const sort = page.getByRole('combobox', { name: '정렬', exact: true })
   await sort.focus()
   for (const [value, name, count] of [
@@ -2263,5 +2278,15 @@ test('출석 정렬은 조회 기간 마지막 출석을 쓰고 선택 상세와
   await expect(longLabel).toHaveCSS('text-overflow', 'ellipsis')
   expect(await longLabel.evaluate((name) => name.scrollWidth > name.clientWidth)).toBe(true)
   await expect(selected).toHaveAccessibleDescription('2회')
+  await expect(page).toHaveURL(/sort=recent/)
+  await expect.poll(() => memberList.evaluate((list) => list.scrollTop)).toBe(160)
+  await expect(detail.getByRole('columnheader')).toHaveCount(7)
+  await expect(detail).toContainText('기간 전체 총 2회')
+  await page.goBack()
+  await expect(sort).toHaveValue('updated')
+  await expect.poll(() => memberList.evaluate((list) => list.scrollTop)).toBe(160)
+  await expect(selected).toHaveAttribute('aria-pressed', 'true')
+  await expect(nameFilter).toHaveValue('가상 적용 전 검색')
+  await expect(detail).toContainText('기간 전체 총 2회')
   expect(listRequests).toBe(beforeSort)
 })
