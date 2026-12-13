@@ -1,5 +1,7 @@
 import { Badge } from '../components/ui/badge'
 import { MembershipPauseResolutionPanel } from './MembershipPauseResolutionPanel'
+import { MembershipPurchaseCancellationDialog } from './MembershipPurchaseCancellationDialog'
+import { statusLabels } from '../config/statusLabels'
 import type { ManagedMember } from '../domain/memberManagement'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode, RefObject } from 'react'
@@ -45,6 +47,8 @@ type HistoryRequest = {
 type HistoryState = HistoryRequest &
   ({ status: 'ready'; history: MemberHistory } | { status: 'error' })
 type HistoryColumn<Row> = { heading: string; value: (row: Row) => ReactNode; wrap?: boolean }
+type HistoryActionTab = '구매 이력' | '휴회 이력'
+type HistoryActionFocus = { version: number; scope: string; tab: HistoryActionTab }
 
 const historyTabs = [
   '구매 이력',
@@ -360,6 +364,117 @@ function HistoryGroup({
   )
 }
 
+function PurchaseHistory({
+  history,
+  authenticated,
+  member,
+  headingRef,
+  onSaved,
+}: {
+  history: MemberHistory
+  authenticated: boolean
+  member?: ManagedMember
+  headingRef: RefObject<HTMLHeadingElement | null>
+  onSaved?: () => void
+}) {
+  const [selection, setSelection] = useState<{
+    purchase: MembershipPurchaseHistory
+    opener: HTMLButtonElement
+  }>()
+  const periodVersion = member?.currentPeriodVersion
+  const canManage =
+    authenticated &&
+    member?.withdrawnAt === null &&
+    member.status !== 'expired' &&
+    member.status !== 'refunded' &&
+    typeof periodVersion === 'number' &&
+    onSaved
+
+  function purchaseStatus(purchase: MembershipPurchaseHistory) {
+    const { cancellation } = purchase
+    if (cancellation) {
+      return (
+        <>
+          <Badge className="status-badge">취소됨</Badge>
+          <div>
+            취소 시각{' '}
+            <time dateTime={cancellation.cancelledAt}>
+              {formatKoreanDateTime(cancellation.cancelledAt)}
+            </time>
+          </div>
+          <div>취소 사유 {cancellation.reason}</div>
+          <div>취소 관리자 {cancellation.cancelledBy}</div>
+        </>
+      )
+    }
+    if (member?.membership?.id === purchase.periodId && member.status !== 'withdrawn')
+      return statusLabels[member.status]
+    if (
+      history.periods.some(
+        (period) => period.id === purchase.periodId && period.status === 'refunded',
+      )
+    )
+      return statusLabels.refunded
+    return '이전 구매'
+  }
+
+  const columns = withRecording(purchaseColumns, authenticated)
+  if (authenticated) {
+    columns.push(
+      { heading: '상태', value: purchaseStatus, wrap: true },
+      {
+        heading: '관리',
+        value: (purchase) => {
+          if (!canManage || purchase.cancellation || purchase.periodId !== member.membership?.id)
+            return '조회 전용'
+          return (
+            <Button
+              size="lg"
+              variant="outline"
+              type="button"
+              onClick={(event) => setSelection({ purchase, opener: event.currentTarget })}
+            >
+              구매 기록 취소
+            </Button>
+          )
+        },
+      },
+    )
+  }
+
+  return (
+    <>
+      <HistoryTable
+        title="구매 이력"
+        rows={history.purchases}
+        columns={columns}
+        headingRef={headingRef}
+      />
+      {selection && canManage && (
+        <MembershipPurchaseCancellationDialog
+          member={member}
+          purchase={selection.purchase}
+          periodVersion={periodVersion}
+          paymentMethods={history.payments
+            .filter((payment) => payment.purchaseId === selection.purchase.id)
+            .map((payment) => paymentMethodLabels[payment.method])}
+          onClose={() => {
+            const { opener } = selection
+            setSelection(undefined)
+            requestAnimationFrame(() => {
+              if (opener.isConnected && opener.getClientRects().length) opener.focus()
+            })
+          }}
+          onSaved={() => {
+            setSelection(undefined)
+            onSaved()
+          }}
+        />
+      )}
+    </>
+  )
+}
+
 type SessionHistoryRow = {
   id: string
   title: string
@@ -406,7 +521,7 @@ function SessionMembershipHistory({
       .filter((purchase) => purchase.durationMonths === null)
       .map((purchase) => ({
         id: purchase.id,
-        title: '구매·연장',
+        title: purchase.cancellation ? '취소됨' : '구매·연장',
         details: [
           purchase.productName,
           `총 ${purchase.totalSessions}회 · 초기 ${purchase.initialRemainingSessions}회`,
@@ -491,8 +606,14 @@ function HistoryRecords({
   selectedTab,
   prefix,
   pauseHeading,
+  purchaseHeading,
+  managedMember,
+  onPurchaseSaved,
 }: {
   pauseHeading: RefObject<HTMLHeadingElement | null>
+  purchaseHeading: RefObject<HTMLHeadingElement | null>
+  managedMember?: ManagedMember
+  onPurchaseSaved?: () => void
   history: MemberHistory
   currentPeriodId?: string
   authenticated: boolean
@@ -514,10 +635,18 @@ function HistoryRecords({
     return <EmptyState title="저장된 이력이 없습니다" />
   }
 
+  const cancelledPeriodIds = new Set(
+    history.purchases
+      .filter((purchase) => purchase.cancellation)
+      .map((purchase) => purchase.periodId),
+  )
   const periodColumns: HistoryColumn<MembershipPeriodHistory>[] = [
     {
       heading: '구분',
-      value: (period) => (period.id === currentPeriodId ? '현재 관리 기간' : '이전 관리 기간'),
+      value: (period) => {
+        if (cancelledPeriodIds.has(period.id)) return '구매가 취소된 기간'
+        return period.id === currentPeriodId ? '현재 관리 기간' : '이전 관리 기간'
+      },
     },
     { heading: '이용기간', value: (period) => formatPeriod(period.startDate, period.endDate) },
     {
@@ -537,10 +666,12 @@ function HistoryRecords({
         <HistoryTable title="이용기간 이력" rows={history.periods} columns={periodColumns} />
       </HistoryGroup>
       <HistoryGroup title="구매 이력" compact={false} selectedTab={selectedTab} prefix={prefix}>
-        <HistoryTable
-          title="구매 이력"
-          rows={history.purchases}
-          columns={withRecording(purchaseColumns, authenticated)}
+        <PurchaseHistory
+          history={history}
+          authenticated={authenticated}
+          member={managedMember}
+          headingRef={purchaseHeading}
+          onSaved={onPurchaseSaved}
         />
       </HistoryGroup>
       <HistoryGroup title="결제 이력" compact={false} selectedTab={selectedTab} prefix={prefix}>
@@ -613,13 +744,13 @@ function ScopedMemberHistoryPanel({
   onSelectTab,
   pendingFocus,
   onFocusHandled,
-  onResolutionSaved,
+  onHistorySaved,
 }: MemberHistoryPanelProps & {
   selectedTab: HistoryTab
   onSelectTab: (tab: HistoryTab) => void
-  pendingFocus: { version: number; scope: string } | undefined
+  pendingFocus: HistoryActionFocus | undefined
   onFocusHandled: () => void
-  onResolutionSaved: () => void
+  onHistorySaved: (tab: HistoryActionTab) => void
 }) {
   const { mode, epoch } = useAdminAuth()
   const authenticated = mode === 'authenticated'
@@ -630,6 +761,8 @@ function ScopedMemberHistoryPanel({
   const prefix = useId()
   const tabButtons = useRef(new Map<HistoryTab, HTMLButtonElement>())
   const pauseHeading = useRef<HTMLHeadingElement>(null)
+  const purchaseHeading = useRef<HTMLHeadingElement>(null)
+  const actionHeading = selectedTab === '구매 이력' ? purchaseHeading : pauseHeading
   const [pauseReturnSlot, setPauseReturnSlot] = useState<HTMLDivElement | null>(null)
   const [selectedPause, setSelectedPause] = useState<string>()
   const [lastOpenedPause, setLastOpenedPause] = useState<string>()
@@ -637,10 +770,18 @@ function ScopedMemberHistoryPanel({
   useEffect(() => {
     if (!pendingFocus || pendingFocus.scope !== focusScope) return
     if (managedMember?.version === pendingFocus.version) return
-    if (!state || selectedTab !== '휴회 이력') return
-    pauseHeading.current?.focus()
+    if (!state || selectedTab !== pendingFocus.tab) return
+    actionHeading.current?.focus()
     if (state.status === 'ready') onFocusHandled()
-  }, [state, selectedTab, managedMember?.version, pendingFocus, focusScope, onFocusHandled])
+  }, [
+    state,
+    selectedTab,
+    actionHeading,
+    managedMember?.version,
+    pendingFocus,
+    focusScope,
+    onFocusHandled,
+  ])
   const managedTabs = authenticated && Boolean(managedMember)
 
   function navigateTabs(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -671,9 +812,9 @@ function ScopedMemberHistoryPanel({
     if (state.status === 'error') {
       return (
         <div role="alert" className="form-error">
-          {selectedTab === '휴회 이력' && (
-            <h3 ref={pauseHeading} tabIndex={-1}>
-              휴회 이력
+          {(selectedTab === '휴회 이력' || (managedTabs && selectedTab === '구매 이력')) && (
+            <h3 ref={actionHeading} tabIndex={-1}>
+              {selectedTab}
             </h3>
           )}
           <p>회원권 이력을 불러오지 못했습니다.</p>
@@ -702,6 +843,15 @@ function ScopedMemberHistoryPanel({
           selectedTab={managedTabs ? selectedTab : undefined}
           prefix={prefix}
           pauseHeading={pauseHeading}
+          purchaseHeading={purchaseHeading}
+          managedMember={managedMember}
+          onPurchaseSaved={
+            onSaved &&
+            (() => {
+              setRevision((value) => value + 1)
+              onHistorySaved('구매 이력')
+            })
+          }
           pauseReturnSlot={
             canResolvePauses && (
               <div className="membership-pause-return-actions" ref={setPauseReturnSlot} />
@@ -726,7 +876,7 @@ function ScopedMemberHistoryPanel({
                 onClose={() => setSelectedPause(undefined)}
                 onSaved={() => {
                   setSelectedPause(undefined)
-                  onResolutionSaved()
+                  onHistorySaved('휴회 이력')
                 }}
               />
             ))
@@ -782,17 +932,18 @@ export function MemberHistoryPanel(
     onSelectTab?: (tab: HistoryTab) => void
   },
 ) {
-  const [pendingFocus, setPendingFocus] = useState<{ version: number; scope: string }>()
+  const [pendingFocus, setPendingFocus] = useState<HistoryActionFocus>()
   const { epoch } = useAdminAuth()
   return (
     <ScopedMemberHistoryPanel
       pendingFocus={pendingFocus}
       onFocusHandled={() => setPendingFocus(undefined)}
-      onResolutionSaved={() => {
+      onHistorySaved={(tab) => {
         if (props.managedMember) {
           setPendingFocus({
             version: props.managedMember.version,
             scope: JSON.stringify([props.branchId, props.memberId, epoch]),
+            tab,
           })
         }
         props.onSaved?.()

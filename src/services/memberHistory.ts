@@ -84,11 +84,20 @@ export function readSalesTermsSnapshot(value: unknown) {
 
 function purchaseMetadata(
   value: unknown,
-): Pick<MembershipPurchaseHistory, 'salesTermsSnapshotJson'> {
+): Pick<MembershipPurchaseHistory, 'salesTermsSnapshotJson' | 'cancellation'> {
   const entry = record(value)
   const serialized = text(entry.salesTermsSnapshotJson)
   readSalesTermsSnapshot(serialized)
-  return { salesTermsSnapshotJson: serialized }
+  if (entry.cancellation === undefined) return { salesTermsSnapshotJson: serialized }
+  const cancellation = record(entry.cancellation)
+  return {
+    salesTermsSnapshotJson: serialized,
+    cancellation: {
+      cancelledAt: instant(cancellation.cancelledAt),
+      reason: text(cancellation.reason),
+      cancelledBy: text(cancellation.cancelledBy),
+    },
+  }
 }
 
 function pauseMetadata(

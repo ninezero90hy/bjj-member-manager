@@ -2433,6 +2433,254 @@ async function verifyExpiredMembershipPurchases(database: D1Database, actor: Mem
   )
 }
 
+/** 취소 정상 흐름과 원본 보존, 0행 롤백 및 출석 시 차단을 실제 D1에서 대조한다. */
+async function verifyPurchaseCancellation(database: D1Database, actor: MemberActor) {
+  const members = createMemberRegistrationStore(database)
+  const purchases = createMembershipPurchaseStore(database)
+  const queries = createMemberQueryStore(database)
+  const histories = createMemberHistoryStore(database)
+  const attendance = createAdminAttendanceStore(database)
+  const today = INPUT.registeredDate
+  const product = await createProductStore(database).create(
+    actor,
+    SUWON,
+    { name: '구매 취소 검증 1개월권', durationMonths: 1, isActive: true, salesTerms: '' },
+    'purchase-cancel-test-product',
+    NOW,
+  )
+  const headers = {
+    Origin: ORIGIN,
+    'X-Bjj-Request': '1',
+    Cookie: `bjj_admin=${actor.credential}`,
+    'X-Bjj-Admin-Version': String(actor.version),
+  }
+  const csrf = await sessionCsrf(actor.credential)
+  const environment = {
+    APP_ENV: 'test',
+    AUTH_ENABLED: 'true',
+    AUTH_ORIGIN: ORIGIN,
+    GOOGLE_CLIENT_ID: 'synthetic-local-client',
+    DB: database,
+    TEST_TODAY: today,
+  }
+  const dependencies = { now: () => new Date(NOW) }
+
+  async function fixture(label: string) {
+    const member = await members.register(
+      actor,
+      SUWON,
+      registrationFixture(label),
+      `purchase-cancel-member-${label}`,
+      NOW,
+    )
+    await purchases.purchase(
+      actor,
+      SUWON,
+      member.id,
+      {
+        productId: product.targetId,
+        productVersion: 1,
+        memberVersion: member.version,
+        periodId: null,
+        periodVersion: null,
+        method: 'cash',
+        note: '',
+        expectedToday: today,
+        termsConfirmed: true,
+      },
+      `purchase-cancel-purchase-${label}`,
+      NOW,
+    )
+    const current = await queries.find(actor, SUWON, member.id, today, NOW)
+    const original = await histories.read(actor, SUWON, member.id, 1, NOW)
+    assert(current?.membership && current.currentPeriodVersion && original?.purchases[0])
+    const purchase = original.purchases[0]
+    const input = {
+      memberVersion: current.version,
+      periodVersion: current.currentPeriodVersion,
+      reason: '상품 문의 중 잘못 저장함',
+      paymentNotReceived: true,
+    }
+    const path = `${ORIGIN}/api/admin/dojos/${SUWON}/members/${member.id}/purchases/${purchase.id}/cancel`
+    const get = () =>
+      memberManagementResponse(new Request(path, { headers }), environment, dependencies)
+    const post = (
+      suffix: string,
+      data: unknown = input,
+      csrfToken = csrf,
+      requestKey = `purchase-cancel-request-${label}-${suffix}`,
+    ) =>
+      memberManagementResponse(
+        new Request(path, {
+          method: 'POST',
+          headers: {
+            ...headers,
+            'X-CSRF-Token': csrfToken,
+            'Content-Type': 'application/json',
+            'Idempotency-Key': requestKey,
+          },
+          body: JSON.stringify(data),
+        }),
+        environment,
+        dependencies,
+      )
+    return { id: member.id, current, original, purchase, input, get, post }
+  }
+
+  const first = await fixture('first')
+  assert.deepEqual(await (await first.get()).json(), { status: 'eligible', hasPayment: true })
+  assert.equal((await first.post('no-csrf', first.input, '')).status, 403)
+  assert.equal(
+    (await first.post('payment-unknown', { ...first.input, paymentNotReceived: false })).status,
+    400,
+  )
+  await database
+    .prepare(
+      `CREATE TRIGGER cancel_test_skip_pointer BEFORE UPDATE OF current_period_id ON members
+    FOR EACH ROW WHEN NEW.current_period_id IS NULL AND OLD.current_period_id IS NOT NULL
+    BEGIN SELECT RAISE(IGNORE); END`,
+    )
+    .run()
+  try {
+    assert.equal((await first.post('ignored')).status, 503)
+    assert.deepEqual(await histories.read(actor, SUWON, first.id, 1, NOW), first.original)
+    assert.equal(
+      await database
+        .prepare('SELECT id FROM idempotency_requests WHERE idempotency_key=?')
+        .bind('purchase-cancel-request-first-ignored')
+        .first(),
+      null,
+    )
+  } finally {
+    await database.prepare('DROP TRIGGER cancel_test_skip_pointer').run()
+  }
+
+  const result = await first.post('saved')
+  assert.equal(result.status, 200)
+  const receipt: unknown = await result.json()
+  assert.deepEqual(receipt, {
+    branchId: SUWON,
+    targetId: first.id,
+    version: first.input.memberVersion + 1,
+  })
+  const after = await queries.find(actor, SUWON, first.id, today, NOW)
+  assert.equal(after?.status, 'none')
+  assert.equal(after.membership, undefined)
+  assert.equal(after.currentPeriodVersion, null)
+  const history = await histories.read(actor, SUWON, first.id, 1, NOW)
+  assert(history?.purchases[0].cancellation)
+  const { cancellation, ...preservedPurchase } = history.purchases[0]
+  assert.deepEqual(preservedPurchase, first.purchase)
+  assert.deepEqual(history.periods, first.original.periods)
+  assert.deepEqual(history.payments, first.original.payments)
+  assert.deepEqual(history.changes, first.original.changes)
+  assert.deepEqual(history.refunds, first.original.refunds)
+  assert.equal(cancellation.cancelledAt, NOW)
+  assert.equal(cancellation.reason, first.input.reason)
+  assert.deepEqual(await (await first.post('saved')).json(), receipt)
+  await database
+    .prepare('DELETE FROM idempotency_requests WHERE idempotency_key=?')
+    .bind('purchase-cancel-request-first-saved')
+    .run()
+  const confirmed = await first.post('saved')
+  assert.equal(confirmed.status, 200)
+  assert.deepEqual(await confirmed.json(), receipt)
+  assert.equal((await first.post('saved', { ...first.input, reason: '변경한 사유' })).status, 409)
+  assert.equal((await first.post('duplicate')).status, 409)
+  assert.deepEqual(await (await first.get()).json(), {
+    status: 'blocked',
+    code: 'ALREADY_CANCELLED',
+  })
+  await assert.rejects(() =>
+    attendance.checkIn(
+      actor,
+      SUWON,
+      first.id,
+      { reason: '취소 후 출석 검증' },
+      'purchase-cancel-closed-attendance',
+      today,
+      NOW,
+    ),
+  )
+
+  const second = await fixture('attended')
+  await attendance.checkIn(
+    actor,
+    SUWON,
+    second.id,
+    { reason: '취소 전 출석 검증' },
+    'purchase-cancel-used-attendance',
+    today,
+    NOW,
+  )
+  assert.deepEqual(await (await second.get()).json(), {
+    status: 'blocked',
+    code: 'ATTENDANCE_EXISTS',
+    detail: { label: '구매 후 출석', value: '1회' },
+  })
+  assert.equal((await second.post('blocked')).status, 409)
+
+  const invalid = await fixture('invalid-audit')
+  await database
+    .prepare(
+      `UPDATE audit_logs SET after_json=json_set(after_json,'$.periodEndDate','2026-12-01')
+    WHERE dojo_id=? AND member_id=? AND operation='membership_purchase'`,
+    )
+    .bind(SUWON, invalid.id)
+    .run()
+  assert.deepEqual(await (await invalid.get()).json(), {
+    status: 'blocked',
+    code: 'UNVERIFIABLE_PURCHASE',
+  })
+  assert.equal((await invalid.post('blocked')).status, 409)
+
+  const third = await fixture('concurrent')
+  assert.equal(
+    (await third.post('cross-record', third.input, csrf, 'purchase-cancel-request-first-saved'))
+      .status,
+    409,
+  )
+  assert.deepEqual(await (await third.get()).json(), { status: 'eligible', hasPayment: true })
+  const races = await Promise.all([third.post('race-first'), third.post('race-second')])
+  assert.deepEqual(races.map((response) => response.status).sort(), [200, 409])
+  const recorded = await database
+    .prepare(
+      "SELECT count(*) AS count FROM audit_logs WHERE dojo_id=? AND member_id=? AND operation='membership_purchase_cancelled'",
+    )
+    .bind(SUWON, third.id)
+    .first('count')
+  assert.equal(recorded, 1)
+  const concurrent = await fixture('attendance-race')
+  const [cancelled, checkedIn] = await Promise.allSettled([
+    concurrent.post('cancel-concurrently'),
+    attendance.checkIn(
+      actor,
+      SUWON,
+      concurrent.id,
+      { reason: '출석과 취소 경합' },
+      'purchase-cancel-racing-checkin',
+      today,
+      NOW,
+    ),
+  ])
+  assert.equal(cancelled.status, 'fulfilled')
+  if (checkedIn.status === 'fulfilled') {
+    assert.equal(cancelled.value.status, 409)
+    assert.deepEqual(await cancelled.value.json(), {
+      code: 'ATTENDANCE_EXISTS',
+      message: '이 구매 기록을 취소할 수 없습니다.',
+    })
+  }
+  if (checkedIn.status === 'rejected') {
+    assert.equal(cancelled.value.status, 200)
+    assert.equal((await queries.find(actor, SUWON, concurrent.id, today, NOW))?.status, 'none')
+  }
+  console.log(
+    '구매 기록 취소 인증 HTTP·격리 D1: 미수납 확인·원본 보존·0행 롤백·출석 차단·동시 취소·요청 만료 뒤 재확인 검증 통과.',
+  )
+  return first.id
+}
+
 /** 서버 달력 계산·동시 연장·재시도·각 후속 쓰기 오류 롤백과 이전 기간/구매 보존을 검사한다. */
 async function verifyMembershipPurchases(database: D1Database, actor: MemberActor) {
   const purchases = createMembershipPurchaseStore(database)
@@ -4328,6 +4576,7 @@ async function verifyRegistration(database: D1Database) {
   await verifyMemberHistoryBoundaries(database, actor)
   // 만료 경계의 출석 기록은 기존 지점별 출석 집계 검증 이후에 추가한다.
   await verifyExpiredMembershipPurchases(database, actor)
+  const cancelledPurchaseMemberId = await verifyPurchaseCancellation(database, actor)
   await database
     .prepare('UPDATE admins SET version = version + 1 WHERE id = ?')
     .bind(actor.adminId)
@@ -4388,7 +4637,12 @@ async function verifyRegistration(database: D1Database) {
   const deviceRecords = await database
     .prepare('SELECT * FROM kiosk_devices ORDER BY id')
     .all<Record<string, unknown>>()
-  return { memberId: original.id, adminId, deviceRecords: deviceRecords.results }
+  return {
+    memberId: original.id,
+    adminId,
+    deviceRecords: deviceRecords.results,
+    cancelledPurchaseMemberId,
+  }
 }
 
 const stateRoot = await mkdtemp(join(tmpdir(), 'bjj-member-management-check-'))
@@ -4469,6 +4723,24 @@ try {
     ).all<{ memberId: string; periodId: string }>()
     assert(financialRows.results.length >= 4)
     const authorized = { adminId: saved.adminId, credential: renewed.credential, version: 2 }
+    const cancelledHistory = await createMemberHistoryStore(reconnected.env.DB).read(
+      authorized,
+      SUWON,
+      saved.cancelledPurchaseMemberId,
+      1,
+      NOW,
+    )
+    assert.equal(cancelledHistory?.purchases[0].cancellation?.reason, '상품 문의 중 잘못 저장함')
+    assert.equal(cancelledHistory?.payments[0].purchaseId, cancelledHistory?.purchases[0].id)
+    const cancelledMember = await createMemberQueryStore(reconnected.env.DB).find(
+      authorized,
+      SUWON,
+      saved.cancelledPurchaseMemberId,
+      INPUT.registeredDate,
+      NOW,
+    )
+    assert.equal(cancelledMember?.status, 'none')
+
     for (const row of financialRows.results) {
       const history = await createMemberHistoryStore(reconnected.env.DB).read(
         authorized,

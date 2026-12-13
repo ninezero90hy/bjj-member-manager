@@ -66,6 +66,11 @@ export type MembershipPurchaseHistory = {
   salesTerms: string
   purchasedAt: string | null
   salesTermsSnapshotJson?: string
+  cancellation?: {
+    cancelledAt: string
+    reason: string
+    cancelledBy: string
+  }
 } & Partial<HistoryRecording>
 
 export type PaymentHistory = {
