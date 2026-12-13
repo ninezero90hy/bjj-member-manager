@@ -1,6 +1,6 @@
 import { MemberSortControl } from '../components/MemberSortControl'
 import { useMemberSort } from '../hooks/useMemberSort'
-import { effectiveMemberSort, sortEndDate, sortMembers, sortValueLabel } from '../domain/memberSort'
+import { effectiveMemberSort, sortEndDate, sortMembers } from '../domain/memberSort'
 import {
   beginMemberFilterNavigation,
   memberListReturnSearch,
@@ -313,9 +313,6 @@ export function ManagedMembersPage() {
               <tr key={member.id}>
                 <td>
                   <strong>{member.name}</strong>
-                  {effectiveSort !== 'default' && (
-                    <span className="helper-text"> {sortValueLabel(member, effectiveSort)}</span>
-                  )}
                   {member.membership?.terms?.type === 'sessions' && (
                     <span className="member-directory-mobile-status" aria-hidden="true">
                       <MemberDirectoryStatus

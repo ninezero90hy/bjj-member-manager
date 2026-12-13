@@ -2111,6 +2111,8 @@ test('출석 정렬은 조회 기간 마지막 출석을 쓰고 선택 상세와
             count: 2,
             expired: false,
             lastAttendanceDate: '2026-10-06',
+            registeredDate: '2026-01-01',
+            updatedAt: '2026-10-06T00:00:00.000Z',
           },
           {
             memberId: 'later',
@@ -2119,6 +2121,8 @@ test('출석 정렬은 조회 기간 마지막 출석을 쓰고 선택 상세와
             count: 1,
             expired: false,
             lastAttendanceDate: date,
+            registeredDate: '2025-12-31',
+            updatedAt: '2026-10-07T00:00:00.000Z',
           },
         ],
       },
@@ -2145,9 +2149,17 @@ test('출석 정렬은 조회 기간 마지막 출석을 쓰고 선택 상세와
   await selected.click()
   await expect(selected).toHaveAttribute('aria-pressed', 'true')
   const beforeSort = listRequests
-  await page.getByRole('combobox', { name: '정렬', exact: true }).selectOption('recent')
-  await expect(choices.first()).toHaveAccessibleName('가상 늦은 출석 출석 기록 보기')
-  await expect(choices.first()).toHaveAccessibleDescription(/최근 출석 2026-10-07/)
-  await expect(selected).toHaveAttribute('aria-pressed', 'true')
+  const sort = page.getByRole('combobox', { name: '정렬', exact: true })
+  for (const [value, name, count] of [
+    ['registered', '가상 이른 출석', '2회'],
+    ['updated', '가상 늦은 출석', '1회'],
+    ['recent', '가상 늦은 출석', '1회'],
+  ]) {
+    await sort.selectOption(value)
+    await expect(choices.first()).toHaveAccessibleName(`${name} 출석 기록 보기`)
+    await expect(choices.first()).toHaveAccessibleDescription(count)
+    await expect(choices.first()).not.toContainText(/등록일|변경 시각|최근 출석/)
+    await expect(selected).toHaveAttribute('aria-pressed', 'true')
+  }
   expect(listRequests).toBe(beforeSort)
 })

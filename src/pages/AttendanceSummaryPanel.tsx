@@ -1,6 +1,6 @@
 import { MemberSortControl } from '../components/MemberSortControl'
 import { useMemberSort } from '../hooks/useMemberSort'
-import { effectiveMemberSort, sortMembers, sortValueLabel } from '../domain/memberSort'
+import { effectiveMemberSort, sortMembers } from '../domain/memberSort'
 import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../domain/membershipProductTerms'
 import type { AttendanceContract } from '../domain/adminAttendance'
 import { Button } from '../components/ui/button'
@@ -569,10 +569,8 @@ export function AttendanceSummaryPanel({
           >
             {members.map((member) => {
               const selected = member.memberId === selectedId
-              const sortValue = sortValueLabel(member, effectiveSort)
               const descriptions = [`attendance-count-${member.memberId}`]
               if (member.expired) descriptions.push(`attendance-expired-${member.memberId}`)
-              if (sortValue) descriptions.push(`attendance-sort-${member.memberId}`)
               const selectionKey = `${result.branchId}:${member.memberId}:${result.startDate}:${result.endDate}`
               function synchronizeCounts() {
                 if (synchronizationAttempts.current.has(selectionKey)) return
@@ -613,11 +611,6 @@ export function AttendanceSummaryPanel({
                     >
                       <span className="attendance-calendar-member-name">
                         <span>{member.name}</span>
-                        {sortValue && (
-                          <span className="helper-text" id={`attendance-sort-${member.memberId}`}>
-                            {sortValue}
-                          </span>
-                        )}
                         {member.expired && (
                           <span
                             id={`attendance-expired-${member.memberId}`}
