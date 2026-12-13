@@ -426,6 +426,37 @@ test('#222 소진일 당일 새 횟수권을 다음 날 시작하는 별도 기�
     ])
 })
 
+test('#222 횟수권을 확정 소진하면 개월권은 당일부터 새 기간으로 등록한다', async ({ page }) => {
+  const today = '2026-12-13'
+  const current: ManagedMember = {
+    ...member,
+    version: 3,
+    currentPeriodVersion: 2,
+    status: 'expired',
+    membership: {
+      ...previousPurchasePeriod('sessions', today, '2026-10-01', 0),
+      sessionsEndedOn: today,
+    },
+  }
+  await mockPurchaseDetail(page, () => ({ current, today }))
+  const writes: PurchaseInput[] = []
+  await page.route(`**/members/${member.id}/purchases`, (route) => {
+    writes.push(parsePurchaseInput(route.request().postDataJSON()))
+    return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 4 } })
+  })
+  const dialog = await openPurchaseWithProduct(page, 'months')
+  await expect(
+    dialog.getByRole('combobox', { name: '상품', exact: true }).getByRole('option'),
+  ).toHaveText(['상품을 선택해주세요', /가상 1개월권/, /가상 5회권/])
+  await expect(dialog.getByText('2026-12-13 ~ 2027-01-12 (새 기간 등록)')).toBeVisible()
+  await dialog.getByRole('checkbox').check()
+  await dialog.getByRole('button', { name: '저장', exact: true }).click()
+  await expect
+    .poll(() => writes)
+    .toMatchObject([{ expectedToday: today, periodVersion: 2, productId: purchaseProducts[0].id }])
+  expect(writes[0]).not.toHaveProperty('sessionPurchase')
+})
+
 test('#218 허용 유형이 모두 판매 중지면 다른 활성 상품을 표시하지 않고 빈 목록을 안내한다', async ({
   page,
 }) => {

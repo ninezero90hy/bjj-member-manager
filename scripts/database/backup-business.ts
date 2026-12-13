@@ -189,6 +189,26 @@ export async function prepareBackupBusiness(database: D1Database) {
     ATTENDANCE_NOW,
   )
   assert.equal(firstAttendance.outcome, 'created')
+  const sessionDevice = await attendanceFixture(database, actor, '01099119923')
+  const originalSessionEnd = '2026-10-20'
+  await database
+    .prepare(
+      `UPDATE membership_periods SET membership_type='sessions', weekly_attendance_days=NULL,
+      remaining_sessions=1, import_source='synthetic-backup', import_total_sessions=1,
+      import_initial_remaining_sessions=1, end_date=? WHERE id=?`,
+    )
+    .bind(originalSessionEnd, sessionDevice.periodId)
+    .run()
+  const finalSession = await checkInKiosk(
+    database,
+    sessionDevice.identity,
+    sessionDevice.token,
+    'backup-final-session-attendance',
+    TODAY,
+    ATTENDANCE_NOW,
+  )
+  assert.equal(finalSession.outcome, 'created')
+  assert.equal(finalSession.remainingSessions, 0)
   await database
     .prepare(
       "CREATE TRIGGER backup_rehearsal_payment_guard BEFORE UPDATE ON payments BEGIN SELECT RAISE(ABORT, 'synthetic restore guard'); END",
@@ -200,6 +220,12 @@ export async function prepareBackupBusiness(database: D1Database) {
     refundedDevice,
     firstAttendance,
     beforeRefundAttendance,
+    endedSession: {
+      memberId: sessionDevice.memberId,
+      periodId: sessionDevice.periodId,
+      attendanceId: finalSession.attendanceId,
+      originalSessionEnd,
+    },
   }
 }
 export type BackupBusinessFixture = Awaited<ReturnType<typeof prepareBackupBusiness>>
@@ -237,7 +263,21 @@ export async function readBackupBusinessViews(database: D1Database, actor: Membe
 
 /** 복원된 원기록·일수·상태·출석 멱등과 현재 권한 거절을 실제 업무 API 저장소로 재확인한다. */
 export async function verifyRestoredBusiness(database: D1Database, fixture: BackupBusinessFixture) {
-  const { actor, normalDevice, refundedDevice, firstAttendance } = fixture
+  const { actor, normalDevice, refundedDevice, firstAttendance, endedSession } = fixture
+  const restoredEnd = await database
+    .prepare(
+      `SELECT period.sessions_ended_on AS endedOn, ending.before_end_date AS originalEnd,
+      ending.attendance_id AS attendanceId FROM membership_session_ends ending
+      JOIN membership_periods period ON period.id=ending.period_id
+      WHERE ending.dojo_id=? AND ending.member_id=? AND ending.period_id=?`,
+    )
+    .bind(DOJO, endedSession.memberId, endedSession.periodId)
+    .first()
+  assert.deepEqual(restoredEnd, {
+    endedOn: TODAY,
+    originalEnd: endedSession.originalSessionEnd,
+    attendanceId: endedSession.attendanceId,
+  })
   const history = await createMemberHistoryStore(database).read(
     actor,
     DOJO,

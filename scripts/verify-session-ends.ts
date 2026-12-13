@@ -55,26 +55,29 @@ function sessionTestEnvironment(database: D1Database) {
   }
 }
 
-/** 자격 조회 뒤 첫 출석 쓰기 배치 직전에 별도 primary 쓰기를 확정한다. */
-function interceptAttendanceWrite(database: D1Database, beforeWrite: () => Promise<void>) {
+/** 자격 조회 뒤 지정한 쓰기 배치 직전에 별도 primary 쓰기를 확정한다. */
+function interceptWrite(
+  database: D1Database,
+  statementPrefix: string,
+  beforeWrite: () => Promise<void>,
+) {
   let intercepted = false
   const interleaved = new Proxy(database, {
     get(database, property, receiver) {
       if (property !== 'withSession') return Reflect.get(database, property, receiver)
       return (constraint: D1SessionConstraint) => {
         const session = database.withSession(constraint)
-        let preparedAttendance = false
+        let targetPrepared = false
         return new Proxy(session, {
           get(session, property, receiver) {
             if (property === 'prepare')
               return (sql: string) => {
-                if (sql.trimStart().startsWith('INSERT INTO attendances('))
-                  preparedAttendance = true
+                if (sql.trimStart().startsWith(statementPrefix)) targetPrepared = true
                 return session.prepare(sql)
               }
             if (property === 'batch')
               return async (statements: D1PreparedStatement[]) => {
-                if (preparedAttendance && !intercepted) {
+                if (targetPrepared && !intercepted) {
                   intercepted = true
                   await beforeWrite()
                 }
@@ -270,7 +273,7 @@ async function verifyAttendanceDuringRenewal(
       })
     }
     if (timing === 'before-request') await extend()
-    const interleaved = interceptAttendanceWrite(database, extend)
+    const interleaved = interceptWrite(database, 'INSERT INTO attendances(', extend)
     const attend = (binding: D1Database) => {
       const environment = sessionTestEnvironment(binding)
       if (selection)
@@ -374,7 +377,8 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
   )
   const actor = { ...author, credential }
   const csrf = await sessionCsrf(actor.credential)
-  const sessionProduct = await createProductStore(database).create(
+  const products = createProductStore(database)
+  const sessionProduct = await products.create(
     actor,
     DOJO,
     {
@@ -390,12 +394,13 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
   const history = createMemberHistoryStore(database)
   const queries = createMemberQueryStore(database)
   const savedEnds: { memberId: string; event: MembershipSessionEndHistory }[] = []
-  for (const [source, initial] of [
-    ['attendance', 1],
-    ['adjustment', 3],
+  for (const [source, initial, repurchaseType] of [
+    ['attendance', 1, 'sessions'],
+    ['adjustment', 3, 'sessions'],
+    ['adjustment', 3, 'months'],
   ] as const) {
-    const key = `session-end-${source}`
-    const name = `소진 검증 가상 회원 ${source}`
+    const key = `session-end-${source}-${repurchaseType}`
+    const name = `소진 검증 가상 회원 ${source} ${repurchaseType}`
     const member = await createMemberRegistrationStore(database).register(
       actor,
       DOJO,
@@ -460,6 +465,7 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
       body: unknown,
       now = BEFORE_MIDNIGHT,
       method = 'POST',
+      binding = database,
     ) => {
       const respond = path === 'attendances' ? adminAttendanceResponse : memberManagementResponse
       return respond(
@@ -472,7 +478,7 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
           },
           body: JSON.stringify(body),
         }),
-        environment,
+        { ...environment, DB: binding },
         { now: () => new Date(now) },
       )
     }
@@ -489,8 +495,35 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
         ? checkIn('last-attendance')
         : mutation('session-adjustments', 'adjust-to-zero', adjustment)
     await verifyEndRollback(database, finish)
-    const completed = await finish()
+    const closingResponses: Response[] = []
+    const interleaved = interceptWrite(database, 'INSERT INTO idempotency_requests', async () => {
+      closingResponses.push(await finish())
+    })
+    const staleExtension = await mutation(
+      'purchases',
+      'stale-extension-after-end',
+      {
+        ...purchaseInput,
+        ...beforeVersion,
+        sessionPurchase: { startDate: EXTENSION_START, endDate: EXTENSION_END },
+      },
+      BEFORE_MIDNIGHT,
+      'POST',
+      interleaved.database,
+    )
+    assert.equal(interleaved.intercepted(), true, source)
+    assert.equal(closingResponses.length, 1, source)
+    const [completed] = closingResponses
     assert.equal(completed.status, 200, source)
+    assert.equal(staleExtension.status, 409, source)
+    const conflict: unknown = await staleExtension.json()
+    assert(isRecord(conflict))
+    assert.equal(conflict.code, 'CONFLICT', source)
+    const reservedPurchase = await database
+      .prepare('SELECT id FROM idempotency_requests WHERE idempotency_key = ?')
+      .bind(`${key}-stale-extension-after-end`)
+      .first()
+    assert.equal(reservedPurchase, null, source)
     const receipt: unknown = await completed.json()
     const repeated = await finish()
     assert.equal(repeated.status, 200, source)
@@ -580,6 +613,57 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
       memberVersion: ended.version,
       periodId: previousPeriod,
       periodVersion: ended.currentPeriodVersion,
+    }
+    if (repurchaseType === 'months') {
+      const monthlyProduct = await products.create(
+        actor,
+        DOJO,
+        {
+          name: '소진 검증 가상 1개월권',
+          type: 'months',
+          durationMonths: 1,
+          weeklyAttendanceDays: 7,
+          isActive: true,
+          salesTerms: '',
+        },
+        `${key}-product`,
+        BEFORE_MIDNIGHT,
+      )
+      const bought = await mutation('purchases', 'purchase-months-same-date', {
+        ...expiredVersion,
+        productId: monthlyProduct.targetId,
+        productVersion: 1,
+        method: 'cash',
+        note: '소진 당일 가상 개월권',
+        expectedToday: END_DATE,
+        termsConfirmed: true,
+      } satisfies PurchaseInput)
+      assert.equal(bought.status, 200)
+      const monthly = await lookup()
+      assert(monthly?.membership)
+      assert.equal(monthly.status, 'active')
+      assert.notEqual(monthly.membership.id, previousPeriod)
+      assert.equal(monthly.membership.startDate, END_DATE)
+      assert.equal(monthly.membership.terms?.type, 'months')
+      const afterMonths = await history.read(actor, DOJO, member.id, 1, BEFORE_MIDNIGHT)
+      assert(afterMonths)
+      assert.deepEqual(afterMonths.sessionEnds, [event])
+      assert.deepEqual(
+        afterMonths.purchases.filter((purchase) => purchase.periodId === previousPeriod),
+        beforeHistory.purchases,
+      )
+      assert.deepEqual(
+        afterMonths.payments.filter(
+          (payment) => payment.purchaseId === beforeHistory.purchases[0]?.id,
+        ),
+        beforeHistory.payments,
+      )
+      const monthlyPurchase = afterMonths.purchases.find(
+        (purchase) => purchase.periodId === monthly.membership?.id,
+      )
+      assert.equal(monthlyPurchase?.calculatedStartDate, END_DATE)
+      assert.equal(monthlyPurchase.purchasedAt, BEFORE_MIDNIGHT)
+      continue
     }
     const unchanged = await readDatabaseSnapshot(database)
     for (const [suffix, version] of [
@@ -719,7 +803,7 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
     assert.deepEqual(await response.json(), finalHistory)
   }
   console.log(
-    '인증 D1 횟수 소진: 출석·조정 원자 롤백, 즉시 만료·쓰기 차단, 한국 자정 재구매·첫 차감과 이전 구매·종료 이력 보존 확인.',
+    '인증 D1 횟수 소진: 출석·조정 원자 롤백, 즉시 만료·오래된 연장 차단, 당일 개월권·다음 날 횟수권 시작, 첫 차감과 이전 이력 보존 확인.',
   )
   await verifyAttendanceDuringRenewal(database, actor, sessionProduct.targetId)
   return savedEnds
