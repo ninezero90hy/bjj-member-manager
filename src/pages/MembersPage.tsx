@@ -201,7 +201,7 @@ function PreviewMembersPage() {
           </p>
         )}
         {renderMemberList()}
-        {!error && (
+        {!loading && !error && (
           <p className="table-caption" aria-live="polite">
             총 {filtered.length}명 · 가상 회원 데이터
           </p>
