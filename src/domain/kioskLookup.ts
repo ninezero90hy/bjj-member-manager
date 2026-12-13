@@ -22,9 +22,14 @@ function record(value: unknown): value is Record<string, unknown> {
 function keys(value: Record<string, unknown>, allowed: readonly string[]) {
   return Object.keys(value).every((key) => allowed.includes(key))
 }
-/** 화면에서 같은 이름을 검출할 때만 표준 조합형과 화면의 공백 표현을 적용한다. */
+/** 원문은 보존하고 이름 비교에서만 한국어 조합과 화면 공백을 맞춘다. */
+export function kioskNameComparisonKey(name: string): string {
+  return name.normalize('NFC').replace(/\s+/gu, ' ').trim()
+}
+
+/** 화면에서 본인을 구분할 수 없는 후보가 있는지 확인한다. */
 export function hasIndistinguishableKioskNames(names: readonly string[]): boolean {
-  const displayKeys = names.map((name) => name.normalize('NFC').replace(/\s+/gu, ' ').trim())
+  const displayKeys = names.map(kioskNameComparisonKey)
   return new Set(displayKeys).size !== names.length
 }
 

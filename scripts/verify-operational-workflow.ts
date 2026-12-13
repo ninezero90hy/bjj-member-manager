@@ -3,6 +3,7 @@ import type { D1Database } from '@cloudflare/workers-types'
 import { parseKioskLookup, parseKioskSelection } from '../src/domain/kioskLookup.ts'
 import { parseKioskAttendance } from '../src/domain/kioskAttendance.ts'
 import { createMemberRegistrationStore, type MemberActor } from '../workers/members/registration.ts'
+import { createMemberChangeStore } from '../workers/members/changes.ts'
 import { createMemberQueryStore } from '../workers/members/queries.ts'
 import { createMemberHistoryStore } from '../workers/members/history.ts'
 import { createProductStore } from '../workers/products/store.ts'
@@ -11,7 +12,7 @@ import { createMembershipPauseStore } from '../workers/memberships/pauses.ts'
 import { createDeviceStore } from '../workers/devices/store.ts'
 import { rotateDeviceCredential } from '../workers/devices/credentials.ts'
 import { kioskSessionResponse } from '../workers/devices/session-router.ts'
-import { randomCredential } from '../workers/auth/http.ts'
+import { AuthError, randomCredential } from '../workers/auth/http.ts'
 import type { AuthEnvironment } from '../workers/auth/http.ts'
 import { kioskLookupResponse } from '../workers/kiosk/router.ts'
 import { kioskAttendanceResponse } from '../workers/attendance/router.ts'
@@ -56,6 +57,17 @@ export async function verifyOperationalWorkflow(database: D1Database, actor: Mem
     NOW,
   )
   assert.notEqual(member.id, family.id)
+  await assert.rejects(
+    () =>
+      registration.register(
+        actor,
+        DOJO,
+        { name: member.name, phone: member.phone, registeredDate: TODAY, note: '' },
+        'operational-duplicate-member',
+        NOW,
+      ),
+    (error: unknown) => error instanceof AuthError && error.code === 'DUPLICATE_MEMBER',
+  )
   const product = await createProductStore(database).create(
     actor,
     DOJO,
@@ -260,6 +272,81 @@ export async function verifyOperationalWorkflow(database: D1Database, actor: Mem
   assert.equal(attendance.entries.length, 1)
   assert.equal(attendance.entries[0]?.id, receipt.attendanceId)
   assert.equal(attendance.entries[0]?.checkedInAt, receipt.checkedInAt)
+  const rejoin = { name: member.name, phone: member.phone, registeredDate: TODAY, note: '' }
+  await assert.rejects(
+    () => registration.register(actor, DOJO, rejoin, 'operational-paused-duplicate', NOW),
+    (error: unknown) => error instanceof AuthError && error.code === 'DUPLICATE_MEMBER',
+  )
+  await createMemberChangeStore(database).withdraw(
+    actor,
+    DOJO,
+    member.id,
+    { version: paused.version },
+    'operational-old-id-withdraw',
+    NOW,
+  )
+  const rejoined = await registration.register(actor, DOJO, rejoin, 'operational-new-member', NOW)
+  assert.notEqual(rejoined.id, member.id)
+  await createMembershipPurchaseStore(database).purchase(
+    actor,
+    DOJO,
+    rejoined.id,
+    {
+      productId: product.targetId,
+      productVersion: product.version,
+      memberVersion: rejoined.version,
+      periodId: null,
+      periodVersion: null,
+      method: 'cash',
+      note: '재가입 합성 구매',
+      expectedToday: TODAY,
+      termsConfirmed: true,
+    },
+    'operational-rejoin-purchase',
+    NOW,
+  )
+  const rejoinedLookup = await kioskLookupResponse(
+    kioskRequest('member-lookups', { lastFour: '8866' }),
+    environment,
+    NOW,
+  )
+  assert.equal(rejoinedLookup.status, 200)
+  const rejoinedCandidates = parseKioskLookup(await rejoinedLookup.json())
+  assert.equal(rejoinedCandidates.outcome, 'choose')
+  assert.equal(rejoinedCandidates.candidates.length, 2)
+  const rejoinedToken = rejoinedCandidates.candidates.find(
+    (entry) => entry.displayName === rejoined.name,
+  )?.selectionToken
+  assert(rejoinedToken)
+  const rejoinedCheckIn = await checkIn('operational-rejoined-attendance', {
+    selectionToken: rejoinedToken,
+  })
+  assert.equal(rejoinedCheckIn.status, 200)
+  const rejoinedReceipt = parseKioskAttendance(await rejoinedCheckIn.json())
+  assert.notEqual(rejoinedReceipt.attendanceId, receipt.attendanceId)
+  const rejoinedAttendance = await readAdminAttendance(
+    database,
+    actor,
+    DOJO,
+    rejoined.id,
+    TODAY,
+    TODAY,
+    NOW,
+  )
+  assert.equal(rejoinedAttendance.entries[0]?.id, rejoinedReceipt.attendanceId)
+  const oldAttendance = await readAdminAttendance(
+    database,
+    actor,
+    DOJO,
+    member.id,
+    TODAY,
+    TODAY,
+    NOW,
+  )
+  assert.deepEqual(oldAttendance.entries, attendance.entries)
+  const oldHistory = await history()
+  assert.deepEqual(oldHistory?.purchases, finalHistory.purchases)
+  assert.deepEqual(oldHistory?.payments, finalHistory.payments)
   await devices.revoke(
     actor,
     DOJO,
@@ -271,5 +358,8 @@ export async function verifyOperationalWorkflow(database: D1Database, actor: Mem
   assert.equal((await checkIn('operational-attendance-first')).status, 401)
   console.info(
     '격리 D1 동일 회원의 등록·공유 번호·달력 구매/연장·기기 연결·출석 재확인·휴회·원결제/최초 출석 보존·기기 해제 통합 흐름 통과. 실기기·원격 CPU 검증 아님.',
+  )
+  console.info(
+    '정확한 중복 거절 뒤 공유 번호 후보 유지, 탈퇴·재가입의 신규 출석과 이전 이력 보존 검증 통과.',
   )
 }

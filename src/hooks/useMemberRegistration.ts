@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAdminAuth } from './useAdminAuth'
 import {
+  DUPLICATE_MEMBER_REGISTRATION,
+  MEMBER_REGISTRATION_BUSY,
   parseMemberRegistration,
   type MemberRegistration,
   type RegisteredMember,
 } from '../domain/memberManagement'
 import { memberManagement } from '../services/memberManagement'
 import { AdminAuthError, requiresAdminSessionRefresh } from '../services/adminAuth'
+
+const REGISTRATION_REJECTIONS = [DUPLICATE_MEMBER_REGISTRATION, MEMBER_REGISTRATION_BUSY]
 
 /** 미확정 저장은 정규화한 최초 입력과 동일 키로 재시도하며 화면을 떠나면 요청을 취소한다. */
 export function useMemberRegistration(branchId: string) {
@@ -49,6 +53,15 @@ export function useMemberRegistration(branchId: string) {
         pending.current = undefined
         setState({ busy: false, locked: false })
         void refreshSession()
+        return
+      }
+      const rejection =
+        error instanceof AdminAuthError && error.status === 409
+          ? REGISTRATION_REJECTIONS.find(({ code }) => code === error.code)
+          : undefined
+      if (rejection) {
+        pending.current = undefined
+        setState({ busy: false, locked: false, error: rejection.message })
         return
       }
       if (error instanceof AdminAuthError && error.status === 400) {

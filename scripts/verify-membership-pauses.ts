@@ -41,7 +41,12 @@ async function pauseFixtures(database: D1Database, actor: MemberActor) {
     const member = await createMemberRegistrationStore(database).register(
       actor,
       DOJO,
-      { name: '가상 휴회 회원', phone: '01099994321', registeredDate: TODAY, note: '합성 검증' },
+      {
+        name: `가상 휴회 회원 ${suffix}`,
+        phone: '01099994321',
+        registeredDate: TODAY,
+        note: '합성 검증',
+      },
       `pause-member-${suffix}`,
       NOW,
     )

@@ -2860,6 +2860,50 @@ test('회원 등록의 확정 입력 거절은 수정과 모달 닫기를 다시
   ])
 })
 
+for (const { code, message } of [
+  { code: 'DUPLICATE_MEMBER', message: '같은 이름과 전화번호로 등록된 회원이 있습니다.' },
+  { code: 'MEMBER_REGISTRATION_BUSY', message: '같은 전화번호의 다른 등록을 확인 중입니다.' },
+]) {
+  test(`회원 등록 ${code} 거절은 입력을 유지하고 수정한 입력을 새 키로 요청한다`, async ({
+    page,
+  }) => {
+    await mockSession(page)
+    await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) =>
+      route.fulfill({ json: directory }),
+    )
+    const keys: (string | undefined)[] = []
+    await page.route('**/api/admin/dojos/rouge-suwon/members', (route) => {
+      const data: unknown = route.request().postDataJSON()
+      keys.push(route.request().headers()['idempotency-key'])
+      if (keys.length === 1) {
+        return route.fulfill({ status: 409, json: { code } })
+      }
+      expect(data).toMatchObject({ name: '수정한 가상 이름', phone: member.phone })
+      return route.fulfill({ status: 400, json: { code: 'INVALID_INPUT' } })
+    })
+    await page.goto('/admin/suwon/members')
+    await page.getByRole('button', { name: '회원 등록', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: '회원 등록', exact: true })
+    const name = dialog.getByLabel('이름', { exact: true })
+    const phone = dialog.getByLabel('전화번호', { exact: true })
+    const save = dialog.getByRole('button', { name: '저장', exact: true })
+    await name.fill(member.name)
+    await phone.fill(member.phone)
+    await save.click()
+    await expect(dialog.getByRole('alert')).toContainText(message)
+    await expect(name).toHaveValue(member.name)
+    await expect(phone).toHaveValue(member.phone)
+    await expect(dialog.getByRole('button', { name: '닫기', exact: true })).toBeEnabled()
+    await name.fill('수정한 가상 이름')
+    await save.click()
+    await expect(dialog.getByRole('alert')).toContainText('저장 입력을 확인해주세요.')
+    expect(keys).toHaveLength(2)
+    expect(keys[0]).toBeTruthy()
+    expect(keys[1]).toBeTruthy()
+    expect(keys[0]).not.toBe(keys[1])
+  })
+}
+
 test('등록 확정 뒤 상세 조회를 기다리는 동안 다시 등록할 수 없다', async ({ page }) => {
   await mockMemberDetail(page)
   await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) =>
