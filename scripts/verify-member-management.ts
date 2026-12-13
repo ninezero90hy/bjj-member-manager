@@ -60,7 +60,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import type { D1Database } from '@cloudflare/workers-types'
+import type {
+  D1Database,
+  D1PreparedStatement,
+  D1SessionConstraint,
+} from '@cloudflare/workers-types'
 import { getPlatformProxy } from 'wrangler'
 import { seedDatabaseFixtures } from './database/fixtures.ts'
 import { readDatabaseSnapshot } from './database/local-backup.ts'
@@ -90,6 +94,10 @@ const INPUT = {
 }
 const runExecutable = promisify(execFile)
 
+function registrationFixture(label: string) {
+  return { ...INPUT, name: `등록 검증 가상 회원 ${label}` }
+}
+
 /** 격리 D1의 회원·감사·멱등 상태를 비교하여 부분 저장과 재시도 중복을 검사한다. */
 async function registrationCounts(database: D1Database) {
   const results = await database.batch<{ total: number }>([
@@ -100,6 +108,57 @@ async function registrationCounts(database: D1Database) {
     database.prepare('SELECT count(*) AS total FROM idempotency_requests'),
   ])
   return results.map((result) => result.results[0]?.total)
+}
+
+/** 같은 번호의 다른 이름이 매 batch 전에 저장될 때 대상 요청의 미저장을 확인한다. */
+async function verifyRegistrationContention(database: D1Database, actor: MemberActor) {
+  const original = createMemberRegistrationStore(database)
+  const phone = '01077771360'
+  const target = { ...registrationFixture('경합 대상'), phone }
+  let otherRegistrations = 0
+  const concurrentDatabase = new Proxy(database, {
+    get(database, property, receiver) {
+      if (property !== 'withSession') return Reflect.get(database, property, receiver)
+      return (constraint: D1SessionConstraint) => {
+        const session = database.withSession(constraint)
+        return new Proxy(session, {
+          get(session, property, receiver) {
+            if (property !== 'batch') return Reflect.get(session, property, receiver)
+            return async (statements: D1PreparedStatement[]) => {
+              const serial = ++otherRegistrations
+              await original.register(
+                actor,
+                SUWON,
+                { ...registrationFixture(`별도 경합 회원 ${serial}`), phone },
+                `registration-contention-${serial}`,
+                NOW,
+              )
+              return session.batch(statements)
+            }
+          },
+        })
+      }
+    },
+  })
+  const before = await registrationCounts(database)
+  const key = 'registration-contention-target'
+  await assert.rejects(
+    () =>
+      createMemberRegistrationStore(concurrentDatabase).register(actor, SUWON, target, key, NOW),
+    (error: unknown) => error instanceof AuthError && error.code === 'MEMBER_REGISTRATION_BUSY',
+  )
+  assert.equal(otherRegistrations, 3)
+  // 별도의 요청만 저장되고 경합 응답의 회원·감사·멱등은 남지 않는다.
+  assert.deepEqual(
+    await registrationCounts(database),
+    before.map((count) => (count ?? 0) + 3),
+  )
+  await original.register(actor, SUWON, target, 'registration-contention-new-key', NOW)
+  const afterRetry = await registrationCounts(database)
+  assert.deepEqual(
+    afterRetry,
+    before.map((count) => (count ?? 0) + 4),
+  )
 }
 
 /** 실제 SQL 검색이 현재 회원 상태와 일치하고 검색 문자열·페이지·지점 경계를 지키는지 검사한다. */
@@ -297,7 +356,7 @@ async function verifyMemberSearch(database: D1Database, actor: MemberActor, memb
     const registered = await registration.register(
       actor,
       SUWON,
-      { ...INPUT, name: '동명 가상 회원' },
+      { ...INPUT, name: '동명 가상 회원', phone: `010777${index}5678` },
       `member-search-tie-key-${index}`,
       NOW,
     )
@@ -308,7 +367,7 @@ async function verifyMemberSearch(database: D1Database, actor: MemberActor, memb
     sameName.members.map((member) => member.id),
     sameNameIds.toSorted(),
   )
-  assert(sameName.members.every((member) => member.phone === sameName.members[0]?.phone))
+  assert.equal(new Set(sameName.members.map((member) => member.phone)).size, 2)
   const empty = await queries.list(actor, GWANGJU, { ...criteria, q: '페이징 가상' }, today, NOW)
   assert.equal(empty.members.length, 0)
   const headers = {
@@ -642,7 +701,7 @@ async function verifyMemberChanges(database: D1Database, actor: MemberActor) {
   const member = await createMemberRegistrationStore(database).register(
     actor,
     SUWON,
-    INPUT,
+    registrationFixture('member-change-original'),
     'member-change-original',
     NOW,
   )
@@ -1061,8 +1120,20 @@ async function verifyTypedMembershipPurchases(database: D1Database, actor: Membe
     'typed-session-product',
     NOW,
   )
-  const monthMember = await members.register(actor, SUWON, INPUT, 'typed-month-member', NOW)
-  const sessionMember = await members.register(actor, SUWON, INPUT, 'typed-session-member', NOW)
+  const monthMember = await members.register(
+    actor,
+    SUWON,
+    registrationFixture('typed-month-member'),
+    'typed-month-member',
+    NOW,
+  )
+  const sessionMember = await members.register(
+    actor,
+    SUWON,
+    registrationFixture('typed-session-member'),
+    'typed-session-member',
+    NOW,
+  )
   const input: PurchaseInput = {
     productId: monthProduct.targetId,
     productVersion: 1,
@@ -1108,7 +1179,13 @@ async function verifyTypedMembershipPurchases(database: D1Database, actor: Membe
   const extended = await read(monthMember.id)
   assert.equal(extended?.membership?.id, first.membership.id)
   assert.deepEqual(extended?.membership?.terms, { type: 'months', weeklyAttendanceDays: 3 })
-  const otherMonth = await members.register(actor, SUWON, INPUT, 'typed-new-month-member', NOW)
+  const otherMonth = await members.register(
+    actor,
+    SUWON,
+    registrationFixture('typed-new-month-member'),
+    'typed-new-month-member',
+    NOW,
+  )
   await purchases.purchase(
     actor,
     SUWON,
@@ -1129,7 +1206,13 @@ async function verifyTypedMembershipPurchases(database: D1Database, actor: Membe
     'zero-session-product',
     NOW,
   )
-  const zeroMember = await members.register(actor, SUWON, INPUT, 'zero-session-member', NOW)
+  const zeroMember = await members.register(
+    actor,
+    SUWON,
+    registrationFixture('zero-session-member'),
+    'zero-session-member',
+    NOW,
+  )
   const zeroInput: PurchaseInput = {
     ...input,
     productId: fiveProduct.targetId,
@@ -1205,7 +1288,13 @@ async function verifyTypedMembershipPurchases(database: D1Database, actor: Membe
     ),
   )
 
-  const extensionMember = await members.register(actor, SUWON, INPUT, 'zero-extension-member', NOW)
+  const extensionMember = await members.register(
+    actor,
+    SUWON,
+    registrationFixture('zero-extension-member'),
+    'zero-extension-member',
+    NOW,
+  )
   await purchases.purchase(
     actor,
     SUWON,
@@ -1493,7 +1582,7 @@ async function verifyTypedMembershipPurchases(database: D1Database, actor: Membe
   const httpZeroMember = await members.register(
     actor,
     SUWON,
-    INPUT,
+    registrationFixture('typed-session-http-zero-member'),
     'typed-session-http-zero-member',
     NOW,
   )
@@ -1582,7 +1671,13 @@ async function verifyTypedMembershipPurchases(database: D1Database, actor: Membe
     'typed-session-max-product',
     NOW,
   )
-  const bigMember = await members.register(actor, SUWON, INPUT, 'typed-session-max-member', NOW)
+  const bigMember = await members.register(
+    actor,
+    SUWON,
+    registrationFixture('typed-session-max-member'),
+    'typed-session-max-member',
+    NOW,
+  )
   await purchases.purchase(
     actor,
     SUWON,
@@ -1655,7 +1750,13 @@ async function verifySessionAdjustments(
     ['combined', true, true, 27, 15],
   ] as const) {
     const key = `session-cap-${scenario}`
-    const member = await members.register(actor, SUWON, INPUT, `${key}-member`, NOW)
+    const member = await members.register(
+      actor,
+      SUWON,
+      registrationFixture(`${key}-member`),
+      `${key}-member`,
+      NOW,
+    )
     const read = () => queries.find(actor, SUWON, member.id, purchaseInput.expectedToday, NOW)
     await purchases.purchase(
       actor,
@@ -1837,7 +1938,13 @@ async function verifySessionAdjustments(
       `${key}-product`,
       NOW,
     )
-    const member = await members.register(actor, SUWON, INPUT, `${key}-member`, NOW)
+    const member = await members.register(
+      actor,
+      SUWON,
+      registrationFixture(`${key}-member`),
+      `${key}-member`,
+      NOW,
+    )
     await purchases.purchase(
       actor,
       SUWON,
@@ -1885,7 +1992,13 @@ async function verifySessionAdjustments(
       ),
     )
   }
-  const boundaryMember = await members.register(actor, SUWON, INPUT, 'session-boundary-member', NOW)
+  const boundaryMember = await members.register(
+    actor,
+    SUWON,
+    registrationFixture('session-boundary-member'),
+    'session-boundary-member',
+    NOW,
+  )
   await purchases.purchase(
     actor,
     SUWON,
@@ -2056,7 +2169,13 @@ async function verifyExpiredMembershipPurchases(database: D1Database, actor: Mem
     ['sessions', 'sessions', later],
   ] as const) {
     const key = `expired-${beforeType}-${afterType}-${savedAt === nextDay ? 'next' : 'later'}`
-    const member = await members.register(actor, SUWON, INPUT, `${key}-member`, NOW)
+    const member = await members.register(
+      actor,
+      SUWON,
+      registrationFixture(`${key}-member`),
+      `${key}-member`,
+      NOW,
+    )
     const baseInput: PurchaseInput = {
       productId: types[beforeType],
       productVersion: 1,
@@ -2348,7 +2467,13 @@ async function verifyMembershipPurchases(database: D1Database, actor: MemberActo
     'purchase-product-create',
     NOW,
   )
-  const member = await registration.register(actor, SUWON, INPUT, 'purchase-member-create', NOW)
+  const member = await registration.register(
+    actor,
+    SUWON,
+    registrationFixture('purchase-member-create'),
+    'purchase-member-create',
+    NOW,
+  )
   const input: PurchaseInput = {
     productId: product.targetId,
     productVersion: 1,
@@ -2671,7 +2796,7 @@ async function verifyMembershipPurchases(database: D1Database, actor: MemberActo
   const withdrawnMember = await registration.register(
     actor,
     SUWON,
-    INPUT,
+    registrationFixture('purchase-withdrawn-member'),
     'purchase-withdrawn-member',
     NOW,
   )
@@ -2759,7 +2884,7 @@ async function verifyMembershipPurchases(database: D1Database, actor: MemberActo
     const exampleMember = await registration.register(
       actor,
       SUWON,
-      INPUT,
+      registrationFixture(`purchase-example-member-${index}`),
       `purchase-example-member-${index}`,
       now,
     )
@@ -2791,7 +2916,7 @@ async function verifyMembershipPurchases(database: D1Database, actor: MemberActo
   const calendarMember = await registration.register(
     actor,
     SUWON,
-    INPUT,
+    registrationFixture('purchase-calendar-member'),
     'purchase-calendar-member',
     NOW,
   )
@@ -2860,7 +2985,7 @@ async function verifyMembershipPurchases(database: D1Database, actor: MemberActo
   const expiredMember = await registration.register(
     actor,
     SUWON,
-    INPUT,
+    registrationFixture('purchase-expiry-member'),
     'purchase-expiry-member',
     '2026-09-04T00:00:00.000Z',
   )
@@ -2947,7 +3072,13 @@ async function verifyMembershipPurchases(database: D1Database, actor: MemberActo
     DB: database,
   }
   const dependencies = { now: () => new Date(NOW) }
-  const httpMember = await registration.register(actor, SUWON, INPUT, 'purchase-http-member', NOW)
+  const httpMember = await registration.register(
+    actor,
+    SUWON,
+    registrationFixture('purchase-http-member'),
+    'purchase-http-member',
+    NOW,
+  )
   const httpInput = { ...input, productVersion: currentProductVersion }
   const positiveRequest = () =>
     new Request(`${ORIGIN}/api/admin/dojos/${SUWON}/members/${httpMember.id}/purchases`, {
@@ -3036,7 +3167,7 @@ async function verifyMembershipRefunds(database: D1Database, actor: MemberActor)
     const member = await createMemberRegistrationStore(database).register(
       actor,
       SUWON,
-      INPUT,
+      registrationFixture(`refund-member-${suffix}`),
       `refund-member-${suffix}`,
       NOW,
     )
@@ -3504,7 +3635,7 @@ async function verifyMembershipCompensations(database: D1Database, actor: Member
   const member = await createMemberRegistrationStore(database).register(
     actor,
     SUWON,
-    INPUT,
+    registrationFixture('compensation-member-key'),
     'compensation-member-key',
     NOW,
   )
@@ -3808,9 +3939,41 @@ async function verifyRegistration(database: D1Database) {
   const repeated = await store.register(actor, SUWON, INPUT, 'registration-original-key', NOW)
   assert.deepEqual(repeated, original)
   assert.deepEqual(await registrationCounts(database), beforeRetry)
+  await assert.rejects(
+    () => store.register(actor, SUWON, INPUT, 'registration-duplicate-member', NOW),
+    (error: unknown) =>
+      error instanceof AuthError && error.status === 409 && error.code === 'DUPLICATE_MEMBER',
+  )
+  assert.deepEqual(await registrationCounts(database), beforeRetry)
+  const queries = createMemberQueryStore(database)
+  const expired = await queries.find(
+    actor,
+    SUWON,
+    'fixture-suwon-expired',
+    INPUT.registeredDate,
+    NOW,
+  )
+  assert(expired?.status === 'expired')
+  await assert.rejects(
+    () =>
+      store.register(
+        actor,
+        SUWON,
+        { ...INPUT, name: expired.name, phone: expired.phone },
+        'registration-expired-duplicate',
+        NOW,
+      ),
+    (error: unknown) => error instanceof AuthError && error.code === 'DUPLICATE_MEMBER',
+  )
   const concurrent = await Promise.all(
     Array.from({ length: 5 }, () =>
-      store.register(actor, SUWON, INPUT, 'registration-concurrent-key', NOW),
+      store.register(
+        actor,
+        SUWON,
+        registrationFixture('같은 요청'),
+        'registration-concurrent-key',
+        NOW,
+      ),
     ),
   )
   assert.equal(new Set(concurrent.map((member) => member.id)).size, 1)
@@ -3831,6 +3994,127 @@ async function verifyRegistration(database: D1Database) {
     NOW,
   )
   assert.notEqual(sameLastFour.id, original.id)
+  const raceInput = { ...INPUT, name: '가상  공유 회원', phone: '010-7777-1357' }
+  const variant = { ...raceInput, name: '가상 공유 회원'.normalize('NFD'), phone: '01077771357' }
+  const secondRequest = await createAdminAccountStore(database).requestApproval(
+    {
+      sub: 'synthetic-duplicate-race-admin',
+      email: 'duplicate-race@example.invalid',
+      name: '중복 경합 가상 관리자',
+    },
+    NOW,
+  )
+  const secondAdmin = await createAdminManagementStore(database).approve(
+    actor,
+    { requestId: secondRequest, role: 'branch_admin', dojoIds: [SUWON] },
+    NOW,
+  )
+  const secondSession = await createAdminSessionStore(database).issue(secondAdmin.id, NOW)
+  const secondActor = {
+    adminId: secondAdmin.id,
+    credential: secondSession.credential,
+    version: secondAdmin.version,
+  }
+  const beforeRace = await registrationCounts(database)
+  const results = await Promise.allSettled([
+    store.register(actor, SUWON, raceInput, 'duplicate-race-first', NOW),
+    store.register(secondActor, SUWON, variant, 'duplicate-race-second', NOW),
+  ])
+  const duplicates = results.filter((result) => result.status === 'rejected')
+  assert.equal(duplicates.length, 1)
+  const duplicate: unknown = duplicates[0]?.reason
+  assert(duplicate instanceof AuthError && duplicate.code === 'DUPLICATE_MEMBER')
+  assert.deepEqual(
+    await registrationCounts(database),
+    beforeRace.map((count) => (count ?? 0) + 1),
+  )
+  const winner = results.find((result) => result.status === 'fulfilled')?.value
+  assert(winner)
+  assert([raceInput.name, variant.name].includes(winner.name))
+  const differentBranch = await store.register(
+    actor,
+    GWANGJU,
+    raceInput,
+    'duplicate-other-dojo',
+    NOW,
+  )
+  assert.notEqual(differentBranch.id, winner.id)
+  const [withdrawal, attemptedRejoin] = await Promise.allSettled([
+    createMemberChangeStore(database).withdraw(
+      actor,
+      SUWON,
+      winner.id,
+      { version: 1 },
+      'duplicate-withdraw-member',
+      NOW,
+    ),
+    store.register(secondActor, SUWON, variant, 'duplicate-member-rejoin', NOW),
+  ])
+  assert.equal(withdrawal.status, 'fulfilled')
+  if (attemptedRejoin.status === 'rejected') {
+    const error: unknown = attemptedRejoin.reason
+    assert(error instanceof AuthError && error.code === 'DUPLICATE_MEMBER')
+  }
+  const rejoined = await store.register(secondActor, SUWON, variant, 'duplicate-member-rejoin', NOW)
+  assert.notEqual(rejoined.id, winner.id)
+  if (attemptedRejoin.status === 'fulfilled') assert.deepEqual(rejoined, attemptedRejoin.value)
+  const archived = await database
+    .prepare('SELECT withdrawn_at AS withdrawnAt FROM members WHERE id = ?')
+    .bind(winner.id)
+    .first<{ withdrawnAt: string }>()
+  assert.equal(archived?.withdrawnAt, NOW)
+  const originalRaceReceipt =
+    results[0].status === 'fulfilled'
+      ? await store.register(actor, SUWON, raceInput, 'duplicate-race-first', NOW)
+      : await store.register(secondActor, SUWON, variant, 'duplicate-race-second', NOW)
+  assert.deepEqual(originalRaceReceipt, winner)
+  await assert.rejects(
+    () => store.register(actor, SUWON, raceInput, 'duplicate-active-and-withdrawn', NOW),
+    (error: unknown) => error instanceof AuthError && error.code === 'DUPLICATE_MEMBER',
+  )
+  await createMemberChangeStore(database).withdraw(
+    actor,
+    SUWON,
+    rejoined.id,
+    { version: 1 },
+    'duplicate-second-withdrawal',
+    NOW,
+  )
+  const thirdRegistration = await store.register(actor, SUWON, raceInput, 'duplicate-third-id', NOW)
+  assert.notEqual(thirdRegistration.id, winner.id)
+  assert.notEqual(thirdRegistration.id, rejoined.id)
+  const priorMemberCount = await database
+    .prepare(
+      'SELECT count(*) AS total FROM members WHERE id IN (?, ?) AND withdrawn_at IS NOT NULL',
+    )
+    .bind(winner.id, rejoined.id)
+    .first<{ total: number }>()
+  assert.equal(priorMemberCount?.total, 2)
+  const sharedInputs = Array.from({ length: 6 }, (_, index) => ({
+    ...registrationFixture(`가족 ${index}`),
+    phone: '01077771359',
+  }))
+  const sharedKeys = sharedInputs.map((_, index) => `same-phone-family-${index}`)
+  const beforeSharedRace = await registrationCounts(database)
+  const sharedRace = await Promise.allSettled(
+    sharedInputs.map((input, index) => store.register(actor, SUWON, input, sharedKeys[index], NOW)),
+  )
+  const sharedSuccesses = sharedRace.filter((result) => result.status === 'fulfilled').length
+  assert.deepEqual(
+    await registrationCounts(database),
+    beforeSharedRace.map((count) => (count ?? 0) + sharedSuccesses),
+  )
+  for (const [index, result] of sharedRace.entries()) {
+    if (result.status === 'fulfilled') continue
+    const error: unknown = result.reason
+    assert(error instanceof AuthError && error.code === 'MEMBER_REGISTRATION_BUSY')
+    await store.register(actor, SUWON, sharedInputs[index], sharedKeys[index], NOW)
+  }
+  assert.deepEqual(
+    await registrationCounts(database),
+    beforeSharedRace.map((count) => (count ?? 0) + sharedInputs.length),
+  )
+  await verifyRegistrationContention(database, actor)
   for (const [dojoId, input] of [
     [SUWON, { ...INPUT, note: '다른 입력' }],
     [GWANGJU, INPUT],
@@ -3848,7 +4132,15 @@ async function verifyRegistration(database: D1Database) {
     )
     .run()
   const beforeFailure = await registrationCounts(database)
-  await assert.rejects(() => store.register(actor, SUWON, INPUT, 'registration-rollback-key', NOW))
+  await assert.rejects(() =>
+    store.register(
+      actor,
+      SUWON,
+      registrationFixture('감사 실패'),
+      'registration-rollback-key',
+      NOW,
+    ),
+  )
   assert.deepEqual(await registrationCounts(database), beforeFailure)
   await database.prepare('DROP TRIGGER reject_member_audit').run()
   const configuration = {
@@ -3859,7 +4151,8 @@ async function verifyRegistration(database: D1Database) {
     DB: database,
   }
   const csrf = await sessionCsrf(actor.credential)
-  const apiRequest = (headers: Record<string, string> = {}, body: unknown = INPUT) =>
+  const apiInput = registrationFixture('HTTP 등록')
+  const apiRequest = (headers: Record<string, string> = {}, body: unknown = apiInput) =>
     new Request(`${ORIGIN}/api/admin/dojos/${SUWON}/members`, {
       method: 'POST',
       headers: {
@@ -3879,6 +4172,17 @@ async function verifyRegistration(database: D1Database) {
   const savedBody: unknown = await savedResponse.json()
   assert(isRecord(savedBody) && isRecord(savedBody.member))
   assert.equal(typeof savedBody.member.id, 'string')
+  const beforeDuplicate = await registrationCounts(database)
+  const duplicateResponse = await memberManagementResponse(
+    apiRequest({ 'Idempotency-Key': 'registration-http-duplicate' }),
+    configuration,
+    dependencies,
+  )
+  assert.equal(duplicateResponse.status, 409)
+  const duplicateBody: unknown = await duplicateResponse.json()
+  assert(isRecord(duplicateBody) && duplicateBody.code === 'DUPLICATE_MEMBER')
+  assert.deepEqual(Object.keys(duplicateBody).sort(), ['code', 'message'])
+  assert.deepEqual(await registrationCounts(database), beforeDuplicate)
   for (const [headers, status] of [
     [{ Origin: 'https://foreign.example.invalid' }, 403],
     [{ 'X-CSRF-Token': '' }, 403],
@@ -3902,7 +4206,6 @@ async function verifyRegistration(database: D1Database) {
     ).status,
     400,
   )
-  const queries = createMemberQueryStore(database)
   assert.equal(
     (await queries.find(actor, SUWON, original.id, INPUT.registeredDate, NOW))?.phone,
     original.phone,
@@ -4048,7 +4351,13 @@ async function verifyRegistration(database: D1Database) {
     () => createMemberHistoryStore(database).read(actor, SUWON, original.id, 1, NOW),
     (error: unknown) => error instanceof AuthError && error.status === 403,
   )
-  await store.register(branchActor, SUWON, INPUT, 'registration-branch-key', NOW)
+  await store.register(
+    branchActor,
+    SUWON,
+    registrationFixture('지점 권한'),
+    'registration-branch-key',
+    NOW,
+  )
   const beforeForeignBranch = await registrationCounts(database)
   await assert.rejects(
     () => store.register(branchActor, GWANGJU, INPUT, 'registration-foreign-key', NOW),

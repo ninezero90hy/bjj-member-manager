@@ -92,6 +92,16 @@ export function parseMemberListSearch(parameters: URLSearchParams): MemberListSe
   return { q, status, productIds: [...new Set(ids)] }
 }
 
+export const DUPLICATE_MEMBER_REGISTRATION = {
+  code: 'DUPLICATE_MEMBER',
+  message: '같은 이름과 전화번호로 등록된 회원이 있습니다. 회원 목록에서 확인해주세요.',
+} as const
+
+export const MEMBER_REGISTRATION_BUSY = {
+  code: 'MEMBER_REGISTRATION_BUSY',
+  message: '같은 전화번호의 다른 등록을 확인 중입니다. 잠시 후 다시 저장해주세요.',
+} as const
+
 function invalidRegistration(): never {
   throw new RangeError('회원 이름·전화번호·등록일·메모를 확인해주세요.')
 }
