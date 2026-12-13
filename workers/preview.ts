@@ -6,7 +6,9 @@ import {
 } from './members/history.ts'
 import type { D1Database, D1Meta, D1PreparedStatement } from '@cloudflare/workers-types'
 import { addDays, todayInSeoul } from '../src/domain/membership.ts'
+import { parseMembershipContractTerms } from '../src/domain/membershipProductTerms.ts'
 import { MEMBER_SORT_COLUMNS } from './members/queries.ts'
+import { CURRENT_PERIOD_SESSION_TOTAL } from './memberships/session-total.ts'
 import { AuthError } from './auth/http.ts'
 import type {
   BranchPreviewData,
@@ -60,6 +62,10 @@ type PeriodColumns = {
   startDate: string | null
   endDate: string | null
   status: CurrentMembership['status'] | null
+  periodType: 'months' | 'sessions' | null
+  remainingSessions: number | null
+  totalSessions: number | null
+  sessionsEndedOn: string | null
 }
 
 type MemberRow = Omit<Member, 'membership'> & PeriodColumns
@@ -74,6 +80,9 @@ type PreviewRoute = {
 
 const CURRENT_PERIOD_COLUMNS = `
   p.id AS periodId, p.start_date AS startDate, p.end_date AS endDate, p.status,
+  p.membership_type AS periodType, p.remaining_sessions AS remainingSessions,
+  CASE WHEN p.membership_type = 'sessions' THEN ${CURRENT_PERIOD_SESSION_TOTAL} END AS totalSessions,
+  p.sessions_ended_on AS sessionsEndedOn,
   (SELECT purchase.product_name_snapshot FROM membership_purchases purchase
     WHERE purchase.dojo_id = m.dojo_id AND purchase.member_id = m.id AND purchase.period_id = p.id
     ORDER BY purchase.purchased_at DESC, purchase.id DESC LIMIT 1) AS productName`
@@ -212,6 +221,16 @@ function currentMembership(
     endDate: row.endDate,
     status: row.status,
     pauses: pauses.get(row.periodId) ?? [],
+    ...(row.periodType === 'sessions'
+      ? {
+          terms: parseMembershipContractTerms({
+            type: row.periodType,
+            totalSessions: row.totalSessions,
+            remainingSessions: row.remainingSessions,
+          }),
+          ...(row.sessionsEndedOn ? { sessionsEndedOn: row.sessionsEndedOn } : {}),
+        }
+      : {}),
   }
 }
 

@@ -4,7 +4,7 @@ import {
   ATTENDANCE_CONTRACT_PRODUCT,
   ATTENDANCE_CONTRACT_VALUES,
   SAME_DAY_ATTENDANCE,
-  debitAttendanceSession,
+  recordAttendanceSessionUse,
 } from './contract.ts'
 import type { D1Database, D1DatabaseSession } from '@cloudflare/workers-types'
 import { parseKioskAttendance, type KioskAttendance } from '../../src/domain/kioskAttendance.ts'
@@ -13,8 +13,10 @@ import { AuthError, credentialHash } from '../auth/http.ts'
 import type { DeviceIdentity } from '../devices/access.ts'
 import { CURRENT_DEVICE, reserveKioskRequest } from '../kiosk/lookups.ts'
 import {
+  ATTENDANCE_VERSION_ALLOWED,
   CURRENT_SELECTION,
   NO_CURRENT_PAUSE,
+  attendanceVersionBindings,
   requireAttendanceEligibility,
   selectionBindings,
   type AttendanceEligibility,
@@ -92,7 +94,7 @@ export async function persistAttendance(
       .prepare(
         `INSERT INTO idempotency_requests(id,dojo_id,requester_kiosk_device_id,idempotency_key,request_hash,response_status,response_json,created_at,expires_at)
       SELECT ?,?,?,?,?,200,'{}',?,? WHERE EXISTS(SELECT 1 ${CURRENT_SELECTION}
-      AND m.id=? AND m.version=? AND p.id=? AND (p.version=? OR ${SAME_DAY_ATTENDANCE}) AND p.status='active' AND p.start_date<=? AND p.end_date>=?
+      AND m.id=? AND p.id=? AND ${ATTENDANCE_VERSION_ALLOWED} AND p.status='active' AND p.start_date<=? AND p.end_date>=?
       AND ${NO_CURRENT_PAUSE} AND ${ATTENDANCE_CONTRACT_ALLOWED}) ON CONFLICT DO NOTHING`,
       )
       .bind(
@@ -105,10 +107,8 @@ export async function persistAttendance(
         new Date(Date.parse(now) + RESULT_LIFETIME_MS).toISOString(),
         ...selectionBindings(identity, tokenHash, now),
         eligible.memberId,
-        eligible.memberVersion,
         eligible.periodId,
-        eligible.periodVersion,
-        today,
+        ...attendanceVersionBindings(eligible.memberVersion, eligible.periodVersion, today),
         today,
         today,
         today,
@@ -141,7 +141,7 @@ export async function persistAttendance(
         today,
         operationId,
       ),
-    debitAttendanceSession(session, identity.branchId, eligible.memberId, attendanceId, now),
+    ...recordAttendanceSessionUse(session, identity.branchId, eligible.memberId, attendanceId, now),
     session
       .prepare(
         `UPDATE idempotency_requests SET response_json=(SELECT json_patch(json_set(

@@ -7,7 +7,7 @@ import { AdminActionDialog } from '../components/AdminActionDialog'
 import { MemberDialogDescription } from '../components/shared'
 import type { ManagedMember } from '../domain/memberManagement'
 import type { MembershipPauseHistory } from '../domain/types'
-import { planPauseResolution } from '../domain/membership'
+import { hasExhaustedMembershipSessions, planPauseResolution } from '../domain/membership'
 import { useMemberAdminMutation } from '../hooks/useMemberAdminMutation'
 import { saveMembershipPauseResolution } from '../services/membershipPauseResolution'
 
@@ -52,6 +52,13 @@ export function MembershipPauseResolutionPanel({
     member.currentPeriodVersion === null
   )
     return null
+  if (hasExhaustedMembershipSessions(period))
+    return (
+      <p>
+        휴회 {pause.requestedStartDate} ~ {pause.requestedEndDate}: 남은 횟수가 없어 취소·복귀할 수
+        없습니다.
+      </p>
+    )
   if (
     pause.registeredPurchaseCount === undefined ||
     pause.registeredPurchaseCount === null ||

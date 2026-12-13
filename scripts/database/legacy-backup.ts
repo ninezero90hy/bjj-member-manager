@@ -34,6 +34,7 @@ async function nonfinancialSnapshot(database: D1Database) {
         'kiosk_credential_activation',
         'gwangju_import_runs',
         'gwangju_import_contracts',
+        'membership_session_ends',
       ].includes(table.name),
   )
   const snapshots: { name: string; sha256: string }[] = []
@@ -68,6 +69,7 @@ async function nonfinancialSnapshot(database: D1Database) {
               'weekly_attendance_days',
               'total_sessions',
               'remaining_sessions',
+              'sessions_ended_on',
               'import_source',
               'import_total_sessions',
               'import_initial_remaining_sessions',
@@ -181,6 +183,14 @@ export async function verifyLegacyMoneyBackup(rehearsalRoot: string) {
         .first<{ total: number }>()
       assert.equal(imported?.total, 0)
     }
+    const sessionEnds = await database
+      .prepare('SELECT count(*) AS total FROM membership_session_ends')
+      .first<{ total: number }>()
+    const endedPeriods = await database
+      .prepare('SELECT count(sessions_ended_on) AS total FROM membership_periods')
+      .first<{ total: number }>()
+    assert.equal(sessionEnds?.total, 0)
+    assert.equal(endedPeriods?.total, 0)
     const unknownDates = await database
       .prepare('SELECT count(*) AS total FROM membership_purchases WHERE purchase_date_unknown<>0')
       .first<{ total: number }>()

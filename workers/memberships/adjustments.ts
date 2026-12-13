@@ -5,6 +5,7 @@ import {
 } from '../../src/domain/membershipAdjustment.ts'
 import { commitBusinessMutation, OWN_MUTATION } from '../business/mutation.ts'
 import type { MemberActor } from '../members/registration.ts'
+import { MEMBERSHIP_PERIOD_DATES_EDITABLE } from './current.ts'
 
 /** 현재 포인터의 기간만 사유와 함께 조정하고 구매·결제·휴회·환불 상태·보관 기간은 보존한다. */
 export function createMembershipAdjustmentStore(database: D1Database) {
@@ -30,6 +31,7 @@ export function createMembershipAdjustmentStore(database: D1Database) {
         {
           sql: `EXISTS (SELECT 1 FROM members m JOIN membership_periods p ON p.dojo_id = m.dojo_id AND p.member_id = m.id AND p.id = m.current_period_id
             WHERE m.dojo_id = ? AND m.id = ? AND m.version = ? AND p.id = ? AND p.version = ?
+              AND ${MEMBERSHIP_PERIOD_DATES_EDITABLE}
               AND (p.membership_type = 'months' OR p.start_date = ?))`,
           bindings: [
             dojoId,

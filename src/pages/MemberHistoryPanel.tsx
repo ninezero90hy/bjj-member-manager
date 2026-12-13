@@ -17,6 +17,7 @@ import type {
   MembershipPeriodHistory,
   MembershipPurchaseHistory,
   MembershipRefundHistory,
+  MembershipSessionEndHistory,
   PaymentHistory,
   HistoryRecording,
 } from '../domain/types'
@@ -46,6 +47,7 @@ type HistoryRequest = {
 type HistoryState = HistoryRequest &
   ({ status: 'ready'; history: MemberHistory } | { status: 'error' })
 type HistoryColumn<Row> = { heading: string; value: (row: Row) => ReactNode; wrap?: boolean }
+type PeriodChangeRow = MembershipChangeHistory | MembershipSessionEndHistory
 type HistoryActionTab = '구매 이력' | '휴회 이력'
 type HistoryActionFocus = { version: number; scope: string; tab: HistoryActionTab }
 
@@ -88,16 +90,38 @@ function formatPeriod(startDate: string | null, endDate: string | null): string 
   return `${startDate} ~ ${endDate}`
 }
 
+function sessionEndTitle(end: MembershipSessionEndHistory) {
+  return end.source === 'attendance' ? '횟수 소진으로 만료' : '남은 횟수 변경으로 이용 종료'
+}
+
+function sessionEndDetail(end: MembershipSessionEndHistory) {
+  return `종료일 ${end.beforeEndDate} → ${end.endedOn} · 남은 횟수 ${end.beforeRemainingSessions}회 → 0회`
+}
+
+function sessionEndSourceLabel(end: MembershipSessionEndHistory, history: MemberHistory) {
+  if (end.source === 'adjustment') return '원본 남은 횟수 변경'
+  const attendance = history.sessionAttendances?.find(
+    (entry) => entry.id === end.attendanceId && entry.periodId === end.periodId,
+  )
+  if (attendance) return `마지막 출석 ${attendance.attendanceDate}`
+  return '마지막 출석'
+}
+
+function periodChangeRecordedAt(change: PeriodChangeRow) {
+  return 'source' in change ? change.recordedAt : change.createdAt
+}
+
 /** 인증 이력에만 처리자와 기록 시각을 표시하며 가상 미리보기의 빈 값을 보충하지 않는다. */
 function withRecording<Row extends Partial<HistoryRecording>>(
   columns: HistoryColumn<Row>[],
   authenticated: boolean,
+  actorHeading = '처리 관리자',
 ): HistoryColumn<Row>[] {
   if (!authenticated) return columns
   return [
     ...columns,
     {
-      heading: '처리 관리자',
+      heading: actorHeading,
       wrap: true,
       value: (row) => (
         <span className="person-name history-person-name" title={row.recordedById}>
@@ -124,22 +148,27 @@ const pauseResolutionColumns: HistoryColumn<MembershipPauseHistory>[] = [
     value: (row) => (row.resolvedAt ? formatKoreanDateTime(row.resolvedAt) : '-'),
   },
 ]
-const changeDetailColumns: HistoryColumn<MembershipChangeHistory>[] = [
+const changeDetailColumns: HistoryColumn<PeriodChangeRow>[] = [
   {
     heading: '변경 일수',
     value: (row) =>
-      row.daysDelta === null || row.daysDelta === undefined ? '-' : `${row.daysDelta}일`,
+      'source' in row || row.daysDelta === null || row.daysDelta === undefined
+        ? '-'
+        : `${row.daysDelta}일`,
   },
   {
     heading: '구매 개월 수',
     value: (row) =>
-      row.durationMonths === null || row.durationMonths === undefined
+      'source' in row || row.durationMonths === null || row.durationMonths === undefined
         ? '-'
         : `${row.durationMonths}개월`,
   },
   {
     heading: '변경 후 이용 상태',
-    value: (row) => (row.afterStatus === 'refunded' ? '환불 · 이용 중지' : '환불 없음'),
+    value: (row) => {
+      if ('source' in row) return '만료'
+      return row.afterStatus === 'refunded' ? '환불 · 이용 중지' : '환불 없음'
+    },
   },
 ]
 
@@ -185,16 +214,22 @@ const refundColumns: HistoryColumn<MembershipRefundHistory>[] = [
   { heading: '환불일', value: (refund) => refund.refundDate },
   { heading: '사유', value: (refund) => refund.reason.trim() || '-', wrap: true },
 ]
-const changeColumns: HistoryColumn<MembershipChangeHistory>[] = [
-  { heading: '기록일', value: (change) => formatKoreanDateTime(change.createdAt) },
-  { heading: '변경 종류', value: (change) => changeKindLabels[change.kind] },
+const changeColumns: HistoryColumn<PeriodChangeRow>[] = [
+  { heading: '기록일', value: (change) => formatKoreanDateTime(periodChangeRecordedAt(change)) },
+  {
+    heading: '변경 종류',
+    value: (change) =>
+      'source' in change ? sessionEndTitle(change) : changeKindLabels[change.kind],
+  },
   {
     heading: '변경 전 이용기간',
-    value: (change) => formatPeriod(change.beforeStartDate, change.beforeEndDate),
+    value: (change) =>
+      'source' in change ? '-' : formatPeriod(change.beforeStartDate, change.beforeEndDate),
   },
   {
     heading: '변경 후 이용기간',
-    value: (change) => formatPeriod(change.afterStartDate, change.afterEndDate),
+    value: (change) =>
+      'source' in change ? '-' : formatPeriod(change.afterStartDate, change.afterEndDate),
   },
   { heading: '사유', value: (change) => change.reason.trim() || '-', wrap: true },
 ]
@@ -256,10 +291,12 @@ function HistoryTable<Row extends { id: string }>({
   columns,
   headingRef,
   beforeTable,
+  rowAnchor,
 }: {
   title: string
   headingRef?: RefObject<HTMLHeadingElement | null>
   beforeTable?: ReactNode
+  rowAnchor?: (row: Row) => string
   rows: Row[]
   columns: HistoryColumn<Row>[]
 }) {
@@ -294,7 +331,7 @@ function HistoryTable<Row extends { id: string }>({
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={row.id}>
+              <tr key={row.id} id={rowAnchor?.(row)}>
                 {columns.map((column) => (
                   <td key={column.heading}>
                     {column.wrap ? (
@@ -466,7 +503,7 @@ function PurchaseHistory({
 type SessionHistoryRow = {
   id: string
   title: string
-  details: string
+  details: ReactNode
   recordedAt: string
   recordedBy?: string
 }
@@ -474,7 +511,7 @@ const sessionHistoryColumns: HistoryColumn<SessionHistoryRow>[] = [
   { heading: '처리', value: (row) => <Badge className="status-badge">{row.title}</Badge> },
   { heading: '변경 내용', value: (row) => row.details, wrap: true },
   {
-    heading: '처리 관리자',
+    heading: '처리 주체',
     value: (row) => (
       <span className="person-name history-person-name">{row.recordedBy ?? '-'}</span>
     ),
@@ -502,7 +539,9 @@ function SessionMembershipHistory({
   history: MemberHistory
   membership: NonNullable<ManagedMember['membership']>
 }) {
+  const anchorPrefix = useId()
   if (membership.terms?.type !== 'sessions') return null
+  const rowAnchor = (row: { id: string }) => `${anchorPrefix}-${row.id}`
   const sessionPeriodIds = new Set(
     history.periods.filter((period) => period.type === 'sessions').map((period) => period.id),
   )
@@ -540,6 +579,24 @@ function SessionMembershipHistory({
       recordedAt: attendance.recordedAt,
       recordedBy: attendance.recordedBy,
     })),
+    ...(history.sessionEnds ?? []).map((end) => {
+      const sourceId = end.source === 'attendance' ? end.attendanceId : end.adjustmentId
+      const sourceLabel = sessionEndSourceLabel(end, history)
+      return {
+        id: end.id,
+        title: sessionEndTitle(end),
+        details: (
+          <>
+            {sessionEndDetail(end)} · {end.reason} ·{' '}
+            <a className="table-link" href={`#${encodeURIComponent(rowAnchor({ id: sourceId }))}`}>
+              {sourceLabel}
+            </a>
+          </>
+        ),
+        recordedAt: end.recordedAt,
+        recordedBy: end.recordedBy,
+      }
+    }),
     ...history.changes
       .filter(
         (change) =>
@@ -584,7 +641,12 @@ function SessionMembershipHistory({
           <dd>{formatPeriod(membership.startDate, membership.endDate)}</dd>
         </div>
       </dl>
-      <HistoryTable title="횟수권 통합 이력" rows={rows} columns={sessionHistoryColumns} />
+      <HistoryTable
+        title="횟수권 통합 이력"
+        rows={rows}
+        columns={sessionHistoryColumns}
+        rowAnchor={rowAnchor}
+      />
     </>
   )
 }
@@ -647,6 +709,31 @@ function HistoryRecords({
       value: (period) => (period.status === 'refunded' ? '환불' : '환불 없음'),
     },
   ]
+  const sessionEnds = history.sessionEnds ?? []
+  const periodChanges =
+    sessionEnds.length > 0
+      ? [...history.changes, ...sessionEnds].sort(
+          (left, right) =>
+            periodChangeRecordedAt(right).localeCompare(periodChangeRecordedAt(left)) ||
+            right.id.localeCompare(left.id),
+        )
+      : history.changes
+  const periodChangeColumns = authenticated
+    ? [...changeColumns, ...changeDetailColumns]
+    : changeColumns
+  const changeColumnsWithEndDetail: HistoryColumn<PeriodChangeRow>[] = sessionEnds.length
+    ? [
+        ...periodChangeColumns,
+        {
+          heading: '종료 내용',
+          wrap: true,
+          value: (change) => {
+            if (!('source' in change)) return '-'
+            return `${sessionEndDetail(change)} · ${sessionEndSourceLabel(change, history)}`
+          },
+        },
+      ]
+    : periodChangeColumns
 
   return (
     <>
@@ -714,10 +801,11 @@ function HistoryRecords({
       >
         <HistoryTable
           title="기간 변경 이력"
-          rows={history.changes}
+          rows={periodChanges}
           columns={withRecording(
-            authenticated ? [...changeColumns, ...changeDetailColumns] : changeColumns,
+            changeColumnsWithEndDetail,
             authenticated,
+            sessionEnds.length ? '처리 주체' : '처리 관리자',
           )}
         />
       </HistoryGroup>
@@ -966,6 +1054,7 @@ export function MemberHistoryPanel(
         props.memberId,
         epoch,
         props.managedMember?.version,
+        props.managedMember?.currentPeriodVersion,
         props.today,
       ])}
       {...props}

@@ -85,16 +85,18 @@ async function verifySchema(database: D1Database) {
     { name: '0014_attendance_contract_snapshot.sql' },
     { name: '0015_allow_zero_initial_sessions.sql' },
     { name: '0016_import_purchase_date.sql' },
+    { name: '0017_membership_session_ends.sql' },
   ])
+  const tablesToVerify = [...BUSINESS_TABLES, 'membership_session_ends']
   const tables = await database
     .prepare(
-      `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (${BUSINESS_TABLES.map(() => '?').join(', ')}) ORDER BY name`,
+      `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (${tablesToVerify.map(() => '?').join(', ')}) ORDER BY name`,
     )
-    .bind(...BUSINESS_TABLES)
+    .bind(...tablesToVerify)
     .all<{ name: string }>()
   assert.deepEqual(
     tables.results.map((table) => table.name),
-    [...BUSINESS_TABLES].sort(),
+    tablesToVerify.sort(),
     '업무 스키마의 일부 테이블이 적용되지 않았습니다.',
   )
 }

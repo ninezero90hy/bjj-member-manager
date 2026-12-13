@@ -3,6 +3,8 @@ import { CURRENT_PERIOD_SESSION_TOTAL } from './session-total.ts'
 import { parseMembershipProductTerms } from '../../src/domain/membershipProductTerms.ts'
 import {
   MembershipPurchaseStartOverlap,
+  membershipPurchaseBaseForProduct,
+  type MembershipPurchasePeriod,
   membershipPurchaseExtendsPeriod,
   planMembershipPurchase,
   seoulDateAt,
@@ -17,6 +19,7 @@ import {
 import { AuthError, credentialHash } from '../auth/http.ts'
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from '../members/registration.ts'
 import { commitBusinessMutation, OWN_MUTATION } from '../business/mutation.ts'
+import { activeDeviceCredential } from '../devices/policy.ts'
 
 const PURCHASE_OPERATION = 'membership_purchase'
 type PurchaseRow = {
@@ -33,6 +36,7 @@ type PurchaseRow = {
   periodType?: 'months' | 'sessions' | null
   periodWeeklyDays?: number | null
   remainingSessions?: number | null
+  sessionsEndedOn?: string | null
   periodTotalSessions?: number | null
   paused?: number
   productId?: string
@@ -81,9 +85,9 @@ export function createMembershipPurchaseStore(database: D1Database) {
             `SELECT m.id AS memberId, m.version AS memberVersion, m.withdrawn_at AS withdrawnAt,
           p.id AS periodId, p.version AS periodVersion, p.start_date AS startDate, p.end_date AS endDate, p.status,
           p.membership_type AS periodType, p.weekly_attendance_days AS periodWeeklyDays,
-          p.remaining_sessions AS remainingSessions,
+          p.remaining_sessions AS remainingSessions, p.sessions_ended_on AS sessionsEndedOn,
           CASE WHEN p.membership_type = 'sessions' THEN ${CURRENT_PERIOD_SESSION_TOTAL} END AS periodTotalSessions,
-          (p.status = 'active' AND p.start_date <= ? AND p.end_date >= ? AND EXISTS (
+          (p.status = 'active' AND p.sessions_ended_on IS NULL AND p.start_date <= ? AND p.end_date >= ? AND EXISTS (
             SELECT 1 FROM membership_pauses pause
             WHERE pause.dojo_id = m.dojo_id AND pause.member_id = m.id AND pause.period_id = p.id
               AND pause.actual_start_date <= ? AND pause.actual_end_date >= ?)) AS paused
@@ -152,9 +156,17 @@ export function createMembershipPurchaseStore(database: D1Database) {
             }
           : { type: product.productType, totalSessions: product.totalSessions },
       )
-      const period =
+      const period: MembershipPurchasePeriod | undefined =
         member.periodId && member.startDate && member.endDate && member.status
-          ? { startDate: member.startDate, endDate: member.endDate, status: member.status }
+          ? {
+              startDate: member.startDate,
+              endDate: member.endDate,
+              status: member.status,
+              sessionsEndedOn: member.sessionsEndedOn ?? undefined,
+              ...(member.periodType === 'sessions' && typeof member.remainingSessions === 'number'
+                ? { terms: { type: 'sessions', remainingSessions: member.remainingSessions } }
+                : {}),
+            }
           : undefined
       if (member.periodId && (!period || !member.periodType))
         throw new Error('현재 기간을 확인할 수 없습니다.')
@@ -164,7 +176,8 @@ export function createMembershipPurchaseStore(database: D1Database) {
           '휴회 중에는 회원권을 추가 구매할 수 없습니다.',
           409,
         )
-      if (membershipPurchaseExtendsPeriod(period, today) && member.periodType !== terms.type)
+      const purchaseBase = membershipPurchaseBaseForProduct(period, terms.type, today)
+      if (membershipPurchaseExtendsPeriod(purchaseBase, today) && member.periodType !== terms.type)
         throw new AuthError(
           'MEMBERSHIP_TYPE_CHANGE_REQUIRES_REFUND',
           '다른 유형은 기존 회원권을 환불한 뒤 등록할 수 있습니다.',
@@ -193,7 +206,7 @@ export function createMembershipPurchaseStore(database: D1Database) {
       if (!purchaseDates) throw new Error('구매 기간을 확인할 수 없습니다.')
       const plan = (() => {
         try {
-          return planMembershipPurchase(period, purchaseDates, today)
+          return planMembershipPurchase(purchaseBase, purchaseDates, today)
         } catch (error) {
           if (error instanceof MembershipPurchaseStartOverlap)
             throw new AuthError(PURCHASE_START_OVERLAP_CODE, error.message, 409)
@@ -212,6 +225,13 @@ export function createMembershipPurchaseStore(database: D1Database) {
       )
         throw new Error('계약 남은 횟수를 확인할 수 없습니다.')
       const carriedSessions = plan.extending ? (member.remainingSessions ?? 0) : 0
+      const attendanceCompatibleRenewal =
+        terms.type === 'sessions' &&
+        plan.extending &&
+        carriedSessions > 0 &&
+        period !== undefined &&
+        period.startDate <= today &&
+        !period.sessionsEndedOn
       const remainingSessions =
         initialRemainingSessions === null ? null : carriedSessions + initialRemainingSessions
       if (remainingSessions !== null && !Number.isSafeInteger(remainingSessions))
@@ -232,7 +252,7 @@ export function createMembershipPurchaseStore(database: D1Database) {
           JOIN membership_products product ON product.dojo_id = m.dojo_id AND product.id = ?
           WHERE m.dojo_id = ? AND m.id = ? AND m.version = ? AND m.withdrawn_at IS NULL
             AND m.current_period_id IS ? AND p.version IS ? AND product.version = ? AND product.is_active = 1
-            AND NOT (p.status IS 'active' AND p.start_date <= ? AND p.end_date >= ? AND EXISTS (
+            AND NOT (p.status IS 'active' AND p.sessions_ended_on IS NULL AND p.start_date <= ? AND p.end_date >= ? AND EXISTS (
               SELECT 1 FROM membership_pauses pause WHERE pause.dojo_id = m.dojo_id AND pause.member_id = m.id
                 AND pause.period_id = p.id AND pause.actual_start_date <= ? AND pause.actual_end_date >= ?)))`,
         bindings: [
@@ -300,6 +320,27 @@ export function createMembershipPurchaseStore(database: D1Database) {
                 `UPDATE members SET current_period_id = ?, version = version + 1, updated_at = ? WHERE dojo_id = ? AND id = ? AND version = ? AND ${OWN_MUTATION}`,
               )
               .bind(periodId, now, dojoId, memberId, validated.memberVersion, operationId),
+            ...(attendanceCompatibleRenewal
+              ? [
+                  database
+                    .prepare(
+                      `UPDATE kiosk_selection_tokens SET member_version = ?
+                    WHERE dojo_id = ? AND member_id = ? AND member_version = ? AND expires_at > ?
+                      AND device_id IN (SELECT id FROM kiosk_devices WHERE dojo_id = ? AND ${activeDeviceCredential()})
+                      AND ${OWN_MUTATION}`,
+                    )
+                    .bind(
+                      receipt.version,
+                      dojoId,
+                      memberId,
+                      validated.memberVersion,
+                      now,
+                      dojoId,
+                      now,
+                      operationId,
+                    ),
+                ]
+              : []),
             database
               .prepare(
                 `INSERT INTO membership_purchases (id, dojo_id, member_id, period_id, product_id, product_name_snapshot, duration_months_snapshot,
@@ -403,6 +444,7 @@ export function createMembershipPurchaseStore(database: D1Database) {
                   initialRemainingSessions,
                   remainingSessions,
                   memberVersion: receipt.version,
+                  ...(attendanceCompatibleRenewal ? { attendanceCompatibleRenewal } : {}),
                 }),
                 now,
                 operationId,

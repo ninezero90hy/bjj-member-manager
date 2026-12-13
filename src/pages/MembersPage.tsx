@@ -7,7 +7,12 @@ import { useState } from 'react'
 import { ArrowLeft, ArrowRight, Search } from 'lucide-react'
 import { Link, useLocation, useParams } from 'react-router'
 import { memberListReturnSearch } from '../services/adminInPageNavigation'
-import { AdminStatusBadge, EmptyState, PageHeading } from '../components/shared'
+import {
+  AdminStatusBadge,
+  EmptyState,
+  MemberDirectoryStatus,
+  PageHeading,
+} from '../components/shared'
 import { statusLabels } from '../config/statusLabels'
 import { daysUntil, getMembershipStatus } from '../domain/membership'
 import type { MembershipProduct, MembershipStatus } from '../domain/types'
@@ -45,12 +50,14 @@ function PreviewMembersPage() {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<MembershipStatus | 'all'>('all')
   const normalizedQuery = query.trim().replace(/-/g, '').toLowerCase()
-  const filtered = members.filter(
-    (member) =>
-      (status === 'all' || getMembershipStatus(member, today) === status) &&
-      (member.name.toLowerCase().includes(normalizedQuery) ||
-        member.phone.replace(/-/g, '').includes(normalizedQuery)),
-  )
+  const filtered = members
+    .map((member) => ({ ...member, membershipStatus: getMembershipStatus(member, today) }))
+    .filter(
+      (member) =>
+        (status === 'all' || member.membershipStatus === status) &&
+        (member.name.toLowerCase().includes(normalizedQuery) ||
+          member.phone.replace(/-/g, '').includes(normalizedQuery)),
+    )
   const { sort, setSort } = useMemberSort()
   const sortable = filtered.map((member) => ({
     ...member,
@@ -87,7 +94,7 @@ function PreviewMembersPage() {
               <th>벨트</th>
               <th>회원권</th>
               <th>종료일</th>
-              <th>상태</th>
+              <th className="member-directory-state-column">상태</th>
               <th>
                 <span className="sr-only">상세 조회</span>
               </th>
@@ -101,6 +108,14 @@ function PreviewMembersPage() {
                   {effectiveSort !== 'default' && (
                     <span className="helper-text"> {sortValueLabel(member, effectiveSort)}</span>
                   )}
+                  {member.membership?.terms?.type === 'sessions' && (
+                    <span className="member-directory-mobile-status" aria-hidden="true">
+                      <MemberDirectoryStatus
+                        status={member.membershipStatus}
+                        terms={member.membership.terms}
+                      />
+                    </span>
+                  )}
                 </td>
                 <td>{formatPhoneNumber(member.phone)}</td>
                 <td>
@@ -110,8 +125,11 @@ function PreviewMembersPage() {
                   <span className="table-text">{member.membership?.productName ?? '—'}</span>
                 </td>
                 <td>{member.membership?.endDate ?? '—'}</td>
-                <td>
-                  <AdminStatusBadge status={getMembershipStatus(member, today)} />
+                <td className="member-directory-state-column">
+                  <MemberDirectoryStatus
+                    status={member.membershipStatus}
+                    terms={member.membership?.terms}
+                  />
                 </td>
                 <td>
                   <Link

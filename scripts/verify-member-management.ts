@@ -1,6 +1,7 @@
 import { verifyMemberHistoryBoundaries } from './verify-member-history-boundaries.ts'
 import { verifyOperationalWorkflow } from './verify-operational-workflow.ts'
 import { verifyAttendanceRangeMeasurements } from './verify-attendance-range.ts'
+import { verifySessionEnds } from './verify-session-ends.ts'
 import {
   verifyAdminDashboardQueries,
   verifyAdminDashboardMutations,
@@ -1274,18 +1275,64 @@ async function verifyTypedMembershipPurchases(database: D1Database, actor: Membe
     zeroResult,
   )
   const zeroSaved = await read(zeroMember.id)
-  assert.deepEqual(zeroSaved?.membership?.terms, {
+  assert(zeroSaved?.membership && zeroSaved.currentPeriodVersion)
+  assert.deepEqual(zeroSaved.membership.terms, {
     type: 'sessions',
     totalSessions: 5,
     remainingSessions: 0,
   })
+  assert.equal(zeroSaved.status, 'expired')
+  assert.equal(zeroSaved.membership.endDate, zeroInput.sessionPurchase?.endDate)
+  assert.equal(zeroSaved.membership.sessionsEndedOn, undefined)
   const zeroHistory = await history.read(actor, SUWON, zeroMember.id, 1, NOW)
+  assert(zeroHistory)
   assert(
-    zeroHistory?.purchases.some(
+    zeroHistory.purchases.some(
       (purchase) =>
         purchase.initialRemainingSessions === 0 &&
         purchase.initialRemainingReason === '가상 기존 사용',
     ),
+  )
+  assert.equal(zeroHistory.sessionEnds?.length ?? 0, 0)
+  const zeroPeriod = {
+    memberVersion: zeroSaved.version,
+    periodId: zeroSaved.membership.id,
+    periodVersion: zeroSaved.currentPeriodVersion,
+  }
+  await assert.rejects(
+    () =>
+      purchases.purchase(
+        actor,
+        SUWON,
+        zeroMember.id,
+        {
+          ...zeroInput,
+          ...zeroPeriod,
+          sessionPurchase: { startDate: '2026-10-08', endDate: '2027-02-28' },
+        },
+        'legacy-zero-no-actual-end',
+        NOW,
+      ),
+    (error: unknown) => error instanceof AuthError && error.code === PURCHASE_START_OVERLAP_CODE,
+  )
+  await purchases.purchase(
+    actor,
+    SUWON,
+    zeroMember.id,
+    { ...input, ...zeroPeriod, productVersion: 2 },
+    'legacy-zero-months-same-day',
+    NOW,
+  )
+  const zeroToMonth = await read(zeroMember.id)
+  assert(zeroToMonth?.membership)
+  assert.notEqual(zeroToMonth.membership.id, zeroSaved.membership.id)
+  assert.equal(zeroToMonth.membership.startDate, input.expectedToday)
+  assert.equal(zeroToMonth.membership.terms?.type, 'months')
+  const afterZeroToMonth = await history.read(actor, SUWON, zeroMember.id, 1, NOW)
+  assert.equal(afterZeroToMonth?.sessionEnds?.length ?? 0, 0)
+  assert.deepEqual(
+    afterZeroToMonth?.purchases.filter((purchase) => purchase.periodId === zeroPeriod.periodId),
+    zeroHistory.purchases,
   )
 
   const extensionMember = await members.register(
@@ -1977,7 +2024,11 @@ async function verifySessionAdjustments(
     })
     assert.equal(after.membership.id, before.membership.id)
     assert.equal(after.membership.startDate, before.membership.startDate)
-    assert.equal(after.membership.endDate, before.membership.endDate)
+    assert.equal(
+      after.membership.endDate,
+      final === 0 ? purchaseInput.expectedToday : before.membership.endDate,
+    )
+    assert.equal(after.status, final === 0 ? 'expired' : 'active')
     const afterHistory = await history.read(actor, SUWON, member.id, 1, NOW)
     assert.deepEqual(afterHistory?.purchases, beforeHistory?.purchases)
     assert.deepEqual(afterHistory?.payments, beforeHistory?.payments)
@@ -2310,19 +2361,6 @@ async function verifyExpiredMembershipPurchases(database: D1Database, actor: Mem
         .prepare('UPDATE membership_periods SET start_date = ?, end_date = ? WHERE id = ?')
         .bind(current.membership.startDate, lastDate, previousId)
         .run()
-      if (current.membership.terms?.type === 'sessions') {
-        await database
-          .prepare('UPDATE membership_periods SET remaining_sessions = 0 WHERE id = ?')
-          .bind(previousId)
-          .run()
-        const exhausted = await request(blockedInput, 'exhausted', lastDay)
-        assert.equal(exhausted.status, 409)
-        assert.match(await exhausted.text(), /MEMBERSHIP_TYPE_CHANGE_REQUIRES_REFUND/)
-        await database
-          .prepare('UPDATE membership_periods SET remaining_sessions = ? WHERE id = ?')
-          .bind(current.membership.terms.remainingSessions, previousId)
-          .run()
-      }
     }
     const midnight = await request(purchaseInput(firstAllowedDate, lastDate), 'midnight', nextDay)
     assert.equal(midnight.status, 409, key)
@@ -4576,6 +4614,7 @@ async function verifyRegistration(database: D1Database) {
   await verifyMemberHistoryBoundaries(database, actor)
   // 만료 경계의 출석 기록은 기존 지점별 출석 집계 검증 이후에 추가한다.
   await verifyExpiredMembershipPurchases(database, actor)
+  const sessionEnds = await verifySessionEnds(database, actor)
   const cancelledPurchaseMemberId = await verifyPurchaseCancellation(database, actor)
   await database
     .prepare('UPDATE admins SET version = version + 1 WHERE id = ?')
@@ -4642,6 +4681,7 @@ async function verifyRegistration(database: D1Database) {
     adminId,
     deviceRecords: deviceRecords.results,
     cancelledPurchaseMemberId,
+    sessionEnds,
   }
 }
 
@@ -4723,6 +4763,16 @@ try {
     ).all<{ memberId: string; periodId: string }>()
     assert(financialRows.results.length >= 4)
     const authorized = { adminId: saved.adminId, credential: renewed.credential, version: 2 }
+    for (const { memberId, event } of saved.sessionEnds) {
+      const history = await createMemberHistoryStore(reconnected.env.DB).read(
+        authorized,
+        SUWON,
+        memberId,
+        1,
+        NOW,
+      )
+      assert.deepEqual(history?.sessionEnds, [event])
+    }
     const cancelledHistory = await createMemberHistoryStore(reconnected.env.DB).read(
       authorized,
       SUWON,

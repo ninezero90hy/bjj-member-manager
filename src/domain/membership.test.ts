@@ -160,6 +160,28 @@ describe('membership status', () => {
     expect(getMembershipStatus(activeMember, '2026-10-31')).toBe('expired')
   })
 
+  it('applies zero sessions after the start boundary and before actual pauses', () => {
+    const startDate = '2026-12-01'
+    const endDate = '2026-12-20'
+    const pauses = [{ startDate: '2026-12-12', endDate: '2026-12-14' }]
+    const emptyTerms = { type: 'sessions', totalSessions: 5, remainingSessions: 0 } as const
+    const empty = withMembership(startDate, endDate, { terms: emptyTerms, pauses })
+    const positive = withMembership(startDate, endDate, {
+      terms: { ...emptyTerms, remainingSessions: 1 },
+      pauses,
+    })
+    const refunded = withMembership(startDate, endDate, { terms: emptyTerms, status: 'refunded' })
+
+    expect(getMembershipStatus(empty, '2026-11-30')).toBe('upcoming')
+    expect(getMembershipStatus(empty, startDate)).toBe('expired')
+    expect(getMembershipStatus(empty, '2026-12-13')).toBe('expired')
+    expect(getMembershipStatus(empty, endDate)).toBe('expired')
+    expect(getMembershipStatus(empty, '2026-12-21')).toBe('expired')
+    expect(getMembershipStatus(positive, '2026-12-13')).toBe('paused')
+    expect(getMembershipStatus(positive, endDate)).toBe('active')
+    expect(getMembershipStatus(refunded, '2026-12-13')).toBe('refunded')
+  })
+
   it('distinguishes missing, upcoming, and currently paused memberships', () => {
     expect(getMembershipStatus(member, '2026-10-04')).toBe('none')
     expect(getMembershipStatus(withMembership('2026-10-05', '2026-11-03'), '2026-10-04')).toBe(

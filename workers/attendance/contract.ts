@@ -6,11 +6,12 @@ import { AuthError } from '../auth/http.ts'
 const WEEK_COUNT = `(SELECT count(*) FROM attendances weekly
   WHERE weekly.dojo_id = p.dojo_id AND weekly.member_id = p.member_id
     AND weekly.attendance_date BETWEEN ? AND ?)`
+const FINAL_ATTENDANCE_REASON = '마지막 출석으로 남은 횟수를 모두 사용했습니다.'
 export const SAME_DAY_ATTENDANCE = `EXISTS(SELECT 1 FROM attendances daily
   WHERE daily.dojo_id = p.dojo_id AND daily.member_id = p.member_id AND daily.attendance_date = ?)`
 export const ATTENDANCE_CONTRACT_ALLOWED = `(
   ${SAME_DAY_ATTENDANCE}
-  OR (p.membership_type = 'sessions' AND p.remaining_sessions > 0)
+  OR (p.membership_type = 'sessions' AND p.sessions_ended_on IS NULL AND p.remaining_sessions > 0)
   OR (p.membership_type = 'months' AND (p.weekly_attendance_days = ${UNLIMITED_WEEKLY_ATTENDANCE_DAYS}
     OR ${WEEK_COUNT} < p.weekly_attendance_days))
 )`
@@ -23,31 +24,50 @@ export const ATTENDANCE_CONTRACT_PRODUCT = `LEFT JOIN membership_purchases purch
 )`
 export const ATTENDANCE_CONTRACT_COLUMNS =
   'contract_period_id,contract_product_id,contract_type,weekly_attendance_days,attended_week_days,remaining_sessions_after,contract_receipt_json'
+const ATTENDANCE_RECEIPT_END_DATE = `CASE WHEN p.membership_type = 'sessions' AND p.remaining_sessions = 1
+  THEN observed.attendanceDay ELSE p.end_date END`
 export const ATTENDANCE_CONTRACT_VALUES = `p.id,purchase.product_id,
   p.membership_type,p.weekly_attendance_days,
   CASE WHEN p.membership_type = 'months' THEN ${WEEK_COUNT} + 1 END,
   CASE WHEN p.membership_type = 'sessions' THEN p.remaining_sessions - 1 END,
   json_object('productName',purchase.product_name_snapshot,
-    'startDate',p.start_date,'endDate',p.end_date,
-    'remainingDays',CAST(julianday(p.end_date) - julianday(observed.attendanceDay) AS INTEGER) + 1)`
+    'startDate',p.start_date,'endDate',${ATTENDANCE_RECEIPT_END_DATE},
+    'remainingDays',CAST(julianday(${ATTENDANCE_RECEIPT_END_DATE}) - julianday(observed.attendanceDay) AS INTEGER) + 1)`
 
-/** 차감은 예약에 연결된 신규 출석 ID가 있을 때만 같은 batch에서 수행한다. */
-export function debitAttendanceSession(
+const NEW_SESSION_ATTENDANCE = `a.id = ? AND a.dojo_id = ? AND a.member_id = ? AND a.contract_type = 'sessions'
+  AND p.id = a.contract_period_id AND p.dojo_id = a.dojo_id AND p.member_id = a.member_id
+  AND p.membership_type = 'sessions' AND p.sessions_ended_on IS NULL
+  AND p.remaining_sessions = a.remaining_sessions_after + 1`
+
+/** 신규 출석 ID로만 차감하고 마지막 출석의 종료일과 이력을 같은 배치에서 확정한다. */
+export function recordAttendanceSessionUse(
   session: D1DatabaseSession,
   dojoId: string,
   memberId: string,
   attendanceId: string,
   now: string,
 ) {
-  return session
-    .prepare(
-      `UPDATE membership_periods SET remaining_sessions = remaining_sessions - 1,
-    version = version + 1, updated_at = ?
-    WHERE dojo_id = ? AND member_id = ? AND membership_type = 'sessions' AND id = (
-      SELECT contract_period_id FROM attendances WHERE id = ? AND dojo_id = ? AND member_id = ?
-    )`,
-    )
-    .bind(now, dojoId, memberId, attendanceId, dojoId, memberId)
+  const attendance = [attendanceId, dojoId, memberId]
+  return [
+    session
+      .prepare(
+        `INSERT INTO membership_session_ends
+      (id, dojo_id, member_id, period_id, source, attendance_id, before_end_date, ended_on, before_remaining_sessions, reason, created_at)
+      SELECT p.id, p.dojo_id, p.member_id, p.id, 'attendance', a.id, p.end_date, a.attendance_date, p.remaining_sessions, ?, a.created_at
+      FROM membership_periods p JOIN attendances a ON ${NEW_SESSION_ATTENDANCE}
+      WHERE a.remaining_sessions_after = 0`,
+      )
+      .bind(FINAL_ATTENDANCE_REASON, ...attendance),
+    session
+      .prepare(
+        `UPDATE membership_periods AS p SET remaining_sessions = a.remaining_sessions_after,
+      end_date = CASE WHEN a.remaining_sessions_after = 0 THEN a.attendance_date ELSE p.end_date END,
+      sessions_ended_on = CASE WHEN a.remaining_sessions_after = 0 THEN a.attendance_date END,
+      version = p.version + 1, updated_at = ?
+      FROM attendances a WHERE ${NEW_SESSION_ATTENDANCE}`,
+      )
+      .bind(now, ...attendance),
+  ]
 }
 
 /** 기존 자격 조건을 통과한 회원의 당일 중복·주 한도·잔여를 동일 SQL 기준으로 확인한다. */

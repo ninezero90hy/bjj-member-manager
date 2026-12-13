@@ -7,6 +7,7 @@ import type {
   MembershipPurchaseHistory,
   MembershipChangeHistory,
   MembershipSessionAdjustmentHistory,
+  MembershipSessionEndHistory,
 } from '../domain/types'
 import { parseHistory } from './memberRepository'
 
@@ -213,6 +214,35 @@ function sessionAttendance(value: unknown): AttendanceSessionHistory {
   }
 }
 
+function sessionEnd(value: unknown): MembershipSessionEndHistory {
+  const entry = record(value)
+  const endedOn = addDays(text(entry.endedOn), 0)
+  const beforeEndDate = addDays(text(entry.beforeEndDate), 0)
+  const beforeRemainingSessions = nullableInteger(entry.beforeRemainingSessions, 1)
+  if (endedOn > beforeEndDate || beforeRemainingSessions === null) throw new Error(INVALID_HISTORY)
+  const end = {
+    id: text(entry.id),
+    periodId: text(entry.periodId),
+    beforeEndDate,
+    endedOn,
+    beforeRemainingSessions,
+    reason: text(entry.reason),
+    recordedAt: instant(entry.recordedAt),
+    recordedBy: text(entry.recordedBy),
+  }
+  const { source } = entry
+  if (source === 'attendance' && beforeRemainingSessions === 1)
+    return { ...end, source, attendanceId: text(entry.attendanceId) }
+  if (source === 'adjustment')
+    return {
+      ...end,
+      source,
+      adjustmentId: text(entry.adjustmentId),
+      recordedById: text(entry.recordedById),
+    }
+  throw new Error(INVALID_HISTORY)
+}
+
 /** 인증 이력은 날짜 검증에 처리자·시각·판매 조건·변경 상태 검증을 추가한다. */
 export function parseManagedHistory(
   value: unknown,
@@ -230,6 +260,9 @@ export function parseManagedHistory(
     ...(response.sessionAdjustments === undefined
       ? {}
       : { sessionAdjustments: entries(response.sessionAdjustments).map(sessionAdjustment) }),
+    ...(response.sessionEnds === undefined
+      ? {}
+      : { sessionEnds: entries(response.sessionEnds).map(sessionEnd) }),
     purchases: entries(response.purchases).map((entry, index) => ({
       ...history.purchases[index],
       ...recording(entry),

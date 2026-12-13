@@ -22,6 +22,7 @@ type MemberRow = Omit<RegisteredMember, 'membership'> & {
   periodType: 'months' | 'sessions' | null
   weeklyAttendanceDays: number | null
   remainingSessions: number | null
+  sessionsEndedOn: string | null
   totalSessions: number | null
   attendedWeekDays?: number | null
   periodStatus: 'active' | 'refunded' | null
@@ -38,7 +39,7 @@ const CURRENT_MEMBER_COLUMNS = `m.id, m.dojo_id AS branchId, m.name, m.phone,
   m.withdrawn_at AS withdrawnAt, m.version,
   p.version AS periodVersion, p.id AS periodId, p.start_date AS startDate, p.end_date AS endDate, p.status AS periodStatus,
   p.membership_type AS periodType, p.weekly_attendance_days AS weeklyAttendanceDays,
-  p.remaining_sessions AS remainingSessions,
+  p.remaining_sessions AS remainingSessions, p.sessions_ended_on AS sessionsEndedOn,
   CASE WHEN p.membership_type = 'sessions' THEN ${CURRENT_PERIOD_SESSION_TOTAL} END AS totalSessions,
   (SELECT product_name_snapshot ${CURRENT_PURCHASE}) AS productName,
   (SELECT json_group_array(json_object('startDate', actual_start_date, 'endDate', actual_end_date))
@@ -52,6 +53,8 @@ export const MEMBER_SORT_COLUMNS = `m.updated_at AS updatedAt,
       AND a.attendance_date BETWEEN date(?, '-29 days') AND ?) AS attendanceCount`
 const CURRENT_MEMBER_JOIN = `LEFT JOIN membership_periods p
   ON p.id = m.current_period_id AND p.dojo_id = m.dojo_id AND p.member_id = m.id`
+export const CURRENT_PERIOD_SESSIONS_EXHAUSTED =
+  "(p.membership_type = 'sessions' AND p.remaining_sessions = 0)"
 // membership.ts와 같은 포함 경계이며 이력 재생 없이 현재 기간만 검색한다.
 export const CURRENT_MEMBER_STATUS = `CASE
   WHEN m.withdrawn_at IS NOT NULL THEN 'withdrawn'
@@ -59,6 +62,7 @@ export const CURRENT_MEMBER_STATUS = `CASE
   WHEN p.status = 'refunded' THEN 'refunded'
   WHEN p.start_date > ? THEN 'upcoming'
   WHEN p.end_date < ? THEN 'expired'
+  WHEN ${CURRENT_PERIOD_SESSIONS_EXHAUSTED} THEN 'expired'
   WHEN EXISTS (SELECT 1 FROM membership_pauses pause
     WHERE pause.dojo_id = m.dojo_id AND pause.member_id = m.id AND pause.period_id = p.id
       AND pause.actual_start_date <= ? AND pause.actual_end_date >= ?) THEN 'paused'
@@ -93,6 +97,7 @@ function memberFromRow(row: MemberRow, today: string): ManagedMember {
     periodType,
     weeklyAttendanceDays,
     remainingSessions,
+    sessionsEndedOn,
     totalSessions,
     attendedWeekDays,
     pausesJson,
@@ -109,6 +114,7 @@ function memberFromRow(row: MemberRow, today: string): ManagedMember {
     endDate,
     status: periodStatus,
     pauses: pausesFromJson(pausesJson),
+    ...(sessionsEndedOn ? { sessionsEndedOn } : {}),
     ...(typeof attendedWeekDays === 'number' ? { attendedWeekDays } : {}),
     terms: parseMembershipContractTerms({
       type: periodType,

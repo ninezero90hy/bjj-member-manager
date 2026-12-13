@@ -30,7 +30,14 @@ export function MembershipSessionAdjustmentPanel({
   const mutation = useMemberAdminMutation(member)
   const periodId = member.membership?.id
   const periodVersion = member.currentPeriodVersion
-  if (terms?.type !== 'sessions' || member.withdrawnAt || !periodId || !periodVersion) return null
+  if (
+    terms?.type !== 'sessions' ||
+    member.withdrawnAt ||
+    member.membership?.sessionsEndedOn ||
+    !periodId ||
+    !periodVersion
+  )
+    return null
   const remainingSessions = Number(remaining)
   const valid =
     remaining !== '' && isValidRemainingSessionCount(remainingSessions) && !!reason.trim()

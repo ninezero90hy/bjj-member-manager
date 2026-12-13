@@ -22,7 +22,7 @@ import {
   useParams,
   useRevalidator,
 } from 'react-router'
-import { AdminStatusBadge, EmptyState, PageHeading } from '../components/shared'
+import { EmptyState, MemberDirectoryStatus, PageHeading } from '../components/shared'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import { SelectControl } from '../components/SelectControl'
 import { statusLabels } from '../config/statusLabels'
@@ -30,7 +30,6 @@ import {
   MEMBER_STATES,
   MAX_MEMBER_PRODUCT_FILTERS,
   parseMemberListSearch,
-  type ManagedMember,
   type MemberListSearch,
 } from '../domain/memberManagement'
 import { useBranch } from '../hooks/useBranch'
@@ -65,11 +64,6 @@ function searchParameters(search: MemberListSearch) {
   if (search.status !== 'all') parameters.set('status', search.status)
   if (search.productIds?.length) parameters.set('productIds', search.productIds.join(','))
   return parameters.toString()
-}
-
-function MemberStateBadge({ member }: { member: ManagedMember }) {
-  if (member.status === 'withdrawn') return <span className="status-badge">탈퇴</span>
-  return <AdminStatusBadge status={member.status} />
 }
 
 /** 검색 대기에 회원 정보를 남기지 않고 직전 결과 영역의 높이만 보존한다. */
@@ -308,7 +302,9 @@ export function ManagedMembersPage() {
               <th scope="col">등록일</th>
               <th scope="col">회원권</th>
               <th scope="col">종료일</th>
-              <th scope="col">상태</th>
+              <th scope="col" className="member-directory-state-column">
+                상태
+              </th>
               <th scope="col">상세 조회</th>
             </tr>
           </thead>
@@ -320,6 +316,14 @@ export function ManagedMembersPage() {
                   {effectiveSort !== 'default' && (
                     <span className="helper-text"> {sortValueLabel(member, effectiveSort)}</span>
                   )}
+                  {member.membership?.terms?.type === 'sessions' && (
+                    <span className="member-directory-mobile-status" aria-hidden="true">
+                      <MemberDirectoryStatus
+                        status={member.status}
+                        terms={member.membership.terms}
+                      />
+                    </span>
+                  )}
                 </td>
                 <td>{formatPhoneNumber(member.phone)}</td>
                 <td>{member.registeredDate}</td>
@@ -327,8 +331,8 @@ export function ManagedMembersPage() {
                   <span className="table-text">{member.membership?.productName ?? '—'}</span>
                 </td>
                 <td>{member.membership?.endDate ?? '—'}</td>
-                <td>
-                  <MemberStateBadge member={member} />
+                <td className="member-directory-state-column">
+                  <MemberDirectoryStatus status={member.status} terms={member.membership?.terms} />
                 </td>
                 <td>
                   <Link

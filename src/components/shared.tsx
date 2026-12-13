@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { MembershipStatus } from '../domain/types'
+import type { MembershipContractTerms, MembershipStatus } from '../domain/types'
 import { statusLabels } from '../config/statusLabels'
 import { formatPhoneNumber } from '../domain/phone'
 import { Badge } from './ui/badge'
@@ -29,6 +29,25 @@ export function StatusBadge({ status }: { status: MembershipStatus }) {
 /** 관리자 회원 상태에 중립 공용 배지를 적용한다. */
 export function AdminStatusBadge({ status }: { status: MembershipStatus }) {
   return <Badge className={`status-badge status-${status}`}>{statusLabels[status]}</Badge>
+}
+
+export function MemberDirectoryStatus({
+  status,
+  terms,
+}: {
+  status: MembershipStatus | 'withdrawn'
+  terms?: MembershipContractTerms
+}) {
+  return (
+    <span className="member-directory-status">
+      {status === 'withdrawn' ? (
+        <span className="status-badge">탈퇴</span>
+      ) : (
+        <AdminStatusBadge status={status} />
+      )}
+      {terms?.type === 'sessions' && <span>남은 {terms.remainingSessions}회</span>}
+    </span>
+  )
 }
 
 export function PageHeading({
