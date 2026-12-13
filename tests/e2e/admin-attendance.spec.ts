@@ -2093,7 +2093,7 @@ for (const device of ['desktop', 'mobile'] as const) {
   })
 }
 
-for (const width of [320, 390, 820, 1280, 1920]) {
+for (const width of [320, 390, 820, 1041, 1280, 1920]) {
   test(`#247 ${width}px 출석 필터와 정렬의 배치 및 키보드 순서`, async ({ page }) => {
     await page.setViewportSize({ width, height: 940 })
     await session(page)
@@ -2165,6 +2165,7 @@ for (const width of [320, 390, 820, 1280, 1920]) {
       expect(bound.x + bound.width).toBeLessThanOrEqual(form.x + form.width + 1)
     }
     const top = bounds[0]?.y ?? 0
+    expect(bounds[6]?.width).toBeGreaterThanOrEqual(205)
     if (width === 1920) {
       for (const bound of bounds) expect(bound?.y).toBeCloseTo(top)
     }
