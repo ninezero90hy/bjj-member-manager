@@ -5066,14 +5066,12 @@ async function verifyRegistration(database: D1Database) {
   await verifyTypedMembershipPurchases(database, actor)
   await verifyWithdrawnMembership(database, actor)
   await verifyMembershipEligibility(database, actor)
-  await verifyMembershipBoundaries(database, actor)
   await verifyPurchaseHistoryBoundaries(database)
   await verifyMembershipCompensations(database, actor)
   await verifyMembershipRefunds(database, actor)
   await verifyMembershipPauses(database, actor)
   await verifyPauseResolutions(database, actor)
   await verifyPauseIntegration(database, actor)
-  await verifyRefundPauseResolutions(database, actor)
   await verifyKioskDevices(database, actor)
   await verifyDeviceCredentials(database, actor)
   await verifyDeviceBoundaries(database, actor)
@@ -5098,7 +5096,9 @@ async function verifyRegistration(database: D1Database) {
   await verifyPersistentDevice(database, actor)
 
   await verifyMemberHistoryBoundaries(database, actor)
-  // 만료 경계의 출석 기록은 기존 지점별 출석 집계 검증 이후에 추가한다.
+  // 날짜 경계에 합성한 출석과 휴회는 기존 지점별 출석 집계 검증 이후에 추가한다.
+  await verifyMembershipBoundaries(database, actor)
+  await verifyRefundPauseResolutions(database, actor)
   await verifyExpiredMembershipPurchases(database, actor)
   const sessionEnds = await verifySessionEnds(database, actor)
   const cancelledPurchaseMemberId = await verifyPurchaseCancellation(database, actor)
