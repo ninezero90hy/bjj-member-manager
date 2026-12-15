@@ -148,7 +148,8 @@ export type PauseRequestEvaluation =
         | 'not_started'
         | 'expired'
         | 'refunded'
-        | 'start_outside_period'
+        | 'past_start'
+        | 'outside_period'
         | 'overlapping_pause'
     }
   | {
@@ -176,12 +177,12 @@ export function evaluatePauseRequest(
   if (grantedDays < 1) {
     throw new RangeError('Pause end date must be on or after its start date.')
   }
+  if (requestedPause.startDate < today) return { allowed: false, reason: 'past_start' }
   if (
     requestedPause.startDate < membership.startDate ||
-    requestedPause.startDate > membership.endDate
-  ) {
-    return { allowed: false, reason: 'start_outside_period' }
-  }
+    requestedPause.endDate > membership.endDate
+  )
+    return { allowed: false, reason: 'outside_period' }
   const overlapsExistingPause = membership.pauses.some(
     (pause) =>
       requestedPause.startDate <= pause.endDate && pause.startDate <= requestedPause.endDate,

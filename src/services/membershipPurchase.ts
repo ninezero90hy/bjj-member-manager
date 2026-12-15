@@ -5,6 +5,7 @@ import {
 } from '../domain/membershipAdjustment'
 import { parsePurchaseInput, type PurchaseInput } from '../domain/membershipPurchase'
 import { AdminAuthError } from './adminAuth'
+import { membershipDateRejection } from './membershipDateRejection'
 
 /** 서버가 계산한 구매 저장의 지점·회원·확정 버전을 확인하고 불명확한 응답은 재확인 대상으로 남긴다. */
 export async function saveMembershipPurchase(
@@ -86,6 +87,8 @@ export async function saveMembershipAdjustment(
   )
 
   if (!response.ok) {
+    const dateRejection = membershipDateRejection(body, response.status)
+    if (dateRejection) throw dateRejection
     const code =
       body && typeof body === 'object' && 'code' in body && typeof body.code === 'string'
         ? body.code

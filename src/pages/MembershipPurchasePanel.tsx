@@ -181,9 +181,16 @@ function PurchaseForm({
     showStartDate &&
     (conflict?.startOverlaps || membershipPurchaseStartOverlaps(purchaseBase, startDate ?? ''))
   const outsideDateRange = purchaseBase?.status === 'active' && minimumStart === undefined
+  const reservedPause = currentCanExtend
+    ? membership?.pauses.find((pause) => pause.startDate > today)
+    : undefined
   const pauseNotice = paused ? '휴회 중에는 회원권을 추가 구매할 수 없습니다.' : undefined
+  const reservationNotice = reservedPause
+    ? `예약 휴회(${reservedPause.startDate} ~ ${reservedPause.endDate})가 있는 동안 회원권을 추가 구매할 수 없습니다.`
+    : undefined
   const blockReason =
     pauseNotice ??
+    reservationNotice ??
     (outsideDateRange ? '추가 구매 시작일이 지원 날짜 범위를 벗어납니다.' : undefined)
   const initialRemaining =
     selection.initialRemainingSessions === 0 ? null : selection.initialRemainingSessions
@@ -712,10 +719,12 @@ export function MembershipPurchasePanel({
   member,
   today,
   onSaved,
+  pauseRestriction,
 }: {
   member: ManagedMember
   today: string
   onSaved: () => void
+  pauseRestriction?: string
 }) {
   const [query, setQuery] = useSearchParams()
   const [opened, setOpened] = useState(query.get('purchase') === '1')
@@ -737,6 +746,7 @@ export function MembershipPurchasePanel({
         size="lg"
         variant="default"
         data-summary-purchase={variant}
+        disabled={!!pauseRestriction}
         onClick={() => {
           setStarted(true)
           setOpened(true)
@@ -744,6 +754,7 @@ export function MembershipPurchasePanel({
       >
         {title}
       </Button>
+      {pauseRestriction && <p role="status">{pauseRestriction}</p>}
       {started && (
         <PurchaseForm
           key={member.version}

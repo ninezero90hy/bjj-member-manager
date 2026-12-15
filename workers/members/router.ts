@@ -1,3 +1,5 @@
+import { COMPENSATION_CORRECTIONS_HEADER } from '../../src/domain/membershipCompensationCorrection.ts'
+import { createMembershipCompensationCorrectionStore } from '../memberships/compensation-corrections.ts'
 import { parsePurchaseCancellation } from '../../src/domain/purchaseCancellation.ts'
 import { createPurchaseCancellationStore } from '../memberships/purchase-cancellations.ts'
 import { createMembershipSessionAdjustmentStore } from '../memberships/session-adjustments.ts'
@@ -30,6 +32,7 @@ import { PRODUCT_TERMS_HEADER } from '../../src/domain/productManagement.ts'
 import {
   createMemberHistoryStore,
   legacyMembershipHistory,
+  legacyCompensationHistory,
   requirePurchaseDateSupport,
 } from './history.ts'
 import { readCurrentBusinessInput } from '../business/input.ts'
@@ -55,7 +58,7 @@ export async function memberManagementResponse(
   try {
     const url = new URL(request.url)
     const match =
-      /^\/api\/admin\/dojos\/([A-Za-z0-9_-]{1,100})\/members(?:\/([A-Za-z0-9_-]{1,100})(?:\/(history|withdraw|changes|purchases|membership-period|compensations|refunds|pauses|session-adjustments)(?:\/([A-Za-z0-9_-]{1,100})\/(cancel|return))?)?)?$/.exec(
+      /^\/api\/admin\/dojos\/([A-Za-z0-9_-]{1,100})\/members(?:\/([A-Za-z0-9_-]{1,100})(?:\/(history|withdraw|changes|purchases|membership-period|compensations|compensation-corrections|refunds|pauses|session-adjustments)(?:\/([A-Za-z0-9_-]{1,100})\/(cancel|return))?)?)?$/.exec(
         url.pathname,
       )
     if (!match) return authJson({ code: 'NOT_FOUND', message: '경로를 찾을 수 없습니다.' }, 404)
@@ -74,6 +77,7 @@ export async function memberManagementResponse(
       match[3] === 'purchases' ||
       match[3] === 'session-adjustments' ||
       match[3] === 'compensations' ||
+      match[3] === 'compensation-corrections' ||
       match[3] === 'refunds' ||
       match[3] === 'pauses'
     const methods = cancellationPurchaseId
@@ -170,10 +174,14 @@ export async function memberManagementResponse(
         const history = await historyStore.read(actor, branchId, memberId, page, now)
         if (!history) throw new AuthError('MEMBER_NOT_FOUND', '회원을 찾을 수 없습니다.', 404)
         requirePurchaseDateSupport(request, history)
+        const supportedHistory =
+          request.headers.get(COMPENSATION_CORRECTIONS_HEADER) === '1'
+            ? history
+            : legacyCompensationHistory(history)
         return authJson(
           request.headers.get(PRODUCT_TERMS_HEADER) === '1'
-            ? history
-            : legacyMembershipHistory(history),
+            ? supportedHistory
+            : legacyMembershipHistory(supportedHistory),
         )
       }
       const queries =
@@ -234,11 +242,25 @@ export async function memberManagementResponse(
         )
       if (match[3] === 'refunds')
         return authJson(
-          await createMembershipRefundStore(environment.DB).refund(
+          await createMembershipRefundStore(environment.DB, reservationClock).refund(
             actor,
             branchId,
             memberId,
             parseMembershipRefund(await readCurrentBusinessInput(request)),
+            request.headers.get('Idempotency-Key') ?? '',
+            now,
+          ),
+        )
+      if (match[3] === 'compensation-corrections')
+        return authJson(
+          await createMembershipCompensationCorrectionStore(
+            environment.DB,
+            reservationClock,
+          ).correct(
+            actor,
+            branchId,
+            memberId,
+            await readAuthBody(request),
             request.headers.get('Idempotency-Key') ?? '',
             now,
           ),

@@ -238,7 +238,6 @@ export function createMembershipPauseResolutionStore(
               period.startDate,
               plan.afterEndDate,
               today,
-              false,
               clock,
             )
           throw error

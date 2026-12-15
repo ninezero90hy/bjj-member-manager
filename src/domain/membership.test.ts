@@ -538,7 +538,13 @@ describe('pause request evaluation', () => {
 
   it('allows registration on both the first and last operating dates', () => {
     expect(evaluatePauseRequest(currentMembership, requestedPause, '2026-10-01').allowed).toBe(true)
-    expect(evaluatePauseRequest(currentMembership, requestedPause, '2026-10-31').allowed).toBe(true)
+    expect(
+      evaluatePauseRequest(
+        currentMembership,
+        { startDate: '2026-10-31', endDate: '2026-10-31' },
+        '2026-10-31',
+      ).allowed,
+    ).toBe(true)
   })
 
   it.each([
@@ -576,7 +582,7 @@ describe('pause request evaluation', () => {
   it('includes both membership boundaries when checking the requested start date', () => {
     for (const startDate of ['2026-10-01', '2026-10-31']) {
       expect(
-        evaluatePauseRequest(currentMembership, { startDate, endDate: startDate }, today),
+        evaluatePauseRequest(currentMembership, { startDate, endDate: startDate }, '2026-10-01'),
       ).toEqual({
         allowed: true,
         periodId: 'pause-test-period',
@@ -587,17 +593,17 @@ describe('pause request evaluation', () => {
     }
   })
 
-  it.each(['2026-09-30', '2026-11-01'])(
-    'rejects requested start %s outside the current period',
-    (startDate) => {
-      expect(
-        evaluatePauseRequest(currentMembership, { startDate, endDate: startDate }, today),
-      ).toEqual({
-        allowed: false,
-        reason: 'start_outside_period',
-      })
-    },
-  )
+  it.each([
+    ['2026-09-30', 'past_start'],
+    ['2026-11-01', 'outside_period'],
+  ])('rejects requested start %s outside the current period', (startDate, reason) => {
+    expect(
+      evaluatePauseRequest(currentMembership, { startDate, endDate: startDate }, today),
+    ).toEqual({
+      allowed: false,
+      reason,
+    })
+  })
 
   it('allows a nonoverlapping future request while the member is currently paused', () => {
     const pausedMembership: CurrentMembership = {
@@ -658,36 +664,21 @@ describe('pause request evaluation', () => {
     }
   })
 
-  it('grants the whole request when its end exceeds the existing last day', () => {
+  it('rejects dates beyond the last day and retroactive requests', () => {
     expect(
       evaluatePauseRequest(
         currentMembership,
         { startDate: '2026-10-31', endDate: '2026-11-03' },
         today,
       ),
-    ).toEqual({
-      allowed: true,
-      periodId: 'pause-test-period',
-      beforeEndDate: '2026-10-31',
-      afterEndDate: '2026-11-04',
-      grantedDays: 4,
-    })
-  })
-
-  it('does not add an unapproved restriction requiring the start date to be today or later', () => {
+    ).toEqual({ allowed: false, reason: 'outside_period' })
     expect(
       evaluatePauseRequest(
         currentMembership,
         { startDate: '2026-10-02', endDate: '2026-10-04' },
         '2026-10-20',
       ),
-    ).toEqual({
-      allowed: true,
-      periodId: 'pause-test-period',
-      beforeEndDate: '2026-10-31',
-      afterEndDate: '2026-11-03',
-      grantedDays: 3,
-    })
+    ).toEqual({ allowed: false, reason: 'past_start' })
   })
 
   it('checks actual intervals without reusing cancelled or recovered pause days', () => {
@@ -701,7 +692,7 @@ describe('pause request evaluation', () => {
       pauses: [{ startDate: '2026-10-04', endDate: '2026-10-04' }],
     }
 
-    expect(evaluatePauseRequest(currentMembership, originalRequest, today).allowed).toBe(true)
+    expect(evaluatePauseRequest(currentMembership, originalRequest, today).allowed).toBe(false)
     expect(
       evaluatePauseRequest(
         returnedMembership,
@@ -717,7 +708,7 @@ describe('pause request evaluation', () => {
     })
     expect(evaluatePauseRequest(returnedMembership, originalRequest, today)).toEqual({
       allowed: false,
-      reason: 'overlapping_pause',
+      reason: 'past_start',
     })
   })
 
@@ -734,7 +725,7 @@ describe('pause request evaluation', () => {
     expect(
       evaluatePauseRequest(
         membership,
-        { startDate: `${example.year}-02-28`, endDate: `${example.year}-03-01` },
+        { startDate: `${example.year}-02-27`, endDate: example.endDate },
         `${example.year}-02-01`,
       ),
     ).toEqual({

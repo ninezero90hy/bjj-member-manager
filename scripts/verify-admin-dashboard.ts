@@ -290,7 +290,7 @@ export async function verifyAdminDashboardMutations(database: D1Database, actor:
   )
   assert.equal(corrected.entries[0].checkedInAt, '2026-10-06T23:59:00.000Z')
   const adjust = async (
-    startDate: string,
+    startDate: string | undefined,
     endDate: string,
     key: string,
     memberId = fixture.memberId,
@@ -299,7 +299,12 @@ export async function verifyAdminDashboardMutations(database: D1Database, actor:
       actor,
       DOJO,
       memberId,
-      { ...(await profile(memberId)), startDate, endDate, reason: '홈 명세 기간' },
+      {
+        ...(await profile(memberId)),
+        ...(startDate ? { startDate } : {}),
+        endDate,
+        reason: '홈 명세 기간',
+      },
       key,
       ATTENDANCE_NOW,
     )
@@ -310,34 +315,35 @@ export async function verifyAdminDashboardMutations(database: D1Database, actor:
     before.expiringCount + 1,
   )
   // 출석과 연결된 이용기간은 양쪽 경계를 벗어나도록 조정할 수 없다.
-  for (const [startDate, endDate, key] of [
-    ['2026-10-08', '2026-10-14', 'dashboard-attendance-before-start'],
-    ['2026-10-01', '2026-10-06', 'dashboard-attendance-after-end'],
-  ]) {
+  for (const [startDate, endDate, key, expectedStatus] of [
+    ['2026-10-08', '2026-10-14', 'dashboard-attendance-before-start', 409],
+    [undefined, '2026-10-06', 'dashboard-attendance-after-end', 400],
+  ] as const) {
     const snapshot = await readDatabaseSnapshot(database)
     const dashboard = await compare()
     await assert.rejects(
       () => adjust(startDate, endDate, key),
-      (error: unknown) => error instanceof AuthError && error.status === 409,
+      (error: unknown) => error instanceof AuthError && error.status === expectedStatus,
     )
     assert.deepEqual(await readDatabaseSnapshot(database), snapshot)
     assert.deepEqual(await compare(), dashboard)
   }
   // 출석 없는 별도 기간으로 예정·만료 집계와 만료 후 변경 거절을 유지한다.
   const dateFixture = await attendanceFixture(database, actor, '01088443219')
-  assert.equal(
-    (await adjust('2026-10-08', '2026-10-14', 'dashboard-adjust-upcoming', dateFixture.memberId))
-      .activeCount,
-    before.activeCount + 1,
-  )
-  assert.equal(
-    (await adjust('2026-10-01', '2026-10-06', 'dashboard-adjust-expired', dateFixture.memberId))
-      .activeCount,
-    before.activeCount + 1,
-  )
+  await database
+    .prepare('UPDATE membership_periods SET start_date=?,end_date=? WHERE id=?')
+    .bind('2026-10-08', '2026-10-14', dateFixture.periodId)
+    .run()
+  assert.equal((await compare()).activeCount, before.activeCount + 1)
+  await database
+    .prepare('UPDATE membership_periods SET start_date=?,end_date=? WHERE id=?')
+    .bind('2026-10-01', '2026-10-06', dateFixture.periodId)
+    .run()
+  assert.equal((await compare()).activeCount, before.activeCount + 1)
   const expiredSnapshot = await readDatabaseSnapshot(database)
   await assert.rejects(
-    () => adjust(TODAY, '2026-10-14', 'dashboard-expired-adjust-rejected', dateFixture.memberId),
+    () =>
+      adjust(undefined, '2026-10-14', 'dashboard-expired-adjust-rejected', dateFixture.memberId),
     (error: unknown) => error instanceof AuthError && error.status === 409,
   )
   assert.deepEqual(await readDatabaseSnapshot(database), expiredSnapshot)

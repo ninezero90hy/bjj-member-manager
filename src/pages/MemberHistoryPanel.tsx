@@ -1,7 +1,8 @@
 import { Badge } from '../components/ui/badge'
+import { MembershipCompensationCorrectionDialog } from './MembershipCompensationCorrectionDialog'
 import { MembershipPauseResolutionPanel } from './MembershipPauseResolutionPanel'
 import { MembershipPurchaseCancellationDialog } from './MembershipPurchaseCancellationDialog'
-import { membershipPurchaseIsPaused } from '../domain/membership'
+import { hasExhaustedMembershipSessions, membershipPurchaseIsPaused } from '../domain/membership'
 import { statusLabels } from '../config/statusLabels'
 import type { ManagedMember } from '../domain/memberManagement'
 import { useEffect, useId, useRef, useState } from 'react'
@@ -22,10 +23,8 @@ import type {
   PaymentHistory,
   HistoryRecording,
 } from '../domain/types'
-import { memberRepository } from '../services/memberRepository'
-import { requiresAdminSessionRefresh } from '../services/adminAuth'
 import { useAdminAuth } from '../hooks/useAdminAuth'
-import { memberManagement } from '../services/memberManagement'
+import { useMemberHistory } from './useMemberHistory'
 import { formatKoreanDateTime } from '../domain/dateTime'
 
 type MemberHistoryPanelProps = {
@@ -38,18 +37,9 @@ type MemberHistoryPanelProps = {
   compact?: boolean
 }
 
-type HistoryRequest = {
-  branchId: string
-  memberId: string
-  adminVersion?: number
-  authenticated: boolean
-  revision: number
-}
-type HistoryState = HistoryRequest &
-  ({ status: 'ready'; history: MemberHistory } | { status: 'error' })
 type HistoryColumn<Row> = { heading: string; value: (row: Row) => ReactNode; wrap?: boolean }
 type PeriodChangeRow = MembershipChangeHistory | MembershipSessionEndHistory
-type HistoryActionTab = '구매 이력' | '휴회 이력'
+type HistoryActionTab = '구매 이력' | '휴회 이력' | '기간 변경 이력'
 type HistoryActionFocus = { version: number; scope: string; tab: HistoryActionTab }
 
 const SESSION_HISTORY_TAB = '횟수권 통합 이력'
@@ -75,6 +65,10 @@ const pauseStatusLabels: Record<MembershipPauseHistory['status'], string> = {
   cancelled: '취소',
   returned: '조기 복귀',
 }
+const pauseRefundLabels: Record<NonNullable<MembershipPauseHistory['refundResolution']>, string> = {
+  cancelled: '회원권 환불로 자동 취소',
+  ended: '회원권 환불로 휴회 종료',
+}
 const changeKindLabels: Record<MembershipChangeHistory['kind'], string> = {
   registration: '가입',
   extension: '연장',
@@ -82,6 +76,7 @@ const changeKindLabels: Record<MembershipChangeHistory['kind'], string> = {
   pause_cancel: '휴회 취소',
   pause_return: '휴회 조기 복귀',
   compensation: '보상 연장',
+  compensation_correction: '보상 정정',
   adjustment: '기간 조정',
   refund: '환불',
 }
@@ -139,23 +134,27 @@ function withRecording<Row extends Partial<HistoryRecording>>(
 
 const pauseResolutionColumns: HistoryColumn<MembershipPauseHistory>[] = [
   {
-    heading: '취소·복귀 관리자',
+    heading: '휴회 처리 관리자',
     value: (row) => (
       <span className="person-name history-person-name">{row.resolvedBy ?? '-'}</span>
     ),
   },
   {
-    heading: '취소·복귀 시각',
+    heading: '휴회 처리 시각',
     value: (row) => (row.resolvedAt ? formatKoreanDateTime(row.resolvedAt) : '-'),
   },
 ]
 const changeDetailColumns: HistoryColumn<PeriodChangeRow>[] = [
   {
     heading: '변경 일수',
-    value: (row) =>
-      'source' in row || row.daysDelta === null || row.daysDelta === undefined
-        ? '-'
-        : `${row.daysDelta}일`,
+    value: (row) => {
+      if ('source' in row) return '-'
+      if (row.correction)
+        return `${row.correction.beforeAppliedDays}일 → ${row.correction.afterAppliedDays}일`
+      if (row.daysDelta === null || row.daysDelta === undefined) return '-'
+      if (row.kind === 'compensation') return `+${row.daysDelta}일`
+      return `${row.daysDelta}일`
+    },
   },
   {
     heading: '구매 개월 수',
@@ -198,7 +197,13 @@ const paymentColumns: HistoryColumn<PaymentHistory>[] = [
   { heading: '결제 수단', value: (payment) => paymentMethodLabels[payment.method] },
 ]
 const pauseColumns: HistoryColumn<MembershipPauseHistory>[] = [
-  { heading: '처리 상태', value: (pause) => pauseStatusLabels[pause.status] },
+  {
+    heading: '처리 상태',
+    value: (pause) =>
+      pause.refundResolution
+        ? pauseRefundLabels[pause.refundResolution]
+        : pauseStatusLabels[pause.status],
+  },
   {
     heading: '신청한 휴회 기간',
     value: (pause) => formatPeriod(pause.requestedStartDate, pause.requestedEndDate),
@@ -234,57 +239,6 @@ const changeColumns: HistoryColumn<PeriodChangeRow>[] = [
   },
   { heading: '사유', value: (change) => change.reason.trim() || '-', wrap: true },
 ]
-
-/** 조회 범위가 바뀌면 이전 요청을 취소하고 지점·회원이 일치하는 이력만 반영한다. */
-function useMemberHistory(branchId: string, memberId: string, revision: number) {
-  const { mode, session, refreshSession } = useAdminAuth()
-  const authenticated = mode === 'authenticated'
-  const adminVersion = session?.admin.version
-  const [state, setState] = useState<HistoryState>()
-
-  useEffect(() => {
-    const controller = new AbortController()
-    const scope = { branchId, memberId, adminVersion, authenticated, revision }
-    if (authenticated && adminVersion === undefined) return
-
-    const operation =
-      authenticated && adminVersion !== undefined
-        ? memberManagement.history(branchId, memberId, adminVersion, controller.signal)
-        : memberRepository.history(branchId, memberId, controller.signal, adminVersion)
-    operation
-      .then((history) => {
-        if (controller.signal.aborted) return
-        if (history.branchId !== branchId || history.memberId !== memberId) {
-          setState({ ...scope, status: 'error' })
-          return
-        }
-        setState({ ...scope, status: 'ready', history })
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        if (requiresAdminSessionRefresh(error)) {
-          controller.abort()
-          setState(undefined)
-          void refreshSession()
-          return
-        }
-        setState({ ...scope, status: 'error' })
-      })
-
-    return () => controller.abort()
-  }, [branchId, memberId, adminVersion, authenticated, refreshSession, revision])
-
-  if (
-    state?.branchId !== branchId ||
-    state.memberId !== memberId ||
-    state.adminVersion !== adminVersion ||
-    state.authenticated !== authenticated ||
-    state.revision !== revision
-  ) {
-    return undefined
-  }
-  return state
-}
 
 function HistoryTable<Row extends { id: string }>({
   title,
@@ -607,6 +561,20 @@ function buildSessionHistoryRows(
         recordedBy: end.recordedBy,
       }
     }),
+    ...history.pauses.flatMap((pause) => {
+      if (!pause.refundResolution || !pause.resolvedAt || !sessionPeriodIds.has(pause.periodId))
+        return []
+      return [
+        {
+          id: `refund-resolution-${pause.id}`,
+          periodId: pause.periodId,
+          title: pauseRefundLabels[pause.refundResolution],
+          details: sessionPauseHistoryDetail(pause, 'refund'),
+          recordedAt: pause.resolvedAt,
+          recordedBy: pause.resolvedBy ?? undefined,
+        },
+      ]
+    }),
     ...history.changes
       .filter(
         (change) =>
@@ -700,6 +668,45 @@ function SessionMembershipHistory({
   )
 }
 
+function correctionActionColumn(
+  history: MemberHistory,
+  member: ManagedMember,
+  today: string,
+  onSaved: () => void,
+): HistoryColumn<PeriodChangeRow> | undefined {
+  const candidate = history.correctionCandidate
+  const period = member.membership
+  if (!candidate || !period || !member.currentPeriodVersion) return undefined
+  if (member.withdrawnAt || period.status !== 'active' || period.endDate < today) return undefined
+  if (
+    hasExhaustedMembershipSessions(period) ||
+    period.pauses.some((pause) => pause.endDate >= today)
+  )
+    return undefined
+  const original = history.changes.find(
+    (change) =>
+      change.id === candidate.originalChangeId &&
+      change.periodId === period.id &&
+      change.kind === 'compensation',
+  )
+  if (!original) return undefined
+  return {
+    heading: '처리',
+    value: (row) => {
+      if (row.id !== original.id || 'source' in row) return '-'
+      return (
+        <MembershipCompensationCorrectionDialog
+          member={member}
+          original={original}
+          candidate={candidate}
+          today={today}
+          onSaved={onSaved}
+        />
+      )
+    },
+  }
+}
+
 function HistoryRecords({
   history,
   currentPeriodId,
@@ -711,15 +718,19 @@ function HistoryRecords({
   prefix,
   pauseHeading,
   purchaseHeading,
+  changeHeading,
   managedMember,
   today,
   onPurchaseSaved,
+  onCorrectionSaved,
 }: {
   pauseHeading: RefObject<HTMLHeadingElement | null>
   purchaseHeading: RefObject<HTMLHeadingElement | null>
+  changeHeading: RefObject<HTMLHeadingElement | null>
   managedMember?: ManagedMember
   today?: string
   onPurchaseSaved?: () => void
+  onCorrectionSaved?: () => void
   history: MemberHistory
   currentPeriodId?: string
   authenticated: boolean
@@ -763,10 +774,8 @@ function HistoryRecords({
   const sessionEnds = history.sessionEnds ?? []
   const periodChanges =
     sessionEnds.length > 0
-      ? [...history.changes, ...sessionEnds].sort(
-          (left, right) =>
-            periodChangeRecordedAt(right).localeCompare(periodChangeRecordedAt(left)) ||
-            right.id.localeCompare(left.id),
+      ? [...history.changes, ...sessionEnds].sort((left, right) =>
+          periodChangeRecordedAt(right).localeCompare(periodChangeRecordedAt(left)),
         )
       : history.changes
   const periodChangeColumns = authenticated
@@ -786,6 +795,15 @@ function HistoryRecords({
       ]
     : periodChangeColumns
 
+  const correctionColumn =
+    authenticated && managedMember && today && onCorrectionSaved
+      ? correctionActionColumn(history, managedMember, today, onCorrectionSaved)
+      : undefined
+  const recordedChangeColumns = withRecording(
+    changeColumnsWithEndDetail,
+    authenticated,
+    sessionEnds.length ? '처리 주체' : '처리 관리자',
+  )
   return (
     <>
       <HistoryGroup
@@ -853,12 +871,11 @@ function HistoryRecords({
       >
         <HistoryTable
           title="기간 변경 이력"
+          headingRef={changeHeading}
           rows={periodChanges}
-          columns={withRecording(
-            changeColumnsWithEndDetail,
-            authenticated,
-            sessionEnds.length ? '처리 주체' : '처리 관리자',
-          )}
+          columns={
+            correctionColumn ? [...recordedChangeColumns, correctionColumn] : recordedChangeColumns
+          }
         />
       </HistoryGroup>
     </>
@@ -905,7 +922,16 @@ function ScopedMemberHistoryPanel({
   const tabButtons = useRef(new Map<HistoryTab, HTMLButtonElement>())
   const pauseHeading = useRef<HTMLHeadingElement>(null)
   const purchaseHeading = useRef<HTMLHeadingElement>(null)
-  const actionHeading = selectedTab === '구매 이력' ? purchaseHeading : pauseHeading
+  const changeHeading = useRef<HTMLHeadingElement>(null)
+  const actionHeadings: Record<HistoryActionTab, RefObject<HTMLHeadingElement | null>> = {
+    '구매 이력': purchaseHeading,
+    '휴회 이력': pauseHeading,
+    '기간 변경 이력': changeHeading,
+  }
+  const actionHeading =
+    selectedTab === '구매 이력' || selectedTab === '휴회 이력' || selectedTab === '기간 변경 이력'
+      ? actionHeadings[selectedTab]
+      : undefined
   const [pauseReturnSlot, setPauseReturnSlot] = useState<HTMLDivElement | null>(null)
   const [selectedPause, setSelectedPause] = useState<string>()
   const [lastOpenedPause, setLastOpenedPause] = useState<string>()
@@ -914,7 +940,7 @@ function ScopedMemberHistoryPanel({
     if (!pendingFocus || pendingFocus.scope !== focusScope) return
     if (managedMember?.version === pendingFocus.version) return
     if (!state || selectedTab !== pendingFocus.tab) return
-    actionHeading.current?.focus()
+    actionHeading?.current?.focus()
     if (state.status === 'ready') onFocusHandled()
   }, [
     state,
@@ -959,7 +985,7 @@ function ScopedMemberHistoryPanel({
     if (state.status === 'error') {
       return (
         <div role="alert" className="form-error">
-          {(selectedTab === '휴회 이력' || (managedTabs && selectedTab === '구매 이력')) && (
+          {actionHeading && managedTabs && (
             <h3 ref={actionHeading} tabIndex={-1}>
               {selectedTab}
             </h3>
@@ -1004,6 +1030,7 @@ function ScopedMemberHistoryPanel({
           prefix={prefix}
           pauseHeading={pauseHeading}
           purchaseHeading={purchaseHeading}
+          changeHeading={changeHeading}
           managedMember={managedMember}
           today={today}
           onPurchaseSaved={
@@ -1011,6 +1038,13 @@ function ScopedMemberHistoryPanel({
             (() => {
               setRevision((value) => value + 1)
               onHistorySaved('구매 이력')
+            })
+          }
+          onCorrectionSaved={
+            onSaved &&
+            (() => {
+              setRevision((value) => value + 1)
+              onHistorySaved('기간 변경 이력')
             })
           }
           pauseReturnSlot={

@@ -1,3 +1,4 @@
+import { COMPENSATION_CORRECTIONS_HEADER } from '../domain/membershipCompensationCorrection'
 import { PRODUCT_TERMS_HEADER, UNKNOWN_PURCHASE_DATE_HEADER } from '../domain/productManagement'
 import { requestApi } from './apiRequest'
 import { parseMemberEdit, parseMemberWithdrawal, type MemberEdit } from '../domain/memberChanges'
@@ -261,7 +262,14 @@ export const memberManagement = {
     const result = await request(
       `${collectionPath(branchId)}/${encodeURIComponent(memberId)}/history`,
       version,
-      { signal, headers: { [PRODUCT_TERMS_HEADER]: '1', [UNKNOWN_PURCHASE_DATE_HEADER]: '1' } },
+      {
+        signal,
+        headers: {
+          [PRODUCT_TERMS_HEADER]: '1',
+          [UNKNOWN_PURCHASE_DATE_HEADER]: '1',
+          [COMPENSATION_CORRECTIONS_HEADER]: '1',
+        },
+      },
     )
     return parseManagedHistory(result, branchId, memberId)
   },

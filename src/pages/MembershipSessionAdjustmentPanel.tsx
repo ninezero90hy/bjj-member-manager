@@ -16,9 +16,11 @@ import { saveMembershipSessionAdjustment } from '../services/membershipCompensat
 export function MembershipSessionAdjustmentPanel({
   member,
   onSaved,
+  pauseRestriction,
 }: {
   member: ManagedMember
   onSaved: () => void
+  pauseRestriction?: string
 }) {
   const terms = member.membership?.terms
   const [open, setOpen] = useState(false)
@@ -51,13 +53,14 @@ export function MembershipSessionAdjustmentPanel({
     return undefined
   }
   const error = remainingError()
-  const valid = !error && !!reason.trim()
+  const valid = !error && !pauseRestriction && !!reason.trim()
   const title = '남은 횟수 변경'
   return (
     <>
       <Button
         size="lg"
         variant="outline"
+        disabled={!!pauseRestriction}
         onClick={() => {
           setRemaining(String(terms.remainingSessions))
           setReason('')

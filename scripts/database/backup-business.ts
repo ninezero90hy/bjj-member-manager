@@ -140,7 +140,7 @@ export async function prepareBackupBusiness(database: D1Database) {
     {
       ...(await currentPeriod(database, actor)),
       startDate: '2026-10-02',
-      endDate: '2026-12-03',
+      endDate: '2026-12-04',
       reason: '가상 복구 날짜 정정',
     },
     'backup-adjustment-request-key',

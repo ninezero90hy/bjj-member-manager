@@ -58,6 +58,8 @@ export function createMembershipPauseStore(database: D1Database, clock?: TestRes
         )
           throw new AuthError('CONFLICT', '현재 이용기간이 변경됐습니다.', 409)
         const today = seoulDateAt(new Date(now))
+        if (period.type !== 'months')
+          throw new AuthError('CONFLICT', '개월권만 휴회를 등록할 수 있습니다.', 409)
         if (!snapshot.generalEditable) {
           await explainOpenPauseConflict(
             database,
@@ -100,6 +102,14 @@ export function createMembershipPauseStore(database: D1Database, clock?: TestRes
           today,
         )
         if (!plan.allowed) {
+          if (plan.reason === 'past_start')
+            throw new AuthError('CONFLICT', '지난 날짜부터 휴회를 등록할 수 없습니다.', 409)
+          if (plan.reason === 'outside_period')
+            throw new AuthError(
+              'CONFLICT',
+              '휴회 시작일과 종료일은 현재 이용기간 안에 있어야 합니다.',
+              409,
+            )
           await explainOpenPauseConflict(
             database,
             actor,
@@ -134,7 +144,10 @@ export function createMembershipPauseStore(database: D1Database, clock?: TestRes
               sql: `EXISTS (SELECT 1 FROM members m JOIN membership_periods p ON p.dojo_id = m.dojo_id AND p.member_id = m.id AND p.id = m.current_period_id
           WHERE m.dojo_id = ? AND m.id = ? AND m.version = ? AND p.id = ? AND p.version = ? AND p.status = 'active' AND m.withdrawn_at IS NULL
           AND ${MEMBERSHIP_GENERAL_EDITABLE}
-          AND p.start_date <= ? AND p.end_date >= ? AND ? BETWEEN p.start_date AND p.end_date
+          AND p.membership_type='months' AND ? BETWEEN p.start_date AND p.end_date
+          AND ? >= ? AND ? >= p.start_date AND ? <= p.end_date
+          AND NOT EXISTS(SELECT 1 FROM attendances a WHERE a.dojo_id=p.dojo_id AND a.member_id=p.member_id
+            AND a.attendance_date BETWEEN ? AND ?)
           AND NOT EXISTS(SELECT 1 FROM membership_pauses h WHERE h.dojo_id=p.dojo_id AND h.member_id=p.member_id AND h.period_id=p.id AND h.actual_start_date IS NOT NULL AND h.actual_start_date <= ? AND h.actual_end_date >= ?)
           AND ${NO_OPEN_PAUSE}
           AND (SELECT count(*) FROM membership_purchases purchase WHERE purchase.dojo_id=p.dojo_id AND purchase.member_id=p.member_id AND purchase.period_id=p.id) = ?)`,
@@ -149,8 +162,12 @@ export function createMembershipPauseStore(database: D1Database, clock?: TestRes
                 today,
                 today,
                 today,
+                validated.startDate,
                 today,
                 validated.startDate,
+                validated.endDate,
+                validated.startDate,
+                validated.endDate,
                 validated.endDate,
                 validated.startDate,
                 today,

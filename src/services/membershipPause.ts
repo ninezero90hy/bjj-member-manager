@@ -1,6 +1,7 @@
 import { requestApi } from './apiRequest'
 import { parseMembershipPause, type MembershipPauseInput } from '../domain/membershipPause'
 import { AdminAuthError } from './adminAuth'
+import { membershipDateRejection } from './membershipDateRejection'
 
 /** 날짜·선택 사유를 남기는 휴회 등록도 같은 확정 버전·불명확한 응답 처리 계약으로 확인한다. */
 export async function saveMembershipPause(
@@ -32,6 +33,8 @@ export async function saveMembershipPause(
   )
 
   if (!response.ok) {
+    const dateRejection = membershipDateRejection(body, response.status)
+    if (dateRejection) throw dateRejection
     const code =
       body && typeof body === 'object' && 'code' in body && typeof body.code === 'string'
         ? body.code
