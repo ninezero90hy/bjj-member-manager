@@ -25,7 +25,7 @@ export function MembershipPausePanel({
     reason: '',
     confirmed: false,
   })
-  const mutation = useMemberAdminMutation(member)
+  const mutation = useMemberAdminMutation(member, true, true)
   function finishSave() {
     setOpened(false)
     onSaved()
@@ -56,6 +56,7 @@ export function MembershipPausePanel({
     return '현재 회원권을 확인해주세요.'
   }
   const issue = pauseIssue()
+  const hasOpenPause = member.membership?.pauses.some((pause) => pause.endDate >= today) ?? false
   if (
     member.withdrawnAt !== null ||
     !member.membership ||
@@ -66,9 +67,10 @@ export function MembershipPausePanel({
     return null
   return (
     <>
-      <Button size="lg" variant="outline" onClick={() => setOpened(true)}>
+      <Button size="lg" variant="outline" disabled={hasOpenPause} onClick={() => setOpened(true)}>
         휴회 등록
       </Button>
+      {hasOpenPause && <p>이미 예약된 휴회가 있어요. 휴회 이력에서 일정을 확인해 주세요.</p>}
       <AdminActionDialog
         open={opened}
         title="휴회 등록"

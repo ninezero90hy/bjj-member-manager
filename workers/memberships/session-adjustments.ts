@@ -3,11 +3,19 @@ import { seoulDateAt } from '../../src/domain/membership.ts'
 import { parseMembershipSessionAdjustment } from '../../src/domain/membershipSessionAdjustment.ts'
 import { commitBusinessMutation, OWN_MUTATION } from '../business/mutation.ts'
 import type { MemberActor } from '../members/registration.ts'
+import {
+  MEMBERSHIP_GENERAL_EDITABLE,
+  reservationDay,
+  type TestReservationClock,
+} from './current.ts'
 
 export const SESSION_ADJUSTMENT = 'membership_session_adjustment'
 
 /** 현재 횟수권의 잔여 변경과 해당 변경으로 발생한 이용 종료를 함께 확정한다. */
-export function createMembershipSessionAdjustmentStore(database: D1Database) {
+export function createMembershipSessionAdjustmentStore(
+  database: D1Database,
+  clock?: TestReservationClock,
+) {
   return {
     adjust(
       actor: MemberActor,
@@ -34,15 +42,19 @@ export function createMembershipSessionAdjustmentStore(database: D1Database) {
             SELECT 1 FROM members m JOIN membership_periods p
             ON p.dojo_id = m.dojo_id AND p.member_id = m.id AND p.id = m.current_period_id
             WHERE m.dojo_id = ? AND m.id = ? AND m.version = ? AND p.id = ? AND p.version = ?
-              AND m.withdrawn_at IS NULL AND p.membership_type = 'sessions' AND p.sessions_ended_on IS NULL
-              AND (? > 0 OR p.remaining_sessions = 0 OR ? BETWEEN p.start_date AND p.end_date)
+              AND m.withdrawn_at IS NULL AND p.membership_type = 'sessions' AND ${MEMBERSHIP_GENERAL_EDITABLE}
+              AND (? > 0 OR ? BETWEEN p.start_date AND p.end_date)
           )`,
+          ...reservationDay(today, clock),
           bindings: [
             dojoId,
             memberId,
             memberVersion,
             periodId,
             periodVersion,
+            today,
+            today,
+            today,
             remainingSessions,
             today,
           ],

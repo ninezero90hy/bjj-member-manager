@@ -1,5 +1,5 @@
 import type { D1Database } from '@cloudflare/workers-types'
-import { planMembershipCompensation } from '../../src/domain/membership.ts'
+import { planMembershipCompensation, seoulDateAt } from '../../src/domain/membership.ts'
 import {
   parseMembershipCompensation,
   type MembershipCompensation,
@@ -7,9 +7,17 @@ import {
 import { AuthError } from '../auth/http.ts'
 import { commitBusinessMutation, OWN_MUTATION } from '../business/mutation.ts'
 import type { MemberActor } from '../members/registration.ts'
-import { MEMBERSHIP_PERIOD_DATES_EDITABLE, readMembershipForMutation } from './current.ts'
+import {
+  MEMBERSHIP_GENERAL_EDITABLE,
+  readMembershipForMutation,
+  reservationDay,
+  type TestReservationClock,
+} from './current.ts'
 /** 보상은 현재 마지막 이용일에 일수를 더하며 원문·환불 중지 상태와 보관 기간을 유지한다. */
-export function createMembershipCompensationStore(database: D1Database) {
+export function createMembershipCompensationStore(
+  database: D1Database,
+  clock?: TestReservationClock,
+) {
   return {
     async compensate(
       actor: MemberActor,
@@ -43,6 +51,9 @@ export function createMembershipCompensationStore(database: D1Database) {
         period.version !== validated.periodVersion
       )
         throw new AuthError('CONFLICT', '현재 이용기간이 변경됐습니다.', 409)
+      if (!snapshot.generalEditable)
+        throw new AuthError('CONFLICT', '현재 이용기간의 변경 자격을 확인해주세요.', 409)
+      const today = seoulDateAt(new Date(now))
       const plan = planMembershipCompensation(period, validated.days)
       return commitBusinessMutation(
         database,
@@ -55,8 +66,9 @@ export function createMembershipCompensationStore(database: D1Database) {
         receipt,
         {
           sql: `EXISTS (SELECT 1 FROM members m JOIN membership_periods p ON p.dojo_id = m.dojo_id AND p.member_id = m.id AND p.id = m.current_period_id
-          WHERE m.dojo_id = ? AND m.id = ? AND m.version = ? AND p.id = ? AND p.version = ? AND p.status = ?
-            AND ${MEMBERSHIP_PERIOD_DATES_EDITABLE})`,
+          WHERE m.dojo_id = ? AND m.id = ? AND m.version = ? AND m.withdrawn_at IS NULL AND p.id = ? AND p.version = ? AND p.status = ?
+            AND ${MEMBERSHIP_GENERAL_EDITABLE})`,
+          ...reservationDay(today, clock),
           bindings: [
             dojoId,
             memberId,
@@ -64,6 +76,9 @@ export function createMembershipCompensationStore(database: D1Database) {
             period.id,
             period.version,
             period.status,
+            today,
+            today,
+            today,
           ],
         },
         (operationId) => [

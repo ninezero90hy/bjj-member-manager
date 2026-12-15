@@ -1,5 +1,6 @@
 import type { D1Database } from '@cloudflare/workers-types'
 import { CURRENT_PERIOD_SESSION_TOTAL } from './session-total.ts'
+import { reservationDay, type TestReservationClock } from './current.ts'
 import { parseMembershipProductTerms } from '../../src/domain/membershipProductTerms.ts'
 import {
   MembershipPurchaseStartOverlap,
@@ -22,6 +23,19 @@ import { commitBusinessMutation, OWN_MUTATION } from '../business/mutation.ts'
 import { activeDeviceCredential } from '../devices/policy.ts'
 
 const PURCHASE_OPERATION = 'membership_purchase'
+// 과거 기간과 출석은 현재 기간의 버전 변경 없이도 달라질 수 있으므로 조회와 예약에 같은 조건을 쓴다.
+const PURCHASE_HISTORY_CLEAR = `NOT EXISTS (
+  SELECT 1 FROM membership_periods previous
+  WHERE previous.dojo_id=m.dojo_id AND previous.member_id=m.id AND (
+    (previous.status='active' AND previous.end_date >= ? AND previous.id IS NOT ?)
+    OR (previous.sessions_ended_on IS NOT NULL AND previous.sessions_ended_on >= ? AND previous.id IS NOT ?)
+    OR (?='sessions' AND previous.status='refunded' AND previous.membership_type='sessions'
+      AND previous.sessions_ended_on IS NULL AND EXISTS (
+        SELECT 1 FROM attendances a WHERE a.dojo_id=previous.dojo_id AND a.member_id=previous.member_id
+          AND (a.contract_period_id=previous.id OR (a.contract_period_id IS NULL
+            AND a.attendance_date BETWEEN previous.start_date AND previous.end_date))
+          AND a.attendance_date >= ?))
+  ))`
 type PurchaseRow = {
   allowed?: number
   replayId?: string
@@ -51,7 +65,7 @@ type PurchaseRow = {
 }
 
 /** 회원·기간·상품 최신 버전에 예약을 묶고 구매·결제·변경·감사·멱등을 원자적으로 확정한다. */
-export function createMembershipPurchaseStore(database: D1Database) {
+export function createMembershipPurchaseStore(database: D1Database, clock?: TestReservationClock) {
   return {
     async purchase(
       actor: MemberActor,
@@ -213,6 +227,58 @@ export function createMembershipPurchaseStore(database: D1Database) {
           throw error
         }
       })()
+      const sameDayException =
+        terms.type === 'months' &&
+        member.sessionsEndedOn === today &&
+        plan.calculatedStartDate === today
+          ? (member.periodId ?? null)
+          : null
+      const historyBindings = [
+        plan.calculatedStartDate,
+        sameDayException,
+        plan.calculatedStartDate,
+        sameDayException,
+        terms.type,
+        plan.calculatedStartDate,
+      ]
+      const historyResults = await session.batch<PurchaseRow>([
+        session.prepare(`SELECT ${CURRENT_MEMBER_ACTOR} AS allowed`).bind(...authority),
+        session
+          .prepare(
+            `SELECT ${PURCHASE_HISTORY_CLEAR} AS allowed FROM members m
+          WHERE m.dojo_id=? AND m.id=? AND ${CURRENT_MEMBER_ACTOR}`,
+          )
+          .bind(...historyBindings, dojoId, memberId, ...authority),
+        session
+          .prepare(
+            `SELECT id AS replayId FROM idempotency_requests WHERE requester_admin_id=? AND idempotency_key=? AND ${CURRENT_MEMBER_ACTOR}`,
+          )
+          .bind(actor.adminId, key, ...authority),
+      ])
+      if (historyResults.some((result) => !result.success))
+        throw new Error('구매 이력 조회에 실패했습니다.')
+      if (historyResults[0].results[0]?.allowed !== 1)
+        throw new AuthError('FORBIDDEN', '현재 회원권 변경 권한이 없습니다.', 403)
+      if (historyResults[1].results[0]?.allowed !== 1) {
+        if (historyResults[2].results[0]?.replayId)
+          return commitBusinessMutation(
+            database,
+            actor,
+            dojoId,
+            key,
+            now,
+            PURCHASE_OPERATION,
+            payload,
+            receipt,
+            { sql: '0', bindings: [] },
+            () => [],
+          )
+        throw new AuthError(
+          PURCHASE_START_OVERLAP_CODE,
+          '시작일이 이전 회원권 기간과 겹칩니다.',
+          409,
+        )
+      }
       const productWeeklyDays = terms.type === 'months' ? terms.weeklyAttendanceDays : null
       const weeklyAttendanceDays = plan.extending ? member.periodWeeklyDays : productWeeklyDays
       if (terms.type === 'months' && typeof weeklyAttendanceDays !== 'number')
@@ -248,13 +314,15 @@ export function createMembershipPurchaseStore(database: D1Database) {
           ? createSessionPurchaseSalesTerms(product.salesTerms)
           : createPurchaseSalesTerms({ durationMonths, salesTerms: product.salesTerms })
       const condition = {
+        ...reservationDay(today, clock),
         sql: `EXISTS (SELECT 1 FROM members m LEFT JOIN membership_periods p ON p.dojo_id = m.dojo_id AND p.member_id = m.id AND p.id = m.current_period_id
           JOIN membership_products product ON product.dojo_id = m.dojo_id AND product.id = ?
           WHERE m.dojo_id = ? AND m.id = ? AND m.version = ? AND m.withdrawn_at IS NULL
             AND m.current_period_id IS ? AND p.version IS ? AND product.version = ? AND product.is_active = 1
             AND NOT (p.status IS 'active' AND p.sessions_ended_on IS NULL AND p.start_date <= ? AND p.end_date >= ? AND EXISTS (
               SELECT 1 FROM membership_pauses pause WHERE pause.dojo_id = m.dojo_id AND pause.member_id = m.id
-                AND pause.period_id = p.id AND pause.actual_start_date <= ? AND pause.actual_end_date >= ?)))`,
+                AND pause.period_id = p.id AND pause.actual_start_date <= ? AND pause.actual_end_date >= ?))
+            AND ${PURCHASE_HISTORY_CLEAR})`,
         bindings: [
           validated.productId,
           dojoId,
@@ -267,6 +335,7 @@ export function createMembershipPurchaseStore(database: D1Database) {
           today,
           today,
           today,
+          ...historyBindings,
         ],
       }
       return commitBusinessMutation(

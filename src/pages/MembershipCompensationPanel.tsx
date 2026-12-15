@@ -18,7 +18,7 @@ export function MembershipCompensationPanel({
 }) {
   const [opened, setOpened] = useState(false)
   const [input, setInput] = useState({ days: '1', reason: '', confirmed: false })
-  const mutation = useMemberAdminMutation(member)
+  const mutation = useMemberAdminMutation(member, true, true)
   function finishSave() {
     setOpened(false)
     onSaved()

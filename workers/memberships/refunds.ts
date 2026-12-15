@@ -52,7 +52,7 @@ export function createMembershipRefundStore(database: D1Database) {
         receipt,
         {
           sql: `EXISTS (SELECT 1 FROM members m JOIN membership_periods p ON p.dojo_id = m.dojo_id AND p.member_id = m.id AND p.id = m.current_period_id
-          WHERE m.dojo_id = ? AND m.id = ? AND m.version = ? AND p.id = ? AND p.version = ? AND p.status = 'active'
+          WHERE m.dojo_id = ? AND m.id = ? AND m.version = ? AND m.withdrawn_at IS NULL AND p.id = ? AND p.version = ? AND p.status = 'active'
           AND NOT EXISTS (SELECT 1 FROM membership_refunds refund WHERE refund.dojo_id = p.dojo_id AND refund.period_id = p.id))`,
           bindings: [dojoId, memberId, validated.memberVersion, period.id, period.version],
         },

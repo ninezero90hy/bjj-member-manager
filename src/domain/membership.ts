@@ -340,7 +340,7 @@ export function membershipPurchaseBaseForProduct(
   if (
     type === 'months' &&
     membership &&
-    membership.endDate >= today &&
+    membership.sessionsEndedOn === today &&
     isExhaustedSessionPurchasePeriod(membership, today)
   )
     return undefined

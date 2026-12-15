@@ -1,7 +1,6 @@
 import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
-import { MemberDialogDescription } from '../components/shared'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
@@ -27,7 +26,10 @@ export function MembershipSessionAdjustmentPanel({
     terms?.type === 'sessions' ? String(terms.remainingSessions) : '',
   )
   const [reason, setReason] = useState('')
-  const mutation = useMemberAdminMutation(member)
+  const [formatError, setFormatError] = useState(false)
+  const errorId = useId()
+  const remainingId = useId()
+  const mutation = useMemberAdminMutation(member, true, 'sessions')
   const periodId = member.membership?.id
   const periodVersion = member.currentPeriodVersion
   if (
@@ -39,24 +41,39 @@ export function MembershipSessionAdjustmentPanel({
   )
     return null
   const remainingSessions = Number(remaining)
-  const valid =
-    remaining !== '' && isValidRemainingSessionCount(remainingSessions) && !!reason.trim()
+  function remainingError(): string | undefined {
+    if (formatError) return '0, 1, 2처럼 숫자만 입력해 주세요.'
+    if (remaining === '') return '변경할 남은 횟수를 입력해 주세요.'
+    if (!isValidRemainingSessionCount(remainingSessions))
+      return '입력할 수 있는 최대 횟수를 넘었어요.'
+    if (member.status === 'upcoming' && remainingSessions === 0)
+      return '이용기간이 시작된 뒤에 남은 횟수를 0회로 변경할 수 있습니다.'
+    return undefined
+  }
+  const error = remainingError()
+  const valid = !error && !!reason.trim()
   const title = '남은 횟수 변경'
   return (
     <>
-      <Button size="lg" variant="outline" onClick={() => setOpen(true)}>
+      <Button
+        size="lg"
+        variant="outline"
+        onClick={() => {
+          setRemaining(String(terms.remainingSessions))
+          setReason('')
+          setFormatError(false)
+          setOpen(true)
+        }}
+      >
         {title}
       </Button>
       <AdminActionDialog
         open={open}
         title={title}
-        description={<MemberDialogDescription name={member.name} phone={member.phone} />}
         closeDisabled={mutation.locked || mutation.busy}
         onClose={() => setOpen(false)}
       >
         <section aria-label={title}>
-          <p>현재 남은 횟수 {terms.remainingSessions}회</p>
-          <p>0 이상의 안전한 정수를 최종 남은 횟수로 입력해주세요.</p>
           <form
             className="registration-form"
             onSubmit={(event) => {
@@ -89,18 +106,32 @@ export function MembershipSessionAdjustmentPanel({
             }}
           >
             <fieldset className="registration-fields" disabled={mutation.locked}>
-              <label>
-                변경할 남은 횟수
+              <div>
+                <label htmlFor={remainingId}>변경할 남은 횟수</label>
                 <Input
-                  type="number"
+                  id={remainingId}
+                  type="text"
+                  inputMode="numeric"
                   required
-                  min={0}
-                  max={Number.MAX_SAFE_INTEGER}
-                  step={1}
+                  aria-invalid={!!error}
+                  aria-describedby={error ? errorId : undefined}
                   value={remaining}
-                  onChange={(event) => setRemaining(event.target.value)}
+                  onChange={(event) => {
+                    const value = event.target.value
+                    if (!/^\d*$/.test(value)) {
+                      setFormatError(true)
+                      return
+                    }
+                    setRemaining(value)
+                    setFormatError(false)
+                  }}
                 />
-              </label>
+                {error && (
+                  <span id={errorId} className="form-error">
+                    {error}
+                  </span>
+                )}
+              </div>
               <label className="form-field-wide">
                 변경 사유
                 <Textarea

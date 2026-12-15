@@ -100,6 +100,8 @@ export async function memberManagementResponse(
       throw new AuthError('AUTH_NOT_CONFIGURED', '회원 관리 환경을 확인해주세요.', 503)
     const current = await readAdminBranchSession(request, environment, branchId, dependencies)
     const now = (dependencies.now ?? (() => new Date()))().toISOString()
+    const reservationClock =
+      environment.APP_ENV === 'test' && dependencies.now ? 'request' : undefined
     const actor = {
       adminId: current.session.admin.id,
       version: current.session.admin.version,
@@ -208,7 +210,7 @@ export async function memberManagementResponse(
         throw new AuthError('AUTH_NOT_CONFIGURED', '회원 데이터베이스 설정을 확인해주세요.', 503)
       if (match[3] === 'pauses' && match[4] && (match[5] === 'cancel' || match[5] === 'return'))
         return authJson(
-          await createMembershipPauseResolutionStore(environment.DB).resolve(
+          await createMembershipPauseResolutionStore(environment.DB, reservationClock).resolve(
             actor,
             branchId,
             memberId,
@@ -221,7 +223,7 @@ export async function memberManagementResponse(
         )
       if (match[3] === 'pauses')
         return authJson(
-          await createMembershipPauseStore(environment.DB).register(
+          await createMembershipPauseStore(environment.DB, reservationClock).register(
             actor,
             branchId,
             memberId,
@@ -243,7 +245,7 @@ export async function memberManagementResponse(
         )
       if (match[3] === 'compensations')
         return authJson(
-          await createMembershipCompensationStore(environment.DB).compensate(
+          await createMembershipCompensationStore(environment.DB, reservationClock).compensate(
             actor,
             branchId,
             memberId,
@@ -254,7 +256,7 @@ export async function memberManagementResponse(
         )
       if (match[3] === 'membership-period')
         return authJson(
-          await createMembershipAdjustmentStore(environment.DB).adjust(
+          await createMembershipAdjustmentStore(environment.DB, reservationClock).adjust(
             actor,
             branchId,
             memberId,
@@ -265,7 +267,7 @@ export async function memberManagementResponse(
         )
       if (match[3] === 'session-adjustments')
         return authJson(
-          await createMembershipSessionAdjustmentStore(environment.DB).adjust(
+          await createMembershipSessionAdjustmentStore(environment.DB, reservationClock).adjust(
             actor,
             branchId,
             memberId,
@@ -276,7 +278,7 @@ export async function memberManagementResponse(
         )
       if (match[3] === 'purchases')
         return authJson(
-          await createMembershipPurchaseStore(environment.DB).purchase(
+          await createMembershipPurchaseStore(environment.DB, reservationClock).purchase(
             actor,
             branchId,
             memberId,

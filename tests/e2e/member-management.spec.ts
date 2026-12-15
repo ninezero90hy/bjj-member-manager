@@ -261,6 +261,49 @@ async function openPurchaseWithProduct(page: Page, type: 'months' | 'sessions') 
   return dialog
 }
 
+for (const width of [1280, 390]) {
+  test(`추가 구매 창에서 실제 휴회 경합은 확인 후 최신 상세를 연다 (${width}px)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const today = '2026-12-09'
+    let current: ManagedMember = {
+      ...member,
+      version: 2,
+      currentPeriodVersion: 1,
+      status: 'active',
+      membership: previousPurchasePeriod('months', '2026-12-31'),
+    }
+    await mockPurchaseDetail(page, () => ({ current, today }))
+    let writes = 0
+    await page.route(`**/members/${member.id}/purchases`, (route) => {
+      writes += 1
+      if (!current.membership) throw new Error('회원권이 없습니다.')
+      current = {
+        ...current,
+        version: 3,
+        currentPeriodVersion: 2,
+        status: 'paused',
+        membership: {
+          ...current.membership,
+          pauses: [{ startDate: today, endDate: '2026-12-10' }],
+        },
+      }
+      return route.fulfill({ status: 409, json: { code: 'MEMBERSHIP_PAUSED' } })
+    })
+    const dialog = await openPurchaseWithProduct(page, 'months')
+    await dialog.getByRole('checkbox').check()
+    await dialog.getByRole('button', { name: '저장', exact: true }).click()
+    await confirmPurchaseSaveConflict(
+      page,
+      '회원권이 휴회 중이어서 추가 구매할 수 없어요. 휴회 이력에서 처리 내용을 확인해 주세요.',
+    )
+    await expect(dialog).toBeHidden()
+    await expect(page.getByRole('button', { name: '회원권 추가 구매', exact: true })).toHaveCount(0)
+    expect(writes).toBe(1)
+  })
+}
+
 for (const [beforeType, afterType] of [
   ['months', 'sessions'],
   ['sessions', 'months'],
@@ -340,22 +383,20 @@ for (const status of ['upcoming', 'paused', 'expired'] as const) {
       },
     }
     await mockPurchaseDetail(page, () => ({ current, today }))
+    if (hasCurrentPause) {
+      await page.goto(`/admin/suwon/members/${member.id}`)
+      const summary = page.getByRole('region', { name: '회원 요약', exact: true })
+      await expect(summary.getByRole('heading', { name: current.name, exact: true })).toBeVisible()
+      await expect(summary.getByRole('button', { name: '환불 처리', exact: true })).toBeVisible()
+      await expect(summary.getByRole('button', { name: purchaseButtonName })).toHaveCount(0)
+      return
+    }
     const dialog = await openPurchase(page)
     const products = dialog.getByRole('combobox', { name: '상품', exact: true })
-    if (hasCurrentPause) {
-      await products.selectOption(purchaseProducts[1].id)
-      await dialog.getByRole('checkbox').check()
-      await expect(dialog.getByText('휴회 중에는 회원권을 추가 구매할 수 없습니다.')).toBeVisible()
-      await expect(
-        dialog.getByText(/현재 이용기간에는 .*만 추가 구매할 수 있습니다\./),
-      ).toHaveCount(0)
-    }
-    if (!hasCurrentPause) {
-      await expect(products.getByRole('option')).toHaveText(['상품을 선택해주세요', /가상 5회권/])
-      await expect(products).toHaveAccessibleDescription(
-        '현재 이용기간에는 횟수권만 추가 구매할 수 있습니다.',
-      )
-    }
+    await expect(products.getByRole('option')).toHaveText(['상품을 선택해주세요', /가상 5회권/])
+    await expect(products).toHaveAccessibleDescription(
+      '현재 이용기간에는 횟수권만 추가 구매할 수 있습니다.',
+    )
     await expect(dialog.getByRole('button', { name: '저장', exact: true })).toBeDisabled()
   })
 }
@@ -541,6 +582,94 @@ for (const [beforeType, afterType] of [
     await page.setViewportSize({ width: 390, height: 844 })
     await mockPurchaseDetail(page, () => ({ current, today }))
     let writes = 0
+    const recording = {
+      recordedBy: '가상 관리자',
+      recordedById: 'admin',
+      recordedAt: '2026-11-01T00:00:00.000Z',
+    }
+    const purchaseFor = (
+      type: 'months' | 'sessions',
+      periodId: string,
+      startDate: string,
+      endDate: string,
+    ) => ({
+      ...recording,
+      id: `${periodId}-purchase`,
+      periodId,
+      productName: type === 'sessions' ? '가상 5회권' : '가상 1개월권',
+      durationMonths: type === 'sessions' ? null : 1,
+      totalSessions: 5,
+      initialRemainingSessions: 5,
+      initialRemainingReason: '',
+      calculatedStartDate: startDate,
+      calculatedEndDate: endDate,
+      purchasedAt: recording.recordedAt,
+      salesTerms: '',
+      salesTermsSnapshotJson: JSON.stringify({
+        version: 'fixture',
+        description: '',
+        startDayIncluded: true,
+        weekendHolidayAutoExtension: false,
+        minimumDaysGuaranteed: false,
+      }),
+    })
+    await page.route(`**/members/${member.id}/history`, (route) =>
+      route.fulfill({
+        json: {
+          branchId: member.branchId,
+          memberId: member.id,
+          periods: [
+            {
+              id: 'expired-purchase-period',
+              type: beforeType,
+              startDate: '2026-11-01',
+              endDate,
+              status: 'active',
+            },
+            ...(writes
+              ? [
+                  {
+                    id: 'new-purchase-period',
+                    type: afterType,
+                    startDate: backdated,
+                    endDate: afterType === 'months' ? '2027-01-07' : '2026-12-31',
+                    status: 'active',
+                  },
+                ]
+              : []),
+          ],
+          purchases: [
+            purchaseFor(beforeType, 'expired-purchase-period', '2026-11-01', endDate),
+            ...(writes
+              ? [
+                  purchaseFor(
+                    afterType,
+                    'new-purchase-period',
+                    backdated,
+                    afterType === 'months' ? '2027-01-07' : '2026-12-31',
+                  ),
+                ]
+              : []),
+          ],
+          payments: [],
+          refunds: [],
+          pauses: [],
+          changes: [],
+          sessionAttendances:
+            beforeType === 'sessions'
+              ? [
+                  {
+                    ...recording,
+                    id: 'old-attendance',
+                    periodId: 'expired-purchase-period',
+                    attendanceDate: '2026-11-02',
+                    remainingSessions: 4,
+                  },
+                ]
+              : [],
+        },
+      }),
+    )
     const newEnd = afterType === 'months' ? '2027-01-07' : '2026-12-31'
     await page.route(`**/members/${member.id}/purchases`, (route) => {
       writes += 1
@@ -579,7 +708,14 @@ for (const [beforeType, afterType] of [
     const historyTabs = page.getByRole('tablist', { name: '회원권 이력 종류', exact: true })
     const sessionsTab = historyTabs.getByRole('tab', { name: '횟수권 통합 이력', exact: true })
     const purchaseTab = historyTabs.getByRole('tab', { name: '구매 이력', exact: true })
-    if (beforeType === 'sessions') await sessionsTab.click()
+    await expect(purchaseTab).toHaveAttribute('aria-selected', 'true')
+    await expect(
+      page
+        .getByRole('table', { name: '구매 이력', exact: true })
+        .getByRole('row')
+        .filter({ hasText: beforeType === 'sessions' ? '가상 5회권' : '가상 1개월권' }),
+    ).toBeVisible()
+    await expect(sessionsTab).toHaveCount(beforeType === 'sessions' ? 1 : 0)
     await page.getByRole('button', { name: purchaseButtonName }).click()
     const dialog = page.getByRole('dialog')
     const product = afterType === 'months' ? purchaseProducts[0] : purchaseProducts[1]
@@ -616,11 +752,9 @@ for (const [beforeType, afterType] of [
     await save.click()
     await expect(dialog).toHaveCount(0)
     expect(writes).toBe(1)
-    await expect(historyTabs.getByRole('tab')).toHaveCount(afterType === 'sessions' ? 7 : 6)
-    if (beforeType === 'sessions' && afterType === 'sessions') {
-      await expect(sessionsTab).toHaveAttribute('aria-selected', 'true')
-      return
-    }
+    await expect(historyTabs.getByRole('tab')).toHaveCount(
+      beforeType === 'sessions' || afterType === 'sessions' ? 7 : 6,
+    )
     await expect(purchaseTab).toHaveAttribute('aria-selected', 'true')
   })
 }
@@ -1516,6 +1650,27 @@ test('마지막 이용일 당일과 다음 날의 회원 요약은 실제 상태
   await expectMemberPeriodEnd(page, directory.today)
 })
 
+for (const type of ['months', 'sessions'] as const) {
+  test(`날짜 만료된 ${type} 회원권의 마지막 이용일 안내`, async ({ page }) => {
+    const today = '2026-12-09'
+    const current: ManagedMember = {
+      ...member,
+      status: 'expired',
+      currentPeriodVersion: 1,
+      membership: previousPurchasePeriod(type, '2026-12-08', '2026-11-01', 2),
+    }
+    await mockPurchaseDetail(page, () => ({ current, today }))
+    await page.goto(`/admin/suwon/members/${member.id}`)
+    const summary = page.getByRole('region', { name: '회원 요약', exact: true })
+    await expect(summary.getByText('만료', { exact: true })).toBeVisible()
+    const text =
+      type === 'sessions' ? '만료 · 마지막 이용일 2026-12-08' : '2026-12-08에 만료된 기간입니다.'
+    await expect(summary.getByText(text, { exact: true })).toBeVisible()
+    await expectMemberPeriodEnd(page, '2026-12-08')
+    if (type === 'sessions') await expect(summary.getByText('2회', { exact: true })).toBeVisible()
+  })
+}
+
 test('회원권은 여섯 읽기 탭을 제공하고 등록 전 불가능한 처리를 노출하지 않는다', async ({
   page,
 }, testInfo) => {
@@ -1894,9 +2049,18 @@ async function verifyPurchaseCancellation(
     page.getByRole('region', { name: '회원 요약' }).getByText('회원권 없음', { exact: true }),
   ).toBeVisible()
   await expect(open).toHaveCount(0)
-  await expect(sessionsTab).toHaveCount(0)
   await expect(purchaseTab).toHaveAttribute('aria-selected', 'true')
   await expect(historyPanel.getByRole('heading', { name: '구매 이력', exact: true })).toBeFocused()
+  await expect(sessionsTab).toHaveCount(sessionPurchase ? 1 : 0)
+  if (sessionPurchase) {
+    await sessionsTab.click()
+    const cancelledRow = historyPanel
+      .getByRole('table', { name: '횟수권 통합 이력', exact: true })
+      .getByRole('row')
+      .filter({ hasText: productName })
+    await expect(cancelledRow).toContainText('취소됨')
+    await expect(cancelledRow).toContainText(`${membership.startDate} ~ ${membership.endDate}`)
+  }
 }
 
 for (const productType of ['months', 'sessions'] as const) {
@@ -1960,7 +2124,15 @@ test('현재 횟수권의 명목 초과와 0회 저장 요청 및 이력을 확�
   const history: MemberHistory = {
     branchId: profile.branchId,
     memberId: profile.id,
-    periods: [],
+    periods: [
+      {
+        id: membership.id,
+        type: 'sessions',
+        startDate: membership.startDate,
+        endDate: membership.endDate,
+        status: 'active',
+      },
+    ],
     purchases: [],
     payments: [],
     refunds: [],
@@ -2018,19 +2190,19 @@ test('현재 횟수권의 명목 초과와 0회 저장 요청 및 이력을 확�
     await page.getByRole('button', { name: title, exact: true }).click()
   }
   const dialog = page.getByRole('dialog', { name: title, exact: true })
-  const remaining = dialog.getByRole('spinbutton', { name: '변경할 남은 횟수', exact: true })
+  const remaining = dialog.getByRole('textbox', { name: '변경할 남은 횟수', exact: true })
   const save = dialog.getByRole('button', { name: '저장', exact: true })
   await openAdjustment()
-  await expect(
-    dialog.getByText('0 이상의 안전한 정수를 최종 남은 횟수로 입력해주세요.', { exact: true }),
-  ).toBeVisible()
+  await expect(dialog.getByText('현재 남은 횟수 15회', { exact: true })).toHaveCount(0)
+  await expect(dialog).not.toContainText(profile.phone)
   await expect(remaining).toHaveValue('15')
-  await expect(remaining).toHaveAttribute('max', '9007199254740991')
-  await expect(remaining).toHaveAttribute('min', '0')
+  await expect(remaining).toHaveAttribute('inputmode', 'numeric')
   await expect(save).toBeDisabled()
   await dialog.getByLabel('변경 사유', { exact: true }).fill(reason)
   for (const invalid of ['-1', '1.5', '9007199254740992']) {
     await remaining.fill(invalid)
+    await expect(remaining).toHaveAccessibleName('변경할 남은 횟수')
+    await expect(remaining).toHaveAccessibleDescription(/.+/)
     await expect(save).toBeDisabled()
   }
   expect(submitted).toHaveLength(0)
@@ -2085,6 +2257,7 @@ test('현재 횟수권의 명목 초과와 0회 저장 요청 및 이력을 확�
       has: page.getByRole('cell', { name: title, exact: true }),
     })
     await expect(row.getByRole('cell')).toHaveText([
+      `${membership.productName} · 2026-10-01 ~ 2027-04-30`,
       title,
       `${change} · ${reason}`,
       '가상 관리자',
@@ -2177,6 +2350,72 @@ for (const width of [1280, 390]) {
     })
   }
 }
+
+for (const width of [1280, 390]) {
+  test(`잔여 변경 취소 후 다시 열면 현재 잔여와 빈 사유로 초기화한다 (${width}px)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const profile: ManagedMember = {
+      ...member,
+      status: 'active',
+      currentPeriodVersion: 3,
+      membership: previousPurchasePeriod('sessions', '2026-12-31', '2026-10-01', 2),
+    }
+    await mockMemberDetail(page, profile)
+    await page.goto(`/admin/suwon/members/${profile.id}`)
+    await openMembershipActions(page)
+    const open = page.getByRole('button', { name: '남은 횟수 변경', exact: true })
+    const dialog = page.getByRole('dialog', { name: '남은 횟수 변경', exact: true })
+    const count = dialog.getByRole('textbox', { name: '변경할 남은 횟수', exact: true })
+    const reason = dialog.getByLabel('변경 사유', { exact: true })
+    await open.click()
+    await count.fill('3')
+    await reason.fill('취소할 초안')
+    await count.fill('3.5')
+    await expect(count).toHaveAccessibleDescription('0, 1, 2처럼 숫자만 입력해 주세요.')
+    await dialog.getByRole('button', { name: '취소', exact: true }).click()
+    await open.click()
+    await expect(count).toHaveValue('2')
+    await expect(reason).toHaveValue('')
+    await expect(count).not.toHaveAttribute('aria-describedby')
+    await expect(dialog.getByRole('button', { name: '저장', exact: true })).toBeDisabled()
+  })
+}
+
+test('잔여 변경 미확정 저장은 열린 창에서 같은 키와 본문으로 확인한다', async ({ page }) => {
+  const profile: ManagedMember = {
+    ...member,
+    status: 'active',
+    currentPeriodVersion: 3,
+    membership: previousPurchasePeriod('sessions', '2026-12-31', '2026-10-01', 2),
+  }
+  await mockMemberDetail(page, profile)
+  const requests: { key: string | undefined; body: string | null }[] = []
+  await page.route(`**/members/${profile.id}/session-adjustments`, (route) => {
+    requests.push({
+      key: route.request().headers()['idempotency-key'],
+      body: route.request().postData(),
+    })
+    if (requests.length === 1)
+      return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+    return route.fulfill({ json: { branchId: profile.branchId, targetId: profile.id, version: 2 } })
+  })
+  await page.goto(`/admin/suwon/members/${profile.id}`)
+  await openMembershipActions(page)
+  await page.getByRole('button', { name: '남은 횟수 변경', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '남은 횟수 변경', exact: true })
+  await dialog.getByLabel('변경할 남은 횟수', { exact: true }).fill('3')
+  await dialog.getByLabel('변경 사유', { exact: true }).fill('같은 요청 확인')
+  await dialog.getByRole('button', { name: '저장', exact: true }).click()
+  await expect(dialog.getByRole('button', { name: '취소', exact: true })).toBeDisabled()
+  await expect(dialog.getByLabel('변경할 남은 횟수', { exact: true })).toHaveValue('3')
+  await dialog.getByRole('button', { name: '저장 결과 확인', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  expect(requests).toHaveLength(2)
+  expect(requests[0].key).toBeTruthy()
+  expect(requests[1]).toEqual(requests[0])
+})
 
 test('개월권의 다른 처리 메뉴에는 남은 횟수 변경이 없다', async ({ page }) => {
   await mockMemberDetail(page, {
@@ -4361,9 +4600,8 @@ test('현재 기간 추가 구매의 전후 날짜를 확인하고 충돌은 성
   expect(writes).toBe(1)
 })
 
-test('환불된 현재 기간을 직접 조정해도 이용 중지 안내를 유지한다', async ({ page }) => {
-  await mockSession(page)
-  let current: ManagedMember = {
+test('환불된 현재 기간은 조회만 가능하고 변경 메뉴를 숨긴다', async ({ page }) => {
+  await mockMemberDetail(page, {
     ...member,
     version: 2,
     currentPeriodVersion: 1,
@@ -4376,75 +4614,17 @@ test('환불된 현재 기간을 직접 조정해도 이용 중지 안내를 유
       status: 'refunded',
       pauses: [],
     },
-  }
-  await page.route('**/api/admin/dojos/rouge-suwon/members/synthetic-registered-member', (route) =>
-    route.fulfill({
-      json: {
-        branchId: member.branchId,
-        member: current,
-        today: directory.today,
-        environment: 'test',
-      },
-    }),
-  )
-  await page.route('**/members/synthetic-registered-member/history', (route) =>
-    route.fulfill({
-      json: {
-        branchId: member.branchId,
-        memberId: member.id,
-        periods: [],
-        purchases: [],
-        payments: [],
-        refunds: [],
-        pauses: [],
-        changes: [],
-      },
-    }),
-  )
-  await page.route('**/members/synthetic-registered-member/membership-period', (route) => {
-    expect(route.request().method()).toBe('PATCH')
-    expect(route.request().postDataJSON()).toMatchObject({
-      startDate: '2026-10-01',
-      endDate: '2026-11-10',
-      reason: '입력 오류 정정',
-      memberVersion: 2,
-      periodVersion: 1,
-    })
-    current = {
-      ...current,
-      version: 3,
-      currentPeriodVersion: 2,
-      membership: {
-        ...current.membership,
-        id: 'synthetic-refunded-period',
-        productName: '환불 전 상품',
-        startDate: '2026-10-01',
-        endDate: '2026-11-10',
-        status: 'refunded',
-        pauses: [],
-      },
-    }
-    return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 3 } })
+  })
+  let writes = 0
+  await page.route('**/members/*/membership-period', (route) => {
+    writes += 1
+    return route.abort()
   })
   await page.goto('/admin/suwon/members/synthetic-registered-member')
   await expect(page.getByText('환불로 이용 중지됨', { exact: false })).toBeVisible()
-  await openMembershipActions(page)
-  await page.getByRole('button', { name: '이용기간 직접 조정', exact: true }).click()
-  const form = page.getByRole('dialog', { name: '이용기간 직접 조정', exact: true })
-  await expectDialogActions(page, form, false)
-  await expect(form.getByText('현재 이용기간', { exact: true })).toBeVisible()
-  await expect(form.getByText('보존되는 기록', { exact: true })).toHaveCount(0)
-  await expect(form.locator('.membership-action-notice')).toContainText(
-    '환불 이용 중지는 해제되지 않습니다',
-  )
-  await form.getByLabel('변경 마지막 이용일').fill('2026-11-10')
-  await form.getByLabel('기간 조정 사유').fill('입력 오류 정정')
-  await form.getByRole('checkbox').check()
-  await form.getByRole('button', { name: '저장', exact: true }).click()
-  await expect(page.getByText('환불로 이용 중지됨', { exact: false })).toBeVisible()
-  await expect(page.getByText('2026-11-10까지 이용 가능', { exact: true })).toHaveCount(0)
-  await page.reload()
-  await expect(page.getByText('환불로 이용 중지됨', { exact: false })).toBeVisible()
+  await expect(page.getByText('다른 처리', { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '환불 처리', exact: true })).toHaveCount(0)
+  expect(writes).toBe(0)
 })
 
 test('보상 일수·사유를 확인하고 불명확한 저장은 같은 입력·키로 재확인한다', async ({ page }) => {
@@ -4635,7 +4815,20 @@ test('환불일·사유를 기록하고 불명확한 저장은 같은 입력·�
         periods: [],
         purchases: [],
         payments: [],
-        refunds: [],
+        refunds:
+          current.status === 'refunded'
+            ? [
+                {
+                  id: 'synthetic-refund-record',
+                  recordedById: 'synthetic-admin',
+                  recordedBy: '가상 관리자',
+                  recordedAt: '2026-10-31T00:00:00.000Z',
+                  periodId: 'synthetic-refund-period',
+                  refundDate: directory.today,
+                  reason: '가상 환불 기록',
+                },
+              ]
+            : [],
         pauses: [],
         changes: [],
       },
@@ -4704,16 +4897,17 @@ test('환불일·사유를 기록하고 불명확한 저장은 같은 입력·�
   await expect(form.getByLabel('실제 환불일', { exact: true })).toBeDisabled()
   await form.getByRole('button', { name: '저장 결과 확인' }).click()
   expect(requests[1]).toEqual(requests[0])
-  // 이전 DOM의 열린 메뉴를 확인하기 전에 재조회한 환불 요약이 반영됐는지 기다린다.
   await expect(page.getByRole('region', { name: '회원 요약', exact: true })).toContainText(
     '환불로 이용 중지됨',
   )
-  await openMembershipActions(page)
+  await expect(page.getByText('다른 처리', { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '환불 처리', exact: true })).toHaveCount(0)
+  await openMembershipHistory(page, '환불 이력')
   await expect(
-    page.getByText(
-      '이 기간은 이미 환불로 이용 중지됐습니다. 기존 환불 기록은 이력에서 확인해주세요.',
-    ),
-  ).toBeVisible()
+    page.getByRole('table', { name: '환불 이력', exact: true }).getByRole('row', {
+      name: new RegExp(directory.today + '.*가상 환불 기록'),
+    }),
+  ).toHaveCount(1)
   await page.reload()
   await expect(page.getByRole('region', { name: '회원 요약', exact: true })).toContainText(
     '환불로 이용 중지됨',
@@ -4722,12 +4916,14 @@ test('환불일·사유를 기록하고 불명확한 저장은 같은 입력·�
     'aria-selected',
     'true',
   )
-  await openMembershipActions(page)
+  await expect(page.getByText('다른 처리', { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '환불 처리', exact: true })).toHaveCount(0)
+  await openMembershipHistory(page, '환불 이력')
   await expect(
-    page.getByText(
-      '이 기간은 이미 환불로 이용 중지됐습니다. 기존 환불 기록은 이력에서 확인해주세요.',
-    ),
-  ).toBeVisible()
+    page.getByRole('table', { name: '환불 이력', exact: true }).getByRole('row', {
+      name: new RegExp(directory.today + '.*가상 환불 기록'),
+    }),
+  ).toHaveCount(1)
 })
 
 test('환불 버전 충돌은 성공으로 표시하지 않고 최신 회원을 다시 확인한다', async ({ page }) => {
@@ -6374,3 +6570,213 @@ for (const width of [390, 1280]) {
     }
   })
 }
+
+test('#259 저장 경계 기준 · 버전 변화 없이 한국 자정이 지나 만료된 횟수권', async ({ page }) => {
+  let detailToday = '2026-11-30'
+  const profile: ManagedMember = {
+    ...member,
+    status: 'active',
+    currentPeriodVersion: 2,
+    membership: previousPurchasePeriod('sessions', '2026-11-30', '2026-11-01', 2),
+  }
+  await mockPurchaseDetail(page, () => ({ current: profile, today: detailToday }))
+  let writes = 0
+  await page.route(`**/members/${profile.id}/session-adjustments`, (route) => {
+    writes += 1
+    detailToday = '2026-12-01'
+    profile.status = 'expired'
+    return route.fulfill({
+      status: 409,
+      json: { code: 'CONFLICT', message: '변경할 수 있는 이용기간이 아닙니다.' },
+    })
+  })
+  await page.goto(`/admin/suwon/members/${profile.id}`)
+  await openMembershipActions(page)
+  await page.getByRole('button', { name: '남은 횟수 변경', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '남은 횟수 변경', exact: true })
+  await dialog.getByLabel('변경할 남은 횟수', { exact: true }).fill('3')
+  await dialog.getByLabel('변경 사유', { exact: true }).fill('가상 정정 검수')
+  await dialog.getByRole('button', { name: '저장', exact: true }).click()
+  const alert = page.getByRole('alertdialog', {
+    name: '이번 변경은 저장되지 않았어요.',
+    exact: true,
+  })
+  await expect(alert).toHaveAccessibleDescription(
+    '이용이 종료된 회원권은 남은 횟수를 변경할 수 없어요.',
+    { timeout: 2000 },
+  )
+  await alert.getByRole('button', { name: '확인', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  const summary = page.getByRole('region', { name: '회원 요약', exact: true })
+  await expect(summary.getByText('만료', { exact: true })).toBeVisible()
+  expect(writes).toBe(1)
+  expect(profile.version).toBe(member.version)
+})
+
+test('#259 저장 경계 기준 · 이용 시작 전 0회 인라인 안내', async ({ page }) => {
+  const profile: ManagedMember = {
+    ...member,
+    status: 'upcoming',
+    currentPeriodVersion: 2,
+    membership: previousPurchasePeriod('sessions', '2026-12-20', '2026-12-04', 2),
+  }
+  await mockPurchaseDetail(page, () => ({ current: profile, today: '2026-12-01' }))
+  await page.goto(`/admin/suwon/members/${profile.id}`)
+  await openMembershipActions(page)
+  await page.getByRole('button', { name: '남은 횟수 변경', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '남은 횟수 변경', exact: true })
+  const count = dialog.getByLabel('변경할 남은 횟수', { exact: true })
+  await dialog.getByLabel('변경 사유', { exact: true }).fill('가상 정정 검수')
+  await count.fill('0')
+  await expect
+    .soft(count)
+    .toHaveAccessibleDescription('이용기간이 시작된 뒤에 남은 횟수를 0회로 변경할 수 있습니다.', {
+      timeout: 1500,
+    })
+  await expect
+    .soft(dialog.getByRole('button', { name: '저장', exact: true }))
+    .toBeDisabled({ timeout: 1500 })
+})
+
+test('#259 저장 경계 기준 · 예약 휴회 양끝과 종료 다음 날', async ({ page }) => {
+  const profile: ManagedMember = {
+    ...member,
+    status: 'active',
+    currentPeriodVersion: 2,
+    membership: {
+      ...previousPurchasePeriod('months', '2026-12-04', '2026-11-01'),
+      pauses: [{ startDate: '2026-11-21', endDate: '2026-11-24' }],
+    },
+  }
+  await mockPurchaseDetail(page, () => ({ current: profile, today: '2026-11-20' }))
+  await page.goto(`/admin/suwon/members/${profile.id}`)
+  await openMembershipActions(page)
+  await page.getByRole('button', { name: '이용기간 직접 조정', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '이용기간 직접 조정', exact: true })
+  const last = dialog.getByLabel('변경 마지막 이용일', { exact: true })
+  const save = dialog.getByRole('button', { name: '저장', exact: true })
+  await dialog.getByLabel('기간 조정 사유', { exact: true }).fill('가상 기간 점검')
+  for (const invalidDate of ['2026-11-21', '2026-11-23', '2026-11-24']) {
+    await last.fill(invalidDate)
+    await dialog.getByRole('checkbox').check()
+    await expect
+      .soft(last)
+      .toHaveAccessibleDescription(
+        '마지막 이용일이 예약된 휴회(2026-11-21 ~ 2026-11-24)와 겹쳐요. 다른 날짜를 선택해 주세요.',
+        { timeout: 1000 },
+      )
+    await expect.soft(save).toBeDisabled({ timeout: 1000 })
+  }
+  await last.fill('2026-11-25')
+  await dialog.getByRole('checkbox').check()
+  await expect(save).toBeEnabled()
+})
+
+test('#259 이력 기준 검증 · 현재 개월권이어도 이전 횟수권을 표시한다', async ({ page }) => {
+  const profile: ManagedMember = {
+    ...member,
+    status: 'active',
+    currentPeriodVersion: 2,
+    membership: {
+      ...previousPurchasePeriod('months', '2026-12-31', '2026-12-01'),
+      id: 'current-months',
+    },
+  }
+  const recording = {
+    recordedById: 'synthetic-admin',
+    recordedBy: '가상 관리자',
+    recordedAt: '2026-11-30T02:00:00.000Z',
+  }
+  const history: MemberHistory = {
+    branchId: profile.branchId,
+    memberId: profile.id,
+    periods: [
+      {
+        id: 'prior-five',
+        type: 'sessions',
+        startDate: '2026-11-01',
+        endDate: '2026-11-30',
+        status: 'active',
+      },
+      {
+        id: 'prior-ten',
+        type: 'sessions',
+        startDate: '2026-10-01',
+        endDate: '2026-10-31',
+        status: 'active',
+      },
+    ],
+    purchases: [
+      {
+        id: 'prior-five-purchase',
+        periodId: 'prior-five',
+        productName: '가상 5회권',
+        durationMonths: null,
+        totalSessions: 5,
+        initialRemainingSessions: 5,
+        initialRemainingReason: '',
+        calculatedStartDate: '2026-11-01',
+        calculatedEndDate: '2026-11-30',
+        purchasedAt: '2026-11-01T00:00:00.000Z',
+        salesTerms: '',
+        salesTermsSnapshotJson: JSON.stringify({
+          version: 'fixture',
+          startDayIncluded: true,
+          weekendHolidayAutoExtension: false,
+          minimumDaysGuaranteed: false,
+          description: '',
+        }),
+        ...recording,
+        recordedAt: '2026-11-01T00:00:00.000Z',
+      },
+    ],
+    payments: [],
+    refunds: [],
+    pauses: [],
+    changes: [],
+    sessionAdjustments: [
+      {
+        id: 'prior-five-adjustment',
+        periodId: 'prior-five',
+        beforeRemainingSessions: 3,
+        afterRemainingSessions: 2,
+        reason: '가상 잔여 정정',
+        ...recording,
+      },
+    ],
+  }
+  await mockPurchaseDetail(page, () => ({ current: profile, today: '2026-12-01' }))
+  await page.route(`**/members/${profile.id}/history`, (route) => route.fulfill({ json: history }))
+  await page.goto(`/admin/suwon/members/${profile.id}`)
+  await openMembershipHistory(page)
+  const panel = page.getByRole('region', { name: '회원권 이력', exact: true })
+  await expect(panel.getByText('회원권 이력을 불러오지 못했습니다.', { exact: true })).toHaveCount(
+    0,
+  )
+  const tab = panel.getByRole('tab', { name: '횟수권 통합 이력', exact: true })
+  await expect(tab).toBeVisible({ timeout: 2000 })
+  await tab.click()
+  const adjustment = panel.getByRole('row').filter({ hasText: '가상 잔여 정정' })
+  await expect(adjustment).toContainText('가상 5회권')
+  await expect(adjustment).toContainText('2026-11-01 ~ 2026-11-30')
+  await expect(adjustment).not.toContainText(/이전 ·|현재 ·/)
+})
+
+test('#259 이력 기준 검증 · 기록이 없으면 현재 횟수권이어도 탭을 숨긴다', async ({ page }) => {
+  const profile: ManagedMember = {
+    ...member,
+    status: 'active',
+    currentPeriodVersion: 2,
+    membership: previousPurchasePeriod('sessions', '2026-12-20', '2026-11-01', 2),
+  }
+  await mockPurchaseDetail(page, () => ({ current: profile, today: '2026-12-01' }))
+  await page.goto(`/admin/suwon/members/${profile.id}`)
+  await openMembershipHistory(page)
+  const panel = page.getByRole('region', { name: '회원권 이력', exact: true })
+  await expect(panel.getByText('회원권 이력을 불러오지 못했습니다.', { exact: true })).toHaveCount(
+    0,
+  )
+  await expect(panel.getByRole('tab', { name: '횟수권 통합 이력', exact: true })).toHaveCount(0, {
+    timeout: 2000,
+  })
+})

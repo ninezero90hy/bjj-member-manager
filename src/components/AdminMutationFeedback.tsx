@@ -48,6 +48,10 @@ export function AdminMutationFeedback({
         <AdminSaveConflictDialog
           conflict={mutation.conflict}
           onConfirm={() => {
+            if (mutation.conflict !== 'changed' && mutation.conflict !== 'reload-failed') {
+              onRefresh()
+              return
+            }
             mutation.dismissConflict()
             requestAnimationFrame(() => refresh.current?.focus())
           }}
