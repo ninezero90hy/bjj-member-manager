@@ -196,12 +196,20 @@ export async function verifyPurchaseHistoryBoundaries(database: D1Database) {
     periodId: overlapVersion.periodId,
     periodVersion: overlapVersion.periodVersion,
   }
+  // 레거시 과거 계약의 끝이 현재 개월권 첫날과 맞닿는 경우를 합성한다.
+  await database
+    .prepare(
+      `UPDATE membership_periods SET end_date='2026-12-01'
+    WHERE dojo_id=? AND member_id=? AND id<>? AND membership_type='sessions'`,
+    )
+    .bind(dojoId, overlap, overlapPeriod.periodId)
+    .run()
   await rejected('2 months adjustment overlaps an archived unrefunded session period', async () =>
     store.adjustments.adjust(
       adjustActor,
       dojoId,
       overlap,
-      { ...overlapPeriod, startDate: '2026-11-10', endDate: '2026-12-31', reason },
+      { ...overlapPeriod, endDate: '2026-12-30', reason },
       'audit259-archived-overlap-adjust',
       instant('2026-12-01'),
     ),

@@ -4,7 +4,7 @@ export type MembershipAdjustment = {
   memberVersion: number
   periodId: string
   periodVersion: number
-  startDate: string
+  startDate?: string
   endDate: string
   reason: string
 }
@@ -27,8 +27,7 @@ export function parseMembershipAdjustment(value: unknown): MembershipAdjustment 
     !('periodId' in value) ||
     typeof value.periodId !== 'string' ||
     !/^[A-Za-z0-9_-]{1,100}$/.test(value.periodId) ||
-    !('startDate' in value) ||
-    typeof value.startDate !== 'string' ||
+    ('startDate' in value && typeof value.startDate !== 'string') ||
     !('endDate' in value) ||
     typeof value.endDate !== 'string' ||
     !('reason' in value) ||
@@ -38,14 +37,18 @@ export function parseMembershipAdjustment(value: unknown): MembershipAdjustment 
     value.reason.includes('\0')
   )
     throw new RangeError('기간 조정 날짜·버전·필수 사유를 확인해주세요.')
-  const startDate = addDays(value.startDate, 0)
+  const startDate =
+    'startDate' in value && typeof value.startDate === 'string'
+      ? addDays(value.startDate, 0)
+      : undefined
   const endDate = addDays(value.endDate, 0)
-  if (startDate > endDate) throw new RangeError('시작일은 마지막 이용일 이후일 수 없습니다.')
+  if (startDate && startDate > endDate)
+    throw new RangeError('시작일은 마지막 이용일 이후일 수 없습니다.')
   return {
     memberVersion: parseMemberVersion(value.memberVersion),
     periodVersion: parseMemberVersion(value.periodVersion),
     periodId: value.periodId,
-    startDate,
+    ...(startDate ? { startDate } : {}),
     endDate,
     reason: value.reason.trim(),
   }

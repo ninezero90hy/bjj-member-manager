@@ -5,6 +5,7 @@ import { commitBusinessMutation, OWN_MUTATION } from '../business/mutation.ts'
 import type { MemberActor } from '../members/registration.ts'
 import {
   MEMBERSHIP_GENERAL_EDITABLE,
+  NO_OPEN_PAUSE,
   reservationDay,
   type TestReservationClock,
 } from './current.ts'
@@ -42,7 +43,7 @@ export function createMembershipSessionAdjustmentStore(
             SELECT 1 FROM members m JOIN membership_periods p
             ON p.dojo_id = m.dojo_id AND p.member_id = m.id AND p.id = m.current_period_id
             WHERE m.dojo_id = ? AND m.id = ? AND m.version = ? AND p.id = ? AND p.version = ?
-              AND m.withdrawn_at IS NULL AND p.membership_type = 'sessions' AND ${MEMBERSHIP_GENERAL_EDITABLE}
+              AND m.withdrawn_at IS NULL AND p.membership_type = 'sessions' AND ${MEMBERSHIP_GENERAL_EDITABLE} AND ${NO_OPEN_PAUSE}
               AND (? > 0 OR ? BETWEEN p.start_date AND p.end_date)
           )`,
           ...reservationDay(today, clock),
@@ -52,6 +53,7 @@ export function createMembershipSessionAdjustmentStore(
             memberVersion,
             periodId,
             periodVersion,
+            today,
             today,
             today,
             today,

@@ -3,7 +3,7 @@ import { createMembershipRefundStore } from '../workers/memberships/refunds.ts'
 import { createMembershipCompensationStore } from '../workers/memberships/compensations.ts'
 import { createMemberChangeStore } from '../workers/members/changes.ts'
 import { createMembershipPauseResolutionStore } from '../workers/memberships/pause-resolutions.ts'
-import { addDays } from '../src/domain/membership.ts'
+import { addDays, daysUntil } from '../src/domain/membership.ts'
 import assert from 'node:assert/strict'
 import type { D1Database } from '@cloudflare/workers-types'
 import { createMemberRegistrationStore, type MemberActor } from '../workers/members/registration.ts'
@@ -76,6 +76,11 @@ async function pauseFixtures(database: D1Database, actor: MemberActor) {
     }
     const first = await profile()
     assert(first.membership)
+    // 이전 가입일을 가진 회원을 만든다. 공개 API의 시작일 고정은 그대로 검증한다.
+    await database
+      .prepare('UPDATE membership_periods SET start_date=? WHERE id=?')
+      .bind('2026-10-01', first.membership.id)
+      .run()
     await createMembershipAdjustmentStore(database, 'request').adjust(
       actor,
       DOJO,
@@ -116,6 +121,31 @@ async function pauseFixtures(database: D1Database, actor: MemberActor) {
       ).map((result) => result.results)
     return { member, profile, input, immutable }
   }
+  async function seedRegisteredPause(
+    target: Awaited<ReturnType<typeof createTarget>>,
+    start: string,
+    end: string,
+    key: string,
+  ) {
+    const offset = Math.max(0, daysUntil(TODAY, start))
+    const input = await target.input(addDays(start, offset), addDays(end, offset))
+    await createMembershipPauseStore(database, 'request').register(
+      actor,
+      DOJO,
+      target.member.id,
+      input,
+      key,
+      NOW,
+    )
+    if (offset)
+      await database
+        .prepare(
+          `UPDATE membership_pauses SET requested_start_date=?, requested_end_date=?,
+        actual_start_date=?, actual_end_date=? WHERE period_id=?`,
+        )
+        .bind(start, end, start, end, input.periodId)
+        .run()
+  }
   const counts = async () =>
     (
       await database.batch<{ total: number }>(
@@ -131,7 +161,7 @@ async function pauseFixtures(database: D1Database, actor: MemberActor) {
         ].map((table) => database.prepare(`SELECT count(*) AS total FROM ${table}`)),
       )
     ).map((result) => result.results[0]?.total)
-  return { createTarget, counts, product }
+  return { createTarget, seedRegisteredPause, counts, product }
 }
 /** 휴회 등록의 명세 날짜·중복/겹침·버전 충돌·원자성·권한과 다음 최소 조회를 검사한다. */
 export async function verifyMembershipPauses(database: D1Database, actor: MemberActor) {
@@ -368,20 +398,15 @@ export async function verifyMembershipPauses(database: D1Database, actor: Member
 
 /** 취소·복귀가 현재 종료일에서만 회수하고 원신청·처리자·구매 제한과 재시도를 보존하는지 검사한다. */
 export async function verifyPauseResolutions(database: D1Database, actor: MemberActor) {
-  const { createTarget, counts, product } = await pauseFixtures(database, actor)
-  const registration = createMembershipPauseStore(database, 'request')
+  const { createTarget, seedRegisteredPause, counts, product } = await pauseFixtures(
+    database,
+    actor,
+  )
   const resolution = createMembershipPauseResolutionStore(database, 'request')
   const historyStore = createMemberHistoryStore(database)
   const prepare = async (suffix: string, start = '2026-11-10', end = '2026-11-12') => {
     const target = await createTarget(`resolve-${suffix}`)
-    await registration.register(
-      actor,
-      DOJO,
-      target.member.id,
-      await target.input(start, end),
-      `resolve-register-${suffix}-key`,
-      NOW,
-    )
+    await seedRegisteredPause(target, start, end, `resolve-register-${suffix}-key`)
     const history = await historyStore.read(actor, DOJO, target.member.id, 1, NOW)
     const pause = history?.pauses[0]
     assert(pause)
@@ -424,13 +449,10 @@ export async function verifyPauseResolutions(database: D1Database, actor: Member
         `resolve-adjust-${suffix}-key`,
         NOW,
       )
-    const beforeEndDate = action === 'cancel' ? '2026-12-10' : current.membership.endDate
-    if (action === 'cancel') await adjust()
-    if (action === 'return') {
-      const before = await readDatabaseSnapshot(database)
-      await assert.rejects(adjust, conflict)
-      assert.deepEqual(await readDatabaseSnapshot(database), before)
-    }
+    const beforeEndDate = current.membership.endDate
+    const before = await readDatabaseSnapshot(database)
+    await assert.rejects(adjust, conflict)
+    assert.deepEqual(await readDatabaseSnapshot(database), before)
     const input = await target.resolutionInput()
     const receipt = await resolution.resolve(
       actor,
@@ -554,24 +576,33 @@ export async function verifyPauseResolutions(database: D1Database, actor: Member
   const blocked = await prepare('purchase')
   const profile = await blocked.profile()
   assert(profile.membership)
-  await createMembershipPurchaseStore(database, 'request').purchase(
-    actor,
-    DOJO,
-    blocked.member.id,
-    {
-      productId: product.targetId,
-      productVersion: 1,
-      memberVersion: profile.version,
-      periodId: profile.membership.id,
-      periodVersion: profile.currentPeriodVersion ?? null,
-      method: 'cash',
-      note: '동일 시각의 등록 후 구매',
-      expectedToday: TODAY,
-      termsConfirmed: true as const,
-    },
-    'resolve-block-purchase-key',
-    NOW,
+  await assert.rejects(
+    () =>
+      createMembershipPurchaseStore(database, 'request').purchase(
+        actor,
+        DOJO,
+        blocked.member.id,
+        {
+          productId: product.targetId,
+          productVersion: 1,
+          memberVersion: profile.version,
+          periodId: profile.membership?.id ?? null,
+          periodVersion: profile.currentPeriodVersion ?? null,
+          method: 'cash',
+          note: '동일 시각의 등록 후 구매',
+          expectedToday: TODAY,
+          termsConfirmed: true as const,
+        },
+        'resolve-block-purchase-key',
+        NOW,
+      ),
+    (error: unknown) => error instanceof AuthError && error.code === 'MEMBERSHIP_PAUSED',
   )
+  // 이전 규칙에서 추가 구매된 휴회 자료의 표식 차이를 합성한다.
+  await database
+    .prepare('UPDATE membership_pauses SET registered_purchase_count=0 WHERE id=?')
+    .bind(blocked.pause.id)
+    .run()
   const blockedInput = await blocked.resolutionInput()
   const beforeBlocked = await counts()
   await assert.rejects(
@@ -589,8 +620,8 @@ export async function verifyPauseResolutions(database: D1Database, actor: Member
     conflict,
   )
   const blockedHistory = await historyStore.read(actor, DOJO, blocked.member.id, 1, NOW)
-  assert.equal(blockedHistory?.pauses[0]?.registeredPurchaseCount, 1)
-  assert.equal(blockedHistory?.pauses[0]?.currentPurchaseCount, 2)
+  assert.equal(blockedHistory?.pauses[0]?.registeredPurchaseCount, 0)
+  assert.equal(blockedHistory?.pauses[0]?.currentPurchaseCount, 1)
   assert.deepEqual(await counts(), beforeBlocked)
   const ended = await prepare('ended', '2026-10-01', '2026-10-05')
   await assert.rejects(
@@ -717,21 +748,17 @@ export async function verifyPauseResolutions(database: D1Database, actor: Member
 
 /** 구매·환불·직접 조정과 휴회가 경합해도 하나만 확정되고 보존 기록·현재 권한이 유지되는지 대조한다. */
 export async function verifyPauseIntegration(database: D1Database, actor: MemberActor) {
-  const { createTarget, counts, product } = await pauseFixtures(database, actor)
+  const { createTarget, seedRegisteredPause, counts, product } = await pauseFixtures(
+    database,
+    actor,
+  )
   const registration = createMembershipPauseStore(database, 'request')
   const resolution = createMembershipPauseResolutionStore(database, 'request')
   const historyStore = createMemberHistoryStore(database)
   const purchaseStore = createMembershipPurchaseStore(database, 'request')
   const prepare = async (suffix: string, start = '2026-11-10', end = '2026-11-12') => {
     const target = await createTarget(`integration-${suffix}`)
-    await registration.register(
-      actor,
-      DOJO,
-      target.member.id,
-      await target.input(start, end),
-      `integration-register-${suffix}`,
-      NOW,
-    )
+    await seedRegisteredPause(target, start, end, `integration-register-${suffix}`)
     const history = await historyStore.read(actor, DOJO, target.member.id, 1, NOW)
     const pause = history?.pauses[0]
     assert(pause)
@@ -879,7 +906,7 @@ export async function verifyPauseIntegration(database: D1Database, actor: Member
         'integration-pause-refund-race',
         NOW,
       ),
-      createMembershipRefundStore(database).refund(
+      createMembershipRefundStore(database, 'request').refund(
         actor,
         DOJO,
         refundRace.member.id,
@@ -891,7 +918,7 @@ export async function verifyPauseIntegration(database: D1Database, actor: Member
   )
   const stopped = await prepare('stopped')
   const stoppedOriginals = await stopped.immutable()
-  await createMembershipRefundStore(database).refund(
+  await createMembershipRefundStore(database, 'request').refund(
     actor,
     DOJO,
     stopped.member.id,
@@ -945,7 +972,7 @@ export async function verifyPauseIntegration(database: D1Database, actor: Member
       )
   const pausedRefund = await prepare('active-pause-refund', '2026-10-06', '2026-10-08')
   const pausedOriginals = await pausedRefund.immutable()
-  await createMembershipRefundStore(database).refund(
+  await createMembershipRefundStore(database, 'request').refund(
     actor,
     DOJO,
     pausedRefund.member.id,
@@ -1083,21 +1110,10 @@ export async function verifyPauseIntegration(database: D1Database, actor: Member
     const invalid = await createTarget(`integration-${suffix}`)
     const current = await invalid.profile()
     assert(current.membership)
-    await createMembershipAdjustmentStore(database, 'request').adjust(
-      actor,
-      DOJO,
-      invalid.member.id,
-      {
-        memberVersion: current.version,
-        periodId: current.membership.id,
-        periodVersion: current.currentPeriodVersion ?? 0,
-        startDate: start,
-        endDate: end,
-        reason: '신청 자격 검증',
-      },
-      `integration-adjust-${suffix}`,
-      NOW,
-    )
+    await database
+      .prepare('UPDATE membership_periods SET start_date=?,end_date=? WHERE id=?')
+      .bind(start, end, current.membership.id)
+      .run()
     const beforeInvalid = await counts()
     await assert.rejects(
       async () =>
@@ -1125,7 +1141,7 @@ export async function verifyPauseIntegration(database: D1Database, actor: Member
     'integration-archived-original-key',
     NOW,
   )
-  await createMembershipRefundStore(database).refund(
+  await createMembershipRefundStore(database, 'request').refund(
     actor,
     DOJO,
     archived.member.id,

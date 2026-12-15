@@ -134,8 +134,8 @@ export async function verifyMembershipBoundaries(database: D1Database, actor: Me
   const overlapRace = await fixture()
   const overlapInput = {
     ...(await current(overlapRace)),
-    startDate: '2026-09-30',
-    endDate: '2026-10-31',
+    startDate: '2026-10-01',
+    endDate: '2026-11-01',
     reason: REASON,
   }
   let overlapIntercepted = false
@@ -152,7 +152,7 @@ export async function verifyMembershipBoundaries(database: D1Database, actor: Me
             return async (statements: D1PreparedStatement[]) => {
               if (statements.length > 3 && !overlapIntercepted) {
                 overlapIntercepted = true
-                await archivedPeriod(overlapRace, '2026-09-30')
+                await archivedPeriod(overlapRace, '2026-10-01')
                 overlapCommitted = await readDatabaseSnapshot(database)
               }
               return sessionTarget.batch(statements)
@@ -179,25 +179,34 @@ export async function verifyMembershipBoundaries(database: D1Database, actor: Me
 
   const attended = await fixture()
   await checkIn(attended, 'boundary-attendance-original')
-  await denied(
-    () => adjust(attended, '2026-10-01', '2026-10-06', 'boundary-attendance-end'),
-    409,
-    TODAY,
-  )
+  await denied(() => adjust(attended, '2026-10-01', '2026-10-06', 'boundary-date-past'), 400)
   await denied(() => adjust(attended, '2026-10-08', '2026-10-31', 'boundary-attendance-start'))
-  await adjust(attended, '2026-10-07', '2026-10-07', 'boundary-attendance-inclusive')
+  await adjust(attended, '2026-10-01', TODAY, 'boundary-attendance-inclusive')
+  await denied(() => adjust(attended, '2026-10-01', TODAY, 'boundary-no-op'), 400)
 
   for (const end of ['2026-10-08', '2026-10-09', '2026-10-10', '2026-10-11']) {
     const f = await fixture()
     await schedule(f, '2026-10-08', '2026-10-10', `boundary-pause-create-${end}`)
-    if (end === '2026-10-11') await adjust(f, '2026-10-01', end, `boundary-pause-end-${end}`)
-    if (end !== '2026-10-11')
-      await denied(
-        () => adjust(f, '2026-10-01', end, `boundary-pause-end-${end}`),
-        409,
-        '2026-10-08~2026-10-10',
-      )
+    await denied(
+      () => adjust(f, '2026-10-01', end, `boundary-pause-end-${end}`),
+      409,
+      '2026-10-08~2026-10-10',
+    )
   }
+  const pauseDateBounds = await fixture()
+  await denied(
+    () => schedule(pauseDateBounds, '2026-10-06', '2026-10-08', 'boundary-pause-retroactive'),
+    409,
+    '지난 날짜',
+  )
+  await denied(
+    () => schedule(pauseDateBounds, '2026-10-31', '2026-11-01', 'boundary-pause-overrun'),
+    409,
+    '현재 이용기간',
+  )
+  await checkIn(pauseDateBounds, 'boundary-pause-with-attendance')
+  await denied(() => schedule(pauseDateBounds, TODAY, '2026-10-08', 'boundary-pause-attended'))
+  await schedule(pauseDateBounds, '2026-10-31', '2026-10-31', 'boundary-pause-final-day')
   const booked = await fixture()
   await schedule(booked, '2026-10-08', '2026-10-10', 'boundary-pause-first')
   await denied(
@@ -236,7 +245,11 @@ export async function verifyMembershipBoundaries(database: D1Database, actor: Me
   const cancellation = await fixture()
   await checkIn(cancellation, 'boundary-cancel-attendance')
   await schedule(cancellation, '2026-10-12', '2026-10-14', 'boundary-cancel-reservation')
-  await adjust(cancellation, '2026-10-01', '2026-10-08', 'boundary-cancel-shortening')
+  // 예전 서버가 저장할 수 있었던 휴회 이후 단축 상태를 합성한다.
+  await database
+    .prepare('UPDATE membership_periods SET end_date=? WHERE id=?')
+    .bind('2026-10-08', cancellation.periodId)
+    .run()
   const pause = await database
     .prepare('SELECT id FROM membership_pauses WHERE member_id=?')
     .bind(cancellation.memberId)
@@ -261,7 +274,13 @@ export async function verifyMembershipBoundaries(database: D1Database, actor: Me
   // 과거 저장된 조기 복귀 자료에서도 회수 후 출석 보존을 검사한다.
   const returning = await fixture()
   await checkIn(returning, 'boundary-return-attendance')
-  await schedule(returning, TODAY, '2026-10-10', 'boundary-return-pause')
+  await schedule(returning, '2026-10-08', '2026-10-10', 'boundary-return-pause')
+  await database
+    .prepare(
+      'UPDATE membership_pauses SET requested_start_date=?, actual_start_date=?, granted_days=4 WHERE period_id=?',
+    )
+    .bind(TODAY, TODAY, returning.periodId)
+    .run()
   await database
     .prepare('UPDATE membership_periods SET end_date=? WHERE id=?')
     .bind('2026-10-08', returning.periodId)
@@ -291,7 +310,7 @@ export async function verifyMembershipBoundaries(database: D1Database, actor: Me
   const payload = {
     ...(await current(replay)),
     startDate: '2026-10-01',
-    endDate: '2026-10-06',
+    endDate: TODAY,
     reason: REASON,
   }
   const store = createMembershipAdjustmentStore(database, 'request')
@@ -364,7 +383,7 @@ export async function verifyMembershipBoundaries(database: D1Database, actor: Me
         actor,
         DOJO,
         attended.memberId,
-        expiredInput,
+        { ...expiredInput, endDate: '2026-10-08' },
         'boundary-reservation-day-attendance-priority',
         NOW,
       ),
@@ -397,6 +416,10 @@ export async function verifyMembershipBoundaries(database: D1Database, actor: Me
               if (statements.length > 3 && !intercepted) {
                 intercepted = true
                 await checkIn(racing, 'boundary-race-attendance')
+                await database
+                  .prepare('UPDATE attendances SET attendance_date=? WHERE member_id=?')
+                  .bind('2026-10-08', racing.memberId)
+                  .run()
                 committed = await readDatabaseSnapshot(database)
               }
               return sessionTarget.batch(statements)
@@ -415,7 +438,7 @@ export async function verifyMembershipBoundaries(database: D1Database, actor: Me
         {
           ...(await current(racing)),
           startDate: '2026-10-01',
-          endDate: '2026-10-06',
+          endDate: TODAY,
           reason: REASON,
         },
         'boundary-race-adjustment',
@@ -624,7 +647,7 @@ export async function verifyMembershipBoundaries(database: D1Database, actor: Me
         id,
         DOJO,
         f.memberId,
-        TODAY,
+        '2026-10-08',
         NOW,
         actor.adminId,
         REASON,
@@ -635,7 +658,7 @@ export async function verifyMembershipBoundaries(database: D1Database, actor: Me
         kind === 'unlinked' ? null : 1,
       )
       .run()
-    await adjust(f, '2026-10-01', '2026-10-06', `boundary-ignore-${kind}`)
+    await adjust(f, '2026-10-01', TODAY, `boundary-ignore-${kind}`)
     const row = await database
       .prepare('SELECT contract_period_id AS periodId FROM attendances WHERE id=?')
       .bind(id)
@@ -652,13 +675,10 @@ export async function verifyMembershipBoundaries(database: D1Database, actor: Me
       action === 'cancel' ? '2026-10-14' : '2026-10-10',
       `boundary-recovery-race-pause-${action}`,
     )
-    if (action === 'cancel')
-      await adjust(f, '2026-10-01', '2026-10-08', 'boundary-recovery-race-shorten')
-    if (action === 'return')
-      await database
-        .prepare('UPDATE membership_periods SET end_date=? WHERE id=?')
-        .bind('2026-10-08', f.periodId)
-        .run()
+    await database
+      .prepare('UPDATE membership_periods SET end_date=? WHERE id=?')
+      .bind('2026-10-08', f.periodId)
+      .run()
     const row = await database
       .prepare('SELECT id FROM membership_pauses WHERE period_id=?')
       .bind(f.periodId)
@@ -728,10 +748,14 @@ export async function verifyMembershipBoundaries(database: D1Database, actor: Me
   for (const kind of ['authority', 'period', 'member-version', 'period-version'] as const) {
     const f = await fixture()
     await checkIn(f, `boundary-diagnostic-attendance-${kind}`)
+    await database
+      .prepare('UPDATE attendances SET attendance_date=? WHERE member_id=?')
+      .bind('2026-10-08', f.memberId)
+      .run()
     const initial = {
       ...(await current(f)),
       startDate: '2026-10-01',
-      endDate: '2026-10-06',
+      endDate: TODAY,
       reason: REASON,
     }
     const adminId = crypto.randomUUID()

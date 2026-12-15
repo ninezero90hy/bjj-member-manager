@@ -1,4 +1,11 @@
 import {
+  COMPENSATION_CANDIDATE_JSON,
+  readCompensationCorrectionCandidate,
+} from '../memberships/compensation-corrections.ts'
+import { MEMBERSHIP_GENERAL_EDITABLE, NO_OPEN_PAUSE } from '../memberships/current.ts'
+import { seoulDateAt } from '../../src/domain/membership.ts'
+import { REFUND_PAUSE_HISTORY } from '../memberships/refund-pause-resolutions.ts'
+import {
   PURCHASE_CANCELLED,
   PURCHASE_CANCELLATION_AUDIT_PREFIX,
 } from '../memberships/purchase-cancellations.ts'
@@ -42,6 +49,14 @@ type HistoryRow =
   | ({ rowType: 'refund' } & MembershipRefundHistory)
   | ({ rowType: 'pause' } & MembershipPauseHistory)
   | ({ rowType: 'change' } & MembershipChangeHistory)
+  | ({
+      rowType: 'correction'
+      originalChangeId: string
+      beforeAppliedDays: number
+      afterAppliedDays: number
+      periodVersion: number
+    } & MembershipChangeHistory)
+  | { rowType: 'correctionCandidate'; candidate: string | null }
   | ({ rowType: 'sessionAdjustment' } & MembershipSessionAdjustmentHistory)
   | ({ rowType: 'sessionAttendance' } & AttendanceSessionHistory)
   | ({ rowType: 'sessionEnd' } & SessionEndRow)
@@ -80,6 +95,7 @@ export function legacyMembershipHistory(history: MemberHistory): MemberHistory {
     sessionAdjustments: _sessionAdjustments,
     sessionAttendances: _sessionAttendances,
     sessionEnds: _sessionEnds,
+    correctionCandidate: _correctionCandidate,
     ...common
   } = history
   const sessionPeriods = new Set(
@@ -103,6 +119,19 @@ export function legacyMembershipHistory(history: MemberHistory): MemberHistory {
   }
 }
 
+/** 구형 관리자 화면은 정정 이력을 기존 기간 변경 형식으로 읽는다. */
+export function legacyCompensationHistory(history: MemberHistory): MemberHistory {
+  const { correctionCandidate: _candidate, ...common } = history
+  return {
+    ...common,
+    changes: history.changes.map((change) => {
+      if (change.kind !== 'compensation_correction') return change
+      const { correction: _correction, ...entry } = change
+      return { ...entry, kind: 'adjustment' }
+    }),
+  }
+}
+
 const PURCHASE_CANCELLATION = `FROM audit_logs cancellation
   WHERE cancellation.id='${PURCHASE_CANCELLATION_AUDIT_PREFIX}' || h.id
     AND cancellation.dojo_id=h.dojo_id AND cancellation.member_id=h.member_id
@@ -123,6 +152,7 @@ export function createMemberHistoryStore(database: D1Database) {
       _page: number,
       now: string,
     ): Promise<MemberHistory | undefined> {
+      const date = seoulDateAt(new Date(now))
       const session = database.withSession('first-primary')
       const authority = [
         dojoId,
@@ -188,6 +218,7 @@ export function createMemberHistoryStore(database: D1Database) {
           h.actual_start_date AS actualStartDate, h.actual_end_date AS actualEndDate, h.granted_days AS grantedDays, h.recovered_days AS recoveredDays,
           h.reason, h.status, h.registered_purchase_count AS registeredPurchaseCount,
           (SELECT count(*) FROM membership_purchases purchase WHERE purchase.dojo_id=h.dojo_id AND purchase.member_id=h.member_id AND purchase.period_id=h.period_id) AS currentPurchaseCount,
+          ${REFUND_PAUSE_HISTORY} AS refundResolution,
           h.resolved_by_admin_id AS resolvedById,
           (SELECT COALESCE(NULLIF(trim(display_name), ''), id) FROM admins WHERE id = h.resolved_by_admin_id) AS resolvedBy, h.resolved_at AS resolvedAt, ${RECORDING_COLUMNS}`,
           'membership_pauses',
@@ -201,6 +232,26 @@ export function createMemberHistoryStore(database: D1Database) {
           'membership_period_changes',
           'h.created_at',
         ),
+        statement(
+          'correction',
+          `h.id, h.period_id AS periodId, 'compensation_correction' AS kind,
+          h.start_date AS beforeStartDate, h.before_end_date AS beforeEndDate,
+          h.start_date AS afterStartDate, h.after_end_date AS afterEndDate, 'active' AS beforeStatus,
+          'active' AS afterStatus, NULL AS durationMonths, h.after_days-h.before_days AS daysDelta,
+          h.original_change_id AS originalChangeId, h.before_days AS beforeAppliedDays,
+          h.after_days AS afterAppliedDays, h.period_version_before AS periodVersion,
+          h.reason, h.created_at AS createdAt, ${RECORDING_COLUMNS}`,
+          'membership_compensation_corrections',
+          'h.period_version_before',
+        ),
+        session
+          .prepare(
+            `SELECT 'correctionCandidate' AS rowType, ${COMPENSATION_CANDIDATE_JSON} AS candidate
+          FROM members m JOIN membership_periods p ON p.dojo_id=m.dojo_id AND p.member_id=m.id AND p.id=m.current_period_id
+          WHERE m.dojo_id=? AND m.id=? AND m.withdrawn_at IS NULL AND ${MEMBERSHIP_GENERAL_EDITABLE}
+            AND ${NO_OPEN_PAUSE} AND ${CURRENT_MEMBER_ACTOR}`,
+          )
+          .bind(dojoId, memberId, date, date, date, date, ...authority),
         statement(
           'sessionEnd',
           `h.id, h.period_id AS periodId, h.source, h.attendance_id AS attendanceId,
@@ -263,6 +314,30 @@ export function createMemberHistoryStore(database: D1Database) {
       const sessionEnds = rows
         .filter((row) => row.rowType === 'sessionEnd')
         .map(({ rowType: _type, ...entry }) => sessionEndFromRow(entry))
+      const correctionCandidate = readCompensationCorrectionCandidate(
+        rows.find((row) => row.rowType === 'correctionCandidate')?.candidate,
+      )
+      const corrections = rows
+        .filter((row) => row.rowType === 'correction')
+        .map(
+          ({
+            rowType: _type,
+            originalChangeId,
+            beforeAppliedDays,
+            afterAppliedDays,
+            periodVersion: _version,
+            ...entry
+          }) => ({
+            ...entry,
+            correction: { originalChangeId, beforeAppliedDays, afterAppliedDays },
+          }),
+        )
+      const changes = rows
+        .filter((row) => row.rowType === 'change')
+        .map(({ rowType: _type, pauseId, refundId, ...entry }) => {
+          if (!sessionPeriodIds.has(entry.periodId)) return entry
+          return { ...entry, ...(pauseId ? { pauseId } : {}), ...(refundId ? { refundId } : {}) }
+        })
       return {
         branchId: dojoId,
         memberId,
@@ -288,13 +363,14 @@ export function createMemberHistoryStore(database: D1Database) {
           .map(({ rowType: _type, ...entry }) => entry),
         pauses: rows
           .filter((row) => row.rowType === 'pause')
-          .map(({ rowType: _type, ...entry }) => entry),
-        changes: rows
-          .filter((row) => row.rowType === 'change')
-          .map(({ rowType: _type, pauseId, refundId, ...entry }) => {
-            if (!sessionPeriodIds.has(entry.periodId)) return entry
-            return { ...entry, ...(pauseId ? { pauseId } : {}), ...(refundId ? { refundId } : {}) }
-          }),
+          .map(({ rowType: _type, refundResolution, ...entry }) => ({
+            ...entry,
+            ...(refundResolution ? { refundResolution } : {}),
+          })),
+        ...(correctionCandidate ? { correctionCandidate } : {}),
+        changes: [...corrections, ...changes].sort((left, right) =>
+          right.createdAt.localeCompare(left.createdAt),
+        ),
       }
     },
   }

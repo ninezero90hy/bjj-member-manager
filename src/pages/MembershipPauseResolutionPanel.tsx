@@ -68,7 +68,7 @@ export function MembershipPauseResolutionPanel({
     return (
       <p>
         휴회 {pause.requestedStartDate} ~ {pause.requestedEndDate}: 보존 이력이거나 등록 뒤 추가
-        구매가 있어 변경할 수 없습니다. 필요한 보상·오류는 직접 기간 조정으로 처리해주세요.
+        구매가 있어 변경할 수 없습니다. 휴회가 끝난 뒤 가능한 처리를 다시 확인해 주세요.
       </p>
     )
   const action = today < pause.requestedStartDate ? 'cancel' : 'return'
@@ -99,7 +99,7 @@ export function MembershipPauseResolutionPanel({
     return (
       <p>
         휴회 {pause.requestedStartDate} ~ {pause.requestedEndDate}: 현재 상태에서는 취소·복귀할 수
-        없습니다. 필요한 보상·오류는 직접 기간 조정으로 처리해주세요.
+        없습니다. 휴회가 끝난 뒤 가능한 처리를 다시 확인해 주세요.
       </p>
     )
   const isEarlyReturn = action === 'return'

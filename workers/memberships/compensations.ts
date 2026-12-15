@@ -9,6 +9,7 @@ import { commitBusinessMutation, OWN_MUTATION } from '../business/mutation.ts'
 import type { MemberActor } from '../members/registration.ts'
 import {
   MEMBERSHIP_GENERAL_EDITABLE,
+  NO_OPEN_PAUSE,
   readMembershipForMutation,
   reservationDay,
   type TestReservationClock,
@@ -51,6 +52,8 @@ export function createMembershipCompensationStore(
         period.version !== validated.periodVersion
       )
         throw new AuthError('CONFLICT', '현재 이용기간이 변경됐습니다.', 409)
+      if (snapshot.hasOpenPause)
+        throw new AuthError('CONFLICT', '휴회가 예약돼 있거나 진행 중이면 보상할 수 없습니다.', 409)
       if (!snapshot.generalEditable)
         throw new AuthError('CONFLICT', '현재 이용기간의 변경 자격을 확인해주세요.', 409)
       const today = seoulDateAt(new Date(now))
@@ -67,7 +70,7 @@ export function createMembershipCompensationStore(
         {
           sql: `EXISTS (SELECT 1 FROM members m JOIN membership_periods p ON p.dojo_id = m.dojo_id AND p.member_id = m.id AND p.id = m.current_period_id
           WHERE m.dojo_id = ? AND m.id = ? AND m.version = ? AND m.withdrawn_at IS NULL AND p.id = ? AND p.version = ? AND p.status = ?
-            AND ${MEMBERSHIP_GENERAL_EDITABLE})`,
+            AND ${MEMBERSHIP_GENERAL_EDITABLE} AND ${NO_OPEN_PAUSE})`,
           ...reservationDay(today, clock),
           bindings: [
             dojoId,
@@ -76,6 +79,7 @@ export function createMembershipCompensationStore(
             period.id,
             period.version,
             period.status,
+            today,
             today,
             today,
             today,

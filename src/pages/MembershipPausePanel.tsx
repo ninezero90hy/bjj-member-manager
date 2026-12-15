@@ -6,8 +6,10 @@ import { useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
 import { MemberDialogDescription } from '../components/shared'
-import { evaluatePauseRequest, hasExhaustedMembershipSessions } from '../domain/membership'
+import { evaluatePauseRequest } from '../domain/membership'
 import { useMemberAdminMutation } from '../hooks/useMemberAdminMutation'
+import { handledAdminMutationRejection } from '../hooks/useAdminMutation'
+import { MembershipDateRejection } from '../services/membershipDateRejection'
 import { saveMembershipPause } from '../services/membershipPause'
 export function MembershipPausePanel({
   member,
@@ -25,6 +27,7 @@ export function MembershipPausePanel({
     reason: '',
     confirmed: false,
   })
+  const [serverIssue, setServerIssue] = useState('')
   const mutation = useMemberAdminMutation(member, true, true)
   function finishSave() {
     setOpened(false)
@@ -47,8 +50,9 @@ export function MembershipPausePanel({
     if (!plan) return '휴회 시작일·종료일을 확인해주세요.'
     if (plan.allowed) return undefined
     if (plan.reason === 'overlapping_pause') return '기존 휴회와 겹치지 않는 날짜를 선택해주세요.'
-    if (plan.reason === 'start_outside_period')
-      return '현재 회원권 이용기간 안에서 휴회 시작일을 선택해주세요.'
+    if (plan.reason === 'past_start') return '오늘부터 휴회 시작일을 선택해 주세요.'
+    if (plan.reason === 'outside_period')
+      return '현재 회원권 이용기간 안에서 휴회 시작일과 종료일을 선택해 주세요.'
     if (plan.reason === 'refunded')
       return '환불로 이용 중지된 회원권에는 휴회를 등록할 수 없습니다.'
     if (plan.reason === 'not_started') return '회원권 이용 시작 후 휴회를 등록할 수 있습니다.'
@@ -62,15 +66,22 @@ export function MembershipPausePanel({
     !member.membership ||
     member.currentPeriodVersion === undefined ||
     member.currentPeriodVersion === null ||
-    hasExhaustedMembershipSessions(member.membership)
+    member.membership.terms?.type === 'sessions'
   )
     return null
   return (
     <>
-      <Button size="lg" variant="outline" disabled={hasOpenPause} onClick={() => setOpened(true)}>
+      <Button
+        size="lg"
+        variant="outline"
+        disabled={hasOpenPause || member.membership.startDate > today}
+        onClick={() => setOpened(true)}
+      >
         휴회 등록
       </Button>
-      {hasOpenPause && <p>이미 예약된 휴회가 있어요. 휴회 이력에서 일정을 확인해 주세요.</p>}
+      {!hasOpenPause && member.membership.startDate > today && (
+        <p>회원권 이용 시작일({member.membership.startDate})부터 휴회를 등록할 수 있습니다.</p>
+      )}
       <AdminActionDialog
         open={opened}
         title="휴회 등록"
@@ -101,6 +112,7 @@ export function MembershipPausePanel({
               }
               if (
                 !plan?.allowed ||
+                !!serverIssue ||
                 !input.confirmed ||
                 !member.membership ||
                 member.currentPeriodVersion === undefined ||
@@ -126,7 +138,11 @@ export function MembershipPausePanel({
                     csrf,
                     version,
                     signal,
-                  ),
+                  ).catch((error: unknown) => {
+                    if (!(error instanceof MembershipDateRejection)) throw error
+                    if (!signal.aborted) setServerIssue(error.message)
+                    return handledAdminMutationRejection
+                  }),
                 )
                 .then((saved) => {
                   if (saved) finishSave()
@@ -139,10 +155,13 @@ export function MembershipPausePanel({
                 <Input
                   type="date"
                   required
+                  min={today}
+                  max={member.membership.endDate}
                   value={input.startDate}
-                  onChange={(event) =>
+                  onChange={(event) => {
+                    setServerIssue('')
                     setInput({ ...input, startDate: event.target.value, confirmed: false })
-                  }
+                  }}
                 />
               </label>
               <label>
@@ -150,10 +169,13 @@ export function MembershipPausePanel({
                 <Input
                   type="date"
                   required
+                  min={input.startDate || today}
+                  max={member.membership.endDate}
                   value={input.endDate}
-                  onChange={(event) =>
+                  onChange={(event) => {
+                    setServerIssue('')
                     setInput({ ...input, endDate: event.target.value, confirmed: false })
-                  }
+                  }}
                 />
               </label>
               {issue && (
@@ -188,6 +210,11 @@ export function MembershipPausePanel({
                 휴회 전체 일수·변경 전후 날짜를 확인했습니다
               </label>
             </fieldset>
+            {serverIssue && (
+              <p className="form-error" role="alert">
+                {serverIssue}
+              </p>
+            )}
             <AdminMutationFeedback
               mutation={mutation}
               open={opened}
@@ -213,7 +240,7 @@ export function MembershipPausePanel({
                 disabled={
                   mutation.busy ||
                   mutation.refreshRequired ||
-                  (!mutation.locked && (!plan?.allowed || !input.confirmed))
+                  (!mutation.locked && (!plan?.allowed || !!serverIssue || !input.confirmed))
                 }
               >
                 {mutation.locked ? '저장 결과 확인' : '저장'}

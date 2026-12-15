@@ -51,6 +51,7 @@ const CHANGE_KINDS: readonly string[] = [
   'pause_cancel',
   'pause_return',
   'compensation',
+  'compensation_correction',
   'adjustment',
   'refund',
 ]
