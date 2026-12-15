@@ -35,6 +35,8 @@ async function nonfinancialSnapshot(database: D1Database) {
         'gwangju_import_runs',
         'gwangju_import_contracts',
         'membership_session_ends',
+        'membership_compensation_origins',
+        'membership_compensation_corrections',
       ].includes(table.name),
   )
   const snapshots: { name: string; sha256: string }[] = []
@@ -183,13 +185,19 @@ export async function verifyLegacyMoneyBackup(rehearsalRoot: string) {
         .first<{ total: number }>()
       assert.equal(imported?.total, 0)
     }
-    const sessionEnds = await database
-      .prepare('SELECT count(*) AS total FROM membership_session_ends')
-      .first<{ total: number }>()
+    for (const table of [
+      'membership_session_ends',
+      'membership_compensation_origins',
+      'membership_compensation_corrections',
+    ]) {
+      const rows = await database
+        .prepare(`SELECT count(*) AS total FROM ${table}`)
+        .first<{ total: number }>()
+      assert.equal(rows?.total, 0, table)
+    }
     const endedPeriods = await database
       .prepare('SELECT count(sessions_ended_on) AS total FROM membership_periods')
       .first<{ total: number }>()
-    assert.equal(sessionEnds?.total, 0)
     assert.equal(endedPeriods?.total, 0)
     const unknownDates = await database
       .prepare('SELECT count(*) AS total FROM membership_purchases WHERE purchase_date_unknown<>0')
