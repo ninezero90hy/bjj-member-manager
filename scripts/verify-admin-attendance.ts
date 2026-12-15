@@ -11,12 +11,18 @@ import {
 import { readAttendanceChanges } from '../workers/attendance/admin-queries.ts'
 import { parseAttendanceChanges, parseAttendanceReceipt } from '../src/domain/adminAttendance.ts'
 import assert from 'node:assert/strict'
-import type { D1Database } from '@cloudflare/workers-types'
+import type {
+  D1Database,
+  D1PreparedStatement,
+  D1SessionConstraint,
+} from '@cloudflare/workers-types'
 import type { MemberActor } from '../workers/members/registration.ts'
 import { AuthError, isRecord } from '../workers/auth/http.ts'
 import { readAdminAttendance } from '../workers/attendance/admin-queries.ts'
 import { parseAttendanceList } from '../src/domain/adminAttendance.ts'
 import { checkInKiosk } from '../workers/attendance/store.ts'
+import { createMemberChangeStore } from '../workers/members/changes.ts'
+import { readDatabaseSnapshot } from './database/local-backup.ts'
 import { attendanceFixture, ATTENDANCE_NOW } from './verify-kiosk-attendance.ts'
 
 /** 날짜별·회원별 조회가 실제 저장 ID·한국 날짜·최초 시각을 공유하며 다른 지점 접근을 막는지 검사한다. */
@@ -289,10 +295,99 @@ export async function verifyAdminAttendanceWrites(database: D1Database, actor: M
     ),
     { ...first, replayed: true },
   )
-  await database
-    .prepare('UPDATE members SET withdrawn_at=? WHERE id=?')
-    .bind(ATTENDANCE_NOW, fixture.memberId)
-    .run()
+  // 환불은 탈퇴가 아니므로 과거 출석의 시각 정정은 계속 허용한다.
+  const refundedCorrection = {
+    version: corrected.version,
+    checkedInAt: '2026-10-07T00:06:00.000Z',
+    reason: '환불 회원 과거 출석 정정',
+  }
+  const refundedReceipt = await store.correct(
+    actor,
+    'rouge-suwon',
+    fixture.memberId,
+    first.attendanceId,
+    refundedCorrection,
+    'manual-refunded-correction-key',
+    now,
+  )
+  assert.equal(refundedReceipt.version, corrected.version + 1)
+  assert.equal(refundedReceipt.attendanceDate, today)
+  const member = await database
+    .prepare('SELECT version FROM members WHERE dojo_id=? AND id=?')
+    .bind('rouge-suwon', fixture.memberId)
+    .first<{ version: number }>()
+  assert(member)
+  await createMemberChangeStore(database).withdraw(
+    actor,
+    'rouge-suwon',
+    fixture.memberId,
+    { version: member.version },
+    'manual-correction-withdraw-key',
+    now,
+  )
+  const withdrawnSnapshot = await readDatabaseSnapshot(database)
+  assert.deepEqual(
+    await store.correct(
+      actor,
+      'rouge-suwon',
+      fixture.memberId,
+      first.attendanceId,
+      refundedCorrection,
+      'manual-refunded-correction-key',
+      now,
+    ),
+    { ...refundedReceipt, replayed: true },
+  )
+  assert.equal(
+    (await readAdminAttendance(database, actor, 'rouge-suwon', fixture.memberId, null, today, now))
+      .entries[0].id,
+    first.attendanceId,
+  )
+  await assert.rejects(
+    () =>
+      store.correct(
+        actor,
+        'rouge-suwon',
+        fixture.memberId,
+        first.attendanceId,
+        {
+          version: refundedReceipt.version,
+          checkedInAt: '2026-10-07T00:07:00.000Z',
+          reason: '탈퇴 후 정정',
+        },
+        'manual-withdrawn-correction-key',
+        now,
+      ),
+    (error: unknown) =>
+      error instanceof AuthError && error.code === 'NOT_FOUND' && error.status === 404,
+  )
+  await assert.rejects(
+    () =>
+      store.correct(
+        { ...actor, version: actor.version + 1 },
+        'rouge-suwon',
+        fixture.memberId,
+        first.attendanceId,
+        refundedCorrection,
+        'manual-refunded-correction-key',
+        now,
+      ),
+    (error: unknown) => error instanceof AuthError && error.status === 403,
+  )
+  await assert.rejects(
+    () =>
+      store.correct(
+        actor,
+        'rouge-suwon',
+        fixture.memberId,
+        first.attendanceId,
+        { ...refundedCorrection, reason: '다른 본문' },
+        'manual-refunded-correction-key',
+        now,
+      ),
+    (error: unknown) => error instanceof AuthError && error.code === 'CONFLICT',
+  )
+  assert.deepEqual(await readDatabaseSnapshot(database), withdrawnSnapshot)
   const rolling = await attendanceFixture(database, actor)
   await database
     .prepare(
@@ -500,6 +595,73 @@ export async function verifyAdminAttendanceBoundaries(database: D1Database, acto
     .prepare('UPDATE members SET withdrawn_at=? WHERE id=?')
     .bind(ATTENDANCE_NOW, fixture.memberId)
     .run()
+  // 조회가 끝난 뒤 실제 탈퇴가 먼저 커밋된 상태로 정정 예약 batch를 실행한다.
+  const withdrawing = await attendanceFixture(database, actor)
+  const beforeWithdrawal = await store.checkIn(
+    actor,
+    dojo,
+    withdrawing.memberId,
+    input,
+    'manual-withdraw-race-check-in',
+    today,
+    now,
+  )
+  let batchIntercepted = false
+  let committedSnapshot: Awaited<ReturnType<typeof readDatabaseSnapshot>> | undefined
+  const concurrentDatabase = new Proxy(database, {
+    get(target, property, receiver) {
+      if (property !== 'withSession') return Reflect.get(target, property, receiver)
+      return (constraint: D1SessionConstraint) => {
+        const session = target.withSession(constraint)
+        return new Proxy(session, {
+          get(session, property, receiver) {
+            if (property !== 'batch') return Reflect.get(session, property, receiver)
+            return async (statements: D1PreparedStatement[]) => {
+              if (statements.length > 2) {
+                assert.equal(batchIntercepted, false)
+                batchIntercepted = true
+                const member = await database
+                  .prepare('SELECT version FROM members WHERE dojo_id=? AND id=?')
+                  .bind(dojo, withdrawing.memberId)
+                  .first<{ version: number }>()
+                assert(member)
+                await createMemberChangeStore(database).withdraw(
+                  actor,
+                  dojo,
+                  withdrawing.memberId,
+                  { version: member.version },
+                  'manual-withdraw-race-member-key',
+                  now,
+                )
+                committedSnapshot = await readDatabaseSnapshot(database)
+              }
+              return session.batch(statements)
+            }
+          },
+        })
+      }
+    },
+  })
+  await assert.rejects(
+    () =>
+      createAdminAttendanceStore(concurrentDatabase).correct(
+        actor,
+        dojo,
+        withdrawing.memberId,
+        beforeWithdrawal.attendanceId,
+        {
+          version: beforeWithdrawal.version,
+          checkedInAt: '2026-10-07T00:01:00.000Z',
+          reason: '탈퇴 경합 정정',
+        },
+        'manual-withdraw-race-correction',
+        now,
+      ),
+    (error: unknown) =>
+      error instanceof AuthError && error.code === 'CONFLICT' && error.status === 409,
+  )
+  assert(batchIntercepted && committedSnapshot)
+  assert.deepEqual(await readDatabaseSnapshot(database), committedSnapshot)
   const sameKey = await attendanceFixture(database, actor)
   const receipts = await Promise.all(
     Array.from({ length: 4 }, () =>

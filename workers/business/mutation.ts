@@ -7,6 +7,13 @@ export const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{16,100}$/
 export type MutationReceipt = { branchId: string; targetId: string; version: number }
 export const OWN_MUTATION = 'EXISTS (SELECT 1 FROM idempotency_requests WHERE id = ?)'
 
+export function mutationDayCondition(condition: { expectedToday?: string; testToday?: string }) {
+  if (condition.expectedToday === undefined) return { sql: '1', bindings: [] }
+  if (condition.testToday === undefined)
+    return { sql: "date('now', '+9 hours') = ?", bindings: [condition.expectedToday] }
+  return { sql: '? = ?', bindings: [condition.testToday, condition.expectedToday] }
+}
+
 /** 버전 조건이 충족된 요청만 예약하고 모든 후속 쓰기를 그 예약에 묶어 0행 충돌의 부분 저장을 막는다. */
 export async function commitBusinessMutation(
   database: D1Database,
@@ -17,7 +24,12 @@ export async function commitBusinessMutation(
   operation: string,
   payload: unknown,
   receipt: MutationReceipt,
-  condition: { sql: string; bindings: (string | number | null)[] },
+  condition: {
+    sql: string
+    bindings: (string | number | null)[]
+    expectedToday?: string
+    testToday?: string
+  },
   statements: (operationId: string) => D1PreparedStatement[],
 ): Promise<MutationReceipt> {
   if (!IDEMPOTENCY_KEY_PATTERN.test(key))
@@ -30,6 +42,7 @@ export async function commitBusinessMutation(
     await credentialHash(actor.credential),
     now,
   ]
+  const dateCondition = mutationDayCondition(condition)
   const operationId = crypto.randomUUID()
   const requestHash = await credentialHash(JSON.stringify({ operation, dojoId, payload }))
   const results = await session.batch<{
@@ -43,7 +56,7 @@ export async function commitBusinessMutation(
       .prepare(
         `INSERT INTO idempotency_requests
       (id, dojo_id, requester_admin_id, idempotency_key, request_hash, response_status, response_json, created_at, expires_at)
-      SELECT ?, ?, ?, ?, ?, 200, ?, ?, ? WHERE ${CURRENT_MEMBER_ACTOR} AND (${condition.sql})
+      SELECT ?, ?, ?, ?, ?, 200, ?, ?, ? WHERE ${CURRENT_MEMBER_ACTOR} AND (${condition.sql}) AND (${dateCondition.sql})
       ON CONFLICT(requester_admin_id, idempotency_key) WHERE requester_admin_id IS NOT NULL DO NOTHING`,
       )
       .bind(
@@ -57,6 +70,7 @@ export async function commitBusinessMutation(
         new Date(Date.parse(now) + RESULT_LIFETIME_MS).toISOString(),
         ...authority,
         ...condition.bindings,
+        ...dateCondition.bindings,
       ),
     ...statements(operationId),
     session

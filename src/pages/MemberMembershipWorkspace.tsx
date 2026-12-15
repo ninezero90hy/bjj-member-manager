@@ -1,5 +1,6 @@
 import { ChevronDown } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { hasExhaustedMembershipSessions, membershipPurchaseIsPaused } from '../domain/membership'
 import type { ManagedMember } from '../domain/memberManagement'
 import { MemberHistoryPanel, type HistoryTab } from './MemberHistoryPanel'
 import { MembershipAdjustmentPanel } from './MembershipAdjustmentPanel'
@@ -26,11 +27,30 @@ export function MemberMembershipActions({
     member.membership &&
     member.currentPeriodVersion !== undefined &&
     member.currentPeriodVersion !== null
+  const restricted =
+    member.status === 'expired' ||
+    member.status === 'refunded' ||
+    member.status === 'withdrawn' ||
+    hasExhaustedMembershipSessions(member.membership) ||
+    membershipPurchaseIsPaused(member.membership, today)
   return (
     <>
-      <MembershipPurchasePanel member={member} today={today} onSaved={onSaved} />
+      {member.status !== 'withdrawn' && !membershipPurchaseIsPaused(member.membership, today) && (
+        <MembershipPurchasePanel member={member} today={today} onSaved={onSaved} />
+      )}
       {children}
-      {hasCurrentPeriod && (
+      {hasCurrentPeriod &&
+        restricted &&
+        member.status !== 'withdrawn' &&
+        member.status !== 'refunded' && (
+          <MembershipRefundPanel
+            key={`refund:${scope}`}
+            member={member}
+            today={today}
+            onSaved={onSaved}
+          />
+        )}
+      {hasCurrentPeriod && !restricted && (
         <details className="member-other-actions">
           <summary className="button button-outline">
             다른 처리 <ChevronDown size={16} aria-hidden="true" />
@@ -50,6 +70,7 @@ export function MemberMembershipActions({
             <MembershipAdjustmentPanel
               key={`adjustment:${scope}`}
               member={member}
+              today={today}
               onSaved={onSaved}
             />
             <MembershipRefundPanel

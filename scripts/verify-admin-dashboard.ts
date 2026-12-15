@@ -1,3 +1,4 @@
+import { readDatabaseSnapshot } from './database/local-backup.ts'
 import { verifyDashboardDisplay } from './verify-admin-dashboard-display.ts'
 import {
   assertRawAdminDashboard,
@@ -212,8 +213,8 @@ export async function verifyAdminDashboardMutations(database: D1Database, actor:
   }
   const before = await compare()
   const fixture = await attendanceFixture(database, actor)
-  const profile = async () => {
-    const member = await queries.find(actor, DOJO, fixture.memberId, TODAY, ATTENDANCE_NOW)
+  const profile = async (memberId = fixture.memberId) => {
+    const member = await queries.find(actor, DOJO, memberId, TODAY, ATTENDANCE_NOW)
     assert(member?.membership)
     return {
       memberVersion: member.version,
@@ -288,12 +289,17 @@ export async function verifyAdminDashboardMutations(database: D1Database, actor:
     ATTENDANCE_NOW,
   )
   assert.equal(corrected.entries[0].checkedInAt, '2026-10-06T23:59:00.000Z')
-  const adjust = async (startDate: string, endDate: string, key: string) => {
-    await createMembershipAdjustmentStore(database).adjust(
+  const adjust = async (
+    startDate: string,
+    endDate: string,
+    key: string,
+    memberId = fixture.memberId,
+  ) => {
+    await createMembershipAdjustmentStore(database, 'request').adjust(
       actor,
       DOJO,
-      fixture.memberId,
-      { ...(await profile()), startDate, endDate, reason: '홈 명세 기간' },
+      memberId,
+      { ...(await profile(memberId)), startDate, endDate, reason: '홈 명세 기간' },
       key,
       ATTENDANCE_NOW,
     )
@@ -303,20 +309,82 @@ export async function verifyAdminDashboardMutations(database: D1Database, actor:
     (await adjust(TODAY, '2026-10-14', 'dashboard-adjust-boundary')).expiringCount,
     before.expiringCount + 1,
   )
+  // 출석과 연결된 이용기간은 양쪽 경계를 벗어나도록 조정할 수 없다.
+  for (const [startDate, endDate, key] of [
+    ['2026-10-08', '2026-10-14', 'dashboard-attendance-before-start'],
+    ['2026-10-01', '2026-10-06', 'dashboard-attendance-after-end'],
+  ]) {
+    const snapshot = await readDatabaseSnapshot(database)
+    const dashboard = await compare()
+    await assert.rejects(
+      () => adjust(startDate, endDate, key),
+      (error: unknown) => error instanceof AuthError && error.status === 409,
+    )
+    assert.deepEqual(await readDatabaseSnapshot(database), snapshot)
+    assert.deepEqual(await compare(), dashboard)
+  }
+  // 출석 없는 별도 기간으로 예정·만료 집계와 만료 후 변경 거절을 유지한다.
+  const dateFixture = await attendanceFixture(database, actor, '01088443219')
   assert.equal(
-    (await adjust('2026-10-08', '2026-10-14', 'dashboard-adjust-upcoming')).activeCount,
-    before.activeCount,
-  )
-  assert.equal(
-    (await adjust('2026-10-01', '2026-10-06', 'dashboard-adjust-expired')).activeCount,
-    before.activeCount,
-  )
-  assert.equal(
-    (await adjust(TODAY, '2026-10-14', 'dashboard-adjust-active')).activeCount,
+    (await adjust('2026-10-08', '2026-10-14', 'dashboard-adjust-upcoming', dateFixture.memberId))
+      .activeCount,
     before.activeCount + 1,
   )
-  const pause = createMembershipPauseStore(database)
-  const resolution = createMembershipPauseResolutionStore(database)
+  assert.equal(
+    (await adjust('2026-10-01', '2026-10-06', 'dashboard-adjust-expired', dateFixture.memberId))
+      .activeCount,
+    before.activeCount + 1,
+  )
+  const expiredSnapshot = await readDatabaseSnapshot(database)
+  await assert.rejects(
+    () => adjust(TODAY, '2026-10-14', 'dashboard-expired-adjust-rejected', dateFixture.memberId),
+    (error: unknown) => error instanceof AuthError && error.status === 409,
+  )
+  assert.deepEqual(await readDatabaseSnapshot(database), expiredSnapshot)
+  const product = await createProductStore(database).create(
+    actor,
+    DOJO,
+    {
+      name: '홈 추가 구매 검증',
+      durationMonths: 1,
+      isActive: true,
+      salesTerms: '합성 명세',
+    },
+    'dashboard-product',
+    ATTENDANCE_NOW,
+  )
+  await createMembershipPurchaseStore(database, 'request').purchase(
+    actor,
+    DOJO,
+    dateFixture.memberId,
+    {
+      ...(await profile(dateFixture.memberId)),
+      productId: product.targetId,
+      productVersion: 1,
+      method: 'cash',
+      note: '',
+      expectedToday: TODAY,
+      termsConfirmed: true,
+    },
+    'dashboard-purchase-after-expiry',
+    ATTENDANCE_NOW,
+  )
+  assert.equal(
+    (await adjust(TODAY, '2026-10-14', 'dashboard-adjust-active', dateFixture.memberId))
+      .activeCount,
+    before.activeCount + 2,
+  )
+  await createMembershipRefundStore(database).refund(
+    actor,
+    DOJO,
+    dateFixture.memberId,
+    { ...(await profile(dateFixture.memberId)), refundDate: TODAY, reason: '집계 검증 정리' },
+    'dashboard-date-fixture-refund',
+    ATTENDANCE_NOW,
+  )
+  assert.equal((await compare()).activeCount, before.activeCount + 1)
+  const pause = createMembershipPauseStore(database, 'request')
+  const resolution = createMembershipPauseResolutionStore(database, 'request')
   const resolveLatest = async (action: 'cancel' | 'return', key: string) => {
     const latest = await database
       .prepare('SELECT id FROM membership_pauses WHERE member_id=? ORDER BY rowid DESC LIMIT 1')
@@ -426,23 +494,14 @@ export async function verifyAdminDashboardMutations(database: D1Database, actor:
       ),
     (error: unknown) => error instanceof AuthError && error.code === 'MEMBERSHIP_REFUNDED',
   )
-  assert.equal(
-    (await adjust(TODAY, '2026-10-14', 'dashboard-refunded-adjust')).activeCount,
-    before.activeCount,
+  const refundedSnapshot = await readDatabaseSnapshot(database)
+  await assert.rejects(
+    () => adjust(TODAY, '2026-10-14', 'dashboard-refunded-adjust'),
+    (error: unknown) => error instanceof AuthError && error.status === 409,
   )
-  const product = await createProductStore(database).create(
-    actor,
-    DOJO,
-    {
-      name: '홈 추가 구매 검증',
-      durationMonths: 1,
-      isActive: true,
-      salesTerms: '합성 명세',
-    },
-    'dashboard-product',
-    ATTENDANCE_NOW,
-  )
-  await createMembershipPurchaseStore(database).purchase(
+  assert.deepEqual(await readDatabaseSnapshot(database), refundedSnapshot)
+  assert.equal((await compare()).activeCount, before.activeCount)
+  await createMembershipPurchaseStore(database, 'request').purchase(
     actor,
     DOJO,
     fixture.memberId,

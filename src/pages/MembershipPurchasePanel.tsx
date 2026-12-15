@@ -692,6 +692,13 @@ function PurchaseForm({
         <AdminSaveConflictDialog
           conflict={mutation.saveConflict}
           onConfirm={() => {
+            if (
+              mutation.saveConflict === 'purchase-paused' ||
+              mutation.saveConflict === 'withdrawn'
+            ) {
+              onSaved()
+              return
+            }
             mutation.dismissSaveConflict()
             requestAnimationFrame(() => (reloadButton.current ?? productField.current)?.focus())
           }}

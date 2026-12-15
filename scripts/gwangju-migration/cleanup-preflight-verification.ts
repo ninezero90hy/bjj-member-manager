@@ -544,7 +544,7 @@ export async function verifyCleanupPreflight(directory: string) {
       'synthetic-app-member-key',
       now,
     )
-    await createMembershipPurchaseStore(db).purchase(
+    await createMembershipPurchaseStore(db, 'request').purchase(
       actor,
       'rouge-gwangju',
       member.id,

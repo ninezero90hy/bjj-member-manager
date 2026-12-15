@@ -87,7 +87,7 @@ export async function verifyOperationalWorkflow(database: D1Database, actor: Mem
   }
   const purchase = async (key: string) => {
     const current = await profile()
-    await createMembershipPurchaseStore(database).purchase(
+    await createMembershipPurchaseStore(database, 'request').purchase(
       actor,
       DOJO,
       member.id,
@@ -214,7 +214,7 @@ export async function verifyOperationalWorkflow(database: D1Database, actor: Mem
   assert.equal(repeated.status, 200)
   assert.deepEqual(parseKioskAttendance(await repeated.json()), { ...receipt, replayed: true })
 
-  await createMembershipPauseStore(database).register(
+  await createMembershipPauseStore(database, 'request').register(
     actor,
     DOJO,
     member.id,
@@ -287,7 +287,7 @@ export async function verifyOperationalWorkflow(database: D1Database, actor: Mem
   )
   const rejoined = await registration.register(actor, DOJO, rejoin, 'operational-new-member', NOW)
   assert.notEqual(rejoined.id, member.id)
-  await createMembershipPurchaseStore(database).purchase(
+  await createMembershipPurchaseStore(database, 'request').purchase(
     actor,
     DOJO,
     rejoined.id,

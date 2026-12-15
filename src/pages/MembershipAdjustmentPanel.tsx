@@ -2,7 +2,7 @@ import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
 import { MemberDialogDescription } from '../components/shared'
@@ -11,9 +11,11 @@ import { useMemberAdminMutation } from '../hooks/useMemberAdminMutation'
 import { saveMembershipAdjustment } from '../services/membershipPurchase'
 export function MembershipAdjustmentPanel({
   member,
+  today,
   onSaved,
 }: {
   member: ManagedMember
+  today: string
   onSaved: () => void
 }) {
   const [opened, setOpened] = useState(false)
@@ -23,7 +25,13 @@ export function MembershipAdjustmentPanel({
     reason: '',
     confirmed: false,
   })
-  const mutation = useMemberAdminMutation(member)
+  const mutation = useMemberAdminMutation(member, true, true)
+  const endDateId = useId()
+  const pauseErrorId = useId()
+  const pauseDateConflict = member.membership?.pauses.find(
+    (pause) =>
+      pause.startDate > today && pause.startDate <= input.endDate && input.endDate <= pause.endDate,
+  )
   function finishSave() {
     setOpened(false)
     onSaved()
@@ -69,6 +77,7 @@ export function MembershipAdjustmentPanel({
               }
               if (
                 !input.confirmed ||
+                pauseDateConflict ||
                 !member.membership ||
                 member.currentPeriodVersion === null ||
                 member.currentPeriodVersion === undefined
@@ -112,17 +121,26 @@ export function MembershipAdjustmentPanel({
                   }
                 />
               </label>
-              <label>
-                변경 마지막 이용일
+              <div>
+                <label htmlFor={endDateId}>변경 마지막 이용일</label>
                 <Input
+                  id={endDateId}
                   type="date"
                   required
+                  aria-invalid={!!pauseDateConflict}
+                  aria-describedby={pauseDateConflict ? pauseErrorId : undefined}
                   value={input.endDate}
                   onChange={(event) =>
                     setInput({ ...input, endDate: event.target.value, confirmed: false })
                   }
                 />
-              </label>
+                {pauseDateConflict && (
+                  <span id={pauseErrorId} className="form-error">
+                    마지막 이용일이 예약된 휴회({pauseDateConflict.startDate} ~{' '}
+                    {pauseDateConflict.endDate})와 겹쳐요. 다른 날짜를 선택해 주세요.
+                  </span>
+                )}
+              </div>
               <label>
                 기간 조정 사유
                 <Textarea
@@ -170,6 +188,7 @@ export function MembershipAdjustmentPanel({
                 disabled={
                   mutation.busy ||
                   mutation.refreshRequired ||
+                  (!mutation.locked && !!pauseDateConflict) ||
                   (!mutation.locked && !input.confirmed)
                 }
               >

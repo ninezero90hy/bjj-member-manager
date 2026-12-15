@@ -131,6 +131,14 @@ export function useMembershipPurchaseMutation(
       } catch (error) {
         if (!(error instanceof AdminAuthError) || error.status !== 409 || signal.aborted)
           throw error
+        if (error.code === 'MEMBER_WITHDRAWN') {
+          setSaveConflict('withdrawn')
+          return handledAdminMutationRejection
+        }
+        if (error.code === 'MEMBERSHIP_PAUSED') {
+          setSaveConflict('purchase-paused')
+          return handledAdminMutationRejection
+        }
         const compareVersions = error.code === 'CONFLICT' || error.code === 'VERSION_CONFLICT'
         const handled = await reloadConflict(
           {

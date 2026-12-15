@@ -18,6 +18,7 @@ import type { DeviceIdentity } from '../../workers/devices/access.ts'
 import { checkInKiosk } from '../../workers/attendance/store.ts'
 import { readAdminDashboard } from '../../workers/dashboard/queries.ts'
 import { attendanceFixture, ATTENDANCE_NOW } from '../verify-kiosk-attendance.ts'
+import { readDatabaseSnapshot } from './local-backup.ts'
 
 const DOJO = 'rouge-suwon'
 const TODAY = '2026-10-07'
@@ -25,11 +26,11 @@ const MEMBER_ID = 'fixture-suwon-active'
 const ORIGINAL_ATTENDANCE_KEY = 'backup-first-attendance-key'
 
 /** 복구 전후 같은 현재 버전을 읽어 가상 업무 저장의 입력에 사용한다. */
-async function currentPeriod(database: D1Database, actor: MemberActor) {
+async function currentPeriod(database: D1Database, actor: MemberActor, memberId = MEMBER_ID) {
   const member = await createMemberQueryStore(database).find(
     actor,
     DOJO,
-    MEMBER_ID,
+    memberId,
     TODAY,
     ATTENDANCE_NOW,
   )
@@ -71,7 +72,7 @@ export async function prepareBackupBusiness(database: D1Database) {
   const adminId = await bootstrapApprovedAdmin(database, requestId, ATTENDANCE_NOW)
   const issued = await createAdminSessionStore(database).issue(adminId, ATTENDANCE_NOW)
   const actor: MemberActor = { adminId, credential: issued.credential, version: 1 }
-  await createMembershipPurchaseStore(database).purchase(
+  await createMembershipPurchaseStore(database, 'request').purchase(
     actor,
     DOJO,
     MEMBER_ID,
@@ -87,7 +88,7 @@ export async function prepareBackupBusiness(database: D1Database) {
     'backup-extension-request-key',
     ATTENDANCE_NOW,
   )
-  await createMembershipPauseStore(database).register(
+  await createMembershipPauseStore(database, 'request').register(
     actor,
     DOJO,
     MEMBER_ID,
@@ -106,7 +107,7 @@ export async function prepareBackupBusiness(database: D1Database) {
     .bind(MEMBER_ID)
     .first<{ id: string }>()
   assert(pause)
-  await createMembershipPauseResolutionStore(database).resolve(
+  await createMembershipPauseResolutionStore(database, 'request').resolve(
     actor,
     DOJO,
     MEMBER_ID,
@@ -120,7 +121,7 @@ export async function prepareBackupBusiness(database: D1Database) {
     'backup-pause-cancel-request-key',
     ATTENDANCE_NOW,
   )
-  await createMembershipCompensationStore(database).compensate(
+  await createMembershipCompensationStore(database, 'request').compensate(
     actor,
     DOJO,
     MEMBER_ID,
@@ -132,7 +133,7 @@ export async function prepareBackupBusiness(database: D1Database) {
     'backup-compensation-request-key',
     ATTENDANCE_NOW,
   )
-  await createMembershipAdjustmentStore(database).adjust(
+  await createMembershipAdjustmentStore(database, 'request').adjust(
     actor,
     DOJO,
     MEMBER_ID,
@@ -364,19 +365,46 @@ export async function verifyRestoredBusiness(database: D1Database, fixture: Back
     .bind(normalDevice.memberId)
     .first<{ total: number }>()
   assert.equal(count?.total, 1)
-  await createMembershipAdjustmentStore(database).adjust(
+  // 확정 7A: 복구된 환불 기간은 새 날짜 정정을 거절하고 전체 원장을 보존한다.
+  const beforeRefundedAdjustment = await readDatabaseSnapshot(database)
+  const refundedPeriod = await currentPeriod(database, actor)
+  await assert.rejects(
+    () =>
+      createMembershipAdjustmentStore(database, 'request').adjust(
+        actor,
+        DOJO,
+        MEMBER_ID,
+        {
+          ...refundedPeriod,
+          startDate: '2026-10-01',
+          endDate: '2027-01-01',
+          reason: '가상 복원 후 날짜 정정',
+        },
+        'backup-restored-adjustment-key',
+        ATTENDANCE_NOW,
+      ),
+    (error: unknown) => error instanceof AuthError && error.code === 'CONFLICT',
+  )
+  assert.deepEqual(await readDatabaseSnapshot(database), beforeRefundedAdjustment)
+  // 복원본이 정상 신규 저장을 수행할 수 있는지도 별도 활성 기간으로 계속 검증한다.
+  await createMembershipAdjustmentStore(database, 'request').adjust(
     actor,
     DOJO,
-    MEMBER_ID,
+    normalDevice.memberId,
     {
-      ...(await currentPeriod(database, actor)),
-      startDate: '2026-10-01',
+      ...(await currentPeriod(database, actor, normalDevice.memberId)),
+      startDate: TODAY,
       endDate: '2027-01-01',
-      reason: '가상 복원 후 날짜 정정',
+      reason: '가상 복원 후 활성 기간 날짜 정정',
     },
-    'backup-restored-adjustment-key',
+    'backup-restored-active-adjustment-key',
     ATTENDANCE_NOW,
   )
+  const restoredActive = await database
+    .prepare('SELECT start_date,end_date,version FROM membership_periods WHERE id=?')
+    .bind(normalDevice.periodId)
+    .first<{ start_date: string; end_date: string; version: number }>()
+  assert.deepEqual(restoredActive, { start_date: TODAY, end_date: '2027-01-01', version: 2 })
   const refunded = await createMemberQueryStore(database).find(
     actor,
     DOJO,
@@ -388,7 +416,7 @@ export async function verifyRestoredBusiness(database: D1Database, fixture: Back
   const versions = await currentPeriod(database, actor)
   await assert.rejects(
     () =>
-      createMembershipPauseStore(database).register(
+      createMembershipPauseStore(database, 'request').register(
         actor,
         DOJO,
         MEMBER_ID,

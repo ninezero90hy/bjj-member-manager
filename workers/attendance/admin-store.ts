@@ -383,7 +383,7 @@ export function createAdminAttendanceStore(database: D1Database) {
       const before = await database
         .withSession('first-primary')
         .prepare(
-          `SELECT id,member_id AS memberId,attendance_date AS attendanceDate,checked_in_at AS checkedInAt,source,reason,version FROM attendances WHERE dojo_id=? AND member_id=? AND id=? AND ${CURRENT_MEMBER_ACTOR}`,
+          `SELECT a.id,a.member_id AS memberId,a.attendance_date AS attendanceDate,a.checked_in_at AS checkedInAt,a.source,a.reason,a.version FROM attendances a JOIN members m ON m.dojo_id=a.dojo_id AND m.id=a.member_id WHERE a.dojo_id=? AND a.member_id=? AND a.id=? AND m.withdrawn_at IS NULL AND ${CURRENT_MEMBER_ACTOR}`,
         )
         .bind(
           dojoId,
@@ -414,7 +414,7 @@ export function createAdminAttendanceStore(database: D1Database) {
         before.attendanceDate,
         now,
         {
-          sql: 'EXISTS(SELECT 1 FROM attendances WHERE dojo_id=? AND member_id=? AND id=? AND version=?)',
+          sql: 'EXISTS(SELECT 1 FROM attendances a JOIN members m ON m.dojo_id=a.dojo_id AND m.id=a.member_id WHERE a.dojo_id=? AND a.member_id=? AND a.id=? AND a.version=? AND m.withdrawn_at IS NULL)',
           bindings: [dojoId, memberId, attendanceId, validated.version],
         },
         { before, input: validated },

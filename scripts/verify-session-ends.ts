@@ -98,7 +98,7 @@ async function verifyAttendanceDuringRenewal(
   actor: MemberActor,
   productId: string,
 ) {
-  const purchases = createMembershipPurchaseStore(database)
+  const purchases = createMembershipPurchaseStore(database, 'request')
   const members = createMemberRegistrationStore(database)
   const queries = createMemberQueryStore(database)
   const history = createMemberHistoryStore(database)
@@ -234,7 +234,7 @@ async function verifyAttendanceDuringRenewal(
           BEFORE_MIDNIGHT,
         )
       if (interveningChange === 'session-adjustment')
-        await createMembershipSessionAdjustmentStore(database).adjust(
+        await createMembershipSessionAdjustmentStore(database, 'request').adjust(
           actor,
           DOJO,
           member.id,
@@ -425,7 +425,7 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
       },
       termsConfirmed: true,
     }
-    await createMembershipPurchaseStore(database).purchase(
+    await createMembershipPurchaseStore(database, 'request').purchase(
       actor,
       DOJO,
       member.id,
