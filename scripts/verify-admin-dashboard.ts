@@ -391,30 +391,57 @@ export async function verifyAdminDashboardMutations(database: D1Database, actor:
   assert.equal((await compare()).activeCount, before.activeCount + 1)
   const pause = createMembershipPauseStore(database, 'request')
   const resolution = createMembershipPauseResolutionStore(database, 'request')
-  const resolveLatest = async (action: 'cancel' | 'return', key: string) => {
+  const resolveLatest = async (
+    action: 'cancel' | 'return',
+    key: string,
+    memberId = fixture.memberId,
+  ) => {
     const latest = await database
       .prepare('SELECT id FROM membership_pauses WHERE member_id=? ORDER BY rowid DESC LIMIT 1')
-      .bind(fixture.memberId)
+      .bind(memberId)
       .first<{ id: string }>()
     assert(latest)
     await resolution.resolve(
       actor,
       DOJO,
-      fixture.memberId,
+      memberId,
       latest.id,
       action,
-      { ...(await profile()), expectedToday: TODAY, reason: '홈 휴회 해결' },
+      { ...(await profile(memberId)), expectedToday: TODAY, reason: '홈 휴회 해결' },
       key,
       ATTENDANCE_NOW,
     )
     return compare()
   }
+  const beforeRejectedPause = await readDatabaseSnapshot(database)
+  await assert.rejects(
+    async () =>
+      pause.register(
+        actor,
+        DOJO,
+        fixture.memberId,
+        {
+          ...(await profile()),
+          startDate: TODAY,
+          endDate: TODAY,
+          expectedToday: TODAY,
+          reason: '오늘 출석과 겹침',
+        },
+        'dashboard-pause-attended',
+        ATTENDANCE_NOW,
+      ),
+    (error: unknown) => error instanceof AuthError && error.status === 409,
+  )
+  assert.deepEqual(await readDatabaseSnapshot(database), beforeRejectedPause)
+
+  const pauseFixture = await attendanceFixture(database, actor, '01088443218')
+  const pauseBefore = await compare()
   await pause.register(
     actor,
     DOJO,
-    fixture.memberId,
+    pauseFixture.memberId,
     {
-      ...(await profile()),
+      ...(await profile(pauseFixture.memberId)),
       startDate: TODAY,
       endDate: TODAY,
       expectedToday: TODAY,
@@ -423,10 +450,22 @@ export async function verifyAdminDashboardMutations(database: D1Database, actor:
     'dashboard-pause-today',
     ATTENDANCE_NOW,
   )
-  assert.equal((await compare()).activeCount, before.activeCount)
+  assert.equal((await compare()).activeCount, pauseBefore.activeCount - 1)
   assert.equal(
-    (await resolveLatest('return', 'dashboard-return-today')).expiringCount,
-    before.expiringCount + 1,
+    (await resolveLatest('return', 'dashboard-return-today', pauseFixture.memberId)).expiringCount,
+    pauseBefore.expiringCount,
+  )
+  await createMembershipRefundStore(database, 'request').refund(
+    actor,
+    DOJO,
+    pauseFixture.memberId,
+    {
+      ...(await profile(pauseFixture.memberId)),
+      refundDate: TODAY,
+      reason: '오늘 휴회 집계 검증 정리',
+    },
+    'dashboard-today-pause-refund',
+    ATTENDANCE_NOW,
   )
   await pause.register(
     actor,
