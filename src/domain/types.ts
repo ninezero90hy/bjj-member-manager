@@ -102,6 +102,7 @@ export type MembershipPauseHistory = {
   recoveredDays: number
   reason: string
   status: 'registered' | 'cancelled' | 'returned'
+  refundResolution?: 'cancelled' | 'ended'
   resolvedBy?: string | null
   resolvedById?: string | null
   resolvedAt?: string | null
@@ -114,6 +115,7 @@ export type MembershipChangeKind =
   | 'pause_cancel'
   | 'pause_return'
   | 'compensation'
+  | 'compensation_correction'
   | 'adjustment'
   | 'refund'
 
@@ -133,6 +135,7 @@ export type MembershipChangeHistory = {
   daysDelta?: number | null
   pauseId?: string
   refundId?: string
+  correction?: { originalChangeId: string; beforeAppliedDays: number; afterAppliedDays: number }
 } & Partial<HistoryRecording>
 
 export type HistoryRecording = {
@@ -181,6 +184,11 @@ export type MemberHistory = {
   refunds: MembershipRefundHistory[]
   pauses: MembershipPauseHistory[]
   changes: MembershipChangeHistory[]
+  correctionCandidate?: {
+    originalChangeId: string
+    originalDays: number
+    appliedDays: number
+  } | null
   sessionAdjustments?: MembershipSessionAdjustmentHistory[]
   sessionAttendances?: AttendanceSessionHistory[]
   sessionEnds?: MembershipSessionEndHistory[]

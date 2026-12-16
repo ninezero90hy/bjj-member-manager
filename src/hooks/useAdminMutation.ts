@@ -6,7 +6,7 @@ import { ADMIN_LATEST_LOOKUP_FAILURE, type AdminSaveConflict } from '../domain/a
 
 const SAVE_CONFLICT_MESSAGE = '다른 변경이 반영됐습니다. 최신 정보를 다시 불러온 뒤 확인해주세요.'
 
-type CompareLatest = (version: number, signal: AbortSignal) => Promise<boolean>
+type CompareLatest = (version: number, signal: AbortSignal) => Promise<boolean | AdminSaveConflict>
 
 type MutationState = {
   busy: boolean
@@ -84,7 +84,9 @@ export function useAdminMutation(compareLatest?: CompareLatest) {
               session.admin.version,
               operation.signal,
             )
-            if (changed || error.code === 'VERSION_CONFLICT') conflict = 'changed'
+            if (typeof changed === 'string') conflict = changed
+            if (typeof changed !== 'string' && (changed || error.code === 'VERSION_CONFLICT'))
+              conflict = 'changed'
           } catch (failure) {
             if (operation.signal.aborted) return false
             if (
@@ -144,15 +146,18 @@ export function useAdminMutation(compareLatest?: CompareLatest) {
       const changed = await failed.compare(session.admin.version, operation.signal)
       if (operation.signal.aborted) return false
       failedComparison.current = undefined
-      const needsRefresh = changed || failed.versionConflict
+      const needsRefresh = !!changed || failed.versionConflict
+      let conflict: AdminSaveConflict | undefined
+      if (typeof changed === 'string') conflict = changed
+      if (changed === true && !failed.versionConflict) conflict = 'changed'
       setState({
         busy: false,
         locked: false,
         error: needsRefresh ? '' : SAVE_CONFLICT_MESSAGE,
         refreshRequired: needsRefresh,
-        conflict: changed && !failed.versionConflict ? 'changed' : undefined,
+        conflict,
       })
-      return needsRefresh && failed.versionConflict
+      return !!needsRefresh && failed.versionConflict && typeof changed !== 'string'
     } catch (failure) {
       if (operation.signal.aborted) return false
       const denied =

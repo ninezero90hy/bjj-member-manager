@@ -86,8 +86,14 @@ async function verifySchema(database: D1Database) {
     { name: '0015_allow_zero_initial_sessions.sql' },
     { name: '0016_import_purchase_date.sql' },
     { name: '0017_membership_session_ends.sql' },
+    { name: '0018_membership_compensation_corrections.sql' },
   ])
-  const tablesToVerify = [...BUSINESS_TABLES, 'membership_session_ends']
+  const tablesToVerify = [
+    ...BUSINESS_TABLES,
+    'membership_session_ends',
+    'membership_compensation_origins',
+    'membership_compensation_corrections',
+  ]
   const tables = await database
     .prepare(
       `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (${tablesToVerify.map(() => '?').join(', ')}) ORDER BY name`,
@@ -285,19 +291,19 @@ async function verifyPauseRequestEligibility(database: D1Database) {
       name: '현재 기간보다 앞선 시작일은 거절한다',
       memberId: 'fixture-suwon-active',
       requestedPause: { startDate: '2026-10-01', endDate: '2026-10-03' },
-      expected: { allowed: false, reason: 'start_outside_period' },
+      expected: { allowed: false, reason: 'past_start' },
     },
     {
       name: '현재 기간보다 뒤의 시작일은 거절한다',
       memberId: 'fixture-suwon-active',
       requestedPause: { startDate: '2026-11-02', endDate: '2026-11-03' },
-      expected: { allowed: false, reason: 'start_outside_period' },
+      expected: { allowed: false, reason: 'outside_period' },
     },
     {
       name: '기존 휴회의 시작일을 포함하는 중복은 거절한다',
       memberId: 'fixture-suwon-paused',
       requestedPause: { startDate: '2026-10-03', endDate: '2026-10-04' },
-      expected: { allowed: false, reason: 'overlapping_pause' },
+      expected: { allowed: false, reason: 'past_start' },
     },
     {
       name: '기존 휴회의 종료일을 포함하는 중복은 거절한다',
@@ -315,7 +321,7 @@ async function verifyPauseRequestEligibility(database: D1Database) {
       name: '조기 복귀 후에도 실제 휴회했던 날짜의 중복은 거절한다',
       memberId: 'fixture-suwon-returned-pause',
       requestedPause: { startDate: '2026-10-04', endDate: '2026-10-05' },
-      expected: { allowed: false, reason: 'overlapping_pause' },
+      expected: { allowed: false, reason: 'past_start' },
     },
     {
       name: '정상 회원의 시작일과 종료일을 포함해 3일을 보상한다',
@@ -330,28 +336,16 @@ async function verifyPauseRequestEligibility(database: D1Database) {
       },
     },
     {
-      name: '마지막 이용일에 시작해 종료일을 넘는 휴회도 전체 3일을 보상한다',
+      name: '마지막 이용일을 넘는 휴회를 거절한다',
       memberId: 'fixture-suwon-active',
       requestedPause: { startDate: '2026-11-01', endDate: '2026-11-03' },
-      expected: {
-        allowed: true,
-        periodId: 'fixture-suwon-active-period',
-        beforeEndDate: '2026-11-01',
-        afterEndDate: '2026-11-04',
-        grantedDays: 3,
-      },
+      expected: { allowed: false, reason: 'outside_period' },
     },
     {
-      name: '신청 시작일은 현재 기간의 첫날을 포함한다',
+      name: '회원권 첫날이어도 과거 휴회는 거절한다',
       memberId: 'fixture-suwon-active',
       requestedPause: { startDate: '2026-10-02', endDate: '2026-10-02' },
-      expected: {
-        allowed: true,
-        periodId: 'fixture-suwon-active-period',
-        beforeEndDate: '2026-11-01',
-        afterEndDate: '2026-11-02',
-        grantedDays: 1,
-      },
+      expected: { allowed: false, reason: 'past_start' },
     },
     {
       name: '신청 시작일은 현재 기간의 마지막 날을 포함한다',

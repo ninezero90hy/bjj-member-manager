@@ -6,7 +6,14 @@ import { Input } from '../components/ui/input'
 import { Table } from '../components/ui/table'
 import { Badge } from '../components/ui/badge'
 import { AdminPortalActionDialog } from '../components/AdminPortalActionDialog'
-import { useEffect, useRef, useState, type ComponentProps, type RefObject } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import { formatKoreanDateTime } from '../domain/dateTime'
 import { useBranch } from '../hooks/useBranch'
 import { useAdminAuth } from '../hooks/useAdminAuth'
@@ -21,6 +28,7 @@ function RevokeDialog({
   ...props
 }: ComponentProps<typeof AdminActionDialog> & {
   openerRef?: RefObject<HTMLButtonElement | null>
+  description: ReactNode
   busy?: boolean
 }) {
   return <AdminPortalActionDialog kind="alert-dialog" busy={busy} {...props} />

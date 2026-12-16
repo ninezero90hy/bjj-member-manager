@@ -103,14 +103,24 @@ function purchaseMetadata(
 
 function pauseMetadata(
   value: unknown,
-): Pick<MembershipPauseHistory, 'resolvedBy' | 'resolvedById' | 'resolvedAt'> {
+): Pick<MembershipPauseHistory, 'resolvedBy' | 'resolvedById' | 'resolvedAt' | 'refundResolution'> {
   const entry = record(value)
-  if (entry.resolvedBy === null && entry.resolvedById === null && entry.resolvedAt === null)
+  const { refundResolution } = entry
+  if (
+    refundResolution !== undefined &&
+    refundResolution !== 'cancelled' &&
+    refundResolution !== 'ended'
+  )
+    throw new Error(INVALID_HISTORY)
+  if (entry.resolvedBy === null && entry.resolvedById === null && entry.resolvedAt === null) {
+    if (refundResolution) throw new Error(INVALID_HISTORY)
     return { resolvedBy: null, resolvedById: null, resolvedAt: null }
+  }
   return {
     resolvedBy: text(entry.resolvedBy),
     resolvedById: text(entry.resolvedById),
     resolvedAt: instant(entry.resolvedAt),
+    ...(refundResolution ? { refundResolution } : {}),
   }
 }
 
@@ -155,6 +165,33 @@ function changeMetadata(
     ...(entry.pauseId === undefined ? {} : { pauseId: text(entry.pauseId) }),
     ...(entry.refundId === undefined ? {} : { refundId: text(entry.refundId) }),
   }
+}
+
+function correctionMetadata(value: unknown): Pick<MembershipChangeHistory, 'correction'> {
+  const entry = record(value)
+  if (entry.kind !== 'compensation_correction') return {}
+  const correction = record(entry.correction)
+  const beforeAppliedDays = nullableInteger(correction.beforeAppliedDays, 0)
+  const afterAppliedDays = nullableInteger(correction.afterAppliedDays, 0)
+  if (beforeAppliedDays === null || afterAppliedDays === null) throw new Error(INVALID_HISTORY)
+  if (afterAppliedDays - beforeAppliedDays !== entry.daysDelta) throw new Error(INVALID_HISTORY)
+  return {
+    correction: {
+      originalChangeId: text(correction.originalChangeId),
+      beforeAppliedDays,
+      afterAppliedDays,
+    },
+  }
+}
+
+function parseCorrectionCandidate(value: unknown): MemberHistory['correctionCandidate'] {
+  if (value === undefined || value === null) return value
+  const candidate = record(value)
+  const originalDays = nullableInteger(candidate.originalDays, 1)
+  const appliedDays = nullableInteger(candidate.appliedDays, 0)
+  if (originalDays === null || appliedDays === null || appliedDays > originalDays)
+    throw new Error(INVALID_HISTORY)
+  return { originalChangeId: text(candidate.originalChangeId), originalDays, appliedDays }
 }
 
 /** 보상 회수의 구매 표식은 인증 이력에서만 검사하고 과거 응답의 부재를 허용한다. */
@@ -252,8 +289,26 @@ export function parseManagedHistory(
   const response = record(value)
   const history = parseHistory(value, branchId, memberId)
   entries(response.periods)
+  const correctionCandidate = parseCorrectionCandidate(response.correctionCandidate)
+  const changes = entries(response.changes).map((entry, index) => ({
+    ...history.changes[index],
+    ...recording(entry),
+    ...changeMetadata(entry),
+    ...correctionMetadata(entry),
+  }))
+  if (
+    correctionCandidate &&
+    !changes.some(
+      (change) =>
+        change.id === correctionCandidate.originalChangeId &&
+        change.kind === 'compensation' &&
+        change.daysDelta === correctionCandidate.originalDays,
+    )
+  )
+    throw new Error(INVALID_HISTORY)
   return {
     ...history,
+    ...(correctionCandidate === undefined ? {} : { correctionCandidate }),
     ...(response.sessionAttendances === undefined
       ? {}
       : { sessionAttendances: entries(response.sessionAttendances).map(sessionAttendance) }),
@@ -283,10 +338,6 @@ export function parseManagedHistory(
       ...pauseMetadata(entry),
       ...pausePurchaseMetadata(entry),
     })),
-    changes: entries(response.changes).map((entry, index) => ({
-      ...history.changes[index],
-      ...recording(entry),
-      ...changeMetadata(entry),
-    })),
+    changes,
   }
 }

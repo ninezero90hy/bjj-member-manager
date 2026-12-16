@@ -33,6 +33,8 @@ function membershipAvailability(member: ManagedMember) {
     return `횟수 소진으로 ${member.membership.sessionsEndedOn}에 이용이 종료되었습니다.`
   if (member.status === 'expired' && hasExhaustedMembershipSessions(member.membership))
     return '남은 횟수가 없어 만료된 회원권입니다.'
+  if (member.status === 'expired' && member.membership.terms?.type === 'sessions')
+    return `만료 · 마지막 이용일 ${member.membership.endDate}`
   if (member.status === 'expired') return `${member.membership.endDate}에 만료된 기간입니다.`
   if (member.status === 'paused')
     return `마지막 이용일 ${member.membership.endDate} · 휴회 중에는 이용할 수 없습니다.`

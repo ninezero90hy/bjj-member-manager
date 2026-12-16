@@ -14,7 +14,7 @@ export function AdminActionDialog({
 }: {
   open: boolean
   title: string
-  description: ReactNode
+  description?: ReactNode
   closeDisabled: boolean
   onClose: () => void
   children: ReactNode
@@ -50,7 +50,7 @@ export function AdminActionDialog({
       ref={dialog}
       className="admin-action-dialog"
       aria-labelledby={titleId}
-      aria-describedby={descriptionId}
+      aria-describedby={description ? descriptionId : undefined}
       onKeyDown={keepFocusInDialog}
       onCancel={(event) => {
         event.preventDefault()
@@ -60,7 +60,7 @@ export function AdminActionDialog({
       <header className="admin-action-dialog-heading">
         <div>
           <h2 id={titleId}>{title}</h2>
-          <p id={descriptionId}>{description}</p>
+          {description && <p id={descriptionId}>{description}</p>}
         </div>
         <Button
           size="icon"

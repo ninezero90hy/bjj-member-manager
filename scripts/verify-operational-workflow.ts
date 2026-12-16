@@ -87,7 +87,7 @@ export async function verifyOperationalWorkflow(database: D1Database, actor: Mem
   }
   const purchase = async (key: string) => {
     const current = await profile()
-    await createMembershipPurchaseStore(database).purchase(
+    await createMembershipPurchaseStore(database, 'request').purchase(
       actor,
       DOJO,
       member.id,
@@ -214,30 +214,40 @@ export async function verifyOperationalWorkflow(database: D1Database, actor: Mem
   assert.equal(repeated.status, 200)
   assert.deepEqual(parseKioskAttendance(await repeated.json()), { ...receipt, replayed: true })
 
-  await createMembershipPauseStore(database).register(
-    actor,
-    DOJO,
-    member.id,
-    {
-      memberVersion: extended.version,
-      periodId: extended.membership.id,
-      periodVersion: extended.currentPeriodVersion ?? 0,
-      startDate: TODAY,
-      endDate: '2026-10-09',
-      reason: '통합 흐름 가상 휴회',
-      expectedToday: TODAY,
-    },
-    'operational-pause-register',
-    NOW,
+  const pauseStore = createMembershipPauseStore(database, 'request')
+  const pauseDay = '2026-10-08'
+  const pauseNow = '2026-10-07T15:00:01.000Z'
+  const pauseRequest = {
+    memberVersion: extended.version,
+    periodId: extended.membership.id,
+    periodVersion: extended.currentPeriodVersion ?? 0,
+    startDate: pauseDay,
+    endDate: '2026-10-10',
+    reason: '통합 흐름 가상 휴회',
+    expectedToday: TODAY,
+  }
+  await assert.rejects(
+    () =>
+      pauseStore.register(
+        actor,
+        DOJO,
+        member.id,
+        { ...pauseRequest, startDate: TODAY },
+        'operational-pause-attended',
+        NOW,
+      ),
+    (error: unknown) => error instanceof AuthError && error.status === 409,
   )
+  await pauseStore.register(actor, DOJO, member.id, pauseRequest, 'operational-pause-register', NOW)
   const paused = await profile()
-  assert.equal(paused.status, 'paused')
+  assert.equal(paused.status, 'active')
+  const pauseEnvironment = { ...environment, TEST_TODAY: pauseDay }
   assert.equal(paused.membership?.endDate, '2026-12-09')
   assert.equal((await select()).status, 409)
   const freshLookup = await kioskLookupResponse(
     kioskRequest('member-lookups', { lastFour: '8866' }),
-    environment,
-    NOW,
+    pauseEnvironment,
+    pauseNow,
   )
   assert.equal(freshLookup.status, 200)
   const freshCandidate = parseKioskLookup(await freshLookup.json()).candidates.find(
@@ -247,19 +257,27 @@ export async function verifyOperationalWorkflow(database: D1Database, actor: Mem
   const freshBody = { selectionToken: freshCandidate.selectionToken }
   const pausedSelection = await kioskLookupResponse(
     kioskRequest('member-selections', freshBody),
-    environment,
-    NOW,
+    pauseEnvironment,
+    pauseNow,
   )
   assert.equal(pausedSelection.status, 200)
   assert.equal(parseKioskSelection(await pausedSelection.json()).status, 'paused')
-  const denied = await checkIn('operational-attendance-new-paused', freshBody)
+  const denied = await kioskAttendanceResponse(
+    kioskRequest('check-ins', freshBody, 'operational-attendance-new-paused'),
+    pauseEnvironment,
+    pauseNow,
+  )
   assert.equal(denied.status, 409)
   assert.equal(denied.headers.get('Set-Cookie'), null)
   assert.deepEqual(await denied.json(), {
     code: 'MEMBERSHIP_PAUSED',
     message: '현재 회원권으로 출석할 수 없습니다.',
   })
-  const oldResult = await checkIn('operational-attendance-first')
+  const oldResult = await kioskAttendanceResponse(
+    kioskRequest('check-ins', selectedBody, 'operational-attendance-first'),
+    pauseEnvironment,
+    pauseNow,
+  )
   assert.equal(oldResult.status, 200)
   assert.deepEqual(parseKioskAttendance(await oldResult.json()), { ...receipt, replayed: true })
   const finalHistory = await history()
@@ -287,7 +305,7 @@ export async function verifyOperationalWorkflow(database: D1Database, actor: Mem
   )
   const rejoined = await registration.register(actor, DOJO, rejoin, 'operational-new-member', NOW)
   assert.notEqual(rejoined.id, member.id)
-  await createMembershipPurchaseStore(database).purchase(
+  await createMembershipPurchaseStore(database, 'request').purchase(
     actor,
     DOJO,
     rejoined.id,

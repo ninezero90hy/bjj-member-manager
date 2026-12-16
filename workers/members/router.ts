@@ -1,3 +1,5 @@
+import { COMPENSATION_CORRECTIONS_HEADER } from '../../src/domain/membershipCompensationCorrection.ts'
+import { createMembershipCompensationCorrectionStore } from '../memberships/compensation-corrections.ts'
 import { parsePurchaseCancellation } from '../../src/domain/purchaseCancellation.ts'
 import { createPurchaseCancellationStore } from '../memberships/purchase-cancellations.ts'
 import { createMembershipSessionAdjustmentStore } from '../memberships/session-adjustments.ts'
@@ -30,6 +32,7 @@ import { PRODUCT_TERMS_HEADER } from '../../src/domain/productManagement.ts'
 import {
   createMemberHistoryStore,
   legacyMembershipHistory,
+  legacyCompensationHistory,
   requirePurchaseDateSupport,
 } from './history.ts'
 import { readCurrentBusinessInput } from '../business/input.ts'
@@ -55,7 +58,7 @@ export async function memberManagementResponse(
   try {
     const url = new URL(request.url)
     const match =
-      /^\/api\/admin\/dojos\/([A-Za-z0-9_-]{1,100})\/members(?:\/([A-Za-z0-9_-]{1,100})(?:\/(history|withdraw|changes|purchases|membership-period|compensations|refunds|pauses|session-adjustments)(?:\/([A-Za-z0-9_-]{1,100})\/(cancel|return))?)?)?$/.exec(
+      /^\/api\/admin\/dojos\/([A-Za-z0-9_-]{1,100})\/members(?:\/([A-Za-z0-9_-]{1,100})(?:\/(history|withdraw|changes|purchases|membership-period|compensations|compensation-corrections|refunds|pauses|session-adjustments)(?:\/([A-Za-z0-9_-]{1,100})\/(cancel|return))?)?)?$/.exec(
         url.pathname,
       )
     if (!match) return authJson({ code: 'NOT_FOUND', message: '경로를 찾을 수 없습니다.' }, 404)
@@ -74,6 +77,7 @@ export async function memberManagementResponse(
       match[3] === 'purchases' ||
       match[3] === 'session-adjustments' ||
       match[3] === 'compensations' ||
+      match[3] === 'compensation-corrections' ||
       match[3] === 'refunds' ||
       match[3] === 'pauses'
     const methods = cancellationPurchaseId
@@ -100,6 +104,8 @@ export async function memberManagementResponse(
       throw new AuthError('AUTH_NOT_CONFIGURED', '회원 관리 환경을 확인해주세요.', 503)
     const current = await readAdminBranchSession(request, environment, branchId, dependencies)
     const now = (dependencies.now ?? (() => new Date()))().toISOString()
+    const reservationClock =
+      environment.APP_ENV === 'test' && dependencies.now ? 'request' : undefined
     const actor = {
       adminId: current.session.admin.id,
       version: current.session.admin.version,
@@ -168,10 +174,14 @@ export async function memberManagementResponse(
         const history = await historyStore.read(actor, branchId, memberId, page, now)
         if (!history) throw new AuthError('MEMBER_NOT_FOUND', '회원을 찾을 수 없습니다.', 404)
         requirePurchaseDateSupport(request, history)
+        const supportedHistory =
+          request.headers.get(COMPENSATION_CORRECTIONS_HEADER) === '1'
+            ? history
+            : legacyCompensationHistory(history)
         return authJson(
           request.headers.get(PRODUCT_TERMS_HEADER) === '1'
-            ? history
-            : legacyMembershipHistory(history),
+            ? supportedHistory
+            : legacyMembershipHistory(supportedHistory),
         )
       }
       const queries =
@@ -208,7 +218,7 @@ export async function memberManagementResponse(
         throw new AuthError('AUTH_NOT_CONFIGURED', '회원 데이터베이스 설정을 확인해주세요.', 503)
       if (match[3] === 'pauses' && match[4] && (match[5] === 'cancel' || match[5] === 'return'))
         return authJson(
-          await createMembershipPauseResolutionStore(environment.DB).resolve(
+          await createMembershipPauseResolutionStore(environment.DB, reservationClock).resolve(
             actor,
             branchId,
             memberId,
@@ -221,7 +231,7 @@ export async function memberManagementResponse(
         )
       if (match[3] === 'pauses')
         return authJson(
-          await createMembershipPauseStore(environment.DB).register(
+          await createMembershipPauseStore(environment.DB, reservationClock).register(
             actor,
             branchId,
             memberId,
@@ -232,7 +242,7 @@ export async function memberManagementResponse(
         )
       if (match[3] === 'refunds')
         return authJson(
-          await createMembershipRefundStore(environment.DB).refund(
+          await createMembershipRefundStore(environment.DB, reservationClock).refund(
             actor,
             branchId,
             memberId,
@@ -241,9 +251,23 @@ export async function memberManagementResponse(
             now,
           ),
         )
+      if (match[3] === 'compensation-corrections')
+        return authJson(
+          await createMembershipCompensationCorrectionStore(
+            environment.DB,
+            reservationClock,
+          ).correct(
+            actor,
+            branchId,
+            memberId,
+            await readAuthBody(request),
+            request.headers.get('Idempotency-Key') ?? '',
+            now,
+          ),
+        )
       if (match[3] === 'compensations')
         return authJson(
-          await createMembershipCompensationStore(environment.DB).compensate(
+          await createMembershipCompensationStore(environment.DB, reservationClock).compensate(
             actor,
             branchId,
             memberId,
@@ -254,7 +278,7 @@ export async function memberManagementResponse(
         )
       if (match[3] === 'membership-period')
         return authJson(
-          await createMembershipAdjustmentStore(environment.DB).adjust(
+          await createMembershipAdjustmentStore(environment.DB, reservationClock).adjust(
             actor,
             branchId,
             memberId,
@@ -265,7 +289,7 @@ export async function memberManagementResponse(
         )
       if (match[3] === 'session-adjustments')
         return authJson(
-          await createMembershipSessionAdjustmentStore(environment.DB).adjust(
+          await createMembershipSessionAdjustmentStore(environment.DB, reservationClock).adjust(
             actor,
             branchId,
             memberId,
@@ -276,7 +300,7 @@ export async function memberManagementResponse(
         )
       if (match[3] === 'purchases')
         return authJson(
-          await createMembershipPurchaseStore(environment.DB).purchase(
+          await createMembershipPurchaseStore(environment.DB, reservationClock).purchase(
             actor,
             branchId,
             memberId,

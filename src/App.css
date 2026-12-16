@@ -3527,3 +3527,46 @@ body .table-text {
 .admin-save-conflict-actions button {
   min-height: 44px;
 }
+
+.membership-compensation-history {
+  display: grid;
+  gap: 8px;
+  margin-block: 12px;
+}
+.membership-compensation-history :is(h3, p) {
+  margin: 0;
+}
+.membership-compensation-history-scroll {
+  overflow: auto;
+}
+.membership-compensation-history-scroll[data-scroll='true'] {
+  max-height: calc(38px + 5 * 52px);
+}
+.membership-compensation-history-scroll table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+}
+.membership-compensation-history-scroll thead th {
+  position: sticky;
+  top: 0;
+  height: 38px;
+  background: var(--ui-background);
+  z-index: 1;
+  white-space: nowrap;
+}
+.membership-compensation-history-scroll td,
+.membership-compensation-history-scroll th {
+  padding: 6px;
+  border-bottom: 1px solid var(--ui-border);
+  text-align: left;
+}
+.membership-compensation-history-scroll tbody tr {
+  height: 52px;
+}
+.membership-compensation-history-scroll .table-text {
+  line-height: 18px;
+  max-height: 36px;
+  overflow: auto;
+}

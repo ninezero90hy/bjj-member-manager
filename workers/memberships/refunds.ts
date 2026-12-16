@@ -1,11 +1,13 @@
 import type { D1Database } from '@cloudflare/workers-types'
+import { seoulDateAt } from '../../src/domain/membership.ts'
 import { parseMembershipRefund, type MembershipRefund } from '../../src/domain/membershipRefund.ts'
 import { AuthError } from '../auth/http.ts'
 import { commitBusinessMutation, OWN_MUTATION } from '../business/mutation.ts'
 import type { MemberActor } from '../members/registration.ts'
-import { readMembershipForMutation } from './current.ts'
+import { readMembershipForMutation, type TestReservationClock } from './current.ts'
+import { refundPauseStatements } from './refund-pause-resolutions.ts'
 /** 기간별 한 환불과 이용 중지·변경·감사를 함께 저장하고 원구매·결제·날짜·회원 상태는 보존한다. */
-export function createMembershipRefundStore(database: D1Database) {
+export function createMembershipRefundStore(database: D1Database, clock?: TestReservationClock) {
   return {
     async refund(
       actor: MemberActor,
@@ -41,6 +43,9 @@ export function createMembershipRefundStore(database: D1Database) {
       )
         throw new AuthError('CONFLICT', '기간이 변경됐거나 이미 환불된 기간입니다.', 409)
       const refundId = crypto.randomUUID()
+      const testClock = clock
+        ? { now, today: clock === 'request' ? seoulDateAt(new Date(now)) : clock.today }
+        : null
       return commitBusinessMutation(
         database,
         actor,
@@ -52,7 +57,7 @@ export function createMembershipRefundStore(database: D1Database) {
         receipt,
         {
           sql: `EXISTS (SELECT 1 FROM members m JOIN membership_periods p ON p.dojo_id = m.dojo_id AND p.member_id = m.id AND p.id = m.current_period_id
-          WHERE m.dojo_id = ? AND m.id = ? AND m.version = ? AND p.id = ? AND p.version = ? AND p.status = 'active'
+          WHERE m.dojo_id = ? AND m.id = ? AND m.version = ? AND m.withdrawn_at IS NULL AND p.id = ? AND p.version = ? AND p.status = 'active'
           AND NOT EXISTS (SELECT 1 FROM membership_refunds refund WHERE refund.dojo_id = p.dojo_id AND refund.period_id = p.id))`,
           bindings: [dojoId, memberId, validated.memberVersion, period.id, period.version],
         },
@@ -98,14 +103,18 @@ export function createMembershipRefundStore(database: D1Database) {
               `INSERT INTO audit_logs (id, dojo_id, member_id, actor_admin_id, operation, target_type, target_id, before_json, after_json, reason, created_at)
           SELECT ?, dojo_id, member_id, ?, 'membership_refund', 'membership_period', id,
           json_object('startDate', start_date, 'endDate', end_date, 'status', status, 'version', version),
-          json_object('startDate', start_date, 'endDate', end_date, 'status', 'refunded', 'version', version + 1, 'refundId', ?, 'refundDate', ?), ?, ?
+          json_object('startDate', start_date, 'endDate', end_date, 'status', 'refunded', 'version', version + 1, 'refundId', ?, 'refundDate', ?,
+            'effectiveToday', COALESCE(?,date('now','+9 hours')),
+            'effectiveAt', COALESCE(?,strftime('%Y-%m-%dT%H:%M:%fZ','now'))), ?, ?
           FROM membership_periods WHERE dojo_id = ? AND member_id = ? AND id = ? AND version = ? AND ${OWN_MUTATION}`,
             )
             .bind(
-              crypto.randomUUID(),
+              operationId,
               actor.adminId,
               refundId,
               validated.refundDate,
+              testClock?.today ?? null,
+              testClock?.now ?? null,
               validated.reason,
               now,
               dojoId,
@@ -114,6 +123,14 @@ export function createMembershipRefundStore(database: D1Database) {
               period.version,
               operationId,
             ),
+          ...refundPauseStatements(database, {
+            id: refundId,
+            dojoId,
+            memberId,
+            periodId: period.id,
+            adminId: actor.adminId,
+            operationId,
+          }),
           database
             .prepare(
               `UPDATE membership_periods SET status = 'refunded', version = version + 1, updated_at = ? WHERE dojo_id = ? AND member_id = ? AND id = ? AND version = ? AND ${OWN_MUTATION}`,
@@ -124,6 +141,29 @@ export function createMembershipRefundStore(database: D1Database) {
               `UPDATE members SET version = version + 1, updated_at = ? WHERE dojo_id = ? AND id = ? AND version = ? AND ${OWN_MUTATION}`,
             )
             .bind(now, dojoId, memberId, validated.memberVersion, operationId),
+          database
+            .prepare(
+              `UPDATE idempotency_requests SET response_status=CASE WHEN
+            EXISTS (SELECT 1 FROM membership_refunds WHERE id=?)
+            AND EXISTS (SELECT 1 FROM membership_period_changes WHERE id=? AND refund_id=?)
+            AND EXISTS (SELECT 1 FROM membership_periods WHERE dojo_id=? AND member_id=? AND id=? AND version=? AND status='refunded')
+            AND EXISTS (SELECT 1 FROM members WHERE dojo_id=? AND id=? AND current_period_id=? AND version=?)
+            THEN response_status END WHERE id=?`,
+            )
+            .bind(
+              refundId,
+              operationId,
+              refundId,
+              dojoId,
+              memberId,
+              period.id,
+              period.version + 1,
+              dojoId,
+              memberId,
+              period.id,
+              receipt.version,
+              operationId,
+            ),
         ],
       )
     },
