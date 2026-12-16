@@ -8,6 +8,7 @@
 
 .member-directory .member-preview-filters {
   grid-template-columns: minmax(0, 410px) minmax(0, 225px) minmax(0, 170px);
+  gap: 18px;
 }
 
 .member-filters .member-sort-control {
