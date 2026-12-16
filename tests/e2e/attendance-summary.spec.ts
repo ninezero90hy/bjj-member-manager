@@ -1977,7 +1977,11 @@ for (const width of [320, 390, 760]) {
     const context = await browser.newContext({ viewport: { width, height: 844 }, hasTouch: true })
     try {
       const page = await context.newPage()
-      const panel = await openNavigationFixture(page, emptyRequests())
+      const requests = emptyRequests()
+      const panel = await openNavigationFixture(page, requests)
+      const priorRequests = requests.list.length
+      await panel.getByRole('button', { name: '조회', exact: true }).tap()
+      await expect.poll(() => requests.list.length).toBeGreaterThan(priorRequests)
       await expectAttendanceJumpButtonsAbsent(panel)
       const choice = panel.getByRole('button', { name: '가상회원01 출석 기록 보기' })
       await choice.tap()
