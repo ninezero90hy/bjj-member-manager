@@ -1673,7 +1673,13 @@ test('서버 자정 뒤 이름과 만료 제외를 함께 적용해 사라진 �
 async function openNavigationFixture(
   page: Page,
   requests: Requests,
-  options: { records?: boolean; longReason?: boolean; rich?: boolean; memberCount?: number } = {},
+  options: {
+    records?: boolean
+    longReason?: boolean
+    recordCount?: number
+    rich?: boolean
+    memberCount?: number
+  } = {},
 ) {
   await session(page)
   await attendanceRoutes(page, requests)
@@ -1711,7 +1717,8 @@ async function openNavigationFixture(
     }
     if (!options.records) return []
     const range = membersResponse(url)
-    return Array.from({ length: 45 }, (_, index): AttendanceEntry => {
+    const recordCount = options.recordCount ?? 45
+    return Array.from({ length: recordCount }, (_, index): AttendanceEntry => {
       const kioskName = index === 2 ? null : '가상 입구'
       const manualReason = index === 1 ? '가상 수동 출석' : ''
       const day = new Date(Date.UTC(2026, 9, 1 + index)).toISOString().slice(0, 10)
@@ -1722,7 +1729,8 @@ async function openNavigationFixture(
         attendanceDate: day,
         checkedInAt: `${day}T03:00:00.000Z`,
         source: index === 1 ? 'admin' : 'kiosk',
-        reason: options.longReason && index === 44 ? LONG_ATTENDANCE_REASON : manualReason,
+        reason:
+          options.longReason && index === recordCount - 1 ? LONG_ATTENDANCE_REASON : manualReason,
         version: index === 0 ? 2 : 1,
         details: {
           registrantName: index === 1 ? '가상 관리자' : kioskName,
@@ -2319,6 +2327,46 @@ test('출석 모달의 5행 스크롤과 회원 목록 및 문서 스크롤을 �
   expect(apiRequests).toHaveLength(apiCount)
   await expect(choice).toHaveAttribute('aria-pressed', 'true')
   await expect(detail.locator('a[href$="/members/navigation-01"]')).toHaveCount(1)
+})
+
+test('가로 스크롤바가 공간을 차지해도 출석 내역의 첫 다섯 행을 전부 표시한다', async ({
+  playwright,
+}) => {
+  const browser = await playwright.chromium.launch({
+    executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined,
+    ignoreDefaultArgs: ['--hide-scrollbars'],
+    args: ['--disable-features=OverlayScrollbar,FluentOverlayScrollbar'],
+  })
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+    const panel = await openNavigationFixture(page, emptyRequests(), {
+      records: true,
+      longReason: true,
+      recordCount: 5,
+    })
+    await applyRange(panel)
+    await panel.getByRole('button', { name: '가상회원01 출석 기록 보기' }).click()
+    await page.addStyleTag({
+      content: '.attendance-details-scroll::-webkit-scrollbar { width: 15px; height: 15px; }',
+    })
+    await panel.getByRole('button', { name: '상세 기록 보기' }).click()
+    const records = page.getByRole('region', { name: '출석 내역 목록' })
+    await expect(records.locator('tbody tr')).toHaveCount(5)
+    await expect
+      .poll(() =>
+        records.evaluate((list) => ({
+          hasHorizontalScrollbar:
+            list.offsetHeight - list.clientHeight > 2 && list.scrollWidth > list.clientWidth,
+          hasVerticalOverflow: list.scrollHeight > list.clientHeight,
+        })),
+      )
+      .toEqual({ hasHorizontalScrollbar: true, hasVerticalOverflow: false })
+    await expect(records.locator('tbody tr').last().getByRole('cell').first()).toBeInViewport({
+      ratio: 1,
+    })
+  } finally {
+    await browser.close()
+  }
 })
 
 test('낮은 화면에서 마지막 출석 행과 긴 사유 및 닫기 버튼에 접근한다', async ({ page }) => {

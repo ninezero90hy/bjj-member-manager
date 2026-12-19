@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import {
@@ -19,9 +20,32 @@ function getLatestAttendance(entries: AttendanceEntry[]) {
 }
 
 function AttendanceDetailsTable({ entries }: { entries: AttendanceEntry[] }) {
+  const listRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const list = listRef.current
+    if (!list) return
+
+    function reserveScrollbarSpace(element: HTMLDivElement) {
+      const scrollbarHeight = Math.max(
+        0,
+        element.offsetHeight - element.clientHeight - 2 * element.clientTop,
+      )
+      element.style.setProperty(
+        '--attendance-details-scrollbar-height',
+        String(scrollbarHeight) + 'px',
+      )
+    }
+
+    reserveScrollbarSpace(list)
+    const observer = new ResizeObserver(() => reserveScrollbarSpace(list))
+    observer.observe(list)
+    return () => observer.disconnect()
+  }, [entries.length])
+
   if (!entries.length) return <p>저장된 출석이 없습니다.</p>
   return (
     <div
+      ref={listRef}
       className="attendance-details-scroll"
       role="region"
       aria-label="출석 내역 목록"

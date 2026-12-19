@@ -325,7 +325,10 @@
   --attendance-details-heading-height: 40px;
   --attendance-details-row-height: 42px;
   max-height: min(
-    calc(var(--attendance-details-heading-height) + 5 * var(--attendance-details-row-height) + 2px),
+    calc(
+      var(--attendance-details-heading-height) + 5 * var(--attendance-details-row-height) + 2px +
+        var(--attendance-details-scrollbar-height, 0px)
+    ),
     max(100px, calc(100dvh - 215px))
   );
   overflow: auto;
