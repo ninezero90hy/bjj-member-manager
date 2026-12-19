@@ -890,8 +890,7 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
         return { required: element.required, valueMissing: element.validity.valueMissing }
       }),
     ).toEqual({ required: true, valueMissing: true })
-    await save.click()
-    await expect(confirmation).toBeFocused()
+    await expect(save).toBeDisabled()
     expect(saveRequests).toEqual([])
     await devicesPanel.getByText(confirmationText, { exact: true }).click()
     await expect(confirmation).toBeChecked()

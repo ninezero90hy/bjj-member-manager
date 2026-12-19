@@ -6881,7 +6881,7 @@ test('회원 정렬은 응답 대기 중인 검색을 유지하고 상세에서 
 })
 
 for (const width of [390, 1280]) {
-  test(`${width}px 회원 목록·상세·수정 모달에서 긴 이름이 넘칠 때만 줄여 표시한다`, async ({
+  test(`${width}px 회원 목록·상세에서 긴 이름을 줄여 표시하고 수정 모달에서 원문을 유지한다`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 })
@@ -6926,11 +6926,8 @@ for (const width of [390, 1280]) {
     expect(await heading.evaluate(isEllipsized)).toBe(true)
     await page.getByRole('button', { name: '회원 정보 수정', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: '회원 정보 수정', exact: true })
-    await expect(dialog).toHaveAccessibleDescription(longMember.name + ' · 010-1111-5678')
-    const descriptionName = dialog.locator('.person-name')
-    expect(await descriptionName.evaluate(isEllipsized)).toBe(true)
-    const phone = dialog.locator('.member-dialog-phone')
-    expect(await phone.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+    await expect(dialog).toHaveAccessibleDescription('회원 정보 수정 및 탈퇴')
+    await expect(dialog.locator('.person-name, .member-dialog-phone')).toHaveCount(0)
     await expect(dialog.getByRole('textbox', { name: '이름', exact: true })).toHaveValue(
       longMember.name,
     )
