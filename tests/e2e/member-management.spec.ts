@@ -1852,7 +1852,7 @@ test('상품 약정과 횟수권 초기 잔여를 회원권 등록에서 확인�
 async function verifyPurchaseCancellation(
   page: Page,
   productType: 'months' | 'sessions',
-  previous?: 'months' | 'sessions' | 'imported' | 'extension',
+  previous?: 'months' | 'sessions' | 'imported' | 'extension' | 'changed',
 ) {
   const sessionPurchase = productType === 'sessions'
   const productName = sessionPurchase ? '가상 취소 대상 횟수권' : '가상 취소 대상 1개월권'
@@ -1871,7 +1871,7 @@ async function verifyPurchaseCancellation(
     ...member,
     status: 'active',
     version: 2,
-    currentPeriodVersion: 1,
+    currentPeriodVersion: previous === 'changed' ? 2 : 1,
     membership,
   }
   const recording = {
@@ -1926,6 +1926,7 @@ async function verifyPurchaseCancellation(
     salesTermsSnapshotJson: purchase.salesTermsSnapshotJson,
     purchasedAt: '2026-09-07T00:00:00.000Z',
   }
+  const hasHistoricalPeriod = previous && previous !== 'extension' && previous !== 'changed'
   let history: MemberHistory = {
     branchId: profile.branchId,
     memberId: profile.id,
@@ -1936,9 +1937,12 @@ async function verifyPurchaseCancellation(
         endDate: membership.endDate,
         status: 'active',
       },
-      ...(previous && previous !== 'extension' ? [previousPeriod] : []),
+      ...(hasHistoricalPeriod ? [previousPeriod] : []),
     ],
-    purchases: previous && previous !== 'imported' ? [purchase, previousPurchase] : [purchase],
+    purchases:
+      previous && previous !== 'imported' && previous !== 'changed'
+        ? [purchase, previousPurchase]
+        : [purchase],
     payments: [
       {
         ...recording,
@@ -2121,6 +2125,10 @@ for (const productType of ['months', 'sessions'] as const) {
 
 test('같은 기간에 연장 구매가 있으면 두 구매의 취소 작업을 숨긴다', async ({ page }) => {
   await verifyPurchaseCancellation(page, 'months', 'extension')
+})
+
+test('첫 구매 뒤 이용기간 변경이 확인되면 취소 작업을 숨긴다', async ({ page }) => {
+  await verifyPurchaseCancellation(page, 'months', 'changed')
 })
 
 for (const width of [1280, 390]) {

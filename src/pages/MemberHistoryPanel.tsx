@@ -417,8 +417,9 @@ function PurchaseHistory({
     member.status !== 'expired' &&
     member.status !== 'refunded' &&
     (!today || !membershipPurchaseIsPaused(member.membership, today)) &&
-    typeof periodVersion === 'number' &&
+    periodVersion === 1 &&
     !hasPreviousPeriod &&
+    !history.pauses.some((pause) => pause.periodId === member.membership?.id) &&
     currentPurchases.length === 1 &&
     onSaved
 
@@ -443,7 +444,12 @@ function PurchaseHistory({
       {
         heading: '관리',
         value: (purchase) => {
-          if (!canManage || purchase.cancellation || purchase.periodId !== member.membership?.id)
+          if (
+            !canManage ||
+            purchase.cancellation ||
+            purchase.purchasedAt === null ||
+            purchase.periodId !== member.membership?.id
+          )
             return null
           return (
             <Button
