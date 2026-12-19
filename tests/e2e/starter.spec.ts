@@ -812,7 +812,7 @@ test('취소된 휴회의 원문·회수 이력과 관리자·키오스크 이�
   const pause = page.getByRole('table', { name: '휴회 이력', exact: true }).locator('tbody tr')
   await expect(pause.getByRole('cell').nth(0)).toHaveText('취소')
   await expect(pause.getByRole('cell').nth(1)).toHaveText('2026-10-04 ~ 2026-10-06')
-  await expect(pause.getByRole('cell').nth(2)).toHaveText('-')
+  await expect(pause.getByRole('cell').nth(2)).toHaveText('—')
   await expect(pause.getByRole('cell').nth(3)).toHaveText('3일')
   await expect(pause.getByRole('cell').nth(4)).toHaveText('3일')
 
@@ -1182,10 +1182,7 @@ test('가상 회원과 도장 현황은 기존 순서를 기본으로 두고 별
   await sort.selectOption('registered')
   await expect(rows.first().getByRole('cell', { name: '가상 마바사', exact: true })).toBeVisible()
   await page.getByRole('link', { name: '가상 마바사 상세 조회' }).click()
-  await page
-    .getByRole('main')
-    .getByRole('link', { name: '회원 목록으로 이동', exact: true })
-    .click()
+  await page.getByRole('main').getByRole('link', { name: '회원 목록', exact: true }).click()
   await expect(sort).toHaveValue('registered')
   await expect(rows.first()).toContainText('가상 마바사')
   await page.goto('/admin/suwon')
@@ -1194,7 +1191,7 @@ test('가상 회원과 도장 현황은 기존 순서를 기본으로 두고 별
   const dashboardSort = await sort.boundingBox()
   const membersLink = await page
     .getByRole('main')
-    .getByRole('link', { name: '회원 목록' })
+    .getByRole('link', { name: '회원 목록으로 이동', exact: true })
     .boundingBox()
   if (!dashboardSort || !membersLink)
     throw new Error('가상 도장 현황의 정렬·링크를 확인할 수 없습니다.')
