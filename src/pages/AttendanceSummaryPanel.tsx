@@ -14,7 +14,7 @@ import {
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { AttendanceCalendar } from './AttendanceCalendar'
-import { AttendanceEntries } from './AttendanceEntries'
+import { AttendanceDetailsDialog } from './AttendanceDetailsDialog'
 import { useAttendanceSelectionScroll } from '../hooks/useAttendanceSelectionScroll'
 import { useBranch } from '../hooks/useBranch'
 import { useMemberAttendanceRange } from '../hooks/useMemberAttendanceRange'
@@ -28,7 +28,7 @@ import type { AttendanceMemberRange } from '../domain/adminAttendance'
 import '../styles/attendance-calendar.css'
 
 const COMPACT_ATTENDANCE_QUERY = '(max-width: 760px)'
-const DETAIL_TAB_CONTROLS = 'a[href], button:not(:disabled), select:not(:disabled), summary'
+const DETAIL_TAB_CONTROLS = 'a[href], button:not(:disabled), select:not(:disabled)'
 
 function subscribeToAttendanceViewport(onChange: () => void) {
   const media = window.matchMedia(COMPACT_ATTENDANCE_QUERY)
@@ -222,17 +222,18 @@ function SelectedMemberAttendance({
         </div>
       )
     return (
-      <>
-        <AttendanceCalendar
-          startDate={summary.startDate}
-          endDate={summary.endDate}
-          entries={details.result.entries}
-        />
-        <details className="attendance-calendar-records">
-          <summary>상세 기록 펼치기</summary>
-          <AttendanceEntries entries={details.result.entries} showMember={false} />
-        </details>
-      </>
+      <AttendanceCalendar
+        startDate={summary.startDate}
+        endDate={summary.endDate}
+        entries={details.result.entries}
+        detailButton={
+          <AttendanceDetailsDialog
+            memberName={member.name}
+            phoneLast4={member.phoneLast4}
+            entries={details.result.entries}
+          />
+        }
+      />
     )
   }
 
@@ -250,13 +251,7 @@ function SelectedMemberAttendance({
       {details.result && !mismatch && !details.loading && !details.error && (
         <p className="attendance-calendar-total">기간 전체 총 {details.result.entries.length}회</p>
       )}
-      <p className="attendance-calendar-period">
-        {summary.startDate} ~ {summary.endDate}
-      </p>
-      <p className="attendance-calendar-identity">
-        전화 끝번호 {member.phoneLast4}
-        <span>ID {member.memberId}</span>
-      </p>
+      <p className="attendance-calendar-identity">전화 끝번호 {member.phoneLast4}</p>
       {renderResult()}
     </section>
   )
@@ -407,7 +402,7 @@ export function AttendanceSummaryPanel({
         active instanceof HTMLElement &&
         active.isConnected &&
         active.matches(
-          '.attendance-calendar-selection h3 a, .attendance-calendar-month-field select, .attendance-calendar-records > summary, .attendance-calendar-error button',
+          '.attendance-calendar-selection h3 a, .attendance-calendar-month-field select, .attendance-details-trigger, .attendance-calendar-error button',
         ) &&
         detailHost.contains(active)
       )

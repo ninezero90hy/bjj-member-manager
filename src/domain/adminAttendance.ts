@@ -9,6 +9,12 @@ export type AttendanceContractSnapshot =
   | { type: 'sessions'; remainingSessions: number }
 
 const MAX_ATTENDANCE_PAGE = 10000
+type AttendanceEntryDetails = {
+  registrantName: string | null
+  productName: string | null
+  corrected: boolean
+}
+
 export type AttendanceEntry = {
   id: string
   memberId: string
@@ -19,6 +25,7 @@ export type AttendanceEntry = {
   reason: string
   version: number
   contract?: AttendanceContractSnapshot
+  details?: AttendanceEntryDetails
 }
 export type AttendanceList = {
   branchId: string
@@ -200,6 +207,16 @@ function parseAttendanceSnapshot(value: unknown): AttendanceContractSnapshot {
   return { ...terms, attendedWeekDays }
 }
 
+function parseAttendanceEntryDetails(value: unknown): AttendanceEntryDetails {
+  const details = record(value)
+  if (typeof details.corrected !== 'boolean') throw new RangeError('출석 정정 여부를 확인해주세요.')
+  return {
+    registrantName: details.registrantName === null ? null : text(details.registrantName),
+    productName: details.productName === null ? null : text(details.productName),
+    corrected: details.corrected,
+  }
+}
+
 function parseAttendanceEntry(value: unknown): AttendanceEntry {
   const row = record(value)
   if (typeof row.version !== 'number' || !Number.isSafeInteger(row.version) || row.version < 1)
@@ -229,6 +246,7 @@ function parseAttendanceEntry(value: unknown): AttendanceEntry {
     source: row.source,
     reason: text(row.reason),
     version: row.version,
+    ...(row.details === undefined ? {} : { details: parseAttendanceEntryDetails(row.details) }),
     ...(row.contract === undefined ? {} : { contract: parseAttendanceSnapshot(row.contract) }),
   }
 }

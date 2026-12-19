@@ -70,6 +70,12 @@ export async function verifyAttendanceRangeMeasurements(
   now: string,
 ) {
   const dojo = 'attendance-range-measurement'
+  const creator = await database
+    .prepare('SELECT display_name AS name FROM admins WHERE id=?')
+    .bind(actor.adminId)
+    .first<{ name: string }>()
+  assert(creator)
+  const registrantName = creator.name.trim() || null
   const year = resolveAttendanceRange({ period: '12m' }, today)
   await rangeDojo(database, dojo, now)
   try {
@@ -195,7 +201,13 @@ export async function verifyAttendanceRangeMeasurements(
         )
         const memberElapsedMs = performance.now() - memberStarted
         const expectedMemberEntries = result.entries.filter((entry) => entry.memberId === memberId)
-        assert.deepEqual(memberRange.entries, expectedMemberEntries)
+        assert.deepEqual(
+          memberRange.entries,
+          expectedMemberEntries.map((entry) => ({
+            ...entry,
+            details: { registrantName, productName: null, corrected: false },
+          })),
+        )
         assert.equal(
           summary.members.find((member) => member.memberId === memberId)?.count,
           memberRange.entries.length,
@@ -400,6 +412,14 @@ async function verifyAttendanceSummaryRuntime(
   assert.equal(member.entries.at(-1)?.attendanceDate, range.startDate)
   assert(member.entries.some((entry) => entry.source === 'kiosk'))
   assert(member.entries.some((entry) => entry.source === 'admin'))
+  assert(member.entries.every((entry) => entry.details?.corrected === false))
+  assert.equal(
+    member.entries.find((entry) => entry.source === 'kiosk')?.details?.registrantName,
+    '출석 집계 가상 기기',
+  )
+  const originalRegistrant = member.entries.at(-1)?.details?.registrantName
+  assert(originalRegistrant)
+
   const store = createAdminAttendanceStore(database)
   const correctionInput = {
     version: 1,
@@ -431,6 +451,9 @@ async function verifyAttendanceSummaryRuntime(
     range,
   )
   assert.equal(corrected.entries.at(-1)?.version, 2)
+  assert.equal(corrected.entries.at(-1)?.details?.corrected, true)
+  assert.equal(corrected.entries.at(-1)?.details?.registrantName, originalRegistrant)
+  assert.equal(corrected.entries.filter((entry) => entry.details?.corrected).length, 1)
   assert.equal(corrected.entries.at(-1)?.reason, correctionInput.reason)
   const oldPaged = await runtimeFetch(memberPath.replace('/range', '?page=1'), { headers })
   assert.equal(oldPaged.status, 200)
