@@ -707,7 +707,12 @@ test('출석 760↔761·320/390·긴달력·문서 흐름과 선택/초점', asy
   await selected.click()
   const detail = panel.getByRole('region', { name: '선택 회원 출석 기록', exact: true })
   await expect(detail).toContainText('기간 전체 총 0회')
-  await detail.locator('summary').click()
+  const records = detail.getByRole('button', { name: '상세 기록 보기', exact: true })
+  await records.click()
+  const dialog = page.getByRole('dialog', { name: '상세 출석 기록' })
+  await expect(dialog.getByText('저장된 출석이 없습니다.')).toBeVisible()
+  await dialog.getByRole('button', { name: '닫기', exact: true }).click()
+  await expect(records).toBeFocused()
   const link = detail.getByRole('link', { name: '가상회원 20', exact: true })
   await link.focus()
   for (const width of [761, 760, 390, 320, 761]) {

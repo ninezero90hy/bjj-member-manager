@@ -240,7 +240,8 @@ export async function readAdminAttendanceMemberRange(
     now,
   ]
   const results = await session.batch<
-    AttendanceEntryRow | { allowed: number; memberExists: number }
+    | (AttendanceEntryRow & { registrantName: string | null; productName: string | null })
+    | { allowed: number; memberExists: number }
   >([
     session
       .prepare(
@@ -249,8 +250,13 @@ export async function readAdminAttendanceMemberRange(
       .bind(...authority, dojoId, memberId),
     session
       .prepare(
-        `SELECT ${ATTENDANCE_ENTRY_COLUMNS}
+        `SELECT ${ATTENDANCE_ENTRY_COLUMNS},
+        COALESCE(NULLIF(trim(creator.display_name), ''), NULLIF(trim(device.name), '')) AS registrantName,
+        CASE WHEN json_type(a.contract_receipt_json, '$.productName') = 'text'
+          THEN NULLIF(trim(json_extract(a.contract_receipt_json, '$.productName')), '') END AS productName
       FROM attendances a JOIN members m ON m.dojo_id=a.dojo_id AND m.id=a.member_id
+      LEFT JOIN admins creator ON creator.id=a.created_by_admin_id
+      LEFT JOIN kiosk_devices device ON device.dojo_id=a.dojo_id AND device.id=a.kiosk_device_id
       WHERE a.dojo_id=? AND a.member_id=? AND a.attendance_date>=? AND a.attendance_date<=? AND ${CURRENT_MEMBER_ACTOR}
       ORDER BY a.attendance_date DESC,a.checked_in_at DESC,a.id DESC`,
       )
@@ -264,7 +270,12 @@ export async function readAdminAttendanceMemberRange(
     throw new AuthError('MEMBER_NOT_FOUND', '회원을 찾을 수 없습니다.', 404)
   const entries = results[1].results.map((row) => {
     if ('allowed' in row) throw new Error('회원 출석 기간 조회 형식 오류')
-    return attendanceEntry(row)
+    const { registrantName, productName, ...entry } = row
+    return {
+      ...attendanceEntry(entry),
+      // 시각 정정에서만 출석 버전과 해당 감사 기록을 함께 저장한다.
+      details: { registrantName, productName, corrected: entry.version > 1 },
+    }
   })
   return { branchId: dojoId, memberId, today, ...range, entries }
 }

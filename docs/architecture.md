@@ -305,7 +305,7 @@ interface ApiError {
 
 홈 API는 클라이언트 날짜를 받지 않으며 서버 한국 날짜의 오늘 출석·이용 중 회원·오늘부터 7일 뒤까지 양끝 포함 만료 목록을 한 primary 배치로 반환한다. 실제 휴회·환불·탈퇴와 저장된 하루 한 건 출석을 구분한다. [홈 집계 계약](admin-dashboard.md)을 따른다.
 
-기존 출석 기간의 전체·요약·회원 상세 API는 오늘/최근 개월 프리셋 또는 포함 범위 `startDate/endDate`를 받는다. 전체 응답은 `{branchId,today,startDate,endDate,entries}`, 회원 기간 상세는 같은 필드에 `memberId`, 요약은 `{branchId,today,startDate,endDate,members:[{memberId,name,count,lastAttendanceDate}],totalAttendances}`다. 요약은 현재 권한을 재검사하는 primary batch에서 날짜 범위의 저장된 출석을 회원 ID별 `COUNT(*)`·`MAX(attendance_date)`로 집계한다. 이름/전화번호 중복과 태블릿/관리자 경로를 구분해 회원을 합치거나 제외하지 않는다. 이 요약 API는 0회 회원을 반환하지 않으며 정정·동일 키 재확인은 출석 행을 추가하지 않아 횟수도 유지한다.
+기존 출석 기간의 전체·요약·회원 상세 API는 오늘/최근 개월 프리셋 또는 포함 범위 `startDate/endDate`를 받는다. 전체 응답은 `{branchId,today,startDate,endDate,entries}`, 회원 기간 상세는 같은 필드에 `memberId`, 요약은 `{branchId,today,startDate,endDate,members:[{memberId,name,count,lastAttendanceDate}],totalAttendances}`다. 회원 기간 상세의 행에는 등록에 사용한 관리자 또는 기기의 이름, 출석 당시 저장한 상품 이름과 정정 여부를 제공한다. 이름이 없는 기록은 null이며 관리자·기기 ID와 감사 원문은 이 항목에 포함하지 않는다. 요약은 현재 권한을 재검사하는 primary batch에서 날짜 범위의 저장된 출석을 회원 ID별 `COUNT(*)`·`MAX(attendance_date)`로 집계한다. 이름/전화번호 중복과 태블릿/관리자 경로를 구분해 회원을 합치거나 제외하지 않는다. 이 요약 API는 0회 회원을 반환하지 않으며 정정·동일 키 재확인은 출석 행을 추가하지 않아 횟수도 유지한다.
 
 출석 회원 API는 같은 기간 조건에 이름 부분 일치 `q`, `includeExpired=true|false`와 선택적 `selectedMemberId`를 함께 받는다. 기본값은 빈 이름과 만료 포함이며 이름의 앞뒤 공백을 제거하고 최대 100자를 허용한다. SQL 검색 특수문자는 글자 그대로 처리하고 전화번호는 검색하지 않는다. 응답은 `{branchId,today,startDate,endDate,q,includeExpired,members:[{memberId,name,phoneLast4,count,expired}]}`다. 선택 ID를 요청하면 `excludedSelectedMemberId`가 `null` 또는 같은 요청 ID로 포함되고 요청하지 않으면 응답 필드가 없다. 현재 지점 권한·서버 한국 날짜의 현재 회원 상태·이름·만료 조건·ID별 기간 집계와 선택 회원의 제외 판정을 같은 primary D1 batch에서 원자적으로 확인한다. 등록 회원의 0회를 포함하고 탈퇴 회원은 해당 기간 출석이 있을 때만 보존하며 탈퇴 상태는 만료보다 우선한다.
 
@@ -313,7 +313,7 @@ interface ApiError {
 
 브라우저 출석 loader는 선택 ID가 새 목록에 남으면 응답의 확정 `startDate/endDate`로 기존 회원 기간 상세 API도 기다린다. 목록의 `today`·회원 `count`와 상세의 기준일·행 수가 일치한 뒤 선택적 내부 필드 `selectedAttendance`에 준비한 상세를 담아 함께 공표한다. 이 필드는 브라우저 결과에만 있으며 서버 DTO·API는 바꾸지 않는다. 상세 지연 중에는 상위 조회의 로딩을 유지하고 새 목록·기준일·횟수를 먼저 공표하지 않으며 상세 실패는 전체 조회 오류다. 기준일 또는 횟수가 다르면 같은 확정 기간·이름·만료 조건으로 목록과 상세를 한 번 다시 확인하고 계속 불일치하면 전체 조회를 실패시킨다. 준비한 상세는 하위 화면이 재요청하지 않고 사용하며 수동 회원 선택은 기존처럼 새 상세를 별도로 조회한다. 이름 조건으로 숨은 선택·만료 제외·선택 없음에는 준비 상세 조회를 추가하지 않는다. 서버의 선택 만료 판정은 위의 같은 D1 batch 계약을 유지한다.
 
-브라우저의 `unknown` 응답 검증·지점/회원/기간·적용 조건 일치·취소·권한 갱신·`no-store`는 기존 읽기 경계를 재사용한다. 출석 적용 기간은 선택 회원 상세에서 표시하고 서버 기준일은 현재 만료 판정과 목록·상세 일치 확인에 사용한다. 실패를 0회나 빈 성공으로 바꾸지 않는다. 회원 상세의 출석·감사는 각각 전체 조회하고 시각 정정을 제공한다. 기존 전체·요약 API와 서버 수동 출석 POST를 유지한다. #103의 최종 Git SHA·통합 검사·Chromium E2E·독립 리뷰 원문과 남은 검증은 작업 티켓에서 관리한다. 로컬 가상 규모의 검증을 원격 Free CPU·실기기·운영 검증으로 표시하지 않는다. 상세 조건과 오류 계약은 [관리자 출석 안내](admin-attendance.md)를 따른다.
+브라우저의 `unknown` 응답 검증·지점/회원/기간·적용 조건 일치·취소·권한 갱신·`no-store`는 기존 읽기 경계를 재사용한다. 출석 적용 기간은 조회 조건에서 확인하며 상세 모달은 해당 기간의 출석 행을 사용한다. 서버 기준일은 현재 만료 판정과 목록·상세 일치 확인에 사용한다. 실패를 0회나 빈 성공으로 바꾸지 않는다. 회원 상세의 출석·감사는 각각 전체 조회하고 시각 정정을 제공한다. 기존 전체·요약 API와 서버 수동 출석 POST를 유지한다. #103의 최종 Git SHA·통합 검사·Chromium E2E·독립 리뷰 원문과 남은 검증은 작업 티켓에서 관리한다. 로컬 가상 규모의 검증을 원격 Free CPU·실기기·운영 검증으로 표시하지 않는다. 상세 조건과 오류 계약은 [관리자 출석 안내](admin-attendance.md)를 따른다.
 
 태블릿 조회의 요청 본문은 `{ "lastFour": "1234" }`, 출석 본문은 `{ "selectionToken": "..." }`처럼 최소화한다. 출석에는 `Idempotency-Key` 헤더를 보낸다. 기기 자격 증명에서 도장과 기기를 결정하며 본문에서 임의의 `dojoId`나 `deviceId`를 받지 않는다.
 

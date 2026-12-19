@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { SelectControl } from '../components/SelectControl'
 import type { AttendanceEntry } from '../domain/adminAttendance'
 import {
@@ -22,10 +22,12 @@ export function AttendanceCalendar({
   startDate,
   endDate,
   entries,
+  detailButton,
 }: {
   startDate: string
   endDate: string
   entries: AttendanceEntry[]
+  detailButton: ReactNode
 }) {
   const [month, setMonth] = useState(() => recentAttendanceMonth(startDate, endDate, entries))
   const months = attendanceMonths(startDate, endDate)
@@ -47,9 +49,10 @@ export function AttendanceCalendar({
           ))}
         </SelectControl>
       </label>
-      <div className="attendance-calendar-month-heading" aria-live="polite">
+      <div className="attendance-calendar-month-heading">
         <h4>{monthLabel}</h4>
-        <span>{calendar.count}회</span>
+        <span aria-live="polite">{calendar.count}회</span>
+        {detailButton}
       </div>
       <table className="attendance-calendar-grid" aria-label={`${monthLabel} 출석 달력`}>
         <thead>
