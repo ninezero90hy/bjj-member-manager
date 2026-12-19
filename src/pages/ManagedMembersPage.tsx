@@ -145,6 +145,10 @@ function MemberRegistrationForm({
   const registration = useMemberRegistration(branch.id)
   const [input, setInput] = useState({ name: '', phone: '', registeredDate: today, note: '' })
   const errorId = useId()
+  function editField(field: keyof MemberRegistration, value: string) {
+    setInput((current) => ({ ...current, [field]: value }))
+    registration.clearFieldError(field)
+  }
   function fieldError(field: keyof MemberRegistration) {
     if (registration.error?.field !== field) return null
     return (
@@ -170,6 +174,7 @@ function MemberRegistrationForm({
         </InfoNotice>
         <form
           className="registration-form"
+          noValidate
           onSubmit={(event) => {
             event.preventDefault()
             void registration.submit(input).then((member) => {
@@ -189,7 +194,7 @@ function MemberRegistrationForm({
                 aria-label="이름"
                 {...errorAttributes('name')}
                 value={input.name}
-                onChange={(event) => setInput({ ...input, name: event.target.value })}
+                onChange={(event) => editField('name', event.target.value)}
               />
               {fieldError('name')}
             </label>
@@ -202,7 +207,7 @@ function MemberRegistrationForm({
                 maxLength={32}
                 {...errorAttributes('phone')}
                 value={input.phone}
-                onChange={(event) => setInput({ ...input, phone: event.target.value })}
+                onChange={(event) => editField('phone', event.target.value)}
                 aria-label="전화번호"
               />
               {fieldError('phone')}
@@ -216,7 +221,7 @@ function MemberRegistrationForm({
                 aria-label="등록일"
                 {...errorAttributes('registeredDate')}
                 value={input.registeredDate}
-                onChange={(event) => setInput({ ...input, registeredDate: event.target.value })}
+                onChange={(event) => editField('registeredDate', event.target.value)}
               />
               {fieldError('registeredDate')}
             </label>
@@ -229,7 +234,7 @@ function MemberRegistrationForm({
                 aria-label="메모"
                 {...errorAttributes('note')}
                 value={input.note}
-                onChange={(event) => setInput({ ...input, note: event.target.value })}
+                onChange={(event) => editField('note', event.target.value)}
               />
               {fieldError('note')}
             </label>

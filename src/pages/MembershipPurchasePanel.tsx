@@ -229,6 +229,9 @@ function PurchaseForm({
     plan?.extending && membership?.terms?.type === 'sessions'
       ? membership.terms.remainingSessions
       : 0
+  const savedSessions = sessionPurchase
+    ? existingSessions + sessionPurchase.initialRemainingSessions
+    : undefined
   const purchaseSummary =
     plan && selected
       ? {
@@ -237,11 +240,12 @@ function PurchaseForm({
           extendedPeriodId: plan.extending ? membership?.id : undefined,
           retainedTerms: plan.extending ? membership?.terms : undefined,
           currentPeriod: membership ? `${membership.startDate} ~ ${membership.endDate}` : '없음',
-          purchasePeriod: `${plan.calculatedStartDate} ~ ${plan.calculatedEndDate}`,
+          calculatedStartDate: plan.calculatedStartDate,
+          calculatedEndDate: plan.calculatedEndDate,
           savedPeriod: `${plan.periodStartDate} ~ ${plan.periodEndDate} (${plan.extending ? '기존 기간 연장' : '새 기간 등록'})`,
-          sessionBalance: sessionPurchase
-            ? `${existingSessions}회 + ${sessionPurchase.initialRemainingSessions}회 = ${existingSessions + sessionPurchase.initialRemainingSessions}회`
-            : undefined,
+          existingSessions,
+          initialRemainingSessions: sessionPurchase?.initialRemainingSessions,
+          savedSessions,
         }
       : undefined
   const summaryKey = purchaseSummary ? JSON.stringify(purchaseSummary) : undefined
@@ -625,7 +629,7 @@ function PurchaseForm({
                   {sessionPurchase && (
                     <div>
                       <dt>저장 후 남은 횟수</dt>
-                      <dd>{existingSessions + sessionPurchase.initialRemainingSessions}회</dd>
+                      <dd>{savedSessions}회</dd>
                     </div>
                   )}
                 </dl>

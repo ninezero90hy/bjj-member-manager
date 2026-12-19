@@ -773,12 +773,13 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
       expect(terms.resize).toBe('vertical')
       if (width === 1280) {
         expect(name.width).toBeGreaterThan(500)
-        for (const field of [type, months, weeklyDays])
+        expect(type.width).toBeCloseTo(name.width, 1)
+        for (const field of [months, weeklyDays])
           expect(field.width * 2 + 24).toBeCloseTo(name.width, 1)
         expect(type.labelY - (name.labelY + name.labelHeight)).toBeCloseTo(20, 1)
-        expect(type.labelY).toBeCloseTo(months.labelY, 1)
-        expect(months.x - (type.x + type.width)).toBeCloseTo(24, 1)
-        expect(weeklyDays.labelY - (months.labelY + months.labelHeight)).toBeCloseTo(20, 1)
+        expect(months.labelY - (type.labelY + type.labelHeight)).toBeCloseTo(20, 1)
+        expect(months.labelY).toBeCloseTo(weeklyDays.labelY, 1)
+        expect(weeklyDays.x - (months.x + months.width)).toBeCloseTo(24, 1)
         expect(terms.labelY - (weeklyDays.labelY + weeklyDays.labelHeight)).toBeCloseTo(20, 1)
       }
       if (width === 390) {

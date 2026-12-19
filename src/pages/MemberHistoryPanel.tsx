@@ -87,7 +87,7 @@ const changeKindLabels: Record<MembershipChangeHistory['kind'], string> = {
 }
 
 function formatPeriod(startDate: string | null, endDate: string | null): string {
-  if (!startDate || !endDate) return '-'
+  if (!startDate || !endDate) return '—'
   return `${startDate} ~ ${endDate}`
 }
 
@@ -126,13 +126,13 @@ function withRecording<Row extends Partial<HistoryRecording>>(
       wrap: true,
       value: (row) => (
         <span className="person-name history-person-name" title={row.recordedById}>
-          {row.recordedBy ?? '-'}
+          {row.recordedBy ?? '—'}
         </span>
       ),
     },
     {
       heading: '기록 시각',
-      value: (row) => (row.recordedAt ? formatKoreanDateTime(row.recordedAt) : '-'),
+      value: (row) => (row.recordedAt ? formatKoreanDateTime(row.recordedAt) : '—'),
     },
   ]
 }
@@ -141,22 +141,22 @@ const pauseResolutionColumns: HistoryColumn<MembershipPauseHistory>[] = [
   {
     heading: '휴회 처리 관리자',
     value: (row) => (
-      <span className="person-name history-person-name">{row.resolvedBy ?? '-'}</span>
+      <span className="person-name history-person-name">{row.resolvedBy ?? '—'}</span>
     ),
   },
   {
     heading: '휴회 처리 시각',
-    value: (row) => (row.resolvedAt ? formatKoreanDateTime(row.resolvedAt) : '-'),
+    value: (row) => (row.resolvedAt ? formatKoreanDateTime(row.resolvedAt) : '—'),
   },
 ]
 const changeDetailColumns: HistoryColumn<PeriodChangeRow>[] = [
   {
     heading: '변경 일수',
     value: (row) => {
-      if ('source' in row) return '-'
+      if ('source' in row) return '—'
       if (row.correction)
         return `${row.correction.beforeAppliedDays}일 → ${row.correction.afterAppliedDays}일`
-      if (row.daysDelta === null || row.daysDelta === undefined) return '-'
+      if (row.daysDelta === null || row.daysDelta === undefined) return '—'
       if (row.kind === 'compensation') return `+${row.daysDelta}일`
       return `${row.daysDelta}일`
     },
@@ -165,7 +165,7 @@ const changeDetailColumns: HistoryColumn<PeriodChangeRow>[] = [
     heading: '구매 개월 수',
     value: (row) =>
       'source' in row || row.durationMonths === null || row.durationMonths === undefined
-        ? '-'
+        ? '—'
         : `${row.durationMonths}개월`,
   },
   {
@@ -239,11 +239,11 @@ const pauseColumns: HistoryColumn<MembershipPauseHistory>[] = [
   },
   { heading: '부여 일수', value: (pause) => `${pause.grantedDays}일` },
   { heading: '회수 일수', value: (pause) => `${pause.recoveredDays}일` },
-  { heading: '사유', value: (pause) => pause.reason.trim() || '-', wrap: true },
+  { heading: '사유', value: (pause) => pause.reason.trim() || '—', wrap: true },
 ]
 const refundColumns: HistoryColumn<MembershipRefundHistory>[] = [
   { heading: '환불일', value: (refund) => refund.refundDate },
-  { heading: '사유', value: (refund) => refund.reason.trim() || '-', wrap: true },
+  { heading: '사유', value: (refund) => refund.reason.trim() || '—', wrap: true },
 ]
 const changeColumns: HistoryColumn<PeriodChangeRow>[] = [
   { heading: '기록일', value: (change) => formatKoreanDateTime(periodChangeRecordedAt(change)) },
@@ -255,14 +255,14 @@ const changeColumns: HistoryColumn<PeriodChangeRow>[] = [
   {
     heading: '변경 전 이용기간',
     value: (change) =>
-      'source' in change ? '-' : formatPeriod(change.beforeStartDate, change.beforeEndDate),
+      'source' in change ? '—' : formatPeriod(change.beforeStartDate, change.beforeEndDate),
   },
   {
     heading: '변경 후 이용기간',
     value: (change) =>
-      'source' in change ? '-' : formatPeriod(change.afterStartDate, change.afterEndDate),
+      'source' in change ? '—' : formatPeriod(change.afterStartDate, change.afterEndDate),
   },
-  { heading: '사유', value: (change) => change.reason.trim() || '-', wrap: true },
+  { heading: '사유', value: (change) => change.reason.trim() || '—', wrap: true },
 ]
 
 function HistoryTable<Row extends { id: string }>({
@@ -408,6 +408,9 @@ function PurchaseHistory({
   }>()
   const periodVersion = member?.currentPeriodVersion
   const hasPreviousPeriod = history.periods.some((period) => period.id !== member?.membership?.id)
+  const currentPurchases = history.purchases.filter(
+    (purchase) => purchase.periodId === member?.membership?.id,
+  )
   const canManage =
     authenticated &&
     member?.withdrawnAt === null &&
@@ -416,6 +419,7 @@ function PurchaseHistory({
     (!today || !membershipPurchaseIsPaused(member.membership, today)) &&
     typeof periodVersion === 'number' &&
     !hasPreviousPeriod &&
+    currentPurchases.length === 1 &&
     onSaved
 
   function purchaseStatus(purchase: MembershipPurchaseHistory) {
@@ -505,14 +509,14 @@ const sessionHistoryColumns: HistoryColumn<SessionHistoryRow>[] = [
   { heading: '처리', value: (row) => <BusinessStatusBadge>{row.title}</BusinessStatusBadge> },
   { heading: '변경 내용', value: (row) => row.details, wrap: true },
   {
-    heading: '처리 관리자',
+    heading: '처리자',
     value: (row) => (
-      <span className="person-name history-person-name">{row.recordedBy ?? '-'}</span>
+      <span className="person-name history-person-name">{row.recordedBy ?? '—'}</span>
     ),
   },
   {
     heading: '기록 시각',
-    value: (row) => (row.recordedAt ? formatKoreanDateTime(row.recordedAt) : '-'),
+    value: (row) => (row.recordedAt ? formatKoreanDateTime(row.recordedAt) : '—'),
   },
 ]
 
@@ -657,7 +661,7 @@ function buildSessionHistoryRows(
       row.productName ??
       (names?.size === 1 ? [...names][0] : undefined) ??
       current?.productName ??
-      '-'
+      '—'
     return {
       ...row,
       productName: name,
@@ -838,7 +842,7 @@ function HistoryRecords({
           heading: '종료 내용',
           wrap: true,
           value: (change) => {
-            if (!('source' in change)) return '-'
+            if (!('source' in change)) return '—'
             return `${sessionEndDetail(change)} · ${sessionEndSourceLabel(change, history)}`
           },
         },

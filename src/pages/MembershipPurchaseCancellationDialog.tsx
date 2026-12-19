@@ -210,13 +210,14 @@ export function MembershipPurchaseCancellationDialog({
           </label>
           <dl className="detail-list admin-dialog-details membership-action-result">
             <div>
-              <dt>취소 전 회원권 상태</dt>
-              <dd>
+              <dt>취소 전 회원권</dt>
+              <dd className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+                <span>{member.membership?.productName ?? purchase.productName}</span>
                 <AdminStatusBadge status={member.status} />
               </dd>
             </div>
             <div>
-              <dt>취소 후 회원권 상태</dt>
+              <dt>취소 후 회원권</dt>
               <dd>
                 <AdminStatusBadge status="none" />
               </dd>

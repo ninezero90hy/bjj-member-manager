@@ -743,6 +743,7 @@ test('전환 전에 열어둔 설정의 발급 안내는 전환 전후 정책을
   await expect(receipt).toContainText('전환 전에는 발급 후 90일 제한이 적용됩니다.')
   await expect(receipt).toContainText('해제하거나 코드를 교체할 때까지 유지됩니다.')
   await expect(receipt).toContainText('전환 시점에 유효한 기존 코드에도 적용됩니다.')
+  await expect(receipt.getByText('만료 시각', { exact: true })).toHaveCount(0)
 })
 
 test('전체 상품과 태블릿의 마지막 행까지 표시하고 관리할 수 있다', async ({ page }) => {

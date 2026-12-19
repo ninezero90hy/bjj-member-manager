@@ -359,6 +359,10 @@
   height: var(--attendance-details-row-height);
 }
 
+.attendance-details-table td:has(> .status-badge) {
+  padding-block: 0;
+}
+
 .attendance-details-table tbody tr:last-child td {
   border-bottom-color: transparent;
 }

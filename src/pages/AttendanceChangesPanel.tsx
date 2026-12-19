@@ -17,6 +17,11 @@ function changeKind(entry: AttendanceChange) {
   return entry.operation === 'attendance.corrected' ? '출석 정정' : '출석 생성'
 }
 
+function recorderName({ recordedBy, recordedById }: AttendanceChange) {
+  if (!recordedBy || recordedBy === recordedById) return '—'
+  return recordedBy
+}
+
 function AttendanceChangeDialog({
   entry,
   onClose,
@@ -29,7 +34,7 @@ function AttendanceChangeDialog({
     { label: '변경 전 시각', value: formatAuditTime(entry.beforeJson) },
     { label: '변경 후 시각', value: formatAuditTime(entry.afterJson) },
     { label: '사유', value: entry.reason || '—' },
-    { label: '처리 관리자', value: entry.recordedBy || '—' },
+    { label: '처리 관리자', value: recorderName(entry) },
     { label: '기록 시각', value: formatKoreanDateTime(entry.recordedAt) },
   ]
   return (
@@ -109,7 +114,7 @@ export function AttendanceChangesPanel({
               <tr key={entry.id}>
                 <td>{changeKind(entry)}</td>
                 <td>
-                  <span className="person-name history-person-name">{entry.recordedBy || '—'}</span>
+                  <span className="person-name history-person-name">{recorderName(entry)}</span>
                 </td>
                 <td>{formatKoreanDateTime(entry.recordedAt)}</td>
                 <td>

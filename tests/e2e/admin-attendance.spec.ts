@@ -1098,6 +1098,8 @@ test('21건 출석 감사에서 첫 행부터 마지막 행까지 대상과 순�
   page,
 }, testInfo) => {
   await memberDetail(page)
+  const legacyAdminId = 'legacy-admin-without-name'
+  const legacyAdminIndex = 10
   const entries = Array.from({ length: 21 }, (_, index) => ({
     id: `audit-${index}`,
     attendanceId: `attendance-${index}`,
@@ -1108,8 +1110,8 @@ test('21건 출석 감사에서 첫 행부터 마지막 행까지 대상과 순�
       checkedInAt: '2026-10-07T00:00:00.000Z',
     }),
     reason: '',
-    recordedById: null,
-    recordedBy: `가상 태블릿 ${index}`,
+    recordedById: index === legacyAdminIndex ? legacyAdminId : null,
+    recordedBy: index === legacyAdminIndex ? legacyAdminId : `가상 태블릿 ${index}`,
     recordedAt: '2026-10-07T00:10:00.000Z',
   }))
   await page.route('**/members/member/attendances/changes', (route) =>
@@ -1120,6 +1122,8 @@ test('21건 출석 감사에서 첫 행부터 마지막 행까지 대상과 순�
   await page.getByRole('tab', { name: '출석 변경 이력', exact: true }).click()
   const rows = page.getByRole('region', { name: '출석 변경 이력 표' }).locator('tbody tr')
   await expect(rows).toHaveCount(21)
+  await expect(rows.nth(legacyAdminIndex).getByRole('cell').nth(1)).toHaveText('—')
+  await expect(page.getByText(legacyAdminId, { exact: true })).toHaveCount(0)
   const firstDetail = rows.first().getByRole('button', { name: '상세 보기', exact: true })
   await firstDetail.focus()
   await firstDetail.press('Tab')
@@ -1133,7 +1137,7 @@ test('21건 출석 감사에서 첫 행부터 마지막 행까지 대상과 순�
       '—',
       '2026년 10월 07일 09:00:00',
       '—',
-      entries[index].recordedBy,
+      index === legacyAdminIndex ? '—' : entries[index].recordedBy,
       '2026년 10월 07일 09:10:00',
     ])
     await detail.getByRole('button', { name: '닫기', exact: true }).last().click()

@@ -12,6 +12,11 @@
   line-height: 20px;
 }
 
+.admin-dialog-details.detail-list :is(dt, dd) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .membership-action-result {
   padding: 12px;
   border-radius: 8px;

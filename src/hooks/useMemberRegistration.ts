@@ -91,5 +91,12 @@ export function useMemberRegistration(branchId: string) {
       controller.current = undefined
     }
   }
-  return { ...state, submit }
+  function clearFieldError(field: keyof MemberRegistration) {
+    setState((current) => {
+      if (current.locked || current.error?.field !== field) return current
+      return { ...current, error: undefined }
+    })
+  }
+
+  return { ...state, submit, clearFieldError }
 }

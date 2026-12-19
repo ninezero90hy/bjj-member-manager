@@ -1432,12 +1432,8 @@ body
   width: 100%;
 }
 .membership-resolution-trigger {
-  max-width: 100%;
-  height: auto;
-  min-height: 44px;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  text-align: left;
+  width: max-content;
+  white-space: nowrap;
 }
 .member-other-actions-menu > p {
   margin: 0;
@@ -1545,6 +1541,7 @@ body
   color: #171719;
   box-shadow: 0 16px 64px #17171926;
   overflow-y: auto;
+  white-space: normal;
   scroll-padding-block: 128px 88px;
 }
 .admin-action-dialog::backdrop {
@@ -3579,6 +3576,10 @@ p.admin-info-notice {
   color: #245db0;
   font-size: 12px;
   line-height: 18px;
+}
+p.admin-info-notice.attendance-calendar-selection-prompt {
+  font-size: 14px;
+  line-height: 20px;
 }
 .admin-info-notice > svg {
   flex: none;
