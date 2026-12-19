@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
-import { Badge } from '../components/ui/badge'
+import { BusinessStatusBadge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import {
   Dialog,
@@ -71,7 +71,7 @@ function AttendanceDetailsTable({ entries }: { entries: AttendanceEntry[] }) {
               <td>{formatKoreanTime(entry.checkedInAt)}</td>
               <td>
                 {entry.details?.corrected ? (
-                  <Badge className="attendance-corrected">정정됨</Badge>
+                  <BusinessStatusBadge tone="info">정정됨</BusinessStatusBadge>
                 ) : (
                   '—'
                 )}

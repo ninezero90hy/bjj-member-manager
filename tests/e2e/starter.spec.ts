@@ -218,7 +218,8 @@ test('기본 화면 탐색과 직접 경로 접근', async ({ page }) => {
   await expect(page.getByRole('heading', { name: '페이지를 찾을 수 없습니다' })).toBeVisible()
   const missingLink = page.getByRole('link', { name: '도장 현황으로 이동', exact: true })
   await expect(missingLink).toHaveAttribute('href', '/admin')
-  await expect(missingLink).toHaveClass('button button-primary')
+  await expect(missingLink).toHaveAttribute('data-slot', 'button')
+  await expect(page.locator('.not-found-card')).toHaveCSS('text-align', 'center')
   expect(errors).toEqual([])
 })
 
@@ -811,7 +812,7 @@ test('취소된 휴회의 원문·회수 이력과 관리자·키오스크 이�
   const pause = page.getByRole('table', { name: '휴회 이력', exact: true }).locator('tbody tr')
   await expect(pause.getByRole('cell').nth(0)).toHaveText('취소')
   await expect(pause.getByRole('cell').nth(1)).toHaveText('2026-10-04 ~ 2026-10-06')
-  await expect(pause.getByRole('cell').nth(2)).toHaveText('-')
+  await expect(pause.getByRole('cell').nth(2)).toHaveText('—')
   await expect(pause.getByRole('cell').nth(3)).toHaveText('3일')
   await expect(pause.getByRole('cell').nth(4)).toHaveText('3일')
 
@@ -1190,7 +1191,7 @@ test('가상 회원과 도장 현황은 기존 순서를 기본으로 두고 별
   const dashboardSort = await sort.boundingBox()
   const membersLink = await page
     .getByRole('main')
-    .getByRole('link', { name: '회원 목록' })
+    .getByRole('link', { name: '회원 목록으로 이동', exact: true })
     .boundingBox()
   if (!dashboardSort || !membersLink)
     throw new Error('가상 도장 현황의 정렬·링크를 확인할 수 없습니다.')

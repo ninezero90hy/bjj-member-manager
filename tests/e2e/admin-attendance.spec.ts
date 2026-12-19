@@ -593,6 +593,8 @@ test('회원 출석 시각 정정은 같은 날짜의 한국 시각·버전·사
   await page.getByRole('tab', { name: '출석', exact: true }).click()
   await page.getByRole('button', { name: `${date} 출석 시각 정정`, exact: true }).click()
   const form = page.getByRole('dialog', { name: '출석 시각 정정', exact: true })
+  await expect(form.locator('dt')).toHaveText(['출석일', '현재 출석 시각'])
+  await expect(form.locator('dd')).toHaveText([date, '09:00:00'])
   await form.getByLabel('정정할 한국 시각').fill('09:05:00')
   await form.getByLabel('출석 정정 사유').fill('시각 오기')
   for (const width of [320, 390, 1440]) {
@@ -606,7 +608,8 @@ test('회원 출석 시각 정정은 같은 날짜의 한국 시각·버전·사
   expect(corrections).toBe(1)
   await form.getByRole('button', { name: '닫기' }).last().click()
   expect(corrections).toBe(1)
-  await expect(page.getByRole('cell', { name: '09:05:00', exact: true })).toBeVisible()
+  const corrected = page.getByRole('cell', { name: '09:05:00 정정됨', exact: true })
+  await expect(corrected.getByText('정정됨', { exact: true })).toHaveClass(/business-status-info/)
   expect(collectionPosts).toBe(0)
 })
 
@@ -647,28 +650,33 @@ test('회원 출석 감사는 관리자·사유·한국 시각의 변경 전후�
   const history = page.getByRole('region', { name: '출석 변경 이력', exact: true })
   const row = history.locator('tbody tr').first()
   await expect(row).toContainText('출석 정정')
-  await expect(row).toContainText('입력 오류 정정')
-  await expect(row).toContainText('2026년 10월 07일 09:00:00')
-  await expect(row).toContainText('2026년 10월 07일 09:05:00')
   await expect(row).toContainText('2026년 10월 07일 09:10:00')
   await expect(row.getByText('가상 처리자', { exact: true })).toBeVisible()
-  const summary = row.locator('summary')
-  await expect(summary).toHaveAttribute('aria-label', /출석 정정 audit 상세/)
-  await summary.focus()
-  await summary.press('Enter')
-  await expect(row.getByText('audit', { exact: true })).toBeVisible()
-  await expect(row.getByText('saved', { exact: true })).toBeVisible()
-  await expect(row.getByText('synthetic-admin', { exact: true })).toBeVisible()
-  const before = row.locator('pre').first()
-  const after = row.locator('pre').last()
-  await expect(before).toBeVisible()
-  await expect(after).toBeVisible()
-  await expect(before).toHaveText(
-    JSON.stringify({ id: 'saved', memberId: 'member', checkedInAt: '2026-10-07T00:00:00.000Z' }),
-  )
-  await expect(after).toHaveText(
-    JSON.stringify({ id: 'saved', memberId: 'member', checkedInAt: '2026-10-07T00:05:00.000Z' }),
-  )
+  await expect(row).not.toContainText('입력 오류 정정')
+  const open = row.getByRole('button', { name: '상세 보기', exact: true })
+  await open.focus()
+  await open.press('Enter')
+  const detail = page.getByRole('dialog', { name: '출석 변경 상세', exact: true })
+  await expect(detail.locator('dt')).toHaveText([
+    '변경 종류',
+    '변경 전 시각',
+    '변경 후 시각',
+    '사유',
+    '처리 관리자',
+    '기록 시각',
+  ])
+  await expect(detail.locator('dd')).toHaveText([
+    '출석 정정',
+    '2026년 10월 07일 09:00:00',
+    '2026년 10월 07일 09:05:00',
+    '입력 오류 정정',
+    '가상 처리자',
+    '2026년 10월 07일 09:10:00',
+  ])
+  await expect(detail.locator('pre')).toHaveCount(0)
+  await expect(detail).not.toContainText(/기록 정보|audit|saved|synthetic-admin/)
+  await detail.getByRole('button', { name: '닫기', exact: true }).last().click()
+  await expect(open).toBeFocused()
 })
 for (const mode of ['취소', '늦은 성공'] as const) {
   const title =
@@ -943,7 +951,7 @@ for (const failedResource of ['attendance', 'changes'] as const) {
   })
 }
 
-test('출석 하위 탭은 키보드로 이동하고 긴 감사 원문과 전체 순서를 보존한다', async ({
+test('출석 하위 탭은 키보드로 이동하고 감사 순서와 긴 사유 전체를 보존한다', async ({
   page,
 }, testInfo) => {
   await memberDetail(page)
@@ -961,7 +969,7 @@ test('출석 하위 탭은 키보드로 이동하고 긴 감사 원문과 전체
     }),
     reason: index === 100 ? longReason : '',
     recordedById: 'synthetic-admin',
-    recordedBy: '가상 처리자',
+    recordedBy: `가상 처리자 ${index}`,
     recordedAt: '2026-10-07T00:10:00.000Z',
   }))
   await page.route('**/members/member/attendances/changes', (route) =>
@@ -982,71 +990,36 @@ test('출석 하위 탭은 키보드로 이동하고 긴 감사 원문과 전체
   const auditTable = auditPanel.getByRole('region', { name: '출석 변경 이력 표' })
   const rows = auditTable.locator('tbody tr')
   await expect(rows).toHaveCount(201)
-  const auditIds = await rows
-    .locator('summary')
-    .evaluateAll((summaries) =>
-      summaries.map(
-        (summary) => summary.getAttribute('aria-label')?.match(/ (audit-\d+) 상세$/)?.[1],
-      ),
-    )
-  expect(auditIds).toEqual(entries.map(({ id }) => id))
-  await expect(rows.locator('.attendance-audit-reason[tabindex]')).toHaveCount(0)
+  await expect(rows.locator('td:nth-child(2)')).toHaveText(
+    entries.map(({ recordedBy }) => recordedBy),
+  )
   for (const index of [0, 100, 200]) {
-    const row = rows.nth(index)
-    const summary = row.locator('summary')
-    await expect(summary).toHaveAttribute(
-      'aria-label',
-      new RegExp(`출석 생성 audit-${index} 상세$`),
-    )
-    await summary.press('Enter')
-    const { id, attendanceId, recordedById, afterJson } = entries[index]
-    const detailIds = row
-      .getByText(id, { exact: true })
-      .or(row.getByText(attendanceId, { exact: true }))
-      .or(row.getByText(recordedById, { exact: true }))
-    await expect(detailIds).toHaveCount(3)
-    const snapshots = row.locator('pre')
-    const after = snapshots.last()
-    const visibleDetails = detailIds.or(snapshots.first()).or(after).filter({ visible: true })
-    await expect(visibleDetails).toHaveText([
-      id,
-      attendanceId,
-      recordedById,
-      '최초 생성',
-      afterJson,
+    const opener = rows.nth(index).getByRole('button', { name: '상세 보기', exact: true })
+    await opener.focus()
+    await opener.press('Enter')
+    const detail = page.getByRole('dialog', { name: '출석 변경 상세', exact: true })
+    await expect(detail.locator('dd')).toHaveText([
+      '출석 생성',
+      '—',
+      '2020년 01월 01일 09:00:00',
+      entries[index].reason || '—',
+      entries[index].recordedBy,
+      '2026년 10월 07일 09:10:00',
     ])
     if (index === 100) {
-      const preview = row.locator('.attendance-audit-reason')
-      await expect(preview).toHaveText(longReason)
-      await expect(preview).not.toHaveAttribute('tabindex')
-      const reason = row.getByRole('region', { name: /사유$/ })
-      await expect(reason).toBeVisible()
-      await expect(reason).toHaveText(longReason)
-      await summary.press('Tab')
-      await expect(reason).toBeFocused()
-      const reasonDimensions = await reason.evaluate((element) => ({
-        height: element.clientHeight,
-        content: element.scrollHeight,
-      }))
-      expect(reasonDimensions.content).toBeGreaterThan(reasonDimensions.height)
-      await reason.press('End')
-      await expect.poll(() => reason.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
-      await reason.scrollIntoViewIfNeeded()
-      await page.screenshot({ path: testInfo.outputPath('attendance-audit-long-reason.png') })
-      await after.focus()
-      const afterDimensions = await after.evaluate((element) => ({
-        width: element.clientWidth,
-        content: element.scrollWidth,
-      }))
-      expect(afterDimensions.content).toBeGreaterThan(afterDimensions.width)
-      await after.press('ArrowRight')
-      await expect.poll(() => after.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0)
-      await after.scrollIntoViewIfNeeded()
-      await page.screenshot({ path: testInfo.outputPath('attendance-audit-long-detail.png') })
+      await page.setViewportSize({ width: 320, height: 640 })
+      expect(await detail.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+        true,
+      )
+      const close = detail.getByRole('button', { name: '닫기', exact: true }).last()
+      await close.focus()
+      await expect(close).toBeInViewport()
+      await page.screenshot({ path: testInfo.outputPath('attendance-audit-long-reason-320.png') })
     }
-    await summary.press('Enter')
+    await page.keyboard.press('Escape')
+    await expect(opener).toBeFocused()
   }
-  await expect(rows.nth(0)).toContainText('2020년 01월 01일')
+  await page.setViewportSize({ width: 1280, height: 900 })
   await second.focus()
   await page.keyboard.press('Home')
   await expect(first).toBeFocused()
@@ -1125,6 +1098,8 @@ test('21건 출석 감사에서 첫 행부터 마지막 행까지 대상과 순�
   page,
 }, testInfo) => {
   await memberDetail(page)
+  const legacyAdminId = 'legacy-admin-without-name'
+  const legacyAdminIndex = 10
   const entries = Array.from({ length: 21 }, (_, index) => ({
     id: `audit-${index}`,
     attendanceId: `attendance-${index}`,
@@ -1135,8 +1110,8 @@ test('21건 출석 감사에서 첫 행부터 마지막 행까지 대상과 순�
       checkedInAt: '2026-10-07T00:00:00.000Z',
     }),
     reason: '',
-    recordedById: null,
-    recordedBy: '태블릿',
+    recordedById: index === legacyAdminIndex ? legacyAdminId : null,
+    recordedBy: index === legacyAdminIndex ? legacyAdminId : `가상 태블릿 ${index}`,
     recordedAt: '2026-10-07T00:10:00.000Z',
   }))
   await page.route('**/members/member/attendances/changes', (route) =>
@@ -1147,29 +1122,26 @@ test('21건 출석 감사에서 첫 행부터 마지막 행까지 대상과 순�
   await page.getByRole('tab', { name: '출석 변경 이력', exact: true }).click()
   const rows = page.getByRole('region', { name: '출석 변경 이력 표' }).locator('tbody tr')
   await expect(rows).toHaveCount(21)
-  await expect(rows.locator('.attendance-audit-reason[tabindex]')).toHaveCount(0)
-  const firstSummary = rows.first().locator('summary')
-  await firstSummary.focus()
-  await firstSummary.press('Tab')
-  await expect(rows.nth(1).locator('summary')).toBeFocused()
+  await expect(rows.nth(legacyAdminIndex).getByRole('cell').nth(1)).toHaveText('—')
+  await expect(page.getByText(legacyAdminId, { exact: true })).toHaveCount(0)
+  const firstDetail = rows.first().getByRole('button', { name: '상세 보기', exact: true })
+  await firstDetail.focus()
+  await firstDetail.press('Tab')
+  await expect(rows.nth(1).getByRole('button', { name: '상세 보기', exact: true })).toBeFocused()
   for (const index of [0, 10, 20]) {
-    const row = rows.nth(index)
-    const summary = row.locator('summary')
-    await expect(summary).toHaveAttribute(
-      'aria-label',
-      new RegExp(`출석 생성 audit-${index} 상세$`),
-    )
-    await summary.focus()
-    await summary.press('Enter')
-    await expect(row.getByText(`audit-${index}`, { exact: true })).toBeVisible()
-    await expect(row.getByText(`attendance-${index}`, { exact: true })).toBeVisible()
-    await expect(row.locator('dd').nth(2)).toHaveText('—')
-    await expect(row.locator('dd').nth(2)).toBeVisible()
-    await expect(row.locator('pre').first()).toHaveText('최초 생성')
-    await expect(row.locator('pre').first()).toBeVisible()
-    await expect(row.locator('pre').last()).toHaveText(entries[index].afterJson)
-    await expect(row.locator('pre').last()).toBeVisible()
-    await summary.press('Enter')
+    const opener = rows.nth(index).getByRole('button', { name: '상세 보기', exact: true })
+    await opener.click()
+    const detail = page.getByRole('dialog', { name: '출석 변경 상세', exact: true })
+    await expect(detail.locator('dd')).toHaveText([
+      '출석 생성',
+      '—',
+      '2026년 10월 07일 09:00:00',
+      '—',
+      index === legacyAdminIndex ? '—' : entries[index].recordedBy,
+      '2026년 10월 07일 09:10:00',
+    ])
+    await detail.getByRole('button', { name: '닫기', exact: true }).last().click()
+    await expect(opener).toBeFocused()
   }
   await page.getByRole('tab', { name: '회원권', exact: true }).click()
   await page.getByRole('tab', { name: '출석', exact: true }).click()
@@ -1181,13 +1153,6 @@ test('21건 출석 감사에서 첫 행부터 마지막 행까지 대상과 순�
   for (const width of [375, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     await rows.first().scrollIntoViewIfNeeded()
-    const reason = rows.first().locator('.attendance-audit-reason')
-    const size = await reason.evaluate((element) => ({
-      width: element.clientWidth,
-      height: element.scrollHeight,
-    }))
-    expect(size.width).toBeGreaterThanOrEqual(160)
-    expect(size.height).toBeLessThanOrEqual(40)
     const firstBox = await rows.first().boundingBox()
     const lastBox = await rows.last().boundingBox()
     expect(firstBox?.height).toBeLessThan(120)
@@ -1379,7 +1344,7 @@ test('행과 조회 세대가 바뀌어도 불명확 정정은 최초 대상·�
     await dialog.getByRole('button', { name: '저장', exact: true }).click()
     await page
       .getByRole('alertdialog', { name: '이번 변경은 저장되지 않았어요.' })
-      .getByRole('button', { name: '확인', exact: true })
+      .getByRole('button', { name: '최신 정보 확인', exact: true })
       .click()
     await expect(dialog.getByRole('alert')).toHaveCount(0)
     await expect(dialog.getByLabel('출석 정정 사유')).toHaveValue('첫 행 정정')

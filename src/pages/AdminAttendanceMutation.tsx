@@ -4,6 +4,7 @@ import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import { attendanceTimeInput, attendanceCorrectionInstant } from '../domain/adminAttendance'
+import { formatKoreanTime } from '../domain/dateTime'
 import { useState } from 'react'
 import type { AttendanceEntry, AttendanceReceipt } from '../domain/adminAttendance'
 import { useAttendanceAdminMutation } from '../hooks/useAttendanceAdminMutation'
@@ -42,10 +43,24 @@ export function AdminAttendanceMutation({
     <AdminActionDialog
       open
       title="출석 시각 정정"
-      description={`${entry.attendanceDate} · 출석일·회원은 유지하고 시각만 정정합니다.`}
+      description="출석일·회원은 유지하고 시각만 정정합니다."
       closeDisabled={mutation.busy || mutation.locked}
       onClose={onClose}
     >
+      <dl className="detail-list admin-dialog-details">
+        <div>
+          <dt>출석일</dt>
+          <dd>
+            <time dateTime={entry.attendanceDate}>{entry.attendanceDate}</time>
+          </dd>
+        </div>
+        <div>
+          <dt>현재 출석 시각</dt>
+          <dd>
+            <time dateTime={entry.checkedInAt}>{formatKoreanTime(entry.checkedInAt)}</time>
+          </dd>
+        </div>
+      </dl>
       <form
         className="registration-form"
         onSubmit={(event) => {
@@ -92,7 +107,7 @@ export function AdminAttendanceMutation({
               onChange={(event) => setTime(event.target.value)}
             />
           </label>
-          <label>
+          <label className="form-field-wide">
             출석 정정 사유
             <Textarea
               required
@@ -110,7 +125,7 @@ export function AdminAttendanceMutation({
           }}
         />
         {resultMessage()}
-        <div className="form-actions">
+        <div className="admin-action-footer">
           {!receipt && (
             <Button
               size="lg"

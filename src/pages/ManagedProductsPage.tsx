@@ -1,13 +1,14 @@
 import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
+import { InfoNotice } from '../components/InfoNotice'
 import { Button } from '../components/ui/button'
-import { Badge } from '../components/ui/badge'
+import { BusinessStatusBadge } from '../components/ui/badge'
 import { Table } from '../components/ui/table'
 import { TabsList, TabsTrigger } from '../components/ui/tabs'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
 import { SelectControl } from '../components/SelectControl'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
-import { Info, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import { PageHeading } from '../components/shared'
 import { useBranch } from '../hooks/useBranch'
@@ -22,6 +23,7 @@ import {
 } from '../domain/membershipProductTerms'
 import type { ManagedProduct, ProductInput } from '../domain/productManagement'
 import { KioskDevicesPanel } from './KioskDevicesPanel'
+import '../styles/settings-design.css'
 
 type ProductDraft = Pick<ProductInput, 'name' | 'isActive' | 'salesTerms'> &
   (
@@ -137,7 +139,7 @@ function ProductForm({
                 onChange={(event) => setDraft({ ...draft, name: event.target.value })}
               />
             </label>
-            <label>
+            <label className="form-field-wide">
               상품 유형
               <SelectControl
                 value={draft.type}
@@ -223,7 +225,13 @@ function ProductForm({
                 onChange={(event) => setDraft({ ...draft, salesTerms: event.target.value })}
               />
             </label>
-            <label>
+            {draft.type === 'months' && (
+              <InfoNotice className="form-field-wide helper-text">
+                달력 개월·시작일 포함. 새 구매 계약에 토요일·공휴일 자동 연장 제외 조건을
+                명시하세요. 기존 계약·확정 종료일은 유지됩니다.
+              </InfoNotice>
+            )}
+            <label className="settings-confirmation">
               <input
                 type="checkbox"
                 checked={draft.isActive}
@@ -232,10 +240,6 @@ function ProductForm({
               판매 중
             </label>
           </fieldset>
-          <p className="helper-text">
-            달력 개월·시작일 포함. 새 구매 계약에 토요일·공휴일 자동 연장 제외 조건을 명시하세요.
-            기존 계약·확정 종료일은 유지됩니다.
-          </p>
           <AdminMutationFeedback
             mutation={mutation}
             open={open}
@@ -381,6 +385,7 @@ function ProductCatalog() {
             <thead>
               <tr>
                 <th>상품명</th>
+                <th>유형</th>
                 <th>이용 조건</th>
                 <th>판매 상태</th>
                 <th>관리</th>
@@ -392,17 +397,16 @@ function ProductCatalog() {
                   <td>
                     <strong>{product.name}</strong>
                   </td>
+                  <td>{product.type === 'months' ? '개월권' : '횟수권'}</td>
                   <td>
                     {product.type === 'months'
                       ? `${product.durationMonths}개월`
                       : `${product.totalSessions}회`}
                   </td>
                   <td>
-                    <Badge
-                      className={`status-badge ${product.isActive ? 'product-status-active' : 'product-status-stopped'}`}
-                    >
+                    <BusinessStatusBadge tone={product.isActive ? 'positive' : 'negative'}>
                       {product.isActive ? '판매 중' : '판매 중지'}
-                    </Badge>
+                    </BusinessStatusBadge>
                   </td>
                   <td>
                     <Button
@@ -420,10 +424,9 @@ function ProductCatalog() {
           </Table>
         </div>
       </div>
-      <p className="settings-list-help">
-        <Info size={18} aria-hidden="true" />
-        <span>상품 변경은 새 구매부터 적용되며, 기존 구매와 이용기간은 변경되지 않습니다.</span>
-      </p>
+      <InfoNotice className="settings-list-help">
+        상품 변경은 새 구매부터 적용되며, 기존 구매와 이용기간은 변경되지 않습니다.
+      </InfoNotice>
     </section>
   )
 }

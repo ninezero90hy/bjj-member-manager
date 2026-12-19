@@ -175,14 +175,20 @@ export function MembershipCompensationCorrectionDialog({
           }}
         >
           <fieldset className="registration-fields" disabled={mutation.locked}>
-            <div className="membership-action-current">
-              <strong>원래 보상</strong>
-              <p>
-                {formatKoreanDateTime(original.recordedAt ?? original.createdAt)} ·{' '}
-                {candidate.originalDays}일
-              </p>
-              <p>{original.reason}</p>
-            </div>
+            <dl className="detail-list admin-dialog-details">
+              <div>
+                <dt>원래 보상 처리일</dt>
+                <dd>{formatKoreanDateTime(original.recordedAt ?? original.createdAt)}</dd>
+              </div>
+              <div>
+                <dt>원래 보상 일수</dt>
+                <dd>{candidate.originalDays}일</dd>
+              </div>
+              <div>
+                <dt>원래 보상 사유</dt>
+                <dd>{original.reason.trim() || '—'}</dd>
+              </div>
+            </dl>
             {open && (
               <AppliedDaysField
                 originalDays={candidate.originalDays}
@@ -207,16 +213,24 @@ export function MembershipCompensationCorrectionDialog({
                 }}
               />
             </label>
-            <div className="membership-action-result">
-              <p>
-                보상 일수 {candidate.appliedDays}일 → {days}일
-              </p>
-              {endDate && (
-                <p>
-                  마지막 이용일 {period.endDate} → {endDate}
-                </p>
-              )}
-            </div>
+            <dl className="detail-list admin-dialog-details membership-action-result">
+              <div>
+                <dt>정정 전 보상 일수</dt>
+                <dd>{candidate.appliedDays}일</dd>
+              </div>
+              <div>
+                <dt>정정 후 보상 일수</dt>
+                <dd>{days}일</dd>
+              </div>
+              <div>
+                <dt>정정 전 마지막 이용일</dt>
+                <dd>{period.endDate}</dd>
+              </div>
+              <div>
+                <dt>정정 후 마지막 이용일</dt>
+                <dd>{endDate ?? '—'}</dd>
+              </div>
+            </dl>
             {issue && (
               <p className="form-error" id={issueId} role="status">
                 {issue}

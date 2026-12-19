@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { keepFocusInDialog } from './keepFocusInDialog'
 import { Button } from './ui/button'
+import '../styles/admin-dialog-details.css'
 
 /** 업무 입력을 유지한 채 표시만 닫으며 미확정 저장 중에는 닫기를 차단한다. */
 export function AdminActionDialog({

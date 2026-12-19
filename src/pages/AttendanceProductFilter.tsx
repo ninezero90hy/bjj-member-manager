@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { Check, ChevronDown } from 'lucide-react'
+import { BusinessStatusBadge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import type { ManagedProduct } from '../domain/productManagement'
@@ -13,19 +14,16 @@ export function AttendanceProductFilter({
   value,
   onChange,
   maxSelections,
-  showSelectionSummary = false,
 }: {
   branchId: string
   value: string[]
   onChange: (value: string[]) => void
   maxSelections?: number
-  showSelectionSummary?: boolean
 }) {
   const { session, refreshSession } = useAdminAuth()
   const version = session?.admin.version
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
-  const [anchorRight, setAnchorRight] = useState(false)
   const [retry, setRetry] = useState(0)
   const [state, setState] = useState<{
     branchId: string
@@ -61,19 +59,12 @@ export function AttendanceProductFilter({
 
   useEffect(() => {
     if (!open) return
-    function align() {
-      const right = trigger.current?.getBoundingClientRect().right
-      setAnchorRight(right !== undefined && right > document.documentElement.clientWidth)
-    }
     function outside(event: PointerEvent) {
       if (event.target instanceof Node && !box.current?.contains(event.target)) setOpen(false)
     }
-    align()
     field.current?.focus()
-    window.addEventListener('resize', align)
     document.addEventListener('pointerdown', outside)
     return () => {
-      window.removeEventListener('resize', align)
       document.removeEventListener('pointerdown', outside)
     }
   }, [open])
@@ -110,18 +101,6 @@ export function AttendanceProductFilter({
   const visible = products.filter((product) =>
     product.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
   )
-  const clearSelection = (
-    <Button
-      type="button"
-      variant={showSelectionSummary ? 'link' : 'outline'}
-      onClick={() => {
-        field.current?.focus()
-        onChange([])
-      }}
-    >
-      모두 해제
-    </Button>
-  )
   return (
     <div
       className="date-filter-field attendance-product-field"
@@ -151,7 +130,7 @@ export function AttendanceProductFilter({
         <ChevronDown size={16} aria-hidden="true" />
       </Button>
       {open && (
-        <div className="attendance-product-popover" data-align={anchorRight ? 'right' : 'left'}>
+        <div className="attendance-product-popover">
           <Input
             ref={field}
             type="search"
@@ -160,15 +139,21 @@ export function AttendanceProductFilter({
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
-          {value.length > 0 &&
-            (showSelectionSummary ? (
-              <div className="attendance-product-selection-summary">
-                <span>{value.length}개 선택</span>
-                {clearSelection}
-              </div>
-            ) : (
-              clearSelection
-            ))}
+          {value.length > 0 && (
+            <div className="attendance-product-selection-summary">
+              <span>{value.length}개 선택</span>
+              <Button
+                type="button"
+                variant="link"
+                onClick={() => {
+                  field.current?.focus()
+                  onChange([])
+                }}
+              >
+                전체 해제
+              </Button>
+            </div>
+          )}
           {maxSelections !== undefined && value.length >= maxSelections && (
             <p>상품은 최대 {maxSelections}개까지 선택할 수 있습니다.</p>
           )}
@@ -214,8 +199,13 @@ export function AttendanceProductFilter({
                     )
                   }
                 >
-                  <span>{product.name}</span>
-                  {!product.isActive && <small>판매 중지</small>}
+                  <span className="attendance-product-option-check" aria-hidden="true">
+                    {selected && <Check size={14} />}
+                  </span>
+                  <span className="attendance-product-option-name">{product.name}</span>
+                  {!product.isActive && (
+                    <BusinessStatusBadge tone="negative">판매 중지</BusinessStatusBadge>
+                  )}
                 </button>
               )
             })}

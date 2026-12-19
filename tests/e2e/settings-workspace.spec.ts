@@ -52,8 +52,17 @@ test('태블릿 네 상태와 모바일 항목의 이름·동작을 함께 표�
   await page.getByRole('tab', { name: '출석 태블릿', exact: true }).click()
   const table = page.getByRole('table', { name: '출석 태블릿 목록' })
   await expect(table.getByRole('columnheader', { name: '최근 사용' })).toHaveCount(1)
-  for (const label of ['미발급', '연결 확인 대기', '연결됨', '해제됨'])
-    await expect(table.getByText(label, { exact: true })).toBeVisible()
+  const tones = {
+    미발급: 'info',
+    '연결 확인 대기': 'warning',
+    연결됨: 'positive',
+    해제됨: 'neutral',
+  }
+  for (const [label, tone] of Object.entries(tones)) {
+    const badge = table.getByText(label, { exact: true })
+    await expect(badge).toBeVisible()
+    await expect(badge).toHaveClass(new RegExp(`business-status-${tone}`))
+  }
   const connectedRow = table.getByRole('row').filter({ hasText: '연결 태블릿' })
   await expect(connectedRow.locator('.device-last-used-label')).toBeVisible()
   await expect(connectedRow.locator('time')).toHaveText('2026년 10월 11일 02:12:42')
@@ -104,6 +113,16 @@ test('상품 표는 공통 밀도와 조작 크기를 유지하고 긴 상품 �
   await page.goto('/admin/suwon/settings')
   const table = page.getByRole('table', { name: '회원권 상품 목록', exact: true })
   await expect(table.getByRole('cell', { name: PRODUCT.name, exact: true })).toBeVisible()
+  await expect(table.getByRole('columnheader')).toHaveText([
+    '상품명',
+    '유형',
+    '이용 조건',
+    '판매 상태',
+    '관리',
+  ])
+  await expect(table.getByText('판매 중', { exact: true }).first()).toHaveClass(
+    /business-status-positive/,
+  )
   await page.evaluate(() => document.fonts.ready)
   for (const width of [1280, 820, 390]) {
     await page.setViewportSize({ width, height: 900 })
@@ -188,11 +207,11 @@ test.describe('브라우저 시간대와 태블릿 사용 시각', () => {
     const unusedDevice = table.getByRole('row').filter({
       has: page.getByRole('cell', { name: '미사용 출석 태블릿', exact: true }),
     })
-    await expect(unusedDevice.getByRole('cell').nth(1)).toHaveText('사용 이력 없음')
+    await expect(unusedDevice.getByRole('cell').nth(1)).toHaveText('—')
   })
 })
 
-test('태블릿 해제는 hover·키보드 포커스에서도 위험 색상을 유지하고 비활성·일반 버튼을 구분한다', async ({
+test('태블릿 해제는 hover·키보드 포커스에서도 위험 색상을 유지하고 해제된 행의 관리 칸은 비어 있다', async ({
   page,
 }, testInfo) => {
   await mockSettingsSession(page)
@@ -222,7 +241,6 @@ test('태블릿 해제는 hover·키보드 포커스에서도 위험 색상을 �
   )
   const danger = { background: 'rgb(180, 35, 50)', foreground: 'rgb(255, 255, 255)' }
   const dangerHover = { background: 'rgb(148, 29, 41)', foreground: 'rgb(255, 255, 255)' }
-  const disabled = { background: 'rgb(244, 244, 245)', foreground: 'rgb(105, 113, 126)' }
   function appearance(control: Locator) {
     return control.evaluate((element) => ({
       background: getComputedStyle(element).backgroundColor,
@@ -238,15 +256,12 @@ test('태블릿 해제는 hover·키보드 포커스에서도 위험 색상을 �
     name: `${DEVICE.name} 연결 코드 발급`,
     exact: true,
   })
-  const disabledRevoke = table.getByRole('button', {
-    name: `${revokedDevice.name} 해제`,
-    exact: true,
-  })
+  const revokedRow = table.getByRole('row').filter({ hasText: revokedDevice.name })
   await expect(revoke).toBeEnabled()
-  await expect(disabledRevoke).toBeDisabled()
+  await expect(revokedRow.getByRole('cell').last()).toBeEmpty()
+  await expect(revokedRow.getByRole('button')).toHaveCount(0)
   await page.mouse.move(0, 0)
   await expect.poll(() => appearance(revoke)).toEqual(danger)
-  await expect.poll(() => appearance(disabledRevoke)).toEqual(disabled)
   await page.screenshot({ path: testInfo.outputPath('tablet-revoke-normal.png'), fullPage: true })
   const register = page.getByRole('button', { name: '태블릿 등록', exact: true })
   await register.hover()
@@ -289,12 +304,6 @@ test('태블릿 해제는 hover·키보드 포커스에서도 위험 색상을 �
     outlineOffset: '3px',
   })
   await page.screenshot({ path: testInfo.outputPath('tablet-revoke-focus.png'), fullPage: true })
-  await disabledRevoke.hover()
-  await expect.poll(() => appearance(disabledRevoke)).toEqual(disabled)
-  await page.screenshot({
-    path: testInfo.outputPath('tablet-revoke-disabled-hover.png'),
-    fullPage: true,
-  })
   await revoke.click()
   const dialog = page.getByRole('alertdialog', { name: `${DEVICE.name} 해제`, exact: true })
   await expect(dialog).toBeVisible()
@@ -302,19 +311,19 @@ test('태블릿 해제는 hover·키보드 포커스에서도 위험 색상을 �
   const confirm = dialog.getByRole('button', { name: '해제 확정', exact: true })
   await expect(confirmation).toBeFocused()
   await expect(confirmation).not.toBeChecked()
-  await expect(confirm).toBeEnabled()
+  await expect(confirm).toBeDisabled()
   expect(
     await confirmation.evaluate((element) => {
       if (!(element instanceof HTMLInputElement)) throw new Error('기기 해제 필수 확인 관측 실패')
       return { required: element.required, valueMissing: element.validity.valueMissing }
     }),
   ).toEqual({ required: true, valueMissing: true })
-  await confirm.click()
+  await confirmation.press('Enter')
   expect(writeRequests).toEqual([])
   await expect(dialog).toBeVisible()
   await page.mouse.move(0, 0)
-  await expect.poll(() => appearance(confirm)).toEqual(danger)
   await confirmation.check()
+  await expect.poll(() => appearance(confirm)).toEqual(danger)
   await expect(confirmation).toBeChecked()
   await confirm.hover()
   await expect.poll(() => appearance(confirm)).toEqual(dangerHover)
@@ -476,9 +485,7 @@ test('기본설정 시안 1은 두 업무 탭과 목록을 유지하고 모달 �
   )
 })
 
-test('첫 태블릿 설치 안내와 등록 설명의 줄바꿈을 좁은 화면에서도 읽을 수 있다', async ({
-  page,
-}) => {
+test('첫 태블릿 설치 안내와 등록 확인을 좁은 화면에서도 사용할 수 있다', async ({ page }) => {
   await mockSettingsSession(page)
   await mockSettingsLists(page)
   let writes = 0
@@ -504,34 +511,11 @@ test('첫 태블릿 설치 안내와 등록 설명의 줄바꿈을 좁은 화면
   const dialog = page.getByRole('dialog', { name: '태블릿 등록', exact: true })
   const name = dialog.getByRole('textbox', { name: '기기 이름', exact: true })
   const checkbox = dialog.getByRole('checkbox')
-  const lineBreak = dialog.locator('header p > br')
   await expect(name).toBeFocused()
-  await expect(dialog).toHaveAccessibleDescription(
-    '출석에 사용할 태블릿을 등록합니다. 등록 후 연결 코드를 발급해주세요.',
-  )
-  await expect(lineBreak).toHaveCount(1)
+  await expect(dialog).toHaveAccessibleDescription('출석에 사용할 태블릿을 등록합니다.')
+  await expect(dialog).not.toContainText('등록 후 연결 코드를 발급해주세요.')
   for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: 844 })
-    const description = await lineBreak.evaluate((element) => {
-      const first = element.previousSibling
-      const second = element.nextSibling
-      if (!(first instanceof Text) || !(second instanceof Text))
-        throw new Error('줄바꿈 양쪽에 등록 안내 문장이 없습니다.')
-      const before = new Range()
-      const after = new Range()
-      before.selectNode(first)
-      after.selectNode(second)
-      return {
-        first: first.textContent,
-        second: second.textContent,
-        above: before.getBoundingClientRect().bottom <= after.getBoundingClientRect().top,
-      }
-    })
-    expect(description).toEqual({
-      first: '출석에 사용할 태블릿을 등록합니다.',
-      second: '등록 후 연결 코드를 발급해주세요.',
-      above: true,
-    })
     await expectNoHorizontalOverflow(page, dialog)
   }
   await name.fill('미저장 가상 태블릿')
@@ -539,8 +523,8 @@ test('첫 태블릿 설치 안내와 등록 설명의 줄바꿈을 좁은 화면
   await expect(checkbox).toBeFocused()
   await checkbox.press('Shift+Tab')
   await expect(name).toBeFocused()
-  await dialog.getByRole('button', { name: '저장', exact: true }).click()
-  await expect(checkbox).toBeFocused()
+  await expect(dialog.getByRole('button', { name: '저장', exact: true })).toBeDisabled()
+  await name.press('Enter')
   await dialog.getByRole('button', { name: '취소', exact: true }).click()
   await expect(register).toBeFocused()
   await register.click()
@@ -626,6 +610,7 @@ test('두 전체 목록에서 기기 저장은 상품 조회와 닫힌 모달 �
     .getByRole('status')
     .filter({ hasText: '태블릿 변경이 저장되었습니다.' })
   await expect(deviceNotice).toHaveText('태블릿 변경이 저장되었습니다.')
+  await expect(devices.getByText('등록한 태블릿의 연결 코드를 발급해주세요.')).toBeVisible()
   await expect(devices.getByRole('alert').locator('p')).toHaveText(
     '기기 목록을 불러오지 못했습니다. 다시 확인해주세요.',
   )
@@ -758,6 +743,7 @@ test('전환 전에 열어둔 설정의 발급 안내는 전환 전후 정책을
   await expect(receipt).toContainText('전환 전에는 발급 후 90일 제한이 적용됩니다.')
   await expect(receipt).toContainText('해제하거나 코드를 교체할 때까지 유지됩니다.')
   await expect(receipt).toContainText('전환 시점에 유효한 기존 코드에도 적용됩니다.')
+  await expect(receipt.getByText('만료 시각', { exact: true })).toHaveCount(0)
 })
 
 test('전체 상품과 태블릿의 마지막 행까지 표시하고 관리할 수 있다', async ({ page }) => {
@@ -1050,7 +1036,8 @@ test('확정된 태블릿 해제 뒤 목록 재조회는 해제를 반복하지 
     '해제하면 이 태블릿에서 회원 조회와 출석을 할 수 없습니다. 기존 출석 기록은 보존합니다.'
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 900 })
-    await expect(dialog).toHaveAccessibleDescription(warning)
+    await expect(dialog).toHaveAccessibleDescription('출석 태블릿의 연결을 해제합니다.')
+    await expect(dialog.locator('dt')).toHaveText(['기기 이름', '연결 상태'])
     await expect(dialog.getByText(warning, { exact: true })).toHaveCount(1)
     await expectNoHorizontalOverflow(page, dialog)
   }
@@ -1059,7 +1046,7 @@ test('확정된 태블릿 해제 뒤 목록 재조회는 해제를 반복하지 
   ).toHaveCount(0)
   const checkbox = dialog.getByRole('checkbox')
   const confirm = dialog.getByRole('button', { name: '해제 확정', exact: true })
-  await confirm.click()
+  await expect(confirm).toBeDisabled()
   await expect(checkbox).toBeFocused()
   await dialog.getByRole('button', { name: '취소', exact: true }).click()
   await expect(revoke).toBeFocused()
@@ -1356,9 +1343,9 @@ for (const code of ['CONFLICT', 'VERSION_CONFLICT']) {
     await refresh.click()
     if (code === 'CONFLICT') {
       await expect(warning).toHaveAccessibleDescription(
-        '다른 화면에서 먼저 저장한 내용이 있어요. 최신 내용을 확인한 뒤 다시 저장해 주세요.',
+        '다른 화면에서 먼저 저장한 내용이 있으니 최신 내용을 확인한 뒤 다시 저장해 주세요.',
       )
-      await warning.getByRole('button', { name: '확인', exact: true }).click()
+      await warning.getByRole('button', { name: '최신 정보 확인', exact: true }).click()
       rejectLookup = true
       await refresh.click()
       await expect(form.getByRole('alert')).toHaveText(lookupError)
@@ -1400,7 +1387,7 @@ test('태블릿 연결 코드 교체 충돌은 새 코드를 표시하거나 다
   await form.getByRole('checkbox').check()
   await form.getByRole('button', { name: '연결 코드 발급 확정', exact: true }).click()
   const warning = page.getByRole('alertdialog', { name: '이번 변경은 저장되지 않았어요.' })
-  await warning.getByRole('button', { name: '확인', exact: true }).click()
+  await warning.getByRole('button', { name: '최신 정보 확인', exact: true }).click()
   await expect(form.getByRole('textbox', { name: '태블릿 연결 코드', exact: true })).toHaveCount(0)
   await expect(
     form.getByRole('button', { name: '연결 코드 발급 확정', exact: true }),

@@ -1,3 +1,4 @@
+import { InfoNotice } from '../components/InfoNotice'
 import { MemberSortControl } from '../components/MemberSortControl'
 import { useMemberSort } from '../hooks/useMemberSort'
 import { effectiveMemberSort, sortEndDate, sortMembers } from '../domain/memberSort'
@@ -10,9 +11,9 @@ import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
 import { Table } from '../components/ui/table'
 import { Card } from '../components/ui/card'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { formatPhoneNumber } from '../domain/phone'
-import { ArrowLeft, ArrowRight, Info, Search } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Search } from 'lucide-react'
 import {
   Link,
   useLocation,
@@ -29,6 +30,7 @@ import { statusLabels } from '../config/statusLabels'
 import {
   MEMBER_STATES,
   MAX_MEMBER_PRODUCT_FILTERS,
+  type MemberRegistration,
   parseMemberListSearch,
   type MemberListSearch,
 } from '../domain/memberManagement'
@@ -142,21 +144,37 @@ function MemberRegistrationForm({
   const navigate = useNavigate()
   const registration = useMemberRegistration(branch.id)
   const [input, setInput] = useState({ name: '', phone: '', registeredDate: today, note: '' })
+  const errorId = useId()
+  function editField(field: keyof MemberRegistration, value: string) {
+    setInput((current) => ({ ...current, [field]: value }))
+    registration.clearFieldError(field)
+  }
+  function fieldError(field: keyof MemberRegistration) {
+    if (registration.error?.field !== field) return null
+    return (
+      <span className="form-error" role="alert" id={errorId}>
+        {registration.error.message}
+      </span>
+    )
+  }
+  function errorAttributes(field: keyof MemberRegistration) {
+    if (registration.error?.field !== field) return {}
+    return { 'aria-invalid': true, 'aria-describedby': errorId }
+  }
   return (
     <AdminActionDialog
       open={open}
       title="회원 등록"
-      description={`${branch.name} · 새 회원`}
       closeDisabled={registration.locked}
       onClose={onClose}
     >
       <section aria-label="회원 등록" className="member-registration-content">
-        <p className="member-registration-notice">
-          <Info size={14} aria-hidden="true" />
-          <span>회원 등록 후 회원권을 구매할 수 있습니다.</span>
-        </p>
+        <InfoNotice className="member-registration-notice">
+          회원 등록 후 회원권을 구매할 수 있습니다.
+        </InfoNotice>
         <form
           className="registration-form"
+          noValidate
           onSubmit={(event) => {
             event.preventDefault()
             void registration.submit(input).then((member) => {
@@ -173,9 +191,12 @@ function MemberRegistrationForm({
                 disabled={registration.locked}
                 required
                 maxLength={100}
+                aria-label="이름"
+                {...errorAttributes('name')}
                 value={input.name}
-                onChange={(event) => setInput({ ...input, name: event.target.value })}
+                onChange={(event) => editField('name', event.target.value)}
               />
+              {fieldError('name')}
             </label>
             <label>
               전화번호
@@ -184,10 +205,12 @@ function MemberRegistrationForm({
                 required
                 type="tel"
                 maxLength={32}
+                {...errorAttributes('phone')}
                 value={input.phone}
-                onChange={(event) => setInput({ ...input, phone: event.target.value })}
+                onChange={(event) => editField('phone', event.target.value)}
                 aria-label="전화번호"
               />
+              {fieldError('phone')}
             </label>
             <label>
               등록일
@@ -195,9 +218,12 @@ function MemberRegistrationForm({
                 disabled={registration.locked}
                 required
                 type="date"
+                aria-label="등록일"
+                {...errorAttributes('registeredDate')}
                 value={input.registeredDate}
-                onChange={(event) => setInput({ ...input, registeredDate: event.target.value })}
+                onChange={(event) => editField('registeredDate', event.target.value)}
               />
+              {fieldError('registeredDate')}
             </label>
             <label>
               메모
@@ -205,14 +231,17 @@ function MemberRegistrationForm({
                 disabled={registration.locked}
                 rows={3}
                 maxLength={2000}
+                aria-label="메모"
+                {...errorAttributes('note')}
                 value={input.note}
-                onChange={(event) => setInput({ ...input, note: event.target.value })}
+                onChange={(event) => editField('note', event.target.value)}
               />
+              {fieldError('note')}
             </label>
           </fieldset>
-          {registration.error && (
+          {registration.error && !registration.error.field && (
             <p className="form-error" role="alert">
-              {registration.error}
+              {registration.error.message}
             </p>
           )}
           <div className="toolbar admin-action-footer">
@@ -398,7 +427,6 @@ export function ManagedMembersPage() {
             value={search.productIds ?? []}
             onChange={(productIds) => setSearch({ ...search, productIds })}
             maxSelections={MAX_MEMBER_PRODUCT_FILTERS}
-            showSelectionSummary
           />
           <label className="date-filter-field">
             <span>회원권 상태</span>

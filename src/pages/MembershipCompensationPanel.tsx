@@ -11,6 +11,7 @@ import { hasExhaustedMembershipSessions, planMembershipCompensation } from '../d
 import { useMemberAdminMutation } from '../hooks/useMemberAdminMutation'
 import { saveMembershipCompensation } from '../services/membershipCompensation'
 import { useMemberHistory } from './useMemberHistory'
+import { InfoNotice } from '../components/InfoNotice'
 
 const TITLE = '보상 일수 연장'
 const VISIBLE_HISTORY_ROWS = 5
@@ -30,7 +31,7 @@ function CompensationHistory({
     <section className="membership-compensation-history" aria-labelledby={heading}>
       <h3 id={heading}>보상 내역</h3>
       {Array.isArray(history) && <p>전체 {rows.length}건</p>}
-      {rows.length > 0 && <p>같은 사유로 이미 보상했는지 확인해 주세요.</p>}
+      {rows.length > 0 && <InfoNotice>같은 사유로 이미 보상했는지 확인해 주세요.</InfoNotice>}
       <div
         className="membership-compensation-history-scroll"
         data-scroll={scroll}
@@ -58,9 +59,9 @@ function CompensationHistory({
                     : `${row.daysDelta ?? 0}일`}
                 </td>
                 <td>
-                  <div className="table-text">{row.reason.trim() || '-'}</div>
+                  <div className="table-text">{row.reason.trim() || '—'}</div>
                 </td>
-                <td>{row.recordedBy ?? '-'}</td>
+                <td>{row.recordedBy ?? '—'}</td>
               </tr>
             ))}
             {rows.length === 0 && (
@@ -102,6 +103,7 @@ export function MembershipCompensationPanel({
   const [input, setInput] = useState({ days: '1', reason: '', confirmed: false })
   const mutation = useMemberAdminMutation(member, true, true)
   const history = useMemberHistory(member.branchId, member.id, revision, open)
+  const daysId = useId()
   const daysErrorId = useId()
   const period = member.membership
   const periodVersion = member.currentPeriodVersion
@@ -164,12 +166,16 @@ export function MembershipCompensationPanel({
         onClose={() => setOpen(false)}
       >
         <section aria-label={TITLE}>
-          <div className="membership-action-current">
-            <strong>현재 이용기간</strong>
-            <p>
-              {period.startDate} ~ {period.endDate}
-            </p>
-          </div>
+          <dl className="detail-list admin-dialog-details">
+            <div>
+              <dt>시작일</dt>
+              <dd>{period.startDate}</dd>
+            </div>
+            <div>
+              <dt>현재 마지막 이용일</dt>
+              <dd>{period.endDate}</dd>
+            </div>
+          </dl>
           <CompensationHistory
             history={compensationHistory}
             onRetry={() => {
@@ -207,9 +213,10 @@ export function MembershipCompensationPanel({
             }}
           >
             <fieldset className="registration-fields" disabled={mutation.locked}>
-              <label>
-                보상 일수
+              <div className="form-input-field">
+                <label htmlFor={daysId}>보상 일수</label>
                 <Input
+                  id={daysId}
                   type="text"
                   inputMode="numeric"
                   pattern="[0-9]+"
@@ -221,12 +228,12 @@ export function MembershipCompensationPanel({
                     setInput({ ...input, days: event.target.value, confirmed: false })
                   }
                 />
-              </label>
-              {issue && (
-                <p className="form-error" id={daysErrorId}>
-                  {issue}
-                </p>
-              )}
+                {issue && (
+                  <span className="form-error" id={daysErrorId}>
+                    {issue}
+                  </span>
+                )}
+              </div>
               <label>
                 보상 사유
                 <Textarea
@@ -239,12 +246,12 @@ export function MembershipCompensationPanel({
                 />
               </label>
               {plan && (
-                <div className="membership-action-result">
-                  <strong>마지막 이용일</strong>
-                  <p>
-                    {plan.beforeEndDate} → {plan.endDate} (+{plan.daysDelta}일)
-                  </p>
-                </div>
+                <dl className="detail-list admin-dialog-details membership-action-result">
+                  <div>
+                    <dt>보상 후 마지막 이용일</dt>
+                    <dd>{plan.endDate}</dd>
+                  </div>
+                </dl>
               )}
               {pauseRestriction && (
                 <p className="form-error" role="alert">

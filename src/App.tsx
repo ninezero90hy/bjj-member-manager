@@ -185,7 +185,7 @@ const router = createBrowserRouter(
       </Route>
       <Route path="/kiosk" element={<KioskBranchesPage />} />
       <Route path="/kiosk/:branchSlug" element={<KioskPage />} />
-      <Route path="*" element={<NotFoundPage />} />
+      <Route path="*" element={<NotFoundPage admin />} />
     </Route>,
   ),
 )

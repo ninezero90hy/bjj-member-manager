@@ -89,7 +89,7 @@ test('연결 코드 모달은 발급 미확정을 같은 원문·키로 확인�
     const checkbox = confirmation.getByRole('checkbox')
     const confirm = confirmation.getByRole('button', { name: '연결 코드 발급 확정', exact: true })
     await expect(checkbox).toBeFocused()
-    await confirm.click()
+    await expect(confirm).toBeDisabled()
     await expect(checkbox).toBeFocused()
     await confirmation.getByRole('button', { name: '취소', exact: true }).click()
     await expect(issue).toBeFocused()
@@ -139,11 +139,18 @@ test('연결 코드 모달은 발급 미확정을 같은 원문·키로 확인�
     const credential = parseDeviceCredential(JSON.parse(saves[0].body)).credential
     await expect(receipt).toBeVisible()
     await expect(receipt).toHaveAccessibleDescription(`${DEVICE.name}에 연결 코드를 입력해주세요.`)
+    await expect(receipt.locator('dt')).toHaveText(['기기 이름', '연결 조건'])
     await expect(receipt).toContainText('해제하거나 코드를 교체할 때까지 유지됩니다')
     await expect(receipt).not.toContainText('90일간 유효')
     await expect.poll(async () => (await connectionCode.inputValue()) === credential).toBe(true)
     await expect(connectionCode).not.toBeEditable()
     await expect(connectionCode).toBeFocused()
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    await receipt.getByRole('button', { name: '복사', exact: true }).click()
+    await expect(receipt.getByRole('status')).toHaveText('연결 코드를 복사했습니다.')
+    expect((await page.evaluate(() => navigator.clipboard.readText())) === credential).toBe(true)
+    await page.evaluate(() => navigator.clipboard.writeText(''))
+    await page.context().clearPermissions()
     expect(listRequests).toBe(listsBeforeIssue)
     await expectStorageUnchanged(page, storageBeforeIssue, credential, saves[0].key)
     await page.setViewportSize({ width: 1440, height: 1024 })
@@ -190,3 +197,54 @@ test('연결 코드 모달은 발급 미확정을 같은 원문·키로 확인�
     throw new Error('연결 코드 전달 검증에 실패했습니다. 민감한 값은 출력하지 않습니다.')
   }
 })
+
+for (const version of [2, 3]) {
+  test(`유한 연결 코드의 만료 시각은 확인된 새 버전의 서버 값만 표시한다 (${version})`, async ({
+    page,
+  }) => {
+    await mockSettingsSession(page)
+    await mockSettingsLists(page)
+    const issued = { ...DEVICE, version, credentialExpiresAt: '2027-01-09T00:00:00.000Z' }
+    let current = DEVICE
+    let lists = 0
+    await page.route('**/api/admin/dojos/rouge-suwon/kiosk-devices', (route) => {
+      lists += 1
+      return route.fulfill({
+        json: {
+          branchId: SUWON.id,
+          devices: [current],
+          deviceStates: deviceStates([current]),
+          persistenceEnabled: false,
+        },
+      })
+    })
+    await page.route(`**/kiosk-devices/${DEVICE.id}/credentials`, (route) => {
+      current = issued
+      return route.fulfill({ json: { branchId: SUWON.id, targetId: DEVICE.id, version: 2 } })
+    })
+    await page.goto('/admin/suwon/settings')
+    await page.getByRole('tab', { name: '출석 태블릿', exact: true }).click()
+    await page.getByRole('button', { name: `${DEVICE.name} 연결 코드 발급`, exact: true }).click()
+    const confirmation = page.getByRole('dialog', { name: `${DEVICE.name} 연결 코드 발급·교체` })
+    const beforeIssuance = lists
+    await confirmation.getByRole('checkbox').check()
+    await confirmation.getByRole('button', { name: '연결 코드 발급 확정' }).click()
+    const receipt = page.getByRole('dialog', { name: '연결 코드 전달' })
+    if (version === 3) {
+      await expect(receipt).toHaveAccessibleDescription(
+        '목록에서 기기의 최신 연결 상태를 확인해 주세요.',
+      )
+      await expect(receipt.getByRole('status')).toContainText('이 코드는 다시 교체됐거나')
+      await expect(receipt.getByRole('textbox', { name: '태블릿 연결 코드' })).toHaveCount(0)
+      await expect(receipt.getByRole('button', { name: '복사' })).toHaveCount(0)
+      expect(lists).toBe(beforeIssuance + 1)
+      return
+    }
+    await expect(receipt.locator('dt')).toHaveText(['기기 이름', '연결 조건', '만료 시각'])
+    await expect(receipt.locator('dd').first()).toHaveText(DEVICE.name)
+    await expect(receipt.locator('time')).toHaveAttribute('datetime', issued.credentialExpiresAt)
+    await expect(receipt.locator('time')).toHaveText('2027년 01월 09일 09:00:00')
+    await expect(receipt.getByRole('textbox', { name: '태블릿 연결 코드' })).toBeVisible()
+    expect(lists).toBe(beforeIssuance + 1)
+  })
+}

@@ -127,11 +127,7 @@ export function MemberDetailWorkspace({
             <div>
               <div className="member-summary-title">
                 <h1 className="person-name">{member.name}</h1>
-                {member.status === 'withdrawn' ? (
-                  <span className="status-badge">탈퇴</span>
-                ) : (
-                  <AdminStatusBadge status={member.status} />
-                )}
+                <AdminStatusBadge status={member.status} />
               </div>
               <p className="member-summary-phone">{formatPhoneNumber(member.phone)}</p>
               {availability && (

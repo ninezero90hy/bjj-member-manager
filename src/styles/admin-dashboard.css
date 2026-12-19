@@ -1,3 +1,7 @@
+.dashboard-expiry-panel .dashboard-member-list-link {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
 .dashboard-expiry-panel .dashboard-expiry-scroll {
   height: var(--dashboard-list-height, auto);
   min-width: 0;

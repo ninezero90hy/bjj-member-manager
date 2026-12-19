@@ -102,6 +102,15 @@ export const MEMBER_REGISTRATION_BUSY = {
   message: '같은 전화번호의 다른 등록을 확인 중입니다. 잠시 후 다시 저장해주세요.',
 } as const
 
+export class MemberRegistrationFieldError extends RangeError {
+  readonly field: keyof MemberRegistration
+
+  constructor(field: keyof MemberRegistration, message: string) {
+    super(message)
+    this.field = field
+  }
+}
+
 function invalidRegistration(): never {
   throw new RangeError('회원 이름·전화번호·등록일·메모를 확인해주세요.')
 }
@@ -130,21 +139,18 @@ export function parseMemberRegistration(value: unknown): MemberRegistration {
     return code < FIRST_PRINTABLE_CHARACTER || code === DELETE_CHARACTER
   })
   if (!name || name.length > MAX_MEMBER_NAME_LENGTH || hasControlCharacter)
-    return invalidRegistration()
+    throw new MemberRegistrationFieldError('name', '회원 이름을 확인해주세요.')
   if (value.phone.length > MAX_PHONE_INPUT_LENGTH || !/^[0-9 ()+-]+$/.test(value.phone))
-    return invalidRegistration()
+    throw new MemberRegistrationFieldError('phone', '전화번호를 확인해주세요.')
   const phone = value.phone.replace(/\D/g, '')
-  if (
-    phone.length < 4 ||
-    phone.length > MAX_PHONE_LENGTH ||
-    note.length > MAX_MEMBER_NOTE_LENGTH ||
-    note.includes('\0')
-  )
-    return invalidRegistration()
+  if (phone.length < 4 || phone.length > MAX_PHONE_LENGTH)
+    throw new MemberRegistrationFieldError('phone', '전화번호를 확인해주세요.')
+  if (note.length > MAX_MEMBER_NOTE_LENGTH || note.includes('\0'))
+    throw new MemberRegistrationFieldError('note', '메모를 확인해주세요.')
   try {
     addDays(value.registeredDate, 0)
   } catch {
-    return invalidRegistration()
+    throw new MemberRegistrationFieldError('registeredDate', '등록일을 확인해주세요.')
   }
   return { name, phone, registeredDate: value.registeredDate, note }
 }

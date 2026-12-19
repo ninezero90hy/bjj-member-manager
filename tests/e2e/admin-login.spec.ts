@@ -161,14 +161,19 @@ test('Google 응답 지연은 안내로 끝내고 늦은 성공으로 세션을 
 
 test('Google UI 대역: 승인 세션 표시·CSRF 로그아웃·비민감 회차 저장', async ({ page }) => {
   await mockGoogleLogin(page)
+  const initial = syntheticSession()
+  const session: AdminSession = {
+    ...initial,
+    dojos: [...initial.dojos, { id: '10thplanet-seongnam', slug: 'seongnam', name: '성남점' }],
+  }
   let signedIn = false
   await page.route('**/api/admin/me', (route) => {
-    if (signedIn) return route.fulfill({ json: syntheticSession() })
+    if (signedIn) return route.fulfill({ json: session })
     return route.fulfill({ status: 401, json: { code: 'AUTH_REQUIRED' } })
   })
   await page.route('**/api/admin/auth/google', (route) => {
     signedIn = true
-    return route.fulfill({ json: syntheticSession() })
+    return route.fulfill({ json: session })
   })
   await page.route('**/api/admin/auth/logout', async (route) => {
     expect(route.request().method()).toBe('POST')
@@ -177,8 +182,9 @@ test('Google UI 대역: 승인 세션 표시·CSRF 로그아웃·비민감 회�
     await route.fulfill({ status: 204 })
   })
   await page.goto('/login')
+  await page.getByRole('combobox', { name: '관리 지점' }).selectOption('seongnam')
   await page.getByRole('button', { name: '가상 Google 로그인' }).click()
-  await expect(page).toHaveURL(/\/admin\/suwon$/)
+  await expect(page).toHaveURL(/\/admin\/seongnam$/)
   await expect(page.getByText('가상 승인 관리자', { exact: true })).toBeVisible()
   const storage = await page.evaluate(() => ({
     local: Object.entries(localStorage),
@@ -198,6 +204,10 @@ test('Google UI 대역: 승인 세션 표시·CSRF 로그아웃·비민감 회�
   await expect(page).toHaveURL(/\/login$/)
   await expect(page.getByRole('heading', { name: '관리자 로그인' })).toBeFocused()
   await expect(page.getByText('가상 승인 관리자', { exact: true })).toHaveCount(0)
+
+  await page.getByRole('combobox', { name: '관리 지점' }).selectOption('gwangju')
+  await page.getByRole('button', { name: '가상 Google 로그인' }).click()
+  await expect(page).toHaveURL(/\/admin\/suwon$/)
 })
 
 test('로그아웃 요청이 실패해도 현재 관리자 정보를 화면에서 제거한다', async ({ page }) => {

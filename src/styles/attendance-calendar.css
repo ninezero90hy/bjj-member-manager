@@ -88,6 +88,10 @@
   white-space: nowrap;
 }
 
+.attendance-calendar-member-name > .business-status {
+  flex-shrink: 0;
+}
+
 .attendance-calendar-contract {
   min-width: 0;
   overflow: hidden;
@@ -96,17 +100,6 @@
   color: #50545c;
   font-size: 12px;
 }
-.attendance-calendar-expired {
-  flex-shrink: 0;
-  padding: 0 4px;
-  border: 1px solid #dfe3e8;
-  border-radius: 6px;
-  background: #f7f7f8;
-  color: #50545c;
-  font-size: 12px;
-  line-height: 18px;
-}
-
 .attendance-calendar-member-choice[aria-pressed='true'] {
   border-left-color: var(--action-color);
   background: var(--action-subtle);
@@ -366,20 +359,16 @@
   height: var(--attendance-details-row-height);
 }
 
+.attendance-details-table td:has(> .status-badge) {
+  padding-block: 0;
+}
+
 .attendance-details-table tbody tr:last-child td {
   border-bottom-color: transparent;
 }
 
 .attendance-details-table :is(th, td):nth-child(3) {
   text-align: center;
-}
-
-.attendance-details-table .attendance-corrected {
-  padding: 2px 8px;
-  background: #e5eeff;
-  color: #245394;
-  font-size: 12px;
-  white-space: nowrap;
 }
 
 .attendance-details-footer {

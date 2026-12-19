@@ -49,6 +49,29 @@
 .login-panel .login-action {
   min-height: 44px;
 }
+.login-panel:has(.login-branch-field) {
+  text-align: center;
+}
+.login-branch-field {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin-top: 20px;
+  color: var(--ui-muted-foreground);
+  font-size: 14px;
+}
+.login-branch-field select {
+  width: auto;
+  min-height: 44px;
+}
+.login-panel .login-approval-hint {
+  width: fit-content;
+  margin: 16px auto 0;
+  text-align: start;
+}
+.login-approval {
+  margin-top: 16px;
+}
 .login-panel a.login-action {
   color: var(--ui-primary-foreground);
 }
@@ -157,6 +180,10 @@
 .google-login-button {
   min-height: 44px;
 }
+.google-login-button > * {
+  margin-inline: auto;
+  width: fit-content;
+}
 .login-approval {
   padding: 16px;
   background: var(--ui-muted);
@@ -189,19 +216,6 @@
 }
 .history-person-name {
   max-width: clamp(12ch, 18vw, 40ch);
-}
-.person-name-description {
-  display: flex;
-  min-width: 0;
-  column-gap: 0.25em;
-}
-.person-name-description > :not(.person-name) {
-  flex-shrink: 0;
-}
-.person-name-description .account-email {
-  min-width: 0;
-  flex-shrink: 1;
-  overflow-wrap: anywhere;
 }
 .admin-session-control {
   min-width: 0;
@@ -255,22 +269,48 @@
   font-size: 14px;
   line-height: 20px;
 }
-.account-directory-row > div {
+.account-directory-row > :not(button) {
   min-width: 0;
-  flex: 1;
   overflow-wrap: anywhere;
+}
+.account-directory-row > div {
+  flex: 1;
+}
+@media (min-width: 761px) {
+  .account-directory-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.5fr) max-content max-content;
+  }
+  .account-request-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) max-content max-content;
+  }
+}
+@media (max-width: 760px) {
+  .account-registered-row > div,
+  .account-request-row > :is(.person-name, .account-directory-email) {
+    flex-basis: 100%;
+  }
+  .account-request-row {
+    row-gap: 4px;
+  }
+  .account-directory-row button {
+    margin-inline-start: auto;
+  }
 }
 .account-directory-row strong,
 .member-summary strong {
   font-weight: 600;
 }
-.account-directory-row span {
+.account-directory-row .account-directory-email {
   display: block;
   margin-top: 4px;
   color: #646b76;
   font-size: 12px;
   line-height: 18px;
   overflow-wrap: anywhere;
+}
+.account-request-row > .account-directory-email {
+  margin-top: 0;
 }
 .account-directory-row button {
   flex-shrink: 0;
@@ -282,6 +322,16 @@
   border: 0;
   padding: 0;
   margin: 0;
+}
+.account-grant-fields {
+  display: grid;
+  align-items: start;
+  gap: 12px;
+}
+@media (min-width: 761px) {
+  .account-grant-fields:has(.account-dojo-choices) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .account-grant-fields > label {
   display: grid;
@@ -312,6 +362,8 @@
   margin: 0;
 }
 .account-edit-form {
+  display: grid;
+  gap: 12px;
   max-width: 800px;
 }
 .account-form-fields > .button {
@@ -888,6 +940,12 @@ a.button-primary:not([data-slot='button']):hover {
 .date-filter-field input {
   width: 100%;
 }
+.dashboard-expiry-panel .member-sort-control .date-filter-field {
+  margin-bottom: 8px;
+}
+.dashboard-expiry-panel .member-sort-help {
+  margin-bottom: 16px;
+}
 .attendance-range-filter {
   display: grid;
   grid-template-columns:
@@ -924,8 +982,7 @@ a.button-primary:not([data-slot='button']):hover {
   min-width: 0;
   justify-content: space-between;
 }
-.attendance-product-trigger span,
-.attendance-product-popover [role='option'] span {
+.attendance-product-trigger span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -944,10 +1001,6 @@ a.button-primary:not([data-slot='button']):hover {
   border-radius: 8px;
   background: #fff;
   box-shadow: 0 8px 24px #17171926;
-}
-.attendance-product-popover[data-align='right'] {
-  left: auto;
-  right: 0;
 }
 .attendance-product-selection-summary {
   display: flex;
@@ -991,8 +1044,25 @@ a.button-primary:not([data-slot='button']):hover {
   background: #e8f1ff;
   color: #144486;
 }
-.attendance-product-popover [role='option'] small {
-  flex-shrink: 0;
+.attendance-product-option-check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--ui-muted-foreground);
+  border-radius: 3px;
+}
+.attendance-product-popover [aria-selected='true'] .attendance-product-option-check {
+  border-color: var(--ui-primary);
+  background: var(--ui-primary);
+  color: var(--ui-primary-foreground);
+}
+.attendance-product-option-name {
+  flex: 1;
+  min-width: 0;
+  padding-block: 4px;
+  overflow-wrap: anywhere;
 }
 .attendance-expired-field {
   display: flex;
@@ -1023,9 +1093,8 @@ a.button-primary:not([data-slot='button']):hover {
   .attendance-range-filter input:not([type='checkbox']) {
     height: 44px;
   }
-}
-@media (min-width: 1461px) {
   .attendance-range-filter .member-sort-help {
+    grid-column: 1 / -2;
     justify-self: end;
   }
 }
@@ -1105,26 +1174,6 @@ a.button-primary:not([data-slot='button']):hover {
 .member-directory [data-slot='table'] tbody tr:hover {
   background: var(--ui-muted);
 }
-.admin-shell [data-slot='badge'].status-active {
-  background: #dcfce7;
-  color: #166534;
-}
-.admin-shell [data-slot='badge'].status-expired {
-  background: #ffedd5;
-  color: #9a3412;
-}
-.admin-shell [data-slot='badge'].status-refunded {
-  background: #fee2e2;
-  color: #991b1b;
-}
-.admin-shell [data-slot='badge'].status-paused {
-  background: #fef3c7;
-  color: #92400e;
-}
-.admin-shell [data-slot='badge']:is(.status-upcoming, .status-none) {
-  background: var(--ui-muted);
-  color: var(--ui-muted-foreground);
-}
 .member-directory [data-slot='table'] :is(th, td) {
   padding: 12px 16px;
 }
@@ -1199,10 +1248,6 @@ body
 }
 .member-directory-scroll :is(th, td):first-child {
   min-width: 12rem;
-}
-.member-dialog-phone {
-  display: inline-block;
-  white-space: nowrap;
 }
 .filter-field {
   display: flex;
@@ -1374,26 +1419,9 @@ body
   justify-content: flex-start;
   width: 100%;
 }
-.membership-pause-return-actions:not(:empty) {
-  display: grid;
-  gap: 12px;
-  margin-block: 8px 12px;
-}
-.membership-pause-return-action {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  line-height: 20px;
-}
 .membership-resolution-trigger {
-  max-width: 100%;
-  height: auto;
-  min-height: 44px;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  text-align: left;
+  width: max-content;
+  white-space: nowrap;
 }
 .member-other-actions-menu > p {
   margin: 0;
@@ -1501,6 +1529,7 @@ body
   color: #171719;
   box-shadow: 0 16px 64px #17171926;
   overflow-y: auto;
+  white-space: normal;
   scroll-padding-block: 128px 88px;
 }
 .admin-action-dialog::backdrop {
@@ -1575,7 +1604,8 @@ body
   line-height: 1.5;
 }
 .admin-action-dialog:has(.member-registration-content) .admin-action-dialog-heading {
-  padding-bottom: 10px;
+  align-items: center;
+  padding-bottom: 6px;
 }
 .admin-action-dialog-body .registration-form {
   margin-top: 20px;
@@ -1631,18 +1661,6 @@ body
 .purchase-contract.purchase-contract-compact p {
   font-size: 14px;
   line-height: 20px;
-}
-.membership-action-current,
-.membership-action-result {
-  padding: 12px;
-  border-radius: 8px;
-  background: var(--action-subtle);
-}
-.membership-action-current p {
-  margin: 4px 0 0;
-}
-.membership-action-notice {
-  color: #646b76;
 }
 .member-detail-tabs {
   display: flex;
@@ -1910,14 +1928,6 @@ body .settings-device-register:hover:not(:disabled) {
 .device-last-used-label {
   display: none;
 }
-.status-device-unissued {
-  background: #0066ff0d;
-  color: #245db0;
-}
-.status-device-pending {
-  background: #ff920014;
-  color: #855400;
-}
 .settings-list-help {
   display: flex;
   align-items: flex-start;
@@ -2026,7 +2036,7 @@ body .settings-device-register:hover:not(:disabled) {
   .settings-devices-list .device-state {
     display: contents;
   }
-  .settings-devices-list .device-state .status-badge {
+  .settings-devices-list .device-state .business-status {
     grid-column: 2;
     grid-row: 1;
   }
@@ -2128,21 +2138,6 @@ body .settings-device-register:hover:not(:disabled) {
 .purchase-product-field {
   display: grid;
   gap: 8px;
-}
-.admin-action-dialog-body :is(.purchase-product-notice, .member-registration-notice) {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  color: #245db0;
-  font-size: 12px;
-  line-height: 18px;
-}
-.purchase-product-notice {
-  white-space: nowrap;
-}
-:is(.purchase-product-notice, .member-registration-notice) svg {
-  flex: none;
 }
 .registration-form .registration-fields textarea:not([aria-hidden]) {
   min-height: 96px;
@@ -2354,6 +2349,31 @@ body td > a {
   max-width: 650px;
   padding: 100px 25px;
   margin: 0 auto;
+}
+.not-found-page {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  padding: 24px;
+  background: var(--ui-canvas);
+  text-align: center;
+}
+.not-found-page .not-found-card {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  width: min(100%, 550px);
+  padding: clamp(24px, 6vw, 48px) 16px;
+}
+.not-found-card :is(h1, p) {
+  margin: 0;
+}
+.not-found-card h1 {
+  font-size: clamp(22px, 5vw, 28px);
+  line-height: 1.3;
+}
+.not-found-card p:not(.eyebrow) {
+  color: var(--ui-muted-foreground);
 }
 .kiosk-page {
   min-height: 100dvh;
@@ -3203,60 +3223,6 @@ body .select-control select[aria-invalid='true'] {
   }
 }
 
-.attendance-audit-table {
-  min-width: 1100px;
-  table-layout: auto;
-}
-.attendance-audit-table th,
-.attendance-audit-table td {
-  vertical-align: top;
-}
-.attendance-audit-table td:nth-child(1),
-.attendance-audit-table td:nth-child(2),
-.attendance-audit-table td:nth-child(3),
-.attendance-audit-table td:nth-child(6) {
-  white-space: nowrap;
-}
-.attendance-audit-table td:nth-child(5) {
-  min-width: 7rem;
-  max-width: 12rem;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.attendance-audit-reason {
-  min-width: 11rem;
-  max-width: 18rem;
-  max-height: 5rem;
-  overflow: hidden;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.attendance-audit-reason-full {
-  max-height: 12rem;
-  overflow: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.attendance-audit-details[open] {
-  width: 24rem;
-}
-.attendance-audit-details dl {
-  margin: 12px 0;
-}
-.attendance-audit-details dd {
-  margin: 0 0 8px;
-  overflow-wrap: anywhere;
-}
-.attendance-audit-details pre {
-  max-height: 12rem;
-  max-width: 100%;
-  margin: 8px 0;
-  padding: 8px;
-  overflow: auto;
-  white-space: pre;
-  overflow-wrap: normal;
-}
-
 /* 키오스크 색은 관리자의 중립 토큰과 분리해 기존 테마와 공존한다. */
 .kiosk-page[data-kiosk-surface='true'] {
   --kiosk-primary: #005eeb;
@@ -3431,13 +3397,30 @@ body .kiosk-page .kiosk-card input.kiosk-next-action:focus {
   font-weight: 600;
   line-height: 18px;
 }
-.product-status-active {
-  color: #0b7055;
-  background: #00bf4014;
+.business-status {
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
-.product-status-stopped {
-  color: #b42332;
-  background: #ff424214;
+.business-status-neutral {
+  background: #f7f7f8;
+  color: #50545c;
+}
+.business-status-positive {
+  background: #dcfce7;
+  color: #166534;
+}
+.business-status-warning {
+  background: #ffedd5;
+  color: #9a3412;
+}
+.business-status-negative {
+  background: #fee2e2;
+  color: #991b1b;
+}
+.business-status-info {
+  background: #e5eeff;
+  color: #245394;
 }
 body [data-slot='button'].device-danger {
   background: #b42332;
@@ -3522,6 +3505,8 @@ body .table-text {
   display: flex;
   justify-content: flex-end;
   margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--ui-border);
 }
 
 .admin-save-conflict-actions button {
@@ -3569,4 +3554,22 @@ body .table-text {
   line-height: 18px;
   max-height: 36px;
   overflow: auto;
+}
+
+p.admin-info-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: #245db0;
+  font-size: 12px;
+  line-height: 18px;
+}
+p.admin-info-notice.attendance-calendar-selection-prompt {
+  font-size: 14px;
+  line-height: 20px;
+}
+.admin-info-notice > svg {
+  flex: none;
+  margin-top: 2px;
 }

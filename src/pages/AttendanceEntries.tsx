@@ -1,4 +1,5 @@
 import { Button } from '../components/ui/button'
+import { BusinessStatusBadge } from '../components/ui/badge'
 import { Table } from '../components/ui/table'
 import { Link } from 'react-router'
 import { useBranch } from '../hooks/useBranch'
@@ -60,7 +61,14 @@ export function AttendanceEntries({
                 </td>
               )}
               <td>{entry.attendanceDate}</td>
-              <td>{formatKoreanTime(entry.checkedInAt)}</td>
+              <td>
+                <div className="attendance-entry-time">
+                  <time dateTime={entry.checkedInAt}>{formatKoreanTime(entry.checkedInAt)}</time>
+                  {(entry.details?.corrected ?? entry.version > 1) && (
+                    <BusinessStatusBadge tone="info">정정됨</BusinessStatusBadge>
+                  )}
+                </div>
+              </td>
               <td>{entry.source === 'admin' ? '관리자' : '태블릿'}</td>
               {showTerms && <td>{attendanceTermsLabel(entry.contract)}</td>}
               <td className="attendance-reason">{entry.reason || '—'}</td>

@@ -1,6 +1,7 @@
 import { MemberSortControl } from '../components/MemberSortControl'
 import { useMemberSort } from '../hooks/useMemberSort'
 import { effectiveMemberSort, sortMembers } from '../domain/memberSort'
+import { BusinessStatusBadge } from '../components/ui/badge'
 import { Card } from '../components/ui/card'
 import { Link, useNavigation } from 'react-router'
 import { EmptyState, PageHeading } from '../components/shared'
@@ -74,7 +75,9 @@ export function ManagedDashboardPage() {
             >
               <div className="section-heading">
                 <h2>만료 예정 회원</h2>
-                <Link to={`${adminPath}/members`}>회원 목록</Link>
+                <Link className="dashboard-member-list-link" to={`${adminPath}/members`}>
+                  회원 목록으로 이동 <span aria-hidden="true">→</span>
+                </Link>
               </div>
               <MemberSortControl
                 members={result.members}
@@ -118,9 +121,11 @@ export function ManagedDashboardPage() {
                           <td data-label="회원권">{member.productName ?? '—'}</td>
                           <td data-label="종료일">{member.endDate}</td>
                           <td data-label="남은 기간">
-                            {daysUntil(member.endDate, result.today) === 0
-                              ? '오늘 만료'
-                              : `D-${daysUntil(member.endDate, result.today)}`}
+                            {daysUntil(member.endDate, result.today) === 0 ? (
+                              <BusinessStatusBadge tone="warning">오늘 만료</BusinessStatusBadge>
+                            ) : (
+                              `D-${daysUntil(member.endDate, result.today)}`
+                            )}
                           </td>
                           <td data-label="연장">
                             <Link

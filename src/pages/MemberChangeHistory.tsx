@@ -3,6 +3,7 @@ import { EmptyState } from '../components/shared'
 import { Table } from '../components/ui/table'
 import { Card } from '../components/ui/card'
 import { Button } from '../components/ui/button'
+import { BusinessStatusBadge } from '../components/ui/badge'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { memberManagement } from '../services/memberManagement'
 import { requiresAdminSessionRefresh } from '../services/adminAuth'
@@ -86,7 +87,11 @@ function MemberChangeTable({ entries }: { entries: MemberChange[] }) {
                         <span className="person-name history-person-name">{entry.recordedBy}</span>
                       </td>
                       <td rowSpan={comparisons.length}>
-                        {entry.withdrawn ? '탈퇴 처리' : '기본 정보 수정'}
+                        {entry.withdrawn ? (
+                          <BusinessStatusBadge tone="neutral">탈퇴 처리</BusinessStatusBadge>
+                        ) : (
+                          '기본 정보 수정'
+                        )}
                       </td>
                     </>
                   )}

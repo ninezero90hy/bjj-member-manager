@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
-import { MemberDialogDescription } from '../components/shared'
+import { InfoNotice } from '../components/InfoNotice'
+import { AdminStatusBadge } from '../components/shared'
 import { Button } from '../components/ui/button'
 import { Textarea } from '../components/ui/textarea'
 import { formatKoreanDateTime } from '../domain/dateTime'
@@ -160,14 +161,14 @@ export function MembershipPurchaseCancellationDialog({
       return (
         <>
           {eligibility.detail && (
-            <dl className="detail-list">
+            <dl className="detail-list admin-dialog-details">
               <div>
                 <dt>{eligibility.detail.label}</dt>
                 <dd>{eligibility.detail.value}</dd>
               </div>
             </dl>
           )}
-          <p className="membership-action-notice" role="alert">
+          <p className="form-error" role="alert">
             {blockMessages[eligibility.code]}
           </p>
           {eligibility.code === 'ALREADY_CANCELLED' && (
@@ -180,26 +181,23 @@ export function MembershipPurchaseCancellationDialog({
     }
     return (
       <>
-        <p className="membership-action-result">
-          취소 후 <strong>회원권 없음</strong>
-        </p>
-        {eligibility.hasPayment && (
-          <p className="membership-action-notice">
-            지점 수납 장부나 영수증에서 실제로 받은 돈이 있는지 확인해주세요. 돈을 받았다면 이 창을
-            닫고 회원 상세의 <strong>다른 처리 → 환불 처리</strong>를 이용해주세요.
-          </p>
-        )}
         <fieldset className="registration-fields" disabled={mutation.locked}>
           {eligibility.hasPayment && (
-            <label>
-              <input
-                type="checkbox"
-                required
-                checked={paymentNotReceived}
-                onChange={(event) => setPaymentNotReceived(event.target.checked)}
-              />
-              이 구매로 받은 돈이 없음을 확인했습니다.
-            </label>
+            <div className="form-field-wide">
+              <InfoNotice>
+                지점 수납 장부나 영수증에서 실제로 받은 돈이 있는지 확인해주세요. 돈을 받았다면 이
+                창을 닫고 회원 상세의 <strong>다른 처리 → 환불 처리</strong>를 이용해주세요.
+              </InfoNotice>
+              <label>
+                <input
+                  type="checkbox"
+                  required
+                  checked={paymentNotReceived}
+                  onChange={(event) => setPaymentNotReceived(event.target.checked)}
+                />
+                이 구매로 받은 돈이 없음을 확인했습니다.
+              </label>
+            </div>
           )}
           <label className="form-field-wide">
             취소 사유
@@ -210,6 +208,21 @@ export function MembershipPurchaseCancellationDialog({
               onChange={(event) => setReason(event.target.value)}
             />
           </label>
+          <dl className="detail-list admin-dialog-details membership-action-result">
+            <div>
+              <dt>취소 전 회원권</dt>
+              <dd className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+                <span>{member.membership?.productName ?? purchase.productName}</span>
+                <AdminStatusBadge status={member.status} />
+              </dd>
+            </div>
+            <div>
+              <dt>취소 후 회원권</dt>
+              <dd>
+                <AdminStatusBadge status="none" />
+              </dd>
+            </div>
+          </dl>
         </fieldset>
       </>
     )
@@ -219,19 +232,18 @@ export function MembershipPurchaseCancellationDialog({
     <AdminActionDialog
       open
       title={title}
-      description={<MemberDialogDescription name={member.name} phone={member.phone} />}
       closeDisabled={mutation.locked || mutation.busy}
       onClose={onClose}
     >
       <section aria-label="선택한 구매">
-        <dl className="detail-list membership-action-current">
+        <dl className="detail-list admin-dialog-details">
           <div>
             <dt>당시 상품</dt>
             <dd>{purchase.productName}</dd>
           </div>
           <div>
             <dt>구매일</dt>
-            <dd>{purchase.purchasedAt ? formatKoreanDateTime(purchase.purchasedAt) : '미확인'}</dd>
+            <dd>{purchase.purchasedAt ? formatKoreanDateTime(purchase.purchasedAt) : '—'}</dd>
           </div>
           <div>
             <dt>당시 계산한 이용기간</dt>
@@ -247,7 +259,7 @@ export function MembershipPurchaseCancellationDialog({
           )}
           <div>
             <dt>결제 수단</dt>
-            <dd>{paymentMethods.length ? paymentMethods.join(', ') : '기록 없음'}</dd>
+            <dd>{paymentMethods.length ? paymentMethods.join(', ') : '—'}</dd>
           </div>
         </dl>
         <form
@@ -267,7 +279,7 @@ export function MembershipPurchaseCancellationDialog({
               disabled={mutation.locked || mutation.busy}
               onClick={onClose}
             >
-              돌아가기
+              닫기
             </Button>
             {eligible && (
               <Button

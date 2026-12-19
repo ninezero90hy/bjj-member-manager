@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef } from 'react'
+import { InfoNotice } from './InfoNotice'
 import { Button } from './ui/button'
 import { ADMIN_LATEST_LOOKUP_FAILURE, type AdminSaveConflict } from '../domain/adminSaveConflict'
 
@@ -50,20 +51,15 @@ export function AdminSaveConflictDialog({
       }}
     >
       <h2 id={titleId}>이번 변경은 저장되지 않았어요.</h2>
-      <p id={descriptionId}>
+      <InfoNotice id={descriptionId}>
         {conflict === 'reload-failed' && ADMIN_LATEST_LOOKUP_FAILURE}
         {messages[conflict]}
-        {conflict === 'changed' && (
-          <>
-            다른 화면에서 먼저 저장한 내용이 있어요.
-            <br />
-            최신 내용을 확인한 뒤 다시 저장해 주세요.
-          </>
-        )}
-      </p>
+        {conflict === 'changed' &&
+          '다른 화면에서 먼저 저장한 내용이 있으니 최신 내용을 확인한 뒤 다시 저장해 주세요.'}
+      </InfoNotice>
       <div className="admin-save-conflict-actions">
         <Button type="button" ref={confirm} onClick={onConfirm}>
-          확인
+          {conflict === 'changed' ? '최신 정보 확인' : '확인'}
         </Button>
       </div>
     </dialog>
