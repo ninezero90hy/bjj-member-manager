@@ -49,26 +49,28 @@ export function MembershipRefundPanel({
         onClose={() => setOpened(false)}
       >
         <section aria-label="환불 처리">
-          <dl className="detail-list admin-dialog-details">
-            <div>
-              <dt>현재 이용기간</dt>
-              <dd>
-                {member.membership.startDate} ~ {member.membership.endDate}
-              </dd>
-            </div>
-            <div>
-              <dt>현재 상태</dt>
-              <dd>
-                <AdminStatusBadge status={member.status} />
-              </dd>
-            </div>
-            <div>
-              <dt>변경 후</dt>
-              <dd>
-                <AdminStatusBadge status="refunded" />
-              </dd>
-            </div>
-          </dl>
+          {opened && (
+            <dl className="detail-list admin-dialog-details">
+              <div>
+                <dt>현재 이용기간</dt>
+                <dd>
+                  {member.membership.startDate} ~ {member.membership.endDate}
+                </dd>
+              </div>
+              <div>
+                <dt>현재 상태</dt>
+                <dd>
+                  <AdminStatusBadge status={member.status} />
+                </dd>
+              </div>
+              <div>
+                <dt>변경 후</dt>
+                <dd>
+                  <AdminStatusBadge status="refunded" />
+                </dd>
+              </div>
+            </dl>
+          )}
           <form
             className="registration-form"
             onSubmit={(event) => {

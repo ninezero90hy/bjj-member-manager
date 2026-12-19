@@ -541,6 +541,12 @@ function PurchaseForm({
                     </p>
                   )}
                 </div>
+                <dl className="detail-list admin-dialog-details">
+                  <div>
+                    <dt>총 횟수</dt>
+                    <dd>{selected.totalSessions}회</dd>
+                  </div>
+                </dl>
                 <InitialSessionsField
                   key={selected.id}
                   total={selected.totalSessions}
@@ -600,10 +606,6 @@ function PurchaseForm({
                   </div>
                   {selected?.type === 'sessions' && sessionPurchase && (
                     <>
-                      <div>
-                        <dt>총 횟수</dt>
-                        <dd>{selected.totalSessions}회</dd>
-                      </div>
                       {plan.extending && (
                         <div>
                           <dt>구매 전 남은 횟수</dt>

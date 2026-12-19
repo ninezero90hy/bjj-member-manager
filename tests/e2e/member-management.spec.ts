@@ -764,7 +764,9 @@ for (const [beforeType, afterType] of [
       dialog.getByText(`${backdated} ~ ${newEnd} (새 기간 등록)`, { exact: true }),
     ).toBeVisible()
     if (afterType === 'sessions') {
-      await expect(purchaseReviewValue(dialog, '총 횟수')).toHaveText('5회')
+      await expect(
+        dialog.getByText('총 횟수', { exact: true }).locator('..').locator('dd'),
+      ).toHaveText('5회')
       await expect(purchaseReviewValue(dialog, '초기 남은 횟수')).toHaveText('5회')
       await expect(purchaseReviewValue(dialog, '저장 후 남은 횟수')).toHaveText('5회')
     }
