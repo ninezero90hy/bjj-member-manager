@@ -7018,7 +7018,9 @@ test('#259 저장 경계 기준 · 이용 시작 전 0회 인라인 안내', asy
     .toBeDisabled({ timeout: 1500 })
 })
 
-test('#262 예약 휴회가 끝나야 시작일을 고정한 마지막 이용일 변경을 저장한다', async ({ page }) => {
+test('#262 예약 휴회가 끝나야 시작일을 고정한 마지막 이용일 변경을 저장한다', async ({
+  page,
+}, testInfo) => {
   let today = '2026-11-20'
   let period = {
     ...previousPurchasePeriod('months', '2026-12-04', '2026-11-01'),
@@ -7029,7 +7031,8 @@ test('#262 예약 휴회가 끝나야 시작일을 고정한 마지막 이용일
   await mockPurchaseDetail(page, () => ({
     current: {
       ...member,
-      status: 'active',
+      name: '가나다라마바사아자차카타파하가나다라마바',
+      status: today === '2026-11-22' ? 'paused' : 'active',
       version,
       currentPeriodVersion: version,
       membership: period,
@@ -7051,19 +7054,126 @@ test('#262 예약 휴회가 끝나야 시작일을 고정한 마지막 이용일
     return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version } })
   })
   await page.goto(`/admin/suwon/members/${member.id}`)
-  await openMembershipActions(page)
-  const trigger = page.getByRole('button', { name: '마지막 이용일 변경', exact: true })
-  await expect(trigger).toBeDisabled()
-  await expect(page.getByRole('button', { name: '회원권 추가 구매', exact: true })).toBeDisabled()
-  await expect(page.getByRole('button', { name: '보상 일수 연장', exact: true })).toBeDisabled()
-  await expect(
-    page.getByRole('status').filter({ hasText: '예약 휴회(2026-11-21 ~ 2026-11-24)' }),
-  ).toBeVisible()
+  const summary = page.getByRole('region', { name: '회원 요약' })
+  const noticeText =
+    '예약 휴회(2026-11-21 ~ 2026-11-24)가 있습니다. 취소 가능 여부는 휴회 이력에서 확인할 수 있습니다. 취소할 수 없으면 휴회가 끝난 뒤 다시 확인해 주세요.'
+  const notice = summary.getByRole('status').filter({ hasText: noticeText })
+  const fullNotice = summary.getByText(noticeText, { exact: true }).filter({ visible: true })
+  const menuNotice = summary.getByText('예약 휴회로 일부 처리가 제한됩니다.', { exact: true })
+  const phone = summary.getByText('010-1111-5678', { exact: true })
+  const registered = summary.getByText('등록일', { exact: true })
+  const purchase = summary.getByRole('button', { name: '회원권 추가 구매', exact: true })
+  const edit = summary.getByRole('button', { name: '회원 정보 수정', exact: true })
+  const other = summary.getByText('다른 처리', { exact: true })
+  const menu = summary.locator('.member-other-actions-menu')
+  const trigger = summary.getByRole('button', { name: '마지막 이용일 변경', exact: true })
+  const refund = summary.getByRole('button', { name: '환불 처리', exact: true })
+
+  await expect(notice).toHaveText(noticeText)
+  await expect(purchase).toBeDisabled()
+  for (const width of [1280, 768, 380, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(fullNotice).toBeVisible()
+    await expect(menuNotice).toBeHidden()
+    await edit.focus()
+    await page.keyboard.press('Tab')
+    await expect(other).toBeFocused()
+    const buttons = [purchase, edit, other]
+    const before = await Promise.all(buttons.map((button) => button.boundingBox()))
+    const [noticeBounds, phoneBounds, actionBounds] = await Promise.all([
+      notice.boundingBox(),
+      phone.boundingBox(),
+      other.boundingBox(),
+    ])
+    if (!noticeBounds || !phoneBounds || !actionBounds) {
+      throw new Error('예약 휴회 안내와 작업 버튼의 위치를 확인할 수 없습니다.')
+    }
+    expect(noticeBounds.y).toBeGreaterThanOrEqual(phoneBounds.y + phoneBounds.height)
+    if (width >= 768) {
+      expect(noticeBounds.y).toBeGreaterThanOrEqual(actionBounds.y + actionBounds.height)
+    }
+    if (width <= 380) {
+      expect(actionBounds.y).toBeGreaterThanOrEqual(noticeBounds.y + noticeBounds.height)
+    }
+    if (width === 380) {
+      expect(before.map((bounds) => bounds?.y)).toEqual(Array(3).fill(actionBounds.y))
+    }
+
+    const toggleKey = width === 380 ? 'Space' : 'Enter'
+    await expect(other).toHaveCSS('outline-style', 'solid')
+    await page.keyboard.press(toggleKey)
+    await expect(menuNotice).toBeVisible()
+    await expect(fullNotice).toHaveCount(1)
+    await expect(trigger).toBeDisabled()
+    await expect(summary.getByRole('button', { name: '휴회 등록', exact: true })).toBeDisabled()
+    await expect(
+      summary.getByRole('button', { name: '보상 일수 연장', exact: true }),
+    ).toBeDisabled()
+    expect(await Promise.all(buttons.map((button) => button.boundingBox()))).toEqual(before)
+    expect(
+      await menuNotice.evaluate((element) => {
+        const lineHeight = Number.parseFloat(getComputedStyle(element).lineHeight)
+        return element.getBoundingClientRect().height <= lineHeight
+      }),
+    ).toBe(true)
+    const menuBounds = await menu.boundingBox()
+    const detailsBounds = await registered.boundingBox()
+    if (!menuBounds || !detailsBounds) throw new Error('열린 메뉴 위치를 확인할 수 없습니다.')
+    expect(menuBounds.y).toBeGreaterThanOrEqual(actionBounds.y + actionBounds.height)
+    expect(menuBounds.x).toBeGreaterThanOrEqual(0)
+    expect(menuBounds.x + menuBounds.width).toBeLessThanOrEqual(width)
+    if (width >= 768) {
+      expect(menuBounds.x).toBeGreaterThanOrEqual(noticeBounds.x + noticeBounds.width)
+    }
+    if (width <= 380) {
+      expect(detailsBounds.y).toBeGreaterThanOrEqual(menuBounds.y + menuBounds.height)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    )
+    if (width === 380 || width === 1280) {
+      await summary.screenshot({ path: testInfo.outputPath(`reserved-pause-open-${width}.png`) })
+    }
+
+    await page.keyboard.press('Tab')
+    await expect(refund).toBeFocused()
+    if (width === 380) {
+      await page.keyboard.press('Enter')
+      const refundDialog = page.getByRole('dialog', { name: '환불 처리', exact: true })
+      await expect(refundDialog).toBeVisible()
+      await refundDialog.press('Escape')
+      await expect(refundDialog).toBeHidden()
+    }
+    await page.keyboard.press('Shift+Tab')
+    await expect(other).toBeFocused()
+    await page.keyboard.press(toggleKey)
+    await expect(menuNotice).toBeHidden()
+    if (width <= 380) {
+      expect((await registered.boundingBox())?.y).toBeLessThan(detailsBounds.y)
+    }
+    if (width === 380 || width === 1280) {
+      await summary.screenshot({ path: testInfo.outputPath(`reserved-pause-closed-${width}.png`) })
+    }
+  }
+  await edit.click()
+  const editDialog = page.getByRole('dialog', { name: '회원 정보 수정', exact: true })
+  await expect(editDialog).toBeVisible()
+  await editDialog.press('Escape')
+  await expect(editDialog).toBeHidden()
   expect(saves).toBe(0)
+
+  today = '2026-11-22'
+  await page.reload()
+  await expect(summary.getByText('휴회', { exact: true })).toBeVisible()
+  await expect(fullNotice).toHaveCount(0)
+  await expect(other).toHaveCount(0)
+  await expect(refund).toBeEnabled()
 
   today = '2026-11-25'
   await page.reload()
   await openMembershipActions(page)
+  await expect(fullNotice).toHaveCount(0)
+  await expect(menuNotice).toHaveCount(0)
   await trigger.click()
   const dialog = page.getByRole('dialog', { name: '마지막 이용일 변경', exact: true })
   const last = dialog.getByLabel('변경 마지막 이용일', { exact: true })
