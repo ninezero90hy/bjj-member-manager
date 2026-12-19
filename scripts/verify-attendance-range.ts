@@ -70,6 +70,12 @@ export async function verifyAttendanceRangeMeasurements(
   now: string,
 ) {
   const dojo = 'attendance-range-measurement'
+  const creator = await database
+    .prepare('SELECT display_name AS name FROM admins WHERE id=?')
+    .bind(actor.adminId)
+    .first<{ name: string }>()
+  assert(creator)
+  const registrantName = creator.name.trim() || null
   const year = resolveAttendanceRange({ period: '12m' }, today)
   await rangeDojo(database, dojo, now)
   try {
@@ -195,7 +201,13 @@ export async function verifyAttendanceRangeMeasurements(
         )
         const memberElapsedMs = performance.now() - memberStarted
         const expectedMemberEntries = result.entries.filter((entry) => entry.memberId === memberId)
-        assert.deepEqual(memberRange.entries, expectedMemberEntries)
+        assert.deepEqual(
+          memberRange.entries,
+          expectedMemberEntries.map((entry) => ({
+            ...entry,
+            details: { registrantName, productName: null, corrected: false },
+          })),
+        )
         assert.equal(
           summary.members.find((member) => member.memberId === memberId)?.count,
           memberRange.entries.length,
