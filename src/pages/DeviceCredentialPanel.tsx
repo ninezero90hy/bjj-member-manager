@@ -47,6 +47,7 @@ export function DeviceCredentialPanel({
     persistenceEnabled: boolean
     expiresAt: string | null
   }>()
+  const [codeReplaced, setCodeReplaced] = useState(false)
   const [copyMessage, setCopyMessage] = useState('')
   const connectionCode = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
@@ -61,7 +62,14 @@ export function DeviceCredentialPanel({
       .then((result) => {
         if (controller.signal.aborted) return
         const current = result.devices.find(({ id }) => id === device.id)
-        if (!current || current.version !== device.version + 1 || current.revokedAt) return
+        if (!current) return
+        const issuedVersion = device.version + 1
+        if (current.revokedAt || current.version > issuedVersion) {
+          setCodeReplaced(true)
+          setCredential('')
+          return
+        }
+        if (current.version !== issuedVersion) return
         setDeliveryDetails({
           persistenceEnabled: result.persistenceEnabled,
           expiresAt: current.credentialExpiresAt,
@@ -94,6 +102,19 @@ export function DeviceCredentialPanel({
     }
   }
   function renderContent() {
+    if (saved && codeReplaced)
+      return (
+        <>
+          <p role="status">
+            이 코드는 다시 교체됐거나 기기가 해제됐습니다. 목록에서 상태를 확인해 주세요.
+          </p>
+          <div className="admin-action-footer">
+            <Button size="lg" type="button" onClick={closeDialog}>
+              닫기
+            </Button>
+          </div>
+        </>
+      )
     if (saved)
       return (
         <section className="device-credential-receipt" aria-label="기기 자격 증명 전달">

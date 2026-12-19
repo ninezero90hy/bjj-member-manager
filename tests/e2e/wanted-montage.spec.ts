@@ -567,9 +567,10 @@ for (const longName of ['가상 김수련 긴 이름 표시 확인', 'SyntheticL
     const dialog = page.getByRole('dialog', { name: '회원 정보 수정', exact: true })
     await expect(dialog.getByLabel('이름', { exact: true })).toBeFocused()
     await expect(dialog.getByLabel('이름', { exact: true })).toHaveValue(longName)
-    const phone = dialog.locator('.member-dialog-phone')
-    await expect(phone).toHaveText('010-0000-1234')
-    expect(await phone.evaluate((element) => element.getClientRects().length)).toBe(1)
+    await expect(dialog.getByRole('textbox', { name: '전화번호', exact: true })).toHaveValue(
+      PROFILE.phone,
+    )
+    await expect(dialog.locator('.member-dialog-phone')).toHaveCount(0)
     expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
       true,
     )

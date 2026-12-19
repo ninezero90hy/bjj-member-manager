@@ -217,14 +217,6 @@
 .history-person-name {
   max-width: clamp(12ch, 18vw, 40ch);
 }
-.person-name-description {
-  display: flex;
-  min-width: 0;
-  column-gap: 0.25em;
-}
-.person-name-description > :not(.person-name) {
-  flex-shrink: 0;
-}
 .admin-session-control {
   min-width: 0;
   max-width: 48%;
@@ -1256,10 +1248,6 @@ body
 }
 .member-directory-scroll :is(th, td):first-child {
   min-width: 12rem;
-}
-.member-dialog-phone {
-  display: inline-block;
-  white-space: nowrap;
 }
 .filter-field {
   display: flex;
