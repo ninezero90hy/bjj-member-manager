@@ -231,6 +231,9 @@ for (const version of [2, 3]) {
     await confirmation.getByRole('button', { name: '연결 코드 발급 확정' }).click()
     const receipt = page.getByRole('dialog', { name: '연결 코드 전달' })
     if (version === 3) {
+      await expect(receipt).toHaveAccessibleDescription(
+        '목록에서 기기의 최신 연결 상태를 확인해 주세요.',
+      )
       await expect(receipt.getByRole('status')).toContainText('이 코드는 다시 교체됐거나')
       await expect(receipt.getByRole('textbox', { name: '태블릿 연결 코드' })).toHaveCount(0)
       await expect(receipt.getByRole('button', { name: '복사' })).toHaveCount(0)

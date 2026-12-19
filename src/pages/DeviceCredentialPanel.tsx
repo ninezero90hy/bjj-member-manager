@@ -260,17 +260,19 @@ export function DeviceCredentialPanel({
       </form>
     )
   }
+  function dialogDescription() {
+    if (codeReplaced) return '목록에서 기기의 최신 연결 상태를 확인해 주세요.'
+    if (saved) return `${device.name}에 연결 코드를 입력해주세요.`
+    return '기존 코드를 사용하는 태블릿은 즉시 연결이 해제됩니다. 새 코드를 해당 태블릿에 직접 전달해주세요.'
+  }
+
   return (
     <AdminPortalActionDialog
       kind="dialog"
       open={open}
       openerRef={openerRef}
       title={saved ? '연결 코드 전달' : `${device.name} 연결 코드 발급·교체`}
-      description={
-        saved
-          ? `${device.name}에 연결 코드를 입력해주세요.`
-          : '기존 코드를 사용하는 태블릿은 즉시 연결이 해제됩니다. 새 코드를 해당 태블릿에 직접 전달해주세요.'
-      }
+      description={dialogDescription()}
       closeDisabled={mutation.locked || mutation.busy || refreshingConflict}
       busy={mutation.busy}
       onClose={closeDialog}
