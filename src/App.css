@@ -1365,6 +1365,28 @@ body
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 16px;
+  --member-actions-menu-width: 220px;
+}
+p.admin-info-notice.member-summary-pause-notice {
+  flex: 1 1 100%;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #dce6f5;
+  border-radius: 6px;
+  background: #f1f5fb;
+  color: #304966;
+  font-size: 14px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+@media (width > 760px) {
+  .member-summary-heading[data-reserved-pause] .member-summary-actions {
+    margin-inline-start: auto;
+  }
+  p.admin-info-notice.member-summary-pause-notice {
+    order: 1;
+    margin-right: calc(var(--member-actions-menu-width) + 16px);
+  }
 }
 .member-summary-heading h1 {
   margin: 0;
@@ -1398,6 +1420,10 @@ body
 .member-other-actions > summary {
   list-style: none;
 }
+.member-other-actions > summary:focus-visible {
+  outline: 2px solid var(--ui-ring);
+  outline-offset: 2px;
+}
 .member-other-actions > summary::-webkit-details-marker {
   display: none;
 }
@@ -1407,7 +1433,7 @@ body
   z-index: 10;
   display: grid;
   gap: 8px;
-  width: 220px;
+  width: var(--member-actions-menu-width);
   padding: 12px;
   margin-top: 8px;
   border: 1px solid #dfe3e8;
@@ -1425,7 +1451,7 @@ body
 }
 .member-other-actions-menu > p {
   margin: 0;
-  font-size: 14px;
+  font-size: 12px;
   color: #50545c;
 }
 .member-summary-title {
@@ -1740,7 +1766,34 @@ body
   .member-other-actions-menu {
     right: auto;
     left: 0;
-    width: min(220px, 100%);
+    width: min(var(--member-actions-menu-width), 100%);
+  }
+  .member-summary-heading[data-reserved-pause] .member-summary-actions {
+    container-type: inline-size;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .member-summary-heading[data-reserved-pause] .member-summary-actions > [data-slot='button'] {
+    flex: 1 0 auto;
+    --admin-button-padding-inline: 6px;
+  }
+  .member-summary-heading[data-reserved-pause] .member-other-actions {
+    width: auto;
+    margin-inline-start: auto;
+  }
+  .member-summary-heading[data-reserved-pause] summary.button {
+    gap: 4px;
+    --admin-button-padding-inline: 6px;
+  }
+  /* 메뉴는 높이만 작업 줄에 더하고 트리거 너비는 유지한다. */
+  .member-summary-heading[data-reserved-pause] .member-other-actions-dropdown {
+    width: 0;
+    margin-inline-start: auto;
+  }
+  .member-summary-heading[data-reserved-pause] .member-other-actions-menu {
+    position: relative;
+    width: min(var(--member-actions-menu-width), 100cqi);
+    translate: -100% 0;
   }
   .member-period-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

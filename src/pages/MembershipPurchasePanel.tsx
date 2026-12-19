@@ -803,7 +803,6 @@ export function MembershipPurchasePanel({
       >
         {title}
       </Button>
-      {pauseRestriction && <p role="status">{pauseRestriction}</p>}
       {started && (
         <PurchaseForm
           key={member.version}

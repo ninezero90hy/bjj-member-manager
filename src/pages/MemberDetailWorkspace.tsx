@@ -10,7 +10,7 @@ import { AdminAttendanceMutation } from './AdminAttendanceMutation'
 import type { AttendanceEntry } from '../domain/adminAttendance'
 import { MemberChangeHistory } from './MemberChangeHistory'
 import { MemberChangePanel } from './MemberChangePanel'
-import { MemberMembershipActions, MemberMembershipWorkspace } from './MemberMembershipWorkspace'
+import { MemberMembershipWorkspace, MemberSummaryHeading } from './MemberMembershipWorkspace'
 import { formatPhoneNumber } from '../domain/phone'
 import type { HistoryTab } from './MemberHistoryPanel'
 import { TabsList, TabsTrigger } from '../components/ui/tabs'
@@ -122,38 +122,41 @@ export function MemberDetailWorkspace({
   return (
     <div className="member-detail-workspace">
       <Card className="panel member-profile-summary" role="region" aria-label="회원 요약">
-        <div className="member-summary-heading">
-          <div className="member-summary-identity">
-            <div>
-              <div className="member-summary-title">
-                <h1 className="person-name">{member.name}</h1>
-                <AdminStatusBadge status={member.status} />
+        <MemberSummaryHeading
+          member={member}
+          today={today}
+          onSaved={onSaved}
+          identity={
+            <div className="member-summary-identity">
+              <div>
+                <div className="member-summary-title">
+                  <h1 className="person-name">{member.name}</h1>
+                  <AdminStatusBadge status={member.status} />
+                </div>
+                <p className="member-summary-phone">{formatPhoneNumber(member.phone)}</p>
+                {availability && (
+                  <p className="helper-text member-summary-availability">{availability}</p>
+                )}
               </div>
-              <p className="member-summary-phone">{formatPhoneNumber(member.phone)}</p>
-              {availability && (
-                <p className="helper-text member-summary-availability">{availability}</p>
-              )}
             </div>
-          </div>
-          <div className="member-summary-actions">
-            <MemberMembershipActions member={member} today={today} onSaved={onSaved}>
-              <Button
-                className="member-summary-edit-trigger"
-                size="lg"
-                variant="outline"
-                type="button"
-                ref={informationOpener}
-                disabled={member.withdrawnAt !== null}
-                onClick={() => {
-                  selectTab('information', false)
-                  setInformationOpen(true)
-                }}
-              >
-                회원 정보 수정
-              </Button>
-            </MemberMembershipActions>
-          </div>
-        </div>
+          }
+          editAction={
+            <Button
+              className="member-summary-edit-trigger"
+              size="lg"
+              variant="outline"
+              type="button"
+              ref={informationOpener}
+              disabled={member.withdrawnAt !== null}
+              onClick={() => {
+                selectTab('information', false)
+                setInformationOpen(true)
+              }}
+            >
+              회원 정보 수정
+            </Button>
+          }
+        />
         <dl className="detail-list member-summary-grid">
           <div>
             <dt>등록일</dt>
