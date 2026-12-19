@@ -2356,7 +2356,8 @@ test('가로 스크롤바가 공간을 차지해도 출석 내역의 첫 다섯 
       .poll(() =>
         records.evaluate((list) => ({
           hasHorizontalScrollbar:
-            list.offsetHeight - list.clientHeight > 2 && list.scrollWidth > list.clientWidth,
+            Math.round(list.getBoundingClientRect().height) - list.clientHeight > 2 &&
+            list.scrollWidth > list.clientWidth,
           hasVerticalOverflow: list.scrollHeight > list.clientHeight,
         })),
       )
