@@ -10,6 +10,9 @@ import {
   useNavigation,
   useRouteLoaderData,
 } from 'react-router'
+import { branches, defaultBranch } from '../config/branches'
+import { InfoNotice } from '../components/InfoNotice'
+import { SelectControl } from '../components/SelectControl'
 import { ADMIN_BRANCH_ROUTE_ID } from '../config/adminNavigation'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { adminAuth } from '../services/adminAuth'
@@ -151,6 +154,7 @@ function GoogleSignInButton() {
 export function LoginPage() {
   const { mode, epoch, error, approvalRequestId, logoutState, loginState, refreshSession } =
     useAdminAuth()
+  const [branchSlug, setBranchSlug] = useState(defaultBranch.slug)
   const recheck = useRef<number | undefined>(undefined)
   const redirected = useRef<string | undefined>(undefined)
   const navigate = useNavigate()
@@ -162,11 +166,13 @@ export function LoginPage() {
     const redirectKey = `${epoch}:${key}:${pathname}${search}${hash}`
     if (mode !== 'authenticated' || redirected.current === redirectKey) return
     redirected.current = redirectKey
-    const state =
-      recheck.current === epoch ? createAdminLandingRedirect('/admin', epoch) : undefined
+    const state = {
+      ...(recheck.current === epoch && createAdminLandingRedirect('/admin', epoch)),
+      preferredBranchSlug: branchSlug,
+    }
     recheck.current = undefined
     void navigate('/admin', { replace: true, state })
-  }, [mode, epoch, navigate, key, pathname, search, hash])
+  }, [mode, epoch, navigate, key, pathname, search, hash, branchSlug])
   if (mode === 'authenticated') return null
   if (mode === 'loading') return <SessionLoadingPage />
   if (mode === 'preview')
@@ -246,22 +252,33 @@ export function LoginPage() {
     )
   return (
     <LoginPanel>
-      <p>
-        Google로 로그인해주세요.
-        <br />첫 로그인은 승인 신청으로 접수됩니다.
-      </p>
+      <label className="login-branch-field">
+        관리 지점
+        <SelectControl value={branchSlug} onChange={(event) => setBranchSlug(event.target.value)}>
+          {branches.map((branch) => (
+            <option key={branch.id} value={branch.slug}>
+              {branch.name}
+            </option>
+          ))}
+        </SelectControl>
+      </label>
       {error && (
         <p role="alert" className="login-error">
           {error}
         </p>
       )}
+      <GoogleSignInButton />
       {approvalRequestId && (
         <Alert role={undefined} className="login-approval">
           <p>승인 후 다시 로그인해주세요. 서비스 운영자에게 아래 신청 번호를 알려주세요.</p>
           <code>{approvalRequestId}</code>
         </Alert>
       )}
-      <GoogleSignInButton />
+      {!approvalRequestId && (
+        <InfoNotice className="login-approval-hint">
+          첫 로그인은 승인 신청으로 접수됩니다.
+        </InfoNotice>
+      )}
     </LoginPanel>
   )
 }

@@ -1,0 +1,62 @@
+.settings-list th:last-child,
+.settings-list td:last-child {
+  text-align: right;
+}
+
+.settings-products-list :is(th, td):not(:first-child),
+.settings-products-list .business-status {
+  white-space: nowrap;
+}
+
+.settings-products-list .business-status {
+  max-inline-size: none;
+}
+
+.settings-list .device-actions .settings-actions {
+  justify-content: flex-end;
+}
+
+.admin-action-dialog:has(.settings-device-form) {
+  width: min(480px, calc(100vw - 48px));
+}
+
+.settings-confirmation,
+.registration-fields .settings-confirmation {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.settings-confirmation input {
+  flex: none;
+}
+
+.settings-device-form .settings-revoke-impact {
+  margin: 0;
+}
+
+.device-credential-copy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+
+.device-credential-copy label {
+  gap: 6px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.device-credential-copy textarea {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .settings-list .device-actions .settings-actions {
+    justify-content: flex-start;
+  }
+}

@@ -1,3 +1,4 @@
+import { BusinessStatusBadge } from '../components/ui/badge'
 import { MemberSortControl } from '../components/MemberSortControl'
 import { useMemberSort } from '../hooks/useMemberSort'
 import { effectiveMemberSort, sortEndDate, sortMembers } from '../domain/memberSort'
@@ -52,11 +53,11 @@ function PreviewDashboardPage() {
                   {member.membership?.productName} · {member.membership?.endDate}
                 </span>
               </div>
-              <span className="status-badge status-expired">
-                {daysUntil(member.membership!.endDate, today) === 0
-                  ? '오늘 만료'
-                  : `D-${daysUntil(member.membership!.endDate, today)}`}
-              </span>
+              {daysUntil(member.membership!.endDate, today) === 0 ? (
+                <BusinessStatusBadge tone="warning">오늘 만료</BusinessStatusBadge>
+              ) : (
+                <span>{`D-${daysUntil(member.membership!.endDate, today)}`}</span>
+              )}
             </Link>
           ))}
         </div>
@@ -123,8 +124,8 @@ function PreviewDashboardPage() {
         <section className="panel dashboard-expiry-panel">
           <div className="section-heading">
             <h2>만료 예정 회원</h2>
-            <Link to={`${adminPath}/members`}>
-              회원 목록
+            <Link className="dashboard-member-list-link" to={`${adminPath}/members`}>
+              회원 목록으로 이동
               <ArrowRight size={15} aria-hidden="true" />
             </Link>
           </div>

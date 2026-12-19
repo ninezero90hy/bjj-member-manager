@@ -1,5 +1,7 @@
 import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../domain/membershipProductTerms'
 import type { AttendanceContract } from '../domain/adminAttendance'
+import { BusinessStatusBadge } from '../components/ui/badge'
+import { InfoNotice } from '../components/InfoNotice'
 import { Button } from '../components/ui/button'
 import {
   useCallback,
@@ -598,12 +600,12 @@ export function AttendanceSummaryPanel({
                       <span className="attendance-calendar-member-name">
                         <span>{member.name}</span>
                         {member.expired && (
-                          <span
+                          <BusinessStatusBadge
                             id={`attendance-expired-${member.memberId}`}
-                            className="attendance-calendar-expired"
+                            tone="warning"
                           >
                             만료
-                          </span>
+                          </BusinessStatusBadge>
                         )}
                         {member.contract && (
                           <span className="attendance-calendar-contract">
@@ -641,9 +643,9 @@ export function AttendanceSummaryPanel({
         </div>
         <div ref={detailSlotRef} className="attendance-calendar-detail-slot">
           {!members.some((member) => member.memberId === selectedId) && (
-            <p className="attendance-calendar-selection-prompt">
+            <InfoNotice className="attendance-calendar-selection-prompt">
               출석 기록을 확인할 회원을 선택해주세요.
-            </p>
+            </InfoNotice>
           )}
         </div>
       </div>

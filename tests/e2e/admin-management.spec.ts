@@ -131,7 +131,9 @@ test('기존 관리자의 모든 지점 권한과 계정 사용 허용을 해제
   await form.getByRole('checkbox', { name: '수원점' }).uncheck()
   await form.getByRole('checkbox', { name: '계정 사용 허용' }).uncheck()
   await form.getByRole('button', { name: '권한 변경 저장' }).click()
-  await expect(page.getByText('지점 관리자 · 0개 지점 · 사용 중지')).toBeVisible()
+  const row = page.locator('.account-registered-row').filter({ hasText: '가상 지점 관리자' })
+  await expect(row.getByText('배정된 지점 없음', { exact: true })).toBeVisible()
+  await expect(row.getByText('사용 중지', { exact: true })).toHaveAttribute('data-slot', 'badge')
 })
 
 test('버전 충돌은 저장 성공으로 표시하지 않고 새로고침 후 목록을 확인한다', async ({ page }) => {
@@ -148,9 +150,9 @@ test('버전 충돌은 저장 성공으로 표시하지 않고 새로고침 후 
   await page.getByRole('button', { name: '가상 지점 관리자 권한 설정' }).click()
   await page.getByRole('button', { name: '권한 변경 저장' }).click()
   const alert = page.getByRole('alertdialog', { name: '이번 변경은 저장되지 않았어요.' })
-  await expect(alert).toContainText('다른 화면에서 먼저 저장한 내용이 있어요.')
-  await expect(alert.getByRole('button', { name: '확인', exact: true })).toBeFocused()
-  await alert.getByRole('button', { name: '확인', exact: true }).click()
+  await expect(alert).toContainText('다른 화면에서 먼저 저장한 내용이 있으니')
+  await expect(alert.getByRole('button', { name: '최신 정보 확인', exact: true })).toBeFocused()
+  await alert.getByRole('button', { name: '최신 정보 확인', exact: true }).click()
   await expect(alert).toHaveCount(0)
   await expect(page.getByRole('alert')).toHaveCount(0)
   await expect(page.getByText('관리자 권한을 저장했습니다.')).toHaveCount(0)
@@ -532,7 +534,9 @@ test('동명이인의 마지막 행을 ID와 버전으로 저장하고 사라진
   await page.getByRole('checkbox', { name: '계정 사용 허용' }).uncheck()
   await page.getByRole('button', { name: '권한 변경 저장' }).click()
   await expect.poll(() => writes).toEqual(['POST', 'PATCH'])
-  await expect(page.getByText('지점 관리자 · 1개 지점 · 사용 중지')).toBeVisible()
+  const row = page.locator('.account-registered-row').filter({ hasText: '동명이인' })
+  await expect(row.getByText('수원점', { exact: true })).toBeVisible()
+  await expect(row.getByText('사용 중지', { exact: true })).toHaveAttribute('data-slot', 'badge')
 })
 
 for (const rejection of [

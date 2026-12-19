@@ -35,6 +35,7 @@ export function DeviceCredentialPanel({
   const [confirmed, setConfirmed] = useState(false)
   const [credential, setCredential] = useState('')
   const [saved, setSaved] = useState(false)
+  const [copyMessage, setCopyMessage] = useState('')
   const connectionCode = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
     if (!open || !saved) return
@@ -49,6 +50,16 @@ export function DeviceCredentialPanel({
     }
     onClose()
   }
+  async function copyCode() {
+    try {
+      await navigator.clipboard.writeText(credential)
+      setCopyMessage('연결 코드를 복사했습니다.')
+    } catch {
+      connectionCode.current?.focus()
+      connectionCode.current?.select()
+      setCopyMessage('자동으로 복사하지 못했습니다. 선택된 코드를 직접 복사해주세요.')
+    }
+  }
   function renderContent() {
     if (saved)
       return (
@@ -57,19 +68,27 @@ export function DeviceCredentialPanel({
             <CircleAlert size={20} aria-hidden="true" />
             <span>이 화면을 닫으면 연결 코드를 다시 조회할 수 없습니다.</span>
           </Alert>
-          <div className="registration-fields">
-            <label>
+          <div className="device-credential-copy">
+            <label className="registration-fields">
               태블릿 연결 코드
               <Textarea
                 ref={connectionCode}
                 className="device-connection-code"
-                rows={3}
+                rows={2}
                 readOnly
                 value={credential}
                 spellCheck={false}
               />
             </label>
+            <Button size="lg" variant="outline" type="button" onClick={() => void copyCode()}>
+              복사
+            </Button>
           </div>
+          {copyMessage && (
+            <p className="helper-text" role="status">
+              {copyMessage}
+            </p>
+          )}
           <section
             className="device-credential-guide"
             aria-labelledby="device-credential-guide-title"
@@ -140,7 +159,7 @@ export function DeviceCredentialPanel({
             })
         }}
       >
-        <label>
+        <label className="settings-confirmation">
           <input
             type="checkbox"
             required
@@ -171,7 +190,7 @@ export function DeviceCredentialPanel({
             size="lg"
             variant="default"
             type="submit"
-            disabled={mutation.busy || mutation.refreshRequired}
+            disabled={mutation.busy || mutation.refreshRequired || (!mutation.locked && !confirmed)}
           >
             {mutation.locked ? '저장 결과 확인' : '연결 코드 발급 확정'}
           </Button>

@@ -1,4 +1,5 @@
-import { PersonNameDescription } from '../components/shared'
+import { InfoNotice } from '../components/InfoNotice'
+import { BusinessStatusBadge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -38,6 +39,20 @@ function needsListRefresh(error: unknown): boolean {
     error.status === 409 ||
     error.status >= 500 ||
     error.status < 400
+  )
+}
+
+function adminRoleLabel(role: AdminRole) {
+  return role === 'super_admin' ? '총관리자' : '지점 관리자'
+}
+
+function adminDojoLabel(admin: ManagedAdmin, dojos: Branch[]) {
+  if (admin.role === 'super_admin') return '전체 지점'
+  return (
+    dojos
+      .filter((dojo) => admin.dojoIds.includes(dojo.id))
+      .map((dojo) => dojo.name)
+      .join(', ') || '배정된 지점 없음'
   )
 }
 
@@ -186,8 +201,18 @@ function ApprovalForm({
   }
   return (
     <form className="account-edit-form" aria-label="관리자 승인" onSubmit={submit}>
+      <dl className="detail-list admin-dialog-details">
+        <div>
+          <dt>신청 계정</dt>
+          <dd>{request.name}</dd>
+        </div>
+        <div>
+          <dt>이메일</dt>
+          <dd>{request.email}</dd>
+        </div>
+      </dl>
       <p className="account-detail">신청 번호: {request.id}</p>
-      <p>승인하면 이 계정으로 로그인하고 관리자 기능을 사용할 수 있습니다.</p>
+      <InfoNotice>승인하면 이 계정으로 로그인하고 관리자 기능을 사용할 수 있습니다.</InfoNotice>
       <fieldset
         disabled={actions.locked || actions.state.refreshRequired}
         className="account-form-fields"
@@ -230,7 +255,24 @@ function AccountForm({
   }
   return (
     <form className="account-edit-form" aria-label="관리자 권한 변경" onSubmit={submit}>
-      <p>현재 역할: {admin.role === 'super_admin' ? '총관리자' : '지점 관리자'}</p>
+      <dl className="detail-list admin-dialog-details">
+        <div>
+          <dt>대상 계정</dt>
+          <dd>{admin.name}</dd>
+        </div>
+        <div>
+          <dt>이메일</dt>
+          <dd>{admin.email || '이메일 미등록 계정'}</dd>
+        </div>
+        <div>
+          <dt>현재 권한</dt>
+          <dd>{adminRoleLabel(admin.role)}</dd>
+        </div>
+        <div>
+          <dt>허용 지점</dt>
+          <dd>{adminDojoLabel(admin, dojos)}</dd>
+        </div>
+      </dl>
       <fieldset
         disabled={actions.locked || actions.state.refreshRequired}
         className="account-form-fields"
@@ -245,7 +287,9 @@ function AccountForm({
             />
             <span>계정 사용 허용</span>
           </label>
-          <p id="account-enabled-impact">사용 허용을 해제하면 로그인과 관리자 접근을 중지합니다.</p>
+          <InfoNotice id="account-enabled-impact">
+            사용 허용을 해제하면 로그인과 관리자 접근을 중지합니다.
+          </InfoNotice>
         </div>
         <AdminGrantFields
           role={role}
@@ -516,11 +560,10 @@ function AdminDirectoryPanel({
                 <p className="empty-state-description">승인을 기다리는 신청이 없습니다.</p>
               )}
               {directory.requests.map((request) => (
-                <div className="account-directory-row" key={request.id}>
-                  <div>
-                    <strong className="person-name">{request.name}</strong>
-                    <span>{request.email}</span>
-                  </div>
+                <div className="account-directory-row account-request-row" key={request.id}>
+                  <strong className="person-name">{request.name}</strong>
+                  <span className="account-directory-email">{request.email}</span>
+                  <BusinessStatusBadge tone="warning">승인 대기</BusinessStatusBadge>
                   <Button
                     size="lg"
                     variant="outline"
@@ -546,17 +589,18 @@ function AdminDirectoryPanel({
                 <p className="empty-state-description">등록된 관리자가 없습니다.</p>
               )}
               {directory.admins.map((admin) => (
-                <div className="account-directory-row" key={admin.id}>
+                <div className="account-directory-row account-registered-row" key={admin.id}>
                   <div>
                     <strong className="person-name">{admin.name}</strong>
-                    <span>{admin.email || '이메일 미등록 계정'}</span>
-                    <span>
-                      {admin.role === 'super_admin'
-                        ? '총관리자 · 전체 지점'
-                        : `지점 관리자 · ${admin.dojoIds.length}개 지점`}{' '}
-                      · {admin.enabled ? '사용 허용' : '사용 중지'}
+                    <span className="account-directory-email">
+                      {admin.email || '이메일 미등록 계정'}
                     </span>
                   </div>
+                  <span>{adminRoleLabel(admin.role)}</span>
+                  <span>{adminDojoLabel(admin, directory.dojos)}</span>
+                  <BusinessStatusBadge tone={admin.enabled ? 'positive' : 'negative'}>
+                    {admin.enabled ? '사용 허용' : '사용 중지'}
+                  </BusinessStatusBadge>
                   <Button
                     size="lg"
                     variant="outline"
@@ -579,11 +623,6 @@ function AdminDirectoryPanel({
             <AdminActionDialog
               open
               title="관리자 승인"
-              description={
-                <PersonNameDescription name={selectedRequest.name}>
-                  <span className="account-email">{selectedRequest.email}</span>
-                </PersonNameDescription>
-              }
               closeDisabled={locked}
               onClose={closeDialog}
             >
@@ -609,13 +648,6 @@ function AdminDirectoryPanel({
             <AdminActionDialog
               open
               title="관리자 권한 변경"
-              description={
-                <PersonNameDescription name={selectedAdmin.name}>
-                  <span className="account-email">
-                    {selectedAdmin.email || '이메일 미등록 계정'}
-                  </span>
-                </PersonNameDescription>
-              }
               closeDisabled={locked}
               onClose={closeDialog}
             >

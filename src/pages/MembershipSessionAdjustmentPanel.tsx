@@ -11,6 +11,7 @@ import {
 } from '../domain/membershipSessionAdjustment'
 import { useMemberAdminMutation } from '../hooks/useMemberAdminMutation'
 import { saveMembershipSessionAdjustment } from '../services/membershipCompensation'
+import { InfoNotice } from '../components/InfoNotice'
 
 /** 횟수권의 잔여 변경은 현재 약정과 사유를 확인하는 전용 처리로 연다. */
 export function MembershipSessionAdjustmentPanel({
@@ -117,7 +118,7 @@ export function MembershipSessionAdjustmentPanel({
                   inputMode="numeric"
                   required
                   aria-invalid={!!error}
-                  aria-describedby={error ? errorId : undefined}
+                  aria-describedby={errorId}
                   value={remaining}
                   onChange={(event) => {
                     const value = event.target.value
@@ -129,10 +130,12 @@ export function MembershipSessionAdjustmentPanel({
                     setFormatError(false)
                   }}
                 />
-                {error && (
+                {error ? (
                   <span id={errorId} className="form-error">
                     {error}
                   </span>
+                ) : (
+                  <InfoNotice id={errorId}>0회로 변경하면 횟수권 이용이 종료됩니다.</InfoNotice>
                 )}
               </div>
               <label className="form-field-wide">

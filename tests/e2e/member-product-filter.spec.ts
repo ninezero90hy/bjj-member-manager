@@ -95,7 +95,7 @@ for (const width of [1920, 1280, 320, 390]) {
     await previous.focus()
     await previous.press('ArrowDown')
     await expect(page.getByRole('option', { name: /상품 50/ })).toBeFocused()
-    const clear = page.getByRole('button', { name: '모두 해제' })
+    const clear = page.getByRole('button', { name: '전체 해제' })
     const selectionCount = page.getByText('50개 선택', { exact: true })
     await expect(selectionCount).toBeVisible()
     await expect(clear).toHaveCSS('border-top-width', '0px')
@@ -139,7 +139,7 @@ for (const width of [1920, 1280, 320, 390]) {
     const countBounds = await page.getByText('3개 선택', { exact: true }).boundingBox()
     expect(clearBounds?.height).toBeGreaterThanOrEqual(44)
     if (!clearBounds || !countBounds)
-      throw new Error('선택 요약과 모두 해제 영역을 찾지 못했습니다.')
+      throw new Error('선택 요약과 전체 해제 영역을 찾지 못했습니다.')
     expect(countBounds.x + countBounds.width).toBeLessThanOrEqual(clearBounds.x)
     expect(clearBounds.x + clearBounds.width).toBeLessThanOrEqual(width)
     if (width === 1920 || width === 390) {

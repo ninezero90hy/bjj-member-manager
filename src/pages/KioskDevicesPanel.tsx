@@ -1,10 +1,11 @@
 import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
+import { InfoNotice } from '../components/InfoNotice'
 import { DeviceCredentialPanel } from './DeviceCredentialPanel'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Table } from '../components/ui/table'
-import { Badge } from '../components/ui/badge'
+import { BusinessStatusBadge } from '../components/ui/badge'
 import { AdminPortalActionDialog } from '../components/AdminPortalActionDialog'
 import {
   useEffect,
@@ -34,28 +35,33 @@ function RevokeDialog({
   return <AdminPortalActionDialog kind="alert-dialog" busy={busy} {...props} />
 }
 
-function stateDisplay(state: DeviceConnectionState) {
+function stateDisplay(state: DeviceConnectionState): {
+  label: string
+  description: string
+  tone: ComponentProps<typeof BusinessStatusBadge>['tone']
+} {
   if (state.status === 'revoked')
-    return { label: '해제됨', description: '등록 기록은 유지 · 출석 불가', style: 'status-expired' }
+    return { label: '해제됨', description: '등록 기록은 유지 · 출석 불가', tone: 'neutral' }
   if (state.status === 'unissued')
     return {
       label: '미발급',
       description: '연결 코드 없음 · 출석 불가',
-      style: 'status-device-unissued',
+      tone: 'info',
     }
   if (state.status === 'connected')
-    return { label: '연결됨', description: '현재 코드로 확인된 연결', style: 'status-active' }
+    return { label: '연결됨', description: '현재 코드로 확인된 연결', tone: 'positive' }
   return {
     label: '연결 확인 대기',
     description: state.legacyExpired
       ? '기존 코드 만료 · 새 코드 발급 필요'
       : '코드 발급됨 · 현재 코드로 아직 미확인',
-    style: 'status-device-pending',
+    tone: 'warning',
   }
 }
 function DeviceAction({
   branchId,
   device,
+  connectionState,
   open,
   onClose,
   onSaved,
@@ -66,6 +72,7 @@ function DeviceAction({
 }: {
   branchId: string
   device?: KioskDevice
+  connectionState?: DeviceConnectionState
   open: boolean
   onClose: () => void
   onSaved: () => void
@@ -78,6 +85,7 @@ function DeviceAction({
   const [confirmed, setConfirmed] = useState(false)
   const mutation = useDeviceAdminMutation(device)
   const ActionDialog = device ? RevokeDialog : AdminActionDialog
+  const state = connectionState && stateDisplay(connectionState)
   function actionLabel() {
     if (mutation.locked) return '저장 결과 확인'
     if (device) return '해제 확정'
@@ -89,21 +97,13 @@ function DeviceAction({
       open={open}
       title={device ? `${device.name} 해제` : '태블릿 등록'}
       description={
-        device ? (
-          '해제하면 이 태블릿에서 회원 조회와 출석을 할 수 없습니다. 기존 출석 기록은 보존합니다.'
-        ) : (
-          <>
-            출석에 사용할 태블릿을 등록합니다.
-            <br />
-            등록 후 연결 코드를 발급해주세요.
-          </>
-        )
+        device ? '출석 태블릿의 연결을 해제합니다.' : '출석에 사용할 태블릿을 등록합니다.'
       }
       closeDisabled={mutation.locked || mutation.busy || refreshingConflict}
       onClose={onClose}
     >
       <form
-        className="registration-form"
+        className="registration-form settings-device-form"
         aria-label={device ? '태블릿 해제' : '태블릿 등록'}
         onSubmit={(event) => {
           event.preventDefault()
@@ -125,9 +125,23 @@ function DeviceAction({
             })
         }}
       >
+        {device && state && (
+          <dl className="detail-list admin-dialog-details">
+            <div>
+              <dt>기기 이름</dt>
+              <dd>{device.name}</dd>
+            </div>
+            <div>
+              <dt>연결 상태</dt>
+              <dd>
+                <BusinessStatusBadge tone={state.tone}>{state.label}</BusinessStatusBadge>
+              </dd>
+            </div>
+          </dl>
+        )}
         <fieldset className="registration-fields" disabled={mutation.locked}>
           {!device && (
-            <label>
+            <label className="form-field-wide">
               기기 이름
               <Input
                 required
@@ -140,7 +154,12 @@ function DeviceAction({
               />
             </label>
           )}
-          <label>
+          {device && (
+            <p className="settings-revoke-impact form-field-wide">
+              해제하면 이 태블릿에서 회원 조회와 출석을 할 수 없습니다. 기존 출석 기록은 보존합니다.
+            </p>
+          )}
+          <label className="settings-confirmation">
             <input
               type="checkbox"
               required
@@ -172,7 +191,7 @@ function DeviceAction({
             variant={device ? 'outline' : 'default'}
             className={device ? 'device-danger' : undefined}
             type="submit"
-            disabled={mutation.busy || mutation.refreshRequired}
+            disabled={mutation.busy || mutation.refreshRequired || (!mutation.locked && !confirmed)}
           >
             {actionLabel()}
           </Button>
@@ -183,7 +202,14 @@ function DeviceAction({
 }
 type DeviceEditor =
   | { branchId: string; epoch: number; kind: 'register' }
-  | { branchId: string; epoch: number; kind: 'revoke' | 'credential'; device: KioskDevice }
+  | { branchId: string; epoch: number; kind: 'credential'; device: KioskDevice }
+  | {
+      branchId: string
+      epoch: number
+      kind: 'revoke'
+      device: KioskDevice
+      state: DeviceConnectionState
+    }
 
 /** 동일한 기기·업무·버전의 창을 다시 열 때만 입력과 요청 확인 상태를 유지한다. */
 function editorScope(editor: DeviceEditor): string {
@@ -198,7 +224,7 @@ export function KioskDevicesPanel() {
   const [editor, setEditor] = useState<DeviceEditor>()
   const [opened, setOpened] = useState(false)
   const editorOpener = useRef<HTMLButtonElement>(null)
-  const [savedEpoch, setSavedEpoch] = useState<number>()
+  const [saveResult, setSaveResult] = useState<{ epoch: number; registered: boolean }>()
   const [conflictRefresh, setConflictRefresh] = useState(false)
   const retryPending = useRef(false)
   const retryButton = useRef<HTMLButtonElement>(null)
@@ -211,7 +237,7 @@ export function KioskDevicesPanel() {
   })
   const result = state.result
   const error = state.error ? '기기 목록을 불러오지 못했습니다. 다시 확인해주세요.' : undefined
-  const saved = mode === 'authenticated' && savedEpoch === epoch
+  const saved = mode === 'authenticated' && saveResult?.epoch === epoch
   useEffect(() => {
     if (!retryPending.current || state.loading) return
     retryPending.current = false
@@ -219,10 +245,10 @@ export function KioskDevicesPanel() {
     if (error) retryButton.current?.focus()
     if (result && saved) saveNotice.current?.focus()
   }, [state.loading, error, result, saved])
-  function reload(savedAtEpoch: number) {
+  function reload(savedAtEpoch: number, registered = false) {
     setOpened(false)
     setEditor(undefined)
-    setSavedEpoch(savedAtEpoch)
+    setSaveResult({ epoch: savedAtEpoch, registered })
     setRevision((current) => current + 1)
   }
   const conflictRefreshComplete = conflictRefresh && !state.loading && Boolean(result)
@@ -232,7 +258,7 @@ export function KioskDevicesPanel() {
   }
   function openEditor(selected: DeviceEditor) {
     setConflictRefresh(false)
-    setSavedEpoch(undefined)
+    setSaveResult(undefined)
     if (conflictRefreshComplete || !editor || editorScope(editor) !== editorScope(selected))
       setEditor(selected)
     setOpened(true)
@@ -286,19 +312,25 @@ export function KioskDevicesPanel() {
             key={editorScope(editor)}
             branchId={branch.id}
             device={editor.kind === 'revoke' ? editor.device : undefined}
+            connectionState={editor.kind === 'revoke' ? editor.state : undefined}
             open={opened}
             openerRef={editorOpener}
             onClose={() => setOpened(false)}
-            onSaved={() => reload(editor.epoch)}
+            onSaved={() => reload(editor.epoch, editor.kind === 'register')}
             onConflictRefresh={refreshAfterConflict}
             refreshingConflict={conflictRefresh && state.loading}
             conflictRefreshFailed={conflictRefresh && Boolean(error)}
           />
         )}
       {saved && (
-        <p ref={saveNotice} role="status" tabIndex={-1} data-dialog-return>
-          태블릿 변경이 저장되었습니다.
-        </p>
+        <>
+          <p ref={saveNotice} role="status" tabIndex={-1} data-dialog-return>
+            태블릿 변경이 저장되었습니다.
+          </p>
+          {saveResult.registered && (
+            <InfoNotice>등록한 태블릿의 연결 코드를 발급해주세요.</InfoNotice>
+          )}
+        </>
       )}
       {error && (
         <div className="form-error" role="alert">
@@ -342,7 +374,8 @@ export function KioskDevicesPanel() {
           </thead>
           <tbody>
             {result?.devices.map((device) => {
-              const state = stateDisplay(result.deviceStates[device.id])
+              const connectionState = result.deviceStates[device.id]
+              const state = stateDisplay(connectionState)
               return (
                 <tr key={device.id}>
                   <td className="device-name">
@@ -359,41 +392,47 @@ export function KioskDevicesPanel() {
                         </time>
                       </>
                     ) : (
-                      '사용 이력 없음'
+                      '—'
                     )}
                   </td>
                   <td className="device-state">
-                    <Badge className={`status-badge ${state.style}`}>{state.label}</Badge>
+                    <BusinessStatusBadge tone={state.tone}>{state.label}</BusinessStatusBadge>
                     <span className="device-state-description">{state.description}</span>
                   </td>
                   <td className="device-actions">
-                    <div className="settings-actions">
-                      <Button
-                        size="lg"
-                        variant="outline"
-                        disabled={device.revokedAt !== null}
-                        onClick={(event) => {
-                          editorOpener.current = event.currentTarget
-                          openEditor({ branchId: branch.id, epoch, kind: 'credential', device })
-                        }}
-                        aria-label={`${device.name} 연결 코드 발급`}
-                      >
-                        연결 코드 발급·교체
-                      </Button>
-                      <Button
-                        size="lg"
-                        variant="outline"
-                        className="device-danger"
-                        disabled={device.revokedAt !== null}
-                        onClick={(event) => {
-                          editorOpener.current = event.currentTarget
-                          openEditor({ branchId: branch.id, epoch, kind: 'revoke', device })
-                        }}
-                        aria-label={`${device.name} 해제`}
-                      >
-                        해제
-                      </Button>
-                    </div>
+                    {device.revokedAt === null && (
+                      <div className="settings-actions">
+                        <Button
+                          size="lg"
+                          variant="outline"
+                          onClick={(event) => {
+                            editorOpener.current = event.currentTarget
+                            openEditor({ branchId: branch.id, epoch, kind: 'credential', device })
+                          }}
+                          aria-label={`${device.name} 연결 코드 발급`}
+                        >
+                          연결 코드 발급·교체
+                        </Button>
+                        <Button
+                          size="lg"
+                          variant="outline"
+                          className="device-danger"
+                          onClick={(event) => {
+                            editorOpener.current = event.currentTarget
+                            openEditor({
+                              branchId: branch.id,
+                              epoch,
+                              kind: 'revoke',
+                              device,
+                              state: connectionState,
+                            })
+                          }}
+                          aria-label={`${device.name} 해제`}
+                        >
+                          해제
+                        </Button>
+                      </div>
+                    )}
                   </td>
                 </tr>
               )
@@ -402,15 +441,15 @@ export function KioskDevicesPanel() {
         </Table>
       </div>
       {result && result.devices.length > 0 && (
-        <p className="helper-text settings-list-help">
+        <InfoNotice className="settings-list-help">
           연결됨은 현재 코드의 인증 이력이며 실시간 접속 상태는 아닙니다. 최근 사용은 이전 코드의
           이력을 포함할 수 있습니다.
-        </p>
+        </InfoNotice>
       )}
       {result && !result.devices.length && (
-        <p className="helper-text settings-list-help">
+        <InfoNotice className="settings-list-help">
           태블릿 등록 후 연결 코드를 발급해 해당 지점 태블릿에서 입력해주세요.
-        </p>
+        </InfoNotice>
       )}
     </section>
   )

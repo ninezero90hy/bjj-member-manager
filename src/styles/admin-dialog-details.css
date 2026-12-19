@@ -1,0 +1,19 @@
+.admin-dialog-details.detail-list {
+  align-self: start;
+  margin: 0;
+}
+
+.admin-dialog-details.detail-list > div {
+  padding-block: 8px;
+}
+
+.admin-dialog-details.detail-list dt {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.membership-action-result {
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--action-subtle);
+}

@@ -113,11 +113,16 @@ function AdminBranchAccessNotice({ unavailable = false }: { unavailable?: boolea
   )
 }
 
-/** 인증된 관리자는 서버가 배정한 첫 지점으로 이동한다. 지점 미배정은 안내 화면에 머문다. */
+/** 인증된 관리자는 서버가 배정한 범위에서 선택한 지점이나 첫 지점으로 이동한다. 지점 미배정은 안내 화면에 머문다. */
 export function AdminLandingPage() {
   const { mode, epoch, session } = useAdminAuth()
   const navigate = useNavigate()
-  const branch = session?.dojos[0]
+  const state: unknown = useLocation().state
+  const preferredSlug =
+    state && typeof state === 'object' && 'preferredBranchSlug' in state
+      ? state.preferredBranchSlug
+      : undefined
+  const branch = session?.dojos.find((dojo) => dojo.slug === preferredSlug) ?? session?.dojos[0]
   useEffect(() => {
     if (mode !== 'authenticated' || !branch) return
     const target = `/admin/${branch.slug}`

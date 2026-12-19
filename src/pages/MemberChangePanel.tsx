@@ -8,8 +8,8 @@ import type { ManagedMember } from '../domain/memberManagement'
 import { useMemberAdminMutation } from '../hooks/useMemberAdminMutation'
 import { memberManagement } from '../services/memberManagement'
 import { formatKoreanDateTime } from '../domain/dateTime'
-import { MemberDialogDescription } from '../components/shared'
 import { AdminPortalActionDialog } from '../components/AdminPortalActionDialog'
+import { InfoNotice } from '../components/InfoNotice'
 
 export function MemberChangePanel({
   member,
@@ -72,7 +72,7 @@ export function MemberChangePanel({
       open={open}
       openerRef={openerRef}
       title="회원 정보 수정"
-      description={<MemberDialogDescription name={member.name} phone={member.phone} />}
+      description={<span className="tw:sr-only">회원 정보 수정 및 탈퇴</span>}
       closeDisabled={mutation.locked || mutation.busy}
       busy={mutation.busy}
       onClose={onClose}
@@ -149,10 +149,10 @@ export function MemberChangePanel({
         </form>
         <section className="form-subsection" aria-label="회원 탈퇴">
           <h3>회원 탈퇴</h3>
-          <p className="helper-text">
+          <InfoNotice>
             탈퇴 후 새 출석 대상에서 제외하며 회원권·결제·출석·변경 이력은 삭제하지 않습니다.
-          </p>
-          <label>
+          </InfoNotice>
+          <label className="tw:text-sm">
             <input
               type="checkbox"
               checked={withdrawalConfirmed}

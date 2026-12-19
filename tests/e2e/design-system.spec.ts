@@ -399,7 +399,7 @@ test('앱 전체의 공통 폰트·입력·상태와 디자인 미리보기 연�
     .getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })
     .evaluate((field) => field.getBoundingClientRect().height)
   expect(fieldHeight).toBeGreaterThanOrEqual(44)
-  const activeBadge = page.locator('.status-active:visible').first()
+  const activeBadge = page.locator('.business-status-positive:visible').first()
   await expect(activeBadge).toBeVisible()
   const badgeColors = await activeBadge.evaluate((badge) => ({
     foreground: getComputedStyle(badge).color,

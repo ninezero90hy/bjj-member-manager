@@ -5,7 +5,6 @@ import { Textarea } from '../components/ui/textarea'
 import { useId, useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
-import { MemberDialogDescription } from '../components/shared'
 import { addDays, daysUntil } from '../domain/membership'
 import { useMemberAdminMutation } from '../hooks/useMemberAdminMutation'
 import { handledAdminMutationRejection } from '../hooks/useAdminMutation'
@@ -56,6 +55,7 @@ export function MembershipAdjustmentPanel({
   const valid =
     !issue && !serverIssue && !pauseRestriction && input.confirmed && Boolean(input.reason.trim())
   const changedDays = issue ? 0 : daysUntil(input.endDate, period.endDate)
+  const dateError = serverIssue || issue
 
   function finishSave() {
     setOpen(false)
@@ -75,7 +75,6 @@ export function MembershipAdjustmentPanel({
       <AdminActionDialog
         open={open}
         title={TITLE}
-        description={<MemberDialogDescription name={member.name} phone={member.phone} />}
         closeDisabled={mutation.locked || mutation.busy}
         onClose={() => setOpen(false)}
       >
@@ -114,10 +113,16 @@ export function MembershipAdjustmentPanel({
           }}
         >
           <fieldset className="registration-fields" disabled={mutation.locked}>
-            <div className="membership-action-current">
-              <strong>고정된 시작일</strong>
-              <p>{period.startDate}</p>
-            </div>
+            <dl className="detail-list admin-dialog-details">
+              <div>
+                <dt>고정된 시작일</dt>
+                <dd>{period.startDate}</dd>
+              </div>
+              <div>
+                <dt>현재 마지막 이용일</dt>
+                <dd>{period.endDate}</dd>
+              </div>
+            </dl>
             <div>
               <label htmlFor={endDateId}>변경 마지막 이용일</label>
               <Input
@@ -125,17 +130,17 @@ export function MembershipAdjustmentPanel({
                 type="date"
                 min={minimum}
                 required
-                aria-invalid={!!issue && input.endDate !== period.endDate}
-                aria-describedby={issue ? issueId : undefined}
+                aria-invalid={!!serverIssue || (!!issue && input.endDate !== period.endDate)}
+                aria-describedby={dateError ? issueId : undefined}
                 value={input.endDate}
                 onChange={(event) => {
                   setServerIssue('')
                   setInput({ ...input, endDate: event.target.value, confirmed: false })
                 }}
               />
-              {issue && (
-                <p id={issueId} className="helper-text">
-                  {issue}
+              {dateError && (
+                <p id={issueId} className="form-error" role="status">
+                  {dateError}
                 </p>
               )}
             </div>
@@ -150,18 +155,26 @@ export function MembershipAdjustmentPanel({
                 }
               />
             </label>
-            <div className="membership-action-result">
-              <strong>마지막 이용일</strong>
-              <p>
-                {period.endDate}
-                {!issue && ` → ${input.endDate}`}
-              </p>
-              {changedDays > 0 && <p>{changedDays}일 연장</p>}
-              {changedDays < 0 && <p>{Math.abs(changedDays)}일 단축</p>}
-              {!issue && input.endDate === period.startDate && (
-                <p>{period.startDate} 하루만 이용할 수 있습니다.</p>
-              )}
-            </div>
+            {!dateError && (
+              <dl className="detail-list admin-dialog-details membership-action-result">
+                <div>
+                  <dt>변경 후 마지막 이용일</dt>
+                  <dd>{input.endDate}</dd>
+                </div>
+                <div>
+                  <dt>변경 일수</dt>
+                  <dd>
+                    {changedDays > 0 ? `${changedDays}일 연장` : `${Math.abs(changedDays)}일 단축`}
+                  </dd>
+                </div>
+                {input.endDate === period.startDate && (
+                  <div>
+                    <dt>이용 가능일</dt>
+                    <dd>{period.startDate} 하루</dd>
+                  </div>
+                )}
+              </dl>
+            )}
             {pauseRestriction && (
               <p className="form-error" role="alert">
                 {pauseRestriction}
@@ -177,11 +190,6 @@ export function MembershipAdjustmentPanel({
               변경 전후 날짜와 사유를 확인했습니다
             </label>
           </fieldset>
-          {serverIssue && (
-            <p className="form-error" role="alert">
-              {serverIssue}
-            </p>
-          )}
           <AdminMutationFeedback mutation={mutation} open={open} onRefresh={finishSave} />
           <div className="toolbar admin-action-footer">
             <Button

@@ -1,4 +1,4 @@
-import { Info, TriangleAlert } from 'lucide-react'
+import { TriangleAlert } from 'lucide-react'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
@@ -8,7 +8,7 @@ import { SelectControl } from '../components/SelectControl'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import { AdminSaveConflictDialog } from '../components/AdminSaveConflictDialog'
 import type { ManagedMember } from '../domain/memberManagement'
-import { MemberDialogDescription } from '../components/shared'
+import { InfoNotice } from '../components/InfoNotice'
 import {
   PAYMENT_METHODS,
   SESSION_MEMBERSHIP_CONTRACT_NOTICE,
@@ -180,6 +180,9 @@ function PurchaseForm({
   const hasStartOverlap =
     showStartDate &&
     (conflict?.startOverlaps || membershipPurchaseStartOverlaps(purchaseBase, startDate ?? ''))
+  const endDateBeforeStart = Boolean(
+    startDate && selection.endDate && selection.endDate < startDate,
+  )
   const outsideDateRange = purchaseBase?.status === 'active' && minimumStart === undefined
   const reservedPause = currentCanExtend
     ? membership?.pauses.find((pause) => pause.startDate > today)
@@ -347,12 +350,10 @@ function PurchaseForm({
     <AdminActionDialog
       open={open}
       title={title}
-      description={<MemberDialogDescription name={member.name} phone={member.phone} />}
       closeDisabled={mutation.locked || !!mutation.saveConflict}
       onClose={onClose}
     >
       <section aria-label="회원권 구매">
-        <p className="helper-text">이미 받은 결제 내용을 기록합니다.</p>
         {error && (
           <div className="form-error" role="alert">
             <p>{error}</p>
@@ -447,10 +448,7 @@ function PurchaseForm({
                 </SelectControl>
               </label>
               {productNotice && (
-                <p className="purchase-product-notice" id="purchase-product-restriction">
-                  <Info size={14} aria-hidden="true" />
-                  <span>{productNotice}</span>
-                </p>
+                <InfoNotice id="purchase-product-restriction">{productNotice}</InfoNotice>
               )}
             </div>
             <label>
@@ -466,9 +464,9 @@ function PurchaseForm({
                 ))}
               </SelectControl>
             </label>
-            {blockReason && <p className="membership-action-notice">{blockReason}</p>}
+            {blockReason && <InfoNotice>{blockReason}</InfoNotice>}
             {selected?.type === 'months' && (!extending || currentType !== 'months') && (
-              <dl className="detail-list form-field-wide">
+              <dl className="detail-list admin-dialog-details">
                 <div>
                   <dt>주 출석 가능일</dt>
                   <dd>
@@ -516,24 +514,33 @@ function PurchaseForm({
             )}
             {selected?.type === 'sessions' && sessionPurchase && (
               <>
-                <label>
-                  종료일
-                  <Input
-                    type="date"
-                    required
-                    min={startDate}
-                    value={selection.endDate}
-                    onChange={(event) =>
-                      setSelection({ ...selection, endDate: event.target.value, confirmed: false })
-                    }
-                  />
-                </label>
-                <dl className="detail-list form-field-wide">
-                  <div>
-                    <dt>총 횟수</dt>
-                    <dd>{selected.totalSessions}회</dd>
-                  </div>
-                </dl>
+                <div>
+                  <label>
+                    종료일
+                    <Input
+                      type="date"
+                      required
+                      min={startDate}
+                      value={selection.endDate}
+                      aria-invalid={endDateBeforeStart}
+                      aria-describedby={
+                        endDateBeforeStart ? 'purchase-end-before-start' : undefined
+                      }
+                      onChange={(event) =>
+                        setSelection({
+                          ...selection,
+                          endDate: event.target.value,
+                          confirmed: false,
+                        })
+                      }
+                    />
+                  </label>
+                  {endDateBeforeStart && (
+                    <p id="purchase-end-before-start" className="form-error" role="status">
+                      시작일과 같거나 이후인 종료일을 선택해 주세요.
+                    </p>
+                  )}
+                </div>
                 <InitialSessionsField
                   key={selected.id}
                   total={selected.totalSessions}
@@ -573,26 +580,50 @@ function PurchaseForm({
                 onChange={(event) => setSelection({ ...selection, note: event.target.value })}
               />
             </label>
-            {purchaseSummary && (
+            {plan && purchaseSummary && (
               <div className="purchase-period-review form-field-wide">
                 <h3>이용기간 확인</h3>
-                <dl className="detail-list">
+                <dl className="detail-list admin-dialog-details">
+                  {membership && (
+                    <div>
+                      <dt>현재 이용기간</dt>
+                      <dd>{purchaseSummary.currentPeriod}</dd>
+                    </div>
+                  )}
                   <div>
-                    <dt>현재 이용기간</dt>
-                    <dd>{purchaseSummary.currentPeriod}</dd>
+                    <dt>이번 구매 시작일</dt>
+                    <dd>{plan.calculatedStartDate}</dd>
                   </div>
                   <div>
-                    <dt>이번 구매 이용기간</dt>
-                    <dd>{purchaseSummary.purchasePeriod}</dd>
+                    <dt>이번 구매 마지막 이용일</dt>
+                    <dd>{plan.calculatedEndDate}</dd>
                   </div>
+                  {selected?.type === 'sessions' && sessionPurchase && (
+                    <>
+                      <div>
+                        <dt>총 횟수</dt>
+                        <dd>{selected.totalSessions}회</dd>
+                      </div>
+                      {plan.extending && (
+                        <div>
+                          <dt>구매 전 남은 횟수</dt>
+                          <dd>{existingSessions}회</dd>
+                        </div>
+                      )}
+                      <div>
+                        <dt>초기 남은 횟수</dt>
+                        <dd>{sessionPurchase.initialRemainingSessions}회</dd>
+                      </div>
+                    </>
+                  )}
                   <div className="purchase-period-result">
                     <dt>저장 후 전체 이용기간</dt>
                     <dd>{purchaseSummary.savedPeriod}</dd>
                   </div>
-                  {purchaseSummary.sessionBalance && (
+                  {sessionPurchase && (
                     <div>
                       <dt>저장 후 남은 횟수</dt>
-                      <dd>{purchaseSummary.sessionBalance}</dd>
+                      <dd>{existingSessions + sessionPurchase.initialRemainingSessions}회</dd>
                     </div>
                   )}
                 </dl>
@@ -607,13 +638,24 @@ function PurchaseForm({
             >
               <h3>판매 조건</h3>
               {selected && (
-                <p>
-                  {selected.name} ·{' '}
-                  {selected.type === 'months'
-                    ? `달력 기준 ${selected.durationMonths}개월`
-                    : `${selected.totalSessions}회`}{' '}
-                  · 별도 약정 혜택: {selected.salesTerms || '없음'}
-                </p>
+                <dl className="detail-list admin-dialog-details">
+                  <div>
+                    <dt>상품</dt>
+                    <dd>{selected.name}</dd>
+                  </div>
+                  <div>
+                    <dt>상품 약정</dt>
+                    <dd>
+                      {selected.type === 'months'
+                        ? `달력 기준 ${selected.durationMonths}개월`
+                        : `${selected.totalSessions}회`}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>별도 약정 혜택</dt>
+                    <dd>{selected.salesTerms || '—'}</dd>
+                  </div>
+                </dl>
               )}
               {selected?.type === 'sessions' ? (
                 <p>{SESSION_MEMBERSHIP_CONTRACT_NOTICE}</p>
@@ -627,6 +669,7 @@ function PurchaseForm({
                 </p>
               )}
             </div>
+            <InfoNotice>이미 받은 결제 내용을 기록합니다.</InfoNotice>
             <label>
               <input
                 type="checkbox"

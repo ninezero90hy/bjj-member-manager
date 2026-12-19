@@ -5,7 +5,8 @@ import { Textarea } from '../components/ui/textarea'
 import { useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
-import { MemberDialogDescription } from '../components/shared'
+import { AdminStatusBadge } from '../components/shared'
+import { InfoNotice } from '../components/InfoNotice'
 import { useMemberAdminMutation } from '../hooks/useMemberAdminMutation'
 import { saveMembershipRefund } from '../services/membershipRefund'
 export function MembershipRefundPanel({
@@ -44,22 +45,30 @@ export function MembershipRefundPanel({
       <AdminActionDialog
         open={opened}
         title="환불 처리"
-        description={<MemberDialogDescription name={member.name} phone={member.phone} />}
         closeDisabled={mutation.locked || mutation.busy}
         onClose={() => setOpened(false)}
       >
         <section aria-label="환불 처리">
-          <div className="membership-action-current">
-            <strong>현재 이용기간</strong>
-            <p>
-              {member.membership.startDate} ~ {member.membership.endDate}
-            </p>
-          </div>
-          <p className="membership-action-notice">
-            이미 환불금을 지급했거나 카드 취소한 결과를 기록합니다. 이 화면은 환불금을 지급하거나
-            카드를 취소하지 않습니다. 저장하면 해당 회원권 이용이 중지됩니다. 기간당 한 번만 기록할
-            수 있습니다.
-          </p>
+          <dl className="detail-list admin-dialog-details">
+            <div>
+              <dt>현재 이용기간</dt>
+              <dd>
+                {member.membership.startDate} ~ {member.membership.endDate}
+              </dd>
+            </div>
+            <div>
+              <dt>현재 상태</dt>
+              <dd>
+                <AdminStatusBadge status={member.status} />
+              </dd>
+            </div>
+            <div>
+              <dt>변경 후</dt>
+              <dd>
+                <AdminStatusBadge status="refunded" />
+              </dd>
+            </div>
+          </dl>
           <form
             className="registration-form"
             onSubmit={(event) => {
@@ -124,9 +133,11 @@ export function MembershipRefundPanel({
                   }
                 />
               </label>
-              <p className="membership-action-result">
-                환불일: {input.refundDate} · 변경 후: 환불 이용 중지
-              </p>
+              <InfoNotice>
+                이미 환불금을 지급했거나 카드 취소한 결과를 기록합니다. 이 화면은 환불금을
+                지급하거나 카드를 취소하지 않습니다. 저장하면 해당 회원권 이용이 중지됩니다. 기간당
+                한 번만 기록할 수 있습니다.
+              </InfoNotice>
               <label>
                 <input
                   type="checkbox"

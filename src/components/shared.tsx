@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { MembershipContractTerms, MembershipStatus } from '../domain/types'
 import { statusLabels } from '../config/statusLabels'
 import { formatPhoneNumber } from '../domain/phone'
-import { Badge } from './ui/badge'
+import { BusinessStatusBadge, type BusinessStatusTone } from './ui/badge'
 
 export function PersonNameDescription({ name, children }: { name: string; children: ReactNode }) {
   return (
@@ -26,9 +26,22 @@ export function StatusBadge({ status }: { status: MembershipStatus }) {
   return <span className={`status-badge status-${status}`}>{statusLabels[status]}</span>
 }
 
-/** 관리자 회원 상태에 중립 공용 배지를 적용한다. */
-export function AdminStatusBadge({ status }: { status: MembershipStatus }) {
-  return <Badge className={`status-badge status-${status}`}>{statusLabels[status]}</Badge>
+const membershipStatusTones: Record<MembershipStatus | 'withdrawn', BusinessStatusTone> = {
+  active: 'positive',
+  expired: 'warning',
+  paused: 'warning',
+  upcoming: 'info',
+  none: 'neutral',
+  refunded: 'negative',
+  withdrawn: 'neutral',
+}
+
+export function AdminStatusBadge({ status }: { status: MembershipStatus | 'withdrawn' }) {
+  return (
+    <BusinessStatusBadge tone={membershipStatusTones[status]}>
+      {status === 'withdrawn' ? '탈퇴' : statusLabels[status]}
+    </BusinessStatusBadge>
+  )
 }
 
 export function MemberDirectoryStatus({
@@ -40,11 +53,7 @@ export function MemberDirectoryStatus({
 }) {
   return (
     <span className="member-directory-status">
-      {status === 'withdrawn' ? (
-        <span className="status-badge">탈퇴</span>
-      ) : (
-        <AdminStatusBadge status={status} />
-      )}
+      <AdminStatusBadge status={status} />
       {terms?.type === 'sessions' && <span>남은 {terms.remainingSessions}회</span>}
     </span>
   )

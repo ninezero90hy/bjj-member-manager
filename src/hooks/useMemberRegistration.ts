@@ -3,6 +3,7 @@ import { useAdminAuth } from './useAdminAuth'
 import {
   DUPLICATE_MEMBER_REGISTRATION,
   MEMBER_REGISTRATION_BUSY,
+  MemberRegistrationFieldError,
   parseMemberRegistration,
   type MemberRegistration,
   type RegisteredMember,
@@ -12,23 +13,31 @@ import { AdminAuthError, requiresAdminSessionRefresh } from '../services/adminAu
 
 const REGISTRATION_REJECTIONS = [DUPLICATE_MEMBER_REGISTRATION, MEMBER_REGISTRATION_BUSY]
 
+type RegistrationError = { message: string; field?: keyof MemberRegistration }
+
 /** 미확정 저장은 정규화한 최초 입력과 동일 키로 재시도하며 화면을 떠나면 요청을 취소한다. */
 export function useMemberRegistration(branchId: string) {
   const { session, refreshSession } = useAdminAuth()
   const pending = useRef<{ input: MemberRegistration; key: string } | undefined>(undefined)
   const controller = useRef<AbortController | undefined>(undefined)
-  const [state, setState] = useState<{ busy: boolean; locked: boolean; error?: string }>({
-    busy: false,
-    locked: false,
-  })
+  const [state, setState] = useState<{ busy: boolean; locked: boolean; error?: RegistrationError }>(
+    {
+      busy: false,
+      locked: false,
+    },
+  )
   useEffect(() => () => controller.current?.abort(), [])
 
   async function submit(input: MemberRegistration): Promise<RegisteredMember | undefined> {
     if (!session || controller.current) return
     try {
       pending.current ??= { input: parseMemberRegistration(input), key: crypto.randomUUID() }
-    } catch {
-      setState({ busy: false, locked: false, error: '이름·전화번호·등록일·메모를 확인해주세요.' })
+    } catch (error: unknown) {
+      const failure =
+        error instanceof MemberRegistrationFieldError
+          ? { message: error.message, field: error.field }
+          : { message: '이름·전화번호·등록일·메모를 확인해주세요.' }
+      setState({ busy: false, locked: false, error: failure })
       return
     }
     const operation = new AbortController()
@@ -61,18 +70,22 @@ export function useMemberRegistration(branchId: string) {
           : undefined
       if (rejection) {
         pending.current = undefined
-        setState({ busy: false, locked: false, error: rejection.message })
+        setState({
+          busy: false,
+          locked: false,
+          error: { message: rejection.message, field: 'phone' },
+        })
         return
       }
       if (error instanceof AdminAuthError && error.status === 400) {
         pending.current = undefined
-        setState({ busy: false, locked: false, error: '저장 입력을 확인해주세요.' })
+        setState({ busy: false, locked: false, error: { message: '저장 입력을 확인해주세요.' } })
         return
       }
       setState({
         busy: false,
         locked: true,
-        error: '저장 결과가 확정되지 않았습니다. 같은 입력으로 다시 확인해주세요.',
+        error: { message: '저장 결과가 확정되지 않았습니다. 같은 입력으로 다시 확인해주세요.' },
       })
     } finally {
       controller.current = undefined

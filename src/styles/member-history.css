@@ -1,0 +1,40 @@
+.purchase-cancellation-info {
+  display: grid;
+  gap: 4px;
+  min-inline-size: 14rem;
+  max-inline-size: 28rem;
+  margin: 0;
+}
+
+.purchase-cancellation-info > div {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px;
+}
+
+.purchase-cancellation-info dt,
+.session-history-summary dt {
+  color: var(--ui-muted-foreground);
+}
+
+.purchase-cancellation-info dd,
+.session-history-summary dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.session-history-summary,
+.session-history-summary > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+
+.session-history-summary {
+  gap: 8px 24px;
+  margin: 0 0 16px;
+}
+
+.session-history-summary > div {
+  gap: 8px;
+}

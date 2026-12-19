@@ -462,7 +462,9 @@ for (const viewport of [
     expect(
       await panel.getByRole('heading').evaluate((element) => element.getBoundingClientRect().top),
     ).toBe(titleTop)
-    await expect(panel.getByRole('link', { name: '회원 목록', exact: true })).toBeInViewport()
+    await expect(
+      panel.getByRole('link', { name: '회원 목록으로 이동', exact: true }),
+    ).toBeInViewport()
     await expect(last).toHaveAttribute('href', '/admin/suwon/members/height-member-39?purchase=1')
     await page.keyboard.press('Shift+Tab')
     await expect(panel.getByRole('link', { name: '가상회원 39', exact: true })).toBeFocused()
@@ -877,7 +879,7 @@ visibleScrollbarTest.describe('검색 레이아웃 #216 · 폭을 차지하는 �
           () => expect(page).toHaveURL(/productIds=height-product/),
         )
         await search(
-          () => filters.getByRole('button', { name: '모두 해제', exact: true }).click(),
+          () => filters.getByRole('button', { name: '전체 해제', exact: true }).click(),
           () => expect(page).not.toHaveURL(/productIds=/),
         )
         await productSearch.press('Escape')

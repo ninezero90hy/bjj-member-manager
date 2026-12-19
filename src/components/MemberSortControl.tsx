@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import { useNavigation } from 'react-router'
 import { SelectControl } from './SelectControl'
+import { InfoNotice } from './InfoNotice'
 import {
   memberSortOptions,
   parseMemberSort,
@@ -62,10 +63,10 @@ export function MemberSortControl({
           ))}
         </SelectControl>
       </label>
-      <p className="helper-text member-sort-help" id={helpId}>
+      <InfoNotice className="member-sort-help" id={helpId}>
         최근 변경순에는 회원권 변경도 포함됩니다.
         {!available ? ' 이 정렬에 필요한 정보가 없어 기본 순서를 표시합니다.' : ''}
-      </p>
+      </InfoNotice>
     </div>
   )
 }

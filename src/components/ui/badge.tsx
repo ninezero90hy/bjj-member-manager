@@ -14,3 +14,19 @@ export function Badge({ className, ...props }: ComponentProps<'span'>) {
     />
   )
 }
+
+export type BusinessStatusTone = 'neutral' | 'positive' | 'warning' | 'negative' | 'info'
+
+/** 같은 의미의 관리자 업무 상태를 같은 태그로 표시한다. */
+export function BusinessStatusBadge({
+  tone = 'neutral',
+  className,
+  ...props
+}: ComponentProps<'span'> & { tone?: BusinessStatusTone }) {
+  return (
+    <Badge
+      {...props}
+      className={cn('status-badge business-status', `business-status-${tone}`, className)}
+    />
+  )
+}

@@ -218,7 +218,8 @@ test('기본 화면 탐색과 직접 경로 접근', async ({ page }) => {
   await expect(page.getByRole('heading', { name: '페이지를 찾을 수 없습니다' })).toBeVisible()
   const missingLink = page.getByRole('link', { name: '도장 현황으로 이동', exact: true })
   await expect(missingLink).toHaveAttribute('href', '/admin')
-  await expect(missingLink).toHaveClass('button button-primary')
+  await expect(missingLink).toHaveAttribute('data-slot', 'button')
+  await expect(page.locator('.not-found-card')).toHaveCSS('text-align', 'center')
   expect(errors).toEqual([])
 })
 
@@ -1181,7 +1182,10 @@ test('가상 회원과 도장 현황은 기존 순서를 기본으로 두고 별
   await sort.selectOption('registered')
   await expect(rows.first().getByRole('cell', { name: '가상 마바사', exact: true })).toBeVisible()
   await page.getByRole('link', { name: '가상 마바사 상세 조회' }).click()
-  await page.getByRole('main').getByRole('link', { name: '회원 목록', exact: true }).click()
+  await page
+    .getByRole('main')
+    .getByRole('link', { name: '회원 목록으로 이동', exact: true })
+    .click()
   await expect(sort).toHaveValue('registered')
   await expect(rows.first()).toContainText('가상 마바사')
   await page.goto('/admin/suwon')
