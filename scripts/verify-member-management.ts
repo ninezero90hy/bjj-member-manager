@@ -2917,6 +2917,17 @@ async function verifyPurchaseCancellation(database: D1Database, actor: MemberAct
     days: 2,
     reason: '이전 방식으로 확정된 가상 정정',
   }
+  const beforeCorrection = await readDatabaseSnapshot(database)
+  await expectStatus(
+    await sendChange(
+      monthly.id,
+      'compensation-corrections',
+      'retired-correction-with-eligible-origin',
+      correctionInput,
+    ),
+    409,
+  )
+  assert.deepEqual(await readDatabaseSnapshot(database), beforeCorrection)
   const correctionKey = 'synthetic-legacy-correction-in-cancellation-test'
   const correction = await createMembershipCompensationCorrectionStore(database, 'request').correct(
     actor,
@@ -2957,6 +2968,23 @@ async function verifyPurchaseCancellation(database: D1Database, actor: MemberAct
     )?.correction,
     { originalChangeId: original.id, beforeAppliedDays: 5, afterAppliedDays: 2 },
   )
+  const legacyResponse = await memberManagementResponse(
+    new Request(historyUrl, { headers: { ...headers, [PRODUCT_TERMS_HEADER]: '1' } }),
+    environment,
+    dependencies,
+  )
+  assert.equal(legacyResponse.status, 200)
+  const legacyJson: unknown = await legacyResponse.json()
+  const { correctionCandidate: _candidate, ...legacyBase } = historyJson
+  assert.deepEqual(legacyJson, {
+    ...legacyBase,
+    changes: historyJson.changes.map((change: unknown) => {
+      assert(isRecord(change))
+      const { correction: _correction, ...legacyChange } = change
+      if (change.kind === 'compensation_correction') return { ...legacyChange, kind: 'adjustment' }
+      return legacyChange
+    }),
+  })
   console.log(
     '개월권·횟수권 구매 취소 → 같은 시작일 재등록 → 이용기간 변경, 이전 원본·결제 보존·이전 경로 차단·멱등 재확인 통과.',
   )
