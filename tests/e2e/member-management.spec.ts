@@ -4769,7 +4769,7 @@ test('환불된 현재 기간은 조회만 가능하고 변경 메뉴를 숨긴�
 })
 
 test('#289 기존 보상 이력은 조회하고, 회원권을 골라 실제 날짜를 변경한다', async ({ page }) => {
-  const today = '2026-12-14'
+  let today = '2026-12-14'
   const period = previousPurchasePeriod('months', '2027-01-16', '2026-11-17')
   let current: ManagedMember = {
     ...member,
@@ -4787,6 +4787,7 @@ test('#289 기존 보상 이력은 조회하고, 회원권을 골라 실제 날�
           endDate: '2026-12-16',
           protectedEndDate: '2026-12-16',
           isAdvance: false,
+          weeklyAttendanceDays: 3,
         },
         {
           id: 'advance',
@@ -4796,6 +4797,7 @@ test('#289 기존 보상 이력은 조회하고, 회원권을 골라 실제 날�
           endDate: '2027-01-16',
           protectedEndDate: '2027-01-16',
           isAdvance: true,
+          weeklyAttendanceDays: 7,
         },
       ],
     },
@@ -4857,6 +4859,11 @@ test('#289 기존 보상 이력은 조회하고, 회원권을 골라 실제 날�
     return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 5 } })
   })
   await page.goto(`/admin/suwon/members/${member.id}`)
+  const summary = page.getByRole('region', { name: '회원 요약' })
+  await expect(summary.getByText('2026-11-17 ~ 2026-12-16', { exact: true })).toBeVisible()
+  await expect(
+    summary.getByText('주 7일권 · 2026-12-17부터 · 주 7일', { exact: true }),
+  ).toBeVisible()
   await openMembershipHistory(page, '기간 변경 이력')
   await expect(
     page.getByRole('table', { name: '기간 변경 이력' }).getByText('보존한 시설 휴관 보상'),
@@ -4883,6 +4890,41 @@ test('#289 기존 보상 이력은 조회하고, 회원권을 골라 실제 날�
   await expect(form).toHaveCount(0)
   expect(requests).toHaveLength(2)
   expect(requests[1]).toEqual(requests[0])
+  const scheduled = current.membership?.schedules?.[1]
+  expect(scheduled).toBeDefined()
+  if (!current.membership || !scheduled) throw new Error('시작 전 회원권 준비 누락')
+  today = '2026-12-18'
+  current = {
+    ...current,
+    status: 'upcoming',
+    membership: {
+      ...current.membership,
+      endDate: '2027-02-19',
+      productName: scheduled.productName,
+      schedules: [
+        { ...scheduled, startDate: '2026-12-20', endDate: '2027-01-19' },
+        {
+          ...scheduled,
+          id: 'second-legacy-advance',
+          startDate: '2027-01-20',
+          endDate: '2027-02-19',
+          protectedEndDate: '2027-02-19',
+        },
+      ],
+    },
+  }
+  await page.reload()
+  await expect(summary.getByText('시작 전', { exact: true })).toBeVisible()
+  await expect(summary.getByText('2026-12-20부터 2027-01-19까지 이용 가능 (시작 전)')).toBeVisible()
+  await expect(summary.getByText('무제한', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '회원권 추가 구매', exact: true }).click()
+  const purchase = page.getByRole('dialog', { name: '회원권 추가 구매', exact: true })
+  await expect(
+    purchase.getByText(
+      '시작을 기다리는 회원권이 있습니다. 2027-01-20부터 추가 구매 가능 여부를 다시 확인해 주세요.',
+    ),
+  ).toBeVisible()
+  await expect(purchase.getByRole('button', { name: '저장', exact: true })).toBeDisabled()
 })
 
 test('환불일·사유를 기록하고 불명확한 저장은 같은 입력·키로 재확인한다', async ({

@@ -92,7 +92,13 @@ export function MemberDetailWorkspace({
   const tabButtons = useRef(new Map<MemberDetailTab, HTMLButtonElement>())
   const scope = `${member.branchId}:${member.id}`
   const availability = membershipAvailability(member)
-  const upcoming = member.status === 'upcoming' ? member.membership?.schedules?.[0] : undefined
+  const shownSchedule = member.membership?.schedules?.[0]
+  const upcoming = member.status === 'upcoming' ? shownSchedule : undefined
+  const nextSchedule = member.membership?.schedules?.find(
+    (schedule) => schedule.startDate > today && schedule.id !== shownSchedule?.id,
+  )
+  const currentSchedule =
+    member.status === 'active' || member.status === 'paused' ? shownSchedule : undefined
 
   function selectTab(tab: MemberDetailTab, focus: boolean) {
     onTabChange(tab)
@@ -195,6 +201,26 @@ export function MemberDetailWorkspace({
                 <dt>{member.membership.schedules ? '회원권 상품' : '최근 구매 상품'}</dt>
                 <dd>{member.membership.productName}</dd>
               </div>
+              {currentSchedule &&
+                (currentSchedule.startDate !== member.membership.startDate ||
+                  currentSchedule.endDate !== member.membership.endDate) && (
+                  <div>
+                    <dt>이 회원권의 적용 기간</dt>
+                    <dd>
+                      {currentSchedule.startDate} ~ {currentSchedule.endDate}
+                    </dd>
+                  </div>
+                )}
+              {nextSchedule && (
+                <div>
+                  <dt>다음 회원권</dt>
+                  <dd>
+                    {nextSchedule.productName ?? '회원권'} · {nextSchedule.startDate}부터
+                    {nextSchedule.weeklyAttendanceDays !== undefined &&
+                      ` · 주 ${nextSchedule.weeklyAttendanceDays}일`}
+                  </dd>
+                </div>
+              )}
               {upcoming?.weeklyAttendanceDays !== undefined && (
                 <div>
                   <dt>이용 시작 후 주 출석 한도</dt>

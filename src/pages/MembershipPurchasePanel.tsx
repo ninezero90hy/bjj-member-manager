@@ -191,16 +191,17 @@ function PurchaseForm({
   const reservationNotice = reservedPause
     ? `예약 휴회(${reservedPause.startDate} ~ ${reservedPause.endDate})가 있는 동안 회원권을 추가 구매할 수 없습니다.`
     : undefined
-  const upcoming = membership?.schedules?.find((schedule) => schedule.startDate > today)
+  const lastUpcoming = membership?.schedules?.findLast((schedule) => schedule.startDate > today)
   const waiting =
     membership?.status === 'active' && currentType === 'months'
-      ? (upcoming?.startDate ?? (membership.startDate > today ? membership.startDate : undefined))
+      ? (lastUpcoming?.startDate ??
+        (membership.startDate > today ? membership.startDate : undefined))
       : undefined
   const blockReason =
     pauseNotice ??
     reservationNotice ??
     (waiting
-      ? `시작을 기다리는 회원권이 있습니다. ${waiting}부터 추가 구매할 수 있습니다.`
+      ? `시작을 기다리는 회원권이 있습니다. ${waiting}부터 추가 구매 가능 여부를 다시 확인해 주세요.`
       : undefined) ??
     (outsideDateRange ? '추가 구매 시작일이 지원 날짜 범위를 벗어납니다.' : undefined)
   const initialRemaining =
