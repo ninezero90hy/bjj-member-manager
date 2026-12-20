@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
-import type { D1Database } from '@cloudflare/workers-types'
+import type { D1Database, D1SessionConstraint } from '@cloudflare/workers-types'
 import type { MemberActor } from '../workers/members/registration.ts'
+import { createAdminAttendanceStore } from '../workers/attendance/admin-store.ts'
+import { mutationDayCondition } from '../workers/business/mutation.ts'
 import { adminAttendanceResponse } from '../workers/attendance/admin-router.ts'
 import { kioskAttendanceResponse } from '../workers/attendance/router.ts'
-import { credentialHash, randomCredential } from '../workers/auth/http.ts'
+import { AuthError, credentialHash, randomCredential } from '../workers/auth/http.ts'
 import { sessionCsrf } from '../workers/auth/access.ts'
 import { memberManagementResponse } from '../workers/members/router.ts'
 import { createMemberQueryStore } from '../workers/members/queries.ts'
@@ -17,6 +19,48 @@ const ORIGIN = 'http://localhost:5173'
 const MEMBER_URL = `${ORIGIN}/api/admin/dojos/${BRANCH}/members`
 const FIRST_DAY = '2026-10-07'
 const nowAt = (day: string) => `${day}T00:00:00.000Z`
+
+/** 일정 조회 직전에 같은 요청의 저장을 한 번 확정해 순서가 정해진 경합을 재현한다. */
+function beforeScheduleRead(database: D1Database, finish: () => Promise<void>) {
+  let intercepted = false
+  return new Proxy(database, {
+    get(target, property, receiver) {
+      if (property !== 'withSession') return Reflect.get(target, property, receiver)
+      return (constraint: D1SessionConstraint) => {
+        const session = target.withSession(constraint)
+        return new Proxy(session, {
+          get(session, property, receiver) {
+            if (property !== 'prepare') return Reflect.get(session, property, receiver)
+            return (sql: string) => {
+              const statement = session.prepare(sql)
+              if (!sql.includes('s.protected_end_date AS protectedEndDate')) return statement
+              return new Proxy(statement, {
+                get(statement, property, receiver) {
+                  if (property !== 'bind') return Reflect.get(statement, property, receiver)
+                  return (...bindings: unknown[]) => {
+                    const bound = statement.bind(...bindings)
+                    return new Proxy(bound, {
+                      get(bound, property, receiver) {
+                        if (property !== 'all') return Reflect.get(bound, property, receiver)
+                        return async () => {
+                          if (!intercepted) {
+                            intercepted = true
+                            await finish()
+                          }
+                          return bound.all()
+                        }
+                      },
+                    })
+                  }
+                },
+              })
+            }
+          },
+        })
+      }
+    },
+  })
+}
 
 /** 실제 인증 Workers 경로 및 격리 D1에서 구매 일정과 양방향 주 한도를 검증한다. */
 export async function verifyMembershipSchedules(database: D1Database, actor: MemberActor) {
@@ -90,6 +134,7 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
       input: object,
       method = 'POST',
       key = crypto.randomUUID(),
+      DB = database,
     ) {
       const response = await memberManagementResponse(
         new Request(`${MEMBER_URL}/${memberId}/${path}`, {
@@ -97,7 +142,7 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
           headers: { ...adminHeaders, 'Idempotency-Key': key },
           body: JSON.stringify(input),
         }),
-        { ...environment, TEST_TODAY: day },
+        { ...environment, DB, TEST_TODAY: day },
         { now: () => new Date(nowAt(day)) },
       )
       return { status: response.status, body: await response.json() }
@@ -192,6 +237,7 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
             'Content-Type': 'application/json',
             'Idempotency-Key': key,
             'X-Bjj-Kiosk-Receipt-Terms': '1',
+            'X-Bjj-Kiosk-Receipt-Weekly': '1',
           },
           body: JSON.stringify({ selectionToken: token }),
         }),
@@ -211,11 +257,13 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
       for (const [dayIndex, day] of ['2026-10-12', '2026-10-13', '2026-10-14'].entries())
         await assertCode(await attend(memberId, day, dayIndex % 2 === 0), 200)
       const expected = index === 0 ? 200 : 409
-      await assertCode(
-        await attend(memberId, '2026-10-15', true),
-        expected,
-        index ? 'MEMBERSHIP_WEEKLY_LIMIT' : undefined,
-      )
+      const boundary = await attend(memberId, '2026-10-15', true)
+      await assertCode(boundary, expected, index ? 'MEMBERSHIP_WEEKLY_LIMIT' : undefined)
+      if (index === 0) {
+        assert(boundary.body && typeof boundary.body === 'object')
+        assert('weeklyAttendanceDays' in boundary.body)
+        assert.equal(boundary.body.weeklyAttendanceDays, 7)
+      }
       await assertCode(
         await attend(memberId, '2026-10-16', false),
         expected,
@@ -336,6 +384,125 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
       .bind(upcoming.purchaseId)
       .first()
     assert.deepEqual(immutable, { startDate: '2026-10-15', endDate: '2026-11-14' })
+    const replayMember = await addMember('동시 재확인', '01088117762')
+    await assertCode(await buy(replayMember, offered[0].targetId), 200)
+    const direct = {
+      ...(await version(replayMember, FIRST_DAY)),
+      endDate: '2026-10-14',
+      reason: '동시 저장 결과 확인',
+    }
+    const directKey = crypto.randomUUID()
+    const directRace = beforeScheduleRead(database, async () => {
+      await assertCode(
+        await mutate(replayMember, 'membership-schedule', FIRST_DAY, direct, 'PATCH', directKey),
+        200,
+      )
+    })
+    await assertCode(
+      await mutate(
+        replayMember,
+        'membership-schedule',
+        FIRST_DAY,
+        direct,
+        'PATCH',
+        directKey,
+        directRace,
+      ),
+      200,
+    )
+    const purchase = {
+      ...(await version(replayMember, FIRST_DAY)),
+      productId: offered[1].targetId,
+      productVersion: 1,
+      method: 'cash',
+      note: '',
+      termsConfirmed: true,
+      expectedToday: FIRST_DAY,
+    }
+    const purchaseKey = crypto.randomUUID()
+    const purchaseRace = beforeScheduleRead(database, async () => {
+      await assertCode(
+        await mutate(replayMember, 'purchases', FIRST_DAY, purchase, 'POST', purchaseKey),
+        200,
+      )
+    })
+    await assertCode(
+      await mutate(
+        replayMember,
+        'purchases',
+        FIRST_DAY,
+        purchase,
+        'POST',
+        purchaseKey,
+        purchaseRace,
+      ),
+      200,
+    )
+    assert.equal((await getRows(replayMember)).length, 2)
+    assert.equal(
+      await database
+        .prepare(
+          `SELECT count(*) FROM membership_schedule_changes c JOIN membership_schedules s
+        ON s.id=c.schedule_id WHERE s.member_id=?`,
+        )
+        .bind(replayMember)
+        .first('count(*)'),
+      1,
+    )
+    const crossingDay = createAdminAttendanceStore(
+      database,
+      mutationDayCondition({ expectedToday: FIRST_DAY, testToday: '2026-10-08' }),
+    )
+    await assert.rejects(
+      () =>
+        crossingDay.checkIn(
+          actor,
+          BRANCH,
+          replayMember,
+          { reason: '자정 경합 검증' },
+          crypto.randomUUID(),
+          FIRST_DAY,
+          nowAt(FIRST_DAY),
+        ),
+      (error: unknown) => error instanceof AuthError && error.status === 409,
+    )
+    assert.equal(
+      await database
+        .prepare('SELECT count(*) FROM attendances WHERE member_id=?')
+        .bind(replayMember)
+        .first('count(*)'),
+      0,
+    )
+    const occupiedMember = await addMember('휴회 회수 출석 보존', '01088117763')
+    await assertCode(await buy(occupiedMember, offered[0].targetId), 200)
+    await assertCode(await change(occupiedMember, FIRST_DAY, { endDate: '2026-10-14' }), 200)
+    await assertCode(await buy(occupiedMember, offered[1].targetId), 200)
+    await assertCode(
+      await mutate(occupiedMember, 'pauses', FIRST_DAY, {
+        ...(await version(occupiedMember, FIRST_DAY)),
+        expectedToday: FIRST_DAY,
+        startDate: '2026-10-13',
+        endDate: '2026-10-14',
+        reason: '연결 출석 유지 검증',
+      }),
+      200,
+    )
+    // Synthetic future attendance reproduces a recovery request with incompatible existing history.
+    await assertCode(await attend(occupiedMember, '2026-10-16', false), 200)
+    const occupiedPause = await database
+      .prepare('SELECT id FROM membership_pauses WHERE member_id=?')
+      .bind(occupiedMember)
+      .first<string>('id')
+    const beforeConflict = await getRows(occupiedMember)
+    await assertCode(
+      await mutate(occupiedMember, `pauses/${occupiedPause}/cancel`, FIRST_DAY, {
+        ...(await version(occupiedMember, FIRST_DAY)),
+        expectedToday: FIRST_DAY,
+        reason: '연결 출석이 있는 취소 검증',
+      }),
+      409,
+    )
+    assert.deepEqual(await getRows(occupiedMember), beforeConflict)
     console.log(
       '#289 구매 시작 경계, 관리자·키오스크 주 한도, 공백, 휴회 이동·복귀·롤백·재확인 및 구매 원문 검증 통과.',
     )

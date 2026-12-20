@@ -10,7 +10,12 @@ import {
 } from '../../src/domain/memberManagement.ts'
 import type { CurrentMembership } from '../../src/domain/types.ts'
 import { AuthError, credentialHash, isRecord } from '../auth/http.ts'
-import { nextSchedule, scheduleWeeklyDays } from '../memberships/schedules.ts'
+import {
+  HAS_SCHEDULES,
+  nextSchedule,
+  schedulePurchaseField,
+  scheduleWeeklyDays,
+} from '../memberships/schedules.ts'
 import { CURRENT_PERIOD_SESSION_TOTAL } from '../memberships/session-total.ts'
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from './registration.ts'
 
@@ -29,6 +34,7 @@ type MemberRow = Omit<RegisteredMember, 'membership'> & {
   periodStatus: 'active' | 'refunded' | null
   pausesJson: string
   schedulesJson: string
+  hasSchedules: number
 }
 type QueryRow = MemberRow | { allowed: number; unknownProducts?: number }
 
@@ -43,11 +49,11 @@ const CURRENT_MEMBER_COLUMNS = `m.id, m.dojo_id AS branchId, m.name, m.phone,
   p.membership_type AS periodType, ${scheduleWeeklyDays('observed.today')} AS weeklyAttendanceDays,
   p.remaining_sessions AS remainingSessions, p.sessions_ended_on AS sessionsEndedOn,
   CASE WHEN p.membership_type = 'sessions' THEN ${CURRENT_PERIOD_SESSION_TOTAL} END AS totalSessions,
-  coalesce((SELECT q.product_name_snapshot FROM membership_purchases q WHERE q.id=${nextSchedule('observed.today', 'purchase_id')}),
-    (SELECT product_name_snapshot ${CURRENT_PURCHASE})) AS productName,
+  ${schedulePurchaseField('observed.today', 'product_name_snapshot', `SELECT product_name_snapshot ${CURRENT_PURCHASE}`)} AS productName,
+  ${HAS_SCHEDULES} AS hasSchedules,
   (SELECT json_group_array(json_object('id',s.id,'productName',q.product_name_snapshot,
       'durationMonths',q.duration_months_snapshot,'startDate',s.start_date,'endDate',s.end_date,
-      'protectedEndDate',s.protected_end_date,'isAdvance',s.is_advance))
+      'protectedEndDate',s.protected_end_date,'isAdvance',s.is_advance,'weeklyAttendanceDays',q.weekly_attendance_days))
     FROM membership_schedules s LEFT JOIN membership_purchases q ON q.id=s.purchase_id
     WHERE s.dojo_id=p.dojo_id AND s.member_id=p.member_id AND s.period_id=p.id AND s.end_date>=observed.today) AS schedulesJson,
   (SELECT json_group_array(json_object('startDate', actual_start_date, 'endDate', actual_end_date))
@@ -110,6 +116,7 @@ function memberFromRow(row: MemberRow, today: string): ManagedMember {
     attendedWeekDays,
     pausesJson,
     schedulesJson,
+    hasSchedules,
     ...member
   } = row
   if (periodId === null)
@@ -139,6 +146,9 @@ function memberFromRow(row: MemberRow, today: string): ManagedMember {
         endDate: addDays(item.endDate, 0),
         protectedEndDate: addDays(item.protectedEndDate, 0),
         isAdvance: item.isAdvance === 1,
+        ...(typeof item.weeklyAttendanceDays === 'number'
+          ? { weeklyAttendanceDays: item.weeklyAttendanceDays }
+          : {}),
       }
     })
     .sort((a, b) => a.startDate.localeCompare(b.startDate))
@@ -149,7 +159,7 @@ function memberFromRow(row: MemberRow, today: string): ManagedMember {
     endDate,
     status: periodStatus,
     pauses: pausesFromJson(pausesJson),
-    ...(schedules.length ? { schedules } : {}),
+    ...(hasSchedules ? { schedules } : {}),
     ...(sessionsEndedOn ? { sessionsEndedOn } : {}),
     ...(typeof attendedWeekDays === 'number' ? { attendedWeekDays } : {}),
     terms: parseMembershipContractTerms({
@@ -251,7 +261,7 @@ export function createMemberQueryStore(database: D1Database) {
           WHERE m.dojo_id = ? AND ${CURRENT_MEMBER_ACTOR}
             AND (m.name LIKE ? ESCAPE '\\' OR m.phone LIKE ? ESCAPE '\\')
             AND (? = 'all' OR (${CURRENT_MEMBER_STATUS}) = ?)
-            AND (? = '[]' OR coalesce((SELECT q.product_id FROM membership_purchases q WHERE q.id=${nextSchedule('observed.today', 'purchase_id')}), (SELECT product_id ${CURRENT_PURCHASE})) IN (SELECT value FROM json_each(?)))
+            AND (? = '[]' OR ${schedulePurchaseField('observed.today', 'product_id', `SELECT product_id ${CURRENT_PURCHASE}`)} IN (SELECT value FROM json_each(?)))
           ORDER BY m.name, m.id`,
             )
             .bind(

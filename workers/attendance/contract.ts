@@ -23,11 +23,12 @@ export const ATTENDANCE_CONTRACT_ALLOWED = `EXISTS(SELECT 1 FROM (SELECT ? AS at
 
 const PERIOD_PURCHASES = `FROM membership_purchases candidate
   WHERE candidate.dojo_id = p.dojo_id AND candidate.member_id = p.member_id AND candidate.period_id = p.id`
-export const ATTENDANCE_CONTRACT_PRODUCT = `LEFT JOIN membership_purchases purchase ON purchase.id = coalesce(
-  ${scheduleAt(ATTENDANCE_DAY, 'purchase_id')},
+export const ATTENDANCE_CONTRACT_PRODUCT = `LEFT JOIN membership_purchases purchase ON purchase.id = CASE
+  WHEN ${HAS_SCHEDULES} THEN ${scheduleAt(ATTENDANCE_DAY, 'purchase_id')}
+  ELSE
   (SELECT candidate.id ${PERIOD_PURCHASES} AND candidate.calculated_start_date <= observed.attendanceDay
     ORDER BY candidate.calculated_start_date DESC,candidate.purchased_at DESC,candidate.id LIMIT 1)
-)`
+  END`
 export const ATTENDANCE_CONTRACT_COLUMNS =
   'contract_period_id,contract_product_id,contract_type,weekly_attendance_days,attended_week_days,remaining_sessions_after,contract_receipt_json'
 const ATTENDANCE_RECEIPT_END_DATE = `CASE WHEN p.membership_type = 'sessions' AND p.remaining_sessions = 1

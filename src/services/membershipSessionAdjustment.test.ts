@@ -1,7 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { saveMembershipSessionAdjustment } from './membershipSessionAdjustment'
 import { AdminAuthError } from './adminAuth'
-const input = {
+import type { MembershipSessionAdjustment } from '../domain/membershipSessionAdjustment'
+
+const input: MembershipSessionAdjustment = {
   memberVersion: 1,
   periodId: 'period',
   periodVersion: 1,

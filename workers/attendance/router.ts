@@ -1,3 +1,4 @@
+import { mutationDayCondition } from '../business/mutation.ts'
 import { addDays, attendanceInstantOnSeoulDate, seoulDateAt } from '../../src/domain/membership.ts'
 import {
   AuthError,
@@ -14,6 +15,7 @@ import {
   KIOSK_FULL_NAME_FORMAT,
   KIOSK_RECEIPT_NAME_HEADER,
   KIOSK_RECEIPT_TERMS_HEADER,
+  KIOSK_RECEIPT_WEEKLY_HEADER,
 } from '../../src/domain/kioskAttendance.ts'
 import { checkInKiosk } from './store.ts'
 const ATTENDANCE_BODY_BYTES = 4096
@@ -21,8 +23,9 @@ const ATTENDANCE_BODY_BYTES = 4096
 export async function kioskAttendanceResponse(
   request: Request,
   environment: AuthEnvironment & { TEST_TODAY?: string },
-  now = new Date().toISOString(),
+  fixedNow?: string,
 ): Promise<Response> {
+  const now = fixedNow ?? new Date().toISOString()
   const supportsContractTerms = request.headers.get(KIOSK_RECEIPT_TERMS_HEADER) === '1'
   try {
     if (environment.AUTH_ENABLED !== 'true')
@@ -65,12 +68,30 @@ export async function kioskAttendanceResponse(
       today,
       now,
       checkedInAt,
+      mutationDayCondition({
+        expectedToday: today,
+        ...(environment.APP_ENV === 'test' && (fixedNow || environment.TEST_TODAY)
+          ? { testToday: today }
+          : {}),
+      }),
     )
     const typedReceipt =
       supportsContractTerms && remainingSessions !== undefined
         ? { ...receipt, remainingSessions }
         : receipt
-    return authJson(typedReceipt, 200, {
+    const weekly =
+      request.headers.get(KIOSK_RECEIPT_WEEKLY_HEADER) === '1' && remainingSessions === undefined
+        ? await environment.DB.withSession('first-primary')
+            .prepare(
+              `SELECT weekly_attendance_days AS weeklyAttendanceDays, attended_week_days AS attendedWeekDays FROM attendances WHERE dojo_id=? AND id=? AND contract_type='months'`,
+            )
+            .bind(identity.branchId, receipt.attendanceId)
+            .first<{
+              weeklyAttendanceDays: number
+              attendedWeekDays: number
+            }>()
+        : null
+    return authJson({ ...typedReceipt, ...weekly }, 200, {
       ...deviceCookieRefresh(credential, configuration),
       ...(fullNameReceipt ? { [KIOSK_RECEIPT_NAME_HEADER]: KIOSK_FULL_NAME_FORMAT } : {}),
     })

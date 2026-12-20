@@ -3,6 +3,7 @@ import {
   KIOSK_FULL_NAME_FORMAT,
   KIOSK_RECEIPT_NAME_HEADER,
   KIOSK_RECEIPT_TERMS_HEADER,
+  KIOSK_RECEIPT_WEEKLY_HEADER,
   parseKioskAttendance,
   type KioskAttendance,
 } from '../domain/kioskAttendance'
@@ -41,6 +42,7 @@ export async function saveKioskAttendance(
         'X-Bjj-Request': '1',
         'Idempotency-Key': key,
         [KIOSK_RECEIPT_TERMS_HEADER]: '1',
+        [KIOSK_RECEIPT_WEEKLY_HEADER]: '1',
       },
       body: JSON.stringify({ selectionToken }),
     },

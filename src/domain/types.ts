@@ -14,6 +14,7 @@ export type MembershipScheduleOption = {
   endDate: string
   protectedEndDate: string
   isAdvance: boolean
+  weeklyAttendanceDays?: number
 }
 
 export type CurrentMembership = {
@@ -78,6 +79,7 @@ export type MembershipPurchaseHistory = {
   salesTerms: string
   purchasedAt: string | null
   salesTermsSnapshotJson?: string
+  weeklyAttendanceDays?: number
   cancellation?: {
     cancelledAt: string
     reason: string

@@ -1,6 +1,11 @@
 import type { D1Database } from '@cloudflare/workers-types'
 import { CURRENT_PERIOD_SESSION_TOTAL } from './session-total.ts'
-import { NO_OPEN_PAUSE, reservationDay, type TestReservationClock } from './current.ts'
+import {
+  NO_OPEN_PAUSE,
+  readMembershipForMutation,
+  reservationDay,
+  type TestReservationClock,
+} from './current.ts'
 import { parseMembershipProductTerms } from '../../src/domain/membershipProductTerms.ts'
 import {
   MembershipPurchaseStartOverlap,
@@ -120,8 +125,8 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
         throw new Error('현재 구매 조건 조회에 실패했습니다.')
       if (results[0].results[0]?.allowed !== 1)
         throw new AuthError('FORBIDDEN', '현재 회원권 변경 권한이 없습니다.', 403)
-      if (results[1].results[0]?.replayId)
-        return commitBusinessMutation(
+      const replay = () =>
+        commitBusinessMutation(
           database,
           actor,
           dojoId,
@@ -133,6 +138,7 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
           { sql: '0', bindings: [] },
           () => [],
         )
+      if (results[1].results[0]?.replayId) return replay()
       const member = results[2].results[0]
       const product = results[3].results[0]
       if (!member || member.memberId !== memberId)
@@ -197,12 +203,15 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
         member.periodType === 'months' &&
         period?.status === 'active' &&
         (period.startDate > today || schedules.some((schedule) => schedule.startDate > today))
-      )
+      ) {
+        const latest = await readMembershipForMutation(database, actor, dojoId, memberId, key, now)
+        if (latest.replay) return replay()
         throw new AuthError(
           'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED',
           '시작을 기다리는 회원권이 있습니다. 이용이 시작된 뒤 추가 구매할 수 있습니다.',
           409,
         )
+      }
       const currentSchedule = activeSchedule(schedules, today)
       const currentPeriod =
         currentSchedule && period ? { ...period, endDate: currentSchedule.endDate } : period

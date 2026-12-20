@@ -1,4 +1,4 @@
-import { nextSchedule } from '../memberships/schedules.ts'
+import { nextSchedule, schedulePurchaseField } from '../memberships/schedules.ts'
 import type { D1Database } from '@cloudflare/workers-types'
 import { addDays, daysUntil, getMembershipStatus } from '../../src/domain/membership.ts'
 import type { CurrentMembership } from '../../src/domain/types.ts'
@@ -30,9 +30,13 @@ export async function selectKioskMember(
     .prepare(
       `SELECT m.name,p.id AS periodId,coalesce(${nextSchedule('observed.today', 'start_date')},p.start_date) AS startDate,coalesce(${nextSchedule('observed.today', 'end_date')},p.end_date) AS endDate,p.status AS periodStatus,
     p.membership_type AS periodType,p.remaining_sessions AS remainingSessions,
-    coalesce((SELECT q.product_name_snapshot FROM membership_purchases q
-      WHERE q.id=${nextSchedule('observed.today', 'purchase_id')}),
-      (SELECT product_name_snapshot FROM membership_purchases purchase WHERE purchase.dojo_id=m.dojo_id AND purchase.member_id=m.id AND purchase.period_id=p.id ORDER BY purchased_at DESC,id DESC LIMIT 1)) AS productName,
+    ${schedulePurchaseField(
+      'observed.today',
+      'product_name_snapshot',
+      `SELECT product_name_snapshot FROM membership_purchases purchase
+      WHERE purchase.dojo_id=m.dojo_id AND purchase.member_id=m.id AND purchase.period_id=p.id
+      ORDER BY purchased_at DESC,id DESC LIMIT 1`,
+    )} AS productName,
     (SELECT json_group_array(json_object('startDate',actual_start_date,'endDate',actual_end_date)) FROM membership_pauses pause WHERE pause.dojo_id=m.dojo_id AND pause.member_id=m.id AND pause.period_id=p.id AND actual_start_date IS NOT NULL AND actual_end_date IS NOT NULL) AS pausesJson
     FROM kiosk_selection_tokens token JOIN members m ON m.id=token.member_id AND m.dojo_id=token.dojo_id
     LEFT JOIN membership_periods p ON p.id=m.current_period_id AND p.dojo_id=m.dojo_id AND p.member_id=m.id

@@ -1,3 +1,4 @@
+import { mutationDayCondition } from '../business/mutation.ts'
 import { parseAttendanceProductIds } from '../../src/domain/attendanceMembers.ts'
 import { assertSessionCsrf } from '../auth/access.ts'
 import { createAdminAttendanceStore } from './admin-store.ts'
@@ -143,7 +144,15 @@ export async function adminAttendanceResponse(
     }
     if (request.method !== 'GET' && memberId) {
       await assertSessionCsrf(request, current.credential)
-      const store = createAdminAttendanceStore(environment.DB)
+      const store = createAdminAttendanceStore(
+        environment.DB,
+        mutationDayCondition({
+          expectedToday: today,
+          ...(environment.APP_ENV === 'test' && (dependencies.now || environment.TEST_TODAY)
+            ? { testToday: today }
+            : {}),
+        }),
+      )
       const body = await readAuthBody(request),
         key = request.headers.get('Idempotency-Key') ?? ''
       if (target)

@@ -37,6 +37,7 @@ function describeChangedDays(days: number) {
   return '이용일수 유지'
 }
 
+/** 선택한 이용권의 변경 전후 날짜를 확인하고 적격한 일정만 저장한다. */
 export function MembershipAdjustmentPanel({
   member,
   today,
@@ -89,7 +90,15 @@ export function MembershipAdjustmentPanel({
     [calculateMinimum(), today, input.startDate, sessions ? target.endDate : ''].sort().at(-1) ??
     today
   const maximum = next ? addDays(next.startDate, -1) : undefined
-  const issue = endDateIssue(input.endDate, input.startDate, minimum, maximum)
+  const overlapsOther = options.some(
+    (schedule) =>
+      schedule.id !== picked?.id &&
+      schedule.startDate <= input.endDate &&
+      input.startDate <= schedule.endDate,
+  )
+  const issue =
+    endDateIssue(input.endDate, input.startDate, minimum, maximum) ??
+    (overlapsOther ? '변경할 이용기간이 다른 회원권과 겹칩니다.' : undefined)
   const unchanged = input.endDate === target.endDate && input.startDate === target.startDate
   const valid =
     !issue &&
@@ -161,6 +170,14 @@ export function MembershipAdjustmentPanel({
           }}
         >
           <fieldset className="registration-fields" disabled={mutation.locked}>
+            {options.length <= 1 && (
+              <dl className="detail-list admin-dialog-details">
+                <div>
+                  <dt>변경할 회원권</dt>
+                  <dd>{target.productName ?? '현재 이용권'}</dd>
+                </div>
+              </dl>
+            )}
             {options.length > 1 && (
               <label>
                 변경할 회원권
@@ -190,6 +207,14 @@ export function MembershipAdjustmentPanel({
                 </SelectControl>
               </label>
             )}
+            <dl className="detail-list admin-dialog-details">
+              <div>
+                <dt>변경 전 이용기간</dt>
+                <dd>
+                  {target.startDate} ~ {target.endDate}
+                </dd>
+              </div>
+            </dl>
             <label>
               시작일
               <Input
@@ -254,8 +279,10 @@ export function MembershipAdjustmentPanel({
             {!dateError && (
               <dl className="detail-list admin-dialog-details membership-action-result">
                 <div>
-                  <dt>변경 후 마지막 이용일</dt>
-                  <dd>{input.endDate}</dd>
+                  <dt>변경 후 이용기간</dt>
+                  <dd>
+                    {input.startDate} ~ {input.endDate}
+                  </dd>
                 </div>
                 <div>
                   <dt>변경 일수</dt>

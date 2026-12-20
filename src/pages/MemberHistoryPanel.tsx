@@ -1,3 +1,4 @@
+import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../domain/membershipProductTerms'
 import { BusinessStatusBadge, type BusinessStatusTone } from '../components/ui/badge'
 import { MembershipPauseResolutionPanel } from './MembershipPauseResolutionPanel'
 import { MembershipPurchaseCancellationDialog } from './MembershipPurchaseCancellationDialog'
@@ -197,6 +198,14 @@ const purchaseColumns: HistoryColumn<MembershipPurchaseHistory>[] = [
     value: (purchase) => formatPeriod(purchase.calculatedStartDate, purchase.calculatedEndDate),
   },
 ]
+const weeklyPurchaseColumn: HistoryColumn<MembershipPurchaseHistory> = {
+  heading: '당시 주 출석 한도',
+  value: (purchase) => {
+    if (purchase.weeklyAttendanceDays === undefined) return '—'
+    if (purchase.weeklyAttendanceDays === UNLIMITED_WEEKLY_ATTENDANCE_DAYS) return '무제한'
+    return `주 ${purchase.weeklyAttendanceDays}일`
+  },
+}
 const paymentColumns: HistoryColumn<PaymentHistory>[] = [
   { heading: '결제일', value: (payment) => formatKoreanDateTime(payment.paidAt) },
   { heading: '결제 수단', value: (payment) => paymentMethodLabels[payment.method] },
@@ -439,8 +448,16 @@ function PurchaseHistory({
 
   function purchaseStatus(purchase: MembershipPurchaseHistory) {
     if (purchase.cancellation) return <BusinessStatusBadge>취소됨</BusinessStatusBadge>
-    if (member?.membership?.id === purchase.periodId && member.status !== 'withdrawn')
+    if (member?.membership?.id === purchase.periodId && member.status !== 'withdrawn') {
+      const schedules = member.membership.schedules
+      if (schedules && today && member.status !== 'refunded') {
+        const schedule = schedules.find((entry) => entry.id === purchase.id)
+        if (!schedule) return <BusinessStatusBadge>이전 구매</BusinessStatusBadge>
+        if (schedule.startDate > today)
+          return <AdminStatusBadge status="upcoming" label="시작 전" />
+      }
       return <AdminStatusBadge status={member.status} />
+    }
     if (
       history.periods.some(
         (period) => period.id === purchase.periodId && period.status === 'refunded',
@@ -450,7 +467,13 @@ function PurchaseHistory({
     return <BusinessStatusBadge>이전 구매</BusinessStatusBadge>
   }
 
-  const columns = withRecording(purchaseColumns, authenticated)
+  const hasWeeklyTerms =
+    authenticated &&
+    history.purchases.some((purchase) => purchase.weeklyAttendanceDays !== undefined)
+  const columns = withRecording(
+    hasWeeklyTerms ? [...purchaseColumns, weeklyPurchaseColumn] : purchaseColumns,
+    authenticated,
+  )
   if (authenticated) {
     columns.push(
       { heading: '상태', value: purchaseStatus },

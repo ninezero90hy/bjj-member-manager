@@ -164,6 +164,15 @@ export async function verifyLegacyMoneyBackup(rehearsalRoot: string) {
   await runLocalBackupCommand(legacy, ['migrations', 'apply', 'DB'])
   const before = await withLocalBackupDatabase(legacy, async (database) => {
     await database.batch((await legacyMoneyStatements()).map((sql) => database.prepare(sql)))
+    // The only recorded paid purchase for this legacy member is a future extension.
+    await database.batch([
+      database.prepare(`UPDATE membership_periods SET start_date='2027-01-01'
+        WHERE id='fixture-suwon-month-end-period'`),
+      database.prepare(`UPDATE membership_period_changes
+        SET kind='extension', before_start_date='2027-01-01', before_end_date='2027-01-30',
+          before_status='active', after_start_date='2027-01-01'
+        WHERE id='fixture-suwon-month-end-purchase-change'`),
+    ])
     await verifyDatabaseIntegrity(database)
     return {
       snapshot: await readDatabaseSnapshot(database),
@@ -191,6 +200,23 @@ export async function verifyLegacyMoneyBackup(rehearsalRoot: string) {
       .first<{ total: number }>()
     assert.equal(invalidSchedules?.total, 0)
     assert(backfilledSchedules && backfilledSchedules.total > 0)
+    const legacySchedule = await database
+      .prepare(
+        `
+      SELECT purchase_id AS purchase, start_date AS start, end_date AS end, is_advance AS advance
+      FROM membership_schedules WHERE period_id='fixture-suwon-month-end-period' ORDER BY start_date
+    `,
+      )
+      .all()
+    assert.deepEqual(legacySchedule.results, [
+      { purchase: null, start: '2027-01-01', end: '2027-01-30', advance: 0 },
+      {
+        purchase: 'fixture-suwon-month-end-purchase',
+        start: '2027-01-31',
+        end: '2027-02-28',
+        advance: 1,
+      },
+    ])
     const activation = await database
       .prepare('SELECT count(*) AS total FROM kiosk_credential_activation')
       .first<{ total: number }>()

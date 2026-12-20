@@ -163,15 +163,20 @@ export function MembershipPauseResolutionPanel({
                 <dd>{plan.afterEndDate}</dd>
               </div>
             </dl>
-            {pause.scheduledChanges
-              ?.filter((schedule) => schedule.beforeStartDate !== schedule.afterStartDate)
-              .map((schedule) => (
+            {pause.scheduledChanges?.map((schedule) => {
+              const shifted = schedule.beforeStartDate !== schedule.afterStartDate
+              const startDate = shifted
+                ? addDays(schedule.afterStartDate, -plan.recoveredDays)
+                : schedule.afterStartDate
+              return (
                 <InfoNotice key={schedule.id}>
-                  {schedule.productName ?? '다음 회원권'} · {schedule.afterStartDate} ~{' '}
-                  {schedule.afterEndDate} → {addDays(schedule.afterStartDate, -plan.recoveredDays)}{' '}
-                  ~ {addDays(schedule.afterEndDate, -plan.recoveredDays)}
+                  {schedule.productName ?? '회원권'} · {schedule.afterStartDate} ~{' '}
+                  {schedule.afterEndDate}
+                  {' → '}
+                  {startDate} ~ {addDays(schedule.afterEndDate, -plan.recoveredDays)}
                 </InfoNotice>
-              ))}
+              )
+            })}
             <form
               className="registration-form"
               onSubmit={(event) => {

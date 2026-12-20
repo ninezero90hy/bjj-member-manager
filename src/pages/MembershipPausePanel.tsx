@@ -55,8 +55,23 @@ export function MembershipPausePanel({
     }
   }
   const plan = pausePlan()
+  function shiftedUpcoming() {
+    if (!plan?.allowed) return []
+    const days = plan.grantedDays
+    try {
+      return upcoming.map((schedule) => ({
+        original: schedule,
+        startDate: addDays(schedule.startDate, days),
+        endDate: addDays(schedule.endDate, days),
+      }))
+    } catch {
+      return null
+    }
+  }
+  const shifted = shiftedUpcoming()
   function pauseIssue() {
     if (!plan) return '휴회 시작일·종료일을 확인해주세요.'
+    if (shifted === null) return '다음 회원권을 옮길 수 있는 날짜 범위를 벗어납니다.'
     if (plan.allowed) return undefined
     if (plan.reason === 'overlapping_pause') return '기존 휴회와 겹치지 않는 날짜를 선택해주세요.'
     if (plan.reason === 'past_start') return '오늘부터 휴회 시작일을 선택해 주세요.'
@@ -119,6 +134,7 @@ export function MembershipPausePanel({
               if (
                 !plan?.allowed ||
                 !!serverIssue ||
+                !!issue ||
                 !input.confirmed ||
                 !member.membership ||
                 member.currentPeriodVersion === undefined ||
@@ -156,14 +172,14 @@ export function MembershipPausePanel({
             }}
           >
             <fieldset className="registration-fields" disabled={mutation.locked}>
-              {plan?.allowed &&
-                upcoming.map((schedule) => (
-                  <InfoNotice key={schedule.id}>
-                    {schedule.productName ?? '다음 회원권'} · {schedule.startDate} ~{' '}
-                    {schedule.endDate} → {addDays(schedule.startDate, plan.grantedDays)} ~{' '}
-                    {addDays(schedule.endDate, plan.grantedDays)}
-                  </InfoNotice>
-                ))}
+              {shifted?.map(({ original, startDate, endDate }) => (
+                <InfoNotice key={original.id}>
+                  {original.productName ?? '다음 회원권'} · {original.startDate} ~{' '}
+                  {original.endDate}
+                  {' → '}
+                  {startDate} ~ {endDate}
+                </InfoNotice>
+              ))}
 
               <label>
                 휴회 시작일
@@ -263,7 +279,8 @@ export function MembershipPausePanel({
                 disabled={
                   mutation.busy ||
                   mutation.refreshRequired ||
-                  (!mutation.locked && (!plan?.allowed || !!serverIssue || !input.confirmed))
+                  (!mutation.locked &&
+                    (!plan?.allowed || !!issue || !!serverIssue || !input.confirmed))
                 }
               >
                 {mutation.locked ? '저장 결과 확인' : '저장'}

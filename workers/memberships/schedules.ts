@@ -6,12 +6,13 @@ import { AuthError } from '../auth/http.ts'
 const SCHEDULE_SCOPE = 's.dojo_id=p.dojo_id AND s.member_id=p.member_id AND s.period_id=p.id'
 export const HAS_SCHEDULES = `EXISTS (SELECT 1 FROM membership_schedules s WHERE ${SCHEDULE_SCOPE})`
 
-/** Binds the actual attendance day independently of the period's overall range. */
+/** 전체 기간과 독립적으로 출석일을 포함하는 실제 일정을 찾는다. */
 export function scheduleAt(day: string, column: 'id' | 'purchase_id' | 'start_date' | 'end_date') {
   return `(SELECT s.${column} FROM membership_schedules s WHERE ${SCHEDULE_SCOPE}
     AND ${day} BETWEEN s.start_date AND s.end_date ORDER BY s.start_date DESC, s.id LIMIT 1)`
 }
 
+/** 출석일의 구매에 확정된 주 한도를 사용한다. */
 export function scheduleWeeklyDays(day: string) {
   return `coalesce((SELECT q.weekly_attendance_days FROM membership_purchases q
     WHERE q.id=${scheduleAt(day, 'purchase_id')} AND q.dojo_id=p.dojo_id
@@ -29,6 +30,7 @@ export type MembershipSchedule = {
   isAdvance: number
 }
 
+/** 같은 회원·기간의 실제 일정을 시작일 순으로 읽는다. */
 export async function readSchedules(
   session: D1DatabaseSession,
   dojoId: string,
@@ -49,11 +51,12 @@ export async function readSchedules(
   return result.results
 }
 
+/** 양끝 날짜를 포함해 이용 중인 일정을 찾는다. */
 export function activeSchedule(schedules: readonly MembershipSchedule[], today: string) {
   return schedules.find((schedule) => schedule.startDate <= today && today <= schedule.endDate)
 }
 
-/** Existing periods without a purchase schedule retain their recorded coverage. */
+/** 기존 이관 기간의 이용 가능 날짜를 구매 없는 일정으로 보존한다. */
 export function materializeLegacySchedule(
   database: D1Database,
   dojoId: string,
@@ -87,6 +90,7 @@ export function materializeLegacySchedule(
 
 type ScheduleDates = Pick<MembershipSchedule, 'startDate' | 'endDate' | 'protectedEndDate'>
 
+/** 휴회 이동·회수 시 실제 일정과 보호 종료일을 같은 일수만큼 옮긴다. */
 export function shiftSchedule(schedule: ScheduleDates, days: number): ScheduleDates {
   return {
     startDate: addDays(schedule.startDate, days),
@@ -95,6 +99,7 @@ export function shiftSchedule(schedule: ScheduleDates, days: number): ScheduleDa
   }
 }
 
+/** 승인된 요청 안에서 일정 변경 원문과 실제 일정 변경을 함께 저장한다. */
 export function scheduleChanges(
   database: D1Database,
   operationId: string,
@@ -148,8 +153,21 @@ export function scheduleChanges(
   ]
 }
 
-/** First current or future schedule, suitable for an upcoming date in gaps. */
+/** 기준일에 이용 중이거나 공백 이후 시작하는 첫 일정을 읽는다. */
 export function nextSchedule(day: string, column: 'purchase_id' | 'start_date' | 'end_date') {
   return `(SELECT s.${column} FROM membership_schedules s WHERE ${SCHEDULE_SCOPE}
     AND s.end_date>=${day} ORDER BY s.start_date, s.id LIMIT 1)`
+}
+
+/** 실제 일정이 있으면 그 구매 상품만 표시한다. 기존 이관 일정에 구매 상품은 없다. */
+export function schedulePurchaseField(
+  day: string,
+  column: 'product_name_snapshot' | 'product_id',
+  legacyPurchase: string,
+) {
+  return `CASE WHEN ${nextSchedule(day, 'start_date')} IS NOT NULL
+    THEN (SELECT q.${column} FROM membership_purchases q
+      WHERE q.id=${nextSchedule(day, 'purchase_id')} AND q.period_id=p.id
+        AND q.member_id=p.member_id AND q.dojo_id=p.dojo_id)
+    ELSE (${legacyPurchase}) END`
 }

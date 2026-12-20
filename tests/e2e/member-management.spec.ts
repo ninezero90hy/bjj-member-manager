@@ -6905,7 +6905,8 @@ test('#262 예약 휴회가 끝나야 시작일을 고정한 마지막 이용일
   await expect(save).toBeDisabled()
 
   await last.fill('2026-12-10')
-  await expect(dialog.locator('dl dd')).toHaveText(['2026-12-10', '6일 연장'])
+  await expect(dialog.getByText('2026-11-01 ~ 2026-12-04', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('2026-11-01 ~ 2026-12-10', { exact: true })).toBeVisible()
   await expect(dialog.getByText('6일 연장')).toBeVisible()
   await dialog.getByRole('checkbox').check()
   await save.click()

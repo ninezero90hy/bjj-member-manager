@@ -1,3 +1,4 @@
+import { mutationDayCondition } from '../business/mutation.ts'
 import {
   ATTENDANCE_CONTRACT_ALLOWED,
   ATTENDANCE_CONTRACT_COLUMNS,
@@ -74,6 +75,7 @@ export async function persistAttendance(
   today: string,
   now: string,
   checkedInAt = now,
+  dateCondition = mutationDayCondition({}),
 ): Promise<ConfirmedAttendance> {
   const session = database.withSession('first-primary')
   const week = membershipAttendanceWeek(today)
@@ -95,7 +97,7 @@ export async function persistAttendance(
         `INSERT INTO idempotency_requests(id,dojo_id,requester_kiosk_device_id,idempotency_key,request_hash,response_status,response_json,created_at,expires_at)
       SELECT ?,?,?,?,?,200,'{}',?,? WHERE EXISTS(SELECT 1 ${CURRENT_SELECTION}
       AND m.id=? AND p.id=? AND ${ATTENDANCE_VERSION_ALLOWED} AND p.status='active' AND p.start_date<=? AND p.end_date>=?
-      AND ${NO_CURRENT_PAUSE} AND ${ATTENDANCE_CONTRACT_ALLOWED}) ON CONFLICT DO NOTHING`,
+      AND ${NO_CURRENT_PAUSE} AND ${ATTENDANCE_CONTRACT_ALLOWED} AND ${dateCondition.sql}) ON CONFLICT DO NOTHING`,
       )
       .bind(
         operationId,
@@ -117,6 +119,7 @@ export async function persistAttendance(
         today,
         week.startDate,
         week.endDate,
+        ...dateCondition.bindings,
       ),
     session
       .prepare(
@@ -197,6 +200,7 @@ export async function checkInKiosk(
   today: string,
   now: string,
   checkedInAt = now,
+  dateCondition = mutationDayCondition({}),
 ) {
   if (!/^[A-Za-z0-9_-]{16,100}$/.test(key))
     throw new AuthError('INVALID_INPUT', '요청 키를 확인해주세요.')
@@ -219,5 +223,6 @@ export async function checkInKiosk(
     today,
     now,
     checkedInAt,
+    dateCondition,
   )
 }

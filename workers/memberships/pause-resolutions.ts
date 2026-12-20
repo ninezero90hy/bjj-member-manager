@@ -13,7 +13,12 @@ import {
 import { AuthError } from '../auth/http.ts'
 import { commitBusinessMutation, OWN_MUTATION } from '../business/mutation.ts'
 import type { MemberActor } from '../members/registration.ts'
-import { ATTENDANCE_WITHIN_DATES, explainBoundaryConflict } from './boundaries.ts'
+import {
+  ADJUSTMENT_OUTSIDE_OTHER_PERIODS,
+  ATTENDANCE_WITHIN_DATES,
+  ATTENDANCE_WITHIN_UPDATED_SCHEDULES,
+  explainBoundaryConflict,
+} from './boundaries.ts'
 import {
   MEMBERSHIP_RETURN_ELIGIBLE,
   MEMBERSHIP_GENERAL_EDITABLE,
@@ -171,6 +176,8 @@ export function createMembershipPauseResolutionStore(
      AND ${action === 'return' ? MEMBERSHIP_RETURN_ELIGIBLE : MEMBERSHIP_GENERAL_EDITABLE}
      AND h.requested_start_date=? AND h.requested_end_date=? AND h.granted_days=?
      AND ${ATTENDANCE_WITHIN_DATES}
+     AND ${ATTENDANCE_WITHIN_UPDATED_SCHEDULES}
+     AND ${ADJUSTMENT_OUTSIDE_OTHER_PERIODS}
      AND h.registered_purchase_count IS NOT NULL AND h.registered_purchase_count=(SELECT count(*) FROM membership_purchases purchase WHERE purchase.dojo_id=p.dojo_id AND purchase.member_id=p.member_id AND purchase.period_id=p.id))`,
               ...reservationDay(today, clock),
               bindings: [
@@ -187,6 +194,10 @@ export function createMembershipPauseResolutionStore(
                 pause.grantedDays,
                 period.startDate,
                 plan.afterEndDate,
+                JSON.stringify(changed),
+                plan.afterEndDate,
+                period.startDate,
+                period.startDate,
               ],
             },
             (operationId) => [

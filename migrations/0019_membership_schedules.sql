@@ -63,12 +63,20 @@ WITH paid AS (
   SELECT *, lead(calculated_start_date) OVER (PARTITION BY period_id ORDER BY calculated_start_date) AS next_start,
     row_number() OVER (PARTITION BY period_id ORDER BY calculated_start_date) AS position
   FROM paid WHERE choice=1
+), ranges AS (
+  SELECT *,
+    CASE WHEN position=1 AND coalesce(is_advance, 0)=0 THEN period_start
+      ELSE max(period_start, calculated_start_date) END AS actual_start
+  FROM ordered
 )
 INSERT INTO membership_schedules
   (id, dojo_id, member_id, period_id, purchase_id, start_date, end_date, protected_end_date, is_advance)
-SELECT id, dojo_id, member_id, period_id, id,
-  CASE WHEN position=1 THEN period_start ELSE calculated_start_date END,
+SELECT id, dojo_id, member_id, period_id, id, actual_start,
   coalesce(date(next_start, '-1 day'), period_end),
-  max(CASE WHEN position=1 THEN period_start ELSE calculated_start_date END, calculated_end_date),
-  coalesce(is_advance, 0)
-FROM ordered;
+  max(actual_start, calculated_end_date), coalesce(is_advance, 0)
+FROM ranges
+UNION ALL
+SELECT period_id, dojo_id, member_id, period_id, NULL, period_start, date(actual_start, '-1 day'),
+  date(actual_start, '-1 day'), 0
+FROM ranges
+WHERE position=1 AND period_start<actual_start;

@@ -9,7 +9,12 @@ import {
 import { AuthError } from '../auth/http.ts'
 import { commitBusinessMutation, OWN_MUTATION } from '../business/mutation.ts'
 import type { MemberActor } from '../members/registration.ts'
-import { explainOpenPauseConflict, NO_OPEN_PAUSE } from './boundaries.ts'
+import {
+  ADJUSTMENT_OUTSIDE_OTHER_PERIODS,
+  ATTENDANCE_WITHIN_UPDATED_SCHEDULES,
+  explainOpenPauseConflict,
+  NO_OPEN_PAUSE,
+} from './boundaries.ts'
 import {
   MEMBERSHIP_GENERAL_EDITABLE,
   readMembershipForMutation,
@@ -139,8 +144,26 @@ export function createMembershipPauseStore(database: D1Database, clock?: TestRes
           )
         }
         const pauseId = crypto.randomUUID()
-        const afterEndDate = addDays(period.endDate, plan.grantedDays)
-        const moved = schedules.filter((schedule) => schedule.startDate > today)
+        const dateChanges = (() => {
+          try {
+            return {
+              afterEndDate: addDays(period.endDate, plan.grantedDays),
+              moved: schedules
+                .filter((schedule) => schedule.startDate > today)
+                .map((schedule) => ({
+                  schedule,
+                  after: shiftSchedule(schedule, plan.grantedDays),
+                })),
+            }
+          } catch (error) {
+            if (!(error instanceof RangeError)) throw error
+            throw new AuthError(
+              'INVALID_INPUT',
+              '다음 회원권을 옮길 수 있는 날짜 범위를 벗어납니다.',
+            )
+          }
+        })()
+        const { afterEndDate, moved } = dateChanges
         const context = {
           operation: 'pause' as const,
           pauseId,
@@ -169,6 +192,8 @@ export function createMembershipPauseStore(database: D1Database, clock?: TestRes
             AND a.attendance_date BETWEEN ? AND ?)
           AND NOT EXISTS(SELECT 1 FROM membership_pauses h WHERE h.dojo_id=p.dojo_id AND h.member_id=p.member_id AND h.period_id=p.id AND h.actual_start_date IS NOT NULL AND h.actual_start_date <= ? AND h.actual_end_date >= ?)
           AND ${NO_OPEN_PAUSE}
+          AND ${ATTENDANCE_WITHIN_UPDATED_SCHEDULES}
+          AND ${ADJUSTMENT_OUTSIDE_OTHER_PERIODS}
           AND (SELECT count(*) FROM membership_purchases purchase WHERE purchase.dojo_id=p.dojo_id AND purchase.member_id=p.member_id AND purchase.period_id=p.id) = ?)`,
               ...reservationDay(today, clock),
               bindings: [
@@ -190,6 +215,10 @@ export function createMembershipPauseStore(database: D1Database, clock?: TestRes
                 validated.endDate,
                 validated.startDate,
                 today,
+                JSON.stringify(moved),
+                afterEndDate,
+                period.startDate,
+                period.startDate,
                 count.total,
               ],
             },
@@ -270,14 +299,8 @@ export function createMembershipPauseStore(database: D1Database, clock?: TestRes
                     context,
                   )
                 : []),
-              ...moved.flatMap((schedule) =>
-                scheduleChanges(
-                  database,
-                  operationId,
-                  schedule,
-                  shiftSchedule(schedule, plan.grantedDays),
-                  context,
-                ),
+              ...moved.flatMap(({ schedule, after }) =>
+                scheduleChanges(database, operationId, schedule, after, context),
               ),
               database
                 .prepare(

@@ -32,6 +32,7 @@ type PurchaseHistoryRow = MembershipPurchaseHistory & {
   cancelledAt: string | null
   cancellationReason: string | null
   cancelledBy: string | null
+  weeklyAttendanceDays: number | null
 }
 
 type SessionEndRow = Omit<MembershipSessionEndHistory, 'source'> & {
@@ -224,7 +225,7 @@ export function createMemberHistoryStore(database: D1Database) {
         statement(
           'purchase',
           `h.id, h.period_id AS periodId, h.product_name_snapshot AS productName, h.duration_months_snapshot AS durationMonths,
-          h.total_sessions AS totalSessions, h.initial_remaining_sessions AS initialRemainingSessions,
+          h.weekly_attendance_days AS weeklyAttendanceDays, h.total_sessions AS totalSessions, h.initial_remaining_sessions AS initialRemainingSessions,
           h.initial_remaining_reason AS initialRemainingReason,
           h.calculated_start_date AS calculatedStartDate, h.calculated_end_date AS calculatedEndDate,
           CAST(COALESCE(json_extract(h.sales_terms_snapshot_json, '$.description'), '') AS TEXT) AS salesTerms,
@@ -387,13 +388,22 @@ export function createMemberHistoryStore(database: D1Database) {
         periods,
         purchases: rows
           .filter((row) => row.rowType === 'purchase')
-          .map(({ rowType: _type, cancelledAt, cancellationReason, cancelledBy, ...entry }) =>
-            purchaseHistoryTerms({
-              ...entry,
-              ...(cancelledAt && cancellationReason && cancelledBy
-                ? { cancellation: { cancelledAt, reason: cancellationReason, cancelledBy } }
-                : {}),
-            }),
+          .map(
+            ({
+              rowType: _type,
+              cancelledAt,
+              cancellationReason,
+              cancelledBy,
+              weeklyAttendanceDays,
+              ...entry
+            }) =>
+              purchaseHistoryTerms({
+                ...entry,
+                ...(weeklyAttendanceDays === null ? {} : { weeklyAttendanceDays }),
+                ...(cancelledAt && cancellationReason && cancelledBy
+                  ? { cancellation: { cancelledAt, reason: cancellationReason, cancelledBy } }
+                  : {}),
+              }),
           ),
         payments: rows
           .filter((row) => row.rowType === 'payment')
