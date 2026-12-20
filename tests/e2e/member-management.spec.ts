@@ -4860,7 +4860,11 @@ test('#289 기존 보상 이력은 조회하고, 회원권을 골라 실제 날�
   })
   await page.goto(`/admin/suwon/members/${member.id}`)
   const summary = page.getByRole('region', { name: '회원 요약' })
-  await expect(summary.getByText('2026-11-17 ~ 2026-12-16', { exact: true })).toBeVisible()
+  const effectiveDates = summary
+    .getByText('이 회원권의 적용 기간', { exact: true })
+    .locator('..')
+    .locator('dd')
+  await expect(effectiveDates).toHaveText('2026-11-17 ~ 2026-12-16')
   await expect(
     summary.getByText('주 7일권 · 2026-12-17부터 · 주 7일', { exact: true }),
   ).toBeVisible()
