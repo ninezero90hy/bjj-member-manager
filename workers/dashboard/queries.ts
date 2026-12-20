@@ -1,3 +1,4 @@
+import { HAS_SCHEDULES, scheduleAt } from '../memberships/schedules.ts'
 import type { D1Database } from '@cloudflare/workers-types'
 import { parseAdminDashboard, type ExpiringMember } from '../../src/domain/adminDashboard.ts'
 import { dashboardExpiryThrough } from '../../src/domain/membership.ts'
@@ -6,11 +7,13 @@ import { CURRENT_PERIOD_SESSIONS_EXHAUSTED, MEMBER_SORT_COLUMNS } from '../membe
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from '../members/registration.ts'
 
 // 현재 기간·실제 휴회만 판정하며 membership.ts의 포함 경계를 따른다.
-const ACTIVE_MEMBERS = `SELECT m.id, m.name, p.end_date AS endDate
+const ACTIVE_MEMBERS = `SELECT m.id, m.name, p.end_date AS endDate, ${scheduleAt('observed.today', 'purchase_id')} AS purchaseId
   FROM members m JOIN membership_periods p
     ON p.id=m.current_period_id AND p.member_id=m.id AND p.dojo_id=m.dojo_id
+  CROSS JOIN (SELECT ? AS today) observed
   WHERE m.dojo_id=? AND m.withdrawn_at IS NULL AND p.status='active'
     AND p.start_date<=? AND p.end_date>=? AND NOT ${CURRENT_PERIOD_SESSIONS_EXHAUSTED}
+    AND (NOT ${HAS_SCHEDULES} OR ${scheduleAt('observed.today', 'id')} IS NOT NULL)
     AND NOT EXISTS (SELECT 1 FROM membership_pauses pause
       WHERE pause.dojo_id=m.dojo_id AND pause.member_id=m.id AND pause.period_id=p.id
         AND pause.actual_start_date<=? AND pause.actual_end_date>=?)`
@@ -35,7 +38,7 @@ export async function readAdminDashboard(
     await credentialHash(actor.credential),
     now,
   ]
-  const activeBindings = [dojoId, today, today, today, today]
+  const activeBindings = [today, dojoId, today, today, today, today]
   const expiryThrough = dashboardExpiryThrough(today)
   const results = await session.batch<DashboardRow>([
     session.prepare(`SELECT ${CURRENT_MEMBER_ACTOR} AS allowed`).bind(...authority),
@@ -52,10 +55,11 @@ export async function readAdminDashboard(
       .prepare(
         `WITH active AS (${ACTIVE_MEMBERS}) SELECT active.id,active.name,active.endDate,
         m.phone_last4 AS phoneLast4, m.registered_date AS registeredDate, ${MEMBER_SORT_COLUMNS},
+        coalesce((SELECT q.product_name_snapshot FROM membership_purchases q WHERE q.id=active.purchaseId),
         (SELECT purchase.product_name_snapshot FROM membership_purchases purchase
           WHERE purchase.dojo_id=m.dojo_id AND purchase.member_id=m.id
             AND purchase.period_id=m.current_period_id
-          ORDER BY purchase.purchased_at DESC,purchase.id DESC LIMIT 1) AS productName
+          ORDER BY purchase.purchased_at DESC,purchase.id DESC LIMIT 1)) AS productName
       FROM active JOIN members m ON m.id=active.id AND m.dojo_id=?
       WHERE active.endDate<=? AND ${CURRENT_MEMBER_ACTOR}
       ORDER BY active.endDate,active.name,active.id`,

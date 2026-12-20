@@ -11,6 +11,14 @@ export { NO_OPEN_PAUSE } from './current.ts'
 export const ATTENDANCE_WITHIN_DATES = `NOT EXISTS (SELECT 1 FROM attendances a
   WHERE a.dojo_id=p.dojo_id AND a.member_id=p.member_id AND a.contract_period_id=p.id
     AND (a.attendance_date < ? OR a.attendance_date > ?))`
+/** 일정 변경 전의 출석일이 같은 이용권의 변경 후 일정에도 남아 있어야 한다. */
+export const ATTENDANCE_WITHIN_UPDATED_SCHEDULES = `NOT EXISTS (
+  SELECT 1 FROM attendances a JOIN json_each(?) changed
+    ON a.attendance_date BETWEEN json_extract(changed.value, '$.schedule.startDate')
+      AND json_extract(changed.value, '$.schedule.endDate')
+  WHERE a.dojo_id=p.dojo_id AND a.member_id=p.member_id AND a.contract_period_id=p.id
+    AND (a.attendance_date < json_extract(changed.value, '$.after.startDate')
+      OR a.attendance_date > json_extract(changed.value, '$.after.endDate')))`
 // 기존 소진일 당일 개월권 전환은 시작일을 유지하는 경우에만 한 날짜의 겹침을 보존한다.
 export const ADJUSTMENT_OUTSIDE_OTHER_PERIODS = `NOT EXISTS (SELECT 1 FROM membership_periods previous
   WHERE previous.dojo_id=p.dojo_id AND previous.member_id=p.member_id AND previous.id<>p.id

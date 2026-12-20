@@ -17,10 +17,17 @@ const membershipStatusTones: Record<MembershipStatus | 'withdrawn', BusinessStat
   withdrawn: 'neutral',
 }
 
-export function AdminStatusBadge({ status }: { status: MembershipStatus | 'withdrawn' }) {
+export function AdminStatusBadge({
+  status,
+  label,
+}: {
+  status: MembershipStatus | 'withdrawn'
+  label?: string
+}) {
+  const defaultLabel = status === 'withdrawn' ? '탈퇴' : statusLabels[status]
   return (
     <BusinessStatusBadge tone={membershipStatusTones[status]}>
-      {status === 'withdrawn' ? '탈퇴' : statusLabels[status]}
+      {label ?? defaultLabel}
     </BusinessStatusBadge>
   )
 }

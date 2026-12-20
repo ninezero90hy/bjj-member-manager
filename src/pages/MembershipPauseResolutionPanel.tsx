@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
 import type { MembershipPauseHistory } from '../domain/types'
-import { hasExhaustedMembershipSessions, planPauseResolution } from '../domain/membership'
+import { addDays, hasExhaustedMembershipSessions, planPauseResolution } from '../domain/membership'
 import { useMemberAdminMutation } from '../hooks/useMemberAdminMutation'
 import { saveMembershipPauseResolution } from '../services/membershipPauseResolution'
 import { InfoNotice } from '../components/InfoNotice'
@@ -163,6 +163,20 @@ export function MembershipPauseResolutionPanel({
                 <dd>{plan.afterEndDate}</dd>
               </div>
             </dl>
+            {pause.scheduledChanges?.map((schedule) => {
+              const shifted = schedule.beforeStartDate !== schedule.afterStartDate
+              const startDate = shifted
+                ? addDays(schedule.afterStartDate, -plan.recoveredDays)
+                : schedule.afterStartDate
+              return (
+                <InfoNotice key={schedule.id}>
+                  {schedule.productName ?? '회원권'} · {schedule.afterStartDate} ~{' '}
+                  {schedule.afterEndDate}
+                  {' → '}
+                  {startDate} ~ {addDays(schedule.afterEndDate, -plan.recoveredDays)}
+                </InfoNotice>
+              )
+            })}
             <form
               className="registration-form"
               onSubmit={(event) => {

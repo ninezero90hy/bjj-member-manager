@@ -148,6 +148,29 @@ function parseMembership(value: unknown): CurrentMembership | undefined {
       : { attendedWeekDays: integer(membership.attendedWeekDays) }),
     ...(terms ? { terms } : {}),
     ...(sessionsEndedOn ? { sessionsEndedOn } : {}),
+    ...(membership.schedules === undefined
+      ? {}
+      : {
+          schedules: records(membership.schedules, (value) => {
+            const schedule = record(value)
+            if (typeof schedule.isAdvance !== 'boolean') throw new Error(INVALID_RESPONSE)
+            const dates = dateRange(schedule.startDate, schedule.endDate)
+            const protectedEndDate = localDate(schedule.protectedEndDate)
+            if (protectedEndDate < dates.startDate) throw new Error(INVALID_RESPONSE)
+            return {
+              id: text(schedule.id),
+              productName: schedule.productName === null ? null : text(schedule.productName),
+              durationMonths:
+                schedule.durationMonths === null ? null : integer(schedule.durationMonths),
+              ...dates,
+              protectedEndDate,
+              isAdvance: schedule.isAdvance,
+              ...(schedule.weeklyAttendanceDays === undefined
+                ? {}
+                : { weeklyAttendanceDays: integer(schedule.weeklyAttendanceDays) }),
+            }
+          }),
+        }),
     pauses: pauses.map((pause) => {
       const interval = record(pause)
       return dateRange(interval.startDate, interval.endDate)
@@ -295,6 +318,22 @@ function pauseState(value: unknown): MembershipPauseHistory['status'] {
   throw new Error(INVALID_RESPONSE)
 }
 
+function readScheduleChanges(value: unknown) {
+  return records(value, (entry) => {
+    const row = record(entry)
+    const before = dateRange(row.beforeStartDate, row.beforeEndDate)
+    const after = dateRange(row.afterStartDate, row.afterEndDate)
+    return {
+      id: text(row.id),
+      productName: row.productName === null ? null : text(row.productName),
+      beforeStartDate: before.startDate,
+      beforeEndDate: before.endDate,
+      afterStartDate: after.startDate,
+      afterEndDate: after.endDate,
+    }
+  })
+}
+
 function parsePause(value: unknown): MembershipPauseHistory {
   const pause = record(value)
   const requested = dateRange(pause.requestedStartDate, pause.requestedEndDate)
@@ -316,6 +355,9 @@ function parsePause(value: unknown): MembershipPauseHistory {
     recoveredDays,
     reason: text(pause.reason, true),
     status: pauseState(pause.status),
+    ...(pause.scheduledChanges === undefined
+      ? {}
+      : { scheduledChanges: readScheduleChanges(pause.scheduledChanges) }),
   }
 }
 
@@ -341,6 +383,9 @@ function parseChange(value: unknown): MembershipChangeHistory {
     afterEndDate: after.endDate,
     reason: text(change.reason, true),
     createdAt: instant(change.createdAt),
+    ...(change.scheduledChanges === undefined
+      ? {}
+      : { scheduledChanges: readScheduleChanges(change.scheduledChanges) }),
   }
 }
 

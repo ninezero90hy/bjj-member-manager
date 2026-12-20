@@ -6,7 +6,7 @@ import { useId, useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
 import { InfoNotice } from '../components/InfoNotice'
-import { evaluatePauseRequest } from '../domain/membership'
+import { addDays, evaluatePauseRequest } from '../domain/membership'
 import { useMemberAdminMutation } from '../hooks/useMemberAdminMutation'
 import { handledAdminMutationRejection } from '../hooks/useAdminMutation'
 import { MembershipDateRejection } from '../services/membershipDateRejection'
@@ -34,11 +34,19 @@ export function MembershipPausePanel({
     setOpened(false)
     onSaved()
   }
+  const current = member.membership?.schedules?.find(
+    (schedule) => schedule.startDate <= today && today <= schedule.endDate,
+  )
+  const currentEndDate = current?.endDate ?? member.membership?.endDate
+  const upcoming =
+    member.membership?.schedules?.filter((schedule) => schedule.startDate > today) ?? []
   function pausePlan() {
     if (!member.membership) return undefined
     try {
       return evaluatePauseRequest(
-        member.membership,
+        current
+          ? { ...member.membership, startDate: current.startDate, endDate: current.endDate }
+          : member.membership,
         { startDate: input.startDate, endDate: input.endDate },
         today,
       )
@@ -47,8 +55,23 @@ export function MembershipPausePanel({
     }
   }
   const plan = pausePlan()
+  function shiftedUpcoming() {
+    if (!plan?.allowed) return []
+    const days = plan.grantedDays
+    try {
+      return upcoming.map((schedule) => ({
+        original: schedule,
+        startDate: addDays(schedule.startDate, days),
+        endDate: addDays(schedule.endDate, days),
+      }))
+    } catch {
+      return null
+    }
+  }
+  const shifted = shiftedUpcoming()
   function pauseIssue() {
     if (!plan) return '휴회 시작일·종료일을 확인해주세요.'
+    if (shifted === null) return '다음 회원권을 옮길 수 있는 날짜 범위를 벗어납니다.'
     if (plan.allowed) return undefined
     if (plan.reason === 'overlapping_pause') return '기존 휴회와 겹치지 않는 날짜를 선택해주세요.'
     if (plan.reason === 'past_start') return '오늘부터 휴회 시작일을 선택해 주세요.'
@@ -94,7 +117,7 @@ export function MembershipPausePanel({
             <div>
               <dt>현재 이용기간</dt>
               <dd>
-                {member.membership.startDate} ~ {member.membership.endDate}
+                {current?.startDate ?? member.membership.startDate} ~ {currentEndDate}
               </dd>
             </div>
           </dl>
@@ -111,6 +134,7 @@ export function MembershipPausePanel({
               if (
                 !plan?.allowed ||
                 !!serverIssue ||
+                !!issue ||
                 !input.confirmed ||
                 !member.membership ||
                 member.currentPeriodVersion === undefined ||
@@ -148,13 +172,22 @@ export function MembershipPausePanel({
             }}
           >
             <fieldset className="registration-fields" disabled={mutation.locked}>
+              {shifted?.map(({ original, startDate, endDate }) => (
+                <InfoNotice key={original.id}>
+                  {original.productName ?? '다음 회원권'} · {original.startDate} ~{' '}
+                  {original.endDate}
+                  {' → '}
+                  {startDate} ~ {endDate}
+                </InfoNotice>
+              ))}
+
               <label>
                 휴회 시작일
                 <Input
                   type="date"
                   required
                   min={today}
-                  max={member.membership.endDate}
+                  max={currentEndDate}
                   value={input.startDate}
                   aria-invalid={!!(serverIssue || issue)}
                   aria-describedby={serverIssue || issue ? dateIssueId : undefined}
@@ -170,7 +203,7 @@ export function MembershipPausePanel({
                   type="date"
                   required
                   min={input.startDate || today}
-                  max={member.membership.endDate}
+                  max={currentEndDate}
                   value={input.endDate}
                   aria-invalid={!!(serverIssue || issue)}
                   aria-describedby={serverIssue || issue ? dateIssueId : undefined}
@@ -246,7 +279,8 @@ export function MembershipPausePanel({
                 disabled={
                   mutation.busy ||
                   mutation.refreshRequired ||
-                  (!mutation.locked && (!plan?.allowed || !!serverIssue || !input.confirmed))
+                  (!mutation.locked &&
+                    (!plan?.allowed || !!issue || !!serverIssue || !input.confirmed))
                 }
               >
                 {mutation.locked ? '저장 결과 확인' : '저장'}

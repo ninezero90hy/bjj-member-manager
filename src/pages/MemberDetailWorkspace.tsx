@@ -38,8 +38,10 @@ function membershipAvailability(member: ManagedMember) {
   if (member.status === 'expired') return `${member.membership.endDate}에 만료된 기간입니다.`
   if (member.status === 'paused')
     return `마지막 이용일 ${member.membership.endDate} · 휴회 중에는 이용할 수 없습니다.`
-  if (member.status === 'upcoming')
-    return `${member.membership.startDate}부터 ${member.membership.endDate}까지 이용 가능 (시작 전)`
+  if (member.status === 'upcoming') {
+    const next = member.membership.schedules?.[0] ?? member.membership
+    return `${next.startDate}부터 ${next.endDate}까지 이용 가능 (시작 전)`
+  }
 }
 
 function membershipEndLabel(membership: CurrentMembership) {
@@ -90,6 +92,13 @@ export function MemberDetailWorkspace({
   const tabButtons = useRef(new Map<MemberDetailTab, HTMLButtonElement>())
   const scope = `${member.branchId}:${member.id}`
   const availability = membershipAvailability(member)
+  const shownSchedule = member.membership?.schedules?.[0]
+  const upcoming = member.status === 'upcoming' ? shownSchedule : undefined
+  const nextSchedule = member.membership?.schedules?.find(
+    (schedule) => schedule.startDate > today && schedule.id !== shownSchedule?.id,
+  )
+  const currentSchedule =
+    member.status === 'active' || member.status === 'paused' ? shownSchedule : undefined
 
   function selectTab(tab: MemberDetailTab, focus: boolean) {
     onTabChange(tab)
@@ -131,7 +140,10 @@ export function MemberDetailWorkspace({
               <div>
                 <div className="member-summary-title">
                   <h1 className="person-name">{member.name}</h1>
-                  <AdminStatusBadge status={member.status} />
+                  <AdminStatusBadge
+                    status={member.status}
+                    label={upcoming ? '시작 전' : undefined}
+                  />
                 </div>
                 <p className="member-summary-phone">{formatPhoneNumber(member.phone)}</p>
                 {availability && (
@@ -179,17 +191,48 @@ export function MemberDetailWorkspace({
             <dl className="detail-list member-period-grid">
               <div>
                 <dt>시작일</dt>
-                <dd>{member.membership.startDate}</dd>
+                <dd>{upcoming?.startDate ?? member.membership.startDate}</dd>
               </div>
               <div>
                 <dt>{membershipEndLabel(member.membership)}</dt>
-                <dd>{member.membership.endDate}</dd>
+                <dd>{upcoming?.endDate ?? member.membership.endDate}</dd>
               </div>
               <div>
-                <dt>최근 구매 상품</dt>
+                <dt>{member.membership.schedules ? '회원권 상품' : '최근 구매 상품'}</dt>
                 <dd>{member.membership.productName}</dd>
               </div>
-              {member.membership.terms?.type === 'months' &&
+              {currentSchedule &&
+                (currentSchedule.startDate !== member.membership.startDate ||
+                  currentSchedule.endDate !== member.membership.endDate) && (
+                  <div>
+                    <dt>이 회원권의 적용 기간</dt>
+                    <dd>
+                      {currentSchedule.startDate} ~ {currentSchedule.endDate}
+                    </dd>
+                  </div>
+                )}
+              {nextSchedule && (
+                <div>
+                  <dt>다음 회원권</dt>
+                  <dd>
+                    {nextSchedule.productName ?? '회원권'} · {nextSchedule.startDate}부터
+                    {nextSchedule.weeklyAttendanceDays !== undefined &&
+                      ` · 주 ${nextSchedule.weeklyAttendanceDays}일`}
+                  </dd>
+                </div>
+              )}
+              {upcoming?.weeklyAttendanceDays !== undefined && (
+                <div>
+                  <dt>이용 시작 후 주 출석 한도</dt>
+                  <dd>
+                    {upcoming.weeklyAttendanceDays === UNLIMITED_WEEKLY_ATTENDANCE_DAYS
+                      ? '무제한'
+                      : `주 ${upcoming.weeklyAttendanceDays}일`}
+                  </dd>
+                </div>
+              )}
+              {!upcoming &&
+                member.membership.terms?.type === 'months' &&
                 member.membership.attendedWeekDays !== undefined && (
                   <div>
                     <dt>이번 주 출석 (월~일)</dt>

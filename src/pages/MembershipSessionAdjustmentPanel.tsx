@@ -10,7 +10,7 @@ import {
   MAX_SESSION_ADJUSTMENT_REASON,
 } from '../domain/membershipSessionAdjustment'
 import { useMemberAdminMutation } from '../hooks/useMemberAdminMutation'
-import { saveMembershipSessionAdjustment } from '../services/membershipCompensation'
+import { saveMembershipSessionAdjustment } from '../services/membershipSessionAdjustment'
 import { InfoNotice } from '../components/InfoNotice'
 
 /** 횟수권의 잔여 변경은 현재 약정과 사유를 확인하는 전용 처리로 연다. */

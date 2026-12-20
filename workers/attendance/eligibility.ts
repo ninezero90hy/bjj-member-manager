@@ -1,3 +1,4 @@
+import { nextSchedule, schedulePurchaseField } from '../memberships/schedules.ts'
 import { requireAttendanceContract, SAME_DAY_ATTENDANCE } from './contract.ts'
 import type { D1DatabaseSession } from '@cloudflare/workers-types'
 import { addDays, daysUntil, evaluateAttendanceMembership } from '../../src/domain/membership.ts'
@@ -6,14 +7,18 @@ import { AuthError, isRecord } from '../auth/http.ts'
 import type { DeviceIdentity } from '../devices/access.ts'
 import { CURRENT_DEVICE } from '../kiosk/lookups.ts'
 
-export const CURRENT_SELECTION = `FROM kiosk_selection_tokens token
+function selectionQuery(dateJoin: string) {
+  return `FROM kiosk_selection_tokens token
  JOIN members m ON m.id=token.member_id AND m.dojo_id=token.dojo_id
  LEFT JOIN membership_periods p ON p.id=m.current_period_id AND p.dojo_id=m.dojo_id AND p.member_id=m.id
+ ${dateJoin}
  WHERE token.token_hash=? AND token.device_id=? AND token.dojo_id=? AND token.device_version=?
  AND token.expires_at>? AND token.member_version=m.version AND m.withdrawn_at IS NULL
  AND NOT EXISTS(SELECT 1 FROM members other WHERE other.dojo_id=m.dojo_id AND other.phone_last4=m.phone_last4 AND other.withdrawn_at IS NULL
    AND NOT EXISTS(SELECT 1 FROM kiosk_selection_tokens peer WHERE peer.device_id=token.device_id AND peer.lookup_id=token.lookup_id AND peer.member_id=other.id AND peer.member_version=other.version))
  AND ${CURRENT_DEVICE}`
+}
+export const CURRENT_SELECTION = selectionQuery('')
 export const NO_CURRENT_PAUSE = `NOT EXISTS(SELECT 1 FROM membership_pauses pause
  WHERE pause.dojo_id=m.dojo_id AND pause.member_id=m.id AND pause.period_id=p.id
  AND pause.status<>'cancelled' AND pause.actual_start_date<=? AND pause.actual_end_date>=?)`
@@ -98,13 +103,19 @@ export async function requireAttendanceEligibility(
   const row = await session
     .prepare(
       `SELECT m.id AS memberId,m.version AS memberVersion,m.name,
-    p.id AS periodId,p.version AS periodVersion,p.start_date AS startDate,p.end_date AS endDate,p.status AS periodStatus,
-    (SELECT product_name_snapshot FROM membership_purchases purchase WHERE purchase.dojo_id=m.dojo_id AND purchase.member_id=m.id AND purchase.period_id=p.id ORDER BY purchased_at DESC,id DESC LIMIT 1) AS productName,
+    p.id AS periodId,p.version AS periodVersion,coalesce(${nextSchedule('observed.today', 'start_date')},p.start_date) AS startDate,coalesce(${nextSchedule('observed.today', 'end_date')},p.end_date) AS endDate,p.status AS periodStatus,
+    ${schedulePurchaseField(
+      'observed.today',
+      'product_name_snapshot',
+      `SELECT product_name_snapshot FROM membership_purchases purchase
+      WHERE purchase.dojo_id=m.dojo_id AND purchase.member_id=m.id AND purchase.period_id=p.id
+      ORDER BY purchased_at DESC,id DESC LIMIT 1`,
+    )} AS productName,
     (SELECT json_group_array(json_object('startDate',actual_start_date,'endDate',actual_end_date)) FROM membership_pauses pause
       WHERE pause.dojo_id=m.dojo_id AND pause.member_id=m.id AND pause.period_id=p.id AND pause.status<>'cancelled' AND actual_start_date IS NOT NULL AND actual_end_date IS NOT NULL) AS pausesJson
-    ${CURRENT_SELECTION}`,
+    ${selectionQuery('CROSS JOIN (SELECT ? AS today) observed')}`,
     )
-    .bind(...selectionBindings(identity, tokenHash, now))
+    .bind(today, ...selectionBindings(identity, tokenHash, now))
     .first<EligibilityRow>()
   if (!row) {
     const active = await session

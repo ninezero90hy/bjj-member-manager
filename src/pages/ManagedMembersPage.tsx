@@ -23,12 +23,18 @@ import {
   useParams,
   useRevalidator,
 } from 'react-router'
-import { EmptyState, MemberDirectoryStatus, PageHeading } from '../components/shared'
+import {
+  AdminStatusBadge,
+  EmptyState,
+  MemberDirectoryStatus,
+  PageHeading,
+} from '../components/shared'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import { SelectControl } from '../components/SelectControl'
 import { statusLabels } from '../config/statusLabels'
 import {
   MEMBER_STATES,
+  type ManagedMember,
   MAX_MEMBER_PRODUCT_FILTERS,
   type MemberRegistration,
   parseMemberListSearch,
@@ -42,6 +48,18 @@ import type { HistoryTab } from './MemberHistoryPanel'
 import { PagePlaceholder } from '../components/PagePlaceholder'
 import { AttendanceProductFilter } from './AttendanceProductFilter'
 import { useMemberDirectoryHeight } from '../hooks/useMemberDirectoryHeight'
+
+function MemberStatusAndStart({ member }: { member: ManagedMember }) {
+  const next = member.membership?.schedules?.[0]
+  if (member.status !== 'upcoming' || !next)
+    return <MemberDirectoryStatus status={member.status} terms={member.membership?.terms} />
+  return (
+    <span className="member-directory-status">
+      <AdminStatusBadge status="upcoming" label="시작 전" />
+      <span>{next.startDate}부터 이용 가능</span>
+    </span>
+  )
+}
 
 const memberStateLabels = { ...statusLabels, withdrawn: '탈퇴' }
 const DEFAULT_SEARCH: MemberListSearch = { q: '', status: 'all' }
@@ -357,7 +375,7 @@ export function ManagedMembersPage() {
                 </td>
                 <td>{member.membership?.endDate ?? '—'}</td>
                 <td className="member-directory-state-column">
-                  <MemberDirectoryStatus status={member.status} terms={member.membership?.terms} />
+                  <MemberStatusAndStart member={member} />
                 </td>
                 <td>
                   <Link

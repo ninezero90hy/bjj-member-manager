@@ -1,6 +1,7 @@
 import { addDays, daysUntil, seoulDateAt } from './membership.ts'
 export const KIOSK_RECEIPT_NAME_HEADER = 'X-Bjj-Kiosk-Receipt-Format'
 export const KIOSK_RECEIPT_TERMS_HEADER = 'X-Bjj-Kiosk-Receipt-Terms'
+export const KIOSK_RECEIPT_WEEKLY_HEADER = 'X-Bjj-Kiosk-Receipt-Weekly'
 export const KIOSK_FULL_NAME_FORMAT = 'full-name-v1'
 
 export type KioskAttendance = {
@@ -14,6 +15,8 @@ export type KioskAttendance = {
   startDate: string
   endDate: string
   remainingDays: number
+  weeklyAttendanceDays?: number
+  attendedWeekDays?: number
   remainingSessions?: number
 }
 function record(value: unknown): value is Record<string, unknown> {
@@ -35,6 +38,8 @@ export function parseKioskAttendance(value: unknown, readingStoredReplay = false
     'endDate',
     'remainingDays',
     'remainingSessions',
+    'weeklyAttendanceDays',
+    'attendedWeekDays',
   ]
   if (
     Object.keys(receipt).some((key) => !fields.includes(key)) ||
@@ -61,6 +66,20 @@ export function parseKioskAttendance(value: unknown, readingStoredReplay = false
         receipt.remainingSessions < 0))
   )
     throw new Error('출석 응답 확인 실패')
+  const { weeklyAttendanceDays, attendedWeekDays } = receipt
+  if (
+    (weeklyAttendanceDays !== undefined || attendedWeekDays !== undefined) &&
+    (receipt.remainingSessions !== undefined ||
+      typeof weeklyAttendanceDays !== 'number' ||
+      !Number.isInteger(weeklyAttendanceDays) ||
+      weeklyAttendanceDays < 1 ||
+      weeklyAttendanceDays > 7 ||
+      typeof attendedWeekDays !== 'number' ||
+      !Number.isInteger(attendedWeekDays) ||
+      attendedWeekDays < 1 ||
+      attendedWeekDays > weeklyAttendanceDays)
+  )
+    throw new Error('출석 응답 확인 실패')
   addDays(receipt.attendanceDate, 0)
   addDays(receipt.startDate, 0)
   addDays(receipt.endDate, 0)
@@ -83,6 +102,9 @@ export function parseKioskAttendance(value: unknown, readingStoredReplay = false
     startDate: receipt.startDate,
     endDate: receipt.endDate,
     remainingDays: receipt.remainingDays,
+    ...(typeof weeklyAttendanceDays === 'number' && typeof attendedWeekDays === 'number'
+      ? { weeklyAttendanceDays, attendedWeekDays }
+      : {}),
     ...(receipt.remainingSessions === undefined
       ? {}
       : { remainingSessions: receipt.remainingSessions }),

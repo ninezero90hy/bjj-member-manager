@@ -6,6 +6,17 @@ export type MembershipContractTerms =
   | { type: 'months'; weeklyAttendanceDays: number }
   | { type: 'sessions'; totalSessions: number; remainingSessions: number }
 
+export type MembershipScheduleOption = {
+  id: string
+  productName: string | null
+  durationMonths: number | null
+  startDate: string
+  endDate: string
+  protectedEndDate: string
+  isAdvance: boolean
+  weeklyAttendanceDays?: number
+}
+
 export type CurrentMembership = {
   id: string
   productName: string | null
@@ -15,6 +26,7 @@ export type CurrentMembership = {
   pauses: MembershipPauseInterval[]
   terms?: MembershipContractTerms
   attendedWeekDays?: number
+  schedules?: MembershipScheduleOption[]
   sessionsEndedOn?: string
 }
 
@@ -67,6 +79,7 @@ export type MembershipPurchaseHistory = {
   salesTerms: string
   purchasedAt: string | null
   salesTermsSnapshotJson?: string
+  weeklyAttendanceDays?: number
   cancellation?: {
     cancelledAt: string
     reason: string
@@ -89,6 +102,15 @@ export type MembershipRefundHistory = {
   reason: string
 } & Partial<HistoryRecording>
 
+export type ScheduleHistoryDates = {
+  id: string
+  productName: string | null
+  beforeStartDate: string
+  beforeEndDate: string
+  afterStartDate: string
+  afterEndDate: string
+}
+
 export type MembershipPauseHistory = {
   registeredPurchaseCount?: number | null
   currentPurchaseCount?: number
@@ -102,6 +124,7 @@ export type MembershipPauseHistory = {
   recoveredDays: number
   reason: string
   status: 'registered' | 'cancelled' | 'returned'
+  scheduledChanges?: ScheduleHistoryDates[]
   refundResolution?: 'cancelled' | 'ended'
   resolvedBy?: string | null
   resolvedById?: string | null
@@ -135,6 +158,7 @@ export type MembershipChangeHistory = {
   daysDelta?: number | null
   pauseId?: string
   refundId?: string
+  scheduledChanges?: ScheduleHistoryDates[]
   correction?: { originalChangeId: string; beforeAppliedDays: number; afterAppliedDays: number }
 } & Partial<HistoryRecording>
 

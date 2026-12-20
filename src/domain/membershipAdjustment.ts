@@ -4,6 +4,7 @@ export type MembershipAdjustment = {
   memberVersion: number
   periodId: string
   periodVersion: number
+  scheduleId?: string
   startDate?: string
   endDate: string
   reason: string
@@ -18,15 +19,23 @@ export function parseMembershipAdjustment(value: unknown): MembershipAdjustment 
     Array.isArray(value) ||
     Object.keys(value).some(
       (key) =>
-        !['memberVersion', 'periodId', 'periodVersion', 'startDate', 'endDate', 'reason'].includes(
-          key,
-        ),
+        ![
+          'memberVersion',
+          'periodId',
+          'periodVersion',
+          'scheduleId',
+          'startDate',
+          'endDate',
+          'reason',
+        ].includes(key),
     ) ||
     !('memberVersion' in value) ||
     !('periodVersion' in value) ||
     !('periodId' in value) ||
     typeof value.periodId !== 'string' ||
     !/^[A-Za-z0-9_-]{1,100}$/.test(value.periodId) ||
+    ('scheduleId' in value &&
+      (typeof value.scheduleId !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(value.scheduleId))) ||
     ('startDate' in value && typeof value.startDate !== 'string') ||
     !('endDate' in value) ||
     typeof value.endDate !== 'string' ||
@@ -48,6 +57,9 @@ export function parseMembershipAdjustment(value: unknown): MembershipAdjustment 
     memberVersion: parseMemberVersion(value.memberVersion),
     periodVersion: parseMemberVersion(value.periodVersion),
     periodId: value.periodId,
+    ...('scheduleId' in value && typeof value.scheduleId === 'string'
+      ? { scheduleId: value.scheduleId }
+      : {}),
     ...(startDate ? { startDate } : {}),
     endDate,
     reason: value.reason.trim(),
