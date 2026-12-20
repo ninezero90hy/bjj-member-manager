@@ -6,7 +6,7 @@ import { useId, useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
 import { InfoNotice } from '../components/InfoNotice'
-import { evaluatePauseRequest } from '../domain/membership'
+import { addDays, evaluatePauseRequest } from '../domain/membership'
 import { useMemberAdminMutation } from '../hooks/useMemberAdminMutation'
 import { handledAdminMutationRejection } from '../hooks/useAdminMutation'
 import { MembershipDateRejection } from '../services/membershipDateRejection'
@@ -34,11 +34,19 @@ export function MembershipPausePanel({
     setOpened(false)
     onSaved()
   }
+  const current = member.membership?.schedules?.find(
+    (schedule) => schedule.startDate <= today && today <= schedule.endDate,
+  )
+  const currentEndDate = current?.endDate ?? member.membership?.endDate
+  const upcoming =
+    member.membership?.schedules?.filter((schedule) => schedule.startDate > today) ?? []
   function pausePlan() {
     if (!member.membership) return undefined
     try {
       return evaluatePauseRequest(
-        member.membership,
+        current
+          ? { ...member.membership, startDate: current.startDate, endDate: current.endDate }
+          : member.membership,
         { startDate: input.startDate, endDate: input.endDate },
         today,
       )
@@ -94,7 +102,7 @@ export function MembershipPausePanel({
             <div>
               <dt>현재 이용기간</dt>
               <dd>
-                {member.membership.startDate} ~ {member.membership.endDate}
+                {current?.startDate ?? member.membership.startDate} ~ {currentEndDate}
               </dd>
             </div>
           </dl>
@@ -148,13 +156,22 @@ export function MembershipPausePanel({
             }}
           >
             <fieldset className="registration-fields" disabled={mutation.locked}>
+              {plan?.allowed &&
+                upcoming.map((schedule) => (
+                  <InfoNotice key={schedule.id}>
+                    {schedule.productName ?? '다음 회원권'} · {schedule.startDate} ~{' '}
+                    {schedule.endDate} → {addDays(schedule.startDate, plan.grantedDays)} ~{' '}
+                    {addDays(schedule.endDate, plan.grantedDays)}
+                  </InfoNotice>
+                ))}
+
               <label>
                 휴회 시작일
                 <Input
                   type="date"
                   required
                   min={today}
-                  max={member.membership.endDate}
+                  max={currentEndDate}
                   value={input.startDate}
                   aria-invalid={!!(serverIssue || issue)}
                   aria-describedby={serverIssue || issue ? dateIssueId : undefined}
@@ -170,7 +187,7 @@ export function MembershipPausePanel({
                   type="date"
                   required
                   min={input.startDate || today}
-                  max={member.membership.endDate}
+                  max={currentEndDate}
                   value={input.endDate}
                   aria-invalid={!!(serverIssue || issue)}
                   aria-describedby={serverIssue || issue ? dateIssueId : undefined}

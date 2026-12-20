@@ -37,6 +37,8 @@ async function nonfinancialSnapshot(database: D1Database) {
         'membership_session_ends',
         'membership_compensation_origins',
         'membership_compensation_corrections',
+        'membership_schedules',
+        'membership_schedule_changes',
       ].includes(table.name),
   )
   const snapshots: { name: string; sha256: string }[] = []
@@ -175,6 +177,20 @@ export async function verifyLegacyMoneyBackup(rehearsalRoot: string) {
   await runLocalBackupCommand(migrated, ['migrations', 'apply', 'DB'])
   const mixed = await withLocalBackupDatabase(migrated, async (database) => {
     await verifyMoneyRemoval(database)
+    const invalidSchedules = await database
+      .prepare(
+        `
+      SELECT count(*) AS total FROM membership_schedules schedule
+      JOIN membership_periods period ON period.id=schedule.period_id
+      WHERE schedule.start_date<period.start_date OR schedule.end_date>period.end_date
+    `,
+      )
+      .first<{ total: number }>()
+    const backfilledSchedules = await database
+      .prepare('SELECT count(*) AS total FROM membership_schedules')
+      .first<{ total: number }>()
+    assert.equal(invalidSchedules?.total, 0)
+    assert(backfilledSchedules && backfilledSchedules.total > 0)
     const activation = await database
       .prepare('SELECT count(*) AS total FROM kiosk_credential_activation')
       .first<{ total: number }>()

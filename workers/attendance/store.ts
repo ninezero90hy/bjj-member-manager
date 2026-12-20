@@ -114,6 +114,7 @@ export async function persistAttendance(
         today,
         today,
         today,
+        today,
         week.startDate,
         week.endDate,
       ),

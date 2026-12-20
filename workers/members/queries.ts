@@ -10,6 +10,7 @@ import {
 } from '../../src/domain/memberManagement.ts'
 import type { CurrentMembership } from '../../src/domain/types.ts'
 import { AuthError, credentialHash, isRecord } from '../auth/http.ts'
+import { nextSchedule, scheduleWeeklyDays } from '../memberships/schedules.ts'
 import { CURRENT_PERIOD_SESSION_TOTAL } from '../memberships/session-total.ts'
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from './registration.ts'
 
@@ -27,6 +28,7 @@ type MemberRow = Omit<RegisteredMember, 'membership'> & {
   attendedWeekDays?: number | null
   periodStatus: 'active' | 'refunded' | null
   pausesJson: string
+  schedulesJson: string
 }
 type QueryRow = MemberRow | { allowed: number; unknownProducts?: number }
 
@@ -38,10 +40,16 @@ const CURRENT_MEMBER_COLUMNS = `m.id, m.dojo_id AS branchId, m.name, m.phone,
   m.belt, m.stripes, m.notes AS note, m.registered_date AS registeredDate,
   m.withdrawn_at AS withdrawnAt, m.version,
   p.version AS periodVersion, p.id AS periodId, p.start_date AS startDate, p.end_date AS endDate, p.status AS periodStatus,
-  p.membership_type AS periodType, p.weekly_attendance_days AS weeklyAttendanceDays,
+  p.membership_type AS periodType, ${scheduleWeeklyDays('observed.today')} AS weeklyAttendanceDays,
   p.remaining_sessions AS remainingSessions, p.sessions_ended_on AS sessionsEndedOn,
   CASE WHEN p.membership_type = 'sessions' THEN ${CURRENT_PERIOD_SESSION_TOTAL} END AS totalSessions,
-  (SELECT product_name_snapshot ${CURRENT_PURCHASE}) AS productName,
+  coalesce((SELECT q.product_name_snapshot FROM membership_purchases q WHERE q.id=${nextSchedule('observed.today', 'purchase_id')}),
+    (SELECT product_name_snapshot ${CURRENT_PURCHASE})) AS productName,
+  (SELECT json_group_array(json_object('id',s.id,'productName',q.product_name_snapshot,
+      'durationMonths',q.duration_months_snapshot,'startDate',s.start_date,'endDate',s.end_date,
+      'protectedEndDate',s.protected_end_date,'isAdvance',s.is_advance))
+    FROM membership_schedules s LEFT JOIN membership_purchases q ON q.id=s.purchase_id
+    WHERE s.dojo_id=p.dojo_id AND s.member_id=p.member_id AND s.period_id=p.id AND s.end_date>=observed.today) AS schedulesJson,
   (SELECT json_group_array(json_object('startDate', actual_start_date, 'endDate', actual_end_date))
     FROM membership_pauses pause WHERE pause.dojo_id = m.dojo_id AND pause.member_id = m.id
       AND pause.period_id = p.id AND actual_start_date IS NOT NULL AND actual_end_date IS NOT NULL) AS pausesJson`
@@ -60,7 +68,7 @@ export const CURRENT_MEMBER_STATUS = `CASE
   WHEN m.withdrawn_at IS NOT NULL THEN 'withdrawn'
   WHEN p.id IS NULL THEN 'none'
   WHEN p.status = 'refunded' THEN 'refunded'
-  WHEN p.start_date > ? THEN 'upcoming'
+  WHEN (SELECT coalesce(${nextSchedule('reference.day', 'start_date')},p.start_date)>reference.day FROM (SELECT ? AS day) reference) THEN 'upcoming'
   WHEN p.end_date < ? THEN 'expired'
   WHEN ${CURRENT_PERIOD_SESSIONS_EXHAUSTED} THEN 'expired'
   WHEN EXISTS (SELECT 1 FROM membership_pauses pause
@@ -101,12 +109,39 @@ function memberFromRow(row: MemberRow, today: string): ManagedMember {
     totalSessions,
     attendedWeekDays,
     pausesJson,
+    schedulesJson,
     ...member
   } = row
   if (periodId === null)
     return { ...member, currentPeriodVersion: null, status: getMemberState(member, today) }
   if (periodVersion === null || startDate === null || endDate === null || periodStatus === null)
     throw new Error('회원 이용기간을 확인할 수 없습니다.')
+  const decoded: unknown = JSON.parse(schedulesJson)
+  if (!Array.isArray(decoded)) throw new Error('회원 일정을 확인할 수 없습니다.')
+  const schedules = decoded
+    .map((item: unknown) => {
+      if (
+        !isRecord(item) ||
+        typeof item.id !== 'string' ||
+        typeof item.startDate !== 'string' ||
+        typeof item.endDate !== 'string' ||
+        typeof item.protectedEndDate !== 'string' ||
+        (item.isAdvance !== 0 && item.isAdvance !== 1) ||
+        (item.productName !== null && typeof item.productName !== 'string') ||
+        (item.durationMonths !== null && typeof item.durationMonths !== 'number')
+      )
+        throw new Error('회원 일정을 확인할 수 없습니다.')
+      return {
+        id: item.id,
+        productName: item.productName,
+        durationMonths: item.durationMonths,
+        startDate: addDays(item.startDate, 0),
+        endDate: addDays(item.endDate, 0),
+        protectedEndDate: addDays(item.protectedEndDate, 0),
+        isAdvance: item.isAdvance === 1,
+      }
+    })
+    .sort((a, b) => a.startDate.localeCompare(b.startDate))
   const membership: CurrentMembership = {
     id: periodId,
     productName,
@@ -114,6 +149,7 @@ function memberFromRow(row: MemberRow, today: string): ManagedMember {
     endDate,
     status: periodStatus,
     pauses: pausesFromJson(pausesJson),
+    ...(schedules.length ? { schedules } : {}),
     ...(sessionsEndedOn ? { sessionsEndedOn } : {}),
     ...(typeof attendedWeekDays === 'number' ? { attendedWeekDays } : {}),
     terms: parseMembershipContractTerms({
@@ -159,10 +195,10 @@ export function createMemberQueryStore(database: D1Database) {
             CASE WHEN p.membership_type = 'months' THEN (SELECT count(*) FROM attendances attendance
               WHERE attendance.dojo_id=m.dojo_id AND attendance.member_id=m.id
                 AND attendance.attendance_date BETWEEN ? AND ?) END AS attendedWeekDays
-          FROM members m ${CURRENT_MEMBER_JOIN}
+          FROM members m ${CURRENT_MEMBER_JOIN} CROSS JOIN (SELECT ? AS today) observed
           WHERE m.dojo_id = ? AND m.id = ? AND ${CURRENT_MEMBER_ACTOR} LIMIT 1`,
           )
-          .bind(week.startDate, week.endDate, dojoId, memberId, ...authority),
+          .bind(week.startDate, week.endDate, today, dojoId, memberId, ...authority),
       ])
       if (results.some((result) => !result.success))
         throw new Error('회원 상세 조회가 실패했습니다.')
@@ -211,14 +247,15 @@ export function createMemberQueryStore(database: D1Database) {
         statements.push(
           session
             .prepare(
-              `SELECT ${CURRENT_MEMBER_COLUMNS}, ${MEMBER_SORT_COLUMNS} FROM members m ${CURRENT_MEMBER_JOIN}
+              `SELECT ${CURRENT_MEMBER_COLUMNS}, ${MEMBER_SORT_COLUMNS} FROM members m ${CURRENT_MEMBER_JOIN} CROSS JOIN (SELECT ? AS today) observed
           WHERE m.dojo_id = ? AND ${CURRENT_MEMBER_ACTOR}
             AND (m.name LIKE ? ESCAPE '\\' OR m.phone LIKE ? ESCAPE '\\')
             AND (? = 'all' OR (${CURRENT_MEMBER_STATUS}) = ?)
-            AND (? = '[]' OR (SELECT product_id ${CURRENT_PURCHASE}) IN (SELECT value FROM json_each(?)))
+            AND (? = '[]' OR coalesce((SELECT q.product_id FROM membership_purchases q WHERE q.id=${nextSchedule('observed.today', 'purchase_id')}), (SELECT product_id ${CURRENT_PURCHASE})) IN (SELECT value FROM json_each(?)))
           ORDER BY m.name, m.id`,
             )
             .bind(
+              today,
               today,
               today,
               dojoId,

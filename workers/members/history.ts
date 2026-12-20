@@ -21,10 +21,11 @@ import type {
   MembershipRefundHistory,
   MembershipPauseHistory,
   MembershipChangeHistory,
+  ScheduleHistoryDates,
   MembershipSessionAdjustmentHistory,
   MembershipSessionEndHistory,
 } from '../../src/domain/types.ts'
-import { AuthError, credentialHash } from '../auth/http.ts'
+import { AuthError, credentialHash, isRecord } from '../auth/http.ts'
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from './registration.ts'
 
 type PurchaseHistoryRow = MembershipPurchaseHistory & {
@@ -47,8 +48,8 @@ type HistoryRow =
   | ({ rowType: 'purchase' } & PurchaseHistoryRow)
   | ({ rowType: 'payment' } & PaymentHistory)
   | ({ rowType: 'refund' } & MembershipRefundHistory)
-  | ({ rowType: 'pause' } & MembershipPauseHistory)
-  | ({ rowType: 'change' } & MembershipChangeHistory)
+  | ({ rowType: 'pause'; schedulesJson: string } & MembershipPauseHistory)
+  | ({ rowType: 'change'; schedulesJson: string } & MembershipChangeHistory)
   | ({
       rowType: 'correction'
       originalChangeId: string
@@ -60,6 +61,42 @@ type HistoryRow =
   | ({ rowType: 'sessionAdjustment' } & MembershipSessionAdjustmentHistory)
   | ({ rowType: 'sessionAttendance' } & AttendanceSessionHistory)
   | ({ rowType: 'sessionEnd' } & SessionEndRow)
+
+function scheduleHistorySql(condition: string) {
+  return `(SELECT json_group_array(json_object('id', schedule.id,
+      'productName',purchase.product_name_snapshot,'beforeStartDate',changed.before_start_date,
+      'beforeEndDate',changed.before_end_date,'afterStartDate',changed.after_start_date,'afterEndDate',changed.after_end_date))
+    FROM membership_schedule_changes changed
+    JOIN membership_schedules schedule ON schedule.id=changed.schedule_id
+    LEFT JOIN membership_purchases purchase ON purchase.id=schedule.purchase_id
+    WHERE schedule.dojo_id=h.dojo_id AND schedule.member_id=h.member_id AND schedule.period_id=h.period_id AND ${condition})`
+}
+
+function scheduledChanges(json: string): { scheduledChanges?: ScheduleHistoryDates[] } {
+  const decoded: unknown = JSON.parse(json)
+  if (!Array.isArray(decoded)) throw new Error('일정 변경 이력이 잘못되었습니다.')
+  const changes = decoded.map((row: unknown) => {
+    if (
+      !isRecord(row) ||
+      typeof row.id !== 'string' ||
+      (row.productName !== null && typeof row.productName !== 'string') ||
+      typeof row.beforeStartDate !== 'string' ||
+      typeof row.beforeEndDate !== 'string' ||
+      typeof row.afterStartDate !== 'string' ||
+      typeof row.afterEndDate !== 'string'
+    )
+      throw new Error('일정 변경 이력이 잘못되었습니다.')
+    return {
+      id: row.id,
+      productName: row.productName,
+      beforeStartDate: row.beforeStartDate,
+      beforeEndDate: row.beforeEndDate,
+      afterStartDate: row.afterStartDate,
+      afterEndDate: row.afterEndDate,
+    }
+  })
+  return changes.length ? { scheduledChanges: changes } : {}
+}
 
 function sessionEndFromRow(row: SessionEndRow): MembershipSessionEndHistory {
   const { source, attendanceId, adjustmentId, recordedById, ...entry } = row
@@ -219,6 +256,7 @@ export function createMemberHistoryStore(database: D1Database) {
           h.reason, h.status, h.registered_purchase_count AS registeredPurchaseCount,
           (SELECT count(*) FROM membership_purchases purchase WHERE purchase.dojo_id=h.dojo_id AND purchase.member_id=h.member_id AND purchase.period_id=h.period_id) AS currentPurchaseCount,
           ${REFUND_PAUSE_HISTORY} AS refundResolution,
+          ${scheduleHistorySql("changed.pause_id=h.id AND changed.operation='pause'")} AS schedulesJson,
           h.resolved_by_admin_id AS resolvedById,
           (SELECT COALESCE(NULLIF(trim(display_name), ''), id) FROM admins WHERE id = h.resolved_by_admin_id) AS resolvedBy, h.resolved_at AS resolvedAt, ${RECORDING_COLUMNS}`,
           'membership_pauses',
@@ -228,7 +266,8 @@ export function createMemberHistoryStore(database: D1Database) {
           'change',
           `h.id, h.period_id AS periodId, h.kind, h.before_start_date AS beforeStartDate, h.before_end_date AS beforeEndDate,
           h.after_start_date AS afterStartDate, h.after_end_date AS afterEndDate, h.before_status AS beforeStatus, h.after_status AS afterStatus,
-          h.duration_months AS durationMonths, h.days_delta AS daysDelta, h.pause_id AS pauseId, h.refund_id AS refundId, h.reason, h.created_at AS createdAt, ${RECORDING_COLUMNS}`,
+          h.duration_months AS durationMonths, h.days_delta AS daysDelta, h.pause_id AS pauseId, h.refund_id AS refundId, h.reason, h.created_at AS createdAt, ${RECORDING_COLUMNS},
+          ${scheduleHistorySql('changed.change_id=h.id')} AS schedulesJson`,
           'membership_period_changes',
           'h.created_at',
         ),
@@ -334,8 +373,9 @@ export function createMemberHistoryStore(database: D1Database) {
         )
       const changes = rows
         .filter((row) => row.rowType === 'change')
-        .map(({ rowType: _type, pauseId, refundId, ...entry }) => {
-          if (!sessionPeriodIds.has(entry.periodId)) return entry
+        .map(({ rowType: _type, pauseId, refundId, schedulesJson, ...entry }) => {
+          if (!sessionPeriodIds.has(entry.periodId))
+            return { ...entry, ...scheduledChanges(schedulesJson) }
           return { ...entry, ...(pauseId ? { pauseId } : {}), ...(refundId ? { refundId } : {}) }
         })
       return {
@@ -363,8 +403,9 @@ export function createMemberHistoryStore(database: D1Database) {
           .map(({ rowType: _type, ...entry }) => entry),
         pauses: rows
           .filter((row) => row.rowType === 'pause')
-          .map(({ rowType: _type, refundResolution, ...entry }) => ({
+          .map(({ rowType: _type, refundResolution, schedulesJson, ...entry }) => ({
             ...entry,
+            ...scheduledChanges(schedulesJson),
             ...(refundResolution ? { refundResolution } : {}),
           })),
         ...(correctionCandidate ? { correctionCandidate } : {}),

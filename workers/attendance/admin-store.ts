@@ -57,6 +57,7 @@ export function adminAttendanceMemberCondition(
       today,
       today,
       today,
+      today,
       week.startDate,
       week.endDate,
     ],

@@ -1,3 +1,5 @@
+import { readSchedules, scheduleChanges, shiftSchedule } from './schedules.ts'
+import { addDays } from '../../src/domain/membership.ts'
 import type { D1Database } from '@cloudflare/workers-types'
 import {
   planPauseResolution,
@@ -97,6 +99,52 @@ export function createMembershipPauseResolutionStore(
             throw error
           }
         })()
+        const session = database.withSession('first-primary')
+        const schedules = await readSchedules(session, dojoId, memberId, period.id)
+        const registrations = await session
+          .prepare(
+            `SELECT schedule_id AS id, before_start_date AS previousStart, after_start_date AS registeredStart
+          FROM membership_schedule_changes WHERE pause_id=? AND operation='pause'`,
+          )
+          .bind(pauseId)
+          .all<{ id: string; previousStart: string; registeredStart: string }>()
+        if (!registrations.success) throw new Error('휴회 일정 이력을 확인할 수 없습니다.')
+        const changed = schedules.flatMap((schedule) => {
+          const registered = registrations.results.find((item) => item.id === schedule.id)
+          if (!registered && (registrations.results.length || schedule.endDate !== period.endDate))
+            return []
+          if (registered && registered.previousStart !== registered.registeredStart) {
+            if (schedule.startDate <= today)
+              throw new AuthError(
+                'CONFLICT',
+                '이미 시작한 다음 회원권의 일정은 되돌릴 수 없습니다.',
+                409,
+              )
+            return [{ schedule, after: shiftSchedule(schedule, -plan.recoveredDays) }]
+          }
+          const endDate = addDays(schedule.endDate, -plan.recoveredDays)
+          if (!registered && schedule.startDate > today && endDate < schedule.protectedEndDate)
+            throw new AuthError(
+              'CONFLICT',
+              '다음 회원권의 구매 기간이 줄어들어 휴회를 처리할 수 없습니다.',
+              409,
+            )
+          return [{ schedule, after: { ...schedule, endDate } }]
+        })
+        const revised = schedules.map(
+          (schedule) => changed.find((item) => item.schedule.id === schedule.id)?.after ?? schedule,
+        )
+        if (
+          revised.some((range, index) => index > 0 && range.startDate <= revised[index - 1].endDate)
+        )
+          throw new AuthError('CONFLICT', '되돌린 일정이 다른 회원권과 겹칩니다.', 409)
+        const context = {
+          operation: action === 'cancel' ? ('pause_cancel' as const) : ('pause_return' as const),
+          pauseId,
+          reason: validated.reason,
+          adminId: actor.adminId,
+          now,
+        }
         const before = JSON.stringify({
           startDate: period.startDate,
           endDate: period.endDate,
@@ -203,6 +251,9 @@ export function createMembershipPauseResolutionStore(
                   period.version,
                   operationId,
                 ),
+              ...changed.flatMap(({ schedule, after }) =>
+                scheduleChanges(database, operationId, schedule, after, context),
+              ),
               database
                 .prepare(
                   `UPDATE membership_periods SET end_date=?,version=version+1,updated_at=? WHERE dojo_id=? AND member_id=? AND id=? AND version=? AND ${OWN_MUTATION}`,

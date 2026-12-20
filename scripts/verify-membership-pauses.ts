@@ -81,6 +81,10 @@ async function pauseFixtures(database: D1Database, actor: MemberActor) {
       .prepare('UPDATE membership_periods SET start_date=? WHERE id=?')
       .bind('2026-10-01', first.membership.id)
       .run()
+    await database
+      .prepare('UPDATE membership_schedules SET start_date=? WHERE period_id=?')
+      .bind('2026-10-01', first.membership.id)
+      .run()
     await createMembershipAdjustmentStore(database, 'request').adjust(
       actor,
       DOJO,

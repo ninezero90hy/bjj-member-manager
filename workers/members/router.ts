@@ -1,5 +1,8 @@
-import { COMPENSATION_CORRECTIONS_HEADER } from '../../src/domain/membershipCompensationCorrection.ts'
-import { createMembershipCompensationCorrectionStore } from '../memberships/compensation-corrections.ts'
+import {
+  COMPENSATION_CORRECTIONS_HEADER,
+  parseMembershipCompensationCorrection,
+} from '../../src/domain/membershipCompensationCorrection.ts'
+import { replayRetiredMembershipWrite } from '../memberships/retired-writes.ts'
 import { parsePurchaseCancellation } from '../../src/domain/purchaseCancellation.ts'
 import { createPurchaseCancellationStore } from '../memberships/purchase-cancellations.ts'
 import { createMembershipSessionAdjustmentStore } from '../memberships/session-adjustments.ts'
@@ -10,7 +13,6 @@ import { createMembershipPauseStore } from '../memberships/pauses.ts'
 import { parseMembershipRefund } from '../../src/domain/membershipRefund.ts'
 import { createMembershipRefundStore } from '../memberships/refunds.ts'
 import { parseMembershipCompensation } from '../../src/domain/membershipCompensation.ts'
-import { createMembershipCompensationStore } from '../memberships/compensations.ts'
 import { parseMembershipAdjustment } from '../../src/domain/membershipAdjustment.ts'
 import { createMembershipAdjustmentStore } from '../memberships/adjustments.ts'
 import { createMembershipPurchaseStore } from '../memberships/purchases.ts'
@@ -58,7 +60,7 @@ export async function memberManagementResponse(
   try {
     const url = new URL(request.url)
     const match =
-      /^\/api\/admin\/dojos\/([A-Za-z0-9_-]{1,100})\/members(?:\/([A-Za-z0-9_-]{1,100})(?:\/(history|withdraw|changes|purchases|membership-period|compensations|compensation-corrections|refunds|pauses|session-adjustments)(?:\/([A-Za-z0-9_-]{1,100})\/(cancel|return))?)?)?$/.exec(
+      /^\/api\/admin\/dojos\/([A-Za-z0-9_-]{1,100})\/members(?:\/([A-Za-z0-9_-]{1,100})(?:\/(history|withdraw|changes|purchases|membership-period|membership-schedule|compensations|compensation-corrections|refunds|pauses|session-adjustments)(?:\/([A-Za-z0-9_-]{1,100})\/(cancel|return))?)?)?$/.exec(
         url.pathname,
       )
     if (!match) return authJson({ code: 'NOT_FOUND', message: '경로를 찾을 수 없습니다.' }, 404)
@@ -67,7 +69,10 @@ export async function memberManagementResponse(
     if (match[4] && match[3] !== 'pauses' && !cancellationPurchaseId)
       return authJson({ code: 'NOT_FOUND', message: '경로를 찾을 수 없습니다.' }, 404)
     const memberId = match[2]
-    if (match[3] === 'membership-period' && request.method !== 'PATCH')
+    if (
+      (match[3] === 'membership-period' || match[3] === 'membership-schedule') &&
+      request.method !== 'PATCH'
+    )
       return authJson({ code: 'METHOD_NOT_ALLOWED', message: '수정 전용입니다.' }, 405, {
         Allow: 'PATCH',
       })
@@ -253,30 +258,31 @@ export async function memberManagementResponse(
         )
       if (match[3] === 'compensation-corrections')
         return authJson(
-          await createMembershipCompensationCorrectionStore(
+          await replayRetiredMembershipWrite(
             environment.DB,
-            reservationClock,
-          ).correct(
             actor,
             branchId,
             memberId,
-            await readAuthBody(request),
             request.headers.get('Idempotency-Key') ?? '',
             now,
+            'membership_compensation_correction',
+            parseMembershipCompensationCorrection(await readAuthBody(request)),
           ),
         )
       if (match[3] === 'compensations')
         return authJson(
-          await createMembershipCompensationStore(environment.DB, reservationClock).compensate(
+          await replayRetiredMembershipWrite(
+            environment.DB,
             actor,
             branchId,
             memberId,
-            parseMembershipCompensation(await readAuthBody(request)),
             request.headers.get('Idempotency-Key') ?? '',
             now,
+            'membership_compensation',
+            parseMembershipCompensation(await readAuthBody(request)),
           ),
         )
-      if (match[3] === 'membership-period')
+      if (match[3] === 'membership-period' || match[3] === 'membership-schedule')
         return authJson(
           await createMembershipAdjustmentStore(environment.DB, reservationClock).adjust(
             actor,
@@ -285,6 +291,7 @@ export async function memberManagementResponse(
             parseMembershipAdjustment(await readAuthBody(request)),
             request.headers.get('Idempotency-Key') ?? '',
             now,
+            match[3] === 'membership-period',
           ),
         )
       if (match[3] === 'session-adjustments')

@@ -1,8 +1,7 @@
 import { BusinessStatusBadge, type BusinessStatusTone } from '../components/ui/badge'
-import { MembershipCompensationCorrectionDialog } from './MembershipCompensationCorrectionDialog'
 import { MembershipPauseResolutionPanel } from './MembershipPauseResolutionPanel'
 import { MembershipPurchaseCancellationDialog } from './MembershipPurchaseCancellationDialog'
-import { hasExhaustedMembershipSessions, membershipPurchaseIsPaused } from '../domain/membership'
+import { membershipPurchaseIsPaused } from '../domain/membership'
 import type { ManagedMember } from '../domain/memberManagement'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode, RefObject } from 'react'
@@ -245,6 +244,21 @@ const refundColumns: HistoryColumn<MembershipRefundHistory>[] = [
   { heading: '환불일', value: (refund) => refund.refundDate },
   { heading: '사유', value: (refund) => refund.reason.trim() || '—', wrap: true },
 ]
+const scheduleChangeColumn: HistoryColumn<PeriodChangeRow> = {
+  heading: '회원권별 일정',
+  wrap: true,
+  value: (change) =>
+    'source' in change || !change.scheduledChanges
+      ? '—'
+      : change.scheduledChanges.map((schedule) => (
+          <div key={schedule.id}>
+            {schedule.productName ?? '회원권'} ·{' '}
+            {formatPeriod(schedule.beforeStartDate, schedule.beforeEndDate)} →{' '}
+            {formatPeriod(schedule.afterStartDate, schedule.afterEndDate)}
+          </div>
+        )),
+}
+
 const changeColumns: HistoryColumn<PeriodChangeRow>[] = [
   { heading: '기록일', value: (change) => formatKoreanDateTime(periodChangeRecordedAt(change)) },
   {
@@ -709,45 +723,6 @@ function SessionMembershipHistory({
   )
 }
 
-function correctionActionColumn(
-  history: MemberHistory,
-  member: ManagedMember,
-  today: string,
-  onSaved: () => void,
-): HistoryColumn<PeriodChangeRow> | undefined {
-  const candidate = history.correctionCandidate
-  const period = member.membership
-  if (!candidate || !period || !member.currentPeriodVersion) return undefined
-  if (member.withdrawnAt || period.status !== 'active' || period.endDate < today) return undefined
-  if (
-    hasExhaustedMembershipSessions(period) ||
-    period.pauses.some((pause) => pause.endDate >= today)
-  )
-    return undefined
-  const original = history.changes.find(
-    (change) =>
-      change.id === candidate.originalChangeId &&
-      change.periodId === period.id &&
-      change.kind === 'compensation',
-  )
-  if (!original) return undefined
-  return {
-    heading: '처리',
-    value: (row) => {
-      if (row.id !== original.id || 'source' in row) return null
-      return (
-        <MembershipCompensationCorrectionDialog
-          member={member}
-          original={original}
-          candidate={candidate}
-          today={today}
-          onSaved={onSaved}
-        />
-      )
-    },
-  }
-}
-
 function HistoryRecords({
   history,
   currentPeriodId,
@@ -763,7 +738,6 @@ function HistoryRecords({
   managedMember,
   today,
   onPurchaseSaved,
-  onCorrectionSaved,
 }: {
   pauseHeading: RefObject<HTMLHeadingElement | null>
   purchaseHeading: RefObject<HTMLHeadingElement | null>
@@ -771,7 +745,6 @@ function HistoryRecords({
   managedMember?: ManagedMember
   today?: string
   onPurchaseSaved?: () => void
-  onCorrectionSaved?: () => void
   history: MemberHistory
   currentPeriodId?: string
   authenticated: boolean
@@ -838,9 +811,12 @@ function HistoryRecords({
           periodChangeRecordedAt(right).localeCompare(periodChangeRecordedAt(left)),
         )
       : history.changes
-  const periodChangeColumns = authenticated
-    ? [...changeColumns, ...changeDetailColumns]
+  const baseChangeColumns = history.changes.some((change) => change.scheduledChanges?.length)
+    ? [...changeColumns, scheduleChangeColumn]
     : changeColumns
+  const periodChangeColumns = authenticated
+    ? [...baseChangeColumns, ...changeDetailColumns]
+    : baseChangeColumns
   const changeColumnsWithEndDetail: HistoryColumn<PeriodChangeRow>[] = sessionEnds.length
     ? [
         ...periodChangeColumns,
@@ -855,10 +831,6 @@ function HistoryRecords({
       ]
     : periodChangeColumns
 
-  const correctionColumn =
-    authenticated && managedMember && today && onCorrectionSaved
-      ? correctionActionColumn(history, managedMember, today, onCorrectionSaved)
-      : undefined
   const recordedChangeColumns = withRecording(
     changeColumnsWithEndDetail,
     authenticated,
@@ -939,9 +911,7 @@ function HistoryRecords({
           title="기간 변경 이력"
           headingRef={changeHeading}
           rows={periodChanges}
-          columns={
-            correctionColumn ? [...recordedChangeColumns, correctionColumn] : recordedChangeColumns
-          }
+          columns={recordedChangeColumns}
         />
       </HistoryGroup>
     </>
@@ -1104,13 +1074,6 @@ function ScopedMemberHistoryPanel({
             (() => {
               setRevision((value) => value + 1)
               onHistorySaved('구매 이력')
-            })
-          }
-          onCorrectionSaved={
-            onSaved &&
-            (() => {
-              setRevision((value) => value + 1)
-              onHistorySaved('기간 변경 이력')
             })
           }
           pauseNoticeSlot={canResolvePauses && <div ref={setPauseNoticeSlot} />}

@@ -38,8 +38,10 @@ function membershipAvailability(member: ManagedMember) {
   if (member.status === 'expired') return `${member.membership.endDate}에 만료된 기간입니다.`
   if (member.status === 'paused')
     return `마지막 이용일 ${member.membership.endDate} · 휴회 중에는 이용할 수 없습니다.`
-  if (member.status === 'upcoming')
-    return `${member.membership.startDate}부터 ${member.membership.endDate}까지 이용 가능 (시작 전)`
+  if (member.status === 'upcoming') {
+    const next = member.membership.schedules?.[0] ?? member.membership
+    return `${next.startDate}부터 ${next.endDate}까지 이용 가능 (시작 전)`
+  }
 }
 
 function membershipEndLabel(membership: CurrentMembership) {

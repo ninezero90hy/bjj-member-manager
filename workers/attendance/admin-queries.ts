@@ -1,3 +1,4 @@
+import { scheduleWeeklyDays } from '../memberships/schedules.ts'
 import { ATTENDANCE_PRODUCT_FILTER_ERROR } from '../../src/domain/attendanceMembers.ts'
 import type { D1Database } from '@cloudflare/workers-types'
 import {
@@ -87,7 +88,7 @@ export async function readAdminAttendanceMembers(
           SELECT m.id,m.dojo_id,m.name,m.phone_last4,m.withdrawn_at,m.registered_date,m.updated_at,
             CASE WHEN m.name LIKE ? ESCAPE '\\' THEN 1 ELSE 0 END AS matchesName,
             CASE WHEN (${CURRENT_MEMBER_STATUS})='expired' THEN 1 ELSE 0 END AS expired,
-            p.membership_type AS contractType, p.weekly_attendance_days AS weeklyAttendanceDays,
+            p.membership_type AS contractType, (SELECT ${scheduleWeeklyDays('observed.today')} FROM (SELECT ? AS today) observed) AS weeklyAttendanceDays,
             p.remaining_sessions AS remainingSessions
           FROM members m LEFT JOIN membership_periods p
             ON p.id=m.current_period_id AND p.dojo_id=m.dojo_id AND p.member_id=m.id
@@ -111,6 +112,7 @@ export async function readAdminAttendanceMembers(
       )
       .bind(
         literalSearch(q),
+        today,
         today,
         today,
         today,

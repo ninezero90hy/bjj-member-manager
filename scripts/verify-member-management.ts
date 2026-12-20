@@ -1,3 +1,4 @@
+import { verifyMembershipSchedules } from './verify-membership-schedules.ts'
 import { COMPENSATION_CORRECTIONS_HEADER } from '../src/domain/membershipCompensationCorrection.ts'
 import { verifyRefundPauseResolutions } from './verify-refund-pause-resolutions.ts'
 import { verifyPurchaseHistoryBoundaries } from './verify-purchase-history-boundaries.ts'
@@ -3263,14 +3264,37 @@ async function verifyMembershipPurchases(database: D1Database, actor: MemberActo
   assert.equal(extended.membership.id, original.membership.id)
   assert.equal(extended.membership.startDate, original.membership.startDate)
   assert.equal(extended.membership.endDate, '2026-12-06')
+  const expiry = await database
+    .prepare('SELECT expires_at AS expiry FROM admin_sessions WHERE credential_hash = ?')
+    .bind(await credentialHash(actor.credential))
+    .first<{ expiry: string }>()
+  assert(expiry)
+  await database
+    .prepare('UPDATE admin_sessions SET expires_at = ? WHERE credential_hash = ?')
+    .bind('2099-01-01T00:00:00.000Z', await credentialHash(actor.credential))
+    .run()
   const repeated: PurchaseInput = {
     ...extension,
     memberVersion: extended.version,
     periodVersion: extended.currentPeriodVersion ?? null,
   }
+  await assert.rejects(
+    () =>
+      purchases.purchase(actor, SUWON, member.id, repeated, 'purchase-blocked-second-advance', NOW),
+    (error: unknown) =>
+      error instanceof AuthError && error.code === 'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED',
+  )
+  const extensionStart = '2026-11-07T00:00:00.000Z'
   const repeatedResults = await Promise.all(
     Array.from({ length: 5 }, () =>
-      purchases.purchase(actor, SUWON, member.id, repeated, 'purchase-repeat-race-key', NOW),
+      purchases.purchase(
+        actor,
+        SUWON,
+        member.id,
+        { ...repeated, expectedToday: '2026-11-07' },
+        'purchase-repeat-race-key',
+        extensionStart,
+      ),
     ),
   )
   assert.equal(new Set(repeatedResults.map((result) => result.version)).size, 1)
@@ -3279,6 +3303,7 @@ async function verifyMembershipPurchases(database: D1Database, actor: MemberActo
   assert.equal(latest.membership.endDate, '2027-01-06')
   const latestInput: PurchaseInput = {
     ...repeated,
+    expectedToday: '2026-12-07',
     memberVersion: latest.version,
     periodVersion: latest.currentPeriodVersion ?? null,
   }
@@ -3294,7 +3319,14 @@ async function verifyMembershipPurchases(database: D1Database, actor: MemberActo
       `CREATE TRIGGER reject_purchase_write BEFORE INSERT ON ${table} BEGIN SELECT RAISE(ABORT, 'synthetic purchase failure'); END`,
     )
     await assert.rejects(() =>
-      purchases.purchase(actor, SUWON, member.id, latestInput, `purchase-rollback-${table}`, NOW),
+      purchases.purchase(
+        actor,
+        SUWON,
+        member.id,
+        latestInput,
+        `purchase-rollback-${table}`,
+        '2026-12-07T00:00:00.000Z',
+      ),
     )
     assert.deepEqual(await counts(), beforeFailure)
     assert.deepEqual(
@@ -3593,15 +3625,6 @@ async function verifyMembershipPurchases(database: D1Database, actor: MemberActo
     (error: unknown) => error instanceof AuthError && error.status === 400,
   )
 
-  const expiry = await database
-    .prepare('SELECT expires_at AS expiry FROM admin_sessions WHERE credential_hash = ?')
-    .bind(await credentialHash(actor.credential))
-    .first<{ expiry: string }>()
-  assert(expiry)
-  await database
-    .prepare('UPDATE admin_sessions SET expires_at = ? WHERE credential_hash = ?')
-    .bind('2099-01-01T00:00:00.000Z', await credentialHash(actor.credential))
-    .run()
   const examples: [string, number, string][] = [
     ['2026-10-02', 1, '2026-11-01'],
     ['2026-10-02', 3, '2027-01-01'],
@@ -3704,9 +3727,10 @@ async function verifyMembershipPurchases(database: D1Database, actor: MemberActo
       memberVersion: november.version,
       periodId: november.membership.id,
       periodVersion: november.currentPeriodVersion ?? null,
+      expectedToday: '2026-11-01',
     },
     'purchase-calendar-next',
-    NOW,
+    '2026-11-01T00:00:00.000Z',
   )
   const decemberHistory = await historyStore.read(actor, SUWON, calendarMember.id, 1, NOW)
   assert(
@@ -4650,10 +4674,13 @@ async function verifyMembershipCompensations(database: D1Database, actor: Member
     ).status,
     400,
   )
+  const beforeRetiredRequest = await counts()
   assert.equal(
     (await memberManagementResponse(request(), environment, { now: () => new Date(NOW) })).status,
-    200,
+    409,
   )
+  assert.deepEqual(await counts(), beforeRetiredRequest)
+  await store.compensate(actor, SUWON, member.id, rollbackInput, headers['Idempotency-Key'], NOW)
   const afterHttp = await counts()
   assert.equal(
     (await memberManagementResponse(request(), environment, { now: () => new Date(NOW) })).status,
@@ -5062,6 +5089,7 @@ async function verifyRegistration(database: D1Database) {
     ),
   )
   assert.equal((await changeStore.history(actor, SUWON, preservedId, 1, NOW)).entries.length, 2)
+  await verifyMembershipSchedules(database, actor)
   await verifyMembershipPurchases(database, actor)
   await verifyTypedMembershipPurchases(database, actor)
   await verifyWithdrawnMembership(database, actor)
