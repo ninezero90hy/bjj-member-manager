@@ -199,7 +199,11 @@ export async function verifyOperationalWorkflow(database: D1Database, actor: Mem
   assert(selected.headers.get('Set-Cookie')?.includes('Max-Age=31536000'))
   const selectedMember = parseKioskSelection(await selected.json())
   assert.equal(selectedMember.today, TODAY)
-  assert.equal(selectedMember.endDate, '2026-12-06')
+  assert.equal(
+    selectedMember.endDate,
+    '2026-11-06',
+    '키오스크에는 오늘 이용 중인 회원권의 종료일을 표시합니다.',
+  )
   const checkIn = (key: string, body = selectedBody) =>
     kioskAttendanceResponse(kioskRequest('check-ins', body, key), environment, NOW)
   const stored = await checkIn('operational-attendance-first')

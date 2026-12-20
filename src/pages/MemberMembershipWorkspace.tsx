@@ -5,7 +5,6 @@ import { hasExhaustedMembershipSessions, membershipPurchaseIsPaused } from '../d
 import type { ManagedMember } from '../domain/memberManagement'
 import { MemberHistoryPanel, type HistoryTab } from './MemberHistoryPanel'
 import { MembershipAdjustmentPanel } from './MembershipAdjustmentPanel'
-import { MembershipCompensationPanel } from './MembershipCompensationPanel'
 import { MembershipPausePanel } from './MembershipPausePanel'
 import { MembershipPurchasePanel } from './MembershipPurchasePanel'
 import { MembershipSessionAdjustmentPanel } from './MembershipSessionAdjustmentPanel'
@@ -43,6 +42,7 @@ export function MemberSummaryHeading({
   const pauseRestriction = reservedPause
     ? `예약 휴회(${reservedPause.startDate} ~ ${reservedPause.endDate})가 있습니다. 취소 가능 여부는 휴회 이력에서 확인할 수 있습니다. 취소할 수 없으면 휴회가 끝난 뒤 다시 확인해 주세요.`
     : undefined
+  const nextSchedule = member.membership?.schedules?.find((schedule) => schedule.startDate > today)
   const isSessions = member.membership?.terms?.type === 'sessions'
   return (
     <div className="member-summary-heading" data-reserved-pause={reservedPause ? '' : undefined}>
@@ -81,7 +81,7 @@ export function MemberSummaryHeading({
             <div className="member-other-actions-dropdown">
               <div className="member-other-actions-menu">
                 {pauseRestriction && <p>예약 휴회로 일부 처리가 제한됩니다.</p>}
-                {!isSessions && (
+                {!isSessions && member.status === 'active' && (
                   <MembershipPausePanel
                     key={`pause:${scope}`}
                     member={member}
@@ -89,13 +89,7 @@ export function MemberSummaryHeading({
                     onSaved={onSaved}
                   />
                 )}
-                <MembershipCompensationPanel
-                  key={`compensation:${scope}`}
-                  member={member}
-                  pauseRestriction={pauseRestriction}
-                  onSaved={onSaved}
-                />
-                {!isSessions && (
+                {(member.status === 'active' || nextSchedule?.isAdvance) && (
                   <MembershipAdjustmentPanel
                     key={`adjustment:${scope}`}
                     member={member}

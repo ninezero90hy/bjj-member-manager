@@ -2,6 +2,7 @@ import type { D1DatabaseSession } from '@cloudflare/workers-types'
 import { membershipAttendanceWeek } from '../../src/domain/membership.ts'
 import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../../src/domain/membershipProductTerms.ts'
 import { AuthError } from '../auth/http.ts'
+import { HAS_SCHEDULES, scheduleAt, scheduleWeeklyDays } from '../memberships/schedules.ts'
 
 const WEEK_COUNT = `(SELECT count(*) FROM attendances weekly
   WHERE weekly.dojo_id = p.dojo_id AND weekly.member_id = p.member_id
@@ -9,29 +10,35 @@ const WEEK_COUNT = `(SELECT count(*) FROM attendances weekly
 const FINAL_ATTENDANCE_REASON = '마지막 출석으로 남은 횟수를 모두 사용했습니다.'
 export const SAME_DAY_ATTENDANCE = `EXISTS(SELECT 1 FROM attendances daily
   WHERE daily.dojo_id = p.dojo_id AND daily.member_id = p.member_id AND daily.attendance_date = ?)`
-export const ATTENDANCE_CONTRACT_ALLOWED = `(
-  ${SAME_DAY_ATTENDANCE}
-  OR (p.membership_type = 'sessions' AND p.sessions_ended_on IS NULL AND p.remaining_sessions > 0)
-  OR (p.membership_type = 'months' AND (p.weekly_attendance_days = ${UNLIMITED_WEEKLY_ATTENDANCE_DAYS}
-    OR ${WEEK_COUNT} < p.weekly_attendance_days))
-)`
+const ATTENDANCE_DAY = 'observed.attendanceDay'
+const ATTENDANCE_WEEKLY_DAYS = scheduleWeeklyDays(ATTENDANCE_DAY)
+export const ATTENDANCE_CONTRACT_ALLOWED = `EXISTS(SELECT 1 FROM (SELECT ? AS attendanceDay) observed
+  WHERE (NOT ${HAS_SCHEDULES} OR ${scheduleAt(ATTENDANCE_DAY, 'id')} IS NOT NULL)
+  AND (
+    ${SAME_DAY_ATTENDANCE}
+    OR (p.membership_type = 'sessions' AND p.sessions_ended_on IS NULL AND p.remaining_sessions > 0)
+    OR (p.membership_type = 'months' AND (${ATTENDANCE_WEEKLY_DAYS} = ${UNLIMITED_WEEKLY_ATTENDANCE_DAYS}
+      OR ${WEEK_COUNT} < ${ATTENDANCE_WEEKLY_DAYS}))
+  ))`
 
 const PERIOD_PURCHASES = `FROM membership_purchases candidate
   WHERE candidate.dojo_id = p.dojo_id AND candidate.member_id = p.member_id AND candidate.period_id = p.id`
-export const ATTENDANCE_CONTRACT_PRODUCT = `LEFT JOIN membership_purchases purchase ON purchase.id = (
-  SELECT candidate.id ${PERIOD_PURCHASES} AND candidate.calculated_start_date <= observed.attendanceDay
-    ORDER BY candidate.calculated_start_date DESC,candidate.purchased_at DESC,candidate.id LIMIT 1
-)`
+export const ATTENDANCE_CONTRACT_PRODUCT = `LEFT JOIN membership_purchases purchase ON purchase.id = CASE
+  WHEN ${HAS_SCHEDULES} THEN ${scheduleAt(ATTENDANCE_DAY, 'purchase_id')}
+  ELSE
+  (SELECT candidate.id ${PERIOD_PURCHASES} AND candidate.calculated_start_date <= observed.attendanceDay
+    ORDER BY candidate.calculated_start_date DESC,candidate.purchased_at DESC,candidate.id LIMIT 1)
+  END`
 export const ATTENDANCE_CONTRACT_COLUMNS =
   'contract_period_id,contract_product_id,contract_type,weekly_attendance_days,attended_week_days,remaining_sessions_after,contract_receipt_json'
 const ATTENDANCE_RECEIPT_END_DATE = `CASE WHEN p.membership_type = 'sessions' AND p.remaining_sessions = 1
-  THEN observed.attendanceDay ELSE p.end_date END`
+  THEN observed.attendanceDay ELSE coalesce(${scheduleAt(ATTENDANCE_DAY, 'end_date')}, p.end_date) END`
 export const ATTENDANCE_CONTRACT_VALUES = `p.id,purchase.product_id,
-  p.membership_type,p.weekly_attendance_days,
+  p.membership_type,${ATTENDANCE_WEEKLY_DAYS},
   CASE WHEN p.membership_type = 'months' THEN ${WEEK_COUNT} + 1 END,
   CASE WHEN p.membership_type = 'sessions' THEN p.remaining_sessions - 1 END,
   json_object('productName',purchase.product_name_snapshot,
-    'startDate',p.start_date,'endDate',${ATTENDANCE_RECEIPT_END_DATE},
+    'startDate',coalesce(${scheduleAt(ATTENDANCE_DAY, 'start_date')},p.start_date),'endDate',${ATTENDANCE_RECEIPT_END_DATE},
     'remainingDays',CAST(julianday(${ATTENDANCE_RECEIPT_END_DATE}) - julianday(observed.attendanceDay) AS INTEGER) + 1)`
 
 const NEW_SESSION_ATTENDANCE = `a.id = ? AND a.dojo_id = ? AND a.member_id = ? AND a.contract_type = 'sessions'
@@ -84,7 +91,7 @@ export async function requireAttendanceContract(
       `SELECT p.membership_type AS type, ${ATTENDANCE_CONTRACT_ALLOWED} AS allowed
     FROM membership_periods p WHERE p.dojo_id = ? AND p.member_id = ? AND p.id = ?`,
     )
-    .bind(today, startDate, endDate, dojoId, memberId, periodId)
+    .bind(today, today, startDate, endDate, dojoId, memberId, periodId)
     .first<{ type: string; allowed: number }>()
   if (!row || (row.type !== 'months' && row.type !== 'sessions'))
     throw new Error('출석 약정 조회에 실패했습니다.')

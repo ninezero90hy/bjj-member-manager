@@ -69,7 +69,7 @@ export async function saveMembershipAdjustment(
 ) {
   const validated = parseMembershipAdjustment(input)
   const { response, body } = await requestApi(
-    `/api/admin/dojos/${encodeURIComponent(branchId)}/members/${encodeURIComponent(memberId)}/membership-period`,
+    `/api/admin/dojos/${encodeURIComponent(branchId)}/members/${encodeURIComponent(memberId)}/membership-schedule`,
     {
       method: 'PATCH',
       signal,

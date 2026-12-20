@@ -71,7 +71,7 @@ export type MembershipSessionBalance = {
 }
 type MembershipStatusInput = Pick<
   CurrentMembership,
-  'startDate' | 'endDate' | 'status' | 'pauses'
+  'startDate' | 'endDate' | 'status' | 'pauses' | 'schedules'
 > &
   MembershipSessionBalance
 
@@ -111,6 +111,13 @@ export function getMembershipStatus(
 
   if (todayTime < startTime) return 'upcoming'
   if (todayTime > endTime || hasExhaustedMembershipSessions(membership)) return 'expired'
+  if (
+    membership.schedules?.length &&
+    !membership.schedules.some(
+      (schedule) => schedule.startDate <= today && today <= schedule.endDate,
+    )
+  )
+    return 'upcoming'
   if (pauses.some((pause) => pause.startTime <= todayTime && todayTime <= pause.endTime)) {
     return 'paused'
   }

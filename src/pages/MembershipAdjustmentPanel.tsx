@@ -2,29 +2,42 @@ import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
+import { SelectControl } from '../components/SelectControl'
 import { useId, useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
-import { addDays, daysUntil } from '../domain/membership'
+import { addDays, calculateMembershipEndDate, daysUntil } from '../domain/membership'
 import { useMemberAdminMutation } from '../hooks/useMemberAdminMutation'
 import { handledAdminMutationRejection } from '../hooks/useAdminMutation'
 import { MembershipDateRejection } from '../services/membershipDateRejection'
 import { saveMembershipAdjustment } from '../services/membershipPurchase'
 
-const TITLE = '마지막 이용일 변경'
+const TITLE = '이용기간 변경'
 
-function endDateIssue(endDate: string, previousEndDate: string, startDate: string, today: string) {
+function endDateIssue(
+  endDate: string,
+  startDate: string,
+  minimum: string,
+  maximum: string | undefined,
+) {
   try {
+    addDays(startDate, 0)
     addDays(endDate, 0)
   } catch {
     return '변경할 마지막 이용일을 선택해 주세요.'
   }
-  if (endDate < today) return '오늘부터 마지막 이용일을 선택해 주세요.'
-  if (endDate < startDate) return '시작일보다 이른 마지막 이용일은 선택할 수 없습니다.'
-  if (endDate === previousEndDate) return '변경할 마지막 이용일을 선택해 주세요.'
+  if (endDate < minimum) return `마지막 이용일은 ${minimum} 이상으로 선택해 주세요.`
+  if (maximum && endDate > maximum) return `다음 회원권과 겹칩니다. ${maximum}까지 선택해 주세요.`
   return undefined
 }
 
+function describeChangedDays(days: number) {
+  if (days > 0) return `${days}일 연장`
+  if (days < 0) return `${Math.abs(days)}일 단축`
+  return '이용일수 유지'
+}
+
+/** 선택한 이용권의 변경 전후 날짜를 확인하고 적격한 일정만 저장한다. */
 export function MembershipAdjustmentPanel({
   member,
   today,
@@ -37,8 +50,17 @@ export function MembershipAdjustmentPanel({
   pauseRestriction?: string
 }) {
   const [open, setOpen] = useState(false)
+  const period = member.membership
+  const options =
+    period?.schedules?.filter(
+      (schedule) =>
+        schedule.endDate >= today && (schedule.startDate <= today || schedule.isAdvance),
+    ) ?? []
+  const initial = options[0] ?? period
   const [input, setInput] = useState({
-    endDate: member.membership?.endDate ?? '',
+    scheduleId: options[0]?.id ?? '',
+    startDate: initial?.startDate ?? '',
+    endDate: initial?.endDate ?? '',
     reason: '',
     confirmed: false,
   })
@@ -46,15 +68,48 @@ export function MembershipAdjustmentPanel({
   const mutation = useMemberAdminMutation(member, true, true)
   const endDateId = useId()
   const issueId = useId()
-  const period = member.membership
   const periodVersion = member.currentPeriodVersion
-  if (!period || !periodVersion || period.terms?.type === 'sessions') return null
+  const picked = options.find((schedule) => schedule.id === input.scheduleId)
+  const target = picked ?? period
+  if (!period || !target || !periodVersion || (!picked && period.startDate > today)) return null
 
-  const issue = endDateIssue(input.endDate, period.endDate, period.startDate, today)
-  const minimum = today > period.startDate ? today : period.startDate
+  const pending = !!picked?.isAdvance && target.startDate > today
+  const sessions = period.terms?.type === 'sessions'
+  const next = options.find((schedule) => schedule.startDate > target.startDate)
+  const earlierLimit = pending ? (picked?.protectedEndDate ?? target.endDate) : target.startDate
+  function calculateMinimum() {
+    if (!pending || input.startDate === target?.startDate || !picked?.durationMonths)
+      return earlierLimit
+    try {
+      return calculateMembershipEndDate(input.startDate, picked.durationMonths)
+    } catch {
+      return earlierLimit
+    }
+  }
+  const minimum =
+    [calculateMinimum(), today, input.startDate, sessions ? target.endDate : ''].sort().at(-1) ??
+    today
+  const maximum = next ? addDays(next.startDate, -1) : undefined
+  const overlapsOther = options.some(
+    (schedule) =>
+      schedule.id !== picked?.id &&
+      schedule.startDate <= input.endDate &&
+      input.startDate <= schedule.endDate,
+  )
+  const issue =
+    endDateIssue(input.endDate, input.startDate, minimum, maximum) ??
+    (overlapsOther ? '변경할 이용기간이 다른 회원권과 겹칩니다.' : undefined)
+  const unchanged = input.endDate === target.endDate && input.startDate === target.startDate
   const valid =
-    !issue && !serverIssue && !pauseRestriction && input.confirmed && Boolean(input.reason.trim())
-  const changedDays = issue ? 0 : daysUntil(input.endDate, period.endDate)
+    !issue &&
+    !unchanged &&
+    !serverIssue &&
+    !pauseRestriction &&
+    input.confirmed &&
+    Boolean(input.reason.trim())
+  const changedDays = issue
+    ? 0
+    : daysUntil(input.endDate, input.startDate) - daysUntil(target.endDate, target.startDate)
   const dateError = serverIssue || issue
 
   function finishSave() {
@@ -91,6 +146,8 @@ export function MembershipAdjustmentPanel({
                     member.branchId,
                     member.id,
                     {
+                      ...(picked ? { scheduleId: picked.id } : {}),
+                      ...(pending ? { startDate: input.startDate } : {}),
                       endDate: input.endDate,
                       reason: input.reason,
                       memberVersion: member.version,
@@ -113,24 +170,82 @@ export function MembershipAdjustmentPanel({
           }}
         >
           <fieldset className="registration-fields" disabled={mutation.locked}>
+            {options.length <= 1 && (
+              <dl className="detail-list admin-dialog-details">
+                <div>
+                  <dt>변경할 회원권</dt>
+                  <dd>{target.productName ?? '현재 이용권'}</dd>
+                </div>
+              </dl>
+            )}
+            {options.length > 1 && (
+              <label>
+                변경할 회원권
+                <SelectControl
+                  value={input.scheduleId}
+                  onChange={(event) => {
+                    const nextSchedule = options.find(
+                      (schedule) => schedule.id === event.target.value,
+                    )
+                    if (!nextSchedule) return
+                    setServerIssue('')
+                    setInput({
+                      ...input,
+                      scheduleId: nextSchedule.id,
+                      startDate: nextSchedule.startDate,
+                      endDate: nextSchedule.endDate,
+                      confirmed: false,
+                    })
+                  }}
+                >
+                  {options.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.productName ?? '회원권'} · {option.startDate} ~ {option.endDate} ·{' '}
+                      {option.startDate > today ? '시작 전' : '이용 중'}
+                    </option>
+                  ))}
+                </SelectControl>
+              </label>
+            )}
             <dl className="detail-list admin-dialog-details">
               <div>
-                <dt>고정된 시작일</dt>
-                <dd>{period.startDate}</dd>
-              </div>
-              <div>
-                <dt>현재 마지막 이용일</dt>
-                <dd>{period.endDate}</dd>
+                <dt>변경 전 이용기간</dt>
+                <dd>
+                  {target.startDate} ~ {target.endDate}
+                </dd>
               </div>
             </dl>
+            <label>
+              시작일
+              <Input
+                type="date"
+                value={input.startDate}
+                readOnly={!pending}
+                min={pending ? today : undefined}
+                onChange={(event) => {
+                  const startDate = event.target.value
+                  let endDate = target.endDate
+                  if (picked?.durationMonths && startDate && startDate !== target.startDate) {
+                    try {
+                      endDate = calculateMembershipEndDate(startDate, picked.durationMonths)
+                    } catch {
+                      endDate = ''
+                    }
+                  }
+                  setServerIssue('')
+                  setInput({ ...input, startDate, endDate, confirmed: false })
+                }}
+              />
+            </label>
             <div>
-              <label htmlFor={endDateId}>변경 마지막 이용일</label>
+              <label htmlFor={endDateId}>새 마지막 이용일</label>
               <Input
                 id={endDateId}
                 type="date"
                 min={minimum}
+                max={maximum}
                 required
-                aria-invalid={!!serverIssue || (!!issue && input.endDate !== period.endDate)}
+                aria-invalid={!!serverIssue || (!!issue && input.endDate !== target.endDate)}
                 aria-describedby={dateError ? issueId : undefined}
                 value={input.endDate}
                 onChange={(event) => {
@@ -138,6 +253,12 @@ export function MembershipAdjustmentPanel({
                   setInput({ ...input, endDate: event.target.value, confirmed: false })
                 }}
               />
+              {picked && (
+                <p className="field-hint">
+                  선택 가능 날짜 {minimum}
+                  {maximum ? ` ~ ${maximum}` : '부터'}
+                </p>
+              )}
               {dateError && (
                 <p id={issueId} className="form-error" role="status">
                   {dateError}
@@ -158,19 +279,19 @@ export function MembershipAdjustmentPanel({
             {!dateError && (
               <dl className="detail-list admin-dialog-details membership-action-result">
                 <div>
-                  <dt>변경 후 마지막 이용일</dt>
-                  <dd>{input.endDate}</dd>
+                  <dt>변경 후 이용기간</dt>
+                  <dd>
+                    {input.startDate} ~ {input.endDate}
+                  </dd>
                 </div>
                 <div>
                   <dt>변경 일수</dt>
-                  <dd>
-                    {changedDays > 0 ? `${changedDays}일 연장` : `${Math.abs(changedDays)}일 단축`}
-                  </dd>
+                  <dd>{describeChangedDays(changedDays)}</dd>
                 </div>
-                {input.endDate === period.startDate && (
+                {input.endDate === input.startDate && (
                   <div>
                     <dt>이용 가능일</dt>
-                    <dd>{period.startDate} 하루</dd>
+                    <dd>{input.startDate} 하루</dd>
                   </div>
                 )}
               </dl>

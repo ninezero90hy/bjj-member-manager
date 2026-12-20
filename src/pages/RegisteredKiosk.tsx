@@ -1,3 +1,4 @@
+import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../domain/membershipProductTerms'
 import { Button } from '../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import { formatKoreanTime } from '../domain/dateTime'
@@ -248,6 +249,14 @@ export function RegisteredKiosk({
             {formatKoreanTime(receipt.checkedInAt)}
             {receipt.remainingSessions !== undefined && ` · 남은 ${receipt.remainingSessions}회`}
           </p>
+          {receipt.weeklyAttendanceDays !== undefined && (
+            <p className="helper-text">
+              이번 주 {receipt.attendedWeekDays}일 출석 ·{' '}
+              {receipt.weeklyAttendanceDays === UNLIMITED_WEEKLY_ATTENDANCE_DAYS
+                ? '무제한'
+                : `주 ${receipt.weeklyAttendanceDays}일권`}
+            </p>
+          )}
           {receipt.replayed && (
             <p className="kiosk-status-note">
               이전 출석의 저장을 확인했습니다. 현재 이용 가능 여부를 승인한 결과는 아닙니다.

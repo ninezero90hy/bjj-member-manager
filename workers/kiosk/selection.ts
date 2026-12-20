@@ -1,3 +1,4 @@
+import { nextSchedule, schedulePurchaseField } from '../memberships/schedules.ts'
 import type { D1Database } from '@cloudflare/workers-types'
 import { addDays, daysUntil, getMembershipStatus } from '../../src/domain/membership.ts'
 import type { CurrentMembership } from '../../src/domain/types.ts'
@@ -27,18 +28,26 @@ export async function selectKioskMember(
   const { session } = await reserveKioskRequest(database, identity, now)
   const row = await session
     .prepare(
-      `SELECT m.name,p.id AS periodId,p.start_date AS startDate,p.end_date AS endDate,p.status AS periodStatus,
+      `SELECT m.name,p.id AS periodId,coalesce(${nextSchedule('observed.today', 'start_date')},p.start_date) AS startDate,coalesce(${nextSchedule('observed.today', 'end_date')},p.end_date) AS endDate,p.status AS periodStatus,
     p.membership_type AS periodType,p.remaining_sessions AS remainingSessions,
-    (SELECT product_name_snapshot FROM membership_purchases purchase WHERE purchase.dojo_id=m.dojo_id AND purchase.member_id=m.id AND purchase.period_id=p.id ORDER BY purchased_at DESC,id DESC LIMIT 1) AS productName,
+    ${schedulePurchaseField(
+      'observed.today',
+      'product_name_snapshot',
+      `SELECT product_name_snapshot FROM membership_purchases purchase
+      WHERE purchase.dojo_id=m.dojo_id AND purchase.member_id=m.id AND purchase.period_id=p.id
+      ORDER BY purchased_at DESC,id DESC LIMIT 1`,
+    )} AS productName,
     (SELECT json_group_array(json_object('startDate',actual_start_date,'endDate',actual_end_date)) FROM membership_pauses pause WHERE pause.dojo_id=m.dojo_id AND pause.member_id=m.id AND pause.period_id=p.id AND actual_start_date IS NOT NULL AND actual_end_date IS NOT NULL) AS pausesJson
     FROM kiosk_selection_tokens token JOIN members m ON m.id=token.member_id AND m.dojo_id=token.dojo_id
     LEFT JOIN membership_periods p ON p.id=m.current_period_id AND p.dojo_id=m.dojo_id AND p.member_id=m.id
+    CROSS JOIN (SELECT ? AS today) observed
     WHERE token.token_hash=? AND token.device_id=? AND token.dojo_id=? AND token.device_version=? AND token.expires_at>? AND token.member_version=m.version AND m.withdrawn_at IS NULL
       AND NOT EXISTS(SELECT 1 FROM members other WHERE other.dojo_id=m.dojo_id AND other.phone_last4=m.phone_last4 AND other.withdrawn_at IS NULL
         AND NOT EXISTS(SELECT 1 FROM kiosk_selection_tokens peer WHERE peer.device_id=token.device_id AND peer.lookup_id=token.lookup_id AND peer.member_id=other.id AND peer.member_version=other.version))
       AND ${CURRENT_DEVICE}`,
     )
     .bind(
+      today,
       await credentialHash(token),
       identity.id,
       identity.branchId,

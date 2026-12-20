@@ -191,9 +191,18 @@ function PurchaseForm({
   const reservationNotice = reservedPause
     ? `예약 휴회(${reservedPause.startDate} ~ ${reservedPause.endDate})가 있는 동안 회원권을 추가 구매할 수 없습니다.`
     : undefined
+  const lastUpcoming = membership?.schedules?.findLast((schedule) => schedule.startDate > today)
+  const waiting =
+    membership?.status === 'active' && currentType === 'months'
+      ? (lastUpcoming?.startDate ??
+        (membership.startDate > today ? membership.startDate : undefined))
+      : undefined
   const blockReason =
     pauseNotice ??
     reservationNotice ??
+    (waiting
+      ? `시작을 기다리는 회원권이 있습니다. ${waiting}부터 추가 구매 가능 여부를 다시 확인해 주세요.`
+      : undefined) ??
     (outsideDateRange ? '추가 구매 시작일이 지원 날짜 범위를 벗어납니다.' : undefined)
   const initialRemaining =
     selection.initialRemainingSessions === 0 ? null : selection.initialRemainingSessions
@@ -238,7 +247,8 @@ function PurchaseForm({
           productId: selected.id,
           productVersion: selected.version,
           extendedPeriodId: plan.extending ? membership?.id : undefined,
-          retainedTerms: plan.extending ? membership?.terms : undefined,
+          retainedTerms:
+            plan.extending && selected.type === 'sessions' ? membership?.terms : undefined,
           currentPeriod: membership ? `${membership.startDate} ~ ${membership.endDate}` : '없음',
           calculatedStartDate: plan.calculatedStartDate,
           calculatedEndDate: plan.calculatedEndDate,
@@ -469,7 +479,7 @@ function PurchaseForm({
               </SelectControl>
             </label>
             {blockReason && <InfoNotice>{blockReason}</InfoNotice>}
-            {selected?.type === 'months' && (!extending || currentType !== 'months') && (
+            {selected?.type === 'months' && (
               <dl className="detail-list admin-dialog-details">
                 <div>
                   <dt>주 출석 가능일</dt>
@@ -481,6 +491,17 @@ function PurchaseForm({
                 </div>
               </dl>
             )}
+            {selected?.type === 'months' &&
+              plan?.extending &&
+              membership?.terms?.type === 'months' && (
+                <InfoNotice>
+                  현재 주 {membership.terms.weeklyAttendanceDays}일 · {plan.calculatedStartDate}부터
+                  주 {selected.weeklyAttendanceDays}일
+                  {selected.weeklyAttendanceDays === UNLIMITED_WEEKLY_ATTENDANCE_DAYS
+                    ? ' (무제한)'
+                    : ''}
+                </InfoNotice>
+              )}
             {showStartDate && (
               <div>
                 <label>

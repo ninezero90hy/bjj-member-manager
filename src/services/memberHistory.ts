@@ -85,14 +85,24 @@ export function readSalesTermsSnapshot(value: unknown) {
 
 function purchaseMetadata(
   value: unknown,
-): Pick<MembershipPurchaseHistory, 'salesTermsSnapshotJson' | 'cancellation'> {
+): Pick<
+  MembershipPurchaseHistory,
+  'salesTermsSnapshotJson' | 'cancellation' | 'weeklyAttendanceDays'
+> {
   const entry = record(value)
   const serialized = text(entry.salesTermsSnapshotJson)
   readSalesTermsSnapshot(serialized)
-  if (entry.cancellation === undefined) return { salesTermsSnapshotJson: serialized }
+  const weeklyAttendanceDays =
+    entry.weeklyAttendanceDays === undefined ? null : nullableInteger(entry.weeklyAttendanceDays, 1)
+  if (weeklyAttendanceDays !== null && weeklyAttendanceDays > 7) throw new Error(INVALID_HISTORY)
+  const metadata = {
+    salesTermsSnapshotJson: serialized,
+    ...(weeklyAttendanceDays === null ? {} : { weeklyAttendanceDays }),
+  }
+  if (entry.cancellation === undefined) return metadata
   const cancellation = record(entry.cancellation)
   return {
-    salesTermsSnapshotJson: serialized,
+    ...metadata,
     cancellation: {
       cancelledAt: instant(cancellation.cancelledAt),
       reason: text(cancellation.reason),

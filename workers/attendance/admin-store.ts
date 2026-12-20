@@ -1,3 +1,4 @@
+import { mutationDayCondition } from '../business/mutation.ts'
 import {
   ATTENDANCE_CONTRACT_ALLOWED,
   ATTENDANCE_CONTRACT_COLUMNS,
@@ -43,10 +44,11 @@ export function adminAttendanceMemberCondition(
   periodId: string,
   periodVersion: number,
   today: string,
+  dateCondition = mutationDayCondition({}),
 ) {
   const week = membershipAttendanceWeek(today)
   return {
-    sql: CURRENT_ADMIN_ATTENDANCE_MEMBER,
+    sql: `${CURRENT_ADMIN_ATTENDANCE_MEMBER} AND ${dateCondition.sql}`,
     bindings: [
       dojoId,
       memberId,
@@ -57,8 +59,10 @@ export function adminAttendanceMemberCondition(
       today,
       today,
       today,
+      today,
       week.startDate,
       week.endDate,
+      ...dateCondition.bindings,
     ],
   }
 }
@@ -303,7 +307,10 @@ export async function persistAdminAttendance(
 }
 
 /** 성공한 같은 키는 현재 권한·본문 확인 후 재현하고 새 출석은 현재 회원권 조건부터 확인한다. */
-export function createAdminAttendanceStore(database: D1Database) {
+export function createAdminAttendanceStore(
+  database: D1Database,
+  dateCondition = mutationDayCondition({}),
+) {
   return {
     async checkIn(
       actor: MemberActor,
@@ -354,6 +361,7 @@ export function createAdminAttendanceStore(database: D1Database) {
           member.membership.id,
           member.currentPeriodVersion,
           today,
+          dateCondition,
         ),
       )
     },
