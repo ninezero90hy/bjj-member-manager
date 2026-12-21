@@ -115,7 +115,8 @@ function BranchAttendancePanel() {
     )
     if (
       current.result.excludedSelectedMemberId === selectedMember.memberId ||
-      (applied.filters.productIds?.length && !currentSelectedMember)
+      current.result.excludedSelectedProductMemberId === selectedMember.memberId ||
+      (!applied.filters.q && applied.filters.productIds?.length && !currentSelectedMember)
     )
       setSelectedMember(null)
     if (currentSelectedMember && currentSelectedMember !== selectedMember)

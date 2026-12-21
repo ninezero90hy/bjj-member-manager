@@ -626,6 +626,55 @@ async function verifyAttendanceMembersRuntime(
     )
     assert.equal(nameOnlyMismatch.body.excludedSelectedMemberId, null)
     assert.equal(nameOnlyMismatch.members.length, 0)
+    const productId = `${dojo}-name-selection-product`
+    const matchingMember = `${dojo}-member-2`
+    await database.batch([
+      database
+        .prepare(
+          'INSERT INTO membership_products (id,dojo_id,name,duration_months,created_at,updated_at) VALUES (?,?,?,1,?,?)',
+        )
+        .bind(productId, dojo, '출석 필터 가상 상품', now, now),
+      database
+        .prepare(
+          `UPDATE attendances SET contract_period_id=?,contract_product_id=?,
+          contract_type='months',weekly_attendance_days=7,attended_week_days=1
+          WHERE dojo_id=? AND member_id=?`,
+        )
+        .bind(`${dojo}-period-2`, productId, dojo, matchingMember),
+    ])
+    try {
+      const filters = `${query}&q=${encodeURIComponent('불일치')}&productIds=${productId}`
+      const hiddenByName = await read(
+        `${filters}&includeExpired=false&selectedMemberId=${matchingMember}`,
+      )
+      assert.equal(hiddenByName.body.excludedSelectedMemberId, null)
+      assert(!('excludedSelectedProductMemberId' in hiddenByName.body))
+      assert.deepEqual(hiddenByName.members, [])
+      const expiredId = `${dojo}-member-0`
+      const hiddenByProduct = await read(
+        `${filters}&includeExpired=true&selectedMemberId=${expiredId}`,
+      )
+      assert.equal(hiddenByProduct.body.excludedSelectedMemberId, null)
+      assert.equal(hiddenByProduct.body.excludedSelectedProductMemberId, expiredId)
+      assert.deepEqual(hiddenByProduct.members, [])
+      const hiddenByBoth = await read(
+        `${filters}&includeExpired=false&selectedMemberId=${expiredId}`,
+      )
+      assert.equal(hiddenByBoth.body.excludedSelectedMemberId, expiredId)
+      assert(!('excludedSelectedProductMemberId' in hiddenByBoth.body))
+      assert.deepEqual(hiddenByBoth.members, [])
+    } finally {
+      await database.batch([
+        database
+          .prepare(
+            `UPDATE attendances SET contract_period_id=NULL,contract_product_id=NULL,
+            contract_type=NULL,weekly_attendance_days=NULL,attended_week_days=NULL
+            WHERE dojo_id=? AND member_id=?`,
+          )
+          .bind(dojo, matchingMember),
+        database.prepare('DELETE FROM membership_products WHERE id=?').bind(productId),
+      ])
+    }
     const selectedIncluded = await read(
       `${query}&includeExpired=true&selectedMemberId=${dojo}-member-0`,
     )

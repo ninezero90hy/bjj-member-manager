@@ -67,6 +67,7 @@ export type AttendanceMembers = {
   q: string
   includeExpired: boolean
   excludedSelectedMemberId?: string | null
+  excludedSelectedProductMemberId?: string
   productIds?: string[]
   members: (SortFields & {
     memberId: string
@@ -399,6 +400,16 @@ export function parseAttendanceMembers(
       (includeExpired || members.some((member) => member.memberId === excluded)))
   )
     throw new RangeError('선택 회원의 만료 제외 상태를 확인해주세요.')
+  const excludedProduct = result.excludedSelectedProductMemberId
+  if (
+    excludedProduct !== undefined &&
+    (!productIds.length ||
+      !selectedMemberId ||
+      excludedProduct !== selectedMemberId ||
+      excluded !== null ||
+      members.some((member) => member.memberId === excludedProduct))
+  )
+    throw new RangeError('선택 회원의 상품 제외 상태를 확인해주세요.')
   return {
     branchId,
     today,
@@ -408,6 +419,9 @@ export function parseAttendanceMembers(
     includeExpired,
     ...(productIds.length ? { productIds } : {}),
     members,
+    ...(typeof excludedProduct === 'string'
+      ? { excludedSelectedProductMemberId: excludedProduct }
+      : {}),
     ...(selectedMemberId !== undefined
       ? { excludedSelectedMemberId: excluded === null ? null : selectedMemberId }
       : {}),

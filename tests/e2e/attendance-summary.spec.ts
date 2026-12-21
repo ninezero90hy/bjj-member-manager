@@ -5,6 +5,7 @@ import type {
   AttendanceMembersResult,
 } from '../../src/domain/attendanceMembers.ts'
 import type { AdminSession } from '../../src/domain/admin.ts'
+import type { ManagedProduct } from '../../src/domain/productManagement.ts'
 import {
   parseAttendanceRangeSearch,
   resolveAttendanceRange,
@@ -1622,6 +1623,103 @@ test('확정 이름 조건 밖 선택은 숨기고 이름 조건을 지워 조�
   })
   expect(requests.profiles).toHaveLength(0)
 })
+
+for (const [scenario, title] of [
+  ['restore', '같은 상품에서 이름 검색을 해제하면 원래 회원을 복원한다'],
+  ['replace', '같은 상품에서 이름 검색을 해제하면 새로 고른 회원을 유지한다'],
+  ['product', '상품에서 제외된 회원은 이름과 상품 조건을 되돌려도 선택하지 않는다'],
+  ['both', '상품에서 제외된 회원의 만료도 확인되면 만료를 안내하고 선택을 해제한다'],
+] as const) {
+  test(`#293 ${title}`, async ({ page }) => {
+    const requests = emptyRequests()
+    const product: ManagedProduct = {
+      id: 'month-three',
+      branchId: 'rouge-suwon',
+      name: '가상 3개월 상품',
+      type: 'months',
+      durationMonths: 3,
+      weeklyAttendanceDays: 7,
+      isActive: true,
+      version: 1,
+      salesTerms: '',
+    }
+    const otherProduct: ManagedProduct = { ...product, id: 'month-other', name: '가상 다른 상품' }
+    await session(page)
+    await attendanceRoutes(page, requests)
+    await page.route('**/api/admin/dojos/rouge-suwon/products', (route) =>
+      route.fulfill({ json: { branchId: product.branchId, products: [product, otherProduct] } }),
+    )
+    await page.route('**/api/admin/dojos/rouge-suwon/attendances/members?*', (route) => {
+      const url = new URL(route.request().url())
+      requests.list.push(url.search)
+      const productIds = url.searchParams.get('productIds')?.split(',')
+      const selectedMemberId = url.searchParams.get('selectedMemberId')
+      url.searchParams.delete('productIds')
+      const both = scenario === 'both'
+      const excluded = productIds?.includes(otherProduct.id) ? selectedMemberId : null
+      const response: AttendanceMembersResult = {
+        ...membersResponse(url),
+        ...(productIds ? { productIds } : {}),
+        ...(excluded && both ? { excludedSelectedMemberId: excluded } : {}),
+        ...(excluded && !both ? { excludedSelectedProductMemberId: excluded } : {}),
+      }
+      return route.fulfill({ json: response })
+    })
+    await page.goto('/admin/suwon/attendance')
+    const panel = attendancePanel(page)
+    const search = panel.getByRole('button', { name: '조회', exact: true })
+    async function setProduct(name: string) {
+      await panel.getByRole('button', { name: '회원권 상품', exact: false }).click()
+      const reset = panel.getByRole('button', { name: '전체 해제', exact: true })
+      if (await reset.isVisible()) await reset.click()
+      await panel
+        .getByRole('listbox', { name: '회원권 상품 목록' })
+        .getByRole('option', { name, exact: true })
+        .click()
+      await page.keyboard.press('Escape')
+    }
+    await setProduct(product.name)
+    await search.click()
+    const original = panel.getByRole('button', { name: '박서연 출석 기록 보기', exact: true })
+    await original.click()
+    const details = panel.getByRole('region', { name: '선택 회원 출석 기록' })
+    await expect(details.getByRole('link', { name: '박서연' })).toBeVisible()
+    const name = panel.getByLabel('이름', { exact: true })
+    const excludesSelection = scenario === 'product' || scenario === 'both'
+    await name.fill('김민준')
+    if (excludesSelection) await setProduct(otherProduct.name)
+    await search.click()
+    await expect(original).toHaveCount(0)
+    await expect(details).toHaveCount(0)
+    if (excludesSelection) {
+      const expiryNotice = panel.getByText(
+        '선택한 회원이 만료 회원 제외 조건으로 목록에서 제외되었습니다.',
+        { exact: false },
+      )
+      await expect(expiryNotice).toHaveCount(scenario === 'both' ? 1 : 0)
+      await setProduct(product.name)
+      await name.fill('')
+      await search.click()
+      await expect(original).toBeVisible()
+      await expect(details).toHaveCount(0)
+      expect(queryConditions(requests.list.at(-1) ?? '')).not.toHaveProperty('selectedMemberId')
+      return
+    }
+    if (scenario === 'replace') {
+      await panel
+        .getByRole('button', { name: '김민준 출석 기록 보기', exact: true })
+        .first()
+        .click()
+      await expect(details.getByRole('link', { name: '김민준' })).toBeVisible()
+    }
+    await name.fill('')
+    await search.click()
+    await expect(
+      details.getByRole('link', { name: scenario === 'replace' ? '김민준' : '박서연' }),
+    ).toBeVisible()
+    expect(queryConditions(requests.list.at(-1) ?? '')).toMatchObject({ productIds: product.id })
+  })
+}
 
 test('서버 자정 뒤 이름과 만료 제외를 함께 적용해 사라진 만료 선택은 재포함해도 복원하지 않는다', async ({
   page,
