@@ -876,14 +876,15 @@ async function verifyMemberEditDuplicates(database: D1Database, actor: MemberAct
       }
     const winner = outcomes.find((outcome) => outcome.status === 'fulfilled')
     assert(winner?.status === 'fulfilled')
-    const registered = 'id' in winner.value
+    const result = winner.value
+    const registered = 'id' in result
     const newAudits = (await readRaceAudits()).filter(({ id }) => !previousAuditIds.has(id))
     assert.deepEqual(
       newAudits.map(({ operation, targetId }) => ({ operation, targetId })),
       [
         {
           operation: registered ? 'member_register' : 'member_edit',
-          targetId: registered ? winner.value.id : winner.value.targetId,
+          targetId: registered ? result.id : result.targetId,
         },
       ],
     )
