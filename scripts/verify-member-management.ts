@@ -705,6 +705,99 @@ async function verifyMemberHistory(database: D1Database, actor: MemberActor, reg
   )
 }
 
+/** 같은 이름·번호를 등록과 수정이 동시에 만들지 않는지 검증한다. */
+async function verifyMemberEditDuplicates(database: D1Database, actor: MemberActor) {
+  const registrations = createMemberRegistrationStore(database)
+  const changes = createMemberChangeStore(database)
+  const fixture = (name: string, phone: string) => ({ ...INPUT, name, phone, note: '' })
+  const register = (label: string, name: string, phone: string) =>
+    registrations.register(
+      actor,
+      SUWON,
+      fixture(name, phone),
+      `identity-${label}-registration`,
+      NOW,
+    )
+  const original = await register('original', '가상 홍 길동', '01080010101')
+  const legacy = await register('legacy', '가상 기존 중복', '01080010102')
+  await database
+    .prepare('UPDATE members SET name=?,phone=?,phone_last4=? WHERE id=?')
+    .bind('가상 홍   길동', original.phone, original.phone.slice(-4), legacy.id)
+    .run()
+  const beforeLegacy = await changes.edit(
+    actor,
+    SUWON,
+    legacy.id,
+    { ...fixture('가상 홍 길동', original.phone), note: '가상 담당 메모', version: 1 },
+    'identity-legacy-unchanged',
+    NOW,
+  )
+  assert.equal(beforeLegacy.version, 2)
+
+  const target = await register('target', '가상 정정 대상', '01080010103')
+  const readTarget = () =>
+    database.prepare('SELECT * FROM members WHERE id=?').bind(target.id).first()
+  const before = await readTarget()
+  const counts = await registrationCounts(database)
+  const edit = {
+    ...fixture('가상 홍   길동'.normalize('NFD'), original.phone),
+    version: target.version,
+  }
+  await assert.rejects(
+    () => changes.edit(actor, SUWON, target.id, edit, 'identity-rejected-edit', NOW),
+    { code: 'DUPLICATE_MEMBER' },
+  )
+  assert.deepEqual(await readTarget(), before)
+  assert.deepEqual(await registrationCounts(database), counts)
+
+  const alternate = await register('alternate', '가상 동시 수정', '01080010104')
+  const newIdentity = fixture('가상 동시에 나온 이름', '01080010105')
+  for (const withRegistration of [false, true]) {
+    const label = withRegistration ? 'create' : 'edit'
+    const shared = { ...newIdentity, phone: withRegistration ? '01080010106' : newIdentity.phone }
+    const current = await readTarget()
+    assert(current && typeof current.version === 'number')
+    const competing = withRegistration
+      ? () => registrations.register(actor, SUWON, shared, 'identity-race-registration', NOW)
+      : () =>
+          changes.edit(
+            actor,
+            SUWON,
+            alternate.id,
+            { ...shared, version: alternate.version },
+            'identity-peer-edit',
+            NOW,
+          )
+    const outcomes = await Promise.allSettled([
+      changes.edit(
+        actor,
+        SUWON,
+        target.id,
+        { ...shared, version: current.version },
+        `identity-${label}-race-edit`,
+        NOW,
+      ),
+      competing(),
+    ])
+    assert.equal(outcomes.filter((result) => result.status === 'fulfilled').length, 1)
+    for (const outcome of outcomes)
+      if (outcome.status === 'rejected') {
+        const error: unknown = outcome.reason
+        assert(error instanceof AuthError && error.code === 'DUPLICATE_MEMBER')
+      }
+    const peers = await database
+      .prepare(
+        'SELECT count(*) AS total FROM members WHERE dojo_id=? AND phone=? AND name=? AND withdrawn_at IS NULL',
+      )
+      .bind(SUWON, shared.phone, shared.name)
+      .first<{ total: number }>()
+    assert.equal(peers?.total, 1)
+  }
+  console.log(
+    '회원 수정 중복: 기존 동일 조합 수정, 새 정규화 중복 거절·무변경, 등록/수정·수정/수정 경합 통과.',
+  )
+}
+
 /** 수정 충돌·재시도·감사 실패·탈퇴 후 보존을 실제 D1에서 확인한다. */
 async function verifyMemberChanges(database: D1Database, actor: MemberActor) {
   const member = await createMemberRegistrationStore(database).register(
@@ -4943,6 +5036,7 @@ async function verifyRegistration(database: D1Database) {
     404,
   )
   await verifyMemberChanges(database, actor)
+  await verifyMemberEditDuplicates(database, actor)
   await verifyProducts(database, actor)
   await verifyMemberSearch(database, actor, original.id)
   await verifyMemberHistory(database, actor, original.id)

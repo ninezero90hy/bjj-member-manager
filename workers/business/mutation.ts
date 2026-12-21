@@ -7,6 +7,12 @@ export const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{16,100}$/
 export type MutationReceipt = { branchId: string; targetId: string; version: number }
 export const OWN_MUTATION = 'EXISTS (SELECT 1 FROM idempotency_requests WHERE id = ?)'
 
+export class BusinessReservationConflict extends AuthError {
+  constructor() {
+    super('CONFLICT', '다른 변경이 반영됐습니다. 최신 정보를 다시 불러와주세요.', 409)
+  }
+}
+
 export function mutationDayCondition(condition: { expectedToday?: string; testToday?: string }) {
   if (condition.expectedToday === undefined) return { sql: '1', bindings: [] }
   if (condition.testToday === undefined)
@@ -84,7 +90,8 @@ export async function commitBusinessMutation(
   if (results[0].results[0]?.allowed !== 1)
     throw new AuthError('FORBIDDEN', '현재 지점 변경 권한이 없습니다.', 403)
   const saved = results.at(-1)?.results[0]
-  if (!saved || saved.dojoId !== dojoId || saved.requestHash !== requestHash)
+  if (!saved) throw new BusinessReservationConflict()
+  if (saved.dojoId !== dojoId || saved.requestHash !== requestHash)
     throw new AuthError('CONFLICT', '다른 변경이 반영됐습니다. 최신 정보를 다시 불러와주세요.', 409)
   if (typeof saved.responseJson !== 'string') throw new Error('저장 결과가 없습니다.')
   const decoded: unknown = JSON.parse(saved.responseJson)

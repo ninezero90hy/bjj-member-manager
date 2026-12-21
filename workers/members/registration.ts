@@ -10,8 +10,8 @@ import {
 import { AuthError, credentialHash, isRecord } from '../auth/http.ts'
 
 const RESULT_LIFETIME_MS = 24 * 60 * 60 * 1_000
-const MAX_REGISTRATION_ATTEMPTS = 3
-const NON_WITHDRAWN_PHONE_MEMBERS =
+export const MAX_MEMBER_IDENTITY_ATTEMPTS = 3
+export const NON_WITHDRAWN_PHONE_MEMBERS =
   'FROM members WHERE dojo_id = ? AND phone = ? AND withdrawn_at IS NULL'
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{16,100}$/
 
@@ -60,7 +60,7 @@ function registeredResult(value: unknown, dojoId: string): RegisteredMember {
   }
 }
 
-function nonWithdrawnNames(value: string | null): string[] {
+export function nonWithdrawnNames(value: string | null): string[] {
   if (value === null) throw new Error('중복 확인 결과가 없습니다.')
   const names: unknown = JSON.parse(value)
   if (
@@ -109,7 +109,7 @@ export function createMemberRegistrationStore(database: D1Database) {
       const requestedName = kioskNameComparisonKey(input.name)
       let knownNames: string[] = []
       // 알려진 이름은 모두 중복이 아니다. 목록에 없는 원문이 나타나면 쓰지 않고 다시 비교한다.
-      for (let attempt = 0; attempt < MAX_REGISTRATION_ATTEMPTS; attempt += 1) {
+      for (let attempt = 0; attempt < MAX_MEMBER_IDENTITY_ATTEMPTS; attempt += 1) {
         const results = await session.batch<{
           dojoId: string | null
           requestHash: string | null

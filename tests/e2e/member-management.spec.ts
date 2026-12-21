@@ -2845,6 +2845,52 @@ test('회원 요약은 빈 메모를 표시한다', async ({ page }) => {
   await expect(page.locator('.member-summary-note dd')).toHaveText('—')
 })
 
+test('#287 수정한 이름과 전화번호가 중복되면 전화번호 아래에 초안을 유지하고 다시 저장할 수 있다', async ({
+  page,
+}) => {
+  let current = member
+  await mockPurchaseDetail(page, () => ({ current, today: '2026-12-09' }))
+  const attempts: string[] = []
+  await page.route(`**/members/${member.id}`, async (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback()
+    attempts.push(route.request().headers()['idempotency-key'])
+    if (attempts.length === 1)
+      return route.fulfill({ status: 409, json: { code: 'DUPLICATE_MEMBER' } })
+    current = {
+      ...member,
+      name: '가상 중복 회원',
+      phone: '01012345790',
+      note: '보존된 가상 메모',
+      version: 2,
+    }
+    return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 2 } })
+  })
+  await page.goto(`/admin/suwon/members/${member.id}`)
+  await page.getByRole('button', { name: '회원 정보 수정', exact: true }).click()
+  const editor = page.getByRole('dialog', { name: '회원 정보 수정' })
+  const name = editor.getByLabel('이름', { exact: true })
+  const phone = editor.getByLabel('전화번호', { exact: true })
+  const note = editor.getByLabel('메모', { exact: true })
+  const save = editor.getByRole('button', { name: '저장', exact: true })
+  await name.fill('가상 중복 회원')
+  await phone.fill('01012345789')
+  await note.fill('보존된 가상 메모')
+  await save.click()
+  await expect(phone).toHaveAccessibleDescription(
+    '같은 이름과 전화번호로 등록된 회원이 있습니다. 회원 목록에서 확인해주세요.',
+  )
+  await expect(phone).toHaveAttribute('aria-invalid', 'true')
+  await expect(phone).toHaveValue('01012345789')
+  await expect(name).toHaveValue('가상 중복 회원')
+  await expect(note).toHaveValue('보존된 가상 메모')
+  await phone.fill('01012345790')
+  await expect(phone).not.toHaveAttribute('aria-invalid')
+  await save.click()
+  await expect(editor).toHaveCount(0)
+  expect(attempts).toHaveLength(2)
+  expect(attempts[0]).not.toBe(attempts[1])
+})
+
 test('회원 정보 수정 모달은 닫기·탭 이동 후 초안과 포커스를 보존하고 저장 전 요약에 반영하지 않는다', async ({
   page,
 }, testInfo) => {

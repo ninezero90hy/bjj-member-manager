@@ -3,8 +3,10 @@ import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
-import { useState, type RefObject } from 'react'
-import type { ManagedMember } from '../domain/memberManagement'
+import { useId, useState, type RefObject } from 'react'
+import { DUPLICATE_MEMBER_REGISTRATION, type ManagedMember } from '../domain/memberManagement'
+import { handledAdminMutationRejection } from '../hooks/useAdminMutation'
+import { AdminAuthError } from '../services/adminAuth'
 import { useMemberAdminMutation } from '../hooks/useMemberAdminMutation'
 import { memberManagement } from '../services/memberManagement'
 import { formatKoreanDateTime } from '../domain/dateTime'
@@ -31,6 +33,8 @@ export function MemberChangePanel({
     note: member.note,
     version: member.version,
   })
+  const [duplicate, setDuplicate] = useState(false)
+  const duplicateId = useId()
   const [withdrawalConfirmed, setWithdrawalConfirmed] = useState(false)
   const mutation = useMemberAdminMutation(member, false)
   if (member.withdrawnAt !== null)
@@ -48,18 +52,32 @@ export function MemberChangePanel({
     if (withdrawal && !withdrawalConfirmed) return
     const payload = withdrawal ? { version: member.version } : { ...input }
     void mutation
-      .submit((key, csrf, version, signal) =>
-        memberManagement.change(
-          member.branchId,
-          member.id,
-          payload,
-          withdrawal,
-          key,
-          csrf,
-          version,
-          signal,
-        ),
-      )
+      .submit(async (key, csrf, version, signal) => {
+        setDuplicate(false)
+        try {
+          return await memberManagement.change(
+            member.branchId,
+            member.id,
+            payload,
+            withdrawal,
+            key,
+            csrf,
+            version,
+            signal,
+          )
+        } catch (error: unknown) {
+          if (
+            !signal.aborted &&
+            error instanceof AdminAuthError &&
+            error.status === 409 &&
+            error.code === DUPLICATE_MEMBER_REGISTRATION.code
+          ) {
+            setDuplicate(true)
+            return handledAdminMutationRejection
+          }
+          throw error
+        }
+      })
       .then((success) => {
         if (!success) return
         onClose()
@@ -93,20 +111,35 @@ export function MemberChangePanel({
                 required
                 maxLength={100}
                 value={input.name}
-                onChange={(event) => setInput({ ...input, name: event.target.value })}
+                onChange={(event) => {
+                  setDuplicate(false)
+                  setInput({ ...input, name: event.target.value })
+                }}
               />
             </label>
-            <label>
-              전화번호
-              <Input
-                disabled={mutation.locked}
-                required
-                type="tel"
-                maxLength={32}
-                value={input.phone}
-                onChange={(event) => setInput({ ...input, phone: event.target.value })}
-              />
-            </label>
+            <div>
+              <label>
+                전화번호
+                <Input
+                  disabled={mutation.locked}
+                  required
+                  type="tel"
+                  maxLength={32}
+                  value={input.phone}
+                  aria-invalid={duplicate || undefined}
+                  aria-describedby={duplicate ? duplicateId : undefined}
+                  onChange={(event) => {
+                    setDuplicate(false)
+                    setInput({ ...input, phone: event.target.value })
+                  }}
+                />
+              </label>
+              {duplicate && (
+                <p id={duplicateId} className="form-error" role="alert">
+                  {DUPLICATE_MEMBER_REGISTRATION.message}
+                </p>
+              )}
+            </div>
             <label>
               메모
               <Textarea
