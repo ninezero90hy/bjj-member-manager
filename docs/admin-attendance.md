@@ -55,7 +55,7 @@
 ## 사유 필수 수동 출석·정정
 
 - `POST /api/admin/dojos/:dojoId/members/:memberId/attendances`: `{reason}`만 받는다. 날짜·회원권 예외를 입력할 수 없다. 서버 한국 날짜, 현재 회원·이용기간·실제 휴회·환불 상태를 공통 순수 규칙으로 판정한다.
-- `PATCH /api/admin/dojos/:dojoId/members/:memberId/attendances/:attendanceId`: `{version,checkedInAt,reason}`. 기존 날짜·회원·ID·등록 경로는 보존하며 기존 한국 날짜 안의 미래가 아닌 시각으로 정정한다. 탈퇴하지 않은 회원은 환불된 회원권에 연결된 과거 출석 시각도 정정할 수 있다. 탈퇴한 회원의 기존 출석은 권한이 있는 관리자가 조회할 수 있다. 새 정정 요청에서 이미 탈퇴한 회원이면 `404`, 출석 조회 후 저장 전에 탈퇴했으면 `409`로 거절한다. 두 경우 모두 출석과 정정·멱등 기록에 변경을 남기지 않는다. [#259 탈퇴 회원 정책](https://github.com/ninezero90hy/bjj-member-manager/issues/259#user-content-259-case-9)
+- `PATCH /api/admin/dojos/:dojoId/members/:memberId/attendances/:attendanceId`: `{version,checkedInAt,reason}`. 기존 날짜·회원·ID·등록 경로는 보존하며 기존 한국 날짜 안의 미래가 아닌 시각으로 정정한다. 탈퇴하지 않은 회원은 환불된 회원권에 연결된 과거 출석 시각도 정정할 수 있다. 탈퇴한 회원의 기존 출석은 권한이 있는 관리자가 조회할 수 있다. 새 정정 요청에서 이미 탈퇴한 회원이면 `404`, 출석 조회 후 저장 전에 탈퇴했으면 `409`로 거절한다. 두 경우 모두 탈퇴를 사유로 안내하고 출석과 정정·멱등 기록에 변경을 남기지 않는다. 이미 탈퇴한 회원은 정정 버튼을 숨긴다. 열어 둔 모달에서 탈퇴가 확인되면 알림을 닫은 뒤 최신 출석 이력을 조회한다. [#259 탈퇴 회원 정책](https://github.com/ninezero90hy/bjj-member-manager/issues/259#user-content-259-case-9)
 - `GET /api/admin/dojos/:dojoId/members/:memberId/attendances/changes`: 생성/정정 감사·처리 관리자·시각·사유·이전/이후 원문을 전량 조회하며 화면에는 한국 시각의 전후 값을 표시한다.
 
 Origin·CSRF·현재 세션·지점 권한을 검사하고 저장 batch 안에서 다시 권한과 회원/기간 또는 출석 버전을 검사한다. 수동 출석은 생성 예약·하루 한 건 출석·생성 감사·실제 저장 ID/최초 시각의 멱등 결과를 한 batch로 확정한다. 같은 날 새 유효 요청은 기존 ID/시각과 `already_checked_in`을 반환하고 생성 감사를 추가하지 않는다. 정정은 명시적 버전 증가·이전/이후 감사·멱등 결과를 원자적으로 확정하며 기존 기록을 삭제하지 않는다. SQL 실패는 모두 롤백한다.
