@@ -1,11 +1,17 @@
 import { membershipAttendanceWeek, phoneLastFour } from '../src/domain/membership.ts'
+import { createMembershipRefundStore } from '../workers/memberships/refunds.ts'
+import { createMemberQueryStore } from '../workers/members/queries.ts'
 import { createAdminAttendanceStore } from '../workers/attendance/admin-store.ts'
 import {
   readAdminAttendanceMembers,
   readAdminAttendanceMemberRange,
 } from '../workers/attendance/admin-queries.ts'
 import assert from 'node:assert/strict'
-import type { D1Database } from '@cloudflare/workers-types'
+import type {
+  D1Database,
+  D1PreparedStatement,
+  D1SessionConstraint,
+} from '@cloudflare/workers-types'
 import type { MemberActor } from '../workers/members/registration.ts'
 import { AuthError, credentialHash, isRecord, randomCredential } from '../workers/auth/http.ts'
 import { requireDeviceIdentity } from '../workers/devices/access.ts'
@@ -764,6 +770,212 @@ export async function verifyAttendanceEligibility(database: D1Database, actor: M
   console.log('출석 자격의 확정 시작·종료일·환불·선택 만료·회원 버전·탈퇴·기기 해제 검증 통과.')
 }
 
+/** 먼저 반환할 빈 멱등 조회를 읽고, 이어지는 자격 조회 전에 다른 요청을 확정한다. */
+function afterFirstAttendanceReplayRead(
+  database: D1Database,
+  source: 'admin' | 'kiosk',
+  complete: () => Promise<void>,
+): D1Database {
+  let intercepted = false
+  async function afterRead<T>(read: Promise<T>): Promise<T> {
+    const result = await read
+    intercepted = true
+    await complete()
+    return result
+  }
+  return new Proxy(database, {
+    get(database, property, receiver) {
+      if (property !== 'withSession') return Reflect.get(database, property, receiver)
+      return (constraint: D1SessionConstraint) => {
+        const session = database.withSession(constraint)
+        if (intercepted) return session
+        return new Proxy(session, {
+          get(session, method, receiver) {
+            if (source === 'admin' && method === 'batch')
+              return (statements: D1PreparedStatement[]) => afterRead(session.batch(statements))
+            if (source === 'kiosk' && method === 'prepare')
+              return (sql: string) => ({
+                bind: (...bindings: unknown[]) => ({
+                  first: () =>
+                    afterRead(
+                      session
+                        .prepare(sql)
+                        .bind(...bindings)
+                        .first(),
+                    ),
+                }),
+              })
+            return Reflect.get(session, method, receiver)
+          },
+        })
+      }
+    },
+  })
+}
+
+async function verifyLastSessionSameKey(database: D1Database, actor: MemberActor) {
+  for (const [source, phone] of [
+    ['admin', '01099119461'],
+    ['kiosk', '01099119462'],
+  ] as const) {
+    const fixture = await attendanceFixture(database, actor, phone)
+    await database
+      .prepare(
+        `UPDATE membership_periods SET membership_type='sessions', weekly_attendance_days=NULL,
+        remaining_sessions=1, import_source='synthetic verified statement',
+        import_total_sessions=1, import_initial_remaining_sessions=1 WHERE id=?`,
+      )
+      .bind(fixture.periodId)
+      .run()
+    const today = '2026-10-07'
+    const key = `same-key-last-session-${source}`
+    const check = (binding: D1Database, idempotencyKey: string) =>
+      source === 'admin'
+        ? createAdminAttendanceStore(binding).checkIn(
+            actor,
+            'rouge-suwon',
+            fixture.memberId,
+            { reason: '가상 마지막 출석' },
+            idempotencyKey,
+            today,
+            ATTENDANCE_NOW,
+          )
+        : checkInKiosk(
+            binding,
+            fixture.identity,
+            fixture.token,
+            idempotencyKey,
+            today,
+            ATTENDANCE_NOW,
+          )
+    const receipts: Awaited<ReturnType<typeof check>>[] = []
+    const interleaved = afterFirstAttendanceReplayRead(database, source, async () => {
+      receipts.push(await check(database, key))
+    })
+    const replay = await check(interleaved, key)
+    assert.equal(receipts.length, 1)
+    assert.equal(receipts[0].outcome, 'created')
+    assert.deepEqual(replay, { ...receipts[0], replayed: true })
+    await assert.rejects(() => check(database, `${key}-new`), {
+      code: 'MEMBERSHIP_SESSIONS_EXHAUSTED',
+    })
+    const records = await database
+      .prepare(
+        `SELECT (SELECT count(*) FROM attendances WHERE member_id=?) AS attendances,
+        (SELECT count(*) FROM membership_session_ends WHERE period_id=?) AS ends,
+        (SELECT remaining_sessions FROM membership_periods WHERE id=?) AS remaining`,
+      )
+      .bind(fixture.memberId, fixture.periodId, fixture.periodId)
+      .first()
+    assert.deepEqual(records, { attendances: 1, ends: 1, remaining: 0 })
+  }
+  console.log('관리자·키오스크 마지막 1회 경합: 동일 키 성공 재확인과 새 키의 만료 거절 검증 통과.')
+}
+
+/** 환불 기록과 동시에 이용이 끝나는지 상품 유형과 사용 여부별로 확인한다. */
+async function verifyRefundAttendanceMatrix(database: D1Database, actor: MemberActor) {
+  const dojoId = 'rouge-suwon'
+  const today = '2026-10-07'
+  const manual = createAdminAttendanceStore(database)
+  const queries = createMemberQueryStore(database)
+  const refunds = createMembershipRefundStore(database, 'request')
+  for (const [type, used, phone] of [
+    ['months', false, '01099119471'],
+    ['months', true, '01099119472'],
+    ['sessions', false, '01099119473'],
+    ['sessions', true, '01099119474'],
+  ] as const) {
+    const fixture = await attendanceFixture(database, actor, phone)
+    await database
+      .prepare(
+        "UPDATE membership_periods SET start_date='2026-10-01', end_date='2026-10-12' WHERE id=?",
+      )
+      .bind(fixture.periodId)
+      .run()
+    if (type === 'sessions')
+      await database
+        .prepare(
+          `UPDATE membership_periods SET membership_type='sessions',weekly_attendance_days=NULL,
+          remaining_sessions=2, import_source='synthetic verified statement', import_total_sessions=2,
+          import_initial_remaining_sessions=2 WHERE id=?`,
+        )
+        .bind(fixture.periodId)
+        .run()
+    const key = `refund-attendance-${type}-${used ? 'used' : 'unused'}`
+    const input = { reason: '가상 환불 대상 출석' }
+    if (used) {
+      const prior = await manual.checkIn(
+        actor,
+        dojoId,
+        fixture.memberId,
+        input,
+        `${key}-before`,
+        today,
+        ATTENDANCE_NOW,
+      )
+      assert.equal(prior.outcome, 'created')
+    }
+    const current = await queries.find(actor, dojoId, fixture.memberId, today, ATTENDANCE_NOW)
+    assert(current?.membership && current.currentPeriodVersion)
+    await refunds.refund(
+      actor,
+      dojoId,
+      fixture.memberId,
+      {
+        memberVersion: current.version,
+        periodId: fixture.periodId,
+        periodVersion: current.currentPeriodVersion,
+        refundDate: '2026-10-06',
+        reason: '가상 유형별 환불',
+      },
+      `${key}-refund`,
+      ATTENDANCE_NOW,
+    )
+    const refunded = await queries.find(actor, dojoId, fixture.memberId, today, ATTENDANCE_NOW)
+    assert(refunded?.membership)
+    assert.equal(refunded.membership.refundEndedOn, today)
+    assert.equal(refunded.membership.endDate, '2026-10-12')
+    // 가상 기기 토큰을 최신 회원 버전에 연결해 조회 경합과 환불 거절을 분리한다.
+    await database
+      .prepare('UPDATE kiosk_selection_tokens SET member_version=? WHERE token_hash=?')
+      .bind(refunded.version, fixture.tokenHash)
+      .run()
+    await assert.rejects(
+      () =>
+        manual.checkIn(
+          actor,
+          dojoId,
+          fixture.memberId,
+          input,
+          `${key}-admin`,
+          today,
+          ATTENDANCE_NOW,
+        ),
+      { code: 'MEMBERSHIP_REFUNDED' },
+    )
+    await assert.rejects(
+      () =>
+        checkInKiosk(
+          database,
+          fixture.identity,
+          fixture.token,
+          `${key}-kiosk`,
+          today,
+          ATTENDANCE_NOW,
+        ),
+      { code: 'MEMBERSHIP_REFUNDED' },
+    )
+    const count = await database
+      .prepare('SELECT count(*) AS total FROM attendances WHERE member_id=?')
+      .bind(fixture.memberId)
+      .first<{ total: number }>()
+    assert.equal(count?.total, used ? 1 : 0)
+  }
+  console.log(
+    '개월권·횟수권과 사용·미사용 4개 조합: 환불 직후 관리자·키오스크 출석 차단 및 날짜 보존 검증 통과.',
+  )
+}
+
 /** 양쪽 저장의 마지막 1회 경합·같은 주 기존 행 합산·상품 선택과 상세 전체를 확인한다. */
 export async function verifyTypedAttendance(database: D1Database, actor: MemberActor) {
   const dojoId = 'rouge-suwon'
@@ -783,6 +995,8 @@ export async function verifyTypedAttendance(database: D1Database, actor: MemberA
     .run()
   const weekActor = { ...actor, credential }
   const today = '2026-10-07'
+  await verifyLastSessionSameKey(database, actor)
+  await verifyRefundAttendanceMatrix(database, actor)
   const sessions = await attendanceFixture(database, actor)
   await database
     .prepare('UPDATE members SET phone=?,phone_last4=? WHERE id=?')
@@ -799,30 +1013,32 @@ export async function verifyTypedAttendance(database: D1Database, actor: MemberA
     .run()
   const manual = createAdminAttendanceStore(database)
   const input = { reason: '가상 계약 출석' }
-  const [kiosk, admin] = await Promise.all([
-    checkInKiosk(
-      database,
-      sessions.identity,
-      sessions.token,
-      'typed-session-kiosk-key',
-      today,
-      ATTENDANCE_NOW,
-    ),
-    manual.checkIn(
-      actor,
-      dojoId,
-      sessions.memberId,
-      input,
-      'typed-session-admin-key',
-      today,
-      ATTENDANCE_NOW,
-    ),
-  ])
-  assert.equal(kiosk.attendanceId, admin.attendanceId)
-  assert.deepEqual([kiosk.outcome, admin.outcome].sort(), ['already_checked_in', 'created'])
-  assert.equal(kiosk.remainingSessions, 0)
-  assert.equal(kiosk.endDate, today)
-  assert.equal(kiosk.remainingDays, 1)
+  const kioskCheck = (key: string) =>
+    checkInKiosk(database, sessions.identity, sessions.token, key, today, ATTENDANCE_NOW)
+  const adminCheck = (key: string) =>
+    manual.checkIn(actor, dojoId, sessions.memberId, input, key, today, ATTENDANCE_NOW)
+  const kioskKey = 'typed-session-kiosk-key'
+  const adminKey = 'typed-session-admin-key'
+  const [kiosk, admin] = await Promise.allSettled([kioskCheck(kioskKey), adminCheck(adminKey)])
+  const winner = kiosk.status === 'fulfilled' ? kiosk : admin
+  const loser = kiosk.status === 'fulfilled' ? admin : kiosk
+  assert.equal(winner.status, 'fulfilled')
+  assert.equal(loser.status, 'rejected')
+  const rejection: unknown = loser.reason
+  assert(rejection instanceof AuthError)
+  assert.equal(rejection.code, 'MEMBERSHIP_SESSIONS_EXHAUSTED')
+  assert.equal(winner.value.outcome, 'created')
+  if (kiosk.status === 'fulfilled') assert.equal(kiosk.value.remainingSessions, 0)
+  const winnerCheck = kiosk.status === 'fulfilled' ? kioskCheck : adminCheck
+  const winnerKey = kiosk.status === 'fulfilled' ? kioskKey : adminKey
+  assert.deepEqual(await winnerCheck(winnerKey), { ...winner.value, replayed: true })
+  const saved = await database
+    .prepare(
+      'SELECT idempotency_key AS key FROM idempotency_requests WHERE idempotency_key IN (?,?)',
+    )
+    .bind(kioskKey, adminKey)
+    .all<{ key: string }>()
+  assert.deepEqual(saved.results, [{ key: winnerKey }])
   assert.equal(
     (
       await database
@@ -847,20 +1063,6 @@ export async function verifyTypedAttendance(database: D1Database, actor: MemberA
       ),
     (error: unknown) => error instanceof AuthError && error.code === 'MEMBERSHIP_EXPIRED',
   )
-  assert.equal(
-    (
-      await checkInKiosk(
-        database,
-        sessions.identity,
-        sessions.token,
-        'typed-session-kiosk-key',
-        today,
-        ATTENDANCE_NOW,
-      )
-    ).replayed,
-    true,
-  )
-
   const monthly = await attendanceFixture(database, actor)
   await database
     .prepare('UPDATE members SET phone=?,phone_last4=? WHERE id=?')

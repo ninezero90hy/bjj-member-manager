@@ -307,11 +307,54 @@ export async function verifyPurchaseHistoryBoundaries(database: D1Database) {
         dateExpiredActor,
       ),
   )
-  const renewal = await member('positive-renewal', 2)
-  const renewalBefore = await loadVersion(renewal)
-  const renewalActor = await actorAt('2026-12-05')
-  const renewalInput = {
-    ...renewalBefore,
+  for (const [label, remaining] of [
+    ['purchase-after-calendar-expiry', 2],
+    ['purchase-after-imported-zero-expiry', 0],
+  ] as const) {
+    const id = await member(label, remaining, '2026-12-31')
+    const previous = await loadVersion(id)
+    const yearEndActor = await actorAt('2026-12-31')
+    const before = await readDatabaseSnapshot(database)
+    await assert.rejects(
+      () =>
+        buy(label, '2026-12-31', 'sessions', '2027-01-01', '2027-01-31', undefined, yearEndActor),
+      { code: 'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED' },
+    )
+    assert.deepEqual(await readDatabaseSnapshot(database), before)
+    await buy(label, '2027-01-01', 'sessions', '2027-01-01', '2027-01-31')
+    assert.notEqual((await loadVersion(id)).periodId, previous.periodId)
+    const old = await database
+      .prepare(
+        'SELECT remaining_sessions AS remaining, sessions_ended_on AS endedOn FROM membership_periods WHERE id=?',
+      )
+      .bind(previous.periodId)
+      .first()
+    assert.deepEqual(old, { remaining, endedOn: null })
+  }
+  for (const [label, registeredDay, startDay] of [
+    ['purchase-requested-later-start', '2026-12-21', '2027-01-01'],
+    ['purchase-recorded-late', '2027-01-05', '2026-12-22'],
+  ] as const) {
+    const id = await member(label, 2, '2026-12-31')
+    const previous = await loadVersion(id)
+    await exhaust(label, '2026-12-21')
+    await buy(label, registeredDay, 'sessions', startDay, '2027-01-31')
+    const current = await loadVersion(id)
+    assert.notEqual(current.periodId, previous.periodId)
+    const purchase = await database
+      .prepare(
+        `SELECT calculated_start_date AS startDay, purchased_at AS registeredAt,
+        initial_remaining_sessions AS remaining FROM membership_purchases WHERE period_id=?`,
+      )
+      .bind(current.periodId)
+      .first()
+    assert.deepEqual(purchase, { startDay, registeredAt: instant(registeredDay), remaining: 5 })
+  }
+  console.log('횟수권 자연 만료·이관 0회 연도 경계, 늦은 시작일과 지연 등록 기록 검증 통과.')
+
+  const activeSessions = await member('positive-renewal', 2)
+  const advanceInput = {
+    ...(await loadVersion(activeSessions)),
     productId: sessions.targetId,
     productVersion: 1,
     method: 'cash' as const,
@@ -320,32 +363,23 @@ export async function verifyPurchaseHistoryBoundaries(database: D1Database) {
     termsConfirmed: true as const,
     sessionPurchase: { startDate: '2026-12-21', endDate: '2027-01-20' },
   }
-  const firstRenewal = await store.purchases.purchase(
-    renewalActor,
-    dojoId,
-    renewal,
-    renewalInput,
-    'positive-renewal-replay',
-    instant('2026-12-05'),
-  )
-  assert.deepEqual(
-    await store.purchases.purchase(
-      renewalActor,
-      dojoId,
-      renewal,
-      renewalInput,
-      'positive-renewal-replay',
-      instant('2026-12-05'),
-    ),
-    firstRenewal,
-  )
-  const renewalAfter = await loadVersion(renewal)
-  assert.equal(renewalAfter.periodId, renewalBefore.periodId)
-  const renewalBalance = await database
-    .prepare('SELECT remaining_sessions AS remaining FROM membership_periods WHERE id=?')
-    .bind(renewalBefore.periodId)
-    .first<{ remaining: number }>()
-  assert.equal(renewalBalance?.remaining, 7)
+  const advanceActor = await actorAt('2026-12-05')
+  const beforeAdvance = await readDatabaseSnapshot(database)
+  for (const key of ['advance-attempt', 'advance-retry', 'advance-attempt']) {
+    await assert.rejects(
+      () =>
+        store.purchases.purchase(
+          advanceActor,
+          dojoId,
+          activeSessions,
+          advanceInput,
+          key,
+          instant('2026-12-05'),
+        ),
+      { code: 'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED' },
+    )
+  }
+  assert.deepEqual(await readDatabaseSnapshot(database), beforeAdvance)
 
   // 최초 구매 스냅샷 이후 권한을 철회하고 거절 뒤 업무 원장이 그대로인지 확인한다.
   const authorizationFailures: string[] = []

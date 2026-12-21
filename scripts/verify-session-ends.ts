@@ -92,8 +92,8 @@ function interceptWrite(
   return { database: interleaved, intercepted: () => intercepted }
 }
 
-/** 실제 D1의 양수 횟수권 연장과 두 출석 경로의 쓰기 순서를 바꿔 검증한다. */
-async function verifyAttendanceDuringRenewal(
+/** 새 횟수권 선구매 차단이 두 출석 경로의 자격과 기존 횟수를 바꾸지 않는지 확인한다. */
+async function verifyAttendanceDuringBlockedPurchase(
   database: D1Database,
   actor: MemberActor,
   productId: string,
@@ -180,7 +180,7 @@ async function verifyAttendanceDuringRenewal(
     const initial = await readCurrent()
     assert.equal(initial.membership.terms?.type, 'sessions')
     assert.equal(initial.membership.terms.remainingSessions, 1)
-    const renewedBalance = interveningChange === 'session-adjustment' ? 7 : 6
+    const originalBalance = interveningChange === 'session-adjustment' ? 2 : 1
     const kioskRequest = (path: string, body: unknown) =>
       new Request(`${ORIGIN}/api/kiosk/${path}?branchId=${DOJO}`, {
         method: 'POST',
@@ -249,28 +249,26 @@ async function verifyAttendanceDuringRenewal(
           BEFORE_MIDNIGHT,
         )
       const { memberVersion, periodId, periodVersion } = await readCurrent()
-      await purchases.purchase(
-        actor,
-        DOJO,
-        member.id,
-        {
-          ...initialPurchase,
-          memberVersion,
-          periodId,
-          periodVersion,
-          sessionPurchase: { startDate: EXTENSION_START, endDate: EXTENSION_END },
-        },
-        `${key}-extend`,
-        BEFORE_MIDNIGHT,
+      const before = await readDatabaseSnapshot(database)
+      await assert.rejects(
+        () =>
+          purchases.purchase(
+            actor,
+            DOJO,
+            member.id,
+            {
+              ...initialPurchase,
+              memberVersion,
+              periodId,
+              periodVersion,
+              sessionPurchase: { startDate: EXTENSION_START, endDate: EXTENSION_END },
+            },
+            `${key}-extend`,
+            BEFORE_MIDNIGHT,
+          ),
+        (error: unknown) => isRecord(error) && error.code === 'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED',
       )
-      const expanded = await readCurrent()
-      assert.equal(expanded.periodId, initial.periodId)
-      assert.equal(expanded.membership.endDate, EXTENSION_END)
-      assert.deepEqual(expanded.membership.terms, {
-        type: 'sessions',
-        totalSessions: 10,
-        remainingSessions: renewedBalance,
-      })
+      assert.deepEqual(await readDatabaseSnapshot(database), before)
     }
     if (timing === 'before-request') await extend()
     const interleaved = interceptWrite(database, 'INSERT INTO attendances(', extend)
@@ -308,7 +306,7 @@ async function verifyAttendanceDuringRenewal(
       assert(isRecord(error))
       assert.equal(error.code, source === 'kiosk' ? 'SELECTION_EXPIRED' : 'CONFLICT', scenario)
     }
-    const remainingSessions = interveningChange ? renewedBalance : renewedBalance - 1
+    const remainingSessions = interveningChange ? originalBalance : originalBalance - 1
     if (!interveningChange) {
       assert.equal(response.status, 200, scenario)
       const parseReceipt = (body: unknown) =>
@@ -318,7 +316,7 @@ async function verifyAttendanceDuringRenewal(
       if (source === 'kiosk') {
         assert('endDate' in original)
         assert.equal(original.remainingSessions, remainingSessions)
-        assert.equal(original.endDate, EXTENSION_END)
+        assert.equal(original.endDate, END_DATE)
       }
       const replay = await attend(database)
       assert.equal(replay.status, 200)
@@ -327,28 +325,24 @@ async function verifyAttendanceDuringRenewal(
 
     const latest = await readCurrent()
     assert.equal(latest.periodId, initial.periodId)
-    assert.equal(latest.membership.endDate, EXTENSION_END)
-    assert.equal(latest.membership.sessionsEndedOn, undefined)
+    assert.equal(latest.membership.endDate, interveningChange ? ORIGINAL_END : END_DATE)
+    assert.equal(latest.membership.sessionsEndedOn, interveningChange ? undefined : END_DATE)
     assert.deepEqual(latest.membership.terms, {
       type: 'sessions',
-      totalSessions: 10,
+      totalSessions: 5,
       remainingSessions,
     })
     const records = await history.read(actor, DOJO, member.id, 1, BEFORE_MIDNIGHT)
     assert(records)
-    assert.equal(records.purchases.length, 2)
-    assert.equal(
-      records.purchases.find((purchase) => purchase.calculatedStartDate === EXTENSION_START)
-        ?.periodId,
-      initial.periodId,
-    )
-    assert.equal(records.sessionEnds?.length ?? 0, 0)
+    assert.equal(records.purchases.length, 1)
+    assert.equal(records.purchases[0].periodId, initial.periodId)
+    assert.equal(records.sessionEnds?.length ?? 0, interveningChange ? 0 : 1)
     assert.equal(records.sessionAttendances?.length ?? 0, interveningChange ? 0 : 1, scenario)
     if (!interveningChange)
       assert.equal(records.sessionAttendances?.[0]?.remainingSessions, remainingSessions)
   }
   console.log(
-    '횟수권 연장 경합: 기존 기기 토큰·진행 중 기기/관리자 출석에서 합산 잔여 1회 차감, 멱등 재확인, 회원 수정·잔여 조정이 섞인 경합 차단 확인.',
+    '횟수권 선구매 차단 경합: 기존 기기 토큰·진행 중 출석의 실제 1회 차감과 멱등, 다른 회원 변경 및 잔여 조정 버전 충돌 확인.',
   )
 }
 
@@ -391,20 +385,37 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
     'session-end-product',
     BEFORE_MIDNIGHT,
   )
+  const device = await createDeviceStore(database).register(
+    actor,
+    DOJO,
+    { name: '재구매 첫 출석 가상 태블릿' },
+    'session-restart-device',
+    BEFORE_MIDNIGHT,
+  )
+  const deviceCredential = randomCredential()
+  await rotateDeviceCredential(
+    database,
+    actor,
+    DOJO,
+    device.targetId,
+    { version: 1, credential: deviceCredential },
+    'session-restart-credential',
+    BEFORE_MIDNIGHT,
+  )
   const history = createMemberHistoryStore(database)
   const queries = createMemberQueryStore(database)
   const savedEnds: { memberId: string; event: MembershipSessionEndHistory }[] = []
-  for (const [source, initial, repurchaseType] of [
-    ['attendance', 1, 'sessions'],
-    ['adjustment', 3, 'sessions'],
-    ['adjustment', 3, 'months'],
+  for (const [source, initial, repurchaseType, lastFour] of [
+    ['attendance', 1, 'sessions', '4221'],
+    ['adjustment', 3, 'sessions', '4222'],
+    ['adjustment', 3, 'months', '4223'],
   ] as const) {
     const key = `session-end-${source}-${repurchaseType}`
     const name = `소진 검증 가상 회원 ${source} ${repurchaseType}`
     const member = await createMemberRegistrationStore(database).register(
       actor,
       DOJO,
-      { name, phone: '01000122222', registeredDate: FIRST_DATE, note: '' },
+      { name, phone: `0100012${lastFour}`, registeredDate: FIRST_DATE, note: '' },
       `${key}-member`,
       BEFORE_MIDNIGHT,
     )
@@ -500,15 +511,11 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
       closingResponses.push(await finish())
     })
     const staleExtension = await mutation(
-      'purchases',
+      'membership-schedule',
       'stale-extension-after-end',
-      {
-        ...purchaseInput,
-        ...beforeVersion,
-        sessionPurchase: { startDate: EXTENSION_START, endDate: EXTENSION_END },
-      },
+      { ...beforeVersion, endDate: EXTENSION_END, reason: ADJUSTMENT_REASON },
       BEFORE_MIDNIGHT,
-      'POST',
+      'PATCH',
       interleaved.database,
     )
     assert.equal(interleaved.intercepted(), true, source)
@@ -533,10 +540,8 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
       assert.equal(lastAttendance.outcome, 'created')
       assert.deepEqual(parseAttendanceReceipt(replay, DOJO), { ...lastAttendance, replayed: true })
       const confirmed = await checkIn('same-date-before-purchase')
-      assert.equal(confirmed.status, 200)
-      const duplicate = parseAttendanceReceipt(await confirmed.json(), DOJO)
-      assert.equal(duplicate.outcome, 'already_checked_in')
-      assert.equal(duplicate.attendanceId, lastAttendance.attendanceId)
+      assert.equal(confirmed.status, 409)
+      assert.match(await confirmed.text(), /MEMBERSHIP_SESSIONS_EXHAUSTED/)
     }
     if (source === 'adjustment') assert.deepEqual(replay, receipt)
 
@@ -731,7 +736,17 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
     assert.match(await sameDatePurchase.text(), new RegExp(PURCHASE_START_OVERLAP_CODE))
     assert.deepEqual(await readDatabaseSnapshot(database), unchanged)
 
-    assert.equal((await repair(RESTART_DATE, 'purchase-restart-date')).status, 200)
+    const concurrentPurchases = await Promise.all([
+      repair(RESTART_DATE, 'purchase-restart-date'),
+      repair(RESTART_DATE, 'purchase-restart-race'),
+    ])
+    assert.deepEqual(concurrentPurchases.map(({ status }) => status).sort(), [200, 409])
+    const winnerIndex = concurrentPurchases.findIndex(({ status }) => status === 200)
+    const winnerSuffix = ['purchase-restart-date', 'purchase-restart-race'][winnerIndex]
+    const originalPurchaseReceipt: unknown = await concurrentPurchases[winnerIndex].json()
+    const purchaseReplay = await repair(RESTART_DATE, winnerSuffix)
+    assert.equal(purchaseReplay.status, 200)
+    assert.deepEqual(await purchaseReplay.json(), originalPurchaseReceipt)
     const upcoming = await lookup()
     assert(upcoming?.membership)
     assert.equal(upcoming.status, 'upcoming')
@@ -742,6 +757,15 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
       totalSessions: 5,
       remainingSessions: 5,
     })
+    const nextPurchase = await mutation('purchases', 'second-before-start', {
+      ...purchaseInput,
+      memberVersion: upcoming.version,
+      periodId: upcoming.membership.id,
+      periodVersion: upcoming.currentPeriodVersion,
+      sessionPurchase: { startDate: '2027-02-01', endDate: '2027-02-28' },
+    })
+    assert.equal(nextPurchase.status, 409)
+    assert.match(await nextPurchase.text(), /MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED/)
     const oldDayCheckIn = await checkIn('same-date-after-purchase')
     assert.equal(oldDayCheckIn.status, 409)
     assert.match(await oldDayCheckIn.text(), /MEMBERSHIP_NOT_STARTED/)
@@ -750,9 +774,43 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
     assert.deepEqual(await replayAfterPurchase.json(), replay)
     assert.deepEqual((await lookup())?.membership?.terms, upcoming.membership.terms)
 
-    const firstNewDay = await checkIn('first-new-day', AT_MIDNIGHT)
-    assert.equal(firstNewDay.status, 200)
-    const firstNew = parseAttendanceReceipt(await firstNewDay.json(), DOJO)
+    const checkInKioskOnRestart = async () => {
+      const request = (path: string, body: unknown) =>
+        new Request(`${ORIGIN}/api/kiosk/${path}?branchId=${DOJO}`, {
+          method: 'POST',
+          headers: {
+            Origin: ORIGIN,
+            Cookie: `bjj_kiosk=${deviceCredential}`,
+            'Content-Type': 'application/json',
+            'Idempotency-Key': `${key}-first-new-day-kiosk`,
+            [KIOSK_RECEIPT_TERMS_HEADER]: '1',
+          },
+          body: JSON.stringify(body),
+        })
+      const kioskEnvironment = { ...environment, TEST_TODAY: RESTART_DATE }
+      const candidates = await kioskLookupResponse(
+        request('member-lookups', { lastFour }),
+        kioskEnvironment,
+        AT_MIDNIGHT,
+      )
+      assert.equal(candidates.status, 200)
+      const { candidates: matches } = parseKioskLookup(await candidates.json())
+      assert.equal(matches.length, 1)
+      const response = await kioskAttendanceResponse(
+        request('check-ins', { selectionToken: matches[0].selectionToken }),
+        kioskEnvironment,
+        AT_MIDNIGHT,
+      )
+      assert.equal(response.status, 200)
+      return parseKioskAttendance(await response.json())
+    }
+    const checkInManuallyOnRestart = async () => {
+      const response = await checkIn('first-new-day', AT_MIDNIGHT)
+      assert.equal(response.status, 200)
+      return parseAttendanceReceipt(await response.json(), DOJO)
+    }
+    const firstNew =
+      source === 'adjustment' ? await checkInKioskOnRestart() : await checkInManuallyOnRestart()
     assert.equal(firstNew.attendanceDate, RESTART_DATE)
     assert.equal(firstNew.outcome, 'created')
     const duplicate = await checkIn('duplicate-new-day', AT_MIDNIGHT)
@@ -805,6 +863,6 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
   console.log(
     '인증 D1 횟수 소진: 출석·조정 원자 롤백, 즉시 만료·오래된 연장 차단, 당일 개월권·다음 날 횟수권 시작, 첫 차감과 이전 이력 보존 확인.',
   )
-  await verifyAttendanceDuringRenewal(database, actor, sessionProduct.targetId)
+  await verifyAttendanceDuringBlockedPurchase(database, actor, sessionProduct.targetId)
   return savedEnds
 }

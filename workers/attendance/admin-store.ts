@@ -34,7 +34,7 @@ const OWN_ATTENDANCE = 'EXISTS(SELECT 1 FROM idempotency_requests WHERE id=?)'
 /** 수동 출석 예약 직전 현재 회원·기간 버전과 실제 이용 가능한 날짜를 다시 검사한다. */
 export const CURRENT_ADMIN_ATTENDANCE_MEMBER = `EXISTS(SELECT 1 FROM members m JOIN membership_periods p ON p.id=m.current_period_id AND p.dojo_id=m.dojo_id AND p.member_id=m.id
  WHERE m.dojo_id=? AND m.id=? AND m.withdrawn_at IS NULL AND p.id=? AND ${ATTENDANCE_VERSION_ALLOWED} AND p.status='active' AND p.start_date<=? AND p.end_date>=?
- AND ${NO_CURRENT_PAUSE} AND ${ATTENDANCE_CONTRACT_ALLOWED})`
+ AND p.sessions_ended_on IS NULL AND ${NO_CURRENT_PAUSE} AND ${ATTENDANCE_CONTRACT_ALLOWED})`
 
 /** 조회와 경합 검증에 동일한 현재 회원 출석 예약 조건을 구성한다. */
 export function adminAttendanceMemberCondition(
@@ -329,41 +329,48 @@ export function createAdminAttendanceStore(
       )
       const replay = await replayResult(database, actor, dojoId, key, hash, now)
       if (replay) return replay
-      const member = await createMemberQueryStore(database).find(
-        actor,
-        dojoId,
-        memberId,
-        today,
-        now,
-      )
-      if (!member || member.withdrawnAt)
-        throw new AuthError('MEMBER_NOT_FOUND', '출석 가능한 회원을 찾을 수 없습니다.', 404)
-      const eligibility = evaluateAttendanceBaseEligibility(member.membership, today)
-      if (!eligibility.allowed)
-        throw new AuthError(eligibility.code, '현재 회원권으로 출석할 수 없습니다.', 409)
-      if (!member.membership || !member.currentPeriodVersion) throw new Error('현재 기간 없음')
-      const session = database.withSession('first-primary')
-      await requireAttendanceContract(session, dojoId, memberId, member.membership.id, today)
-      return persistAdminAttendance(
-        database,
-        actor,
-        dojoId,
-        memberId,
-        key,
-        hash,
-        validated.reason,
-        today,
-        now,
-        adminAttendanceMemberCondition(
+      try {
+        const member = await createMemberQueryStore(database).find(
+          actor,
           dojoId,
           memberId,
-          member.version,
-          member.membership.id,
-          member.currentPeriodVersion,
           today,
-          dateCondition,
-        ),
-      )
+          now,
+        )
+        if (!member || member.withdrawnAt)
+          throw new AuthError('MEMBER_NOT_FOUND', '출석 가능한 회원을 찾을 수 없습니다.', 404)
+        const eligibility = evaluateAttendanceBaseEligibility(member.membership, today)
+        if (!eligibility.allowed)
+          throw new AuthError(eligibility.code, '현재 회원권으로 출석할 수 없습니다.', 409)
+        if (!member.membership || !member.currentPeriodVersion) throw new Error('현재 기간 없음')
+        const session = database.withSession('first-primary')
+        await requireAttendanceContract(session, dojoId, memberId, member.membership.id, today)
+        return await persistAdminAttendance(
+          database,
+          actor,
+          dojoId,
+          memberId,
+          key,
+          hash,
+          validated.reason,
+          today,
+          now,
+          adminAttendanceMemberCondition(
+            dojoId,
+            memberId,
+            member.version,
+            member.membership.id,
+            member.currentPeriodVersion,
+            today,
+            dateCondition,
+          ),
+        )
+      } catch (error) {
+        if (!(error instanceof AuthError)) throw error
+        const latest = await replayResult(database, actor, dojoId, key, hash, now)
+        if (latest) return latest
+        throw error
+      }
     },
     async correct(
       actor: MemberActor,

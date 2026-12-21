@@ -251,6 +251,7 @@ const pauseColumns: HistoryColumn<MembershipPauseHistory>[] = [
 ]
 const refundColumns: HistoryColumn<MembershipRefundHistory>[] = [
   { heading: '환불일', value: (refund) => refund.refundDate },
+  { heading: '실제 이용 종료일', value: (refund) => refund.endedOn ?? '—' },
   { heading: '사유', value: (refund) => refund.reason.trim() || '—', wrap: true },
 ]
 const scheduleChangeColumn: HistoryColumn<PeriodChangeRow> = {
@@ -671,7 +672,8 @@ function buildSessionHistoryRows(
             change.beforeStartDate === null
               ? ''
               : `이용기간 ${formatPeriod(change.beforeStartDate, change.beforeEndDate)} → ${formatPeriod(change.afterStartDate, change.afterEndDate)}`,
-            refund ? `${refund.refundDate} 환불 · 이용 중지` : '',
+            refund ? `환불일 ${refund.refundDate}` : '',
+            refund?.endedOn ? `실제 이용 종료일 ${refund.endedOn}` : '',
             change.reason,
           ]
             .filter(Boolean)

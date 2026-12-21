@@ -97,7 +97,7 @@ export async function persistAttendance(
         `INSERT INTO idempotency_requests(id,dojo_id,requester_kiosk_device_id,idempotency_key,request_hash,response_status,response_json,created_at,expires_at)
       SELECT ?,?,?,?,?,200,'{}',?,? WHERE EXISTS(SELECT 1 ${CURRENT_SELECTION}
       AND m.id=? AND p.id=? AND ${ATTENDANCE_VERSION_ALLOWED} AND p.status='active' AND p.start_date<=? AND p.end_date>=?
-      AND ${NO_CURRENT_PAUSE} AND ${ATTENDANCE_CONTRACT_ALLOWED} AND ${dateCondition.sql}) ON CONFLICT DO NOTHING`,
+      AND p.sessions_ended_on IS NULL AND ${NO_CURRENT_PAUSE} AND ${ATTENDANCE_CONTRACT_ALLOWED} AND ${dateCondition.sql}) ON CONFLICT DO NOTHING`,
       )
       .bind(
         operationId,
@@ -211,18 +211,25 @@ export async function checkInKiosk(
   const session = database.withSession('first-primary')
   const stored = await readResult(session, identity, key, now)
   if (stored) return confirmedResult(stored, hash, true)
-  const { session: limited } = await reserveKioskRequest(database, identity, now)
-  const eligible = await requireAttendanceEligibility(limited, identity, tokenHash, today, now)
-  return persistAttendance(
-    database,
-    identity,
-    tokenHash,
-    key,
-    hash,
-    eligible,
-    today,
-    now,
-    checkedInAt,
-    dateCondition,
-  )
+  try {
+    const { session: limited } = await reserveKioskRequest(database, identity, now)
+    const eligible = await requireAttendanceEligibility(limited, identity, tokenHash, today, now)
+    return await persistAttendance(
+      database,
+      identity,
+      tokenHash,
+      key,
+      hash,
+      eligible,
+      today,
+      now,
+      checkedInAt,
+      dateCondition,
+    )
+  } catch (error) {
+    if (!(error instanceof AuthError)) throw error
+    const latest = await readResult(database.withSession('first-primary'), identity, key, now)
+    if (latest) return confirmedResult(latest, hash, true)
+    throw error
+  }
 }

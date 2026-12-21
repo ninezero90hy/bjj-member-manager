@@ -3,7 +3,7 @@ import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
 import { useSearchParams } from 'react-router'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { SelectControl } from '../components/SelectControl'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import { AdminSaveConflictDialog } from '../components/AdminSaveConflictDialog'
@@ -24,6 +24,7 @@ import {
   membershipPurchaseStartOverlaps,
   minimumMembershipPurchaseStart,
   planMembershipPurchase,
+  sessionPurchaseBlockReason,
 } from '../domain/membership'
 import { productManagement } from '../services/productManagement'
 import type { MemberProfile } from '../services/memberManagement'
@@ -36,10 +37,7 @@ import {
 
 type ProductList = Awaited<ReturnType<typeof productManagement.list>>
 const paymentLabels = { cash: '현금', card: '카드', bank_transfer: '계좌이체', other: '기타' }
-const purchaseProductNotices = {
-  months: '현재 이용기간에는 개월권만 추가 구매할 수 있습니다.',
-  sessions: '현재 이용기간에는 횟수권만 추가 구매할 수 있습니다.',
-}
+const MONTHS_ONLY_NOTICE = '현재 이용기간에는 개월권만 추가 구매할 수 있습니다.'
 
 function purchasePresentation(member: ManagedMember) {
   if (!member.membership) return { title: '회원권 등록', variant: 'initial' }
@@ -157,19 +155,21 @@ function PurchaseForm({
   const currentCanExtend = membershipPurchaseExtendsPeriod(membership, today)
   const paused = membershipPurchaseIsPaused(membership, today)
   const requiredProductType = currentCanExtend && !paused ? currentType : undefined
-  const productNotice = requiredProductType
-    ? purchaseProductNotices[requiredProductType]
-    : undefined
+  const sessionRestriction = sessionPurchaseBlockReason(membership, today)
+  const productNotice = requiredProductType === 'months' ? MONTHS_ONLY_NOTICE : sessionRestriction
   const availableProducts =
     result?.products.filter(
       (product) =>
-        product.isActive && (!requiredProductType || product.type === requiredProductType),
+        product.isActive &&
+        (!requiredProductType || product.type === requiredProductType) &&
+        (product.type !== 'sessions' || !sessionRestriction),
     ) ?? []
   const selected = availableProducts.find(
     (product) => product.id === selection.id && product.version === selection.productVersion,
   )
   const purchaseBase = membershipPurchaseBaseForProduct(membership, selected?.type, today)
-  const extending = membershipPurchaseExtendsPeriod(purchaseBase, today)
+  const extending =
+    selected?.type === 'months' && membershipPurchaseExtendsPeriod(purchaseBase, today)
   const minimumStart = minimumMembershipPurchaseStart(purchaseBase)
   const showStartDate =
     selected?.type === 'sessions' ||
@@ -183,6 +183,10 @@ function PurchaseForm({
   const endDateBeforeStart = Boolean(
     startDate && selection.endDate && selection.endDate < startDate,
   )
+  const sessionMinimumStart = selected?.type === 'sessions' ? minimumStart : undefined
+  const startDescription = hasStartOverlap
+    ? 'purchase-start-overlap'
+    : sessionMinimumStart && 'purchase-session-minimum-start'
   const outsideDateRange = purchaseBase?.status === 'active' && minimumStart === undefined
   const reservedPause = currentCanExtend
     ? membership?.pauses.find((pause) => pause.startDate > today)
@@ -234,28 +238,17 @@ function PurchaseForm({
     }
   }
   const plan = purchasePlan()
-  const existingSessions =
-    plan?.extending && membership?.terms?.type === 'sessions'
-      ? membership.terms.remainingSessions
-      : 0
-  const savedSessions = sessionPurchase
-    ? existingSessions + sessionPurchase.initialRemainingSessions
-    : undefined
   const purchaseSummary =
     plan && selected
       ? {
           productId: selected.id,
           productVersion: selected.version,
           extendedPeriodId: plan.extending ? membership?.id : undefined,
-          retainedTerms:
-            plan.extending && selected.type === 'sessions' ? membership?.terms : undefined,
           currentPeriod: membership ? `${membership.startDate} ~ ${membership.endDate}` : '없음',
           calculatedStartDate: plan.calculatedStartDate,
           calculatedEndDate: plan.calculatedEndDate,
           savedPeriod: `${plan.periodStartDate} ~ ${plan.periodEndDate} (${plan.extending ? '기존 기간 연장' : '새 기간 등록'})`,
-          existingSessions,
           initialRemainingSessions: sessionPurchase?.initialRemainingSessions,
-          savedSessions,
         }
       : undefined
   const summaryKey = purchaseSummary ? JSON.stringify(purchaseSummary) : undefined
@@ -513,7 +506,7 @@ function PurchaseForm({
                     value={startDate ?? ''}
                     readOnly={readonlyStart}
                     aria-invalid={Boolean(hasStartOverlap)}
-                    aria-describedby={hasStartOverlap ? 'purchase-start-overlap' : undefined}
+                    aria-describedby={startDescription}
                     onChange={(event) => {
                       if (conflict?.startOverlaps)
                         setConflict({ ...conflict, startOverlaps: false })
@@ -533,6 +526,11 @@ function PurchaseForm({
                   >
                     <TriangleAlert size={14} aria-hidden="true" />
                     {MEMBERSHIP_PURCHASE_START_OVERLAP}
+                  </p>
+                )}
+                {!hasStartOverlap && sessionMinimumStart && (
+                  <p id="purchase-session-minimum-start" className="field-hint">
+                    {sessionMinimumStart}부터 선택할 수 있습니다.
                   </p>
                 )}
               </div>
@@ -629,30 +627,16 @@ function PurchaseForm({
                     <dt>이번 구매 마지막 이용일</dt>
                     <dd>{plan.calculatedEndDate}</dd>
                   </div>
-                  {selected?.type === 'sessions' && sessionPurchase && (
-                    <>
-                      {plan.extending && (
-                        <div>
-                          <dt>구매 전 남은 횟수</dt>
-                          <dd>{existingSessions}회</dd>
-                        </div>
-                      )}
-                      <div>
-                        <dt>초기 남은 횟수</dt>
-                        <dd>{sessionPurchase.initialRemainingSessions}회</dd>
-                      </div>
-                    </>
+                  {sessionPurchase && (
+                    <div>
+                      <dt>초기 남은 횟수</dt>
+                      <dd>{sessionPurchase.initialRemainingSessions}회</dd>
+                    </div>
                   )}
                   <div className="purchase-period-result">
                     <dt>저장 후 전체 이용기간</dt>
                     <dd>{purchaseSummary.savedPeriod}</dd>
                   </div>
-                  {sessionPurchase && (
-                    <div>
-                      <dt>저장 후 남은 횟수</dt>
-                      <dd>{savedSessions}회</dd>
-                    </div>
-                  )}
                 </dl>
               </div>
             )}
@@ -796,6 +780,8 @@ export function MembershipPurchasePanel({
   onSaved: () => void
   pauseRestriction?: string
 }) {
+  const noticeId = useId()
+  const sessionRestriction = sessionPurchaseBlockReason(member.membership, today)
   const [query, setQuery] = useSearchParams()
   const [opened, setOpened] = useState(query.get('purchase') === '1')
   const [started, setStarted] = useState(opened)
@@ -816,7 +802,8 @@ export function MembershipPurchasePanel({
         size="lg"
         variant="default"
         data-summary-purchase={variant}
-        disabled={!!pauseRestriction}
+        disabled={!!pauseRestriction || !!sessionRestriction}
+        aria-describedby={sessionRestriction ? noticeId : undefined}
         onClick={() => {
           setStarted(true)
           setOpened(true)
@@ -824,7 +811,12 @@ export function MembershipPurchasePanel({
       >
         {title}
       </Button>
-      {started && (
+      {sessionRestriction && (
+        <InfoNotice id={noticeId} className="member-summary-session-purchase-notice">
+          {sessionRestriction}
+        </InfoNotice>
+      )}
+      {started && !sessionRestriction && (
         <PurchaseForm
           key={member.version}
           member={member}

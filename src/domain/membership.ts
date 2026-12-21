@@ -375,6 +375,27 @@ export function minimumMembershipPurchaseStart(
   return undefined
 }
 
+/** 다음 횟수권은 시작 전이나 유효한 기간이 끝나기 전에는 살 수 없다. */
+export function sessionPurchaseBlockReason(
+  membership: MembershipPurchasePeriod | undefined,
+  today: string,
+): string | undefined {
+  if (
+    membership?.status !== 'active' ||
+    membership.terms?.type !== 'sessions' ||
+    membership.sessionsEndedOn ||
+    membership.endDate < today
+  )
+    return undefined
+  if (membership.startDate > today)
+    return '아직 시작하지 않은 횟수권이 있습니다. 등록된 횟수권이 종료되면 새로 구매할 수 있습니다.'
+  if (membership.terms.remainingSessions === 0)
+    return '기존 횟수권의 계약 종료일 다음 날부터 새 횟수권을 구매할 수 있습니다.'
+  return '현재 횟수권을 모두 사용하거나 이용기간이 끝나면 구매할 수 있습니다.'
+}
+
+export class SessionAdvancePurchaseBlocked extends RangeError {}
+
 /** 실제 휴회가 남아 있는 계약은 이전 잔여 0회 자료도 구매를 제한한다. */
 export function membershipPurchaseIsPaused(
   membership: CurrentMembership | undefined,
@@ -405,7 +426,7 @@ export function membershipPurchaseStartOverlaps(
   return !!startDate && membership?.status === 'active' && startDate <= membership.endDate
 }
 
-/** 현재·시작 전 기간은 마지막 이용일 다음 날부터 추가 구매하고 만료·환불 기간은 보존한 채 새 기간을 계산한다. */
+/** 개월권 추가 구매는 기존 기간에 이어지고, 적격 횟수권 구매는 별도 기간으로 계산한다. */
 export function planMembershipPurchase(
   membership: MembershipPurchasePeriod | undefined,
   purchase:
@@ -421,8 +442,12 @@ export function planMembershipPurchase(
     if (membership.startDate > membership.endDate)
       throw new RangeError('이용기간 순서를 확인해주세요.')
   }
-  const extending = membershipPurchaseExtendsPeriod(membership, today)
   const terms = typeof purchase === 'number' ? { durationMonths: purchase } : purchase
+  if (!('durationMonths' in terms)) {
+    const blocked = sessionPurchaseBlockReason(membership, today)
+    if (blocked) throw new SessionAdvancePurchaseBlocked(blocked)
+  }
+  const extending = 'durationMonths' in terms && membershipPurchaseExtendsPeriod(membership, today)
   const requestedStart = terms.startDate === undefined ? undefined : addDays(terms.startDate, 0)
   if (requestedStart && membershipPurchaseStartOverlaps(membership, requestedStart))
     throw new MembershipPurchaseStartOverlap(MEMBERSHIP_PURCHASE_START_OVERLAP)

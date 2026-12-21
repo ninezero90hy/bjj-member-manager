@@ -4,8 +4,8 @@ import {
   calculateMembershipEndDate,
   defaultMembershipPurchaseStart,
   MembershipPurchaseStartOverlap,
+  SessionAdvancePurchaseBlocked,
   membershipPurchaseBaseForProduct,
-  membershipPurchaseExtendsPeriod,
   membershipPurchaseIsPaused,
   planMembershipPurchase,
   seoulDateAt,
@@ -95,30 +95,29 @@ describe('달력 개월 구매 계획', () => {
     ).toMatchObject({ extending: false, periodStartDate: today })
   })
 
-  it('기존 잔여 0회는 확인된 종료일을 쓰고, 시작 전과 잔여 양수는 연장 경계를 유지한다', () => {
+  it('이용 중·시작 전·이관 초기 0회는 횟수권 선구매를 막고 종료 다음 날부터 새 기간을 허용한다', () => {
     const period = {
       startDate: '2026-12-01',
       endDate: '2026-12-20',
       status: 'active',
       terms: { type: 'sessions', remainingSessions: 0 },
     } as const
-    const today = '2026-12-13'
-    expect(() =>
-      planMembershipPurchase(period, { startDate: '2026-12-14', endDate: '2027-01-10' }, today),
-    ).toThrow(MembershipPurchaseStartOverlap)
-    expect(
-      planMembershipPurchase(period, { startDate: '2026-12-21', endDate: '2027-01-10' }, today)
-        .extending,
-    ).toBe(false)
-    expect(membershipPurchaseExtendsPeriod({ ...period, startDate: '2026-12-14' }, today)).toBe(
-      true,
+    const dates = { startDate: '2026-12-21', endDate: '2027-01-10' }
+    for (const current of [
+      period,
+      { ...period, startDate: '2026-12-14' },
+      { ...period, terms: { type: 'sessions', remainingSessions: 1 } as const },
+    ])
+      expect(() => planMembershipPurchase(current, dates, '2026-12-13')).toThrow(
+        SessionAdvancePurchaseBlocked,
+      )
+    expect(() => planMembershipPurchase(period, dates, period.endDate)).toThrow(
+      SessionAdvancePurchaseBlocked,
     )
-    expect(
-      membershipPurchaseExtendsPeriod(
-        { ...period, terms: { type: 'sessions', remainingSessions: 1 } },
-        today,
-      ),
-    ).toBe(true)
+    expect(planMembershipPurchase(period, dates, '2027-01-05')).toMatchObject({
+      extending: false,
+      periodStartDate: '2026-12-21',
+    })
   })
 
   it('기존 0회 계약은 실제 휴회가 있으면 구매를 제한하고 시작 초안은 계약 경계를 지킨다', () => {
