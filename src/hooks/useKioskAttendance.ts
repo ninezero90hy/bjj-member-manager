@@ -87,11 +87,7 @@ export function useKioskAttendance(
           setExhausted(request.subject)
           return
         }
-        if (
-          !MEMBERSHIP_REJECTIONS.has(failure.code) &&
-          failure.code !== 'SELECTION_EXPIRED' &&
-          failure.code !== 'ATTENDANCE_CHANGED'
-        ) {
+        if (failure.code !== 'SELECTION_EXPIRED' && failure.code !== 'ATTENDANCE_CHANGED') {
           setRejection(failure.message)
           return
         }

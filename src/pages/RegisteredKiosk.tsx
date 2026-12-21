@@ -51,13 +51,13 @@ export function RegisteredKiosk({
   const selectedToken = useRef<string | undefined>(undefined)
   const { prepareSound, clearSound } = useKioskSounds()
   const attendance = useKioskAttendance(branch.id, onUnauthorized, prepareSound)
-  const { receipt, exhausted, hasPending, clear: clearAttendance } = attendance
+  const { receipt, exhausted, rejection, hasPending, clear: clearAttendance } = attendance
   const pending = useRef<AbortController | undefined>(undefined)
   const stage = (() => {
     if (hasPending) return '출석 저장 확인'
     if (receipt) return attendanceHeading(receipt)
     if (exhausted) return '출석 불가'
-    if (attendance.rejection) return '출석 미저장'
+    if (rejection) return '출석 미저장'
     if (selection) return '회원권 조회 결과'
     if (lookup) return lookupHeading(lookup)
     return '출석 · 회원권 확인'
@@ -83,7 +83,7 @@ export function RegisteredKiosk({
   }
   useEffect(() => () => pending.current?.abort(), [])
   useEffect(() => {
-    if (hasPending || (interaction === 0 && !receipt && !exhausted)) return
+    if (hasPending || (interaction === 0 && !receipt && !exhausted && !rejection)) return
     const timer = setTimeout(
       () => {
         clearSound()
@@ -103,7 +103,7 @@ export function RegisteredKiosk({
       receipt ? KIOSK_RESULT_MS : KIOSK_IDLE_MS,
     )
     return () => clearTimeout(timer)
-  }, [interaction, receipt, exhausted, hasPending, clearAttendance, clearSound])
+  }, [interaction, receipt, exhausted, rejection, hasPending, clearAttendance, clearSound])
   useEffect(() => {
     const input = (event: KeyboardEvent) => {
       if (
@@ -115,7 +115,8 @@ export function RegisteredKiosk({
         busy ||
         hasPending ||
         receipt ||
-        exhausted
+        exhausted ||
+        rejection
       )
         return
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)
@@ -135,7 +136,7 @@ export function RegisteredKiosk({
     }
     window.addEventListener('keydown', input)
     return () => window.removeEventListener('keydown', input)
-  }, [digits, lookup, selection, busy, hasPending, receipt, exhausted, clearSound])
+  }, [digits, lookup, selection, busy, hasPending, receipt, exhausted, rejection, clearSound])
   const run = async (token?: string, candidateIndex?: number) => {
     if (busy) return
     const playSound = prepareSound()
@@ -235,12 +236,12 @@ export function RegisteredKiosk({
           </p>
         </div>
       )
-    if (attendance.rejection)
+    if (rejection)
       return (
         <div className="kiosk-result">
           <h1>출석 미저장</h1>
           <p className="form-error" role="alert">
-            {attendance.rejection}
+            {rejection} 관리자에게 확인해주세요.
           </p>
           <div className="kiosk-actions">
             <Button
@@ -347,10 +348,11 @@ export function RegisteredKiosk({
             </Badge>
           )}
           {!canSave && (
-            <p className="preview-notice">
+            <p className="preview-notice" role={exhausted ? 'alert' : undefined}>
               현재 회원권으로는 출석할 수 없습니다.
               <br />
               출석은 저장되지 않았습니다.
+              {exhausted && ' 관리자에게 확인해주세요.'}
             </p>
           )}
           <div className="kiosk-actions">
@@ -380,7 +382,7 @@ export function RegisteredKiosk({
               className="button button-outline kiosk-next-action"
               onClick={clear}
             >
-              다시 입력
+              {exhausted ? '처음으로' : '다시 입력'}
             </Button>
           </div>
           <p className="helper-text">30초간 입력이 없으면 처음 화면으로 돌아갑니다.</p>
