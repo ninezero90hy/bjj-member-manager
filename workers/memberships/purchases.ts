@@ -1,5 +1,4 @@
 import type { D1Database } from '@cloudflare/workers-types'
-import { CURRENT_PERIOD_SESSION_TOTAL } from './session-total.ts'
 import {
   NO_OPEN_PAUSE,
   readMembershipForMutation,
@@ -9,6 +8,7 @@ import {
 import { parseMembershipProductTerms } from '../../src/domain/membershipProductTerms.ts'
 import {
   MembershipPurchaseStartOverlap,
+  SessionAdvancePurchaseBlocked,
   membershipPurchaseBaseForProduct,
   type MembershipPurchasePeriod,
   membershipPurchaseExtendsPeriod,
@@ -25,7 +25,6 @@ import {
 import { AuthError, credentialHash } from '../auth/http.ts'
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from '../members/registration.ts'
 import { commitBusinessMutation, OWN_MUTATION } from '../business/mutation.ts'
-import { activeDeviceCredential } from '../devices/policy.ts'
 import { isCancelledPurchasePeriod } from './cancelled-period.ts'
 import { activeSchedule, materializeLegacySchedule, readSchedules } from './schedules.ts'
 
@@ -58,7 +57,6 @@ type PurchaseRow = {
   periodType?: 'months' | 'sessions' | null
   remainingSessions?: number | null
   sessionsEndedOn?: string | null
-  periodTotalSessions?: number | null
   paused?: number
   productId?: string
   productName?: string
@@ -107,7 +105,6 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
           p.id AS periodId, p.version AS periodVersion, p.start_date AS startDate, p.end_date AS endDate, p.status,
           p.membership_type AS periodType,
           p.remaining_sessions AS remainingSessions, p.sessions_ended_on AS sessionsEndedOn,
-          CASE WHEN p.membership_type = 'sessions' THEN ${CURRENT_PERIOD_SESSION_TOTAL} END AS periodTotalSessions,
           (p.status = 'active' AND p.sessions_ended_on IS NULL AND p.end_date >= ? AND NOT (${NO_OPEN_PAUSE})) AS paused
           FROM members m LEFT JOIN membership_periods p ON p.dojo_id = m.dojo_id AND p.member_id = m.id AND p.id = m.current_period_id
           WHERE m.dojo_id = ? AND m.id = ? AND ${CURRENT_MEMBER_ACTOR}`,
@@ -243,15 +240,28 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
           ? sessionPurchase
           : { durationMonths, startDate: validated.startDate }
       if (!purchaseDates) throw new Error('구매 기간을 확인할 수 없습니다.')
-      const plan = (() => {
+      const plan = await (async () => {
         try {
           return planMembershipPurchase(purchaseBase, purchaseDates, today)
         } catch (error) {
+          if (error instanceof SessionAdvancePurchaseBlocked) {
+            const latest = await readMembershipForMutation(
+              database,
+              actor,
+              dojoId,
+              memberId,
+              key,
+              now,
+            )
+            if (latest.replay) return undefined
+            throw new AuthError('MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED', error.message, 409)
+          }
           if (error instanceof MembershipPurchaseStartOverlap)
             throw new AuthError(PURCHASE_START_OVERLAP_CODE, error.message, 409)
           throw error
         }
       })()
+      if (!plan) return replay()
       const sameDayException =
         terms.type === 'months' &&
         member.sessionsEndedOn === today &&
@@ -308,28 +318,7 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
       const weeklyAttendanceDays = productWeeklyDays
       if (terms.type === 'months' && typeof weeklyAttendanceDays !== 'number')
         throw new Error('계약 주 출석 가능일을 확인할 수 없습니다.')
-      if (
-        terms.type === 'sessions' &&
-        plan.extending &&
-        (typeof member.remainingSessions !== 'number' ||
-          typeof member.periodTotalSessions !== 'number')
-      )
-        throw new Error('계약 남은 횟수를 확인할 수 없습니다.')
-      const carriedSessions = plan.extending ? (member.remainingSessions ?? 0) : 0
-      const attendanceCompatibleRenewal =
-        terms.type === 'sessions' &&
-        plan.extending &&
-        carriedSessions > 0 &&
-        period !== undefined &&
-        period.startDate <= today &&
-        !period.sessionsEndedOn
-      const remainingSessions =
-        initialRemainingSessions === null ? null : carriedSessions + initialRemainingSessions
-      if (remainingSessions !== null && !Number.isSafeInteger(remainingSessions))
-        throw new AuthError('INVALID_INPUT', '합산 남은 횟수가 지원 범위를 넘었습니다.')
-      const carriedTotal = plan.extending ? (member.periodTotalSessions ?? 0) : 0
-      if (totalSessions !== null && !Number.isSafeInteger(totalSessions + carriedTotal))
-        throw new AuthError('INVALID_INPUT', '합산 총 횟수가 지원 범위를 넘었습니다.')
+      const remainingSessions = initialRemainingSessions
       const periodId = plan.extending && member.periodId ? member.periodId : crypto.randomUUID()
       const purchaseId = crypto.randomUUID()
       const paymentId = crypto.randomUUID()
@@ -345,6 +334,8 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
           WHERE m.dojo_id = ? AND m.id = ? AND m.version = ? AND m.withdrawn_at IS NULL
             AND m.current_period_id IS ? AND p.version IS ? AND product.version = ? AND product.is_active = 1
             AND NOT (p.status IS 'active' AND p.sessions_ended_on IS NULL AND p.end_date >= ? AND NOT (${NO_OPEN_PAUSE}))
+            AND NOT (product.membership_type IS 'sessions' AND p.membership_type IS 'sessions'
+              AND p.status IS 'active' AND p.sessions_ended_on IS NULL AND p.end_date >= ?)
             AND ${PURCHASE_HISTORY_CLEAR})`,
         bindings: [
           validated.productId,
@@ -354,6 +345,7 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
           validated.periodId,
           validated.periodVersion,
           validated.productVersion,
+          today,
           today,
           today,
           ...historyBindings,
@@ -387,11 +379,10 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
           const periodStatement = plan.extending
             ? database
                 .prepare(
-                  `UPDATE membership_periods SET end_date = ?, remaining_sessions = ?, version = version + 1, updated_at = ? WHERE dojo_id = ? AND member_id = ? AND id = ? AND version = ? AND ${OWN_MUTATION}`,
+                  `UPDATE membership_periods SET end_date = ?, version = version + 1, updated_at = ? WHERE dojo_id = ? AND member_id = ? AND id = ? AND version = ? AND ${OWN_MUTATION}`,
                 )
                 .bind(
                   plan.periodEndDate,
-                  remainingSessions,
                   now,
                   dojoId,
                   memberId,
@@ -425,27 +416,6 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
                 `UPDATE members SET current_period_id = ?, version = version + 1, updated_at = ? WHERE dojo_id = ? AND id = ? AND version = ? AND ${OWN_MUTATION}`,
               )
               .bind(periodId, now, dojoId, memberId, validated.memberVersion, operationId),
-            ...(attendanceCompatibleRenewal
-              ? [
-                  database
-                    .prepare(
-                      `UPDATE kiosk_selection_tokens SET member_version = ?
-                    WHERE dojo_id = ? AND member_id = ? AND member_version = ? AND expires_at > ?
-                      AND device_id IN (SELECT id FROM kiosk_devices WHERE dojo_id = ? AND ${activeDeviceCredential()})
-                      AND ${OWN_MUTATION}`,
-                    )
-                    .bind(
-                      receipt.version,
-                      dojoId,
-                      memberId,
-                      validated.memberVersion,
-                      now,
-                      dojoId,
-                      now,
-                      operationId,
-                    ),
-                ]
-              : []),
             database
               .prepare(
                 `INSERT INTO membership_purchases (id, dojo_id, member_id, period_id, product_id, product_name_snapshot, duration_months_snapshot,
@@ -571,7 +541,6 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
                   initialRemainingSessions,
                   remainingSessions,
                   memberVersion: receipt.version,
-                  ...(attendanceCompatibleRenewal ? { attendanceCompatibleRenewal } : {}),
                 }),
                 now,
                 operationId,

@@ -4,6 +4,7 @@ import {
 } from '../memberships/compensation-corrections.ts'
 import { MEMBERSHIP_GENERAL_EDITABLE, NO_OPEN_PAUSE } from '../memberships/current.ts'
 import { seoulDateAt } from '../../src/domain/membership.ts'
+import { refundEffectiveDateSql } from '../memberships/refund-effective-date.ts'
 import { REFUND_PAUSE_HISTORY } from '../memberships/refund-pause-resolutions.ts'
 import {
   PURCHASE_CANCELLED,
@@ -246,7 +247,7 @@ export function createMemberHistoryStore(database: D1Database) {
         ),
         statement(
           'refund',
-          `h.id, h.period_id AS periodId, h.refund_date AS refundDate, h.reason, ${RECORDING_COLUMNS}`,
+          `h.id, h.period_id AS periodId, h.refund_date AS refundDate, ${refundEffectiveDateSql('h')} AS endedOn, h.reason, ${RECORDING_COLUMNS}`,
           'membership_refunds',
           'h.created_at',
         ),

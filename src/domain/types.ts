@@ -28,6 +28,7 @@ export type CurrentMembership = {
   attendedWeekDays?: number
   schedules?: MembershipScheduleOption[]
   sessionsEndedOn?: string
+  refundEndedOn?: string
 }
 
 export type Member = import('./memberSort.ts').SortFields & {
@@ -99,6 +100,7 @@ export type MembershipRefundHistory = {
   id: string
   periodId: string
   refundDate: string
+  endedOn?: string
   reason: string
 } & Partial<HistoryRecording>
 

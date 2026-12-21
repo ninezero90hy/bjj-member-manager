@@ -148,6 +148,9 @@ function parseMembership(value: unknown): CurrentMembership | undefined {
       : { attendedWeekDays: integer(membership.attendedWeekDays) }),
     ...(terms ? { terms } : {}),
     ...(sessionsEndedOn ? { sessionsEndedOn } : {}),
+    ...(membership.refundEndedOn === undefined
+      ? {}
+      : { refundEndedOn: localDate(membership.refundEndedOn) }),
     ...(membership.schedules === undefined
       ? {}
       : {
@@ -309,6 +312,9 @@ function parseRefund(value: unknown): MembershipRefundHistory {
     id: text(refund.id),
     periodId: text(refund.periodId),
     refundDate: localDate(refund.refundDate),
+    ...(refund.endedOn === null || refund.endedOn === undefined
+      ? {}
+      : { endedOn: localDate(refund.endedOn) }),
     reason: text(refund.reason),
   }
 }

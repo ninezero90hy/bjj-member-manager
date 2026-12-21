@@ -54,15 +54,18 @@ type EligibilityRow = {
   startDate: string | null
   endDate: string | null
   periodStatus: 'active' | 'refunded' | null
+  sessionsEndedOn: string | null
   productName: string | null
   pausesJson: string
 }
-/** 기간·휴회·환불을 먼저 확인하고 횟수와 당일 중복은 출석 약정 검사에서 판단한다. */
+/** 종료 확정은 당일에도 적용하고 일반 잔여와 중복은 출석 약정에서 판단한다. */
 export function evaluateAttendanceBaseEligibility(
   membership: CurrentMembership | undefined,
   today: string,
 ) {
   if (!membership) return evaluateAttendanceMembership(undefined, today)
+  if (membership.status === 'active' && membership.sessionsEndedOn)
+    return { allowed: false, status: 'expired', code: 'MEMBERSHIP_EXPIRED' } as const
   const { terms: _terms, ...period } = membership
   return evaluateAttendanceMembership(period, today)
 }
@@ -104,6 +107,7 @@ export async function requireAttendanceEligibility(
     .prepare(
       `SELECT m.id AS memberId,m.version AS memberVersion,m.name,
     p.id AS periodId,p.version AS periodVersion,coalesce(${nextSchedule('observed.today', 'start_date')},p.start_date) AS startDate,coalesce(${nextSchedule('observed.today', 'end_date')},p.end_date) AS endDate,p.status AS periodStatus,
+    p.sessions_ended_on AS sessionsEndedOn,
     ${schedulePurchaseField(
       'observed.today',
       'product_name_snapshot',
@@ -151,6 +155,7 @@ export async function requireAttendanceEligibility(
       status: row.periodStatus,
       productName: row.productName,
       pauses,
+      ...(row.sessionsEndedOn ? { sessionsEndedOn: addDays(row.sessionsEndedOn, 0) } : {}),
     }
     return current
   })()

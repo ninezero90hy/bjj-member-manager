@@ -1414,6 +1414,11 @@ p.admin-info-notice.member-summary-pause-notice {
   flex-wrap: wrap;
   gap: 12px;
 }
+p.admin-info-notice.member-summary-session-purchase-notice {
+  order: 1;
+  flex: 1 1 100%;
+  margin: 0;
+}
 .member-other-actions {
   position: relative;
 }

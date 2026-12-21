@@ -1316,12 +1316,13 @@ async function verifyTypedMembershipPurchases(database: D1Database, actor: Membe
         {
           ...zeroInput,
           ...zeroPeriod,
-          sessionPurchase: { startDate: '2026-10-08', endDate: '2027-02-28' },
+          sessionPurchase: { startDate: '2027-02-01', endDate: '2027-02-28' },
         },
         'legacy-zero-no-actual-end',
         NOW,
       ),
-    (error: unknown) => error instanceof AuthError && error.code === PURCHASE_START_OVERLAP_CODE,
+    (error: unknown) =>
+      error instanceof AuthError && error.code === 'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED',
   )
   const beforeZeroToMonth = await readDatabaseSnapshot(database)
   await assert.rejects(
@@ -1381,22 +1382,21 @@ async function verifyTypedMembershipPurchases(database: D1Database, actor: Membe
       initialRemainingReason: '가상 기존 사용',
     },
   }
-  await purchases.purchase(
-    actor,
-    SUWON,
-    extensionMember.id,
-    extensionInput,
-    'typed-session-zero-extension-second',
-    NOW,
+  const beforeAdvance = await readDatabaseSnapshot(database)
+  await assert.rejects(
+    () =>
+      purchases.purchase(
+        actor,
+        SUWON,
+        extensionMember.id,
+        extensionInput,
+        'typed-session-zero-extension-second',
+        NOW,
+      ),
+    (error: unknown) =>
+      error instanceof AuthError && error.code === 'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED',
   )
-  const zeroExtended = await read(extensionMember.id)
-  assert.equal(zeroExtended?.membership?.id, extensionFirst.membership.id)
-  assert.equal(zeroExtended?.membership?.endDate, '2027-04-30')
-  assert.deepEqual(zeroExtended?.membership?.terms, {
-    type: 'sessions',
-    totalSessions: 10,
-    remainingSessions: 3,
-  })
+  assert.deepEqual(await readDatabaseSnapshot(database), beforeAdvance)
 
   const sessionInput: PurchaseInput = {
     ...input,
@@ -1452,55 +1452,33 @@ async function verifyTypedMembershipPurchases(database: D1Database, actor: Membe
     periodVersion: session.currentPeriodVersion ?? null,
     sessionPurchase: { startDate: '2027-02-01', endDate: '2027-04-30' },
   }
-  const added = await purchases.purchase(
-    actor,
-    SUWON,
-    sessionMember.id,
-    sessionExtension,
-    'typed-session-extension',
-    NOW,
+  const beforeAdvancePurchase = await readDatabaseSnapshot(database)
+  await assert.rejects(
+    () =>
+      purchases.purchase(
+        actor,
+        SUWON,
+        sessionMember.id,
+        sessionExtension,
+        'typed-session-extension',
+        NOW,
+      ),
+    (error: unknown) =>
+      error instanceof AuthError && error.code === 'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED',
   )
-  assert.deepEqual(
-    await purchases.purchase(
-      actor,
-      SUWON,
-      sessionMember.id,
-      sessionExtension,
-      'typed-session-extension',
-      NOW,
-    ),
-    added,
-  )
+  assert.deepEqual(await readDatabaseSnapshot(database), beforeAdvancePurchase)
   const after = await read(sessionMember.id)
   assert(after?.membership)
-  assert.equal(after.membership.id, session.membership.id)
-  assert.equal(after.membership.startDate, session.membership.startDate)
-  assert.equal(after.membership.endDate, '2027-04-30')
-  assert.deepEqual(after.membership.terms, {
-    type: 'sessions',
-    totalSessions: 30,
-    remainingSessions: 26,
-  })
+  assert.deepEqual(after.membership, session.membership)
   const saved = await history.read(actor, SUWON, sessionMember.id, 1, NOW)
   assert(saved)
-  assert.equal(saved.purchases.length, 2)
-  assert(
-    saved.purchases.every(
-      (purchase) => purchase.durationMonths === null && purchase.totalSessions === 15,
-    ),
-  )
-  assert(
-    saved.purchases.some(
-      (purchase) =>
-        purchase.initialRemainingSessions === 11 &&
-        purchase.initialRemainingReason === sessionInput.sessionPurchase?.initialRemainingReason,
-    ),
-  )
-  assert(
-    saved.purchases.some(
-      (purchase) =>
-        purchase.calculatedStartDate === '2027-02-01' && purchase.initialRemainingSessions === 15,
-    ),
+  assert.equal(saved.purchases.length, 1)
+  assert.equal(saved.purchases[0].durationMonths, null)
+  assert.equal(saved.purchases[0].totalSessions, 15)
+  assert.equal(saved.purchases[0].initialRemainingSessions, 11)
+  assert.equal(
+    saved.purchases[0].initialRemainingReason,
+    sessionInput.sessionPurchase?.initialRemainingReason,
   )
   const beforeTypeChange = await readDatabaseSnapshot(database)
   await assert.rejects(
@@ -1554,15 +1532,15 @@ async function verifyTypedMembershipPurchases(database: D1Database, actor: Membe
   assert(adjusted?.membership)
   assert.deepEqual(adjusted.membership.terms, {
     type: 'sessions',
-    totalSessions: 30,
+    totalSessions: 15,
     remainingSessions: 0,
   })
   const adjustedHistory = await history.read(actor, SUWON, sessionMember.id, 1, NOW)
   assert.equal(adjustedHistory?.sessionAdjustments?.length, 1)
-  assert.equal(adjustedHistory?.sessionAdjustments?.[0].beforeRemainingSessions, 26)
+  assert.equal(adjustedHistory?.sessionAdjustments?.[0].beforeRemainingSessions, 11)
   assert.equal(adjustedHistory?.sessionAdjustments?.[0].afterRemainingSessions, 0)
   assert.equal(adjustedHistory?.sessionAdjustments?.[0].reason, adjustment.reason)
-  await createMembershipRefundStore(database).refund(
+  await createMembershipRefundStore(database, 'request').refund(
     actor,
     SUWON,
     sessionMember.id,
@@ -1570,7 +1548,7 @@ async function verifyTypedMembershipPurchases(database: D1Database, actor: Membe
       memberVersion: adjusted.version,
       periodId: adjusted.membership.id,
       periodVersion: adjusted.currentPeriodVersion ?? 0,
-      refundDate: input.expectedToday,
+      refundDate: '2026-10-06',
       reason: '가상 유형 변경 환불',
     },
     'typed-session-refund',
@@ -1578,6 +1556,8 @@ async function verifyTypedMembershipPurchases(database: D1Database, actor: Membe
   )
   const refunded = await read(sessionMember.id)
   assert(refunded?.membership)
+  assert.equal(refunded.membership.refundEndedOn, input.expectedToday)
+  assert.equal(refunded.membership.endDate, adjusted.membership.endDate)
   await purchases.purchase(
     actor,
     SUWON,
@@ -1600,9 +1580,18 @@ async function verifyTypedMembershipPurchases(database: D1Database, actor: Membe
   assert.equal(
     finalHistory?.purchases.filter((purchase) => purchase.periodId === adjusted.membership?.id)
       .length,
-    2,
+    1,
   )
   assert.deepEqual(finalHistory?.sessionAdjustments, adjustedHistory?.sessionAdjustments)
+  assert.deepEqual(
+    finalHistory?.refunds.map(({ periodId, refundDate, endedOn }) => ({
+      periodId,
+      refundDate,
+      endedOn,
+    })),
+    [{ periodId: adjusted.membership.id, refundDate: '2026-10-06', endedOn: input.expectedToday }],
+  )
+
   const historyUrl = `${ORIGIN}/api/admin/dojos/${SUWON}/members/${sessionMember.id}/history`
   const historyHeaders = {
     Origin: ORIGIN,
@@ -1769,13 +1758,14 @@ async function verifyTypedMembershipPurchases(database: D1Database, actor: Membe
         'typed-session-overflow',
         NOW,
       ),
-    (error: unknown) => error instanceof AuthError && error.code === 'INVALID_INPUT',
+    (error: unknown) =>
+      error instanceof AuthError && error.code === 'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED',
   )
   assert.deepEqual(await readDatabaseSnapshot(database), snapshot)
   assert.deepEqual(await read(bigMember.id), beforeOverflow)
   await verifySessionAdjustments(database, actor, sessionInput)
   console.log(
-    '개월권 약정 3→7 비소급·횟수권 11+15=26·다른 유형 및 사유 누락 거절의 D1 원문 보존 검증 통과.',
+    '개월권 약정 3→7 비소급·횟수권 선구매와 다른 유형 및 사유 누락 거절·환불 이용 종료일의 D1 원문 보존 검증 통과.',
   )
 }
 
@@ -1827,7 +1817,7 @@ async function verifySessionAdjustments(
     )
     const previous = await read()
     assert(previous?.membership)
-    if (imported) {
+    if (imported && !purchased) {
       const importedId = crypto.randomUUID()
       await database.batch([
         database
@@ -1859,7 +1849,7 @@ async function verifySessionAdjustments(
           periodId: current.membership.id,
           periodVersion: current.currentPeriodVersion,
           sessionPurchase: {
-            startDate: imported ? '2027-02-01' : '2026-10-01',
+            startDate: '2026-10-01',
             endDate: '2027-04-30',
             initialRemainingSessions: 11,
             initialRemainingReason: '가상 이력에서 기존 4회 사용',
@@ -1868,6 +1858,17 @@ async function verifySessionAdjustments(
         `${key}-current-purchase`,
         NOW,
       )
+    }
+    if (imported && purchased) {
+      // 정책 변경 전 이관 계약에 구매가 합산된 보존 자료를 구성한다.
+      const legacy = await read()
+      assert(legacy?.membership)
+      await database
+        .prepare(
+          'UPDATE membership_periods SET remaining_sessions = 15, import_source = ?, import_total_sessions = 12, import_initial_remaining_sessions = 8 WHERE id = ?',
+        )
+        .bind('synthetic verified statement', legacy.membership.id)
+        .run()
     }
     const current = await read()
     assert(current?.membership && current.currentPeriodVersion)
@@ -2079,7 +2080,7 @@ async function verifySessionAdjustments(
     memberVersion: boundary.version,
     periodId: boundary.membership.id,
     periodVersion: boundary.currentPeriodVersion,
-    remainingSessions: Number.MAX_SAFE_INTEGER - 15,
+    remainingSessions: Number.MAX_SAFE_INTEGER,
     reason: '가상 안전 정수 경계',
   }
   await database.exec(
@@ -2106,22 +2107,6 @@ async function verifySessionAdjustments(
     'session-boundary-adjust',
     NOW,
   )
-  const near = await queries.find(actor, SUWON, boundaryMember.id, purchaseInput.expectedToday, NOW)
-  assert(near?.membership && near.currentPeriodVersion)
-  await purchases.purchase(
-    actor,
-    SUWON,
-    boundaryMember.id,
-    {
-      ...purchaseInput,
-      memberVersion: near.version,
-      periodId: near.membership.id,
-      periodVersion: near.currentPeriodVersion,
-      sessionPurchase: { startDate: '2027-02-01', endDate: '2027-04-30' },
-    },
-    'session-boundary-extension',
-    NOW,
-  )
   const max = await queries.find(actor, SUWON, boundaryMember.id, purchaseInput.expectedToday, NOW)
   assert(max?.membership && max.currentPeriodVersion)
   assert.equal(
@@ -2145,11 +2130,12 @@ async function verifySessionAdjustments(
         'session-remaining-overflow',
         NOW,
       ),
-    (error: unknown) => error instanceof AuthError && error.code === 'INVALID_INPUT',
+    (error: unknown) =>
+      error instanceof AuthError && error.code === 'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED',
   )
   assert.deepEqual(await readDatabaseSnapshot(database), maxSnapshot)
   console.log(
-    '최종 잔여 다섯 사례·감사·원본 보존, 조정 중간 실패와 잔여 합 overflow 전체 snapshot 불변 검증 통과.',
+    '최종 잔여 다섯 사례·감사·원본 보존, 조정 중간 실패와 선구매 거절 전체 snapshot 불변 검증 통과.',
   )
   console.log(
     '횟수 변경 인증 HTTP·격리 D1: 이관 12·구매 15·합산 27, 명목 초과/0 성공, 음수·사유·CSRF·이전 기간·버전 거절 및 감사·멱등 검증 통과.',

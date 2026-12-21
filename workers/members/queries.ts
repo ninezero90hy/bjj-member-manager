@@ -16,6 +16,7 @@ import {
   schedulePurchaseField,
   scheduleWeeklyDays,
 } from '../memberships/schedules.ts'
+import { refundEffectiveDateSql } from '../memberships/refund-effective-date.ts'
 import { CURRENT_PERIOD_SESSION_TOTAL } from '../memberships/session-total.ts'
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from './registration.ts'
 
@@ -29,6 +30,7 @@ type MemberRow = Omit<RegisteredMember, 'membership'> & {
   weeklyAttendanceDays: number | null
   remainingSessions: number | null
   sessionsEndedOn: string | null
+  refundEndedOn?: string | null
   totalSessions: number | null
   attendedWeekDays?: number | null
   periodStatus: 'active' | 'refunded' | null
@@ -112,6 +114,7 @@ function memberFromRow(row: MemberRow, today: string): ManagedMember {
     weeklyAttendanceDays,
     remainingSessions,
     sessionsEndedOn,
+    refundEndedOn,
     totalSessions,
     attendedWeekDays,
     pausesJson,
@@ -161,6 +164,7 @@ function memberFromRow(row: MemberRow, today: string): ManagedMember {
     pauses: pausesFromJson(pausesJson),
     ...(hasSchedules ? { schedules } : {}),
     ...(sessionsEndedOn ? { sessionsEndedOn } : {}),
+    ...(refundEndedOn ? { refundEndedOn: addDays(refundEndedOn, 0) } : {}),
     ...(typeof attendedWeekDays === 'number' ? { attendedWeekDays } : {}),
     terms: parseMembershipContractTerms({
       type: periodType,
@@ -202,6 +206,10 @@ export function createMemberQueryStore(database: D1Database) {
         session
           .prepare(
             `SELECT ${CURRENT_MEMBER_COLUMNS},
+            CASE WHEN p.status = 'refunded' THEN
+              (SELECT ${refundEffectiveDateSql('refund')} FROM membership_refunds refund
+               WHERE refund.dojo_id=p.dojo_id AND refund.member_id=p.member_id AND refund.period_id=p.id)
+            END AS refundEndedOn,
             CASE WHEN p.membership_type = 'months' THEN (SELECT count(*) FROM attendances attendance
               WHERE attendance.dojo_id=m.dojo_id AND attendance.member_id=m.id
                 AND attendance.attendance_date BETWEEN ? AND ?) END AS attendedWeekDays

@@ -194,9 +194,19 @@ export function MemberDetailWorkspace({
                 <dd>{upcoming?.startDate ?? member.membership.startDate}</dd>
               </div>
               <div>
-                <dt>{membershipEndLabel(member.membership)}</dt>
+                <dt>
+                  {member.membership.status === 'refunded'
+                    ? '기존 마지막 이용일'
+                    : membershipEndLabel(member.membership)}
+                </dt>
                 <dd>{upcoming?.endDate ?? member.membership.endDate}</dd>
               </div>
+              {member.membership.status === 'refunded' && member.membership.refundEndedOn && (
+                <div>
+                  <dt>환불로 이용이 종료된 날짜</dt>
+                  <dd>{member.membership.refundEndedOn}</dd>
+                </div>
+              )}
               <div>
                 <dt>{member.membership.schedules ? '회원권 상품' : '최근 구매 상품'}</dt>
                 <dd>{member.membership.productName}</dd>
