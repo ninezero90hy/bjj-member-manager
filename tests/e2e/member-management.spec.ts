@@ -6,8 +6,13 @@ import { captureAdminStorage, expectStorageUnchanged } from './admin-storage-sna
 import { parseDeviceCredential } from '../../src/domain/kioskDevice.ts'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { AdminSession } from '../../src/domain/admin.ts'
-import type { ManagedMember, MemberRegistration } from '../../src/domain/memberManagement.ts'
 import type {
+  ManagedMember,
+  MemberList,
+  MemberRegistration,
+} from '../../src/domain/memberManagement.ts'
+import type {
+  BranchPreviewData,
   CurrentMembership,
   MemberHistory,
   MembershipSessionAdjustmentHistory,
@@ -497,6 +502,26 @@ for (const authenticated of [true, false]) {
       },
       {
         ...member,
+        id: 'exhausted-today',
+        name: '가상 마당',
+        status: 'expired',
+        membership: {
+          ...previousPurchasePeriod('sessions', today, '2026-11-01', 0),
+          sessionsEndedOn: today,
+        },
+      },
+      {
+        ...member,
+        id: 'paused',
+        name: '가상 소라',
+        status: 'paused',
+        membership: {
+          ...previousPurchasePeriod('months', '2026-12-25', '2026-11-26', 0),
+          pauses: [{ startDate: today, endDate: today }],
+        },
+      },
+      {
+        ...member,
         id: 'active-sooner',
         name: '가상 다솔',
         status: 'active',
@@ -505,37 +530,63 @@ for (const authenticated of [true, false]) {
     ]
     if (authenticated) {
       await mockSession(page)
-      await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) =>
-        route.fulfill({ json: { ...directory, members, today } }),
-      )
+      await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) => {
+        const q = new URL(route.request().url()).searchParams.get('q') ?? ''
+        const matching = members.filter(({ name }) => name.includes(q))
+        const result: MemberList & { environment: 'test' } = {
+          ...directory,
+          members: matching,
+          today,
+          environment: 'test',
+        }
+        return route.fulfill({ json: result })
+      })
     }
     if (!authenticated) {
+      const snapshot: BranchPreviewData = {
+        branchId: member.branchId,
+        members,
+        products: [],
+        metadata: {
+          source: 'd1',
+          environment: 'test',
+          dataset: 'synthetic-v1',
+          loadedAt: `${today}T00:00:00.000Z`,
+          referenceDate: today,
+          today,
+        },
+      }
       await page.route('**/api/preview/branches/rouge-suwon', (route) =>
-        route.fulfill({
-          json: {
-            branchId: member.branchId,
-            members,
-            products: [],
-            metadata: {
-              source: 'd1',
-              environment: 'test',
-              dataset: 'synthetic-v1',
-              loadedAt: `${today}T00:00:00.000Z`,
-              referenceDate: today,
-              today,
-            },
-          },
-        }),
+        route.fulfill({ json: snapshot }),
       )
     }
     await page.goto('/admin/suwon/members?sort=expiry')
-    await expect(page.getByRole('combobox', { name: '정렬', exact: true })).toHaveValue('expiry')
-    await expect(page.getByRole('table').locator('tbody td:first-child')).toHaveText([
+    const sort = page.getByRole('combobox', { name: '정렬', exact: true })
+    await expect(sort).toHaveValue('expiry')
+    const list = page.getByRole('table')
+    const names = list.locator('tbody td:first-child')
+    await expect(names).toHaveText([
       /가상 다솔/,
+      /가상 소라/,
       /가상 가람/,
       /가상 나래/,
+      /가상 마당/,
       /가상 하늘/,
     ])
+    for (const [name, status] of [
+      ['가상 다솔', '이용 중'],
+      ['가상 소라', '휴회'],
+      ['가상 나래', '만료'],
+      ['가상 마당', '만료'],
+    ]) {
+      await expect(
+        list.getByRole('row').filter({ hasText: name }).locator('.business-status:visible'),
+      ).toContainText(status)
+    }
+    await sort.selectOption('default')
+    await expect(names).toHaveText(members.map(({ name }) => new RegExp(name)))
+    await page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }).fill('나래')
+    await expect(names).toHaveText([/가상 나래/])
   })
 }
 

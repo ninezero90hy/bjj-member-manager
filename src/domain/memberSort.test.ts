@@ -118,7 +118,10 @@ it('#292 만료 임박순에서는 소진·이관 0회를 날짜 만료와 함�
         terms: { type: 'sessions' as const, remainingSessions: 0 },
       },
     },
+    { id: 'missing', name: '라정' },
     { id: 'active-later', name: '한별', membership: { ...base, endDate: '2026-12-23' } },
+    { id: 'later-tie-z', name: '가나다', membership: { ...base, endDate: '2026-12-23' } },
+    { id: 'later-tie-a', name: '가나다', membership: { ...base, endDate: '2026-12-23' } },
     {
       id: 'active-earlier',
       name: '하람',
@@ -132,9 +135,12 @@ it('#292 만료 임박순에서는 소진·이관 0회를 날짜 만료와 함�
   const sortable = rows.map((row) => ({ ...row, endDate: sortEndDate(row, today) }))
   expect(sortMembers(sortable, 'expiry', today).map(({ id }) => id)).toEqual([
     'active-earlier',
+    'later-tie-a',
+    'later-tie-z',
     'active-later',
     'imported',
     'expired',
     'exhausted',
+    'missing',
   ])
 })
