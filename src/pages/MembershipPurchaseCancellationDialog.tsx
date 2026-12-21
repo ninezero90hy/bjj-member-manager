@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react'
+import {
+  RequiredReasonField,
+  type RequiredReasonFieldHandle,
+} from '../components/ui/required-reason-field'
+import { useEffect, useRef, useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { InfoNotice } from '../components/InfoNotice'
 import { AdminStatusBadge } from '../components/shared'
 import { Button } from '../components/ui/button'
-import { NoteInput } from '../components/ui/input'
 import { formatKoreanDateTime } from '../domain/dateTime'
 import type { ManagedMember } from '../domain/memberManagement'
 import {
@@ -66,6 +69,7 @@ export function MembershipPurchaseCancellationDialog({
   const { id: purchaseId } = purchase
   const [attempt, setAttempt] = useState(0)
   const [lookup, setLookup] = useState<EligibilityLookup>()
+  const reasonField = useRef<RequiredReasonFieldHandle>(null)
   const [reason, setReason] = useState('')
   const [paymentNotReceived, setPaymentNotReceived] = useState(false)
   const eligibility =
@@ -193,21 +197,23 @@ export function MembershipPurchaseCancellationDialog({
                   type="checkbox"
                   required
                   checked={paymentNotReceived}
-                  onChange={(event) => setPaymentNotReceived(event.target.checked)}
+                  onChange={(event) => {
+                    const checked = event.target.checked
+                    if (checked) reasonField.current?.revealError()
+                    setPaymentNotReceived(checked)
+                  }}
                 />
                 이 구매로 받은 돈이 없음을 확인했습니다.
               </label>
             </div>
           )}
-          <label className="form-field-wide">
-            취소 사유
-            <NoteInput
-              required
-              maxLength={MAX_PURCHASE_CANCELLATION_REASON_LENGTH}
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-            />
-          </label>
+          <RequiredReasonField
+            ref={reasonField}
+            label="취소 사유"
+            value={reason}
+            maxLength={MAX_PURCHASE_CANCELLATION_REASON_LENGTH}
+            onChange={setReason}
+          />
           <dl className="detail-list admin-dialog-details membership-action-result">
             <div>
               <dt>취소 전 회원권</dt>

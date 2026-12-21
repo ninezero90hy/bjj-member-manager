@@ -1,7 +1,11 @@
+import {
+  RequiredReasonField,
+  type RequiredReasonFieldHandle,
+} from '../components/ui/required-reason-field'
 import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { Button } from '../components/ui/button'
-import { Input, NoteInput } from '../components/ui/input'
-import { useState } from 'react'
+import { Input } from '../components/ui/input'
+import { useRef, useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
 import { AdminStatusBadge } from '../components/shared'
@@ -17,6 +21,7 @@ export function MembershipRefundPanel({
   today: string
   onSaved: () => void
 }) {
+  const reasonField = useRef<RequiredReasonFieldHandle>(null)
   const [opened, setOpened] = useState(false)
   const [input, setInput] = useState({
     refundDate: today,
@@ -24,6 +29,7 @@ export function MembershipRefundPanel({
     confirmed: false,
   })
   const mutation = useMemberAdminMutation(member)
+  const valid = input.confirmed && Boolean(input.reason.trim())
   function finishSave() {
     setOpened(false)
     onSaved()
@@ -81,7 +87,7 @@ export function MembershipRefundPanel({
                 return
               }
               if (
-                !input.confirmed ||
+                !valid ||
                 !member.membership ||
                 member.currentPeriodVersion === undefined ||
                 member.currentPeriodVersion === null
@@ -123,17 +129,14 @@ export function MembershipRefundPanel({
                   }
                 />
               </label>
-              <label className="form-field-wide">
-                환불 사유
-                <NoteInput
-                  required
-                  maxLength={2000}
+              {opened && (
+                <RequiredReasonField
+                  ref={reasonField}
+                  label="환불 사유"
                   value={input.reason}
-                  onChange={(event) =>
-                    setInput({ ...input, reason: event.target.value, confirmed: false })
-                  }
+                  onChange={(reason) => setInput({ ...input, reason, confirmed: false })}
                 />
-              </label>
+              )}
               <InfoNotice>
                 이미 환불금을 지급했거나 카드 취소한 결과를 기록합니다. 이 화면은 환불금을
                 지급하거나 카드를 취소하지 않습니다. 저장하면 해당 회원권 이용이 중지됩니다. 기간당
@@ -144,7 +147,11 @@ export function MembershipRefundPanel({
                   type="checkbox"
                   required
                   checked={input.confirmed}
-                  onChange={(event) => setInput({ ...input, confirmed: event.target.checked })}
+                  onChange={(event) => {
+                    const confirmed = event.target.checked
+                    if (confirmed) reasonField.current?.revealError()
+                    setInput({ ...input, confirmed })
+                  }}
                 />
                 환불 지급 또는 카드 취소가 완료됐으며, 환불일·사유·대상 기간과 환불 이용 중지를
                 확인했습니다
@@ -172,11 +179,7 @@ export function MembershipRefundPanel({
                 size="lg"
                 variant="default"
                 type="submit"
-                disabled={
-                  mutation.busy ||
-                  mutation.refreshRequired ||
-                  (!mutation.locked && !input.confirmed)
-                }
+                disabled={mutation.busy || mutation.refreshRequired || (!mutation.locked && !valid)}
               >
                 {mutation.locked ? '저장 결과 확인' : '저장'}
               </Button>

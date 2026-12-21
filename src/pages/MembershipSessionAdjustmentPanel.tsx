@@ -1,8 +1,9 @@
+import { RequiredReasonField } from '../components/ui/required-reason-field'
 import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { useId, useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import { Button } from '../components/ui/button'
-import { Input, NoteInput } from '../components/ui/input'
+import { Input } from '../components/ui/input'
 import type { ManagedMember } from '../domain/memberManagement'
 import {
   isValidRemainingSessionCount,
@@ -137,15 +138,14 @@ export function MembershipSessionAdjustmentPanel({
                   <InfoNotice id={errorId}>0회로 변경하면 횟수권 이용이 종료됩니다.</InfoNotice>
                 )}
               </div>
-              <label className="form-field-wide">
-                변경 사유
-                <NoteInput
-                  required
-                  maxLength={MAX_SESSION_ADJUSTMENT_REASON}
+              {open && (
+                <RequiredReasonField
+                  label="변경 사유"
                   value={reason}
-                  onChange={(event) => setReason(event.target.value)}
+                  maxLength={MAX_SESSION_ADJUSTMENT_REASON}
+                  onChange={setReason}
                 />
-              </label>
+              )}
             </fieldset>
             <AdminMutationFeedback
               mutation={mutation}

@@ -1,3 +1,7 @@
+import {
+  RequiredReasonField,
+  type RequiredReasonFieldHandle,
+} from '../components/ui/required-reason-field'
 import { TriangleAlert } from 'lucide-react'
 import { Button } from '../components/ui/button'
 import { Input, NoteInput } from '../components/ui/input'
@@ -123,6 +127,7 @@ function PurchaseForm({
   onClose: () => void
 }) {
   const { session, refreshSession } = useAdminAuth()
+  const reasonField = useRef<RequiredReasonFieldHandle>(null)
   const [revision, setRevision] = useState(0)
   const productField = useRef<HTMLSelectElement>(null)
   const reloadButton = useRef<HTMLButtonElement>(null)
@@ -584,18 +589,16 @@ function PurchaseForm({
                     })
                   }
                 />
-                {initialReasonRequired && (
-                  <label className="form-field-wide">
-                    초기 남은 횟수 변경 사유
-                    <NoteInput
-                      required
-                      maxLength={2000}
-                      value={selection.initialRemainingReason}
-                      onChange={(event) =>
-                        setSelection({ ...selection, initialRemainingReason: event.target.value })
-                      }
-                    />
-                  </label>
+                {open && initialReasonRequired && (
+                  <RequiredReasonField
+                    key={`${selected.id}:${sessionPurchase.initialRemainingSessions}`}
+                    ref={reasonField}
+                    label="초기 남은 횟수 변경 사유"
+                    value={selection.initialRemainingReason}
+                    onChange={(reason) =>
+                      setSelection({ ...selection, initialRemainingReason: reason })
+                    }
+                  />
                 )}
               </>
             )}
@@ -687,6 +690,7 @@ function PurchaseForm({
                 checked={confirmed}
                 onChange={(event) => {
                   const checked = event.target.checked
+                  if (checked) reasonField.current?.revealError()
                   setConfirmedSummaryKey(checked ? summaryKey : undefined)
                   setSelection({ ...selection, confirmed: checked })
                 }}
