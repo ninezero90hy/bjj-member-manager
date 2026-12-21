@@ -171,7 +171,7 @@ test('기기 전용 세션에서 관리자 주소를 직접 열면 로그인 안
   expect(sessionCheck.status()).toBe(401)
   await expect(page).toHaveURL(/\/login$/)
   await expect(page.getByRole('heading', { name: '관리자 로그인', exact: true })).toBeVisible()
-  await expect(page.getByRole('combobox', { name: '관리 지점' })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: '관리 지점' })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: '도장 현황', exact: true })).toHaveCount(0)
 })
 
