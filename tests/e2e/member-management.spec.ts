@@ -5166,7 +5166,11 @@ test('#289 기존 보상 이력은 조회하고, 회원권을 골라 실제 날�
     await page.setViewportSize({ width, height: 900 })
     await expect(reasonError).toBeInViewport()
     await expect(save).toBeInViewport()
-    await expect(reasonError).toHaveCSS('text-align', 'left')
+    const errorBounds = await reasonError.boundingBox()
+    const inputBounds = await reasonInput.boundingBox()
+    if (!errorBounds || !inputBounds)
+      throw new Error('사유 입력과 오류의 위치를 확인할 수 없습니다.')
+    expect(errorBounds.x).toBeCloseTo(inputBounds.x, 1)
     await form.screenshot({ path: testInfo.outputPath(`required-reason-${width}.png`) })
   }
   if (originalViewport) await page.setViewportSize(originalViewport)
