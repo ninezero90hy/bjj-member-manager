@@ -49,21 +49,6 @@
 .login-panel .login-action {
   min-height: 44px;
 }
-.login-panel:has(.login-branch-field) {
-  text-align: center;
-}
-.login-branch-field {
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-  margin-top: 20px;
-  color: var(--ui-muted-foreground);
-  font-size: 14px;
-}
-.login-branch-field select {
-  width: auto;
-  min-height: 44px;
-}
 .login-panel .login-approval-hint {
   width: fit-content;
   margin: 16px auto 0;

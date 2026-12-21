@@ -10,9 +10,8 @@ import {
   useNavigation,
   useRouteLoaderData,
 } from 'react-router'
-import { branches, defaultBranch } from '../config/branches'
+import { defaultBranch } from '../config/branches'
 import { InfoNotice } from '../components/InfoNotice'
-import { SelectControl } from '../components/SelectControl'
 import { ADMIN_BRANCH_ROUTE_ID } from '../config/adminNavigation'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { adminAuth } from '../services/adminAuth'
@@ -154,7 +153,6 @@ function GoogleSignInButton() {
 export function LoginPage() {
   const { mode, epoch, error, approvalRequestId, logoutState, loginState, refreshSession } =
     useAdminAuth()
-  const [branchSlug, setBranchSlug] = useState(defaultBranch.slug)
   const recheck = useRef<number | undefined>(undefined)
   const redirected = useRef<string | undefined>(undefined)
   const navigate = useNavigate()
@@ -168,11 +166,11 @@ export function LoginPage() {
     redirected.current = redirectKey
     const state = {
       ...(recheck.current === epoch && createAdminLandingRedirect('/admin', epoch)),
-      preferredBranchSlug: branchSlug,
+      preferredBranchSlug: defaultBranch.slug,
     }
     recheck.current = undefined
     void navigate('/admin', { replace: true, state })
-  }, [mode, epoch, navigate, key, pathname, search, hash, branchSlug])
+  }, [mode, epoch, navigate, key, pathname, search, hash])
   if (mode === 'authenticated') return null
   if (mode === 'loading') return <SessionLoadingPage />
   if (mode === 'preview')
@@ -252,16 +250,6 @@ export function LoginPage() {
     )
   return (
     <LoginPanel>
-      <label className="login-branch-field">
-        관리 지점
-        <SelectControl value={branchSlug} onChange={(event) => setBranchSlug(event.target.value)}>
-          {branches.map((branch) => (
-            <option key={branch.id} value={branch.slug}>
-              {branch.name}
-            </option>
-          ))}
-        </SelectControl>
-      </label>
       {error && (
         <p role="alert" className="login-error">
           {error}

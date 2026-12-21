@@ -164,7 +164,7 @@ test('Google UI 대역: 승인 세션 표시·CSRF 로그아웃·비민감 회�
   const initial = syntheticSession()
   const session: AdminSession = {
     ...initial,
-    dojos: [...initial.dojos, { id: '10thplanet-seongnam', slug: 'seongnam', name: '성남점' }],
+    dojos: [{ id: '10thplanet-seongnam', slug: 'seongnam', name: '성남점' }, ...initial.dojos],
   }
   let signedIn = false
   await page.route('**/api/admin/me', (route) => {
@@ -182,10 +182,12 @@ test('Google UI 대역: 승인 세션 표시·CSRF 로그아웃·비민감 회�
     await route.fulfill({ status: 204 })
   })
   await page.goto('/login')
-  await page.getByRole('combobox', { name: '관리 지점' }).selectOption('seongnam')
+  await expect(page.getByRole('combobox', { name: '관리 지점' })).toHaveCount(0)
   await page.getByRole('button', { name: '가상 Google 로그인' }).click()
-  await expect(page).toHaveURL(/\/admin\/seongnam$/)
+  await expect(page).toHaveURL(/\/admin\/suwon$/)
   await expect(page.getByText('가상 승인 관리자', { exact: true })).toBeVisible()
+  await page.getByRole('combobox', { name: '관리 지점' }).selectOption('seongnam')
+  await expect(page).toHaveURL(/\/admin\/seongnam$/)
   const storage = await page.evaluate(() => ({
     local: Object.entries(localStorage),
     session: sessionStorage.length,
@@ -205,9 +207,29 @@ test('Google UI 대역: 승인 세션 표시·CSRF 로그아웃·비민감 회�
   await expect(page.getByRole('heading', { name: '관리자 로그인' })).toBeFocused()
   await expect(page.getByText('가상 승인 관리자', { exact: true })).toHaveCount(0)
 
-  await page.getByRole('combobox', { name: '관리 지점' }).selectOption('gwangju')
+  await expect(page.getByRole('combobox', { name: '관리 지점' })).toHaveCount(0)
   await page.getByRole('button', { name: '가상 Google 로그인' }).click()
   await expect(page).toHaveURL(/\/admin\/suwon$/)
+})
+
+test('#286 수원점 없이 승인된 관리자는 첫 허용 지점으로 이동한다', async ({ page }) => {
+  await mockGoogleLogin(page)
+  const session: AdminSession = {
+    ...syntheticSession(),
+    dojos: [{ id: '10thplanet-seongnam', slug: 'seongnam', name: '성남점' }],
+  }
+  let signedIn = false
+  await page.route('**/api/admin/me', (route) => {
+    if (signedIn) return route.fulfill({ json: session })
+    return route.fulfill({ status: 401, json: { code: 'AUTH_REQUIRED' } })
+  })
+  await page.route('**/api/admin/auth/google', (route) => {
+    signedIn = true
+    return route.fulfill({ json: session })
+  })
+  await page.goto('/login')
+  await page.getByRole('button', { name: '가상 Google 로그인' }).click()
+  await expect(page).toHaveURL(/\/admin\/seongnam$/)
 })
 
 test('로그아웃 요청이 실패해도 현재 관리자 정보를 화면에서 제거한다', async ({ page }) => {
