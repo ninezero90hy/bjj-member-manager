@@ -212,25 +212,70 @@ test('Google UI 대역: 승인 세션 표시·CSRF 로그아웃·비민감 회�
   await expect(page).toHaveURL(/\/admin\/suwon$/)
 })
 
-test('#286 수원점 없이 승인된 관리자는 첫 허용 지점으로 이동한다', async ({ page }) => {
-  await mockGoogleLogin(page)
-  const session: AdminSession = {
-    ...syntheticSession(),
-    dojos: [{ id: '10thplanet-seongnam', slug: 'seongnam', name: '성남점' }],
-  }
-  let signedIn = false
-  await page.route('**/api/admin/me', (route) => {
-    if (signedIn) return route.fulfill({ json: session })
-    return route.fulfill({ status: 401, json: { code: 'AUTH_REQUIRED' } })
+for (const dojos of [
+  [],
+  [{ id: '10thplanet-seongnam', slug: 'seongnam', name: '성남점' }],
+  [
+    { id: '10thplanet-seongnam', slug: 'seongnam', name: '성남점' },
+    { id: 'rouge-gwangju', slug: 'gwangju', name: '광주점' },
+  ],
+]) {
+  test(`#286 수원점 배정이 없을 때 로그인 결과 · 허용 지점 ${dojos.length}곳`, async ({ page }) => {
+    await mockGoogleLogin(page)
+    const session: AdminSession = { ...syntheticSession(), dojos }
+    let signedIn = false
+    await page.route('**/api/admin/me', (route) => {
+      if (signedIn) return route.fulfill({ json: session })
+      return route.fulfill({ status: 401, json: { code: 'AUTH_REQUIRED' } })
+    })
+    await page.route('**/api/admin/auth/google', (route) => {
+      signedIn = true
+      return route.fulfill({ json: session })
+    })
+    await page.goto('/login')
+    await page.getByRole('button', { name: '가상 Google 로그인' }).click()
+    if (dojos.length) {
+      await expect(page).toHaveURL(/\/admin\/seongnam$/)
+      return
+    }
+    await expect(page.getByText('배정된 지점이 없습니다', { exact: false })).toBeVisible()
+    await expect(page).toHaveURL(/\/admin$/)
   })
-  await page.route('**/api/admin/auth/google', (route) => {
-    signedIn = true
-    return route.fulfill({ json: session })
+}
+
+for (const width of [320, 390, 1280]) {
+  test(`#286 ${width}px 로그인은 순서를 유지하고 키보드로 키오스크를 연다`, async ({ page }) => {
+    await mockGoogleLogin(page)
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto('/login')
+    const heading = page.getByRole('heading', { name: '관리자 로그인', exact: true })
+    const signIn = page.getByRole('button', { name: '가상 Google 로그인' })
+    const notice = page.getByText('첫 로그인은 승인 신청으로 접수됩니다.', { exact: true })
+    const kiosk = page.getByRole('link', { name: '키오스크 지점 선택' })
+    await expect(heading).toBeFocused()
+    await expect(page.getByRole('combobox')).toHaveCount(0)
+    const elements = [heading, signIn, notice, kiosk]
+    const tops = await Promise.all(
+      elements.map(async (element) => {
+        const bounds = await element.boundingBox()
+        if (!bounds) throw new Error('로그인 요소가 없습니다.')
+        return bounds.y
+      }),
+    )
+    expect(tops[0]).toBeLessThan(tops[1])
+    expect(tops[1]).toBeLessThan(tops[2])
+    expect(tops[2]).toBeLessThan(tops[3])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    )
+    await page.keyboard.press('Tab')
+    await expect(signIn).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(kiosk).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/\/kiosk$/)
   })
-  await page.goto('/login')
-  await page.getByRole('button', { name: '가상 Google 로그인' }).click()
-  await expect(page).toHaveURL(/\/admin\/seongnam$/)
-})
+}
 
 test('로그아웃 요청이 실패해도 현재 관리자 정보를 화면에서 제거한다', async ({ page }) => {
   await mockGoogleLogin(page)
