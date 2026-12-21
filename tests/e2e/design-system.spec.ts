@@ -16,7 +16,6 @@ import type { KioskAttendance } from '../../src/domain/kioskAttendance.ts'
 const MIN_TEXT_CONTRAST = 4.5
 const MIN_ADMIN_CONTROL_HEIGHT = 44
 const MAX_ADMIN_FORM_WIDTH = 800
-const MIN_ADMIN_TEXTAREA_HEIGHT = 96
 const CHOICE_CONTROL_SIZE = 20
 const SECONDARY_TEXT_COLOR = 'rgb(82, 82, 91)'
 
@@ -731,11 +730,7 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
       const layouts = await Promise.all(
         fields.map((field) =>
           field.evaluate((element) => {
-            if (!(
-              element instanceof HTMLInputElement ||
-              element instanceof HTMLSelectElement ||
-              element instanceof HTMLTextAreaElement
-            ))
+            if (!(element instanceof HTMLInputElement || element instanceof HTMLSelectElement))
               throw new Error('상품 입력 필드 관측 실패')
             const label = element.labels?.[0]
             if (!label || !element.form) throw new Error('상품 입력 폼·레이블 관측 실패')
@@ -752,7 +747,7 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
               labelFontSize: labelStyle.fontSize,
               labelGap: labelStyle.rowGap,
               fontFamily: getComputedStyle(element).fontFamily,
-              resize: getComputedStyle(element).resize,
+              tagName: element.tagName,
               formWidth: element.form.getBoundingClientRect().width,
             }
           }),
@@ -769,8 +764,8 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
       expect(name.width).toBeCloseTo(name.formWidth, 1)
       expect(terms.width).toBeCloseTo(name.width, 1)
       expect(terms.x).toBeCloseTo(name.x, 1)
-      expect(terms.height).toBeGreaterThanOrEqual(MIN_ADMIN_TEXTAREA_HEIGHT)
-      expect(terms.resize).toBe('vertical')
+      expect(terms.height).toBeCloseTo(name.height, 1)
+      expect(terms.tagName).toBe('INPUT')
       if (width === 1280) {
         expect(name.width).toBeGreaterThan(500)
         expect(type.width).toBeCloseTo(name.width, 1)
