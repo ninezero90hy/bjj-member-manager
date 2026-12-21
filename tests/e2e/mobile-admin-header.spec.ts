@@ -117,7 +117,7 @@ test('320·360·390·430px 헤더는 한 줄이며 지점·탐색·계정 조작
   const menu = page.getByRole('navigation', { name: '관리자 메뉴', exact: true })
   await expect(menu).toBeVisible()
   await expect(menu.locator('.brand-mark')).toHaveCount(0)
-  const desktopBrand = page.locator('.topbar .brand')
+  const desktopBrand = page.locator('.admin-brand')
   await expect(desktopBrand).toHaveAttribute('href', '/admin/suwon')
   await expect(desktopBrand.locator('.brand-caption')).toHaveText('주짓수 도장 관리')
   await expect(desktopBrand.locator('img')).toHaveCSS('width', '32px')

@@ -2007,6 +2007,7 @@ async function verifyPurchaseCancellation(
   page: Page,
   productType: 'months' | 'sessions',
   previous?: 'months' | 'sessions' | 'imported' | 'extension' | 'changed',
+  { hasPayment = true } = {},
 ) {
   const sessionPurchase = productType === 'sessions'
   const productName = sessionPurchase ? '가상 취소 대상 횟수권' : '가상 취소 대상 1개월권'
@@ -2097,16 +2098,18 @@ async function verifyPurchaseCancellation(
       previous && previous !== 'imported' && previous !== 'changed'
         ? [purchase, previousPurchase]
         : [purchase],
-    payments: [
-      {
-        ...recording,
-        id: 'synthetic-cancel-payment',
-        purchaseId: purchase.id,
-        method: 'cash',
-        paidAt: recording.recordedAt,
-        note: '',
-      },
-    ],
+    payments: hasPayment
+      ? [
+          {
+            ...recording,
+            id: 'synthetic-cancel-payment',
+            purchaseId: purchase.id,
+            method: 'cash',
+            paidAt: recording.recordedAt,
+            note: '',
+          },
+        ]
+      : [],
     refunds: [],
     pauses: [],
     changes: [],
@@ -2139,7 +2142,7 @@ async function verifyPurchaseCancellation(
               code: 'ATTENDANCE_EXISTS',
               detail: { label: '구매 후 출석', value: '1회' },
             }
-          : { status: 'eligible', hasPayment: true },
+          : { status: 'eligible', hasPayment },
       })
     }
     if (changedAfterOpening) {
@@ -2205,8 +2208,14 @@ async function verifyPurchaseCancellation(
   const reasonInput = dialog.getByRole('textbox', { name: '취소 사유' })
   const notPaid = dialog.getByRole('checkbox', { name: '이 구매로 받은 돈이 없음을 확인했습니다.' })
   await reasonInput.fill(reason)
-  await expect(save).toBeDisabled()
-  await notPaid.check()
+  if (hasPayment) {
+    await expect(save).toBeDisabled()
+    await notPaid.check()
+  }
+  await expect(save).toBeEnabled()
+  await reasonInput.press('Enter')
+  await expect(dialog).toBeVisible()
+  expect(attempts).toHaveLength(0)
   changedAfterOpening = true
   await save.click()
   await expect(dialog.getByRole('alert')).toHaveText('출석 기록이 있어 취소할 수 없습니다.')
@@ -2217,8 +2226,9 @@ async function verifyPurchaseCancellation(
   changedAfterOpening = false
   await open.click()
   await reasonInput.fill(reason)
-  await notPaid.check()
-  await save.click()
+  if (hasPayment) await notPaid.check()
+  await save.focus()
+  await save.press('Enter')
   await dialog.getByRole('button', { name: '저장 결과 확인' }).click()
   await expect(dialog).toHaveCount(0)
   expect(attempts).toHaveLength(2)
@@ -2228,7 +2238,7 @@ async function verifyPurchaseCancellation(
     memberVersion: 2,
     periodVersion: 1,
     reason,
-    paymentNotReceived: true,
+    paymentNotReceived: hasPayment,
   })
   const badge = currentRow.locator('[data-slot="badge"]')
   const cancellationInfo = currentRow.getByRole('cell').filter({ hasText: '취소 시각' })
@@ -2276,6 +2286,12 @@ for (const productType of ['months', 'sessions'] as const) {
     await verifyPurchaseCancellation(page, productType)
   })
 }
+
+test('결제 기록 없는 구매 취소는 사유 입력란에서 Enter를 눌러도 저장하지 않는다', async ({
+  page,
+}) => {
+  await verifyPurchaseCancellation(page, 'sessions', undefined, { hasPayment: false })
+})
 
 test('같은 기간에 연장 구매가 있으면 두 구매의 취소 작업을 숨긴다', async ({ page }) => {
   await verifyPurchaseCancellation(page, 'months', 'extension')
@@ -2696,7 +2712,10 @@ test('구매 모달을 닫고 재열거나 상세 탭을 이동해도 상품·�
   const paymentMethod = form.getByRole('combobox', { name: '결제 수단', exact: true })
   const memo = form.getByRole('textbox', { name: '메모 (선택)', exact: true })
   expect((await paymentMethod.boundingBox())?.height).toBeLessThanOrEqual(50)
-  expect((await memo.boundingBox())?.height).toBeGreaterThanOrEqual(96)
+  await expect(memo).toHaveJSProperty('tagName', 'INPUT')
+  const paymentBounds = await paymentMethod.boundingBox()
+  expect(paymentBounds).not.toBeNull()
+  expect((await memo.boundingBox())?.height).toBe(paymentBounds?.height)
   await paymentMethod.selectOption('card')
   await form.getByRole('textbox', { name: '메모 (선택)', exact: true }).fill('가상 초안 메모')
   await form.getByRole('checkbox').check()
@@ -3068,7 +3087,7 @@ test('회원 정보 수정 모달은 닫기·탭 이동 후 초안과 포커스�
     name: '저장 전 합성 이름',
     phone: '01099998888',
     registeredDate: member.registeredDate,
-    note: '아직 저장하지 않은 합성 초안\n두 번째 줄',
+    note: '아직 저장하지 않은 합성 초안 두 번째 문장',
   }
   await page.goto(`/admin/suwon/members/${member.id}`)
   const trigger = page.getByRole('button', { name: '회원 정보 수정', exact: true })
@@ -3634,9 +3653,9 @@ test('다른 회원으로 이동하면 이전 회원 요약·초안을 제거하
     nextMember.note,
   )
   expect(
-    await page.locator('textarea').evaluateAll((inputs) =>
+    await page.locator('input').evaluateAll((inputs) =>
       inputs.some((input) => {
-        if (!(input instanceof HTMLTextAreaElement)) throw new Error('회원 메모 관측 실패')
+        if (!(input instanceof HTMLInputElement)) throw new Error('회원 메모 관측 실패')
         return input.value === '이전 회원의 저장하지 않은 합성 초안'
       }),
     ),
@@ -3717,7 +3736,7 @@ test('회원 등록 모달은 저장 전 초안과 포커스를 보존하고 좁
     name: '저장 전 가상 회원',
     phone: '010-1111-5678',
     registeredDate: '2026-10-06',
-    note: '아직 저장하지 않은 합성 메모\n두 번째 줄',
+    note: '아직 저장하지 않은 합성 메모 두 번째 문장',
   }
   await page.goto('/admin/suwon/members')
   const trigger = page.getByRole('button', { name: '회원 등록', exact: true })
@@ -6312,11 +6331,9 @@ for (const scenario of ['권한 회수', '회원 전환'] as const) {
     await expect(page.getByText('보호 원사유')).toHaveCount(0)
     expect(
       await page
-        .locator('textarea')
+        .locator('input')
         .evaluateAll((inputs) =>
-          inputs.some(
-            (input) => input instanceof HTMLTextAreaElement && input.value === '보호 초안',
-          ),
+          inputs.some((input) => input instanceof HTMLInputElement && input.value === '보호 초안'),
         ),
     ).toBe(false)
     expect(writes).toBe(1)
@@ -7335,6 +7352,13 @@ test('#307 달력은 앞뒤 순서와 구매 개월 전체가 들어가는 시�
   await start.fill('2027-01-10')
   await expect(end).toHaveValue('2027-02-09')
   await form.getByLabel('변경 사유').fill('가상 시작일 확인')
+  const dateFields = form.getByRole('group', { name: '변경할 이용기간' })
+  await dateFields.getByRole('button', { name: '두 날짜 되돌리기' }).click()
+  await expect(start).toHaveValue('2027-01-07')
+  await expect(start).toBeFocused()
+  await expect(end).toHaveValue('2027-02-06')
+  await expect(form.getByLabel('변경 사유')).toHaveValue('가상 시작일 확인')
+  await start.fill('2027-01-10')
   await form.getByRole('checkbox').check()
   await expect(save).toBeEnabled()
   for (const rejected of ['2027-01-11', '2027-03-10']) {

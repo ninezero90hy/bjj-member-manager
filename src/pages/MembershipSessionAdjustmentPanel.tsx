@@ -2,8 +2,7 @@ import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { useId, useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import { Button } from '../components/ui/button'
-import { Input } from '../components/ui/input'
-import { Textarea } from '../components/ui/textarea'
+import { Input, NoteInput } from '../components/ui/input'
 import type { ManagedMember } from '../domain/memberManagement'
 import {
   isValidRemainingSessionCount,
@@ -140,7 +139,7 @@ export function MembershipSessionAdjustmentPanel({
               </div>
               <label className="form-field-wide">
                 변경 사유
-                <Textarea
+                <NoteInput
                   required
                   maxLength={MAX_SESSION_ADJUSTMENT_REASON}
                   value={reason}

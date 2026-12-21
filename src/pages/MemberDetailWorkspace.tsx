@@ -223,7 +223,7 @@ export function MemberDetailWorkspace({
                   </div>
                 )}
               {nextSchedule && (
-                <div>
+                <div className="member-next-period">
                   <dt>다음 회원권</dt>
                   <dd>
                     {nextSchedule.productName ?? '회원권'} · {nextSchedule.startDate}부터

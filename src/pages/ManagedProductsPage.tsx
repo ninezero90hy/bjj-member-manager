@@ -4,8 +4,7 @@ import { Button } from '../components/ui/button'
 import { BusinessStatusBadge } from '../components/ui/badge'
 import { Table } from '../components/ui/table'
 import { TabsList, TabsTrigger } from '../components/ui/tabs'
-import { Input } from '../components/ui/input'
-import { Textarea } from '../components/ui/textarea'
+import { Input, NoteInput } from '../components/ui/input'
 import { SelectControl } from '../components/SelectControl'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { Plus } from 'lucide-react'
@@ -219,9 +218,9 @@ function ProductForm({
             )}
             <label className="form-field-wide">
               별도 약정 혜택·판매 조건
-              <Textarea
+              <NoteInput
                 maxLength={2000}
-                value={draft.salesTerms}
+                value={draft.salesTerms.replace(/\r\n?|\n/g, ' ')}
                 onChange={(event) => setDraft({ ...draft, salesTerms: event.target.value })}
               />
             </label>

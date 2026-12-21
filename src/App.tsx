@@ -38,6 +38,7 @@ import { loadAccountsRoute } from './services/accountsRoutes'
 import { useAdminAuth } from './hooks/useAdminAuth'
 import { PagePlaceholder } from './components/PagePlaceholder'
 import './App.css'
+import './styles/admin-workspace.css'
 
 function Root() {
   return (

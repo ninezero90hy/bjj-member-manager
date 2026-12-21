@@ -14,3 +14,16 @@ export function Input({ className, ...props }: ComponentProps<'input'>) {
     />
   )
 }
+
+/** 메모·사유를 편집할 때 Enter로 업무 저장을 실행하지 않는다. */
+export function NoteInput(props: Omit<ComponentProps<'input'>, 'type' | 'onKeyDown'>) {
+  return (
+    <Input
+      {...props}
+      type="text"
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault()
+      }}
+    />
+  )
+}

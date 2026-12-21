@@ -178,7 +178,7 @@ for (const width of [1280, 820, 390]) {
       await expect(name).toHaveCSS('line-height', width === 390 ? '24px' : '20px')
       await name.fill('가상 김수련')
       await dialog.getByLabel('전화번호', { exact: true }).fill('01000001234')
-      await dialog.getByRole('textbox', { name: '메모', exact: true }).fill(PROFILE.note)
+      await dialog.getByRole('textbox', { name: '메모', exact: true }).fill('저장 전 합성 메모')
       const endpoint = editing
         ? '**/api/admin/dojos/rouge-suwon/members/synthetic-wanted-member'
         : '**/api/admin/dojos/rouge-suwon/members'
@@ -239,8 +239,8 @@ test('중립 입력·버튼의 기본 스타일과 native 등록 모달의 포�
   await expect(dialog).toHaveJSProperty('tagName', 'DIALOG')
   const field = dialog.getByLabel('이름', { exact: true })
   await expect(field).toBeFocused()
-  await expect(dialog.locator('[data-slot="input"]')).toHaveCount(3)
-  await expect(dialog.locator('[data-slot="textarea"]')).toHaveCount(1)
+  await expect(dialog.locator('[data-slot="input"]')).toHaveCount(4)
+  await expect(dialog.getByLabel('메모', { exact: true })).toHaveJSProperty('tagName', 'INPUT')
   const fields = dialog.locator('[data-slot="input"]')
   for (const input of await fields.all()) {
     expect((await input.boundingBox())?.height).toBeGreaterThanOrEqual(44)
@@ -293,8 +293,8 @@ test('중립 필드의 식별 경계와 이름·전화·날짜·메모 포커스
   }
 })
 
-for (const width of [1280, 390]) {
-  test(`수정 모달의 긴 메모 스크롤·저장 버튼 접근 비교 ${width}`, async ({ page }, info) => {
+for (const width of [1280, 390, 320]) {
+  test(`수정 모달의 긴 메모 표시·붙여넣기·원문 저장 ${width}`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: width === 1280 ? 900 : 844 })
     await prepareMemberScreens(page)
     const longNote = Array.from(
@@ -302,28 +302,49 @@ for (const width of [1280, 390]) {
       (_, index) =>
         `가상 메모 ${index + 1}: 업무 화면의 긴 메모와 줄바꿈·입력·스크롤을 확인하는 테스트 자료입니다.`,
     ).join('\n')
-    await page.route('**/api/admin/dojos/rouge-suwon/members/synthetic-wanted-member', (route) =>
-      route.fulfill({
+    const pastedNote = '새 메모 '.repeat(140).trim()
+    const writes: unknown[] = []
+    let profile = { ...PROFILE, note: longNote }
+    await page.route('**/api/admin/dojos/rouge-suwon/members/synthetic-wanted-member', (route) => {
+      if (route.request().method() === 'PATCH') {
+        const payload: unknown = route.request().postDataJSON()
+        writes.push(payload)
+        const note = writes.length === 1 ? longNote : pastedNote
+        expect(payload).toMatchObject({ name: '가상 이름 변경', note, version: profile.version })
+        profile = { ...profile, name: '가상 이름 변경', note, version: profile.version + 1 }
+        return route.fulfill({
+          json: { branchId: profile.branchId, targetId: profile.id, version: profile.version },
+        })
+      }
+      return route.fulfill({
         json: {
-          branchId: PROFILE.branchId,
-          member: { ...PROFILE, note: longNote },
+          branchId: profile.branchId,
+          member: profile,
           today: DIRECTORY.today,
           environment: 'test',
         },
-      }),
-    )
-    const writes: string[] = []
-    page.on('request', (request) => {
-      if (request.method() !== 'GET') writes.push(request.method())
+      })
     })
     await page.goto('/admin/suwon/members/synthetic-wanted-member')
     await page.getByRole('button', { name: '회원 정보 수정', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: '회원 정보 수정', exact: true })
     const memo = dialog.getByRole('textbox', { name: '메모', exact: true })
-    await expect(memo).toHaveValue(longNote)
-    await memo.fill(`${longNote}\n가상 입력 추가`)
-    await expect(memo).toHaveValue(`${longNote}\n가상 입력 추가`)
+    await expect(memo).toHaveJSProperty('tagName', 'INPUT')
+    await expect(memo).toHaveValue(longNote.split('\n').join(' '))
     const save = dialog.getByRole('button', { name: '저장', exact: true })
+    await dialog.getByLabel('이름', { exact: true }).fill('가상 이름 변경')
+    await save.click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByRole('heading', { name: '가상 이름 변경', exact: true })).toBeVisible()
+    await page.getByRole('button', { name: '회원 정보 수정', exact: true }).click()
+    await expect(memo).toHaveValue(longNote.split('\n').join(' '))
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    await page.evaluate((value) => navigator.clipboard.writeText(value), pastedNote)
+    await memo.focus()
+    await memo.press('ControlOrMeta+A')
+    await memo.press('ControlOrMeta+V')
+    await expect(memo).toHaveValue(pastedNote)
+    await page.evaluate(() => navigator.clipboard.writeText(''))
     await save.scrollIntoViewIfNeeded()
     await expect(save).toBeInViewport()
     await expect(save).toBeEnabled()
@@ -332,9 +353,9 @@ for (const width of [1280, 390]) {
     )
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await capture(page, info, 'edit-long-note', width)
-    await dialog.press('Escape')
-    await expect(dialog).not.toBeVisible()
-    expect(writes).toEqual([])
+    await save.click()
+    await expect(dialog).toBeHidden()
+    expect(writes).toHaveLength(2)
   })
 }
 
@@ -349,7 +370,10 @@ for (const width of [1280, 390]) {
     const menu = page.getByRole('navigation', { name: '관리자 메뉴', exact: true })
     const active = menu.getByRole('link', { name: '회원 관리', exact: true })
     await expect(active).toHaveAttribute('aria-current', 'page')
-    await expect(active).toHaveCSS('background-color', 'rgb(244, 244, 245)')
+    await expect(active).toHaveCSS(
+      'background-color',
+      width === 390 ? 'rgb(244, 244, 245)' : 'rgb(255, 255, 255)',
+    )
     await expect(active).toHaveCSS('color', 'rgb(24, 24, 27)')
     await expect(active.locator('svg')).toHaveCSS('stroke', 'rgb(24, 24, 27)')
     await expect(menu.getByRole('link', { name: '기본 설정', exact: true })).not.toHaveAttribute(
@@ -402,13 +426,18 @@ for (const width of [1280, 390]) {
     }
     if (width === 1280)
       await expect(page.locator('.sidebar')).toHaveCSS('background-color', 'rgb(244, 244, 245)')
-    await expect(page.locator('.topbar .brand')).toHaveCSS('color', 'rgb(24, 24, 27)')
+    const brand = page.locator(width === 390 ? '.topbar .brand' : '.admin-brand')
+    await expect(brand).toHaveCSS('color', 'rgb(24, 24, 27)')
     await expect(page.locator('.topbar')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
     const headerBounds = await page.locator('.topbar').boundingBox()
     expect(headerBounds).not.toBeNull()
     if (!headerBounds) throw new Error('콘솔 헤더 배치 관측 실패')
-    expect(headerBounds.x).toBe(0)
-    expect(headerBounds.width).toBe(await page.evaluate(() => document.body.clientWidth))
+    const brandBounds = await brand.boundingBox()
+    if (!brandBounds) throw new Error('브랜드 배치 관측 실패')
+    expect(headerBounds.x).toBe(width === 390 ? 0 : brandBounds.x + brandBounds.width)
+    expect(headerBounds.x + headerBounds.width).toBe(
+      await page.evaluate(() => document.body.clientWidth),
+    )
     if (width === 1280) {
       const sidebarBounds = await page.locator('.sidebar').boundingBox()
       if (!sidebarBounds) throw new Error('콘솔 메뉴 배치 관측 실패')
@@ -424,7 +453,7 @@ for (const width of [1280, 390]) {
     expect(
       await branchSelect.evaluate((element) => element.getBoundingClientRect().height),
     ).toBeGreaterThanOrEqual(44)
-    await expect(page.locator('.topbar .brand')).toHaveCount(1)
+    await expect(brand).toHaveCount(1)
     const trigger = page.getByRole('button', { name: '회원 등록', exact: true })
     await trigger.click()
     const dialog = page.getByRole('dialog', { name: '회원 등록', exact: true })
@@ -450,7 +479,10 @@ for (const width of [1280, 390]) {
         const explanation = panel.locator('.login-card > p:not(.login-brand, .login-error)')
         await expect(explanation).toHaveCSS('font-size', '14px')
         await expect(explanation).toHaveCSS('line-height', '20px')
-        await expect(panel.locator('.login-brand')).toHaveCSS('font-size', '12px')
+        await expect(panel.locator('.login-brand')).toHaveCSS(
+          'font-size',
+          width === 390 ? '21px' : '28px',
+        )
         const link = panel.getByRole('link', { name: '키오스크 지점 선택', exact: true })
         const bounds = await link.boundingBox()
         expect(bounds?.width).toBeGreaterThanOrEqual(44)

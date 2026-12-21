@@ -1,6 +1,6 @@
 import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { Button } from '../components/ui/button'
-import { Textarea } from '../components/ui/textarea'
+import { NoteInput } from '../components/ui/input'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AdminActionDialog } from '../components/AdminActionDialog'
@@ -221,9 +221,9 @@ export function MembershipPauseResolutionPanel({
               }}
             >
               <fieldset className="registration-fields" disabled={mutation.locked}>
-                <label>
+                <label className="form-field-wide">
                   취소·복귀 사유(선택)
-                  <Textarea
+                  <NoteInput
                     maxLength={2000}
                     value={input.reason}
                     onChange={(event) =>
