@@ -1,6 +1,10 @@
+import {
+  RequiredReasonField,
+  type RequiredReasonFieldHandle,
+} from '../components/ui/required-reason-field'
 import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { Button } from '../components/ui/button'
-import { Input, NoteInput } from '../components/ui/input'
+import { Input } from '../components/ui/input'
 import { SelectControl } from '../components/SelectControl'
 import { useId, useRef, useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
@@ -113,6 +117,7 @@ export function MembershipAdjustmentPanel({
   onSaved: () => void
   pauseRestriction?: string
 }) {
+  const reasonField = useRef<RequiredReasonFieldHandle>(null)
   const [open, setOpen] = useState(false)
   const [input, setInput] = useState(() => initialDraft(member, today))
   const [profile, setProfile] = useState<MemberProfile>()
@@ -458,17 +463,14 @@ export function MembershipAdjustmentPanel({
                 </div>
               )}
             </fieldset>
-            <label className="form-field-wide">
-              변경 사유
-              <NoteInput
-                required
-                maxLength={2000}
+            {open && (
+              <RequiredReasonField
+                ref={reasonField}
+                label="변경 사유"
                 value={input.reason}
-                onChange={(event) =>
-                  setInput({ ...input, reason: event.target.value, confirmed: false })
-                }
+                onChange={(reason) => setInput({ ...input, reason, confirmed: false })}
               />
-            </label>
+            )}
             {!issue && !restricted && (
               <dl className="detail-list admin-dialog-details membership-action-result">
                 <div>
@@ -499,7 +501,11 @@ export function MembershipAdjustmentPanel({
                 type="checkbox"
                 required
                 checked={input.confirmed}
-                onChange={(event) => setInput({ ...input, confirmed: event.target.checked })}
+                onChange={(event) => {
+                  const confirmed = event.target.checked
+                  if (confirmed) reasonField.current?.revealError()
+                  setInput({ ...input, confirmed })
+                }}
               />
               변경 전후 날짜와 사유를 확인했습니다
             </label>

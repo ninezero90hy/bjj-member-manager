@@ -1,3 +1,4 @@
+import { expectMissingReason, expectRequiredReason } from './required-reason.ts'
 import { observeKioskSounds } from './kiosk-sound-fixture.ts'
 import { deviceStates } from './device-fixtures.ts'
 import { writeFile } from 'node:fs/promises'
@@ -1984,11 +1985,24 @@ test('상품 약정과 횟수권 초기 잔여를 회원권 등록에서 확인�
     '시작일과 같거나 이후인 종료일을 선택해 주세요.',
   )
   await endDate.fill('2027-01-31')
+  const label = '초기 남은 횟수 변경 사유'
+  await expect(dialog.getByRole('textbox', { name: label, exact: true })).toHaveCount(0)
+  await expect(dialog.getByText('필수', { exact: true })).toHaveCount(0)
   await initial.selectOption('1')
+  const reasonField = await expectRequiredReason(dialog, label)
   await dialog.getByRole('checkbox').check()
   const save = dialog.getByRole('button', { name: '저장', exact: true })
+  await expectMissingReason(dialog, reasonField, label)
   await expect(save).toBeDisabled()
-  await dialog.getByLabel('초기 남은 횟수 변경 사유', { exact: true }).fill('가상 기존 횟수 사용')
+  expect(submitted).toBeUndefined()
+  await initial.selectOption('15')
+  await expect(reasonField).toHaveCount(0)
+  await expect(dialog.getByText(`${label}를 입력해 주세요.`, { exact: true })).toHaveCount(0)
+  await initial.selectOption('1')
+  await expectRequiredReason(dialog, label)
+  await dialog.getByRole('checkbox').check()
+  await reasonField.fill('가상 기존 횟수 사용')
+  await expect(reasonField).not.toHaveAttribute('aria-invalid', 'true')
   await save.click()
   await expect
     .poll(() => submitted)
@@ -2205,11 +2219,22 @@ async function verifyPurchaseCancellation(
   block = false
   await open.click()
   const save = dialog.getByRole('button', { name: title, exact: true })
-  const reasonInput = dialog.getByRole('textbox', { name: '취소 사유' })
+  const reasonInput = await expectRequiredReason(dialog, '취소 사유')
   const notPaid = dialog.getByRole('checkbox', { name: '이 구매로 받은 돈이 없음을 확인했습니다.' })
+  if (hasPayment) await notPaid.check()
+  if (!hasPayment) {
+    await reasonInput.fill('   ')
+    await reasonInput.press('Tab')
+  }
+  await expectMissingReason(dialog, reasonInput, '취소 사유')
+  await expect(save).toBeDisabled()
+  expect(attempts).toHaveLength(0)
   await reasonInput.fill(reason)
+  await expect(reasonInput).not.toHaveAttribute('aria-invalid', 'true')
   if (hasPayment) {
+    await notPaid.uncheck()
     await expect(save).toBeDisabled()
+    expect(attempts).toHaveLength(0)
     await notPaid.check()
   }
   await expect(save).toBeEnabled()
@@ -2427,8 +2452,13 @@ test('현재 횟수권의 명목 초과와 0회 저장 요청 및 이력을 확�
   await expect(remaining).toHaveValue('15')
   await expect(remaining).toHaveAccessibleDescription('0회로 변경하면 횟수권 이용이 종료됩니다.')
   await expect(remaining).toHaveAttribute('inputmode', 'numeric')
+  const reasonInput = await expectRequiredReason(dialog, '변경 사유')
+  await reasonInput.focus()
+  await reasonInput.press('Tab')
+  await expectMissingReason(dialog, reasonInput, '변경 사유')
   await expect(save).toBeDisabled()
-  await dialog.getByLabel('변경 사유', { exact: true }).fill(reason)
+  await reasonInput.fill(reason)
+  await expect(reasonInput).not.toHaveAttribute('aria-invalid', 'true')
   for (const invalid of ['-1', '1.5', '9007199254740992']) {
     await remaining.fill(invalid)
     await expect(remaining).toHaveAccessibleName('변경할 남은 횟수')
@@ -4995,7 +5025,9 @@ test('환불된 현재 기간은 조회만 가능하고 변경 메뉴를 숨긴�
   expect(writes).toBe(0)
 })
 
-test('#289 기존 보상 이력은 조회하고, 회원권을 골라 실제 날짜를 변경한다', async ({ page }) => {
+test('#289 기존 보상 이력은 조회하고, 회원권을 골라 실제 날짜를 변경한다', async ({
+  page,
+}, testInfo) => {
   let today = '2026-12-14'
   const period = previousPurchasePeriod('months', '2027-01-16', '2026-11-17')
   let current: ManagedMember = {
@@ -5107,7 +5139,45 @@ test('#289 기존 보상 이력은 조회하고, 회원권을 골라 실제 날�
   const form = page.getByRole('dialog', { name: '이용기간 변경', exact: true })
   const save = form.getByRole('button', { name: '저장', exact: true })
   await expect(form.getByLabel('시작일', { exact: true })).toHaveAttribute('readonly', '')
-  await form.getByLabel('새 마지막 이용일').fill('2026-12-17')
+  const reasonInput = await expectRequiredReason(form, '변경 사유')
+  const endInput = form.getByLabel('새 마지막 이용일')
+  const originalViewport = page.viewportSize()
+  await page.setViewportSize({ width: 390, height: 900 })
+  const cancel = form.getByRole('button', { name: '취소', exact: true })
+  await cancel.scrollIntoViewIfNeeded()
+  await reasonInput.focus()
+  await cancel.click({ position: { x: 20, y: 3 } })
+  await expect(form).toBeHidden()
+  if (originalViewport) await page.setViewportSize(originalViewport)
+  await openMembershipActions(page)
+  await page.getByRole('button', { name: '이용기간 변경', exact: true }).click()
+  await expectRequiredReason(form, '변경 사유')
+  await endInput.fill('2026-12-14')
+  await reasonInput.fill('가상 입력')
+  await reasonInput.press('Tab')
+  await reasonInput.fill('')
+  await expect(reasonInput).not.toHaveAttribute('aria-invalid', 'true')
+  await form.getByRole('checkbox').check()
+  await expectMissingReason(form, reasonInput, '변경 사유')
+  await expect(save).toBeDisabled()
+  expect(requests).toHaveLength(0)
+  const reasonError = form.getByText('변경 사유를 입력해 주세요.', { exact: true })
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(reasonError).toBeInViewport()
+    await expect(save).toBeInViewport()
+    const errorBounds = await reasonError.boundingBox()
+    const inputBounds = await reasonInput.boundingBox()
+    if (!errorBounds || !inputBounds)
+      throw new Error('사유 입력과 오류의 위치를 확인할 수 없습니다.')
+    expect(errorBounds.x).toBeCloseTo(inputBounds.x, 1)
+    await form.screenshot({ path: testInfo.outputPath(`required-reason-${width}.png`) })
+  }
+  if (originalViewport) await page.setViewportSize(originalViewport)
+  await expectDialogActions(page, form, false)
+  await endInput.fill('2026-12-17')
+  await expectMissingReason(form, reasonInput, '변경 사유')
+  await expect(endInput).toHaveAccessibleDescription(/다음 회원권과 겹칩니다/)
   await expect(
     form.getByText('다음 회원권과 겹칩니다. 2026-12-16까지 선택해 주세요.'),
   ).toBeVisible()
@@ -5115,7 +5185,17 @@ test('#289 기존 보상 이력은 조회하고, 회원권을 골라 실제 날�
   await form.getByLabel('변경할 회원권').selectOption('advance')
   await form.getByLabel('시작일', { exact: true }).fill('2026-12-20')
   await expect(form.getByLabel('새 마지막 이용일')).toHaveValue('2027-01-19')
-  await form.getByLabel('변경 사유').fill('가상 일정 조정')
+  await form.getByRole('checkbox').check()
+  await expectMissingReason(form, reasonInput, '변경 사유')
+  await expect(save).toBeDisabled()
+  expect(requests).toHaveLength(0)
+  await reasonInput.fill('   ')
+  await expectMissingReason(form, reasonInput, '변경 사유')
+  await reasonInput.fill('가상 일정 조정')
+  await expect(reasonInput).not.toHaveAttribute('aria-invalid', 'true')
+  await reasonInput.fill('')
+  await expectMissingReason(form, reasonInput, '변경 사유')
+  await reasonInput.fill('가상 일정 조정')
   await form.getByRole('checkbox').check()
   await save.click()
   await form.getByRole('button', { name: '저장 결과 확인', exact: true }).click()
@@ -5381,7 +5461,15 @@ test('환불 버전 충돌은 성공으로 표시하지 않고 최신 회원을 
   const form = page.getByRole('dialog', { name: '환불 처리', exact: true })
   await expect(form.getByLabel('실제 환불금액(원)', { exact: true })).toHaveCount(0)
   await expect(form.getByLabel('실제 환불일', { exact: true })).toHaveValue(directory.today)
-  await form.getByLabel('환불 사유', { exact: true }).fill('가상 환불 기록')
+  const reasonInput = await expectRequiredReason(form, '환불 사유')
+  await form.getByRole('checkbox').check()
+  await expectMissingReason(form, reasonInput, '환불 사유')
+  await expect(form.getByRole('button', { name: '저장', exact: true })).toBeDisabled()
+  await reasonInput.fill('   ')
+  await expectMissingReason(form, reasonInput, '환불 사유')
+  expect(requests).toHaveLength(0)
+  await reasonInput.fill('가상 환불 기록')
+  await expect(reasonInput).not.toHaveAttribute('aria-invalid', 'true')
   await expect(form.locator('.admin-info-notice')).toContainText('카드를 취소하지 않습니다')
   await form.getByRole('checkbox').check()
   await form.getByRole('button', { name: '저장', exact: true }).click()

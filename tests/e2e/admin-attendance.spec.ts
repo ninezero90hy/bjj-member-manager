@@ -1,3 +1,4 @@
+import { expectMissingReason, expectRequiredReason } from './required-reason.ts'
 import { expectDialogActions } from './dialog-actions.ts'
 import type { AttendanceMembersResult } from '../../src/domain/attendanceMembers.ts'
 import type { ManagedMember } from '../../src/domain/memberManagement.ts'
@@ -1062,7 +1063,14 @@ test('출석 작업 창은 입력에 초점을 두고 닫으면 진입점으로 
   await opener.click()
   const dialog = page.getByRole('dialog', { name: '출석 시각 정정', exact: true })
   await expect(dialog.getByLabel('정정할 한국 시각')).toBeFocused()
-  await dialog.getByLabel('출석 정정 사유').fill('가상 사유')
+  const reason = await expectRequiredReason(dialog, '출석 정정 사유')
+  await reason.fill('   ')
+  await reason.press('Tab')
+  await expectMissingReason(dialog, reason, '출석 정정 사유')
+  await expect(dialog.getByRole('button', { name: '저장', exact: true })).toBeDisabled()
+  expect(writes).toHaveLength(0)
+  await reason.fill('가상 사유')
+  await expect(reason).not.toHaveAttribute('aria-invalid', 'true')
   for (const width of [320, 390, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
