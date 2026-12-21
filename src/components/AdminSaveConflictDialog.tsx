@@ -24,7 +24,9 @@ export function AdminSaveConflictDialog({
     return () => element.close()
   }, [])
 
+  const needsLatest = conflict === 'changed' || conflict === 'schedule-rejected'
   const messages: Partial<Record<AdminSaveConflict, string>> = {
+    'schedule-rejected': '최신 회원권 일정을 확인한 뒤 다시 저장해 주세요.',
     paused: '회원권이 휴회 중이어서 변경할 수 없어요. 휴회 이력에서 처리 내용을 확인해 주세요.',
     'purchase-paused':
       '회원권이 휴회 중이어서 추가 구매할 수 없어요. 휴회 이력에서 처리 내용을 확인해 주세요.',
@@ -59,7 +61,7 @@ export function AdminSaveConflictDialog({
       </InfoNotice>
       <div className="admin-save-conflict-actions">
         <Button type="button" ref={confirm} onClick={onConfirm}>
-          {conflict === 'changed' ? '최신 정보 확인' : '확인'}
+          {needsLatest ? '최신 정보 확인' : '확인'}
         </Button>
       </div>
     </dialog>

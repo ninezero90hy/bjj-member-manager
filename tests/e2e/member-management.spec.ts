@@ -5058,6 +5058,7 @@ test('#289 기존 보상 이력은 조회하고, 회원권을 골라 실제 날�
       periodVersion: 3,
       scheduleId: 'advance',
       startDate: '2026-12-20',
+      expectedPending: true,
       endDate: '2027-01-19',
       reason: '가상 일정 조정',
     })
@@ -7287,3 +7288,252 @@ test('#259 이력 기준 검증 · 기록이 없으면 현재 횟수권이어도
     timeout: 2000,
   })
 })
+
+function reservationAuditPeriod() {
+  const period = previousPurchasePeriod('months', '2027-03-09', '2026-12-08')
+  const schedule = (id: string, startDate: string, endDate: string, isAdvance: boolean) => ({
+    id,
+    startDate,
+    endDate,
+    isAdvance,
+    protectedEndDate: endDate,
+    productName: id,
+    durationMonths: 1,
+    weeklyAttendanceDays: 7,
+  })
+  return {
+    ...period,
+    schedules: [
+      schedule('current', '2026-12-08', '2027-01-06', false),
+      schedule('first-reservation', '2027-01-07', '2027-02-06', true),
+      schedule('second-reservation', '2027-02-10', '2027-03-09', true),
+    ],
+  }
+}
+
+async function openScheduleAudit(page: Page, scheduleId: string) {
+  await page.goto(`/admin/suwon/members/${member.id}`)
+  await openMembershipActions(page)
+  await page.getByRole('button', { name: '이용기간 변경', exact: true }).click()
+  const form = page.getByRole('dialog', { name: '이용기간 변경', exact: true })
+  await form.getByLabel('변경할 회원권').selectOption(scheduleId)
+  return form
+}
+
+test('#307 달력은 앞뒤 순서와 구매 개월 전체가 들어가는 시작일을 제한한다', async ({ page }) => {
+  const period = reservationAuditPeriod()
+  await mockPurchaseDetail(page, () => ({
+    current: { ...member, status: 'active', currentPeriodVersion: 1, membership: period },
+    today: '2027-01-05',
+  }))
+  const form = await openScheduleAudit(page, 'first-reservation')
+  const start = form.getByLabel('시작일', { exact: true })
+  const end = form.getByLabel('새 마지막 이용일', { exact: true })
+  const save = form.getByRole('button', { name: '저장', exact: true })
+  await expect(start).toHaveAttribute('min', '2027-01-07')
+  await expect(start).toHaveAttribute('max', '2027-01-10')
+  await start.fill('2027-01-10')
+  await expect(end).toHaveValue('2027-02-09')
+  await form.getByLabel('변경 사유').fill('가상 시작일 확인')
+  await form.getByRole('checkbox').check()
+  await expect(save).toBeEnabled()
+  for (const rejected of ['2027-01-11', '2027-03-10']) {
+    await start.fill(rejected)
+    await expect(start).toHaveAccessibleDescription(/2027-01-10까지/)
+    await expect(save).toBeDisabled()
+  }
+  await form.getByLabel('변경할 회원권').selectOption('second-reservation')
+  await start.fill('2027-01-07')
+  await expect(start).toHaveAccessibleDescription(/2027-02-07부터/)
+  await expect(save).toBeDisabled()
+})
+
+test('#307 새 시작일이 없으면 휴회로 이동한 보호 종료일을 유지한다', async ({ page }) => {
+  const period = reservationAuditPeriod()
+  const [current, first, second] = period.schedules
+  period.endDate = '2027-04-28'
+  period.schedules = [
+    { ...current, endDate: '2027-02-28', protectedEndDate: '2027-02-28' },
+    { ...first, startDate: '2027-03-01', endDate: '2027-03-28', protectedEndDate: '2027-03-28' },
+    { ...second, startDate: '2027-03-29', endDate: '2027-04-28', protectedEndDate: '2027-04-28' },
+  ]
+  await mockPurchaseDetail(page, () => ({
+    current: { ...member, status: 'active', currentPeriodVersion: 1, membership: period },
+    today: '2027-02-28',
+  }))
+  const form = await openScheduleAudit(page, 'first-reservation')
+  const start = form.getByLabel('시작일', { exact: true })
+  const end = form.getByLabel('새 마지막 이용일', { exact: true })
+  await expect(start).toHaveValue('2027-03-01')
+  await expect(start).toHaveAttribute('readonly', '')
+  await expect(start).toHaveAccessibleDescription(
+    /구매한 기간 전체가 들어갈 수 있는 새 시작일이 없습니다/,
+  )
+  await expect(end).toHaveAttribute('min', '2027-03-28')
+  await expect(end).toHaveAttribute('max', '2027-03-28')
+  await expect(end).toHaveAttribute('readonly', '')
+})
+
+for (const started of [false, true]) {
+  test(`#307 ${started ? '이용 시작' : '다른 관리자 저장'} 후 초안을 보존하고 최신 일정으로 검증한다`, async ({
+    page,
+  }) => {
+    const period = reservationAuditPeriod()
+    let today = '2027-01-05'
+    let version = 1
+    let writes = 0
+    let failLookup = true
+    await mockPurchaseDetail(page, () => ({
+      current: {
+        ...member,
+        status: 'active',
+        version,
+        currentPeriodVersion: version,
+        membership: period,
+      },
+      today,
+    }))
+    await page.route(`**/api/admin/dojos/${member.branchId}/members/${member.id}`, (route) => {
+      if (writes === 1 && failLookup)
+        return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+      return route.fallback()
+    })
+    await page.route(`**/members/${member.id}/membership-schedule`, (route) => {
+      writes += 1
+      const input = route.request().postDataJSON()
+      if (writes === 1) {
+        expect(input).toMatchObject({
+          expectedPending: true,
+          startDate: '2027-01-10',
+          reason: '초안 보존',
+        })
+        if (started) today = '2027-01-07'
+        if (!started) {
+          version = 2
+          period.schedules[2].startDate = '2027-02-08'
+        }
+        return route.fulfill({ status: 409, json: { code: 'CONFLICT' } })
+      }
+      expect(input).toMatchObject({
+        memberVersion: version,
+        periodVersion: version,
+        reason: '초안 보존',
+      })
+      if (started) expect(input).not.toHaveProperty('startDate')
+      if (!started) expect(input.startDate).toBe('2027-01-08')
+      return route.fulfill({
+        json: { branchId: member.branchId, targetId: member.id, version: version + 1 },
+      })
+    })
+    const form = await openScheduleAudit(page, 'first-reservation')
+    const start = form.getByLabel('시작일', { exact: true })
+    const end = form.getByLabel('새 마지막 이용일', { exact: true })
+    const reason = form.getByLabel('변경 사유')
+    const save = form.getByRole('button', { name: '저장', exact: true })
+    await start.fill('2027-01-10')
+    await reason.fill('초안 보존')
+    await form.getByRole('checkbox').check()
+    await save.click()
+    await page.getByRole('alertdialog').getByRole('button', { name: '최신 정보 확인' }).click()
+    const retry = form.getByRole('button', { name: '다시 불러오기' })
+    await expect(retry).toBeVisible()
+    await expect(start).toHaveValue('2027-01-10')
+    await expect(end).toHaveValue('2027-02-09')
+    await expect(reason).toHaveValue('초안 보존')
+    await expect(save).toBeDisabled()
+    failLookup = false
+    await retry.click()
+    if (started) {
+      await expect(start).toHaveAccessibleDescription(/이용이 시작되어/)
+      await expect(end).toHaveAttribute('readonly', '')
+      await form.getByRole('button', { name: '현재 시작일 2027-01-07 확인' }).click()
+      await expect(start).toHaveValue('2027-01-07')
+      await expect(start).toHaveAttribute('readonly', '')
+      await expect(end).toHaveValue('2027-02-06')
+      await form.getByRole('checkbox').check()
+      await expect(save).toBeDisabled()
+      await end.fill('2027-02-07')
+    }
+    if (!started) {
+      await expect(start).toHaveAccessibleDescription(/2027-01-08까지/)
+      await start.fill('2027-01-08')
+      await expect(end).toHaveValue('2027-02-07')
+    }
+    await expect(reason).toHaveValue('초안 보존')
+    await expect(save).toBeDisabled()
+    expect(writes).toBe(1)
+    await form.getByRole('checkbox').check()
+    await save.click()
+    await expect(form).toBeHidden()
+    expect(writes).toBe(2)
+  })
+}
+
+for (const state of ['자연 만료', '실제 소진', '이관 초기 0회', '진행 중 휴회'] as const) {
+  test(`#307 횟수권 ${state}의 이용기간 변경과 구매 메뉴를 구분한다`, async ({ page }) => {
+    let today = '2026-12-09'
+    const paused = state === '진행 중 휴회'
+    const consumed = state === '실제 소진'
+    const imported = state === '이관 초기 0회'
+    const endDates = {
+      '자연 만료': '2026-12-08',
+      '실제 소진': today,
+      '이관 초기 0회': '2026-12-20',
+      '진행 중 휴회': '2026-12-20',
+    }
+    const membership = previousPurchasePeriod(
+      'sessions',
+      endDates[state],
+      '2026-11-01',
+      consumed || imported ? 0 : 2,
+    )
+    const current: ManagedMember = {
+      ...member,
+      status: paused ? 'paused' : 'expired',
+      currentPeriodVersion: 1,
+      membership: {
+        ...membership,
+        ...(consumed ? { sessionsEndedOn: today } : {}),
+        pauses: paused ? [{ startDate: today, endDate: '2026-12-11' }] : [],
+      },
+    }
+    await mockPurchaseDetail(page, () => ({ current, today }))
+    await page.goto(`/admin/suwon/members/${member.id}`)
+    const summary = page.getByRole('region', { name: '회원 요약' })
+    const expected = {
+      '자연 만료': '만료 · 마지막 이용일 2026-12-08',
+      '실제 소진': '횟수 소진으로 2026-12-09에 이용이 종료되었습니다.',
+      '이관 초기 0회': '남은 횟수가 없어 만료된 회원권입니다.',
+      '진행 중 휴회': '마지막 이용일 2026-12-20 · 휴회 중에는 이용할 수 없습니다.',
+    }
+    await expect(summary.getByText(expected[state], { exact: true })).toBeVisible()
+    await expect(summary.getByText('다른 처리', { exact: true })).toHaveCount(0)
+    const purchase = summary.getByRole('button', { name: '새 회원권 등록', exact: true })
+    if (paused) {
+      await expect(purchase).toHaveCount(0)
+      return
+    }
+    if (imported) {
+      await expect(purchase).toBeDisabled()
+      await expect(purchase).toHaveAccessibleDescription(/계약 종료일 다음 날부터/)
+      today = '2026-12-21'
+      await page.reload()
+    }
+    await expect(purchase).toBeEnabled()
+    await purchase.click()
+    const dialog = page.getByRole('dialog', { name: '새 회원권 등록' })
+    const sessionProduct = purchaseProducts.find((item) => item.type === 'sessions')
+    if (!sessionProduct) throw new Error('횟수권 상품 준비 누락')
+    await dialog
+      .getByRole('combobox', { name: '상품', exact: true })
+      .selectOption(sessionProduct.id)
+    const expectedStart = {
+      '자연 만료': '2026-12-09',
+      '실제 소진': '2026-12-10',
+      '이관 초기 0회': '2026-12-21',
+    }
+    const start = dialog.getByLabel('시작일', { exact: true })
+    await expect(start).toHaveValue(expectedStart[state])
+    await expect(start).toHaveAttribute('min', expectedStart[state])
+  })
+}

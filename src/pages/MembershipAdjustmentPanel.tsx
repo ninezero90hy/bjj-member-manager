@@ -7,12 +7,77 @@ import { useId, useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
 import { addDays, calculateMembershipEndDate, daysUntil } from '../domain/membership'
-import { useMemberAdminMutation } from '../hooks/useMemberAdminMutation'
-import { handledAdminMutationRejection } from '../hooks/useAdminMutation'
+import {
+  adjustmentNeighbors,
+  adjustmentStartIssue,
+  adjustmentStartRange,
+  RESERVATION_STARTED,
+  type AdjustmentDateField,
+} from '../domain/membershipAdjustment'
+import { membershipEditConflict } from '../domain/membershipEditConflict'
+import { ADMIN_LATEST_LOOKUP_FAILURE, type AdminSaveConflict } from '../domain/adminSaveConflict'
+import { AdminSaveConflictDialog } from '../components/AdminSaveConflictDialog'
+import { useMembershipAdjustmentReload } from '../hooks/useMembershipAdjustmentReload'
+import { handledAdminMutationRejection, useAdminMutation } from '../hooks/useAdminMutation'
+import { AdminAuthError } from '../services/adminAuth'
+import type { MemberProfile } from '../services/memberManagement'
 import { MembershipDateRejection } from '../services/membershipDateRejection'
 import { saveMembershipAdjustment } from '../services/membershipPurchase'
 
 const TITLE = '이용기간 변경'
+const NO_AVAILABLE_START = '구매한 기간 전체가 들어갈 수 있는 새 시작일이 없습니다.'
+const UNEDITABLE = '현재 회원권의 이용기간을 변경할 수 없습니다.'
+
+type AdjustmentDraft = {
+  scheduleId: string
+  startDate: string
+  endDate: string
+  reason: string
+  confirmed: boolean
+}
+
+function availableSchedules(member: ManagedMember, today: string) {
+  return (
+    member.membership?.schedules?.filter(
+      (schedule) =>
+        schedule.endDate >= today &&
+        (schedule.startDate <= today || (schedule.isAdvance && schedule.durationMonths)),
+    ) ?? []
+  )
+}
+
+function initialDraft(member: ManagedMember, today: string): AdjustmentDraft {
+  const initial = availableSchedules(member, today)[0]
+  return {
+    scheduleId: initial?.id ?? '',
+    startDate: initial?.startDate ?? member.membership?.startDate ?? '',
+    endDate: initial?.endDate ?? member.membership?.endDate ?? '',
+    reason: '',
+    confirmed: false,
+  }
+}
+
+type RejectedDates = {
+  periodId: string
+  pending: boolean
+  field?: AdjustmentDateField
+  message?: string
+}
+
+function adjustmentEndMinimum(
+  currentStartDate: string,
+  startDate: string,
+  earlierLimit: string,
+  today: string,
+  sessionEnd: string,
+  durationMonths?: number,
+) {
+  const protectedEnd =
+    durationMonths && startDate !== currentStartDate
+      ? calculateMembershipEndDate(startDate, durationMonths)
+      : earlierLimit
+  return [protectedEnd, today, startDate, sessionEnd].sort().at(-1) ?? today
+}
 
 function endDateIssue(
   endDate: string,
@@ -50,71 +115,188 @@ export function MembershipAdjustmentPanel({
   pauseRestriction?: string
 }) {
   const [open, setOpen] = useState(false)
-  const period = member.membership
-  const options =
-    period?.schedules?.filter(
-      (schedule) =>
-        schedule.endDate >= today && (schedule.startDate <= today || schedule.isAdvance),
-    ) ?? []
-  const initial = options[0] ?? period
-  const [input, setInput] = useState({
-    scheduleId: options[0]?.id ?? '',
-    startDate: initial?.startDate ?? '',
-    endDate: initial?.endDate ?? '',
-    reason: '',
-    confirmed: false,
-  })
-  const [serverIssue, setServerIssue] = useState('')
-  const mutation = useMemberAdminMutation(member, true, true)
+  const [input, setInput] = useState(() => initialDraft(member, today))
+  const [profile, setProfile] = useState<MemberProfile>()
+  const [rejection, setRejection] = useState<RejectedDates>()
+  const [fieldRejection, setFieldRejection] = useState<Pick<RejectedDates, 'field' | 'message'>>()
+  const [conflict, setConflict] = useState<AdminSaveConflict>()
+  const [started, setStarted] = useState(false)
+  const [scheduleUnavailable, setScheduleUnavailable] = useState(false)
+  const mutation = useAdminMutation()
+  const {
+    refresh,
+    cancel,
+    failed: refreshFailed,
+    refreshing,
+  } = useMembershipAdjustmentReload(member.branchId, member.id)
+  const startId = useId()
+  const startIssueId = useId()
+  const startHintId = useId()
   const endDateId = useId()
-  const issueId = useId()
-  const periodVersion = member.currentPeriodVersion
-  const picked = options.find((schedule) => schedule.id === input.scheduleId)
-  const target = picked ?? period
-  if (!period || !target || !periodVersion || (!picked && period.startDate > today)) return null
+  const endIssueId = useId()
 
-  const pending = !!picked?.isAdvance && target.startDate > today
-  const sessions = period.terms?.type === 'sessions'
-  const next = options.find((schedule) => schedule.startDate > target.startDate)
-  const earlierLimit = pending ? (picked?.protectedEndDate ?? target.endDate) : target.startDate
-  function calculateMinimum() {
-    if (!pending || input.startDate === target?.startDate || !picked?.durationMonths)
-      return earlierLimit
-    try {
-      return calculateMembershipEndDate(input.startDate, picked.durationMonths)
-    } catch {
-      return earlierLimit
-    }
-  }
-  const minimum =
-    [calculateMinimum(), today, input.startDate, sessions ? target.endDate : ''].sort().at(-1) ??
-    today
+  const current = profile?.member ?? member
+  const currentDay = profile?.today ?? today
+  const period = current.membership
+  const periodVersion = current.currentPeriodVersion
+  const options = availableSchedules(current, currentDay)
+  const picked = options.find((schedule) => schedule.id === input.scheduleId)
+  const target = picked ?? period ?? member.membership
+  if (!target) return null
+
+  const pending = !!picked?.isAdvance && target.startDate > currentDay
+  const sessions = period?.terms?.type === 'sessions'
+  const { previous, next } = picked ? adjustmentNeighbors(period?.schedules ?? [], picked) : {}
   const maximum = next ? addDays(next.startDate, -1) : undefined
-  const overlapsOther = options.some(
-    (schedule) =>
-      schedule.id !== picked?.id &&
-      schedule.startDate <= input.endDate &&
-      input.startDate <= schedule.endDate,
+  const startRange =
+    pending && picked?.durationMonths
+      ? adjustmentStartRange(currentDay, picked.durationMonths, previous?.endDate, next?.startDate)
+      : undefined
+  const hasAlternateStart =
+    !!startRange && (startRange.min !== target.startDate || startRange.max !== target.startDate)
+  const changedStart = input.startDate !== target.startDate
+  const startIssue = started
+    ? RESERVATION_STARTED
+    : ((changedStart && pending ? adjustmentStartIssue(input.startDate, startRange) : undefined) ??
+      (fieldRejection?.field === 'startDate' ? fieldRejection.message : undefined))
+  const minimum = adjustmentEndMinimum(
+    target.startDate,
+    startIssue ? target.startDate : input.startDate,
+    pending ? (picked?.protectedEndDate ?? target.endDate) : target.startDate,
+    currentDay,
+    sessions ? target.endDate : '',
+    !startIssue && pending ? (picked?.durationMonths ?? undefined) : undefined,
   )
-  const issue =
-    endDateIssue(input.endDate, input.startDate, minimum, maximum) ??
-    (overlapsOther ? '변경할 이용기간이 다른 회원권과 겹칩니다.' : undefined)
-  const unchanged = input.endDate === target.endDate && input.startDate === target.startDate
+  const endIssue =
+    fieldRejection?.field === 'endDate'
+      ? fieldRejection.message
+      : endDateIssue(input.endDate, input.startDate, minimum, maximum)
+  const startHint = pending && !hasAlternateStart ? startHintId : undefined
+  const issue = startIssue ?? endIssue
+  const unchanged = input.endDate === target.endDate && !changedStart
+  const fixedEnd = !hasAlternateStart && maximum === minimum && target.endDate === minimum
+  const restricted =
+    scheduleUnavailable ||
+    (Boolean(input.scheduleId) && !picked) ||
+    !period ||
+    !periodVersion ||
+    (current.status !== 'active' && !pending) ||
+    Boolean(membershipEditConflict(period.id, current, currentDay)) ||
+    period.pauses.some((pause) => pause.startDate >= currentDay)
   const valid =
     !issue &&
     !unchanged &&
-    !serverIssue &&
-    !pauseRestriction &&
+    !restricted &&
+    !rejection &&
+    !refreshing &&
+    !(!profile && pauseRestriction) &&
     input.confirmed &&
     Boolean(input.reason.trim())
   const changedDays = issue
     ? 0
     : daysUntil(input.endDate, input.startDate) - daysUntil(target.endDate, target.startDate)
-  const dateError = serverIssue || issue
+  const canOpen =
+    Boolean(member.currentPeriodVersion) &&
+    (member.status === 'active' ||
+      availableSchedules(member, today).some((schedule) => schedule.isAdvance))
+
+  function openDialog() {
+    setProfile(undefined)
+    setInput(initialDraft(member, today))
+    setRejection(undefined)
+    setFieldRejection(undefined)
+    setConflict(undefined)
+    setStarted(false)
+    setScheduleUnavailable(false)
+    setOpen(true)
+  }
+
+  function closeDialog() {
+    cancel()
+    setOpen(false)
+  }
 
   function finishSave() {
-    setOpen(false)
+    closeDialog()
     onSaved()
+  }
+
+  function refreshSchedule(rejected: RejectedDates) {
+    return refresh((latest) => {
+      if (latest.member.withdrawnAt) {
+        finishSave()
+        return
+      }
+      const latestPeriod = latest.member.membership
+      const matching = latestPeriod?.schedules?.find((schedule) => schedule.id === input.scheduleId)
+      setProfile(latest)
+      setScheduleUnavailable(
+        latestPeriod?.id !== rejected.periodId || (Boolean(input.scheduleId) && !matching),
+      )
+      setStarted(rejected.pending && !!matching && matching.startDate <= latest.today)
+      setFieldRejection({ field: rejected.field, message: rejected.message })
+      setRejection(undefined)
+      setInput((currentInput) => ({ ...currentInput, confirmed: false }))
+    }, closeDialog)
+  }
+
+  function changeStart(startDate: string) {
+    const newDateIssue =
+      startDate === target?.startDate ? undefined : adjustmentStartIssue(startDate, startRange)
+    const endDate =
+      picked?.durationMonths && !newDateIssue && startDate !== target?.startDate
+        ? calculateMembershipEndDate(startDate, picked.durationMonths)
+        : (target?.endDate ?? input.endDate)
+    setFieldRejection(undefined)
+    setInput({ ...input, startDate, endDate, confirmed: false })
+  }
+
+  function acceptCurrentStart() {
+    if (!target) return
+    setStarted(false)
+    setFieldRejection(undefined)
+    setInput({ ...input, startDate: target.startDate, endDate: target.endDate, confirmed: false })
+  }
+
+  function submit() {
+    if (mutation.locked) return mutation.submit()
+    if (!valid || !period || !periodVersion) return
+    return mutation.submit((key, csrf, version, signal) =>
+      saveMembershipAdjustment(
+        member.branchId,
+        member.id,
+        {
+          ...(picked ? { scheduleId: picked.id } : {}),
+          ...(pending ? { startDate: input.startDate, expectedPending: true } : {}),
+          endDate: input.endDate,
+          reason: input.reason,
+          memberVersion: current.version,
+          periodId: period.id,
+          periodVersion,
+        },
+        key,
+        csrf,
+        version,
+        signal,
+      ).catch((error: unknown) => {
+        if (
+          !(error instanceof AdminAuthError) ||
+          !(error instanceof MembershipDateRejection || error.status === 409)
+        )
+          throw error
+        if (signal.aborted) return handledAdminMutationRejection
+        const field =
+          error instanceof MembershipDateRejection ? (error.field ?? 'endDate') : undefined
+        setRejection({
+          periodId: period.id,
+          pending,
+          field,
+          message: field ? error.message : undefined,
+        })
+        setConflict('schedule-rejected')
+        return handledAdminMutationRejection
+      }),
+    )
   }
 
   return (
@@ -122,8 +304,8 @@ export function MembershipAdjustmentPanel({
       <Button
         size="lg"
         variant="outline"
-        disabled={!!pauseRestriction}
-        onClick={() => setOpen(true)}
+        disabled={!!pauseRestriction || !canOpen}
+        onClick={openDialog}
       >
         {TITLE}
       </Button>
@@ -131,45 +313,23 @@ export function MembershipAdjustmentPanel({
         open={open}
         title={TITLE}
         closeDisabled={mutation.locked || mutation.busy}
-        onClose={() => setOpen(false)}
+        onClose={closeDialog}
       >
         <form
           className="registration-form"
           aria-label={TITLE}
+          noValidate
           onSubmit={(event) => {
             event.preventDefault()
-            if (!mutation.locked && !valid) return
-            const save = mutation.locked
-              ? mutation.submit()
-              : mutation.submit((key, csrf, version, signal) =>
-                  saveMembershipAdjustment(
-                    member.branchId,
-                    member.id,
-                    {
-                      ...(picked ? { scheduleId: picked.id } : {}),
-                      ...(pending ? { startDate: input.startDate } : {}),
-                      endDate: input.endDate,
-                      reason: input.reason,
-                      memberVersion: member.version,
-                      periodId: period.id,
-                      periodVersion,
-                    },
-                    key,
-                    csrf,
-                    version,
-                    signal,
-                  ).catch((error: unknown) => {
-                    if (!(error instanceof MembershipDateRejection)) throw error
-                    if (!signal.aborted) setServerIssue(error.message)
-                    return handledAdminMutationRejection
-                  }),
-                )
-            void save.then((saved) => {
+            void submit()?.then((saved) => {
               if (saved) finishSave()
             })
           }}
         >
-          <fieldset className="registration-fields" disabled={mutation.locked}>
+          <fieldset
+            className="registration-fields"
+            disabled={mutation.locked || !!rejection || refreshing}
+          >
             {options.length <= 1 && (
               <dl className="detail-list admin-dialog-details">
                 <div>
@@ -183,12 +343,14 @@ export function MembershipAdjustmentPanel({
                 변경할 회원권
                 <SelectControl
                   value={input.scheduleId}
+                  disabled={scheduleUnavailable || started}
                   onChange={(event) => {
                     const nextSchedule = options.find(
                       (schedule) => schedule.id === event.target.value,
                     )
                     if (!nextSchedule) return
-                    setServerIssue('')
+                    setFieldRejection(undefined)
+                    setStarted(false)
                     setInput({
                       ...input,
                       scheduleId: nextSchedule.id,
@@ -201,7 +363,7 @@ export function MembershipAdjustmentPanel({
                   {options.map((option) => (
                     <option key={option.id} value={option.id}>
                       {option.productName ?? '회원권'} · {option.startDate} ~ {option.endDate} ·{' '}
-                      {option.startDate > today ? '시작 전' : '이용 중'}
+                      {option.startDate > currentDay ? '시작 전' : '이용 중'}
                     </option>
                   ))}
                 </SelectControl>
@@ -215,28 +377,44 @@ export function MembershipAdjustmentPanel({
                 </dd>
               </div>
             </dl>
-            <label>
-              시작일
+            <div>
+              <label htmlFor={startId}>시작일</label>
               <Input
+                id={startId}
                 type="date"
                 value={input.startDate}
-                readOnly={!pending}
-                min={pending ? today : undefined}
-                onChange={(event) => {
-                  const startDate = event.target.value
-                  let endDate = target.endDate
-                  if (picked?.durationMonths && startDate && startDate !== target.startDate) {
-                    try {
-                      endDate = calculateMembershipEndDate(startDate, picked.durationMonths)
-                    } catch {
-                      endDate = ''
-                    }
-                  }
-                  setServerIssue('')
-                  setInput({ ...input, startDate, endDate, confirmed: false })
-                }}
+                readOnly={!pending || !hasAlternateStart || restricted}
+                min={hasAlternateStart ? startRange?.min : undefined}
+                max={hasAlternateStart ? startRange?.max : undefined}
+                aria-invalid={!!startIssue}
+                aria-describedby={startIssue ? startIssueId : startHint}
+                onChange={(event) => changeStart(event.target.value)}
               />
-            </label>
+              {pending && !hasAlternateStart && (
+                <p id={startHintId} className="field-hint">
+                  {NO_AVAILABLE_START}
+                </p>
+              )}
+              {startIssue && (
+                <p id={startIssueId} className="form-error" role="status">
+                  {startIssue}
+                </p>
+              )}
+              {started && (
+                <Button type="button" variant="outline" onClick={acceptCurrentStart}>
+                  현재 시작일 {target.startDate} 확인
+                </Button>
+              )}
+              {pending && changedStart && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => changeStart(target.startDate)}
+                >
+                  기존 시작일 유지
+                </Button>
+              )}
+            </div>
             <div>
               <label htmlFor={endDateId}>새 마지막 이용일</label>
               <Input
@@ -245,23 +423,26 @@ export function MembershipAdjustmentPanel({
                 min={minimum}
                 max={maximum}
                 required
-                aria-invalid={!!serverIssue || (!!issue && input.endDate !== target.endDate)}
-                aria-describedby={dateError ? issueId : undefined}
+                readOnly={
+                  started || restricted || fixedEnd || Boolean(maximum && maximum < minimum)
+                }
+                aria-invalid={!!endIssue && !startIssue}
+                aria-describedby={endIssue && !startIssue ? endIssueId : undefined}
                 value={input.endDate}
                 onChange={(event) => {
-                  setServerIssue('')
+                  if (fieldRejection?.field === 'endDate') setFieldRejection(undefined)
                   setInput({ ...input, endDate: event.target.value, confirmed: false })
                 }}
               />
-              {picked && (
+              {picked && !startIssue && (
                 <p className="field-hint">
                   선택 가능 날짜 {minimum}
                   {maximum ? ` ~ ${maximum}` : '부터'}
                 </p>
               )}
-              {dateError && (
-                <p id={issueId} className="form-error" role="status">
-                  {dateError}
+              {endIssue && !startIssue && (
+                <p id={endIssueId} className="form-error" role="status">
+                  {endIssue}
                 </p>
               )}
             </div>
@@ -276,7 +457,7 @@ export function MembershipAdjustmentPanel({
                 }
               />
             </label>
-            {!dateError && (
+            {!issue && !restricted && (
               <dl className="detail-list admin-dialog-details membership-action-result">
                 <div>
                   <dt>변경 후 이용기간</dt>
@@ -296,9 +477,9 @@ export function MembershipAdjustmentPanel({
                 )}
               </dl>
             )}
-            {pauseRestriction && (
+            {(restricted || (!profile && pauseRestriction)) && (
               <p className="form-error" role="alert">
-                {pauseRestriction}
+                {(!profile && pauseRestriction) || UNEDITABLE}
               </p>
             )}
             <label>
@@ -312,13 +493,37 @@ export function MembershipAdjustmentPanel({
             </label>
           </fieldset>
           <AdminMutationFeedback mutation={mutation} open={open} onRefresh={finishSave} />
+          {refreshing && <p role="status">최신 일정을 불러오고 있어요.</p>}
+          {rejection && refreshFailed && (
+            <>
+              <p className="form-error" role="alert">
+                {ADMIN_LATEST_LOOKUP_FAILURE}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void refreshSchedule(rejection)}
+              >
+                다시 불러오기
+              </Button>
+            </>
+          )}
+          {conflict && (
+            <AdminSaveConflictDialog
+              conflict={conflict}
+              onConfirm={() => {
+                setConflict(undefined)
+                if (rejection) void refreshSchedule(rejection)
+              }}
+            />
+          )}
           <div className="toolbar admin-action-footer">
             <Button
               size="lg"
               type="button"
               variant="outline"
               disabled={mutation.locked || mutation.busy}
-              onClick={() => setOpen(false)}
+              onClick={closeDialog}
             >
               취소
             </Button>

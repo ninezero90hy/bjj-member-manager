@@ -1,7 +1,15 @@
+import type { AdjustmentDateField } from '../domain/membershipAdjustment'
 import { AdminAuthError } from './adminAuth'
 
 /** 권한과 기간을 검증한 응답의 날짜 거절을 일반 저장 충돌과 구분한다. */
-export class MembershipDateRejection extends AdminAuthError {}
+export class MembershipDateRejection extends AdminAuthError {
+  readonly field?: AdjustmentDateField
+
+  constructor(code: string, message: string, status: number, field?: AdjustmentDateField) {
+    super(code, message, status)
+    this.field = field
+  }
+}
 
 export function membershipDateRejection(body: unknown, status: number) {
   if (
@@ -15,6 +23,8 @@ export function membershipDateRejection(body: unknown, status: number) {
   )
     return undefined
   const { code, message } = body
+  if ('field' in body && (body.field === 'startDate' || body.field === 'endDate'))
+    return new MembershipDateRejection(code, message, status, body.field)
   if (
     /^기존 출석일 \d{4}-\d{2}-\d{2}이 이용기간을 벗어납니다\.$/.test(message) ||
     /^이미 등록된 휴회 \d{4}-\d{2}-\d{2}~\d{4}-\d{2}-\d{2}가 있습니다\.$/.test(message) ||

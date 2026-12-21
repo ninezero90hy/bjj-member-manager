@@ -1,7 +1,12 @@
 import type { D1Database } from '@cloudflare/workers-types'
 import { calculateMembershipEndDate, daysUntil, seoulDateAt } from '../../src/domain/membership.ts'
 import {
+  adjustmentNeighbors,
+  adjustmentStartIssue,
+  adjustmentStartRange,
   parseMembershipAdjustment,
+  RESERVATION_STARTED,
+  type AdjustmentDateField,
   type MembershipAdjustment,
 } from '../../src/domain/membershipAdjustment.ts'
 import { commitBusinessMutation, mutationDayCondition, OWN_MUTATION } from '../business/mutation.ts'
@@ -24,6 +29,16 @@ const OUTSIDE_ATTENDANCE = `SELECT a.attendance_date FROM attendances a
     AND a.attendance_date BETWEEN ? AND ?
     AND (a.attendance_date < ? OR a.attendance_date > ?)
   ORDER BY a.attendance_date LIMIT 1`
+
+/** 기간 변경 화면이 거절된 날짜를 최신 기준 아래에 표시할 수 있도록 한다. */
+export class ScheduleDateError extends AuthError {
+  readonly field: AdjustmentDateField
+
+  constructor(field: AdjustmentDateField, message: string, status = 409) {
+    super(status === 409 ? 'CONFLICT' : 'INVALID_INPUT', message, status)
+    this.field = field
+  }
+}
 
 /** 이용 중인 기간의 끝 또는 결제된 시작 전 일정 한 건을 직접 변경한다. */
 export function createMembershipAdjustmentStore(
@@ -111,22 +126,42 @@ export function createMembershipAdjustmentStore(
           (pending && (!selected?.isAdvance || !selected.durationMonths))
         )
           throw new AuthError('CONFLICT', '이 회원권은 이용이 시작된 뒤 변경할 수 있습니다.', 409)
-        if (!pending && moveStart)
-          throw new AuthError('CONFLICT', '이용 중인 회원권의 시작일은 변경할 수 없습니다.', 409)
+        if (!pending && (moveStart || validated.expectedPending))
+          throw new ScheduleDateError('startDate', RESERVATION_STARTED)
+        if (moveStart && selected?.durationMonths) {
+          const { previous, next } = adjustmentNeighbors(schedules, selected)
+          const range = adjustmentStartRange(
+            today,
+            selected.durationMonths,
+            previous?.endDate,
+            next?.startDate,
+          )
+          const startIssue = adjustmentStartIssue(startDate, range)
+          if (startIssue) throw new ScheduleDateError('startDate', startIssue)
+        }
         if (endDate < today || endDate < startDate || (pending && startDate < today))
-          throw new AuthError('INVALID_INPUT', '오늘과 시작일을 기준으로 이용기간을 확인해주세요.')
+          throw new ScheduleDateError(
+            'endDate',
+            '오늘과 시작일을 기준으로 이용기간을 확인해주세요.',
+            400,
+          )
         if (!moveStart && endDate === before.endDate)
           throw new AuthError('INVALID_INPUT', '변경할 이용기간을 입력해주세요.')
         if (period.type === 'sessions' && endDate < before.endDate)
-          throw new AuthError('INVALID_INPUT', '횟수권은 마지막 이용일을 늦출 수만 있습니다.')
+          throw new ScheduleDateError(
+            'endDate',
+            '횟수권은 마지막 이용일을 늦출 수만 있습니다.',
+            400,
+          )
         const protectedEndDate =
           pending && moveStart && selected?.durationMonths
             ? calculateMembershipEndDate(startDate, selected.durationMonths)
             : (selected?.protectedEndDate ?? endDate)
         if (pending && endDate < protectedEndDate)
-          throw new AuthError(
-            'INVALID_INPUT',
+          throw new ScheduleDateError(
+            'endDate',
             `마지막 이용일은 ${protectedEndDate} 이후로 선택해주세요.`,
+            400,
           )
         const otherSchedules = schedules.filter((schedule) => schedule.id !== selected?.id)
         if (
@@ -134,7 +169,7 @@ export function createMembershipAdjustmentStore(
             (schedule) => schedule.startDate <= endDate && schedule.endDate >= startDate,
           )
         )
-          throw new AuthError('CONFLICT', '변경할 이용기간이 다른 회원권과 겹칩니다.', 409)
+          throw new ScheduleDateError('endDate', '변경할 이용기간이 다른 회원권과 겹칩니다.')
         const changedSchedules = [...otherSchedules, { startDate, endDate }]
         const aggregateStart = changedSchedules.reduce(
           (first, row) => (row.startDate < first ? row.startDate : first),
@@ -172,13 +207,24 @@ export function createMembershipAdjustmentStore(
           )
           .first<{ allowed: number; attendanceDate: string | null }>()
         if (databasePeriod?.allowed === 0)
-          throw new AuthError('CONFLICT', '변경할 이용기간이 다른 회원권과 겹칩니다.', 409)
+          throw new ScheduleDateError('endDate', '변경할 이용기간이 다른 회원권과 겹칩니다.')
         if (databasePeriod?.attendanceDate)
-          throw new AuthError(
-            'CONFLICT',
+          throw new ScheduleDateError(
+            'endDate',
             `기존 출석일 ${databasePeriod.attendanceDate}이 이용기간을 벗어납니다.`,
-            409,
           )
+
+        // 버전은 모든 일정 쓰기에서 함께 증가한다. 순서 조건도 일괄 쓰기에서 다시 검사한다.
+        const orderCondition =
+          selected && moveStart
+            ? {
+                sql: `AND NOT EXISTS (SELECT 1 FROM membership_schedules s
+                WHERE s.dojo_id=p.dojo_id AND s.member_id=p.member_id AND s.period_id=p.id
+                  AND s.id<>? AND ((s.start_date<=? AND s.end_date>=?) OR
+                    (s.start_date>=? AND s.start_date<=?)))`,
+                bindings: [selected.id, before.startDate, startDate, before.startDate, endDate],
+              }
+            : { sql: '', bindings: [] }
 
         return await commitBusinessMutation(
           database,
@@ -196,7 +242,7 @@ export function createMembershipAdjustmentStore(
               WHERE m.dojo_id=? AND m.id=? AND m.version=? AND m.withdrawn_at IS NULL
                 AND p.id=? AND p.version=? AND p.status='active' AND p.end_date>=?
                 AND ${MEMBERSHIP_PERIOD_DATES_EDITABLE} AND ${NO_OPEN_PAUSE}
-                AND NOT EXISTS (${OUTSIDE_ATTENDANCE}) AND ${ADJUSTMENT_OUTSIDE_OTHER_PERIODS})`,
+                AND NOT EXISTS (${OUTSIDE_ATTENDANCE}) AND ${ADJUSTMENT_OUTSIDE_OTHER_PERIODS} ${orderCondition.sql})`,
             bindings: [
               dojoId,
               memberId,
@@ -207,6 +253,7 @@ export function createMembershipAdjustmentStore(
               today,
               ...attendanceBindings,
               ...overlapBindings,
+              ...orderCondition.bindings,
             ],
           },
           (operationId) => [
