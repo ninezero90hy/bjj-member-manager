@@ -41,6 +41,8 @@ const END_DATE = '2026-12-13'
 const RESTART_DATE = '2026-12-14'
 const BEFORE_MIDNIGHT = '2026-12-13T14:59:59.999Z'
 const AT_MIDNIGHT = '2026-12-13T15:00:00.000Z'
+const PRIOR_DAY = '2026-12-12'
+const PRIOR_CHECK_IN = '2026-12-12T14:59:59.999Z'
 const ADJUSTMENT_REASON = '가상 잔여 횟수 정정'
 const EXTENSION_START = '2026-12-21'
 const EXTENSION_END = '2027-01-31'
@@ -365,10 +367,11 @@ async function verifyEndRollback(database: D1Database, finish: () => Promise<Res
 
 /** 인증 API·격리 D1에서 종료 원인, 당일 조회·쓰기, 다음 날 재구매·차감을 확인한다. */
 export async function verifySessionEnds(database: D1Database, author: MemberActor) {
-  const { credential } = await createAdminSessionStore(database).issue(
-    author.adminId,
-    BEFORE_MIDNIGHT,
-  )
+  const sessions = createAdminSessionStore(database)
+  const { credential } = await sessions.issue(author.adminId, BEFORE_MIDNIGHT)
+  const priorSession = await sessions.issue(author.adminId, PRIOR_CHECK_IN)
+  const priorActor = { ...author, credential: priorSession.credential }
+  const priorCsrf = await sessionCsrf(priorActor.credential)
   const actor = { ...author, credential }
   const csrf = await sessionCsrf(actor.credential)
   const products = createProductStore(database)
@@ -405,19 +408,24 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
   const history = createMemberHistoryStore(database)
   const queries = createMemberQueryStore(database)
   const savedEnds: { memberId: string; event: MembershipSessionEndHistory }[] = []
-  for (const [source, initial, repurchaseType, lastFour] of [
-    ['attendance', 1, 'sessions', '4221'],
-    ['adjustment', 3, 'sessions', '4222'],
-    ['adjustment', 3, 'months', '4223'],
+  for (const [source, initial, repurchaseType, lastFour, attendanceMode] of [
+    ['attendance', 1, 'sessions', '4221', 'none'],
+    ['adjustment', 3, 'sessions', '4222', 'none'],
+    ['adjustment', 3, 'months', '4223', 'none'],
+    ['adjustment', 3, 'months', '4224', 'same-day'],
+    ['adjustment', 3, 'months', '4225', 'prior-day'],
   ] as const) {
-    const key = `session-end-${source}-${repurchaseType}`
-    const name = `소진 검증 가상 회원 ${source} ${repurchaseType}`
+    const key = `session-end-${source}-${repurchaseType}-${lastFour}`
+    const name = `가상 소진 ${lastFour}`
+    const priorDay = attendanceMode === 'prior-day'
+    const purchasedAt = priorDay ? PRIOR_CHECK_IN : BEFORE_MIDNIGHT
+    const buyer = priorDay ? priorActor : actor
     const member = await createMemberRegistrationStore(database).register(
-      actor,
+      buyer,
       DOJO,
       { name, phone: `0100012${lastFour}`, registeredDate: FIRST_DATE, note: '' },
       `${key}-member`,
-      BEFORE_MIDNIGHT,
+      purchasedAt,
     )
     const purchaseInput: PurchaseInput = {
       productId: sessionProduct.targetId,
@@ -427,7 +435,7 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
       periodVersion: null,
       method: 'cash',
       note: '보존할 가상 결제 메모',
-      expectedToday: END_DATE,
+      expectedToday: priorDay ? PRIOR_DAY : END_DATE,
       sessionPurchase: {
         startDate: FIRST_DATE,
         endDate: ORIGINAL_END,
@@ -437,12 +445,12 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
       termsConfirmed: true,
     }
     await createMembershipPurchaseStore(database, 'request').purchase(
-      actor,
+      buyer,
       DOJO,
       member.id,
       purchaseInput,
       `${key}-purchase`,
-      BEFORE_MIDNIGHT,
+      purchasedAt,
     )
     const lookup = (today = END_DATE, now = BEFORE_MIDNIGHT) =>
       queries.find(actor, DOJO, member.id, today, now)
@@ -484,6 +492,12 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
           method,
           headers: {
             ...headers,
+            ...(now === PRIOR_CHECK_IN
+              ? {
+                  Cookie: `bjj_admin=${priorActor.credential}`,
+                  'X-CSRF-Token': priorCsrf,
+                }
+              : {}),
             'Content-Type': 'application/json',
             'Idempotency-Key': `${key}-${suffix}`,
           },
@@ -495,10 +509,56 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
     }
     const checkIn = (suffix: string, now = BEFORE_MIDNIGHT) =>
       mutation('attendances', suffix, { reason: '가상 수동 출석' }, now)
+    const checkInKiosk = async (suffix: string, today: string, now: string) => {
+      const request = (path: string, body: unknown) =>
+        new Request(`${ORIGIN}/api/kiosk/${path}?branchId=${DOJO}`, {
+          method: 'POST',
+          headers: {
+            Origin: ORIGIN,
+            Cookie: `bjj_kiosk=${deviceCredential}`,
+            'Content-Type': 'application/json',
+            'Idempotency-Key': `${key}-${suffix}`,
+            [KIOSK_RECEIPT_TERMS_HEADER]: '1',
+          },
+          body: JSON.stringify(body),
+        })
+      const kioskEnvironment = { ...environment, TEST_TODAY: today }
+      const candidates = await kioskLookupResponse(
+        request('member-lookups', { lastFour }),
+        kioskEnvironment,
+        now,
+      )
+      assert.equal(candidates.status, 200)
+      const { candidates: matches } = parseKioskLookup(await candidates.json())
+      assert.equal(matches.length, 1)
+      return kioskAttendanceResponse(
+        request('check-ins', { selectionToken: matches[0].selectionToken }),
+        kioskEnvironment,
+        now,
+      )
+    }
+    const earlierAttendance = async () => {
+      if (attendanceMode === 'none') return undefined
+      const checkedInAt = priorDay ? PRIOR_CHECK_IN : BEFORE_MIDNIGHT
+      const original = await checkIn('before-zero-adjustment', checkedInAt)
+      assert.equal(original.status, 200)
+      const attendance = parseAttendanceReceipt(await original.json(), DOJO)
+      assert.equal(attendance.outcome, 'created')
+      const duplicate = await checkIn('duplicate-before-adjustment', checkedInAt)
+      assert.equal(duplicate.status, 200)
+      assert.equal(
+        parseAttendanceReceipt(await duplicate.json(), DOJO).attendanceId,
+        attendance.attendanceId,
+      )
+      return attendance
+    }
+    const earlier = await earlierAttendance()
+    const beforeExhaustion = await lookup()
+    assert(beforeExhaustion?.currentPeriodVersion)
     const beforeVersion = {
-      memberVersion: current.version,
+      memberVersion: beforeExhaustion.version,
       periodId: previousPeriod,
-      periodVersion: current.currentPeriodVersion,
+      periodVersion: beforeExhaustion.currentPeriodVersion,
     }
     const adjustment = { ...beforeVersion, remainingSessions: 0, reason: ADJUSTMENT_REASON }
     const finish = () =>
@@ -539,10 +599,10 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
     if (lastAttendance) {
       assert.equal(lastAttendance.outcome, 'created')
       assert.deepEqual(parseAttendanceReceipt(replay, DOJO), { ...lastAttendance, replayed: true })
-      const confirmed = await checkIn('same-date-before-purchase')
-      assert.equal(confirmed.status, 409)
-      assert.match(await confirmed.text(), /MEMBERSHIP_SESSIONS_EXHAUSTED/)
     }
+    const rejected = await checkIn('same-date-before-purchase')
+    assert.equal(rejected.status, 409)
+    assert.match(await rejected.text(), /MEMBERSHIP_SESSIONS_EXHAUSTED/)
     if (source === 'adjustment') assert.deepEqual(replay, receipt)
 
     const ended = await lookup()
@@ -596,7 +656,7 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
     assert.equal(event.periodId, previousPeriod)
     assert.equal(event.beforeEndDate, ORIGINAL_END)
     assert.equal(event.endedOn, END_DATE)
-    assert.equal(event.beforeRemainingSessions, initial)
+    assert.equal(event.beforeRemainingSessions, initial - (earlier ? 1 : 0))
     assert.equal(event.recordedAt, BEFORE_MIDNIGHT)
     if (event.source === 'attendance') {
       assert.equal(event.attendanceId, lastAttendance?.attendanceId)
@@ -610,7 +670,7 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
       assert.equal(event.recordedById, actor.adminId)
       assert.equal(event.reason, ADJUSTMENT_REASON)
       assert.equal(endedHistory.sessionAdjustments?.length, 1)
-      assert.equal(endedHistory.sessionAttendances?.length ?? 0, 0)
+      assert.equal(endedHistory.sessionAttendances?.length ?? 0, earlier ? 1 : 0)
     }
     savedEnds.push({ memberId: member.id, event })
 
@@ -624,10 +684,10 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
         actor,
         DOJO,
         {
-          name: '소진 검증 가상 1개월권',
+          name: `소진 검증 가상 1개월권 ${lastFour}`,
           type: 'months',
           durationMonths: 1,
-          weeklyAttendanceDays: 7,
+          weeklyAttendanceDays: priorDay ? 1 : 7,
           isActive: true,
           salesTerms: '',
         },
@@ -668,6 +728,78 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
       )
       assert.equal(monthlyPurchase?.calculatedStartDate, END_DATE)
       assert.equal(monthlyPurchase.purchasedAt, BEFORE_MIDNIGHT)
+      if (priorDay) {
+        assert.equal(earlier?.attendanceDate, PRIOR_DAY)
+        const attendanceRows = () =>
+          database
+            .prepare('SELECT id,attendance_date FROM attendances WHERE dojo_id=? AND member_id=?')
+            .bind(DOJO, member.id)
+            .all()
+        const attendanceAudit = () =>
+          database
+            .prepare(
+              "SELECT target_id AS attendanceId FROM audit_logs WHERE dojo_id=? AND member_id=? AND operation='attendance.created' ORDER BY id",
+            )
+            .bind(DOJO, member.id)
+            .all()
+        const beforeRejected = await attendanceRows()
+        const beforeAudit = await attendanceAudit()
+        assert.deepEqual(beforeAudit.results, [{ attendanceId: earlier?.attendanceId }])
+        for (const rejection of [
+          await checkIn('monthly-week-limit'),
+          await checkInKiosk('monthly-kiosk-week-limit', END_DATE, BEFORE_MIDNIGHT),
+        ]) {
+          assert.equal(rejection.status, 409)
+          assert.match(await rejection.text(), /MEMBERSHIP_WEEKLY_LIMIT/)
+        }
+        assert.deepEqual((await attendanceRows()).results, beforeRejected.results)
+        assert.deepEqual((await attendanceAudit()).results, beforeAudit.results)
+        assert.deepEqual(
+          await history.read(actor, DOJO, member.id, 1, BEFORE_MIDNIGHT),
+          afterMonths,
+        )
+        continue
+      }
+      const afterConversion = await checkIn('first-monthly-attendance')
+      assert.equal(afterConversion.status, 200)
+      const monthlyAttendance = parseAttendanceReceipt(await afterConversion.json(), DOJO)
+      assert.equal(monthlyAttendance.outcome, earlier ? 'already_checked_in' : 'created')
+      const kioskDuplicate = await checkInKiosk(
+        'monthly-kiosk-duplicate',
+        END_DATE,
+        BEFORE_MIDNIGHT,
+      )
+      assert.equal(kioskDuplicate.status, 200)
+      const kioskReceipt = parseKioskAttendance(await kioskDuplicate.json())
+      assert.equal(kioskReceipt.outcome, 'already_checked_in')
+      assert.equal(kioskReceipt.attendanceId, monthlyAttendance.attendanceId)
+      if (earlier) {
+        assert.equal(monthlyAttendance.attendanceId, earlier.attendanceId)
+        const originalReplay = await checkIn('before-zero-adjustment')
+        assert.equal(originalReplay.status, 200)
+        assert.deepEqual(parseAttendanceReceipt(await originalReplay.json(), DOJO), {
+          ...earlier,
+          replayed: true,
+        })
+      }
+      const attendanceRow = await database
+        .prepare(
+          `SELECT id, contract_period_id AS periodId, contract_type AS contractType
+          FROM attendances WHERE dojo_id=? AND member_id=? AND attendance_date=?`,
+        )
+        .bind(DOJO, member.id, END_DATE)
+        .all()
+      assert.deepEqual(attendanceRow.results, [
+        {
+          id: monthlyAttendance.attendanceId,
+          periodId: earlier ? previousPeriod : monthly.membership.id,
+          contractType: earlier ? 'sessions' : 'months',
+        },
+      ])
+      assert.deepEqual(
+        (await history.read(actor, DOJO, member.id, 1, BEFORE_MIDNIGHT))?.sessionEnds,
+        [event],
+      )
       continue
     }
     const unchanged = await readDatabaseSnapshot(database)
@@ -774,40 +906,15 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
     assert.deepEqual(await replayAfterPurchase.json(), replay)
     assert.deepEqual((await lookup())?.membership?.terms, upcoming.membership.terms)
 
-    const checkInKioskOnRestart = async () => {
-      const request = (path: string, body: unknown) =>
-        new Request(`${ORIGIN}/api/kiosk/${path}?branchId=${DOJO}`, {
-          method: 'POST',
-          headers: {
-            Origin: ORIGIN,
-            Cookie: `bjj_kiosk=${deviceCredential}`,
-            'Content-Type': 'application/json',
-            'Idempotency-Key': `${key}-first-new-day-kiosk`,
-            [KIOSK_RECEIPT_TERMS_HEADER]: '1',
-          },
-          body: JSON.stringify(body),
-        })
-      const kioskEnvironment = { ...environment, TEST_TODAY: RESTART_DATE }
-      const candidates = await kioskLookupResponse(
-        request('member-lookups', { lastFour }),
-        kioskEnvironment,
-        AT_MIDNIGHT,
-      )
-      assert.equal(candidates.status, 200)
-      const { candidates: matches } = parseKioskLookup(await candidates.json())
-      assert.equal(matches.length, 1)
-      const response = await kioskAttendanceResponse(
-        request('check-ins', { selectionToken: matches[0].selectionToken }),
-        kioskEnvironment,
-        AT_MIDNIGHT,
-      )
-      assert.equal(response.status, 200)
-      return parseKioskAttendance(await response.json())
-    }
     const checkInManuallyOnRestart = async () => {
       const response = await checkIn('first-new-day', AT_MIDNIGHT)
       assert.equal(response.status, 200)
       return parseAttendanceReceipt(await response.json(), DOJO)
+    }
+    const checkInKioskOnRestart = async () => {
+      const response = await checkInKiosk('first-new-day-kiosk', RESTART_DATE, AT_MIDNIGHT)
+      assert.equal(response.status, 200)
+      return parseKioskAttendance(await response.json())
     }
     const firstNew =
       source === 'adjustment' ? await checkInKioskOnRestart() : await checkInManuallyOnRestart()
