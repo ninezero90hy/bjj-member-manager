@@ -705,6 +705,285 @@ async function verifyMemberHistory(database: D1Database, actor: MemberActor, reg
   )
 }
 
+function beforeIdentityFallback(database: D1Database, complete: () => Promise<void>) {
+  let called = false
+  return new Proxy(database, {
+    get(database, property, receiver) {
+      if (property !== 'withSession') return Reflect.get(database, property, receiver)
+      return (constraint: D1SessionConstraint) => {
+        const session = database.withSession(constraint)
+        return new Proxy(session, {
+          get(session, method, receiver) {
+            if (method !== 'prepare') return Reflect.get(session, method, receiver)
+            return (sql: string) => {
+              const statement = session.prepare(sql)
+              if (called || !sql.trimStart().startsWith('SELECT name, phone,')) return statement
+              return {
+                bind: (...bindings: unknown[]) => ({
+                  first: async () => {
+                    called = true
+                    await complete()
+                    return statement.bind(...bindings).first()
+                  },
+                }),
+              }
+            }
+          },
+        })
+      }
+    },
+  })
+}
+
+/** 같은 이름·번호를 등록과 수정이 동시에 만들지 않는지 검증한다. */
+async function verifyMemberEditDuplicates(database: D1Database, actor: MemberActor) {
+  const registrations = createMemberRegistrationStore(database)
+  const changes = createMemberChangeStore(database)
+  const fixture = (name: string, phone: string) => ({ ...INPUT, name, phone, note: '' })
+  const register = (label: string, name: string, phone: string) =>
+    registrations.register(
+      actor,
+      SUWON,
+      fixture(name, phone),
+      `identity-${label}-registration`,
+      NOW,
+    )
+  const original = await register('original', '가상 홍 길동', '01080010101')
+  const legacy = await register('legacy', '가상 기존 중복', '01080010102')
+  await database
+    .prepare('UPDATE members SET name=?,phone=?,phone_last4=? WHERE id=?')
+    .bind('가상 홍   길동', original.phone, original.phone.slice(-4), legacy.id)
+    .run()
+  const memoOnly = await changes.edit(
+    actor,
+    SUWON,
+    legacy.id,
+    { ...fixture('가상 홍   길동', original.phone), note: '가상 담당 메모', version: 1 },
+    'identity-legacy-memo-only',
+    NOW,
+  )
+  assert.equal(memoOnly.version, 2)
+  const spellingOnly = await changes.edit(
+    actor,
+    SUWON,
+    legacy.id,
+    { ...fixture('가상 홍 길동'.normalize('NFD'), original.phone), version: 2 },
+    'identity-legacy-spelling-only',
+    NOW,
+  )
+  const otherPair = await register('other-pair', '가상 별도 충돌', '01080010109')
+  await assert.rejects(
+    () =>
+      changes.edit(
+        actor,
+        SUWON,
+        legacy.id,
+        { ...fixture(otherPair.name, otherPair.phone), version: spellingOnly.version },
+        'identity-legacy-new-collision',
+        NOW,
+      ),
+    { code: 'DUPLICATE_MEMBER' },
+  )
+  const resolved = await changes.edit(
+    actor,
+    SUWON,
+    legacy.id,
+    { ...fixture(original.name, '01080020101'), version: spellingOnly.version },
+    'identity-legacy-resolved',
+    NOW,
+  )
+  assert.equal(resolved.version, 4)
+
+  const target = await register('target', '가상 정정 대상', '01080010103')
+  const readTarget = () =>
+    database.prepare('SELECT * FROM members WHERE id=?').bind(target.id).first()
+  const before = await readTarget()
+  const snapshot = await readDatabaseSnapshot(database)
+  const edit = {
+    ...fixture('가상 홍   길동'.normalize('NFD'), original.phone),
+    version: target.version,
+  }
+  await assert.rejects(
+    () => changes.edit(actor, SUWON, target.id, edit, 'identity-rejected-edit', NOW),
+    { code: 'DUPLICATE_MEMBER' },
+  )
+  assert.deepEqual(await readTarget(), before)
+  assert.deepEqual(await readDatabaseSnapshot(database), snapshot)
+
+  for (const fixtureId of ['fixture-suwon-expired', 'fixture-suwon-paused']) {
+    const peer = await database
+      .prepare('SELECT name,phone FROM members WHERE id=?')
+      .bind(fixtureId)
+      .first<{ name: string; phone: string }>()
+    assert(peer)
+    await assert.rejects(
+      () =>
+        changes.edit(
+          actor,
+          SUWON,
+          target.id,
+          { ...fixture(peer.name, peer.phone), version: target.version },
+          `identity-duplicate-${fixtureId}`,
+          NOW,
+        ),
+      { code: 'DUPLICATE_MEMBER' },
+    )
+  }
+
+  const alternate = await register('alternate', '가상 동시 수정', '01080010104')
+  const newIdentity = fixture('가상 동시에 나온 이름', '01080010105')
+  const readRaceAudits = async () =>
+    (
+      await database
+        .prepare(
+          "SELECT id,operation,target_id AS targetId FROM audit_logs WHERE operation IN ('member_register','member_edit')",
+        )
+        .all<{ id: string; operation: string; targetId: string }>()
+    ).results
+  for (const withRegistration of [false, true]) {
+    const label = withRegistration ? 'create' : 'edit'
+    const shared = { ...newIdentity, phone: withRegistration ? '01080010106' : newIdentity.phone }
+    const current = await readTarget()
+    assert(current && typeof current.version === 'number')
+    const competing = withRegistration
+      ? () => registrations.register(actor, SUWON, shared, 'identity-race-registration', NOW)
+      : () =>
+          changes.edit(
+            actor,
+            SUWON,
+            alternate.id,
+            { ...shared, version: alternate.version },
+            'identity-peer-edit',
+            NOW,
+          )
+    const previousAuditIds = new Set((await readRaceAudits()).map(({ id }) => id))
+    const outcomes = await Promise.allSettled([
+      changes.edit(
+        actor,
+        SUWON,
+        target.id,
+        { ...shared, version: current.version },
+        `identity-${label}-race-edit`,
+        NOW,
+      ),
+      competing(),
+    ])
+    assert.equal(outcomes.filter((result) => result.status === 'fulfilled').length, 1)
+    for (const outcome of outcomes)
+      if (outcome.status === 'rejected') {
+        const error: unknown = outcome.reason
+        assert(error instanceof AuthError && error.code === 'DUPLICATE_MEMBER')
+      }
+    const winner = outcomes.find((outcome) => outcome.status === 'fulfilled')
+    assert(winner?.status === 'fulfilled')
+    const result = winner.value
+    const registered = 'id' in result
+    const newAudits = (await readRaceAudits()).filter(({ id }) => !previousAuditIds.has(id))
+    assert.deepEqual(
+      newAudits.map(({ operation, targetId }) => ({ operation, targetId })),
+      [
+        {
+          operation: registered ? 'member_register' : 'member_edit',
+          targetId: registered ? result.id : result.targetId,
+        },
+      ],
+    )
+    const peers = await database
+      .prepare(
+        'SELECT count(*) AS total FROM members WHERE dojo_id=? AND phone=? AND name=? AND withdrawn_at IS NULL',
+      )
+      .bind(SUWON, shared.phone, shared.name)
+      .first<{ total: number }>()
+    assert.equal(peers?.total, 1)
+  }
+  const sameKeyTarget = await register('same-key', '가상 같은 키', '01080010108')
+  const sharedEdit = {
+    ...fixture(sameKeyTarget.name, original.phone),
+    version: sameKeyTarget.version,
+  }
+  const sameKey = 'identity-deterministic-same-key'
+  const completed: { version: number }[] = []
+  const interleaved = beforeIdentityFallback(database, async () => {
+    completed.push(await changes.edit(actor, SUWON, sameKeyTarget.id, sharedEdit, sameKey, NOW))
+  })
+  const replay = await createMemberChangeStore(interleaved).edit(
+    actor,
+    SUWON,
+    sameKeyTarget.id,
+    sharedEdit,
+    sameKey,
+    NOW,
+  )
+  assert.deepEqual(completed, [replay])
+  assert.equal(replay.version, 2)
+  const audit = await database
+    .prepare(
+      "SELECT count(*) AS total FROM audit_logs WHERE member_id=? AND operation='member_edit'",
+    )
+    .bind(sameKeyTarget.id)
+    .first<{ total: number }>()
+  assert.equal(audit?.total, 1)
+
+  const withdrawn = await register('withdraw', '가상 탈퇴와 정정', '01080010119')
+  const eligible = await register('withdraw-target', '가상 선행 변경', '01080010120')
+  const withdrawalEdit = { ...fixture(withdrawn.name, withdrawn.phone), version: eligible.version }
+  await assert.rejects(
+    () =>
+      changes.edit(actor, SUWON, eligible.id, withdrawalEdit, 'identity-before-withdrawal', NOW),
+    { code: 'DUPLICATE_MEMBER' },
+  )
+  await changes.withdraw(
+    actor,
+    SUWON,
+    withdrawn.id,
+    { version: withdrawn.version },
+    'identity-withdraw-peer',
+    NOW,
+  )
+  assert.equal(
+    (
+      await changes.edit(
+        actor,
+        SUWON,
+        eligible.id,
+        withdrawalEdit,
+        'identity-after-withdrawal',
+        NOW,
+      )
+    ).version,
+    2,
+  )
+
+  const otherDojo = await registrations.register(
+    actor,
+    GWANGJU,
+    fixture('가상 교차 지점', '01080010121'),
+    'identity-other-dojo',
+    NOW,
+  )
+  const crossTarget = await register('cross-target', '가상 지점 수정 대상', '01080010122')
+  assert.equal(
+    (
+      await changes.edit(
+        actor,
+        SUWON,
+        crossTarget.id,
+        {
+          ...fixture(otherDojo.name, otherDojo.phone),
+          version: crossTarget.version,
+        },
+        'identity-cross-dojo-edit',
+        NOW,
+      )
+    ).version,
+    2,
+  )
+
+  console.log(
+    '회원 수정 중복: 기존 동일 조합 수정, 새 정규화 중복 거절·무변경, 등록/수정·수정/수정 경합 통과.',
+  )
+}
+
 /** 수정 충돌·재시도·감사 실패·탈퇴 후 보존을 실제 D1에서 확인한다. */
 async function verifyMemberChanges(database: D1Database, actor: MemberActor) {
   const member = await createMemberRegistrationStore(database).register(
@@ -4943,6 +5222,7 @@ async function verifyRegistration(database: D1Database) {
     404,
   )
   await verifyMemberChanges(database, actor)
+  await verifyMemberEditDuplicates(database, actor)
   await verifyProducts(database, actor)
   await verifyMemberSearch(database, actor, original.id)
   await verifyMemberHistory(database, actor, original.id)

@@ -5,12 +5,32 @@ import {
   type MemberEdit,
   type MemberWithdrawal,
 } from '../../src/domain/memberChanges.ts'
-import { commitBusinessMutation, OWN_MUTATION } from '../business/mutation.ts'
-import { CURRENT_MEMBER_ACTOR, type MemberActor } from './registration.ts'
+import { kioskNameComparisonKey } from '../../src/domain/kioskLookup.ts'
+import {
+  DUPLICATE_MEMBER_REGISTRATION,
+  MEMBER_REGISTRATION_BUSY,
+} from '../../src/domain/memberManagement.ts'
+import {
+  BusinessReservationConflict,
+  commitBusinessMutation,
+  OWN_MUTATION,
+} from '../business/mutation.ts'
+import {
+  CURRENT_MEMBER_ACTOR,
+  MAX_MEMBER_IDENTITY_ATTEMPTS,
+  NON_WITHDRAWN_PHONE_MEMBERS,
+  nonWithdrawnNames,
+  type MemberActor,
+} from './registration.ts'
 import { AuthError, credentialHash } from '../auth/http.ts'
 
 const MEMBER_SNAPSHOT = `json_object('name', name, 'phone', phone, 'registeredDate', registered_date,
   'note', notes, 'withdrawnAt', withdrawn_at, 'version', version)`
+
+const CURRENT_MEMBER = 'dojo_id = ? AND id = ? AND version = ? AND withdrawn_at IS NULL'
+const PEERS_WITH_PHONE = `${NON_WITHDRAWN_PHONE_MEMBERS} AND id <> ?`
+
+type EditIdentity = { sameIdentity: boolean; knownNames: string[] }
 
 /** 수정·탈퇴의 이전 값과 처리자를 보존하며 회원 ID·현재 기간 포인터·기존 업무 이력은 유지한다. */
 export function createMemberChangeStore(database: D1Database) {
@@ -21,10 +41,31 @@ export function createMemberChangeStore(database: D1Database) {
     input: MemberEdit | MemberWithdrawal,
     key: string,
     now: string,
-    withdrawal: boolean,
+    identity?: EditIdentity,
   ) {
-    const validated = withdrawal ? parseMemberWithdrawal(input) : parseMemberEdit(input)
-    const operation = withdrawal ? 'member_withdraw' : 'member_edit'
+    const edit = 'name' in input ? input : undefined
+    const operation = edit ? 'member_edit' : 'member_withdraw'
+    const memberBindings = [dojoId, memberId, input.version]
+    const duplicateCondition =
+      edit && identity && !identity.sameIdentity
+        ? {
+            sql: `EXISTS (SELECT 1 FROM members WHERE ${CURRENT_MEMBER}
+          AND ((name = ? AND phone = ?) OR NOT EXISTS (SELECT 1 ${PEERS_WITH_PHONE}
+            AND name NOT IN (SELECT value FROM json_each(?)))))`,
+            bindings: [
+              ...memberBindings,
+              edit.name,
+              edit.phone,
+              dojoId,
+              edit.phone,
+              memberId,
+              JSON.stringify(identity.knownNames),
+            ],
+          }
+        : {
+            sql: `EXISTS (SELECT 1 FROM members WHERE ${CURRENT_MEMBER})`,
+            bindings: memberBindings,
+          }
     return commitBusinessMutation(
       database,
       actor,
@@ -32,17 +73,13 @@ export function createMemberChangeStore(database: D1Database) {
       key,
       now,
       operation,
-      { memberId, ...validated },
-      { branchId: dojoId, targetId: memberId, version: validated.version + 1 },
-      {
-        sql: 'EXISTS (SELECT 1 FROM members WHERE dojo_id = ? AND id = ? AND version = ? AND withdrawn_at IS NULL)',
-        bindings: [dojoId, memberId, validated.version],
-      },
+      { memberId, ...input },
+      { branchId: dojoId, targetId: memberId, version: input.version + 1 },
+      duplicateCondition,
       (operationId) => {
-        const edit = withdrawal ? undefined : parseMemberEdit(input)
         const after = edit
           ? JSON.stringify({ ...edit, version: edit.version + 1, withdrawnAt: null })
-          : JSON.stringify({ version: validated.version + 1, withdrawnAt: now })
+          : JSON.stringify({ version: input.version + 1, withdrawnAt: now })
         const audit = database
           .prepare(
             `INSERT INTO audit_logs
@@ -58,7 +95,7 @@ export function createMemberChangeStore(database: D1Database) {
             now,
             dojoId,
             memberId,
-            validated.version,
+            input.version,
             operationId,
           )
         if (!edit)
@@ -69,7 +106,7 @@ export function createMemberChangeStore(database: D1Database) {
                 `UPDATE members SET withdrawn_at = ?, version = version + 1, updated_at = ?
           WHERE dojo_id = ? AND id = ? AND version = ? AND ${OWN_MUTATION}`,
               )
-              .bind(now, now, dojoId, memberId, validated.version, operationId),
+              .bind(now, now, dojoId, memberId, input.version, operationId),
           ]
         return [
           audit,
@@ -87,7 +124,7 @@ export function createMemberChangeStore(database: D1Database) {
               now,
               dojoId,
               memberId,
-              validated.version,
+              input.version,
               operationId,
             ),
         ]
@@ -139,14 +176,65 @@ export function createMemberChangeStore(database: D1Database) {
         entries: results[1].results,
       }
     },
-    edit: (
+    async edit(
       actor: MemberActor,
       dojoId: string,
       memberId: string,
       input: MemberEdit,
       key: string,
       now: string,
-    ) => change(actor, dojoId, memberId, input, key, now, false),
+    ) {
+      const edit = parseMemberEdit(input)
+      const requestedName = kioskNameComparisonKey(edit.name)
+      let identity: EditIdentity = { sameIdentity: false, knownNames: [] }
+      for (let attempt = 0; attempt < MAX_MEMBER_IDENTITY_ATTEMPTS; attempt += 1) {
+        try {
+          return await change(actor, dojoId, memberId, edit, key, now, identity)
+        } catch (error: unknown) {
+          if (!(error instanceof BusinessReservationConflict)) throw error
+          const current = await database
+            .withSession('first-primary')
+            .prepare(
+              `SELECT name, phone, (SELECT json_group_array(DISTINCT name) ${PEERS_WITH_PHONE}) AS peerNames
+              FROM members WHERE ${CURRENT_MEMBER} AND ${CURRENT_MEMBER_ACTOR}`,
+            )
+            .bind(
+              dojoId,
+              edit.phone,
+              memberId,
+              dojoId,
+              memberId,
+              edit.version,
+              dojoId,
+              actor.adminId,
+              actor.version,
+              await credentialHash(actor.credential),
+              now,
+            )
+            .first<{ name: string; phone: string; peerNames: string }>()
+          // 첫 예약과 재조회 사이에 같은 키가 확정되면 저장된 영수증을 반환한다.
+          if (!current) return change(actor, dojoId, memberId, edit, key, now, identity)
+          const sameIdentity =
+            current.phone === edit.phone && kioskNameComparisonKey(current.name) === requestedName
+          const knownNames = nonWithdrawnNames(current.peerNames)
+          if (
+            !sameIdentity &&
+            knownNames.some((name) => kioskNameComparisonKey(name) === requestedName)
+          )
+            throw new AuthError(
+              DUPLICATE_MEMBER_REGISTRATION.code,
+              DUPLICATE_MEMBER_REGISTRATION.message,
+              409,
+            )
+          identity = { sameIdentity, knownNames }
+        }
+      }
+      throw new AuthError(
+        MEMBER_REGISTRATION_BUSY.code,
+        '같은 번호의 회원 정보가 변경 중입니다. 다시 저장해주세요.',
+        409,
+      )
+    },
     withdraw: (
       actor: MemberActor,
       dojoId: string,
@@ -154,6 +242,6 @@ export function createMemberChangeStore(database: D1Database) {
       input: MemberWithdrawal,
       key: string,
       now: string,
-    ) => change(actor, dojoId, memberId, input, key, now, true),
+    ) => change(actor, dojoId, memberId, parseMemberWithdrawal(input), key, now),
   }
 }
