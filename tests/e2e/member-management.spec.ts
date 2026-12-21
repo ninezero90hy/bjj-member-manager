@@ -628,6 +628,45 @@ test('#222 소진일 당일 새 횟수권을 다음 날 시작하는 별도 기�
     ])
 })
 
+for (const width of [1280, 390]) {
+  test(`#294 구매 요약 세부 행의 정렬·글자 크기 및 강조 유지 ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 920 })
+    const today = '2026-12-09'
+    const current: ManagedMember = {
+      ...member,
+      currentPeriodVersion: 1,
+      status: 'active',
+      membership: previousPurchasePeriod('months', '2026-12-31'),
+    }
+    await mockPurchaseDetail(page, () => ({ current, today }))
+    const dialog = await openPurchaseWithProduct(page, 'months')
+    const row = (label: string) =>
+      dialog.locator('.purchase-period-review').getByText(label, { exact: true }).locator('..')
+    const before = row('이번 구매 마지막 이용일')
+    const result = row('저장 후 전체 이용기간')
+    const priorLabel = before.locator('dt')
+    const priorValue = before.locator('dd')
+    const label = result.locator('dt')
+    const value = result.locator('dd')
+    await expect(result).toBeVisible()
+    await expect(label).toHaveCSS(
+      'font-size',
+      await priorLabel.evaluate((el) => getComputedStyle(el).fontSize),
+    )
+    await expect(value).toHaveCSS(
+      'font-size',
+      await priorValue.evaluate((el) => getComputedStyle(el).fontSize),
+    )
+    await expect(label).toHaveCSS('font-weight', '600')
+    const labelBox = await label.boundingBox()
+    const valueBox = await value.boundingBox()
+    if (!labelBox || !valueBox) throw new Error('구매 이용기간 정렬을 측정할 수 없습니다.')
+    expect(labelBox.x).toBeCloseTo((await priorLabel.boundingBox())?.x ?? -1)
+    expect(valueBox.x).toBeCloseTo((await priorValue.boundingBox())?.x ?? -1)
+    if (width === 390) expect(valueBox.y).toBeGreaterThan(labelBox.y)
+  })
+}
+
 test('#222 횟수권을 확정 소진하면 개월권은 당일부터 새 기간으로 등록한다', async ({ page }) => {
   const today = '2026-12-13'
   const current: ManagedMember = {

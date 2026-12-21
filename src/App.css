@@ -1658,14 +1658,13 @@ p.admin-info-notice.member-summary-session-purchase-notice {
   margin: 0;
 }
 .purchase-period-review .purchase-period-result {
-  padding: 12px;
+  padding: 12px 0;
   border-radius: 8px;
   background: var(--action-subtle);
 }
 .purchase-period-review .purchase-period-result :is(dt, dd) {
   color: var(--action-color);
   font-weight: 600;
-  font-size: 16px;
 }
 .purchase-contract {
   padding-top: 16px;
