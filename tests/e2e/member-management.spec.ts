@@ -2007,6 +2007,7 @@ async function verifyPurchaseCancellation(
   page: Page,
   productType: 'months' | 'sessions',
   previous?: 'months' | 'sessions' | 'imported' | 'extension' | 'changed',
+  { hasPayment = true } = {},
 ) {
   const sessionPurchase = productType === 'sessions'
   const productName = sessionPurchase ? '가상 취소 대상 횟수권' : '가상 취소 대상 1개월권'
@@ -2097,16 +2098,18 @@ async function verifyPurchaseCancellation(
       previous && previous !== 'imported' && previous !== 'changed'
         ? [purchase, previousPurchase]
         : [purchase],
-    payments: [
-      {
-        ...recording,
-        id: 'synthetic-cancel-payment',
-        purchaseId: purchase.id,
-        method: 'cash',
-        paidAt: recording.recordedAt,
-        note: '',
-      },
-    ],
+    payments: hasPayment
+      ? [
+          {
+            ...recording,
+            id: 'synthetic-cancel-payment',
+            purchaseId: purchase.id,
+            method: 'cash',
+            paidAt: recording.recordedAt,
+            note: '',
+          },
+        ]
+      : [],
     refunds: [],
     pauses: [],
     changes: [],
@@ -2139,7 +2142,7 @@ async function verifyPurchaseCancellation(
               code: 'ATTENDANCE_EXISTS',
               detail: { label: '구매 후 출석', value: '1회' },
             }
-          : { status: 'eligible', hasPayment: true },
+          : { status: 'eligible', hasPayment },
       })
     }
     if (changedAfterOpening) {
@@ -2205,8 +2208,14 @@ async function verifyPurchaseCancellation(
   const reasonInput = dialog.getByRole('textbox', { name: '취소 사유' })
   const notPaid = dialog.getByRole('checkbox', { name: '이 구매로 받은 돈이 없음을 확인했습니다.' })
   await reasonInput.fill(reason)
-  await expect(save).toBeDisabled()
-  await notPaid.check()
+  if (hasPayment) {
+    await expect(save).toBeDisabled()
+    await notPaid.check()
+  }
+  await expect(save).toBeEnabled()
+  await reasonInput.press('Enter')
+  await expect(dialog).toBeVisible()
+  expect(attempts).toHaveLength(0)
   changedAfterOpening = true
   await save.click()
   await expect(dialog.getByRole('alert')).toHaveText('출석 기록이 있어 취소할 수 없습니다.')
@@ -2217,8 +2226,9 @@ async function verifyPurchaseCancellation(
   changedAfterOpening = false
   await open.click()
   await reasonInput.fill(reason)
-  await notPaid.check()
-  await save.click()
+  if (hasPayment) await notPaid.check()
+  await save.focus()
+  await save.press('Enter')
   await dialog.getByRole('button', { name: '저장 결과 확인' }).click()
   await expect(dialog).toHaveCount(0)
   expect(attempts).toHaveLength(2)
@@ -2228,7 +2238,7 @@ async function verifyPurchaseCancellation(
     memberVersion: 2,
     periodVersion: 1,
     reason,
-    paymentNotReceived: true,
+    paymentNotReceived: hasPayment,
   })
   const badge = currentRow.locator('[data-slot="badge"]')
   const cancellationInfo = currentRow.getByRole('cell').filter({ hasText: '취소 시각' })
@@ -2276,6 +2286,12 @@ for (const productType of ['months', 'sessions'] as const) {
     await verifyPurchaseCancellation(page, productType)
   })
 }
+
+test('결제 기록 없는 구매 취소는 사유 입력란에서 Enter를 눌러도 저장하지 않는다', async ({
+  page,
+}) => {
+  await verifyPurchaseCancellation(page, 'sessions', undefined, { hasPayment: false })
+})
 
 test('같은 기간에 연장 구매가 있으면 두 구매의 취소 작업을 숨긴다', async ({ page }) => {
   await verifyPurchaseCancellation(page, 'months', 'extension')

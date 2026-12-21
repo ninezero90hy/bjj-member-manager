@@ -1,6 +1,6 @@
 import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { Button } from '../components/ui/button'
-import { Input } from '../components/ui/input'
+import { Input, NoteInput } from '../components/ui/input'
 import { SelectControl } from '../components/SelectControl'
 import { useId, useRef, useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
@@ -460,7 +460,7 @@ export function MembershipAdjustmentPanel({
             </fieldset>
             <label className="form-field-wide">
               변경 사유
-              <Input
+              <NoteInput
                 required
                 maxLength={2000}
                 value={input.reason}

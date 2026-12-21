@@ -1,7 +1,7 @@
 import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
-import { Input } from '../components/ui/input'
+import { Input, NoteInput } from '../components/ui/input'
 import { useId, useState, type RefObject } from 'react'
 import { DUPLICATE_MEMBER_REGISTRATION, type ManagedMember } from '../domain/memberManagement'
 import { handledAdminMutationRejection } from '../hooks/useAdminMutation'
@@ -141,7 +141,7 @@ export function MemberChangePanel({
             </div>
             <label className="form-field-wide">
               메모
-              <Input
+              <NoteInput
                 disabled={mutation.locked}
                 maxLength={2000}
                 value={input.note.replace(/\r\n?|\n/g, ' ')}

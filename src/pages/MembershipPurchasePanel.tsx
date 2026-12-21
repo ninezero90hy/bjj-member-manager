@@ -1,6 +1,6 @@
 import { TriangleAlert } from 'lucide-react'
 import { Button } from '../components/ui/button'
-import { Input } from '../components/ui/input'
+import { Input, NoteInput } from '../components/ui/input'
 import { useSearchParams } from 'react-router'
 import { useEffect, useId, useRef, useState } from 'react'
 import { SelectControl } from '../components/SelectControl'
@@ -587,7 +587,7 @@ function PurchaseForm({
                 {initialReasonRequired && (
                   <label className="form-field-wide">
                     초기 남은 횟수 변경 사유
-                    <Input
+                    <NoteInput
                       required
                       maxLength={2000}
                       value={selection.initialRemainingReason}
@@ -601,7 +601,7 @@ function PurchaseForm({
             )}
             <label className="form-field-wide">
               메모 (선택)
-              <Input
+              <NoteInput
                 maxLength={2000}
                 placeholder="선택 입력"
                 value={selection.note}

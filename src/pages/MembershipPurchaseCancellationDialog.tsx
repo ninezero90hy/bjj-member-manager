@@ -4,7 +4,7 @@ import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { InfoNotice } from '../components/InfoNotice'
 import { AdminStatusBadge } from '../components/shared'
 import { Button } from '../components/ui/button'
-import { Input } from '../components/ui/input'
+import { NoteInput } from '../components/ui/input'
 import { formatKoreanDateTime } from '../domain/dateTime'
 import type { ManagedMember } from '../domain/memberManagement'
 import {
@@ -201,7 +201,7 @@ export function MembershipPurchaseCancellationDialog({
           )}
           <label className="form-field-wide">
             취소 사유
-            <Input
+            <NoteInput
               required
               maxLength={MAX_PURCHASE_CANCELLATION_REASON_LENGTH}
               value={reason}

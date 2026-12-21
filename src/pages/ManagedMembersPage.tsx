@@ -7,7 +7,7 @@ import {
   memberListReturnSearch,
 } from '../services/adminInPageNavigation'
 import { Button } from '../components/ui/button'
-import { Input } from '../components/ui/input'
+import { Input, NoteInput } from '../components/ui/input'
 import { Table } from '../components/ui/table'
 import { Card } from '../components/ui/card'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -244,7 +244,7 @@ function MemberRegistrationForm({
             </label>
             <label className="form-field-wide">
               메모
-              <Input
+              <NoteInput
                 disabled={registration.locked}
                 maxLength={2000}
                 aria-label="메모"
