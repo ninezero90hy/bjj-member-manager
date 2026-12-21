@@ -19,9 +19,13 @@ export function RequiredReasonField({
 }) {
   const id = useId()
   const errorId = `${id}-error`
-  const [visited, setVisited] = useState(false)
-  const invalid = visited && !value.trim()
-  useImperativeHandle(ref, () => ({ revealError: () => setVisited(true) }), [])
+  const [errorRevealed, setErrorRevealed] = useState(false)
+  const missing = !value.trim()
+  const invalid = errorRevealed && missing
+  function revealError() {
+    if (missing) setErrorRevealed(true)
+  }
+  useImperativeHandle(ref, () => ({ revealError }))
 
   return (
     <div className="form-field-wide tw:grid tw:gap-2">
@@ -38,14 +42,14 @@ export function RequiredReasonField({
         value={value}
         aria-invalid={invalid || undefined}
         aria-describedby={invalid ? errorId : undefined}
-        onBlur={() => setVisited(true)}
+        onBlur={revealError}
         onChange={(event) => onChange(event.target.value)}
       />
-      {invalid && (
-        <span className="form-error" role="status" id={errorId}>
+      <div className="form-error" role="status" id={errorId}>
+        <span className={invalid ? undefined : 'tw:invisible'} aria-hidden={!invalid || undefined}>
           {label}를 입력해 주세요.
         </span>
-      )}
+      </div>
     </div>
   )
 }

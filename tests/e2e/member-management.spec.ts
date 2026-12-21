@@ -2231,6 +2231,12 @@ async function verifyPurchaseCancellation(
   expect(attempts).toHaveLength(0)
   await reasonInput.fill(reason)
   await expect(reasonInput).not.toHaveAttribute('aria-invalid', 'true')
+  if (hasPayment) {
+    await notPaid.uncheck()
+    await expect(save).toBeDisabled()
+    expect(attempts).toHaveLength(0)
+    await notPaid.check()
+  }
   await expect(save).toBeEnabled()
   await reasonInput.press('Enter')
   await expect(dialog).toBeVisible()
@@ -5019,7 +5025,9 @@ test('환불된 현재 기간은 조회만 가능하고 변경 메뉴를 숨긴�
   expect(writes).toBe(0)
 })
 
-test('#289 기존 보상 이력은 조회하고, 회원권을 골라 실제 날짜를 변경한다', async ({ page }) => {
+test('#289 기존 보상 이력은 조회하고, 회원권을 골라 실제 날짜를 변경한다', async ({
+  page,
+}, testInfo) => {
   let today = '2026-12-14'
   const period = previousPurchasePeriod('months', '2027-01-16', '2026-11-17')
   let current: ManagedMember = {
@@ -5133,11 +5141,35 @@ test('#289 기존 보상 이력은 조회하고, 회원권을 골라 실제 날�
   await expect(form.getByLabel('시작일', { exact: true })).toHaveAttribute('readonly', '')
   const reasonInput = await expectRequiredReason(form, '변경 사유')
   const endInput = form.getByLabel('새 마지막 이용일')
+  const originalViewport = page.viewportSize()
+  await page.setViewportSize({ width: 390, height: 900 })
+  const cancel = form.getByRole('button', { name: '취소', exact: true })
+  await cancel.scrollIntoViewIfNeeded()
+  await reasonInput.focus()
+  await cancel.click({ position: { x: 20, y: 3 } })
+  await expect(form).toBeHidden()
+  if (originalViewport) await page.setViewportSize(originalViewport)
+  await openMembershipActions(page)
+  await page.getByRole('button', { name: '이용기간 변경', exact: true }).click()
+  await expectRequiredReason(form, '변경 사유')
   await endInput.fill('2026-12-14')
+  await reasonInput.fill('가상 입력')
+  await reasonInput.press('Tab')
+  await reasonInput.fill('')
+  await expect(reasonInput).not.toHaveAttribute('aria-invalid', 'true')
   await form.getByRole('checkbox').check()
   await expectMissingReason(form, reasonInput, '변경 사유')
   await expect(save).toBeDisabled()
   expect(requests).toHaveLength(0)
+  const reasonError = form.getByText('변경 사유를 입력해 주세요.', { exact: true })
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(reasonError).toBeInViewport()
+    await expect(save).toBeInViewport()
+    await expect(reasonError).toHaveCSS('text-align', 'left')
+    await form.screenshot({ path: testInfo.outputPath(`required-reason-${width}.png`) })
+  }
+  if (originalViewport) await page.setViewportSize(originalViewport)
   await expectDialogActions(page, form, false)
   await endInput.fill('2026-12-17')
   await expectMissingReason(form, reasonInput, '변경 사유')
