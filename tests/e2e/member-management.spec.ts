@@ -3147,7 +3147,7 @@ test('회원 정보 수정 모달은 닫기·탭 이동 후 초안과 포커스�
   )
   await expect(editor.locator('.form-subsection .admin-info-notice')).toHaveCSS(
     'color',
-    'rgb(36, 93, 176)',
+    'rgb(89, 89, 89)',
   )
   await expect(editor.locator('.form-subsection label')).toHaveCSS('font-size', '14px')
   await expect(editor.getByRole('button', { name: '탈퇴 처리', exact: true })).toBeDisabled()
@@ -3780,7 +3780,7 @@ test('회원 등록 모달은 저장 전 초안과 포커스를 보존하고 좁
   const notice = dialog.locator('p').filter({
     hasText: /^회원 등록 후 회원권을 구매할 수 있습니다\.$/,
   })
-  await expect(notice).toHaveCSS('color', 'rgb(36, 93, 176)')
+  await expect(notice).toHaveCSS('color', 'rgb(89, 89, 89)')
   await expect(notice.locator('svg')).toHaveAttribute('aria-hidden', 'true')
   await expect(dialog.getByText('가족과 같은 번호를 사용할 수 있습니다.')).toHaveCount(0)
   const name = dialog.getByLabel('이름', { exact: true })
@@ -5162,6 +5162,7 @@ test('#289 기존 보상 이력은 조회하고, 회원권을 골라 실제 날�
   await expect(save).toBeDisabled()
   expect(requests).toHaveLength(0)
   const reasonError = form.getByText('변경 사유를 입력해 주세요.', { exact: true })
+  await expect(reasonInput).toHaveCSS('background-color', 'rgb(240, 240, 240)')
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 })
     await expect(reasonError).toBeInViewport()
@@ -5172,6 +5173,19 @@ test('#289 기존 보상 이력은 조회하고, 회원권을 골라 실제 날�
       throw new Error('사유 입력과 오류의 위치를 확인할 수 없습니다.')
     expect(errorBounds.x).toBeCloseTo(inputBounds.x, 1)
     await form.screenshot({ path: testInfo.outputPath(`required-reason-${width}.png`) })
+  }
+  for (const viewport of [
+    { width: 768, height: 1024 },
+    { width: 320, height: 740 },
+  ]) {
+    await page.setViewportSize(viewport)
+    await expect(form).toHaveCSS('border-radius', '24px')
+    await reasonError.scrollIntoViewIfNeeded()
+    await expect(reasonError).toBeInViewport()
+    expect(await form.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+    await save.scrollIntoViewIfNeeded()
+    await expect(save).toBeInViewport()
+    await form.screenshot({ path: testInfo.outputPath(`required-reason-${viewport.width}.png`) })
   }
   if (originalViewport) await page.setViewportSize(originalViewport)
   await expectDialogActions(page, form, false)

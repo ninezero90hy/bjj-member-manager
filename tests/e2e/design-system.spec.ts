@@ -400,6 +400,7 @@ test('앱 전체의 공통 폰트·입력·상태와 디자인 미리보기 연�
   expect(fieldHeight).toBeGreaterThanOrEqual(44)
   const activeBadge = page.locator('.business-status-positive:visible').first()
   await expect(activeBadge).toBeVisible()
+  await expect(activeBadge).toHaveCSS('border-radius', '16px')
   const badgeColors = await activeBadge.evaluate((badge) => ({
     foreground: getComputedStyle(badge).color,
     background: getComputedStyle(badge).backgroundColor,
@@ -435,6 +436,25 @@ test('앱 전체의 공통 폰트·입력·상태와 디자인 미리보기 연�
   await expect(popup).toHaveURL(/\/design-system\/$/)
   await expect(popup).toHaveTitle('MAT 공용 UI 샘플')
   await expect(popup.getByRole('heading', { name: /관리에는 명확함/ })).toBeVisible()
+  const sampleSearch = popup.getByRole('searchbox', { name: '이름·전화번호 검색' })
+  await expect(sampleSearch).toHaveCSS('border-radius', '16px')
+  await expect(sampleSearch).toHaveCSS('background-color', 'rgb(240, 240, 240)')
+  for (const theme of ['light', 'dark']) {
+    if (theme === 'dark') await popup.getByRole('button', { name: '어두운 테마' }).click()
+    const appearance = await sampleSearch.evaluate((field) => {
+      const style = getComputedStyle(field)
+      return { border: style.borderTopColor, background: style.backgroundColor, color: style.color }
+    })
+    expect(contrastRatio(appearance.border, appearance.background)).toBeGreaterThanOrEqual(3)
+    expect(contrastRatio(appearance.color, appearance.background)).toBeGreaterThanOrEqual(4.5)
+    await popup.emulateMedia({ contrast: 'more' })
+    await expect(sampleSearch).toHaveCSS(
+      'border-top-color',
+      theme === 'dark' ? 'rgb(212, 212, 216)' : 'rgb(82, 82, 91)',
+    )
+    await popup.emulateMedia({ contrast: 'no-preference' })
+  }
+  await expect(popup.locator('#kiosk .card')).toHaveCSS('border-radius', '12px')
   await popup.close()
 })
 
@@ -575,10 +595,14 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
         { exact: true },
       ),
     ).toHaveCount(0)
+    await expect(page.getByRole('tab', { name: '회원권 상품', exact: true })).toHaveCSS(
+      'border-radius',
+      '16px',
+    )
     const appearances = {
-      primary: { background: 'rgb(24, 24, 27)', foreground: 'rgb(250, 250, 250)', radius: '6px' },
-      outline: { background: 'rgb(255, 255, 255)', foreground: 'rgb(0, 0, 0)', radius: '6px' },
-      danger: { background: 'rgb(180, 35, 50)', foreground: 'rgb(255, 255, 255)', radius: '6px' },
+      primary: { background: 'rgb(23, 23, 23)', foreground: 'rgb(250, 250, 250)', radius: '16px' },
+      outline: { background: 'rgb(255, 255, 255)', foreground: 'rgb(23, 23, 23)', radius: '16px' },
+      danger: { background: 'rgb(248, 233, 235)', foreground: 'rgb(180, 35, 50)', radius: '16px' },
     }
     const buttons = [
       { name: '상품 등록', appearance: 'primary', tab: '회원권 상품' },

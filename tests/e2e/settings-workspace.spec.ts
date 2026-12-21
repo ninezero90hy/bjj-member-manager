@@ -239,8 +239,8 @@ test('태블릿 해제는 hover·키보드 포커스에서도 위험 색상을 �
       },
     }),
   )
-  const danger = { background: 'rgb(180, 35, 50)', foreground: 'rgb(255, 255, 255)' }
-  const dangerHover = { background: 'rgb(148, 29, 41)', foreground: 'rgb(255, 255, 255)' }
+  const danger = { background: 'rgb(248, 233, 235)', foreground: 'rgb(180, 35, 50)' }
+  const dangerHover = { background: 'rgb(240, 211, 214)', foreground: 'rgb(180, 35, 50)' }
   function appearance(control: Locator) {
     return control.evaluate((element) => ({
       background: getComputedStyle(element).backgroundColor,
@@ -279,15 +279,15 @@ test('태블릿 해제는 hover·키보드 포커스에서도 위험 색상을 �
   await expect
     .poll(() => appearance(credential))
     .toEqual({
-      background: 'rgb(247, 247, 248)',
-      foreground: 'rgb(24, 24, 27)',
+      background: 'rgb(245, 245, 245)',
+      foreground: 'rgb(23, 23, 23)',
     })
   await revoke.hover()
   await credential.focus()
   await page.keyboard.press('Tab')
   await expect(revoke).toBeFocused()
   await expect.poll(() => appearance(revoke)).toEqual(dangerHover)
-  await expect(revoke).toHaveCSS('outline-color', 'rgb(82, 82, 91)')
+  await expect(revoke).toHaveCSS('outline-color', 'rgb(82, 82, 82)')
   expect(
     await revoke.evaluate((element) => ({
       keyboardFocus: element.matches(':focus-visible'),
@@ -300,7 +300,7 @@ test('태블릿 해제는 hover·키보드 포커스에서도 위험 색상을 �
     keyboardFocus: true,
     outlineWidth: '3px',
     outlineStyle: 'solid',
-    outlineColor: 'rgb(82, 82, 91)',
+    outlineColor: 'rgb(82, 82, 82)',
     outlineOffset: '3px',
   })
   await page.screenshot({ path: testInfo.outputPath('tablet-revoke-focus.png'), fullPage: true })

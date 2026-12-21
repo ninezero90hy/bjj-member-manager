@@ -27,6 +27,8 @@ async function expectSelectAppearance(select: Locator, fontSize = '14px') {
       iconWidth: icon.getBoundingClientRect().width,
       boundary: style.borderTopColor,
       background: style.backgroundColor,
+      radius: style.borderRadius,
+      foreground: style.color,
     }
   })
   expect(appearance.fontFamily).toContain('Pretendard')
@@ -34,6 +36,9 @@ async function expectSelectAppearance(select: Locator, fontSize = '14px') {
   expect(appearance.height).toBeGreaterThanOrEqual(MIN_CONTROL_HEIGHT)
   expect(appearance.iconPointerEvents).toBe('none')
   expect(appearance.iconWidth).toBe(18)
+  expect(appearance.radius).toBe('16px')
+  expect(appearance.background).toBe('rgb(240, 240, 240)')
+  expect(contrastRatio(appearance.foreground, appearance.background)).toBeGreaterThanOrEqual(4.5)
   expect(contrastRatio(appearance.boundary, appearance.background)).toBeGreaterThanOrEqual(3)
 }
 
@@ -243,7 +248,7 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
   await page.keyboard.press('Tab')
   await expect(date).toBeFocused()
   await expect(date).toHaveCSS('outline-width', '1px')
-  await expect(date).toHaveCSS('outline-color', 'rgb(82, 82, 91)')
+  await expect(date).toHaveCSS('outline-color', 'rgb(82, 82, 82)')
   await expect(date).toHaveCSS('outline-offset', '-3px')
   await expect(date).toHaveCSS('border-top-color', 'rgb(180, 35, 50)')
   expect(attendanceQueries).toHaveLength(initialAttendanceRequests + 1)

@@ -1,5 +1,7 @@
 # shadcn 단계 이관 상태
 
+이 문서는 #153의 이관 기록이다. 관리자 화면의 현재 기준은 [Rhea · Neutral](../../../DESIGN.md)을 따른다.
+
 기준은 [#153](https://github.com/ninezero90hy/bjj-member-manager/issues/153)의 A1·B2·C1·D1 결정과 `8d0cb4fcea245d5eb73867f3e3025ced0f94e684`다. 1단계는 중립 공용 기반과 관리자 로그인 시범이고, 2단계는 인증·가상 관리자 화면과 공용 탐색을 이관한다. 3단계는 등록·가상 키오스크를 이관한다. 4단계는 같은 `/design-system/`의 독립 정적 샘플로 전환하고 기존 Montage·MAT 계층을 제거한다.
 
 - Tailwind v4는 기존 CSS와 공존하며 전역 Preflight를 적용하지 않는다. 공용 역할 토큰은 포털에서도 상속할 수 있는 위치에 둔다. 기존 비레이어 CSS와 Tailwind 레이어의 우선순위를 화면별로 확인한 뒤 이관한다.
