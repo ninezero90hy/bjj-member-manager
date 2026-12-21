@@ -10,6 +10,7 @@ import {
 } from './contract.ts'
 import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types'
 import {
+  ATTENDANCE_MEMBER_WITHDRAWN,
   parseManualAttendance,
   parseAttendanceCorrection,
   parseAttendanceReceipt,
@@ -284,6 +285,18 @@ export async function persistAdminAttendance(
   if (results[0].results[0]?.allowed !== 1)
     throw new AuthError('FORBIDDEN', '현재 출석 변경 권한이 없습니다.', 403)
   const saved = results.at(-1)?.results[0]
+  if (!saved && correction) {
+    const current = await createMemberQueryStore(database).find(actor, dojoId, memberId, today, now)
+    if (current?.withdrawnAt) {
+      const replay = await replayResult(database, actor, dojoId, key, hash, now)
+      if (replay) return replay
+      throw new AuthError(
+        ATTENDANCE_MEMBER_WITHDRAWN,
+        '탈퇴한 회원은 출석 시각을 정정할 수 없습니다.',
+        409,
+      )
+    }
+  }
   if (!saved && !correction) {
     const current = await createMemberQueryStore(database).find(actor, dojoId, memberId, today, now)
     if (current?.membership && !current.withdrawnAt) {
@@ -398,7 +411,7 @@ export function createAdminAttendanceStore(
       const before = await database
         .withSession('first-primary')
         .prepare(
-          `SELECT a.id,a.member_id AS memberId,a.attendance_date AS attendanceDate,a.checked_in_at AS checkedInAt,a.source,a.reason,a.version FROM attendances a JOIN members m ON m.dojo_id=a.dojo_id AND m.id=a.member_id WHERE a.dojo_id=? AND a.member_id=? AND a.id=? AND m.withdrawn_at IS NULL AND ${CURRENT_MEMBER_ACTOR}`,
+          `SELECT a.id,a.member_id AS memberId,a.attendance_date AS attendanceDate,a.checked_in_at AS checkedInAt,a.source,a.reason,a.version,m.withdrawn_at AS withdrawnAt FROM attendances a JOIN members m ON m.dojo_id=a.dojo_id AND m.id=a.member_id WHERE a.dojo_id=? AND a.member_id=? AND a.id=? AND ${CURRENT_MEMBER_ACTOR}`,
         )
         .bind(
           dojoId,
@@ -410,8 +423,17 @@ export function createAdminAttendanceStore(
           await credentialHash(actor.credential),
           now,
         )
-        .first<AttendanceSnapshot>()
+        .first<AttendanceSnapshot & { withdrawnAt: string | null }>()
       if (!before) throw new AuthError('NOT_FOUND', '출석 기록을 찾을 수 없습니다.', 404)
+      if (before.withdrawnAt) {
+        const latest = await replayResult(database, actor, dojoId, key, hash, now)
+        if (latest) return latest
+        throw new AuthError(
+          ATTENDANCE_MEMBER_WITHDRAWN,
+          '탈퇴한 회원은 출석 시각을 정정할 수 없습니다.',
+          404,
+        )
+      }
       if (
         before.version !== validated.version ||
         todayInSeoul(new Date(validated.checkedInAt)) !== before.attendanceDate ||

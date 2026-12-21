@@ -1238,6 +1238,57 @@ test('출석 변경 조회 권한 회수는 열린 창과 이전 회원 자료�
   await expect(page.getByText('가상 사유', { exact: true })).toHaveCount(0)
 })
 
+test('#291 탈퇴가 확인되면 정정 창을 닫고 출석 기록을 조회 전용으로 유지한다', async ({ page }) => {
+  await memberDetail(page)
+  let withdrawn = false
+  let saves = 0
+  await page.route('**/api/admin/dojos/rouge-suwon/members/member', (route) =>
+    route.fulfill({
+      json: {
+        branchId: profile.branchId,
+        member: withdrawn
+          ? { ...profile, withdrawnAt: `${date}T00:00:00.000Z`, status: 'withdrawn', version: 2 }
+          : profile,
+        today: date,
+        environment: 'test',
+      },
+    }),
+  )
+  await page.route('**/members/member/attendances', (route) =>
+    route.fulfill({
+      json: {
+        branchId: profile.branchId,
+        memberId: profile.id,
+        date: null,
+        today: date,
+        entries: [storedEntry],
+      },
+    }),
+  )
+  await page.route(`**/members/member/attendances/${storedEntry.id}`, (route) => {
+    saves += 1
+    withdrawn = true
+    return route.fulfill({ status: 404, json: { code: 'ATTENDANCE_MEMBER_WITHDRAWN' } })
+  })
+  await page.goto('/admin/suwon/members/member')
+  await page.getByRole('tab', { name: '출석', exact: true }).click()
+  const opener = page.getByRole('button', { name: `${date} 출석 시각 정정`, exact: true })
+  await opener.click()
+  const form = page.getByRole('dialog', { name: '출석 시각 정정', exact: true })
+  await form.getByRole('textbox', { name: '출석 정정 사유' }).fill('가상 탈퇴 경합 정정')
+  await form.getByRole('button', { name: '저장', exact: true }).click()
+  const notice = page.getByRole('alertdialog')
+  await expect(notice).toContainText('탈퇴한 회원은 변경할 수 없어요.')
+  await notice.getByRole('button', { name: '확인', exact: true }).click()
+  await expect(form).toHaveCount(0)
+  await expect(opener).toHaveCount(0)
+  await expect(page.getByRole('region', { name: '회원 출석 이력', exact: true })).toContainText(
+    date,
+  )
+  await expect(page.getByRole('tab', { name: '출석 변경 이력', exact: true })).toBeVisible()
+  expect(saves).toBe(1)
+})
+
 test('행과 조회 세대가 바뀌어도 불명확 정정은 최초 대상·본문·키를 유지한다', async ({ page }) => {
   await memberDetail(page)
   const last: AttendanceEntry = {

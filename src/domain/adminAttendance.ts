@@ -58,6 +58,7 @@ export type AttendanceSummary = {
   members: AttendanceSummaryMember[]
   totalAttendances: number
 }
+export const ATTENDANCE_MEMBER_WITHDRAWN = 'ATTENDANCE_MEMBER_WITHDRAWN'
 export type AttendanceMembers = {
   branchId: string
   today: string

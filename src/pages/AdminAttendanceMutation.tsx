@@ -3,11 +3,18 @@ import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
 import { AdminActionDialog } from '../components/AdminActionDialog'
-import { attendanceTimeInput, attendanceCorrectionInstant } from '../domain/adminAttendance'
+import {
+  ATTENDANCE_MEMBER_WITHDRAWN,
+  attendanceTimeInput,
+  attendanceCorrectionInstant,
+} from '../domain/adminAttendance'
 import { formatKoreanTime } from '../domain/dateTime'
 import { useState } from 'react'
 import type { AttendanceEntry, AttendanceReceipt } from '../domain/adminAttendance'
 import { useAttendanceAdminMutation } from '../hooks/useAttendanceAdminMutation'
+import { AdminAuthError } from '../services/adminAuth'
+import { handledAdminMutationRejection } from '../hooks/useAdminMutation'
+import { AdminSaveConflictDialog } from '../components/AdminSaveConflictDialog'
 import { saveAdminAttendance } from '../services/adminAttendance'
 
 /** 불명확한 요청은 입력과 키를 잠그고 최초 저장 결과 확인을 현재 출석 승인과 구분한다. */
@@ -17,15 +24,18 @@ export function AdminAttendanceMutation({
   entry,
   onSaved,
   onClose,
+  onWithdrawn,
 }: {
   branchId: string
   memberId: string
   entry: AttendanceEntry
   onSaved: () => void
   onClose: () => void
+  onWithdrawn: () => void
 }) {
   const [reason, setReason] = useState('')
   const [time, setTime] = useState(attendanceTimeInput(entry.checkedInAt))
+  const [withdrawn, setWithdrawn] = useState(false)
   const [receipt, setReceipt] = useState<AttendanceReceipt>()
   const mutation = useAttendanceAdminMutation(branchId, memberId, entry)
   function resultMessage() {
@@ -79,17 +89,30 @@ export function AdminAttendanceMutation({
           }
           void mutation
             .submit(async (key, csrf, version, signal) => {
-              const confirmed = await saveAdminAttendance(
-                branchId,
-                memberId,
-                input,
-                entry.id,
-                key,
-                csrf,
-                version,
-                signal,
-              )
-              if (!signal.aborted) setReceipt(confirmed)
+              try {
+                const confirmed = await saveAdminAttendance(
+                  branchId,
+                  memberId,
+                  input,
+                  entry.id,
+                  key,
+                  csrf,
+                  version,
+                  signal,
+                )
+                if (!signal.aborted) setReceipt(confirmed)
+              } catch (error: unknown) {
+                if (
+                  !signal.aborted &&
+                  error instanceof AdminAuthError &&
+                  error.code === ATTENDANCE_MEMBER_WITHDRAWN &&
+                  (error.status === 404 || error.status === 409)
+                ) {
+                  setWithdrawn(true)
+                  return handledAdminMutationRejection
+                }
+                throw error
+              }
             })
             .then((saved) => {
               if (saved) onSaved()
@@ -124,6 +147,7 @@ export function AdminAttendanceMutation({
             onSaved()
           }}
         />
+        {withdrawn && <AdminSaveConflictDialog conflict="withdrawn" onConfirm={onWithdrawn} />}
         {resultMessage()}
         <div className="admin-action-footer">
           {!receipt && (

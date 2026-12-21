@@ -402,7 +402,7 @@ function MemberAttendancePanel({
 }: {
   memberId: string
   revision: number
-  onCorrect: (entry: AttendanceEntry, opener: HTMLButtonElement) => void
+  onCorrect?: (entry: AttendanceEntry, opener: HTMLButtonElement) => void
 }) {
   const branch = useBranch()
   const prefix = useId()
@@ -500,11 +500,11 @@ export function AdminAttendancePanel({
   | {
       memberId: string
       revision?: number
-      onCorrect: (entry: AttendanceEntry, opener: HTMLButtonElement) => void
+      onCorrect?: (entry: AttendanceEntry, opener: HTMLButtonElement) => void
     }
   | { memberId?: null; revision?: never; onCorrect?: never }) {
   const branch = useBranch()
-  if (memberId && onCorrect)
+  if (memberId)
     return (
       <MemberAttendancePanel
         key={`${branch.id}:${memberId}`}

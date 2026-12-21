@@ -74,6 +74,7 @@ export function MemberDetailWorkspace({
   const [informationOpen, setInformationOpen] = useState(false)
   const informationOpener = useRef<HTMLButtonElement>(null)
   const [attendanceRevision, setAttendanceRevision] = useState(0)
+  const [attendanceWithdrawn, setAttendanceWithdrawn] = useState(false)
   const [attendanceAction, setAttendanceAction] = useState<{
     entry: AttendanceEntry
     opener: HTMLButtonElement
@@ -272,6 +273,12 @@ export function MemberDetailWorkspace({
           entry={attendanceAction.entry}
           onClose={closeAttendance}
           onSaved={() => setAttendanceRevision((value) => value + 1)}
+          onWithdrawn={() => {
+            setAttendanceWithdrawn(true)
+            closeAttendance()
+            setAttendanceRevision((value) => value + 1)
+            onSaved()
+          }}
         />
       )}
       <TabsList className="member-detail-tabs" role="tablist" aria-label="회원 상세 보기">
@@ -349,7 +356,11 @@ export function MemberDetailWorkspace({
         <AdminAttendancePanel
           memberId={member.id}
           revision={revision + attendanceRevision}
-          onCorrect={(entry, opener) => setAttendanceAction({ entry, opener })}
+          onCorrect={
+            member.withdrawnAt || attendanceWithdrawn
+              ? undefined
+              : (entry, opener) => setAttendanceAction({ entry, opener })
+          }
         />
       </div>
     </div>

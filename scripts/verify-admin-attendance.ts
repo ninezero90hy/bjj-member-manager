@@ -359,7 +359,9 @@ export async function verifyAdminAttendanceWrites(database: D1Database, actor: M
         now,
       ),
     (error: unknown) =>
-      error instanceof AuthError && error.code === 'NOT_FOUND' && error.status === 404,
+      error instanceof AuthError &&
+      error.code === 'ATTENDANCE_MEMBER_WITHDRAWN' &&
+      error.status === 404,
   )
   await assert.rejects(
     () =>
@@ -658,7 +660,9 @@ export async function verifyAdminAttendanceBoundaries(database: D1Database, acto
         now,
       ),
     (error: unknown) =>
-      error instanceof AuthError && error.code === 'CONFLICT' && error.status === 409,
+      error instanceof AuthError &&
+      error.code === 'ATTENDANCE_MEMBER_WITHDRAWN' &&
+      error.status === 409,
   )
   assert(batchIntercepted && committedSnapshot)
   assert.deepEqual(await readDatabaseSnapshot(database), committedSnapshot)
