@@ -26,6 +26,8 @@ type AttendanceDirectoryRow = {
   contractType: 'months' | 'sessions' | null
   weeklyAttendanceDays: number | null
   remainingSessions: number | null
+  matchesName: number
+  matchesProduct: number
 }
 
 const ATTENDANCE_ENTRY_COLUMNS = `a.id,a.member_id AS memberId,m.name,a.attendance_date AS attendanceDate,
@@ -93,19 +95,24 @@ export async function readAdminAttendanceMembers(
           FROM members m LEFT JOIN membership_periods p
             ON p.id=m.current_period_id AND p.dojo_id=m.dojo_id AND p.member_id=m.id
           WHERE m.dojo_id=? AND (m.name LIKE ? ESCAPE '\\' OR m.id=?) AND ${CURRENT_MEMBER_ACTOR}
+        ), candidates AS (
+          SELECT selected.*, CASE WHEN ? = '[]' OR (
+            selected.contractType IS NOT NULL AND EXISTS (
+              SELECT 1 FROM attendances matched
+              WHERE matched.dojo_id=selected.dojo_id AND matched.member_id=selected.id
+                AND matched.attendance_date BETWEEN ? AND ?
+                AND matched.contract_product_id IN (SELECT value FROM json_each(?))
+            )
+          ) THEN 1 ELSE 0 END AS matchesProduct
+          FROM selected
         )
         SELECT m.id AS memberId,m.name,m.phone_last4 AS phoneLast4,
           COUNT(a.id) AS count, MAX(a.attendance_date) AS lastAttendanceDate,
-          m.registered_date AS registeredDate, m.updated_at AS updatedAt, m.expired,m.contractType,m.weeklyAttendanceDays,m.remainingSessions
-        FROM selected m LEFT JOIN attendances a
+          m.registered_date AS registeredDate, m.updated_at AS updatedAt, m.expired,m.contractType,m.weeklyAttendanceDays,m.remainingSessions,
+          m.matchesName,m.matchesProduct
+        FROM candidates m LEFT JOIN attendances a
           ON a.dojo_id=m.dojo_id AND a.member_id=m.id AND a.attendance_date>=? AND a.attendance_date<=?
-        WHERE ((m.matchesName=1 AND (?=1 OR m.expired=0))
-          OR (?=0 AND m.expired=1 AND m.id=?))
-          AND (? = '[]' OR (m.contractType IS NOT NULL AND EXISTS (
-            SELECT 1 FROM attendances matched WHERE matched.dojo_id=m.dojo_id AND matched.member_id=m.id
-              AND matched.attendance_date BETWEEN ? AND ?
-              AND matched.contract_product_id IN (SELECT value FROM json_each(?))
-          )))
+        WHERE (m.matchesName=1 AND m.matchesProduct=1 AND (?=1 OR m.expired=0)) OR m.id=?
         GROUP BY m.id,m.name,m.phone_last4,m.withdrawn_at,m.expired
         HAVING m.withdrawn_at IS NULL OR COUNT(a.id)>0
         ORDER BY count DESC,m.name COLLATE BINARY,m.id COLLATE BINARY`,
@@ -121,15 +128,14 @@ export async function readAdminAttendanceMembers(
         literalSearch(q),
         selectedMemberId,
         ...authority,
+        productsJson,
         range.startDate,
         range.endDate,
-        includeExpired ? 1 : 0,
+        productsJson,
+        range.startDate,
+        range.endDate,
         includeExpired ? 1 : 0,
         selectedMemberId,
-        productsJson,
-        range.startDate,
-        range.endDate,
-        productsJson,
       ),
   ])
   if (results.some((result) => !result.success)) throw new Error('출석 회원 조회 실패')
@@ -138,35 +144,38 @@ export async function readAdminAttendanceMembers(
     throw new AuthError('FORBIDDEN', '현재 출석 조회 권한이 없습니다.', 403)
   if (access.unknownProducts !== 0)
     throw new AuthError('INVALID_ATTENDANCE_PRODUCT', ATTENDANCE_PRODUCT_FILTER_ERROR)
-  const rows = results[1].results.map((row): AttendanceMembers['members'][number] => {
+  const candidates = results[1].results.map((row) => {
     if ('allowed' in row || (row.expired !== 0 && row.expired !== 1))
       throw new Error('출석 회원 조회 형식 오류')
-    const { contractType, weeklyAttendanceDays, remainingSessions, expired, ...member } = row
-    const listed = { ...member, expired: expired === 1 }
-    if (contractType === null) return listed
-    if (contractType === 'months' && weeklyAttendanceDays !== null)
-      return { ...listed, contract: { type: contractType, weeklyAttendanceDays } }
-    if (contractType === 'sessions' && remainingSessions !== null)
-      return { ...listed, contract: { type: contractType, remainingSessions } }
-    throw new Error('현재 회원권 약정 조회에 실패했습니다.')
+    return row
   })
-  if (selectedMemberId !== null) {
-    const excluded = rows.find(
-      (row) => !includeExpired && row.expired && row.memberId === selectedMemberId,
+  const selected = candidates.find((row) => row.memberId === selectedMemberId)
+  const excludedExpired = !includeExpired && selected?.expired === 1 ? selected.memberId : null
+  const excludedProduct =
+    !excludedExpired && selected?.matchesProduct === 0 ? selected.memberId : undefined
+  const members = candidates
+    .filter(
+      (row) =>
+        row.matchesName === 1 && row.matchesProduct === 1 && (includeExpired || row.expired === 0),
     )
-    const members = rows.filter((row) => row !== excluded)
-    return {
-      branchId: dojoId,
-      today,
-      ...range,
-      q,
-      includeExpired,
-      ...(productIds.length ? { productIds } : {}),
-      members,
-      excludedSelectedMemberId: excluded?.memberId ?? null,
-    }
-  }
-  const members = rows
+    .map((row): AttendanceMembers['members'][number] => {
+      const {
+        contractType,
+        weeklyAttendanceDays,
+        remainingSessions,
+        expired,
+        matchesName: _matchesName,
+        matchesProduct: _matchesProduct,
+        ...member
+      } = row
+      const listed = { ...member, expired: expired === 1 }
+      if (contractType === null) return listed
+      if (contractType === 'months' && weeklyAttendanceDays !== null)
+        return { ...listed, contract: { type: contractType, weeklyAttendanceDays } }
+      if (contractType === 'sessions' && remainingSessions !== null)
+        return { ...listed, contract: { type: contractType, remainingSessions } }
+      throw new Error('현재 회원권 약정 조회에 실패했습니다.')
+    })
   return {
     branchId: dojoId,
     today,
@@ -175,6 +184,8 @@ export async function readAdminAttendanceMembers(
     includeExpired,
     ...(productIds.length ? { productIds } : {}),
     members,
+    ...(selectedMemberId !== null ? { excludedSelectedMemberId: excludedExpired } : {}),
+    ...(excludedProduct ? { excludedSelectedProductMemberId: excludedProduct } : {}),
   }
 }
 
