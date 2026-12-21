@@ -1286,6 +1286,14 @@ test('#291 탈퇴가 확인되면 정정 창을 닫고 출석 기록을 조회 �
     date,
   )
   await expect(page.getByRole('tab', { name: '출석 변경 이력', exact: true })).toBeVisible()
+  await page.reload()
+  await page.getByRole('tab', { name: '출석', exact: true }).click()
+  await expect(page.getByRole('region', { name: '회원 출석 이력', exact: true })).toContainText(
+    date,
+  )
+  await expect(opener).toHaveCount(0)
+  await page.getByRole('tab', { name: '출석 변경 이력', exact: true }).click()
+  await expect(page.getByRole('region', { name: '출석 변경 이력', exact: true })).toBeVisible()
   expect(saves).toBe(1)
 })
 
