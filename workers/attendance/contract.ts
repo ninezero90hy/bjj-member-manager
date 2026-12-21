@@ -4,9 +4,10 @@ import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../../src/domain/membershipPro
 import { AuthError } from '../auth/http.ts'
 import { HAS_SCHEDULES, scheduleAt, scheduleWeeklyDays } from '../memberships/schedules.ts'
 
-const WEEK_COUNT = `(SELECT count(*) FROM attendances weekly
+export const WEEK_COUNT = `(SELECT count(*) FROM attendances weekly
   WHERE weekly.dojo_id = p.dojo_id AND weekly.member_id = p.member_id
-    AND weekly.attendance_date BETWEEN ? AND ?)`
+    AND weekly.attendance_date BETWEEN ? AND ?
+    AND (p.weekly_attendance_floor IS NULL OR weekly.attendance_date >= p.weekly_attendance_floor))`
 const FINAL_ATTENDANCE_REASON = '마지막 출석으로 남은 횟수를 모두 사용했습니다.'
 export const SAME_DAY_ATTENDANCE = `EXISTS(SELECT 1 FROM attendances daily
   WHERE daily.dojo_id = p.dojo_id AND daily.member_id = p.member_id AND daily.attendance_date = ?)`

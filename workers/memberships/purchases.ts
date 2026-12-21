@@ -11,8 +11,9 @@ import {
   SessionAdvancePurchaseBlocked,
   membershipPurchaseBaseForProduct,
   type MembershipPurchasePeriod,
-  membershipPurchaseExtendsPeriod,
   planMembershipPurchase,
+  planMonthlyPurchaseDates,
+  defaultMembershipPurchaseStart,
   seoulDateAt,
 } from '../../src/domain/membership.ts'
 import {
@@ -26,7 +27,7 @@ import { AuthError, credentialHash } from '../auth/http.ts'
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from '../members/registration.ts'
 import { commitBusinessMutation, OWN_MUTATION } from '../business/mutation.ts'
 import { isCancelledPurchasePeriod } from './cancelled-period.ts'
-import { activeSchedule, materializeLegacySchedule, readSchedules } from './schedules.ts'
+import { monthlyHistoryClear } from './monthly-date-boundary.ts'
 
 const PURCHASE_OPERATION = 'membership_purchase'
 // 과거 기간과 출석은 현재 기간의 버전 변경 없이도 달라질 수 있으므로 조회와 예약에 같은 조건을 쓴다.
@@ -58,6 +59,7 @@ type PurchaseRow = {
   remainingSessions?: number | null
   sessionsEndedOn?: string | null
   paused?: number
+  attendanceFloor?: string | null
   productId?: string
   productName?: string
   durationMonths?: number
@@ -103,7 +105,7 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
           .prepare(
             `SELECT m.id AS memberId, m.version AS memberVersion, m.withdrawn_at AS withdrawnAt,
           p.id AS periodId, p.version AS periodVersion, p.start_date AS startDate, p.end_date AS endDate, p.status,
-          p.membership_type AS periodType,
+          p.membership_type AS periodType, p.weekly_attendance_floor AS attendanceFloor,
           p.remaining_sessions AS remainingSessions, p.sessions_ended_on AS sessionsEndedOn,
           (p.status = 'active' AND p.sessions_ended_on IS NULL AND p.end_date >= ? AND NOT (${NO_OPEN_PAUSE})) AS paused
           FROM members m LEFT JOIN membership_periods p ON p.dojo_id = m.dojo_id AND p.member_id = m.id AND p.id = m.current_period_id
@@ -192,33 +194,15 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
           '휴회가 예약돼 있거나 진행 중이면 회원권을 추가 구매할 수 없습니다.',
           409,
         )
-      const schedules =
-        member.periodType === 'months' && period?.status === 'active' && member.periodId
-          ? await readSchedules(session, dojoId, memberId, member.periodId)
-          : []
-      if (
-        member.periodType === 'months' &&
-        period?.status === 'active' &&
-        (period.startDate > today || schedules.some((schedule) => schedule.startDate > today))
-      ) {
-        const latest = await readMembershipForMutation(database, actor, dojoId, memberId, key, now)
-        if (latest.replay) return replay()
+      if (period?.status === 'active' && period.endDate >= today && !period.sessionsEndedOn)
         throw new AuthError(
           'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED',
-          '시작을 기다리는 회원권이 있습니다. 이용이 시작된 뒤 추가 구매할 수 있습니다.',
+          '등록된 회원권의 이용이 종료된 뒤 새 회원권을 구매할 수 있습니다.',
           409,
         )
-      }
-      const currentSchedule = activeSchedule(schedules, today)
-      const currentPeriod =
-        currentSchedule && period ? { ...period, endDate: currentSchedule.endDate } : period
-      const purchaseBase = membershipPurchaseBaseForProduct(currentPeriod, terms.type, today)
-      if (membershipPurchaseExtendsPeriod(purchaseBase, today) && member.periodType !== terms.type)
-        throw new AuthError(
-          'MEMBERSHIP_TYPE_CHANGE_REQUIRES_REFUND',
-          '다른 유형은 기존 회원권을 환불한 뒤 등록할 수 있습니다.',
-          409,
-        )
+      if (!validated.actualPaidDate || validated.actualPaidDate > today)
+        throw new AuthError('INVALID_INPUT', '실제 결제일을 확인해주세요.')
+      const purchaseBase = membershipPurchaseBaseForProduct(period, terms.type, today)
       const sessionPurchase = validated.sessionPurchase
       if (terms.type === 'sessions' && !sessionPurchase)
         throw new AuthError('INVALID_INPUT', '횟수권 이용기간을 입력해주세요.')
@@ -235,14 +219,34 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
       )
         throw new AuthError('INVALID_INPUT', '초기 남은 횟수와 변경 사유를 확인해주세요.')
       const durationMonths = terms.type === 'months' ? terms.durationMonths : null
-      const purchaseDates =
+      const startDate = validated.startDate ?? defaultMembershipPurchaseStart(purchaseBase, today)
+      const monthlyDates =
         durationMonths === null
-          ? sessionPurchase
-          : { durationMonths, startDate: validated.startDate }
-      if (!purchaseDates) throw new Error('구매 기간을 확인할 수 없습니다.')
+          ? undefined
+          : planMonthlyPurchaseDates(startDate, durationMonths, today, validated.endDate)
+      const endDateReason =
+        monthlyDates && monthlyDates.calculatedEndDate !== monthlyDates.defaultEndDate
+          ? validated.endDateReason
+          : undefined
+      if (
+        monthlyDates &&
+        monthlyDates.calculatedEndDate !== monthlyDates.defaultEndDate &&
+        !endDateReason
+      )
+        throw new AuthError('INVALID_INPUT', '마지막 이용일을 변경한 사유를 입력해주세요.')
       const plan = await (async () => {
+        if (monthlyDates)
+          return {
+            extending: false,
+            calculatedStartDate: startDate,
+            calculatedEndDate: monthlyDates.calculatedEndDate,
+            periodStartDate: startDate,
+            periodEndDate: monthlyDates.calculatedEndDate,
+            daysDelta: monthlyDates.daysDelta,
+          }
+        if (!sessionPurchase) throw new Error('구매 기간을 확인할 수 없습니다.')
         try {
-          return planMembershipPurchase(purchaseBase, purchaseDates, today)
+          return planMembershipPurchase(purchaseBase, sessionPurchase, today)
         } catch (error) {
           if (error instanceof SessionAdvancePurchaseBlocked) {
             const latest = await readMembershipForMutation(
@@ -268,19 +272,22 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
         plan.calculatedStartDate === today
           ? (member.periodId ?? null)
           : null
-      const historyBindings = [
-        plan.calculatedStartDate,
-        sameDayException,
-        plan.calculatedStartDate,
-        sameDayException,
-        terms.type,
-        plan.calculatedStartDate,
-      ]
+      const historyCondition = monthlyDates ? monthlyHistoryClear() : PURCHASE_HISTORY_CLEAR
+      const historyBindings = monthlyDates
+        ? [null, startDate, today, sameDayException, member.periodId ?? null, startDate, startDate]
+        : [
+            plan.calculatedStartDate,
+            null,
+            plan.calculatedStartDate,
+            null,
+            terms.type,
+            plan.calculatedStartDate,
+          ]
       const historyResults = await session.batch<PurchaseRow>([
         session.prepare(`SELECT ${CURRENT_MEMBER_ACTOR} AS allowed`).bind(...authority),
         session
           .prepare(
-            `SELECT ${PURCHASE_HISTORY_CLEAR} AS allowed FROM members m
+            `SELECT ${historyCondition} AS allowed FROM members m
           WHERE m.dojo_id=? AND m.id=? AND ${CURRENT_MEMBER_ACTOR}`,
           )
           .bind(...historyBindings, dojoId, memberId, ...authority),
@@ -319,7 +326,9 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
       if (terms.type === 'months' && typeof weeklyAttendanceDays !== 'number')
         throw new Error('계약 주 출석 가능일을 확인할 수 없습니다.')
       const remainingSessions = initialRemainingSessions
-      const periodId = plan.extending && member.periodId ? member.periodId : crypto.randomUUID()
+      const periodId = crypto.randomUUID()
+      const attendanceFloor =
+        member.status === 'refunded' ? plan.periodStartDate : (member.attendanceFloor ?? null)
       const purchaseId = crypto.randomUUID()
       const paymentId = crypto.randomUUID()
       const changeId = crypto.randomUUID()
@@ -333,10 +342,8 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
           JOIN membership_products product ON product.dojo_id = m.dojo_id AND product.id = ?
           WHERE m.dojo_id = ? AND m.id = ? AND m.version = ? AND m.withdrawn_at IS NULL
             AND m.current_period_id IS ? AND p.version IS ? AND product.version = ? AND product.is_active = 1
-            AND NOT (p.status IS 'active' AND p.sessions_ended_on IS NULL AND p.end_date >= ? AND NOT (${NO_OPEN_PAUSE}))
-            AND NOT (product.membership_type IS 'sessions' AND p.membership_type IS 'sessions'
-              AND p.status IS 'active' AND p.sessions_ended_on IS NULL AND p.end_date >= ?)
-            AND ${PURCHASE_HISTORY_CLEAR})`,
+            AND NOT (p.status IS 'active' AND p.sessions_ended_on IS NULL AND p.end_date >= ?)
+            AND ${historyCondition})`,
         bindings: [
           validated.productId,
           dojoId,
@@ -345,8 +352,6 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
           validated.periodId,
           validated.periodVersion,
           validated.productVersion,
-          today,
-          today,
           today,
           ...historyBindings,
         ],
@@ -362,54 +367,26 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
         receipt,
         condition,
         (operationId) => {
-          const legacySchedule =
-            terms.type === 'months' && plan.extending && period
-              ? [
-                  materializeLegacySchedule(
-                    database,
-                    dojoId,
-                    memberId,
-                    periodId,
-                    period.startDate,
-                    period.endDate,
-                    operationId,
-                  ),
-                ]
-              : []
-          const periodStatement = plan.extending
-            ? database
-                .prepare(
-                  `UPDATE membership_periods SET end_date = ?, version = version + 1, updated_at = ? WHERE dojo_id = ? AND member_id = ? AND id = ? AND version = ? AND ${OWN_MUTATION}`,
-                )
-                .bind(
-                  plan.periodEndDate,
-                  now,
-                  dojoId,
-                  memberId,
-                  periodId,
-                  validated.periodVersion,
-                  operationId,
-                )
-            : database
-                .prepare(
-                  `INSERT INTO membership_periods (id, dojo_id, member_id, start_date, end_date, created_at, updated_at, membership_type, weekly_attendance_days, remaining_sessions)
-            SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${OWN_MUTATION}`,
-                )
-                .bind(
-                  periodId,
-                  dojoId,
-                  memberId,
-                  plan.periodStartDate,
-                  plan.periodEndDate,
-                  now,
-                  now,
-                  terms.type,
-                  weeklyAttendanceDays,
-                  remainingSessions,
-                  operationId,
-                )
+          const periodStatement = database
+            .prepare(
+              `INSERT INTO membership_periods (id, dojo_id, member_id, start_date, end_date, created_at, updated_at, membership_type, weekly_attendance_days, remaining_sessions, weekly_attendance_floor)
+              SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${OWN_MUTATION}`,
+            )
+            .bind(
+              periodId,
+              dojoId,
+              memberId,
+              plan.periodStartDate,
+              plan.periodEndDate,
+              now,
+              now,
+              terms.type,
+              weeklyAttendanceDays,
+              remainingSessions,
+              attendanceFloor,
+              operationId,
+            )
           return [
-            ...legacySchedule,
             periodStatement,
             database
               .prepare(
@@ -420,8 +397,8 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
               .prepare(
                 `INSERT INTO membership_purchases (id, dojo_id, member_id, period_id, product_id, product_name_snapshot, duration_months_snapshot,
             sales_terms_snapshot_json, calculated_start_date, calculated_end_date, created_by_admin_id, purchased_at, created_at,
-            membership_type, weekly_attendance_days, total_sessions, initial_remaining_sessions, initial_remaining_reason)
-            SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${OWN_MUTATION}`,
+            membership_type, weekly_attendance_days, total_sessions, initial_remaining_sessions, initial_remaining_reason, end_date_reason)
+            SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${OWN_MUTATION}`,
               )
               .bind(
                 purchaseId,
@@ -442,12 +419,13 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
                 totalSessions,
                 initialRemainingSessions,
                 initialRemainingReason,
+                endDateReason ?? null,
                 operationId,
               ),
             database
               .prepare(
-                `INSERT INTO payments (id, dojo_id, member_id, period_id, purchase_id, method, paid_at, notes, created_by_admin_id, created_at)
-            SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${OWN_MUTATION}`,
+                `INSERT INTO payments (id, dojo_id, member_id, period_id, purchase_id, method, paid_at, notes, created_by_admin_id, created_at, actual_paid_date)
+            SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${OWN_MUTATION}`,
               )
               .bind(
                 paymentId,
@@ -460,6 +438,7 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
                 validated.note,
                 actor.adminId,
                 now,
+                validated.actualPaidDate ?? null,
                 operationId,
               ),
             ...(terms.type === 'months'
@@ -479,7 +458,7 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
                       plan.calculatedStartDate,
                       plan.calculatedEndDate,
                       plan.calculatedEndDate,
-                      plan.extending ? 1 : 0,
+                      0,
                       operationId,
                     ),
                 ]
@@ -496,15 +475,15 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
                 memberId,
                 periodId,
                 purchaseId,
-                plan.extending ? 'extension' : 'registration',
-                plan.extending && period ? period.startDate : null,
-                plan.extending && period ? period.endDate : null,
+                'registration',
+                null,
+                null,
                 plan.periodStartDate,
                 plan.periodEndDate,
-                plan.extending && period ? period.status : null,
+                null,
                 durationMonths,
                 plan.daysDelta,
-                plan.extending ? '상품 추가 구매' : '새 이용기간 등록',
+                endDateReason ?? '새 이용기간 등록',
                 actor.adminId,
                 now,
                 operationId,

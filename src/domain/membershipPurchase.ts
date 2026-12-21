@@ -24,6 +24,9 @@ export type PurchaseInput = {
   expectedToday: string
   termsConfirmed: true
   startDate?: string
+  endDate?: string
+  endDateReason?: string
+  actualPaidDate?: string
   sessionPurchase?: SessionPurchaseInput
 }
 export const PURCHASE_START_OVERLAP_CODE = 'MEMBERSHIP_PURCHASE_START_OVERLAP'
@@ -39,6 +42,9 @@ const PURCHASE_FIELDS = [
   'expectedToday',
   'termsConfirmed',
   'startDate',
+  'endDate',
+  'endDateReason',
+  'actualPaidDate',
   'sessionPurchase',
 ]
 
@@ -110,6 +116,20 @@ export function parsePurchaseInput(value: unknown): PurchaseInput {
     throw new RangeError('구매 입력을 확인해주세요.')
   if ('startDate' in value && (typeof value.startDate !== 'string' || 'sessionPurchase' in value))
     throw new RangeError('구매 시작일을 확인해 주세요.')
+  const actualPaidDate = 'actualPaidDate' in value ? value.actualPaidDate : undefined
+  const endDate = 'endDate' in value ? value.endDate : undefined
+  const endDateReason = 'endDateReason' in value ? value.endDateReason : undefined
+  if (actualPaidDate !== undefined && typeof actualPaidDate !== 'string')
+    throw new RangeError('실제 결제일을 확인해주세요.')
+  if (
+    (endDate !== undefined && (typeof endDate !== 'string' || 'sessionPurchase' in value)) ||
+    (endDateReason !== undefined &&
+      (typeof endDateReason !== 'string' ||
+        endDateReason.length > MAX_PURCHASE_NOTE ||
+        endDateReason.includes('\0') ||
+        endDate === undefined))
+  )
+    throw new RangeError('마지막 이용일과 변경 사유를 확인해주세요.')
   return {
     productId: value.productId,
     productVersion: parseMemberVersion(value.productVersion),
@@ -120,6 +140,9 @@ export function parsePurchaseInput(value: unknown): PurchaseInput {
     note: value.note.trim(),
     expectedToday: addDays(value.expectedToday, 0),
     termsConfirmed: true,
+    ...(actualPaidDate === undefined ? {} : { actualPaidDate: addDays(actualPaidDate, 0) }),
+    ...(endDate === undefined ? {} : { endDate: addDays(endDate, 0) }),
+    ...(endDateReason === undefined ? {} : { endDateReason: endDateReason.trim() }),
     ...('startDate' in value && typeof value.startDate === 'string'
       ? { startDate: addDays(value.startDate, 0) }
       : {}),

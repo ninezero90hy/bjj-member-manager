@@ -64,6 +64,7 @@ async function pauseFixtures(database: D1Database, actor: MemberActor) {
         method: 'cash',
         note: '보존할 원결제',
         expectedToday: TODAY,
+        actualPaidDate: TODAY,
         termsConfirmed: true,
       },
       `pause-purchase-${suffix}`,
@@ -541,23 +542,28 @@ export async function verifyPauseResolutions(database: D1Database, actor: Member
     )
     assert(kiosk?.membership)
     assert.equal(evaluateAttendanceMembership(kiosk.membership, TODAY).allowed, true)
-    await createMembershipPurchaseStore(database, 'request').purchase(
-      actor,
-      DOJO,
-      target.member.id,
-      {
-        productId: product.targetId,
-        productVersion: 1,
-        memberVersion: saved.version,
-        periodId: saved.membership?.id ?? null,
-        periodVersion: saved.currentPeriodVersion ?? null,
-        method: 'cash',
-        note: '처리 이후 구매',
-        expectedToday: TODAY,
-        termsConfirmed: true,
-      },
-      `resolve-after-purchase-${suffix}`,
-      NOW,
+    await assert.rejects(
+      () =>
+        createMembershipPurchaseStore(database, 'request').purchase(
+          actor,
+          DOJO,
+          target.member.id,
+          {
+            productId: product.targetId,
+            productVersion: 1,
+            memberVersion: saved.version,
+            periodId: saved.membership?.id ?? null,
+            periodVersion: saved.currentPeriodVersion ?? null,
+            method: 'cash',
+            note: '처리 이후 구매',
+            expectedToday: TODAY,
+            actualPaidDate: TODAY,
+            termsConfirmed: true,
+          },
+          `resolve-after-purchase-${suffix}`,
+          NOW,
+        ),
+      { code: 'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED' },
     )
     const afterPurchase = await target.profile()
     const afterPurchaseCounts = await counts()
@@ -595,6 +601,7 @@ export async function verifyPauseResolutions(database: D1Database, actor: Member
           method: 'cash',
           note: '동일 시각의 등록 후 구매',
           expectedToday: TODAY,
+          actualPaidDate: TODAY,
           termsConfirmed: true as const,
         },
         'resolve-block-purchase-key',
@@ -791,6 +798,7 @@ export async function verifyPauseIntegration(database: D1Database, actor: Member
       method: 'cash' as const,
       note: '휴회 통합 구매',
       expectedToday: TODAY,
+      actualPaidDate: TODAY,
       termsConfirmed: true as const,
     }
   }

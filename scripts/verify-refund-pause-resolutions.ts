@@ -105,6 +105,7 @@ export async function verifyRefundPauseResolutions(database: D1Database, actor: 
         method: 'cash',
         note: '합성 결제 원문',
         expectedToday: PURCHASE_DAY,
+        actualPaidDate: PURCHASE_DAY,
         termsConfirmed: true,
         ...(legacySessions
           ? { sessionPurchase: { startDate: PURCHASE_DAY, endDate: '2026-11-01' } }

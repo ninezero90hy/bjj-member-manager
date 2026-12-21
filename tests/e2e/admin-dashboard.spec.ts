@@ -49,7 +49,7 @@ async function session(page: Page, twoBranches = false) {
   if (twoBranches) current.dojos.push({ id: 'rouge-gwangju', slug: 'gwangju', name: '광주점' })
   await page.route('**/api/admin/me', (route) => route.fulfill({ json: current }))
 }
-test('서버 한국 날짜·집계·포함 경계와 상세/연장 경로를 표시한다', async ({ page }, testInfo) => {
+test('서버 한국 날짜·집계·포함 경계와 회원 상세 경로를 표시한다', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1920, height: 960 })
   await session(page)
   await page.route('**/dashboard', (route) =>
@@ -104,9 +104,9 @@ test('서버 한국 날짜·집계·포함 경계와 상세/연장 경로를 표
     'href',
     '/admin/suwon/members/today',
   )
-  await expect(page.getByRole('link', { name: /^회원권 연장 · 경계회원/ })).toHaveAttribute(
+  await expect(page.getByRole('link', { name: /^회원 상세 · 경계회원/ })).toHaveAttribute(
     'href',
-    '/admin/suwon/members/boundary?purchase=1',
+    '/admin/suwon/members/boundary',
   )
   await expect(page.getByText('샘플 회원', { exact: true })).toHaveCount(0)
   const expiry = page.getByRole('region', { name: '만료 예정 회원', exact: true })
@@ -212,7 +212,7 @@ test('DB 실패와 빈 목록을 구분하고 새로고침으로 회복한다', 
   await expect(page.getByRole('alert')).toHaveCount(0)
   await expect(page.getByLabel('오늘 출석 인원')).toContainText('0명')
 })
-test('연장 링크는 현재 회원을 다시 조회한 뒤 해당 회원 구매 폼을 연다', async ({ page }) => {
+test('#317 만료 예정 회원의 상세를 열고 마지막 이용일에는 추가 구매를 막는다', async ({ page }) => {
   await session(page)
   const member: ManagedMember = {
     id: 'member',
@@ -258,16 +258,14 @@ test('연장 링크는 현재 회원을 다시 조회한 뒤 해당 회원 구�
     }),
   )
   await page.goto('/admin/suwon')
-  await page.getByRole('link', { name: '회원권 연장 · 연장회원' }).click()
-  await expect(page).toHaveURL(/members\/member\?purchase=1$/)
+  await page.getByRole('link', { name: '회원 상세 · 연장회원' }).click()
+  await expect(page).toHaveURL(/members\/member$/)
   await expect(page.getByRole('tab', { name: '회원권', exact: true })).toHaveAttribute(
     'aria-selected',
     'true',
   )
-  // 승인된 시안 3에서는 연장 링크가 현재 회원에 대한 구매 모달을 직접 연다.
-  await expect(page.getByRole('dialog', { name: '회원권 추가 구매', exact: true })).toBeVisible()
-  await expect(page.getByRole('region', { name: '회원권 구매', exact: true })).toBeVisible()
-  await expect(page.getByRole('heading', { name: '회원권 추가 구매', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '회원권 추가 구매', exact: true })).toBeDisabled()
+  await expect(page.getByRole('dialog', { name: '회원권 추가 구매', exact: true })).toHaveCount(0)
 })
 
 test('지점 전환 후 늦게 온 이전 지점 응답은 현재 집계에 섞이지 않는다', async ({ page }) => {
@@ -394,7 +392,7 @@ test('정렬과 뒤로 앞으로 이동은 기존 집계와 조회 결과를 유
   await expect(rows.nth(1).getByRole('link', { name: '가상 하나', exact: true })).toBeVisible()
   await expect(rows.nth(0).getByRole('cell', { name: '2026-01-01', exact: true })).toBeVisible()
   await expect(rows.nth(0).getByRole('cell', { name: '오늘 만료', exact: true })).toBeVisible()
-  await expect(rows.nth(0).getByRole('link', { name: /회원권 연장/ })).toBeVisible()
+  await expect(rows.nth(0).getByRole('link', { name: /회원 상세/ })).toBeVisible()
   await expect(rows.nth(1)).not.toContainText('출석 기록 없음')
   await page.goBack()
   await expect(sort).toHaveValue('registered')

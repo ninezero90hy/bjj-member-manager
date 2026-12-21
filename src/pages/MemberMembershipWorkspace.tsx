@@ -89,7 +89,9 @@ export function MemberSummaryHeading({
                     onSaved={onSaved}
                   />
                 )}
-                {(member.status === 'active' || nextSchedule?.isAdvance) && (
+                {(member.status === 'active' ||
+                  nextSchedule?.isAdvance ||
+                  nextSchedule?.canCorrectStart) && (
                   <MembershipAdjustmentPanel
                     key={`adjustment:${member.branchId}:${member.id}`}
                     member={member}

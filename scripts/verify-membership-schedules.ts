@@ -1,3 +1,5 @@
+import { addDays, calculateMembershipEndDate } from '../src/domain/membership.ts'
+import { createPurchaseSalesTerms } from '../src/domain/membershipPurchase.ts'
 import assert from 'node:assert/strict'
 import type { D1Database, D1SessionConstraint } from '@cloudflare/workers-types'
 import type { MemberActor } from '../workers/members/registration.ts'
@@ -5,7 +7,7 @@ import { createAdminAttendanceStore } from '../workers/attendance/admin-store.ts
 import { mutationDayCondition } from '../workers/business/mutation.ts'
 import { adminAttendanceResponse } from '../workers/attendance/admin-router.ts'
 import { kioskAttendanceResponse } from '../workers/attendance/router.ts'
-import { AuthError, credentialHash, randomCredential } from '../workers/auth/http.ts'
+import { AuthError, credentialHash, isRecord, randomCredential } from '../workers/auth/http.ts'
 import { sessionCsrf } from '../workers/auth/access.ts'
 import { memberManagementResponse } from '../workers/members/router.ts'
 import { createMemberQueryStore } from '../workers/members/queries.ts'
@@ -163,9 +165,61 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
         productVersion: 1,
         method: 'cash',
         note: '',
+        actualPaidDate: day,
         termsConfirmed: true,
         expectedToday: day,
       })
+    }
+    // 옛 선구매 일정을 보존하는 회귀 검증용 과거 자료를 격리 D1에 재현한다.
+    async function legacyAdvance(memberId: string, productId: string, day = FIRST_DAY) {
+      await assertCode(
+        await buy(memberId, productId, day),
+        409,
+        'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED',
+      )
+      const { periodId } = await version(memberId, day)
+      assert(periodId)
+      const previouslySaved = await getRows(memberId)
+      const previousEnd = previouslySaved.at(-1)?.endDate
+      assert(previousEnd)
+      const start = addDays(previousEnd, 1)
+      const end = calculateMembershipEndDate(start, 1)
+      const id = crypto.randomUUID()
+      const terms = createPurchaseSalesTerms({ durationMonths: 1, salesTerms: '' })
+      await database.batch([
+        database
+          .prepare(
+            `INSERT INTO membership_purchases
+          (id,dojo_id,member_id,period_id,product_id,product_name_snapshot,duration_months_snapshot,
+           sales_terms_snapshot_json,calculated_start_date,calculated_end_date,created_by_admin_id,purchased_at,created_at,membership_type,weekly_attendance_days)
+          SELECT ?,dojo_id,?,?,id,name,duration_months,?,?,?,?,?,?,'months',weekly_attendance_days
+          FROM membership_products WHERE dojo_id=? AND id=?`,
+          )
+          .bind(
+            id,
+            memberId,
+            periodId,
+            terms,
+            start,
+            end,
+            actor.adminId,
+            nowAt(day),
+            nowAt(day),
+            BRANCH,
+            productId,
+          ),
+        database
+          .prepare(
+            `INSERT INTO membership_schedules
+          (id,dojo_id,member_id,period_id,purchase_id,start_date,end_date,protected_end_date,is_advance)
+          VALUES (?,?,?,?,?,?,?,?,1)`,
+          )
+          .bind(id, BRANCH, memberId, periodId, id, start, end, end),
+        database
+          .prepare('UPDATE membership_periods SET end_date=?,version=version+1 WHERE id=?')
+          .bind(end, periodId),
+        database.prepare('UPDATE members SET version=version+1 WHERE id=?').bind(memberId),
+      ])
     }
     async function change(memberId: string, day: string, dates: object) {
       return mutate(
@@ -259,7 +313,6 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
         )
         await assertCode(await buy(memberId, from.targetId), 200)
         await assertCode(await change(memberId, FIRST_DAY, { endDate: '2026-10-14' }), 200)
-        await assertCode(await buy(memberId, to.targetId), 200)
         await assertCode(
           await buy(memberId, to.targetId),
           409,
@@ -270,6 +323,7 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
           await assertCode(await attend(memberId, day, false), 200)
           stored.push({ day, limitDays: fromLimit })
         }
+        await assertCode(await buy(memberId, to.targetId, '2026-10-15'), 200)
 
         for (const days of [
           ['2026-10-15', '2026-10-16', '2026-10-17', '2026-10-18'],
@@ -300,11 +354,48 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
       }
     }
 
+    // 환불 뒤 첫 출석은 같은 주의 이전 출석을 보존하고도 새 기간의 1회부터 센다.
+    for (const [index, from] of offered.entries()) {
+      const to = offered[1 - index]
+      const expectedLimit = index === 0 ? 7 : 3
+      const terminal = await attendanceFixture(database, actor, `0104477080${index}`)
+      const memberId = await addMember(`환불 전환 ${index}`, `0108811780${index}`)
+      const priorDays = ['2026-10-12', '2026-10-13']
+      const refundDay = '2026-10-14'
+      await assertCode(await buy(memberId, from.targetId), 200)
+      for (const day of priorDays) await assertCode(await attend(memberId, day, false), 200)
+      await assertCode(
+        await mutate(memberId, 'refunds', refundDay, {
+          ...(await version(memberId, refundDay)),
+          refundDate: refundDay,
+          reason: '주간 한도 검증 환불',
+        }),
+        200,
+      )
+      await assertCode(await buy(memberId, to.targetId, refundDay), 200)
+      const receipt = await attend(memberId, refundDay, true, terminal)
+      await assertCode(receipt, 200)
+      assert(isRecord(receipt.body))
+      assert.equal(receipt.body.attendedWeekDays, 1)
+      assert.equal(receipt.body.weeklyAttendanceDays, expectedLimit)
+      const rows = await database
+        .prepare(
+          'SELECT attendance_date AS day, attended_week_days AS attended FROM attendances WHERE member_id=? ORDER BY attendance_date',
+        )
+        .bind(memberId)
+        .all<{ day: string; attended: number }>()
+      assert.deepEqual(rows.results, [
+        { day: priorDays[0], attended: 1 },
+        { day: priorDays[1], attended: 2 },
+        { day: refundDay, attended: 1 },
+      ])
+    }
+
     // 기존 자료처럼 예약권이 둘인 상태를 만든 뒤 첫 예약권 시작 전 날짜로 검증한다.
     const orderedMember = await addMember('예약권 순서', '01088117907')
     await assertCode(await buy(orderedMember, offered[0].targetId), 200)
     await assertCode(await change(orderedMember, FIRST_DAY, { endDate: '2026-10-14' }), 200)
-    await assertCode(await buy(orderedMember, offered[1].targetId), 200)
+    await legacyAdvance(orderedMember, offered[1].targetId)
     const firstAdvance = (await getRows(orderedMember))[1]
     await assertCode(
       await change(orderedMember, FIRST_DAY, {
@@ -314,7 +405,7 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
       }),
       200,
     )
-    await assertCode(await buy(orderedMember, offered[0].targetId, '2026-11-20'), 200)
+    await legacyAdvance(orderedMember, offered[0].targetId, '2026-11-20')
     await assertCode(await attend(orderedMember, '2026-10-13', true), 200)
     const ordered = await getRows(orderedMember)
     const laterAdvance = ordered[2]
@@ -416,7 +507,7 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
     const memberId = await addMember('휴회, 공백, 일정 변경', '01088117760')
     await assertCode(await buy(memberId, offered[0].targetId), 200)
     await assertCode(await change(memberId, FIRST_DAY, { endDate: '2026-10-14' }), 200)
-    await assertCode(await buy(memberId, offered[1].targetId), 200)
+    await legacyAdvance(memberId, offered[1].targetId)
     const [current, upcoming] = await getRows(memberId)
     assert(current && upcoming?.isAdvance)
     await assertCode(
@@ -541,35 +632,26 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
       ),
       200,
     )
+    const renewalDay = '2026-10-15'
     const purchase = {
-      ...(await version(replayMember, FIRST_DAY)),
+      ...(await version(replayMember, renewalDay)),
       productId: offered[1].targetId,
       productVersion: 1,
       method: 'cash',
       note: '',
+      actualPaidDate: renewalDay,
       termsConfirmed: true,
-      expectedToday: FIRST_DAY,
+      expectedToday: renewalDay,
     }
     const purchaseKey = crypto.randomUUID()
-    const purchaseRace = beforeScheduleRead(database, async () => {
-      await assertCode(
-        await mutate(replayMember, 'purchases', FIRST_DAY, purchase, 'POST', purchaseKey),
-        200,
-      )
-    })
-    await assertCode(
-      await mutate(
-        replayMember,
-        'purchases',
-        FIRST_DAY,
-        purchase,
-        'POST',
-        purchaseKey,
-        purchaseRace,
+    const purchases = await Promise.all(
+      [1, 2].map(() =>
+        mutate(replayMember, 'purchases', renewalDay, purchase, 'POST', purchaseKey),
       ),
-      200,
     )
-    assert.equal((await getRows(replayMember)).length, 2)
+    for (const result of purchases) await assertCode(result, 200)
+    assert.deepEqual(purchases[0].body, purchases[1].body)
+    assert.equal((await getRows(replayMember, renewalDay)).length, 1)
     assert.equal(
       await database
         .prepare(
@@ -582,7 +664,7 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
     )
     const crossingDay = createAdminAttendanceStore(
       database,
-      mutationDayCondition({ expectedToday: FIRST_DAY, testToday: '2026-10-08' }),
+      mutationDayCondition({ expectedToday: renewalDay, testToday: '2026-10-16' }),
     )
     await assert.rejects(
       () =>
@@ -592,8 +674,8 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
           replayMember,
           { reason: '자정 경합 검증' },
           crypto.randomUUID(),
-          FIRST_DAY,
-          nowAt(FIRST_DAY),
+          renewalDay,
+          nowAt(renewalDay),
         ),
       (error: unknown) => error instanceof AuthError && error.status === 409,
     )
@@ -607,7 +689,7 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
     const occupiedMember = await addMember('휴회 회수 출석 보존', '01088117763')
     await assertCode(await buy(occupiedMember, offered[0].targetId), 200)
     await assertCode(await change(occupiedMember, FIRST_DAY, { endDate: '2026-10-14' }), 200)
-    await assertCode(await buy(occupiedMember, offered[1].targetId), 200)
+    await legacyAdvance(occupiedMember, offered[1].targetId)
     await assertCode(
       await mutate(occupiedMember, 'pauses', FIRST_DAY, {
         ...(await version(occupiedMember, FIRST_DAY)),

@@ -1,3 +1,5 @@
+import { WEEK_COUNT } from '../attendance/contract.ts'
+import { CORRECTABLE_MONTHLY_START } from '../memberships/monthly-date-boundary.ts'
 import type { D1Database } from '@cloudflare/workers-types'
 import { parseMembershipContractTerms } from '../../src/domain/membershipProductTerms.ts'
 import { addDays, membershipAttendanceWeek } from '../../src/domain/membership.ts'
@@ -55,6 +57,7 @@ const CURRENT_MEMBER_COLUMNS = `m.id, m.dojo_id AS branchId, m.name, m.phone,
   ${HAS_SCHEDULES} AS hasSchedules,
   (SELECT json_group_array(json_object('id',s.id,'productName',q.product_name_snapshot,
       'durationMonths',q.duration_months_snapshot,'startDate',s.start_date,'endDate',s.end_date,
+      'canCorrectStart',s.is_advance=0 AND s.purchase_id IS NOT NULL AND (${CORRECTABLE_MONTHLY_START}),
       'protectedEndDate',s.protected_end_date,'isAdvance',s.is_advance,'weeklyAttendanceDays',q.weekly_attendance_days))
     FROM membership_schedules s LEFT JOIN membership_purchases q ON q.id=s.purchase_id
     WHERE s.dojo_id=p.dojo_id AND s.member_id=p.member_id AND s.period_id=p.id AND s.end_date>=observed.today) AS schedulesJson,
@@ -149,6 +152,7 @@ function memberFromRow(row: MemberRow, today: string): ManagedMember {
         endDate: addDays(item.endDate, 0),
         protectedEndDate: addDays(item.protectedEndDate, 0),
         isAdvance: item.isAdvance === 1,
+        ...(item.canCorrectStart === 1 ? { canCorrectStart: true } : {}),
         ...(typeof item.weeklyAttendanceDays === 'number'
           ? { weeklyAttendanceDays: item.weeklyAttendanceDays }
           : {}),
@@ -210,9 +214,7 @@ export function createMemberQueryStore(database: D1Database) {
               (SELECT ${refundEffectiveDateSql('refund')} FROM membership_refunds refund
                WHERE refund.dojo_id=p.dojo_id AND refund.member_id=p.member_id AND refund.period_id=p.id)
             END AS refundEndedOn,
-            CASE WHEN p.membership_type = 'months' THEN (SELECT count(*) FROM attendances attendance
-              WHERE attendance.dojo_id=m.dojo_id AND attendance.member_id=m.id
-                AND attendance.attendance_date BETWEEN ? AND ?) END AS attendedWeekDays
+            CASE WHEN p.membership_type = 'months' THEN ${WEEK_COUNT} END AS attendedWeekDays
           FROM members m ${CURRENT_MEMBER_JOIN} CROSS JOIN (SELECT ? AS today) observed
           WHERE m.dojo_id = ? AND m.id = ? AND ${CURRENT_MEMBER_ACTOR} LIMIT 1`,
           )

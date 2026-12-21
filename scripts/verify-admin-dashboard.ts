@@ -370,6 +370,7 @@ export async function verifyAdminDashboardMutations(database: D1Database, actor:
       method: 'cash',
       note: '',
       expectedToday: TODAY,
+      actualPaidDate: TODAY,
       termsConfirmed: true,
     },
     'dashboard-purchase-after-expiry',
@@ -557,12 +558,14 @@ export async function verifyAdminDashboardMutations(database: D1Database, actor:
       method: 'cash',
       note: '',
       expectedToday: TODAY,
+      startDate: '2026-10-08',
+      actualPaidDate: TODAY,
       termsConfirmed: true,
     },
     'dashboard-purchase-after-refund',
     ATTENDANCE_NOW,
   )
-  assert.equal((await compare()).activeCount, before.activeCount + 1)
+  assert.equal((await compare()).activeCount, before.activeCount)
   assert.equal((await compare()).expiringCount, before.expiringCount)
   const current = await queries.find(actor, DOJO, fixture.memberId, TODAY, ATTENDANCE_NOW)
   assert(current)

@@ -423,7 +423,7 @@ for (const viewport of [
     const list = panel.locator('.dashboard-expiry-scroll')
     await expect(panel.getByRole('columnheader')).toHaveCount(7)
     await expect(panel.getByRole('columnheader', { name: '상태', exact: true })).toHaveCount(0)
-    await expect(panel.getByRole('columnheader').last()).toHaveText('회원권 연장')
+    await expect(panel.getByRole('columnheader').last()).toHaveText('회원 상세')
     await expect(panel.getByRole('columnheader').last().locator('.sr-only')).toBeAttached()
     await expect(panel.getByRole('row').nth(1)).toContainText('0000')
     await expect(panel.getByRole('row').nth(1)).toContainText('—')
@@ -454,7 +454,7 @@ for (const viewport of [
     const titleTop = await panel
       .getByRole('heading')
       .evaluate((element) => element.getBoundingClientRect().top)
-    const last = panel.getByRole('link', { name: '회원권 연장 · 가상회원 39', exact: true })
+    const last = panel.getByRole('link', { name: '회원 상세 · 가상회원 39', exact: true })
     await last.focus()
     await expect(last).toBeFocused()
     expect(await list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
@@ -465,7 +465,7 @@ for (const viewport of [
     await expect(
       panel.getByRole('link', { name: '회원 목록으로 이동', exact: true }),
     ).toBeInViewport()
-    await expect(last).toHaveAttribute('href', '/admin/suwon/members/height-member-39?purchase=1')
+    await expect(last).toHaveAttribute('href', '/admin/suwon/members/height-member-39')
     await page.keyboard.press('Shift+Tab')
     await expect(panel.getByRole('link', { name: '가상회원 39', exact: true })).toBeFocused()
     for (const target of [last, panel.getByRole('link', { name: '가상회원 39', exact: true })]) {
@@ -512,9 +512,9 @@ test('현황 짧은/빈/구응답·긴이름·같은뒤4·반응형 경계를 �
   ]) {
     await page.setViewportSize(viewport)
     await expect(
-      panel.getByRole('link', { name: '회원권 연장 · 동명회원', exact: true }),
+      panel.getByRole('link', { name: '회원 상세 · 동명회원', exact: true }),
     ).toBeVisible()
-    await panel.getByRole('link', { name: '회원권 연장 · 동명회원', exact: true }).focus()
+    await panel.getByRole('link', { name: '회원 상세 · 동명회원', exact: true }).focus()
     const dimensions = await panel.locator('.dashboard-expiry-scroll').evaluate((element) => ({
       client: element.clientHeight,
       scroll: element.scrollHeight,

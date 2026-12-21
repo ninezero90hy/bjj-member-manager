@@ -20,6 +20,11 @@ import {
   reservationDay,
   type TestReservationClock,
 } from './current.ts'
+import {
+  CORRECTABLE_MONTHLY_START,
+  monthlyHistoryClear,
+  PREVIOUS_MONTHLY_PURCHASE_PERIOD,
+} from './monthly-date-boundary.ts'
 import { activeSchedule, readSchedules, scheduleChanges } from './schedules.ts'
 
 const OPERATION = 'membership_adjustment'
@@ -114,21 +119,22 @@ export function createMembershipAdjustmentStore(
           period.type === 'months' ? await readSchedules(session, dojoId, memberId, periodId) : []
         const selected = validated.scheduleId
           ? schedules.find((schedule) => schedule.id === validated.scheduleId)
-          : activeSchedule(schedules, today)
+          : (activeSchedule(schedules, today) ??
+            schedules.find((schedule) => schedule.startDate > today))
         if ((schedules.length || validated.scheduleId) && !selected)
           throw new AuthError('CONFLICT', '변경할 회원권을 다시 선택해주세요.', 409)
         const before = selected ?? period
         const pending = before.startDate > today
         const startDate = validated.startDate ?? before.startDate
         const moveStart = startDate !== before.startDate
-        if (
-          before.endDate < today ||
-          (pending && (!selected?.isAdvance || !selected.durationMonths))
-        )
-          throw new AuthError('CONFLICT', '이 회원권은 이용이 시작된 뒤 변경할 수 있습니다.', 409)
-        if (!pending && (moveStart || validated.expectedPending))
+        const singleMonthlyPurchase =
+          !!selected?.purchaseId && !selected.isAdvance && schedules.length === 1
+        const correctStart = singleMonthlyPurchase && (moveStart || pending)
+        if (before.endDate < today || (pending && !selected?.isAdvance && !correctStart))
+          throw new AuthError('CONFLICT', '현재 이용기간의 변경 자격을 확인해주세요.', 409)
+        if (!correctStart && !pending && (moveStart || validated.expectedPending))
           throw new ScheduleDateError('startDate', RESERVATION_STARTED)
-        if (moveStart && selected?.durationMonths) {
+        if (!correctStart && moveStart && selected?.durationMonths) {
           const { previous, next } = adjustmentNeighbors(schedules, selected)
           const range = adjustmentStartRange(
             today,
@@ -139,7 +145,11 @@ export function createMembershipAdjustmentStore(
           const startIssue = adjustmentStartIssue(startDate, range)
           if (startIssue) throw new ScheduleDateError('startDate', startIssue)
         }
-        if (endDate < today || endDate < startDate || (pending && startDate < today))
+        if (
+          endDate < today ||
+          endDate < startDate ||
+          (pending && !correctStart && startDate < today)
+        )
           throw new ScheduleDateError(
             'endDate',
             '오늘과 시작일을 기준으로 이용기간을 확인해주세요.',
@@ -153,11 +163,12 @@ export function createMembershipAdjustmentStore(
             '횟수권은 마지막 이용일을 늦출 수만 있습니다.',
             400,
           )
-        const protectedEndDate =
+        const scheduledEnd =
           pending && moveStart && selected?.durationMonths
             ? calculateMembershipEndDate(startDate, selected.durationMonths)
             : (selected?.protectedEndDate ?? endDate)
-        if (pending && endDate < protectedEndDate)
+        const protectedEndDate = correctStart && moveStart ? endDate : scheduledEnd
+        if (pending && !correctStart && endDate < protectedEndDate)
           throw new ScheduleDateError(
             'endDate',
             `마지막 이용일은 ${protectedEndDate} 이후로 선택해주세요.`,
@@ -182,9 +193,14 @@ export function createMembershipAdjustmentStore(
         const overlapBindings = [endDate, startDate, startDate]
         const attendanceBindings = [before.startDate, before.endDate, startDate, endDate]
         const dateCondition = mutationDayCondition(reservationDay(today, clock))
+        const monthlyHistory = monthlyHistoryClear(PREVIOUS_MONTHLY_PURCHASE_PERIOD)
+        const historyBindings = [periodId, startDate, null, null, startDate, startDate]
+        const correctionSelect = correctStart
+          ? `(${CORRECTABLE_MONTHLY_START}) AS correctable, (${monthlyHistory}) AS historyClear`
+          : '1 AS correctable, 1 AS historyClear'
         const databasePeriod = await session
           .prepare(
-            `SELECT ${ADJUSTMENT_OUTSIDE_OTHER_PERIODS} AS allowed, (${OUTSIDE_ATTENDANCE}) AS attendanceDate
+            `SELECT ${ADJUSTMENT_OUTSIDE_OTHER_PERIODS} AS allowed, (${OUTSIDE_ATTENDANCE}) AS attendanceDate, ${correctionSelect}
             FROM members m JOIN membership_periods p
               ON p.dojo_id=m.dojo_id AND p.member_id=m.id AND p.id=m.current_period_id
             WHERE m.dojo_id=? AND m.id=? AND m.version=? AND m.withdrawn_at IS NULL
@@ -193,6 +209,7 @@ export function createMembershipAdjustmentStore(
           .bind(
             ...overlapBindings,
             ...attendanceBindings,
+            ...(correctStart ? historyBindings : []),
             dojoId,
             memberId,
             memberVersion,
@@ -205,7 +222,22 @@ export function createMembershipAdjustmentStore(
             now,
             ...dateCondition.bindings,
           )
-          .first<{ allowed: number; attendanceDate: string | null }>()
+          .first<{
+            allowed: number
+            attendanceDate: string | null
+            correctable: number
+            historyClear: number
+          }>()
+        if (correctStart && databasePeriod?.correctable !== 1)
+          throw new ScheduleDateError(
+            'startDate',
+            '수납이 확인되고 출석이나 후속 처리가 없는 회원권만 시작일을 변경할 수 있습니다.',
+          )
+        if (correctStart && databasePeriod?.historyClear !== 1)
+          throw new ScheduleDateError(
+            'startDate',
+            '이전 회원권과 겹치지 않는 시작일을 선택해주세요.',
+          )
         if (databasePeriod?.allowed === 0)
           throw new ScheduleDateError('endDate', '변경할 이용기간이 다른 회원권과 겹칩니다.')
         if (databasePeriod?.attendanceDate)
@@ -242,7 +274,8 @@ export function createMembershipAdjustmentStore(
               WHERE m.dojo_id=? AND m.id=? AND m.version=? AND m.withdrawn_at IS NULL
                 AND p.id=? AND p.version=? AND p.status='active' AND p.end_date>=?
                 AND ${MEMBERSHIP_PERIOD_DATES_EDITABLE} AND ${NO_OPEN_PAUSE}
-                AND NOT EXISTS (${OUTSIDE_ATTENDANCE}) AND ${ADJUSTMENT_OUTSIDE_OTHER_PERIODS} ${orderCondition.sql})`,
+                AND NOT EXISTS (${OUTSIDE_ATTENDANCE}) AND ${ADJUSTMENT_OUTSIDE_OTHER_PERIODS} ${orderCondition.sql}
+                ${correctStart ? `AND (${CORRECTABLE_MONTHLY_START}) AND (${monthlyHistory})` : ''})`,
             bindings: [
               dojoId,
               memberId,
@@ -254,6 +287,7 @@ export function createMembershipAdjustmentStore(
               ...attendanceBindings,
               ...overlapBindings,
               ...orderCondition.bindings,
+              ...(correctStart ? historyBindings : []),
             ],
           },
           (operationId) => [
@@ -321,10 +355,12 @@ export function createMembershipAdjustmentStore(
               ),
             database
               .prepare(
-                `UPDATE membership_periods SET start_date=?,end_date=?,version=version+1,updated_at=?
+                `UPDATE membership_periods SET weekly_attendance_floor=CASE WHEN weekly_attendance_floor=start_date THEN ? ELSE weekly_attendance_floor END,
+                start_date=?,end_date=?,version=version+1,updated_at=?
                 WHERE dojo_id=? AND member_id=? AND id=? AND version=? AND ${OWN_MUTATION}`,
               )
               .bind(
+                aggregateStart,
                 aggregateStart,
                 aggregateEnd,
                 now,

@@ -104,7 +104,7 @@ export function ManagedDashboardPage() {
                         <th scope="col">종료일</th>
                         <th scope="col">남은 기간</th>
                         <th scope="col">
-                          <span className="sr-only">회원권 연장</span>
+                          <span className="sr-only">회원 상세</span>
                         </th>
                       </tr>
                     </thead>
@@ -127,12 +127,12 @@ export function ManagedDashboardPage() {
                               `D-${daysUntil(member.endDate, result.today)}`
                             )}
                           </td>
-                          <td data-label="연장">
+                          <td data-label="관리">
                             <Link
-                              to={`${adminPath}/members/${encodeURIComponent(member.id)}?purchase=1`}
-                              aria-label={`회원권 연장 · ${member.name}`}
+                              to={`${adminPath}/members/${encodeURIComponent(member.id)}`}
+                              aria-label={`회원 상세 · ${member.name}`}
                             >
-                              회원권 연장
+                              회원 상세
                             </Link>
                           </td>
                         </tr>

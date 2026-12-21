@@ -4,7 +4,11 @@ import type { D1Database } from '@cloudflare/workers-types'
 import { createAdminAccountStore, bootstrapApprovedAdmin } from '../../workers/auth/accounts.ts'
 import { createAdminSessionStore } from '../../workers/auth/sessions.ts'
 import { AuthError, credentialHash } from '../../workers/auth/http.ts'
-import type { MemberActor } from '../../workers/members/registration.ts'
+import {
+  createMemberRegistrationStore,
+  type MemberActor,
+} from '../../workers/members/registration.ts'
+import { correctPaymentDate } from '../../workers/memberships/payment-dates.ts'
 import { createMemberQueryStore } from '../../workers/members/queries.ts'
 import { createMemberHistoryStore } from '../../workers/members/history.ts'
 import { createMembershipPurchaseStore } from '../../workers/memberships/purchases.ts'
@@ -72,20 +76,49 @@ export async function prepareBackupBusiness(database: D1Database) {
   const adminId = await bootstrapApprovedAdmin(database, requestId, ATTENDANCE_NOW)
   const issued = await createAdminSessionStore(database).issue(adminId, ATTENDANCE_NOW)
   const actor: MemberActor = { adminId, credential: issued.credential, version: 1 }
+  const purchaser = await createMemberRegistrationStore(database).register(
+    actor,
+    DOJO,
+    { name: '가상 복구 신규 구매', phone: '01099118813', registeredDate: TODAY, note: '' },
+    'backup-new-purchase-member-key',
+    ATTENDANCE_NOW,
+  )
   await createMembershipPurchaseStore(database, 'request').purchase(
     actor,
     DOJO,
-    MEMBER_ID,
+    purchaser.id,
     {
-      ...(await currentPeriod(database, actor)),
+      memberVersion: 1,
+      periodId: null,
+      periodVersion: null,
       productId: 'rouge-suwon-month-1',
       productVersion: 1,
       method: 'cash',
       note: '가상 복구 결제',
       expectedToday: TODAY,
+      actualPaidDate: TODAY,
       termsConfirmed: true,
     },
-    'backup-extension-request-key',
+    'backup-purchase-request-key',
+    ATTENDANCE_NOW,
+  )
+  const paymentId = await database
+    .prepare('SELECT id FROM payments WHERE dojo_id=? AND member_id=?')
+    .bind(DOJO, purchaser.id)
+    .first<string>('id')
+  assert(paymentId)
+  await correctPaymentDate(
+    database,
+    actor,
+    DOJO,
+    purchaser.id,
+    paymentId,
+    {
+      date: '2026-10-06',
+      sequence: 0,
+      reason: '가상 복구 영수증 확인',
+    },
+    'backup-payment-date-correction-key',
     ATTENDANCE_NOW,
   )
   await createMembershipPauseStore(database, 'request').register(
@@ -220,6 +253,7 @@ export async function prepareBackupBusiness(database: D1Database) {
     refundedDevice,
     firstAttendance,
     beforeRefundAttendance,
+    purchasePayment: { memberId: purchaser.id, paymentId },
     endedSession: {
       memberId: sessionDevice.memberId,
       periodId: sessionDevice.periodId,
@@ -293,8 +327,22 @@ export async function verifyRestoredBusiness(database: D1Database, fixture: Back
   assert.equal(history.refunds.length, 1)
   assert(!Object.hasOwn(history.refunds[0] ?? {}, 'amount'))
   assert.equal(history.refunds[0]?.reason, '가상 복구 환불 지급 기록')
-  for (const kind of ['extension', 'pause', 'pause_cancel', 'compensation', 'adjustment', 'refund'])
+  for (const kind of ['pause', 'pause_cancel', 'compensation', 'adjustment', 'refund'])
     assert(history.changes.some((change) => change.kind === kind))
+  const purchaseHistory = await createMemberHistoryStore(database).read(
+    actor,
+    DOJO,
+    fixture.purchasePayment.memberId,
+    1,
+    ATTENDANCE_NOW,
+  )
+  assert.equal(purchaseHistory?.purchases.length, 1)
+  const dateChange = purchaseHistory?.payments.find(
+    (payment) => payment.id === fixture.purchasePayment.paymentId,
+  )
+  assert.equal(dateChange?.actualPaidDate, '2026-10-06')
+  assert.equal(dateChange?.dateChanges?.[0]?.beforeDate, TODAY)
+  assert.equal(dateChange?.dateChanges?.[0]?.recordedById, actor.adminId)
   const pause = history.pauses.find((pause) => pause.status === 'cancelled')
   assert(pause)
   assert.equal(pause.grantedDays, 3)

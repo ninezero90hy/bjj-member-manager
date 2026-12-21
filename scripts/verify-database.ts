@@ -88,6 +88,7 @@ async function verifySchema(database: D1Database) {
     { name: '0017_membership_session_ends.sql' },
     { name: '0018_membership_compensation_corrections.sql' },
     { name: '0019_membership_schedules.sql' },
+    { name: '0020_membership_purchase_dates.sql' },
   ])
   const tablesToVerify = [
     ...BUSINESS_TABLES,
@@ -96,6 +97,7 @@ async function verifySchema(database: D1Database) {
     'membership_compensation_corrections',
     'membership_schedules',
     'membership_schedule_changes',
+    'payment_date_corrections',
   ]
   const tables = await database
     .prepare(

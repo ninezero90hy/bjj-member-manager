@@ -44,7 +44,9 @@ function availableSchedules(member: ManagedMember, today: string) {
     member.membership?.schedules?.filter(
       (schedule) =>
         schedule.endDate >= today &&
-        (schedule.startDate <= today || (schedule.isAdvance && schedule.durationMonths)),
+        (schedule.startDate <= today ||
+          schedule.canCorrectStart ||
+          (schedule.isAdvance && schedule.durationMonths)),
     ) ?? []
   )
 }
@@ -149,6 +151,7 @@ export function MembershipAdjustmentPanel({
   const target = picked ?? period ?? member.membership
   if (!target) return null
 
+  const canCorrectStart = picked?.canCorrectStart === true
   const pending = !!picked?.isAdvance && target.startDate > currentDay
   const sessions = period?.terms?.type === 'sessions'
   const { previous, next } = picked ? adjustmentNeighbors(period?.schedules ?? [], picked) : {}
@@ -158,16 +161,24 @@ export function MembershipAdjustmentPanel({
       ? adjustmentStartRange(currentDay, picked.durationMonths, previous?.endDate, next?.startDate)
       : undefined
   const hasAlternateStart =
-    !!startRange && (startRange.min !== target.startDate || startRange.max !== target.startDate)
+    canCorrectStart ||
+    (!!startRange && (startRange.min !== target.startDate || startRange.max !== target.startDate))
   const changedStart = input.startDate !== target.startDate
-  const startIssue = started
+  const lostStartEditingMessage = picked?.isAdvance
     ? RESERVATION_STARTED
-    : ((changedStart && pending ? adjustmentStartIssue(input.startDate, startRange) : undefined) ??
+    : '최신 회원권 상태에서는 시작일을 변경할 수 없습니다.'
+  const forecastStartIssue =
+    changedStart && pending ? adjustmentStartIssue(input.startDate, startRange) : undefined
+  const missingStartIssue = input.startDate ? undefined : '시작일을 입력해주세요.'
+  const startIssue = started
+    ? lostStartEditingMessage
+    : (missingStartIssue ??
+      forecastStartIssue ??
       (fieldRejection?.field === 'startDate' ? fieldRejection.message : undefined))
   const minimum = adjustmentEndMinimum(
     target.startDate,
     startIssue ? target.startDate : input.startDate,
-    pending ? (picked?.protectedEndDate ?? target.endDate) : target.startDate,
+    pending ? (picked?.protectedEndDate ?? target.endDate) : input.startDate,
     currentDay,
     sessions ? target.endDate : '',
     !startIssue && pending ? (picked?.durationMonths ?? undefined) : undefined,
@@ -181,12 +192,14 @@ export function MembershipAdjustmentPanel({
   const unchanged = input.endDate === target.endDate && !changedStart
   const fixedEnd = !hasAlternateStart && maximum === minimum && target.endDate === minimum
   const restricted =
+    (changedStart && !canCorrectStart && !pending) ||
     scheduleUnavailable ||
     (Boolean(input.scheduleId) && !picked) ||
     !period ||
     !periodVersion ||
-    (current.status !== 'active' && !pending) ||
-    Boolean(membershipEditConflict(period.id, current, currentDay)) ||
+    (current.status !== 'active' && !pending && !canCorrectStart) ||
+    (Boolean(membershipEditConflict(period.id, current, currentDay)) &&
+      !(canCorrectStart && current.status === 'upcoming')) ||
     period.pauses.some((pause) => pause.startDate >= currentDay)
   const valid =
     !issue &&
@@ -203,7 +216,9 @@ export function MembershipAdjustmentPanel({
   const canOpen =
     Boolean(member.currentPeriodVersion) &&
     (member.status === 'active' ||
-      availableSchedules(member, today).some((schedule) => schedule.isAdvance))
+      availableSchedules(member, today).some(
+        (schedule) => schedule.isAdvance || schedule.canCorrectStart,
+      ))
 
   function openDialog() {
     setProfile(undefined)
@@ -238,7 +253,14 @@ export function MembershipAdjustmentPanel({
       setScheduleUnavailable(
         latestPeriod?.id !== rejected.periodId || (Boolean(input.scheduleId) && !matching),
       )
-      setStarted(rejected.pending && !!matching && matching.startDate <= latest.today)
+      const reservationStarted =
+        rejected.pending && matching?.isAdvance && matching.startDate <= latest.today
+      const lostStartEditing =
+        matching &&
+        input.startDate !== matching.startDate &&
+        canCorrectStart &&
+        !matching.canCorrectStart
+      setStarted(Boolean(reservationStarted || lostStartEditing))
       setFieldRejection({ field: rejected.field, message: rejected.message })
       setRejection(undefined)
       setInput((currentInput) => ({ ...currentInput, confirmed: false }))
@@ -247,13 +269,27 @@ export function MembershipAdjustmentPanel({
 
   function changeStart(startDate: string) {
     const newDateIssue =
-      startDate === target?.startDate ? undefined : adjustmentStartIssue(startDate, startRange)
-    const endDate =
-      picked?.durationMonths && !newDateIssue && startDate !== target?.startDate
-        ? calculateMembershipEndDate(startDate, picked.durationMonths)
-        : (target?.endDate ?? input.endDate)
-    setFieldRejection(undefined)
-    setInput({ ...input, startDate, endDate, confirmed: false })
+      pending && startDate !== target?.startDate
+        ? adjustmentStartIssue(startDate, startRange)
+        : undefined
+    const existingEnd = target?.endDate ?? input.endDate
+    if (newDateIssue || !startDate || !picked?.durationMonths) {
+      setFieldRejection(undefined)
+      setInput({ ...input, startDate, endDate: existingEnd, confirmed: false })
+      return
+    }
+    try {
+      const endDate = calculateMembershipEndDate(startDate, picked.durationMonths)
+      setFieldRejection(undefined)
+      setInput({ ...input, startDate, endDate, confirmed: false })
+    } catch (failure) {
+      if (!(failure instanceof RangeError)) throw failure
+      setFieldRejection({
+        field: 'startDate',
+        message: '구매 개월 수를 계산할 수 있는 시작일을 선택해주세요.',
+      })
+      setInput({ ...input, startDate, endDate: existingEnd, confirmed: false })
+    }
   }
 
   function acceptCurrentStart() {
@@ -272,6 +308,7 @@ export function MembershipAdjustmentPanel({
         member.id,
         {
           ...(picked ? { scheduleId: picked.id } : {}),
+          ...(canCorrectStart && changedStart ? { startDate: input.startDate } : {}),
           ...(pending ? { startDate: input.startDate, expectedPending: true } : {}),
           endDate: input.endDate,
           reason: input.reason,
@@ -392,7 +429,8 @@ export function MembershipAdjustmentPanel({
                     id={startId}
                     type="date"
                     value={input.startDate}
-                    readOnly={!pending || !hasAlternateStart || restricted}
+                    readOnly={(!canCorrectStart && !pending) || !hasAlternateStart || restricted}
+                    required
                     min={hasAlternateStart ? startRange?.min : undefined}
                     max={hasAlternateStart ? startRange?.max : undefined}
                     aria-invalid={!!startIssue}
@@ -447,21 +485,24 @@ export function MembershipAdjustmentPanel({
                   )}
                 </div>
               </div>
-              {pending && changedStart && (
-                <div className="membership-adjustment-date-reset">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => {
-                      changeStart(target.startDate)
-                      startInput.current?.focus()
-                    }}
-                  >
-                    두 날짜 되돌리기
-                  </Button>
-                  <p className="field-hint">시작일과 마지막 이용일을 변경 전 날짜로 되돌립니다.</p>
-                </div>
-              )}
+              {(pending || canCorrectStart) &&
+                (changedStart || input.endDate !== target.endDate) && (
+                  <div className="membership-adjustment-date-reset">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        acceptCurrentStart()
+                        startInput.current?.focus()
+                      }}
+                    >
+                      두 날짜 되돌리기
+                    </Button>
+                    <p className="field-hint">
+                      시작일과 마지막 이용일을 변경 전 날짜로 되돌립니다.
+                    </p>
+                  </div>
+                )}
             </fieldset>
             {open && (
               <RequiredReasonField

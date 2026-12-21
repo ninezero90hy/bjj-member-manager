@@ -1,10 +1,12 @@
 import type { D1Database } from '@cloudflare/workers-types'
 import { seoulDateAt } from '../../src/domain/membership.ts'
 import { parseMembershipRefund, type MembershipRefund } from '../../src/domain/membershipRefund.ts'
-import { AuthError } from '../auth/http.ts'
+import { AuthError, credentialHash } from '../auth/http.ts'
 import { commitBusinessMutation, OWN_MUTATION } from '../business/mutation.ts'
-import type { MemberActor } from '../members/registration.ts'
+import { CURRENT_MEMBER_ACTOR, type MemberActor } from '../members/registration.ts'
 import { readMembershipForMutation, type TestReservationClock } from './current.ts'
+import { CURRENT_ACTUAL_PAYMENT_DATE } from './payment-dates.ts'
+import { PAYMENT_REFUND_DATE_MESSAGE } from '../../src/domain/paymentDate.ts'
 import { refundPauseStatements } from './refund-pause-resolutions.ts'
 /** 기간별 한 환불과 이용 중지·변경·감사를 함께 저장하고 원구매·결제·날짜·회원 상태는 보존한다. */
 export function createMembershipRefundStore(database: D1Database, clock?: TestReservationClock) {
@@ -42,6 +44,25 @@ export function createMembershipRefundStore(database: D1Database, clock?: TestRe
         period.status === 'refunded'
       )
         throw new AuthError('CONFLICT', '기간이 변경됐거나 이미 환불된 기간입니다.', 409)
+      const invalidSequence = await database
+        .withSession('first-primary')
+        .prepare(
+          `SELECT 1 AS invalid FROM payments h WHERE h.dojo_id=? AND h.member_id=? AND h.period_id=?
+          AND ${CURRENT_MEMBER_ACTOR} AND ${CURRENT_ACTUAL_PAYMENT_DATE}>? LIMIT 1`,
+        )
+        .bind(
+          dojoId,
+          memberId,
+          period.id,
+          dojoId,
+          actor.adminId,
+          actor.version,
+          await credentialHash(actor.credential),
+          now,
+          validated.refundDate,
+        )
+        .first()
+      if (invalidSequence) throw new AuthError('PAYMENT_AFTER_REFUND', PAYMENT_REFUND_DATE_MESSAGE)
       const refundId = crypto.randomUUID()
       const testClock = clock
         ? { now, today: clock === 'request' ? seoulDateAt(new Date(now)) : clock.today }
@@ -58,8 +79,17 @@ export function createMembershipRefundStore(database: D1Database, clock?: TestRe
         {
           sql: `EXISTS (SELECT 1 FROM members m JOIN membership_periods p ON p.dojo_id = m.dojo_id AND p.member_id = m.id AND p.id = m.current_period_id
           WHERE m.dojo_id = ? AND m.id = ? AND m.version = ? AND m.withdrawn_at IS NULL AND p.id = ? AND p.version = ? AND p.status = 'active'
-          AND NOT EXISTS (SELECT 1 FROM membership_refunds refund WHERE refund.dojo_id = p.dojo_id AND refund.period_id = p.id))`,
-          bindings: [dojoId, memberId, validated.memberVersion, period.id, period.version],
+          AND NOT EXISTS (SELECT 1 FROM membership_refunds refund WHERE refund.dojo_id = p.dojo_id AND refund.period_id = p.id)
+          AND NOT EXISTS (SELECT 1 FROM payments h WHERE h.dojo_id=p.dojo_id AND h.member_id=p.member_id
+            AND h.period_id=p.id AND ${CURRENT_ACTUAL_PAYMENT_DATE}>?))`,
+          bindings: [
+            dojoId,
+            memberId,
+            validated.memberVersion,
+            period.id,
+            period.version,
+            validated.refundDate,
+          ],
         },
         (operationId) => [
           database

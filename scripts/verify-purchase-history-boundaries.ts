@@ -120,6 +120,7 @@ export async function verifyPurchaseHistoryBoundaries(database: D1Database) {
         method: 'cash',
         note: '',
         expectedToday: day,
+        actualPaidDate: day,
         termsConfirmed: true,
         ...(type === 'months' && startDay ? { startDate: startDay } : {}),
         ...(type === 'sessions'
@@ -173,11 +174,12 @@ export async function verifyPurchaseHistoryBoundaries(database: D1Database) {
       instant(day),
     )
   }
-  async function rejected(label: string, attempt: () => Promise<unknown>) {
+  async function rejected(
+    label: string,
+    attempt: () => Promise<unknown>,
+    expected: string = PURCHASE_START_OVERLAP_CODE,
+  ) {
     const before = await readDatabaseSnapshot(database)
-    const expected = label.startsWith('2 months adjustment')
-      ? 'CONFLICT'
-      : PURCHASE_START_OVERLAP_CODE
     await assert.rejects(
       attempt,
       (error: unknown) =>
@@ -204,15 +206,18 @@ export async function verifyPurchaseHistoryBoundaries(database: D1Database) {
     )
     .bind(dojoId, overlap, overlapPeriod.periodId)
     .run()
-  await rejected('2 months adjustment overlaps an archived unrefunded session period', async () =>
-    store.adjustments.adjust(
-      adjustActor,
-      dojoId,
-      overlap,
-      { ...overlapPeriod, endDate: '2026-12-30', reason },
-      'audit259-archived-overlap-adjust',
-      instant('2026-12-01'),
-    ),
+  await rejected(
+    '2 months adjustment overlaps an archived unrefunded session period',
+    () =>
+      store.adjustments.adjust(
+        adjustActor,
+        dojoId,
+        overlap,
+        { ...overlapPeriod, endDate: '2026-12-30', reason },
+        'audit259-archived-overlap-adjust',
+        instant('2026-12-01'),
+      ),
+    'CONFLICT',
   )
 
   const exhausted = 'exhausted-refund'
@@ -360,6 +365,7 @@ export async function verifyPurchaseHistoryBoundaries(database: D1Database) {
     method: 'cash' as const,
     note: '',
     expectedToday: '2026-12-05',
+    actualPaidDate: '2026-12-05',
     termsConfirmed: true as const,
     sessionPurchase: { startDate: '2026-12-21', endDate: '2027-01-20' },
   }
@@ -394,6 +400,7 @@ export async function verifyPurchaseHistoryBoundaries(database: D1Database) {
       method: 'cash' as const,
       note: '',
       expectedToday: '2026-12-01',
+      actualPaidDate: '2026-12-01',
       termsConfirmed: true as const,
       sessionPurchase: { startDate: '2026-12-01', endDate: '2026-12-31' },
     }
@@ -507,6 +514,7 @@ export async function verifyPurchaseHistoryBoundaries(database: D1Database) {
     method: 'cash' as const,
     note: '',
     expectedToday: '2026-12-01',
+    actualPaidDate: '2026-12-01',
     termsConfirmed: true as const,
     sessionPurchase: { startDate: '2026-12-01', endDate: '2026-12-31' },
   }
@@ -751,6 +759,7 @@ export async function verifyPurchaseHistoryBoundaries(database: D1Database) {
         undefined,
         importedMonthsActor,
       ),
+    'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED',
   )
   const importedMonthsBefore = await loadVersion(memberId(importedForMonths))
   await buy(importedForMonths, '2026-12-01', 'months')
