@@ -1,4 +1,8 @@
-import { addDays } from './membership.ts'
+import {
+  addDays,
+  hasExhaustedMembershipSessions,
+  type MembershipSessionBalance,
+} from './membership.ts'
 
 export type MemberSort =
   'default' | 'registered' | 'updated' | 'recent' | 'count' | 'name' | 'oldest' | 'expiry'
@@ -97,7 +101,11 @@ export function effectiveMemberSort(
 /** 오늘을 포함하는 이용기간의 종료일만 만료 임박 기준으로 사용한다. */
 export function sortEndDate(
   member: {
-    membership?: { status: 'active' | 'refunded'; startDate: string; endDate: string }
+    membership?: {
+      status: 'active' | 'refunded'
+      startDate: string
+      endDate: string
+    } & MembershipSessionBalance
     withdrawnAt?: string | null
   },
   today: string | undefined,
@@ -105,6 +113,7 @@ export function sortEndDate(
   const { membership, withdrawnAt } = member
   if (!membership || !today || withdrawnAt || membership.status === 'refunded') return undefined
   if (membership.startDate > today || membership.endDate < today) return undefined
+  if (hasExhaustedMembershipSessions(membership)) return undefined
   return membership.endDate
 }
 
