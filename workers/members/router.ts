@@ -16,6 +16,7 @@ import { parseMembershipCompensation } from '../../src/domain/membershipCompensa
 import { parseMembershipAdjustment } from '../../src/domain/membershipAdjustment.ts'
 import { createMembershipAdjustmentStore, ScheduleDateError } from '../memberships/adjustments.ts'
 import { createMembershipPurchaseStore } from '../memberships/purchases.ts'
+import { correctPaymentDate } from '../memberships/payment-dates.ts'
 import { parsePurchaseInput } from '../../src/domain/membershipPurchase.ts'
 import { parseMemberEdit, parseMemberWithdrawal } from '../../src/domain/memberChanges.ts'
 import { createMemberChangeStore } from './changes.ts'
@@ -60,13 +61,16 @@ export async function memberManagementResponse(
   try {
     const url = new URL(request.url)
     const match =
-      /^\/api\/admin\/dojos\/([A-Za-z0-9_-]{1,100})\/members(?:\/([A-Za-z0-9_-]{1,100})(?:\/(history|withdraw|changes|purchases|membership-period|membership-schedule|compensations|compensation-corrections|refunds|pauses|session-adjustments)(?:\/([A-Za-z0-9_-]{1,100})\/(cancel|return))?)?)?$/.exec(
+      /^\/api\/admin\/dojos\/([A-Za-z0-9_-]{1,100})\/members(?:\/([A-Za-z0-9_-]{1,100})(?:\/(history|withdraw|changes|purchases|payments|membership-period|membership-schedule|compensations|compensation-corrections|refunds|pauses|session-adjustments)(?:\/([A-Za-z0-9_-]{1,100})\/(cancel|return|date))?)?)?$/.exec(
         url.pathname,
       )
     if (!match) return authJson({ code: 'NOT_FOUND', message: '경로를 찾을 수 없습니다.' }, 404)
     const cancellationPurchaseId =
       match[3] === 'purchases' && match[5] === 'cancel' ? match[4] : undefined
-    if (match[4] && match[3] !== 'pauses' && !cancellationPurchaseId)
+    const paymentId = match[3] === 'payments' && match[5] === 'date' ? match[4] : undefined
+    if ((match[3] === 'payments' || match[5] === 'date') && !paymentId)
+      return authJson({ code: 'NOT_FOUND', message: '경로를 찾을 수 없습니다.' }, 404)
+    if (match[4] && match[3] !== 'pauses' && !cancellationPurchaseId && !paymentId)
       return authJson({ code: 'NOT_FOUND', message: '경로를 찾을 수 없습니다.' }, 404)
     const memberId = match[2]
     if (
@@ -80,6 +84,7 @@ export async function memberManagementResponse(
     const withdrawalRequest =
       match[3] === 'withdraw' ||
       match[3] === 'purchases' ||
+      match[3] === 'payments' ||
       match[3] === 'session-adjustments' ||
       match[3] === 'compensations' ||
       match[3] === 'compensation-corrections' ||
@@ -301,6 +306,19 @@ export async function memberManagementResponse(
             branchId,
             memberId,
             await readAuthBody(request),
+            request.headers.get('Idempotency-Key') ?? '',
+            now,
+          ),
+        )
+      if (paymentId)
+        return authJson(
+          await correctPaymentDate(
+            environment.DB,
+            actor,
+            branchId,
+            memberId,
+            paymentId,
+            await readCurrentBusinessInput(request),
             request.headers.get('Idempotency-Key') ?? '',
             now,
           ),

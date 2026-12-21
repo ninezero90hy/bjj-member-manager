@@ -58,20 +58,20 @@ const approvedRows: CleanupInventory['rows'] = {
   membership_periods: [
     {
       id: 'test-period',
-      // 0017의 sessions_ended_on: null도 합성 기간의 전체 행 지문에 포함한다.
-      rowHash: 'c745466bb5d6786a7da5ad68e354390254c80657a688daf13aa2ca460fda219b',
+      // 이관 기간의 소진일과 주 출석 집계 기준일은 모두 null이다.
+      rowHash: '3002058d6caa1a6c349aae5f482b73787067d925a024a475a3d325d6a97b4eb7',
     },
   ],
   membership_purchases: [
     {
       id: 'test-purchase',
-      rowHash: 'a87e59de87bd7d63b9a9b2848b7979f1387ba448aef5daee3cd681fbcb644887',
+      rowHash: '1234eae16b6dfddd5f664b12400afd2340c899edfb5070ffa608bad1ebec7839',
     },
   ],
   payments: [
     {
       id: 'test-payment',
-      rowHash: '59345bf7adb49f609e2555dc00be83126d2e609bff7045c5f7d7a40d736bee0a',
+      rowHash: '198f87a039dfd2c2032d166e47751b6b68e5b028944f4ecb356be10c26bec697',
     },
   ],
   membership_period_changes: [
@@ -292,6 +292,20 @@ export async function verifyCleanupPreflight(directory: string) {
     assert(idem && !idem.safe)
     assert.equal(await compareCleanupInventory(db, idem.inventory, expectedSchemaHash), false)
     await db.prepare("DELETE FROM idempotency_requests WHERE id='protected-key'").run()
+    await db
+      .prepare(
+        `INSERT INTO payment_date_corrections
+         (id,dojo_id,payment_id,sequence,before_date,after_date,reason,created_by_admin_id,created_at)
+         VALUES ('payment-protected-correction','rouge-gwangju','test-payment',1,NULL,'2026-10-07','가상 수납일 확인','synthetic-admin',?)`,
+      )
+      .bind(now)
+      .run()
+    const corrected = await observeCleanupInventory(db, requested, expectedSchemaHash)
+    assert(corrected && !corrected.safe)
+    assert.equal(await compareCleanupInventory(db, corrected.inventory, expectedSchemaHash), false)
+    await db
+      .prepare("DELETE FROM payment_date_corrections WHERE id='payment-protected-correction'")
+      .run()
     await db
       .prepare(
         `INSERT INTO attendances(id,dojo_id,member_id,attendance_date,checked_in_at,source,created_by_admin_id,reason,created_at,contract_period_id,contract_product_id,contract_type,weekly_attendance_days,attended_week_days)
@@ -557,6 +571,7 @@ export async function verifyCleanupPreflight(directory: string) {
         method: 'cash',
         note: '합성 결제',
         expectedToday: '2026-10-07',
+        actualPaidDate: '2026-10-07',
         termsConfirmed: true,
       },
       'synthetic-app-purchase-key',

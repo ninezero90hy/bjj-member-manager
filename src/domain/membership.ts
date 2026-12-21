@@ -579,3 +579,21 @@ const DASHBOARD_EXPIRY_WARNING_DAYS = 7
 export function dashboardExpiryThrough(today: string): string {
   return addDays(today, DASHBOARD_EXPIRY_WARNING_DAYS)
 }
+
+/** 실제로 약속한 개월권 기간과 달력 기준 기본 마지막 이용일을 함께 계산한다. */
+export function planMonthlyPurchaseDates(
+  startDate: string,
+  durationMonths: number,
+  today: string,
+  endDate?: string,
+) {
+  const defaultEndDate = calculateMembershipEndDate(startDate, durationMonths)
+  const calculatedEndDate = endDate === undefined ? defaultEndDate : addDays(endDate, 0)
+  if (calculatedEndDate < startDate || calculatedEndDate < today)
+    throw new RangeError('마지막 이용일은 오늘과 시작일보다 앞설 수 없습니다.')
+  return {
+    defaultEndDate,
+    calculatedEndDate,
+    daysDelta: daysUntil(calculatedEndDate, startDate) + 1,
+  }
+}

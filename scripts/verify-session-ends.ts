@@ -153,6 +153,7 @@ async function verifyAttendanceDuringBlockedPurchase(
       method: 'cash',
       note: '연장 경합 가상 결제',
       expectedToday: END_DATE,
+      actualPaidDate: END_DATE,
       sessionPurchase: {
         startDate: FIRST_DATE,
         endDate: ORIGINAL_END,
@@ -436,6 +437,7 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
       method: 'cash',
       note: '보존할 가상 결제 메모',
       expectedToday: priorDay ? PRIOR_DAY : END_DATE,
+      actualPaidDate: priorDay ? PRIOR_DAY : END_DATE,
       sessionPurchase: {
         startDate: FIRST_DATE,
         endDate: ORIGINAL_END,
@@ -713,6 +715,7 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
         method: 'cash',
         note: '소진 당일 가상 개월권',
         expectedToday: END_DATE,
+        actualPaidDate: END_DATE,
         termsConfirmed: true,
       } satisfies PurchaseInput)
       assert.equal(bought.status, 200)

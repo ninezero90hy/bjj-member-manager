@@ -1,3 +1,4 @@
+import { PAYMENT_DATE_HEAD, PAYMENT_NOT_CANCELLED } from '../memberships/payment-dates.ts'
 import {
   COMPENSATION_CANDIDATE_JSON,
   readCompensationCorrectionCandidate,
@@ -19,6 +20,7 @@ import type {
   MembershipPeriodHistory,
   MembershipPurchaseHistory,
   PaymentHistory,
+  PaymentDateChange,
   MembershipRefundHistory,
   MembershipPauseHistory,
   MembershipChangeHistory,
@@ -48,7 +50,7 @@ type HistoryRow =
   | { rowType: 'member'; id: string }
   | ({ rowType: 'period' } & MembershipPeriodHistory)
   | ({ rowType: 'purchase' } & PurchaseHistoryRow)
-  | ({ rowType: 'payment' } & PaymentHistory)
+  | ({ rowType: 'payment'; dateChangesJson: string; cancelledFlag: number } & PaymentHistory)
   | ({ rowType: 'refund' } & MembershipRefundHistory)
   | ({ rowType: 'pause'; schedulesJson: string } & MembershipPauseHistory)
   | ({ rowType: 'change'; schedulesJson: string } & MembershipChangeHistory)
@@ -98,6 +100,33 @@ function scheduledChanges(json: string): { scheduledChanges?: ScheduleHistoryDat
     }
   })
   return changes.length ? { scheduledChanges: changes } : {}
+}
+
+function paymentDateChanges(json: string): PaymentDateChange[] {
+  const decoded: unknown = JSON.parse(json)
+  if (!Array.isArray(decoded)) throw new Error('결제일 정정 이력을 확인할 수 없습니다.')
+  return decoded.map((entry: unknown) => {
+    if (
+      !isRecord(entry) ||
+      typeof entry.sequence !== 'number' ||
+      (entry.beforeDate !== null && typeof entry.beforeDate !== 'string') ||
+      typeof entry.afterDate !== 'string' ||
+      typeof entry.reason !== 'string' ||
+      typeof entry.recordedBy !== 'string' ||
+      typeof entry.recordedById !== 'string' ||
+      typeof entry.recordedAt !== 'string'
+    )
+      throw new Error('결제일 정정 이력을 확인할 수 없습니다.')
+    return {
+      sequence: entry.sequence,
+      beforeDate: entry.beforeDate,
+      afterDate: entry.afterDate,
+      reason: entry.reason,
+      recordedBy: entry.recordedBy,
+      recordedById: entry.recordedById,
+      recordedAt: entry.recordedAt,
+    }
+  })
 }
 
 function sessionEndFromRow(row: SessionEndRow): MembershipSessionEndHistory {
@@ -228,7 +257,7 @@ export function createMemberHistoryStore(database: D1Database) {
           `h.id, h.period_id AS periodId, h.product_name_snapshot AS productName, h.duration_months_snapshot AS durationMonths,
           h.weekly_attendance_days AS weeklyAttendanceDays, h.total_sessions AS totalSessions, h.initial_remaining_sessions AS initialRemainingSessions,
           h.initial_remaining_reason AS initialRemainingReason,
-          h.calculated_start_date AS calculatedStartDate, h.calculated_end_date AS calculatedEndDate,
+          h.calculated_start_date AS calculatedStartDate, h.calculated_end_date AS calculatedEndDate, h.end_date_reason AS endDateReason,
           CAST(COALESCE(json_extract(h.sales_terms_snapshot_json, '$.description'), '') AS TEXT) AS salesTerms,
           h.sales_terms_snapshot_json AS salesTermsSnapshotJson,
           CASE WHEN h.purchase_date_unknown = 1 THEN NULL ELSE h.purchased_at END AS purchasedAt, ${RECORDING_COLUMNS},
@@ -241,7 +270,16 @@ export function createMemberHistoryStore(database: D1Database) {
         ),
         statement(
           'payment',
-          `h.id, h.purchase_id AS purchaseId, h.method, h.paid_at AS paidAt, h.notes AS note, ${RECORDING_COLUMNS}`,
+          `h.id, h.purchase_id AS purchaseId, h.method, h.paid_at AS paidAt, h.notes AS note, ${RECORDING_COLUMNS},
+          COALESCE((SELECT c.after_date ${PAYMENT_DATE_HEAD}),h.actual_paid_date) AS actualPaidDate,
+          NOT (${PAYMENT_NOT_CANCELLED}) AS cancelledFlag,
+          (SELECT json_group_array(json(change_entry)) FROM (
+            SELECT json_object('sequence',c.sequence,'beforeDate',c.before_date,'afterDate',c.after_date,
+              'reason',c.reason,'recordedAt',c.created_at,'recordedById',c.created_by_admin_id,'recordedBy',
+              COALESCE((SELECT NULLIF(trim(display_name),'') FROM admins WHERE id=c.created_by_admin_id),c.created_by_admin_id)) AS change_entry
+            FROM payment_date_corrections c WHERE c.dojo_id=h.dojo_id AND c.payment_id=h.id
+            ORDER BY c.sequence DESC
+          )) AS dateChangesJson`,
           'payments',
           'h.paid_at',
         ),
@@ -392,6 +430,7 @@ export function createMemberHistoryStore(database: D1Database) {
           .map(
             ({
               rowType: _type,
+              endDateReason,
               cancelledAt,
               cancellationReason,
               cancelledBy,
@@ -400,6 +439,7 @@ export function createMemberHistoryStore(database: D1Database) {
             }) =>
               purchaseHistoryTerms({
                 ...entry,
+                ...(endDateReason ? { endDateReason } : {}),
                 ...(weeklyAttendanceDays === null ? {} : { weeklyAttendanceDays }),
                 ...(cancelledAt && cancellationReason && cancelledBy
                   ? { cancellation: { cancelledAt, reason: cancellationReason, cancelledBy } }
@@ -408,7 +448,11 @@ export function createMemberHistoryStore(database: D1Database) {
           ),
         payments: rows
           .filter((row) => row.rowType === 'payment')
-          .map(({ rowType: _type, ...entry }) => entry),
+          .map(({ rowType: _type, dateChangesJson, cancelledFlag, ...entry }) => ({
+            ...entry,
+            cancelled: cancelledFlag === 1,
+            dateChanges: paymentDateChanges(dateChangesJson),
+          })),
         refunds: rows
           .filter((row) => row.rowType === 'refund')
           .map(({ rowType: _type, ...entry }) => entry),

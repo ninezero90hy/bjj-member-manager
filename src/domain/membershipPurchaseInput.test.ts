@@ -9,13 +9,29 @@ const input: PurchaseInput = {
   method: 'cash',
   note: ' 메모 ',
   expectedToday: '2026-10-07',
+  actualPaidDate: '2026-10-06',
   termsConfirmed: true,
 }
 describe('구매 저장 입력 경계', () => {
-  it('실제 결제와 계약 확인을 받고 날짜 계산 입력은 받지 않는다', () =>
+  it('실제 결제일과 계약 확인을 받는다', () =>
     expect(parsePurchaseInput(input)).toEqual({ ...input, note: '메모' }))
+  it('합의한 마지막 이용일과 사유를 구매 조건으로 받는다', () => {
+    const candidate = {
+      ...input,
+      startDate: '2026-10-07',
+      endDate: '2026-10-21',
+      endDateReason: ' 합의한 날짜 ',
+    }
+    expect(parsePurchaseInput(candidate)).toEqual({
+      ...candidate,
+      note: '메모',
+      endDateReason: '합의한 날짜',
+    })
+  })
   it.each([
-    { ...input, endDate: '2099-12-31' },
+    { ...input, endDate: '2026-02-30' },
+    { ...input, actualPaidDate: '2027-02-29' },
+    { ...input, endDateReason: '끝 날짜 없음' },
     { ...input, durationMonths: 100 },
     { ...input, amount: 0 },
     { ...input, amount: -1 },

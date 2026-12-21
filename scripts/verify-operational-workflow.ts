@@ -100,6 +100,7 @@ export async function verifyOperationalWorkflow(database: D1Database, actor: Mem
         method: 'cash',
         note: '가상 수기 결제',
         expectedToday: TODAY,
+        actualPaidDate: TODAY,
         termsConfirmed: true,
       },
       key,
@@ -116,23 +117,11 @@ export async function verifyOperationalWorkflow(database: D1Database, actor: Mem
   assert(originalHistory)
   assert.equal(originalHistory.purchases.length, 1)
   assert.equal(originalHistory.payments.length, 1)
-  await purchase('operational-purchase-extension')
-  const extended = await profile()
-  assert(extended.membership)
-  assert.equal(extended.membership.id, firstPeriod.membership.id)
-  assert.equal(extended.membership.endDate, '2026-12-06')
-  const extendedHistory = await history()
-  assert(extendedHistory)
-  assert.equal(extendedHistory.purchases.length, 2)
-  assert.equal(extendedHistory.payments.length, 2)
-  assert.deepEqual(
-    extendedHistory.purchases.find((entry) => entry.id === originalHistory.purchases[0]?.id),
-    originalHistory.purchases[0],
-  )
-  assert.deepEqual(
-    extendedHistory.payments.find((entry) => entry.id === originalHistory.payments[0]?.id),
-    originalHistory.payments[0],
-  )
+  await assert.rejects(() => purchase('operational-purchase-advance-rejected'), {
+    code: 'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED',
+  })
+  assert.deepEqual(await profile(), firstPeriod)
+  assert.deepEqual(await history(), originalHistory)
 
   const devices = createDeviceStore(database)
   const device = await devices.register(
@@ -222,9 +211,9 @@ export async function verifyOperationalWorkflow(database: D1Database, actor: Mem
   const pauseDay = '2026-10-08'
   const pauseNow = '2026-10-07T15:00:01.000Z'
   const pauseRequest = {
-    memberVersion: extended.version,
-    periodId: extended.membership.id,
-    periodVersion: extended.currentPeriodVersion ?? 0,
+    memberVersion: firstPeriod.version,
+    periodId: firstPeriod.membership.id,
+    periodVersion: firstPeriod.currentPeriodVersion ?? 0,
     startDate: pauseDay,
     endDate: '2026-10-10',
     reason: '통합 흐름 가상 휴회',
@@ -246,7 +235,7 @@ export async function verifyOperationalWorkflow(database: D1Database, actor: Mem
   const paused = await profile()
   assert.equal(paused.status, 'active')
   const pauseEnvironment = { ...environment, TEST_TODAY: pauseDay }
-  assert.equal(paused.membership?.endDate, '2026-12-09')
+  assert.equal(paused.membership?.endDate, '2026-11-09')
   assert.equal((await select()).status, 409)
   const freshLookup = await kioskLookupResponse(
     kioskRequest('member-lookups', { lastFour: '8866' }),
@@ -286,8 +275,8 @@ export async function verifyOperationalWorkflow(database: D1Database, actor: Mem
   assert.deepEqual(parseKioskAttendance(await oldResult.json()), { ...receipt, replayed: true })
   const finalHistory = await history()
   assert(finalHistory)
-  assert.deepEqual(finalHistory.purchases, extendedHistory.purchases)
-  assert.deepEqual(finalHistory.payments, extendedHistory.payments)
+  assert.deepEqual(finalHistory.purchases, originalHistory.purchases)
+  assert.deepEqual(finalHistory.payments, originalHistory.payments)
   assert.equal(finalHistory.pauses.length, 1)
   assert.equal(finalHistory.pauses[0]?.grantedDays, 3)
   const attendance = await readAdminAttendance(database, actor, DOJO, member.id, TODAY, TODAY, NOW)
@@ -322,6 +311,7 @@ export async function verifyOperationalWorkflow(database: D1Database, actor: Mem
       method: 'cash',
       note: '재가입 합성 구매',
       expectedToday: TODAY,
+      actualPaidDate: TODAY,
       termsConfirmed: true,
     },
     'operational-rejoin-purchase',

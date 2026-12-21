@@ -168,6 +168,7 @@ function parseMembership(value: unknown): CurrentMembership | undefined {
               ...dates,
               protectedEndDate,
               isAdvance: schedule.isAdvance,
+              ...(schedule.canCorrectStart === true ? { canCorrectStart: true } : {}),
               ...(schedule.weeklyAttendanceDays === undefined
                 ? {}
                 : { weeklyAttendanceDays: integer(schedule.weeklyAttendanceDays) }),

@@ -14,6 +14,7 @@ export type MembershipScheduleOption = {
   endDate: string
   protectedEndDate: string
   isAdvance: boolean
+  canCorrectStart?: boolean
   weeklyAttendanceDays?: number
 }
 
@@ -80,6 +81,7 @@ export type MembershipPurchaseHistory = {
   salesTerms: string
   purchasedAt: string | null
   salesTermsSnapshotJson?: string
+  endDateReason?: string
   weeklyAttendanceDays?: number
   cancellation?: {
     cancelledAt: string
@@ -88,12 +90,25 @@ export type MembershipPurchaseHistory = {
   }
 } & Partial<HistoryRecording>
 
+export type PaymentDateChange = {
+  sequence: number
+  beforeDate: string | null
+  afterDate: string
+  reason: string
+  recordedBy: string
+  recordedById: string
+  recordedAt: string
+}
+
 export type PaymentHistory = {
   note?: string
   id: string
   purchaseId: string
   method: 'cash' | 'card' | 'bank_transfer' | 'other'
   paidAt: string
+  actualPaidDate?: string | null
+  dateChanges?: PaymentDateChange[]
+  cancelled?: boolean
 } & Partial<HistoryRecording>
 
 export type MembershipRefundHistory = {

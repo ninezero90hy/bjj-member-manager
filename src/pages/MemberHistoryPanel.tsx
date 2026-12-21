@@ -1,3 +1,4 @@
+import { PaymentDateCorrectionDialog } from './PaymentDateCorrectionDialog'
 import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../domain/membershipProductTerms'
 import { BusinessStatusBadge, type BusinessStatusTone } from '../components/ui/badge'
 import { MembershipPauseResolutionPanel } from './MembershipPauseResolutionPanel'
@@ -180,7 +181,7 @@ const changeDetailColumns: HistoryColumn<PeriodChangeRow>[] = [
 
 const purchaseColumns: HistoryColumn<MembershipPurchaseHistory>[] = [
   {
-    heading: '구매일',
+    heading: '구매 등록일',
     value: (purchase) =>
       purchase.purchasedAt === null ? '구매일 미확인' : formatKoreanDateTime(purchase.purchasedAt),
   },
@@ -195,7 +196,12 @@ const purchaseColumns: HistoryColumn<MembershipPurchaseHistory>[] = [
   },
   {
     heading: '이용기간',
-    value: (purchase) => formatPeriod(purchase.calculatedStartDate, purchase.calculatedEndDate),
+    value: (purchase) => (
+      <>
+        {formatPeriod(purchase.calculatedStartDate, purchase.calculatedEndDate)}
+        {purchase.endDateReason && <div className="muted">{purchase.endDateReason}</div>}
+      </>
+    ),
   },
 ]
 const weeklyPurchaseColumn: HistoryColumn<MembershipPurchaseHistory> = {
@@ -206,10 +212,71 @@ const weeklyPurchaseColumn: HistoryColumn<MembershipPurchaseHistory> = {
     return `주 ${purchase.weeklyAttendanceDays}일`
   },
 }
-const paymentColumns: HistoryColumn<PaymentHistory>[] = [
-  { heading: '결제일', value: (payment) => formatKoreanDateTime(payment.paidAt) },
-  { heading: '결제 수단', value: (payment) => paymentMethodLabels[payment.method] },
+const paymentMethodColumn: HistoryColumn<PaymentHistory> = {
+  heading: '결제 수단',
+  value: (payment) => paymentMethodLabels[payment.method],
+}
+const previewPaymentColumns: HistoryColumn<PaymentHistory>[] = [
+  { heading: '결제 등록일', value: (payment) => formatKoreanDateTime(payment.paidAt) },
+  paymentMethodColumn,
 ]
+function PaymentHistoryActions({
+  payment,
+  member,
+  today,
+  onSaved,
+}: {
+  payment: PaymentHistory
+  member?: ManagedMember
+  today?: string
+  onSaved?: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      {!!payment.dateChanges?.length && (
+        <details>
+          <summary>정정 이력</summary>
+          <ul>
+            {payment.dateChanges.map((change) => (
+              <li key={change.sequence}>
+                <div>
+                  {change.beforeDate ?? '미확인'} → {change.afterDate}
+                </div>
+                <div>{change.reason}</div>
+                <div>
+                  <span title={change.recordedById}>{change.recordedBy}</span> ·{' '}
+                  {formatKoreanDateTime(change.recordedAt)}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {payment.cancelled && <BusinessStatusBadge>취소됨</BusinessStatusBadge>}
+      {member && !member.withdrawnAt && !payment.cancelled && today && onSaved && (
+        <>
+          <Button type="button" variant="outline" onClick={() => setOpen(true)}>
+            결제일 정정
+          </Button>
+          {open && (
+            <PaymentDateCorrectionDialog
+              member={member}
+              payment={payment}
+              today={today}
+              onClose={() => setOpen(false)}
+              onSaved={() => {
+                setOpen(false)
+                onSaved()
+              }}
+            />
+          )}
+        </>
+      )}
+    </>
+  )
+}
+
 function pauseStatusColumn(today?: string): HistoryColumn<MembershipPauseHistory> {
   return {
     heading: '처리 상태',
@@ -759,17 +826,21 @@ function HistoryRecords({
   prefix,
   pauseHeading,
   purchaseHeading,
+  paymentHeading,
   changeHeading,
   managedMember,
   today,
   onPurchaseSaved,
+  onPaymentSaved,
 }: {
   pauseHeading: RefObject<HTMLHeadingElement | null>
   purchaseHeading: RefObject<HTMLHeadingElement | null>
+  paymentHeading: RefObject<HTMLHeadingElement | null>
   changeHeading: RefObject<HTMLHeadingElement | null>
   managedMember?: ManagedMember
   today?: string
   onPurchaseSaved?: () => void
+  onPaymentSaved?: () => void
   history: MemberHistory
   currentPeriodId?: string
   authenticated: boolean
@@ -884,18 +955,34 @@ function HistoryRecords({
       <HistoryGroup title="결제 이력" compact={false} selectedTab={selectedTab} prefix={prefix}>
         <HistoryTable
           title="결제 이력"
+          headingRef={paymentHeading}
           rows={history.payments}
           columns={withRecording(
             authenticated
               ? [
-                  ...paymentColumns,
+                  {
+                    heading: '실제 결제일',
+                    value: (payment) => payment.actualPaidDate ?? '미확인',
+                  },
+                  paymentMethodColumn,
+                  {
+                    heading: '정정',
+                    value: (payment: PaymentHistory) => (
+                      <PaymentHistoryActions
+                        payment={payment}
+                        member={managedMember}
+                        today={today}
+                        onSaved={onPaymentSaved}
+                      />
+                    ),
+                  },
                   {
                     heading: '결제 메모',
                     value: (payment: PaymentHistory) => payment.note || '—',
                     wrap: true,
                   },
                 ]
-              : paymentColumns,
+              : previewPaymentColumns,
             authenticated,
           )}
         />
@@ -983,6 +1070,15 @@ function ScopedMemberHistoryPanel({
   const tabButtons = useRef(new Map<HistoryTab, HTMLButtonElement>())
   const pauseHeading = useRef<HTMLHeadingElement>(null)
   const purchaseHeading = useRef<HTMLHeadingElement>(null)
+  const paymentHeading = useRef<HTMLHeadingElement>(null)
+  const focusPaymentAfterSave = useRef(false)
+  useEffect(() => {
+    if (!focusPaymentAfterSave.current || selectedTab !== '결제 이력' || state?.status !== 'ready')
+      return
+    focusPaymentAfterSave.current = false
+    if (document.activeElement === document.body) paymentHeading.current?.focus()
+  }, [selectedTab, state])
+
   const changeHeading = useRef<HTMLHeadingElement>(null)
   const actionHeadings: Record<HistoryActionTab, RefObject<HTMLHeadingElement | null>> = {
     '구매 이력': purchaseHeading,
@@ -1091,6 +1187,7 @@ function ScopedMemberHistoryPanel({
           prefix={prefix}
           pauseHeading={pauseHeading}
           purchaseHeading={purchaseHeading}
+          paymentHeading={paymentHeading}
           changeHeading={changeHeading}
           managedMember={managedMember}
           today={today}
@@ -1099,6 +1196,14 @@ function ScopedMemberHistoryPanel({
             (() => {
               setRevision((value) => value + 1)
               onHistorySaved('구매 이력')
+            })
+          }
+          onPaymentSaved={
+            onSaved &&
+            (() => {
+              focusPaymentAfterSave.current = true
+              setRevision((value) => value + 1)
+              onSaved()
             })
           }
           pauseNoticeSlot={canResolvePauses && <div ref={setPauseNoticeSlot} />}

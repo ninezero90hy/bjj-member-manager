@@ -39,6 +39,7 @@ async function nonfinancialSnapshot(database: D1Database) {
         'membership_compensation_corrections',
         'membership_schedules',
         'membership_schedule_changes',
+        'payment_date_corrections',
       ].includes(table.name),
   )
   const snapshots: { name: string; sha256: string }[] = []
@@ -65,6 +66,9 @@ async function nonfinancialSnapshot(database: D1Database) {
             'credential_no_expiry',
             'credential_confirmed_version',
             'purchase_date_unknown',
+            'actual_paid_date',
+            'weekly_attendance_floor',
+            'end_date_reason',
           ].includes(column.name) &&
           !(
             ['membership_products', 'membership_periods', 'membership_purchases'].includes(name) &&
@@ -245,6 +249,10 @@ export async function verifyLegacyMoneyBackup(rehearsalRoot: string) {
       .prepare('SELECT count(*) AS total FROM membership_purchases WHERE purchase_date_unknown<>0')
       .first<{ total: number }>()
     assert.equal(unknownDates?.total, 0)
+    const verifiedPayments = await database
+      .prepare('SELECT count(actual_paid_date) AS total FROM payments')
+      .first<{ total: number }>()
+    assert.equal(verifiedPayments?.total, 0)
     const changed = await database
       .prepare(
         'SELECT count(*) AS total FROM kiosk_devices WHERE credential_no_expiry<>0 OR credential_confirmed_version IS NOT NULL',

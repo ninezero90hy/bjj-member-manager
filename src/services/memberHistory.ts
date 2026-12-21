@@ -87,7 +87,7 @@ function purchaseMetadata(
   value: unknown,
 ): Pick<
   MembershipPurchaseHistory,
-  'salesTermsSnapshotJson' | 'cancellation' | 'weeklyAttendanceDays'
+  'salesTermsSnapshotJson' | 'cancellation' | 'weeklyAttendanceDays' | 'endDateReason'
 > {
   const entry = record(value)
   const serialized = text(entry.salesTermsSnapshotJson)
@@ -97,6 +97,7 @@ function purchaseMetadata(
   if (weeklyAttendanceDays !== null && weeklyAttendanceDays > 7) throw new Error(INVALID_HISTORY)
   const metadata = {
     salesTermsSnapshotJson: serialized,
+    ...(entry.endDateReason ? { endDateReason: text(entry.endDateReason) } : {}),
     ...(weeklyAttendanceDays === null ? {} : { weeklyAttendanceDays }),
   }
   if (entry.cancellation === undefined) return metadata
@@ -135,11 +136,40 @@ function pauseMetadata(
 }
 
 /** 이전 응답의 생략은 허용하되 실제 메모는 문자열로 검증해 관리자 이력에만 보존한다. */
-function paymentMetadata(value: unknown): { note?: string } {
+function paymentMetadata(value: unknown) {
   const entry = record(value)
-  if (entry.note === undefined) return {}
-  if (typeof entry.note !== 'string' || entry.note.includes('\0')) throw new Error(INVALID_HISTORY)
-  return { note: entry.note }
+  if (entry.note !== undefined && (typeof entry.note !== 'string' || entry.note.includes('\0')))
+    throw new Error(INVALID_HISTORY)
+  if (entry.cancelled !== undefined && typeof entry.cancelled !== 'boolean')
+    throw new Error(INVALID_HISTORY)
+  return {
+    ...(entry.note === undefined ? {} : { note: entry.note }),
+    ...(entry.cancelled === undefined ? {} : { cancelled: entry.cancelled }),
+    ...(entry.actualPaidDate === undefined
+      ? {}
+      : {
+          actualPaidDate:
+            entry.actualPaidDate === null ? null : addDays(text(entry.actualPaidDate), 0),
+        }),
+    ...(entry.dateChanges === undefined
+      ? {}
+      : {
+          dateChanges: entries(entry.dateChanges).map((value) => {
+            const change = record(value)
+            const sequence = nullableInteger(change.sequence, 1)
+            if (sequence === null) throw new Error(INVALID_HISTORY)
+            return {
+              sequence,
+              beforeDate: change.beforeDate === null ? null : addDays(text(change.beforeDate), 0),
+              afterDate: addDays(text(change.afterDate), 0),
+              reason: text(change.reason),
+              recordedBy: text(change.recordedBy),
+              recordedById: text(change.recordedById),
+              recordedAt: instant(change.recordedAt),
+            }
+          }),
+        }),
+  }
 }
 
 function periodState(value: unknown): 'active' | 'refunded' {
