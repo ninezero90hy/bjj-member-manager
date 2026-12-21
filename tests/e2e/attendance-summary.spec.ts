@@ -2485,7 +2485,14 @@ test('낮은 화면에서 마지막 출석 행과 긴 사유 및 닫기 버튼�
   await expect(close).toBeInViewport({ ratio: 1 })
   await page.keyboard.press('Tab')
   await expect(records).toBeFocused()
+  const verticalScroll = await records.evaluateHandle((list) => ({
+    finished: new Promise<void>((resolve) => {
+      list.addEventListener('scrollend', () => resolve(), { once: true })
+    }),
+  }))
   await page.keyboard.press('End')
+  await verticalScroll.evaluate(({ finished }) => finished)
+  await verticalScroll.dispose()
   await expect
     .poll(() =>
       records.evaluate((list) => {

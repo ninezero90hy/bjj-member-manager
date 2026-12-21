@@ -1,7 +1,6 @@
 .admin-shell {
   --workspace-gap: 20px;
   --workspace-inset: clamp(20px, 2.2vw, 36px);
-  --workspace-radius: 12px;
 }
 
 .admin-shell > .admin-brand {
@@ -34,7 +33,7 @@
 
 .sidebar .nav-link {
   margin-bottom: 4px;
-  border-radius: 8px;
+  border-radius: var(--admin-control-radius);
 }
 
 .sidebar .nav-link.active {
@@ -74,17 +73,10 @@
   margin-top: 6px;
 }
 
-.admin-shell :is([data-slot='card'].panel, [data-slot='card'].stat-card),
-.admin-shell .member-directory .panel,
-.account-page [data-slot='card'].panel {
-  border-radius: 12px;
-}
-
 .admin-shell .stats-grid {
   gap: 0;
   overflow: hidden;
   border: 1px solid var(--ui-border);
-  border-radius: var(--workspace-radius);
   background: var(--ui-card);
 }
 
@@ -103,7 +95,7 @@
   align-items: center;
   padding-inline: 12px;
   border: 1px solid var(--ui-border);
-  border-radius: 8px;
+  border-radius: var(--admin-control-radius);
   text-decoration: none;
 }
 
@@ -129,7 +121,7 @@
 .admin-shell .member-current-period {
   padding: 16px;
   border: 1px solid var(--ui-border);
-  border-radius: var(--workspace-radius);
+  border-radius: var(--admin-control-radius);
   background: var(--ui-canvas);
 }
 
@@ -142,18 +134,18 @@
   margin-block-end: var(--workspace-gap);
 }
 
-.admin-shell :is(.settings-list-table, .member-history-table .table-scroll),
+.admin-shell .settings-list-table,
 .account-page .table-scroll {
+  border-radius: var(--admin-control-radius);
+}
+
+.admin-shell .member-history-table .table-scroll {
   border-radius: 8px;
 }
 
 .account-page-header {
   padding-block-end: 16px;
   border-block-end: 1px solid var(--ui-border);
-}
-
-.admin-error-surface.route-error-panel {
-  border-radius: 12px;
 }
 
 .login-page {
@@ -189,10 +181,7 @@
   align-self: center;
   width: min(100%, 502px);
   padding: clamp(20px, 5vw, 48px);
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+  background: var(--ui-card);
 }
 
 .login-panel h1 {

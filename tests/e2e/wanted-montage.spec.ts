@@ -233,7 +233,8 @@ test('중립 입력·버튼의 기본 스타일과 native 등록 모달의 포�
   await expect(trigger).toHaveCSS('border-top-width', '0px')
   await expect(page.getByRole('button', { name: '이전 페이지', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '다음 페이지', exact: true })).toHaveCount(0)
-  await expect(trigger).toHaveCSS('background-color', 'rgb(24, 24, 27)')
+  await expect(trigger).toHaveCSS('background-color', 'rgb(23, 23, 23)')
+  await expect(trigger).toHaveCSS('border-radius', '16px')
   await trigger.click()
   const dialog = page.getByRole('dialog', { name: '회원 등록', exact: true })
   await expect(dialog).toHaveJSProperty('tagName', 'DIALOG')
@@ -281,7 +282,8 @@ test('중립 필드의 식별 경계와 이름·전화·날짜·메모 포커스
         boxShadow: style.boxShadow,
       }
     })
-    expect(appearance.background).toBe('rgb(255, 255, 255)')
+    expect(appearance.background).toBe('rgb(240, 240, 240)')
+    expect(contrastRatio(appearance.borderColor, appearance.background)).toBeGreaterThanOrEqual(3)
     expect(appearance.borderStyle).toBe('solid')
     expect(appearance.borderWidth).toBe('1px')
     expect(contrastRatio(appearance.borderColor, background)).toBeGreaterThanOrEqual(3)
@@ -360,7 +362,7 @@ for (const width of [1280, 390, 320]) {
 }
 
 for (const width of [1280, 390]) {
-  test(`사이드바의 Wanted 대표 색상·아이콘·기존 탐색 유지 ${width}`, async ({ page }, info) => {
+  test(`사이드바의 Rhea 중립 색상·아이콘·기존 탐색 유지 ${width}`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
     await prepareMemberScreens(page)
     await page.goto('/admin/suwon/members')
@@ -372,10 +374,10 @@ for (const width of [1280, 390]) {
     await expect(active).toHaveAttribute('aria-current', 'page')
     await expect(active).toHaveCSS(
       'background-color',
-      width === 390 ? 'rgb(244, 244, 245)' : 'rgb(255, 255, 255)',
+      width === 390 ? 'rgb(245, 245, 245)' : 'rgb(255, 255, 255)',
     )
-    await expect(active).toHaveCSS('color', 'rgb(24, 24, 27)')
-    await expect(active.locator('svg')).toHaveCSS('stroke', 'rgb(24, 24, 27)')
+    await expect(active).toHaveCSS('color', 'rgb(23, 23, 23)')
+    await expect(active.locator('svg')).toHaveCSS('stroke', 'rgb(23, 23, 23)')
     await expect(menu.getByRole('link', { name: '기본 설정', exact: true })).not.toHaveAttribute(
       'aria-current',
       'page',
@@ -396,20 +398,33 @@ for (const width of [1280, 390]) {
   })
 }
 
-for (const width of [1280, 390]) {
+for (const width of [1280, 768, 390, 320]) {
   test(`표면 비교 회원 목록·등록 ${width}`, async ({ page }, info) => {
-    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+    const height = width <= 390 ? 844 : 900
+    await page.setViewportSize({ width, height })
     await prepareMemberScreens(page)
     await page.goto('/admin/suwon/members')
     await expect(page.getByRole('cell', { name: PROFILE.name, exact: true })).toBeVisible()
+    const search = page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })
+    await expect(search).toBeInViewport()
+    await expect(search.locator('..')).toHaveCSS('border-radius', '16px')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await capture(page, info, 'surfaces-members', width)
     await page.getByRole('button', { name: '회원 등록', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: '회원 등록', exact: true })
+    await expect(dialog).toHaveCSS('border-radius', '24px')
     await expect(dialog.getByLabel('이름', { exact: true })).toBeFocused()
+    const close = dialog.getByRole('button', { name: '닫기', exact: true })
+    const closeBounds = await close.boundingBox()
+    expect(closeBounds?.width).toBeGreaterThanOrEqual(44)
+    expect(closeBounds?.height).toBeGreaterThanOrEqual(44)
     await capture(page, info, 'surfaces-register', width)
     await dialog.press('Escape')
     await expect(dialog).not.toBeVisible()
   })
+}
+
+for (const width of [1280, 390]) {
   test(`공식 표면·사이드바 가독성·모달 유지 ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
     await prepareMemberScreens(page)
@@ -425,9 +440,9 @@ for (const width of [1280, 390]) {
       await page.keyboard.press('Escape')
     }
     if (width === 1280)
-      await expect(page.locator('.sidebar')).toHaveCSS('background-color', 'rgb(244, 244, 245)')
+      await expect(page.locator('.sidebar')).toHaveCSS('background-color', 'rgb(245, 245, 245)')
     const brand = page.locator(width === 390 ? '.topbar .brand' : '.admin-brand')
-    await expect(brand).toHaveCSS('color', 'rgb(24, 24, 27)')
+    await expect(brand).toHaveCSS('color', 'rgb(23, 23, 23)')
     await expect(page.locator('.topbar')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
     const headerBounds = await page.locator('.topbar').boundingBox()
     expect(headerBounds).not.toBeNull()

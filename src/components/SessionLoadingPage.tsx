@@ -1,4 +1,4 @@
-import { Link } from 'react-router'
+import { Link, matchPath, useLocation } from 'react-router'
 import { useAdminAuth } from '../hooks/useAdminAuth'
 import { BrandMark } from './BrandMark'
 import { PagePlaceholder } from './PagePlaceholder'
@@ -14,10 +14,12 @@ export function SessionLoadingPage({
   embedded?: boolean
 }) {
   const { mode } = useAdminAuth()
+  const { pathname } = useLocation()
+  const adminLoading = matchPath('/admin/*', pathname) || matchPath('/login', pathname)
   const checkingSession = mode === 'loading'
   const Frame = embedded ? 'div' : 'main'
   return (
-    <Frame className="auth-loading-frame">
+    <Frame className="auth-loading-frame" data-admin-loading={adminLoading ? '' : undefined}>
       <div className="auth-loading-brand" aria-hidden="true">
         <BrandMark size={38} /> MAT
       </div>

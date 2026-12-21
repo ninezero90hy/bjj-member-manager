@@ -39,6 +39,7 @@ import { useAdminAuth } from './hooks/useAdminAuth'
 import { PagePlaceholder } from './components/PagePlaceholder'
 import './App.css'
 import './styles/admin-workspace.css'
+import './styles/admin-rhea.css'
 
 function Root() {
   return (

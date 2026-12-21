@@ -1,0 +1,192 @@
+/* 관리자 로그인, 작업 화면 및 body에 직접 열린 모달에서만 Rhea를 사용한다. */
+:is(
+  .admin-shell,
+  .account-page,
+  .login-page,
+  [data-admin-loading],
+  .admin-error-surface,
+  .admin-action-dialog,
+  .admin-save-conflict-dialog
+) {
+  --ui-foreground: #171717;
+  --ui-card-foreground: var(--ui-foreground);
+  --ui-primary: #171717;
+  --ui-secondary: #f5f5f5;
+  --ui-secondary-foreground: var(--ui-primary);
+  --ui-muted: var(--ui-secondary);
+  --ui-muted-foreground: #595959;
+  --ui-accent: var(--ui-muted);
+  --ui-accent-foreground: var(--ui-foreground);
+  --ui-border: #e5e5e5;
+  --ui-input: #838383;
+  --ui-ring: #525252;
+  --ui-destructive: #b42332;
+  --admin-field-surface: #f0f0f0;
+  --admin-field-border: var(--ui-input);
+  --admin-danger-surface: #f8e9eb;
+  --admin-danger-hover: #f0d3d6;
+  --admin-control-radius: 16px;
+  --admin-surface-radius: 24px;
+  --admin-surface-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+  --admin-overlay-shadow: 0 16px 40px rgb(0 0 0 / 16%);
+  --action-color: var(--ui-primary);
+  --action-subtle: var(--ui-muted);
+  --focus-color: var(--ui-ring);
+  color: var(--ui-foreground);
+}
+
+:is(.admin-shell, .account-page) :is(.panel, .stats-grid),
+.login-page .login-panel .login-card,
+.admin-error-surface.route-error-panel,
+.admin-error-surface .not-found-card {
+  border-color: var(--ui-border);
+  border-radius: var(--admin-surface-radius);
+  box-shadow: var(--admin-surface-shadow);
+}
+
+.admin-save-conflict-dialog,
+.admin-action-dialog {
+  background: var(--ui-background);
+  border-radius: var(--admin-surface-radius);
+  box-shadow: var(--admin-overlay-shadow);
+}
+
+.admin-action-dialog::backdrop,
+.admin-save-conflict-dialog::backdrop,
+.admin-dialog-overlay {
+  background: rgb(0 0 0 / 30%);
+  backdrop-filter: blur(3px);
+}
+
+body
+  :is(
+    .admin-shell,
+    .account-page,
+    .login-page,
+    .admin-error-surface,
+    .admin-action-dialog,
+    .admin-save-conflict-dialog
+  )
+  :is([data-slot='button'], .button) {
+  border-radius: var(--admin-control-radius);
+}
+
+body
+  :is(
+    .admin-shell,
+    .account-page,
+    .login-page,
+    .admin-error-surface,
+    .admin-action-dialog,
+    .admin-save-conflict-dialog
+  )
+  [data-slot='button'][data-variant='outline']:not(.device-danger, .attendance-product-trigger) {
+  border-color: var(--ui-border);
+  color: var(--ui-foreground);
+}
+
+body
+  :is(.admin-shell, .account-page, .admin-action-dialog)
+  :is(
+    input:not([type='checkbox'], [type='radio'], [type='file']),
+    select,
+    textarea,
+    .search-field,
+    .attendance-product-trigger
+  ) {
+  border-radius: var(--admin-control-radius);
+}
+
+body
+  :is(.admin-shell, .account-page, .admin-action-dialog)
+  :is(
+    input:not([type='checkbox'], [type='radio'], [type='file']),
+    select,
+    textarea,
+    .search-field,
+    .attendance-product-trigger
+  ):not(:disabled) {
+  background: var(--admin-field-surface);
+  color: var(--ui-foreground);
+
+  &:not([aria-invalid='true']) {
+    border-color: var(--admin-field-border);
+  }
+}
+
+:is(.admin-shell, .account-page, .admin-action-dialog) select {
+  text-overflow: ellipsis;
+}
+
+body .admin-shell .search-field input:not(:disabled, [aria-invalid='true']) {
+  background: transparent;
+  border-color: transparent;
+}
+
+body
+  :is(.admin-shell, .account-page, .admin-action-dialog)
+  :is(input, textarea, select)[aria-invalid='true'] {
+  border-color: var(--ui-destructive);
+}
+
+:is(.admin-shell, .account-page, .admin-action-dialog) :is(input, textarea)::placeholder {
+  color: var(--ui-muted-foreground);
+}
+
+:is(.admin-shell, .account-page, .admin-action-dialog) input:is([type='checkbox'], [type='radio']) {
+  accent-color: var(--ui-primary);
+}
+
+:is(.admin-shell, .account-page, .login-page, .admin-action-dialog) [data-slot='alert'],
+.admin-shell .mobile-account-panel,
+.admin-action-dialog :is(.membership-adjustment-dates, .membership-action-result) {
+  border-radius: var(--admin-control-radius);
+}
+
+.admin-shell [data-slot='tabs-trigger'] {
+  border-radius: var(--admin-control-radius);
+  font-weight: 500;
+}
+
+:is(.admin-shell, .account-page, .admin-action-dialog)
+  table:not(.attendance-calendar-grid)
+  :is(th, td) {
+  border-color: var(--ui-border);
+}
+
+:is(.admin-shell, .account-page, .admin-action-dialog) table:not(.attendance-calendar-grid) th {
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+  font-weight: 500;
+}
+
+:is(.admin-shell, .account-page, .admin-action-dialog) :is([data-slot='badge'], .status-badge) {
+  border-radius: var(--admin-control-radius);
+  font-weight: 500;
+}
+
+:is(.admin-shell, .account-page, .login-page, .admin-action-dialog) p.admin-info-notice {
+  color: var(--ui-muted-foreground);
+}
+
+:is(.admin-shell, .account-page) .empty-state {
+  border: 1px dashed var(--ui-border);
+  border-radius: var(--admin-surface-radius);
+}
+
+.auth-loading-frame[data-admin-loading] .page-skeleton span {
+  background: var(--ui-muted);
+  border-radius: var(--admin-control-radius);
+}
+
+@media (prefers-contrast: more) {
+  :is(.admin-shell, .account-page, .admin-action-dialog) {
+    --admin-field-border: var(--ui-ring);
+  }
+}
+
+@media (forced-colors: active) {
+  :is(.admin-shell, .account-page, .admin-action-dialog) {
+    --admin-field-border: ButtonText;
+  }
+}

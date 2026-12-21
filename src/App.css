@@ -16,8 +16,6 @@
 .login-panel .login-card {
   display: block;
   padding: 30px;
-  border-radius: 14px;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 8%);
 }
 .login-panel h1 {
   margin-bottom: 8px;
@@ -744,7 +742,6 @@ a.button-primary:not([data-slot='button']):hover {
 ) {
   background: var(--ui-card);
   border-color: var(--ui-border);
-  border-radius: var(--ui-radius);
   color: var(--ui-card-foreground);
 }
 .stat-card {
@@ -982,10 +979,10 @@ a.button-primary:not([data-slot='button']):hover {
   width: 100%;
   min-width: 100%;
   padding: 8px;
-  border: 1px solid #dfe3e8;
-  border-radius: 8px;
-  background: #fff;
-  box-shadow: 0 8px 24px #17171926;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--admin-control-radius);
+  background: var(--ui-card);
+  box-shadow: var(--admin-overlay-shadow);
 }
 .attendance-product-selection-summary {
   display: flex;
@@ -1026,8 +1023,8 @@ a.button-primary:not([data-slot='button']):hover {
   cursor: pointer;
 }
 .attendance-product-popover [role='option'][aria-selected='true'] {
-  background: #e8f1ff;
-  color: #144486;
+  background: var(--ui-muted);
+  color: var(--ui-foreground);
 }
 .attendance-product-option-check {
   display: grid;
@@ -1150,12 +1147,6 @@ a.button-primary:not([data-slot='button']):hover {
 .member-directory-scroll table {
   min-width: 900px;
 }
-.admin-shell .member-directory .panel {
-  border-color: var(--ui-border);
-  border-radius: var(--ui-radius);
-  background: var(--ui-card);
-  color: var(--ui-card-foreground);
-}
 .member-directory [data-slot='table'] tbody tr:hover {
   background: var(--ui-muted);
 }
@@ -1206,24 +1197,8 @@ a.button-primary:not([data-slot='button']):hover {
     --admin-input-focus-color: Highlight;
   }
 }
-body
-  .admin-action-dialog
-  :is([data-slot='input'], [data-slot='textarea']):not(:disabled, [aria-invalid='true']) {
-  border-color: var(--ui-input);
-}
 .admin-action-dialog section[aria-label='회원 정보 수정'] input[type='checkbox'] {
   accent-color: var(--ui-primary);
-}
-.admin-shell .member-directory .search-field {
-  border-color: var(--ui-input);
-}
-body
-  :is(.admin-shell, .admin-action-dialog, .account-page)
-  .select-control
-  [data-slot='native-select']:not(:disabled, [aria-invalid='true']) {
-  border-color: var(--ui-input);
-  background: var(--ui-background);
-  color: var(--ui-foreground);
 }
 body
   :is(.admin-shell, .admin-action-dialog, .account-page)
@@ -1436,6 +1411,7 @@ p.admin-info-notice.member-summary-session-purchase-notice {
   width: 100%;
 }
 .membership-resolution-trigger {
+  scroll-margin-inline: 4px;
   width: max-content;
   white-space: nowrap;
 }
@@ -1539,37 +1515,22 @@ p.admin-info-notice.member-summary-session-purchase-notice {
   max-width: none;
   max-height: calc(100dvh - 48px);
   padding: 0;
-  border: 1px solid #dfe3e8;
-  border-radius: 12px;
-  background: #fff;
-  color: #171719;
-  box-shadow: 0 16px 64px #17171926;
+  border: 1px solid var(--ui-border);
   overflow-y: auto;
   white-space: normal;
   scroll-padding-block: 128px 88px;
-}
-.admin-action-dialog::backdrop {
-  background: #17171985;
 }
 .admin-dialog-overlay {
   position: fixed;
   z-index: 1000;
   inset: 0;
-  background: #17171985;
 }
 .admin-radix-content {
-  --action-color: var(--ui-primary);
-  --action-subtle: var(--ui-accent);
-  --focus-color: var(--ui-ring);
   position: fixed;
   z-index: 1001;
   top: 50%;
   left: 50%;
   margin: 0;
-  border-color: var(--ui-border);
-  border-radius: var(--ui-radius);
-  background: var(--ui-background);
-  color: var(--ui-foreground);
   transform: translate(-50%, -50%);
 }
 .admin-action-dialog-heading {
@@ -1707,15 +1668,14 @@ p.admin-info-notice.member-summary-session-purchase-notice {
   padding: 12px 16px;
   border: 0;
   border-bottom: 3px solid transparent;
-  border-radius: 8px 8px 0 0;
   background: transparent;
-  color: #50545c;
+  color: var(--ui-muted-foreground);
   font-size: 14px;
   font-weight: 600;
   line-height: 20px;
 }
 .member-detail-tab:hover {
-  background: #f7f7f8;
+  background: var(--ui-muted);
 }
 .member-detail-tab[aria-selected='true'] {
   color: var(--action-color);
@@ -1851,7 +1811,7 @@ p.admin-info-notice.member-summary-session-purchase-notice {
   line-height: 20px;
 }
 .settings-tab:hover {
-  background: #f7f7f8;
+  background: var(--ui-muted);
 }
 .settings-tab[aria-selected='true'] {
   color: var(--action-color);
@@ -1872,7 +1832,7 @@ body
   .settings-devices-list
   .device-actions
   [data-slot='button']:not(.device-danger):hover:not(:disabled) {
-  background: #f7f7f8;
+  background: var(--ui-muted);
 }
 body .settings-device-register:hover:not(:disabled) {
   background: var(--ui-primary);
@@ -3470,12 +3430,12 @@ body .kiosk-page .kiosk-card input.kiosk-next-action:focus {
   color: #245394;
 }
 body [data-slot='button'].device-danger {
-  background: #b42332;
-  color: #fff;
+  background: var(--admin-danger-surface);
+  color: var(--ui-destructive);
   border-color: transparent;
 }
 body [data-slot='button'].device-danger:hover:not(:disabled) {
-  background: #941d29;
+  background: var(--admin-danger-hover);
 }
 body :is(th, td) {
   padding: 12px 16px;
@@ -3526,14 +3486,7 @@ body .table-text {
   margin: auto;
   padding: 24px;
   border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius);
-  background: var(--ui-background);
-  color: var(--ui-foreground);
   pointer-events: auto;
-}
-
-.admin-save-conflict-dialog::backdrop {
-  background: #17171959;
 }
 
 .admin-save-conflict-dialog h2 {
