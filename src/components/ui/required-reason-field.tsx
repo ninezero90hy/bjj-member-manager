@@ -45,7 +45,7 @@ export function RequiredReasonField({
         onBlur={revealError}
         onChange={(event) => onChange(event.target.value)}
       />
-      <div className="form-error" role="status" id={errorId}>
+      <div className="form-error" aria-live="polite" id={errorId}>
         <span className={invalid ? undefined : 'tw:invisible'} aria-hidden={!invalid || undefined}>
           {label}를 입력해 주세요.
         </span>
