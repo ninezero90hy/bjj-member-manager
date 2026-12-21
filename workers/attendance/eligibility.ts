@@ -64,8 +64,8 @@ export function evaluateAttendanceBaseEligibility(
   today: string,
 ) {
   if (!membership) return evaluateAttendanceMembership(undefined, today)
-  if (membership.status === 'active' && membership.sessionsEndedOn)
-    return { allowed: false, status: 'expired', code: 'MEMBERSHIP_EXPIRED' } as const
+  if (membership.status === 'active' && membership.sessionsEndedOn === today)
+    return { allowed: false, status: 'expired', code: 'MEMBERSHIP_SESSIONS_EXHAUSTED' } as const
   const { terms: _terms, ...period } = membership
   return evaluateAttendanceMembership(period, today)
 }

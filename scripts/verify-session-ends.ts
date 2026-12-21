@@ -541,7 +541,7 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
       assert.deepEqual(parseAttendanceReceipt(replay, DOJO), { ...lastAttendance, replayed: true })
       const confirmed = await checkIn('same-date-before-purchase')
       assert.equal(confirmed.status, 409)
-      assert.match(await confirmed.text(), /MEMBERSHIP_EXPIRED/)
+      assert.match(await confirmed.text(), /MEMBERSHIP_SESSIONS_EXHAUSTED/)
     }
     if (source === 'adjustment') assert.deepEqual(replay, receipt)
 
