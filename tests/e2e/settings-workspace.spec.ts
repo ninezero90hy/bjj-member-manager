@@ -637,7 +637,8 @@ test('상품 수정 모달은 저장 중·미확정에 닫기를 막고 같은 �
 }) => {
   await mockSettingsSession(page)
   await mockSettingsLists(page)
-  let product = { ...PRODUCT, weeklyAttendanceDays: 3 }
+  const salesTerms = '기존 판매 조건\n추가 안내'
+  let product = { ...PRODUCT, weeklyAttendanceDays: 3, salesTerms }
   let listRequests = 0
   const saves: { body: string; key: string }[] = []
   let releaseFirstSave: () => void = () => undefined
@@ -665,7 +666,7 @@ test('상품 수정 모달은 저장 중·미확정에 닫기를 막고 같은 �
       durationMonths: 1,
       weeklyAttendanceDays: 3,
       isActive: true,
-      salesTerms: PRODUCT.salesTerms,
+      salesTerms,
       version: 1,
     })
     expect(saves[saves.length - 1].key).not.toBe('')
@@ -686,6 +687,9 @@ test('상품 수정 모달은 저장 중·미확정에 닫기를 막고 같은 �
     const listsBeforeSave = listRequests
     const dialog = page.getByRole('dialog', { name: '상품 수정', exact: true })
     await expect(dialog.getByLabel('주 출석 가능일')).toHaveValue('3')
+    const terms = dialog.getByLabel('별도 약정 혜택·판매 조건', { exact: true })
+    await expect(terms).toHaveJSProperty('tagName', 'INPUT')
+    await expect(terms).toHaveValue('기존 판매 조건 추가 안내')
     await dialog.getByLabel('상품명', { exact: true }).fill('수정 확정 상품')
     await dialog.getByRole('button', { name: '저장', exact: true }).click()
     await expect.poll(() => saves.length).toBe(1)

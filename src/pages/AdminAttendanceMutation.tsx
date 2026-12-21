@@ -1,7 +1,6 @@
 import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
-import { Textarea } from '../components/ui/textarea'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import {
   ATTENDANCE_MEMBER_WITHDRAWN,
@@ -132,7 +131,7 @@ export function AdminAttendanceMutation({
           </label>
           <label className="form-field-wide">
             출석 정정 사유
-            <Textarea
+            <Input
               required
               maxLength={2000}
               value={reason}

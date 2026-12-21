@@ -1,9 +1,8 @@
 import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
-import { Textarea } from '../components/ui/textarea'
 import { SelectControl } from '../components/SelectControl'
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
 import { addDays, calculateMembershipEndDate, daysUntil } from '../domain/membership'
@@ -130,6 +129,7 @@ export function MembershipAdjustmentPanel({
     refreshing,
   } = useMembershipAdjustmentReload(member.branchId, member.id)
   const startId = useId()
+  const startInput = useRef<HTMLInputElement>(null)
   const startIssueId = useId()
   const startHintId = useId()
   const endDateId = useId()
@@ -339,7 +339,7 @@ export function MembershipAdjustmentPanel({
               </dl>
             )}
             {options.length > 1 && (
-              <label>
+              <label className="form-field-wide">
                 변경할 회원권
                 <SelectControl
                   value={input.scheduleId}
@@ -377,78 +377,90 @@ export function MembershipAdjustmentPanel({
                 </dd>
               </div>
             </dl>
-            <div>
-              <label htmlFor={startId}>시작일</label>
-              <Input
-                id={startId}
-                type="date"
-                value={input.startDate}
-                readOnly={!pending || !hasAlternateStart || restricted}
-                min={hasAlternateStart ? startRange?.min : undefined}
-                max={hasAlternateStart ? startRange?.max : undefined}
-                aria-invalid={!!startIssue}
-                aria-describedby={startIssue ? startIssueId : startHint}
-                onChange={(event) => changeStart(event.target.value)}
-              />
-              {pending && !hasAlternateStart && (
-                <p id={startHintId} className="field-hint">
-                  {NO_AVAILABLE_START}
-                </p>
-              )}
-              {startIssue && (
-                <p id={startIssueId} className="form-error" role="status">
-                  {startIssue}
-                </p>
-              )}
-              {started && (
-                <Button type="button" variant="outline" onClick={acceptCurrentStart}>
-                  현재 시작일 {target.startDate} 확인
-                </Button>
-              )}
+            <fieldset className="form-field-wide membership-adjustment-dates">
+              <legend>변경할 이용기간</legend>
+              <div className="membership-adjustment-date-fields">
+                <div>
+                  <label htmlFor={startId}>시작일</label>
+                  <Input
+                    ref={startInput}
+                    id={startId}
+                    type="date"
+                    value={input.startDate}
+                    readOnly={!pending || !hasAlternateStart || restricted}
+                    min={hasAlternateStart ? startRange?.min : undefined}
+                    max={hasAlternateStart ? startRange?.max : undefined}
+                    aria-invalid={!!startIssue}
+                    aria-describedby={startIssue ? startIssueId : startHint}
+                    onChange={(event) => changeStart(event.target.value)}
+                  />
+                  {pending && !hasAlternateStart && (
+                    <p id={startHintId} className="field-hint">
+                      {NO_AVAILABLE_START}
+                    </p>
+                  )}
+                  {startIssue && (
+                    <p id={startIssueId} className="form-error" role="status">
+                      {startIssue}
+                    </p>
+                  )}
+                  {started && (
+                    <Button type="button" variant="outline" onClick={acceptCurrentStart}>
+                      현재 시작일 {target.startDate} 확인
+                    </Button>
+                  )}
+                </div>
+                <div>
+                  <label htmlFor={endDateId}>새 마지막 이용일</label>
+                  <Input
+                    id={endDateId}
+                    type="date"
+                    min={minimum}
+                    max={maximum}
+                    required
+                    readOnly={
+                      started || restricted || fixedEnd || Boolean(maximum && maximum < minimum)
+                    }
+                    aria-invalid={!!endIssue && !startIssue}
+                    aria-describedby={endIssue && !startIssue ? endIssueId : undefined}
+                    value={input.endDate}
+                    onChange={(event) => {
+                      if (fieldRejection?.field === 'endDate') setFieldRejection(undefined)
+                      setInput({ ...input, endDate: event.target.value, confirmed: false })
+                    }}
+                  />
+                  {picked && !startIssue && (
+                    <p className="field-hint">
+                      선택 가능 날짜 {minimum}
+                      {maximum ? ` ~ ${maximum}` : '부터'}
+                    </p>
+                  )}
+                  {endIssue && !startIssue && (
+                    <p id={endIssueId} className="form-error" role="status">
+                      {endIssue}
+                    </p>
+                  )}
+                </div>
+              </div>
               {pending && changedStart && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => changeStart(target.startDate)}
-                >
-                  기존 시작일 유지
-                </Button>
+                <div className="membership-adjustment-date-reset">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      changeStart(target.startDate)
+                      startInput.current?.focus()
+                    }}
+                  >
+                    두 날짜 되돌리기
+                  </Button>
+                  <p className="field-hint">시작일과 마지막 이용일을 변경 전 날짜로 되돌립니다.</p>
+                </div>
               )}
-            </div>
-            <div>
-              <label htmlFor={endDateId}>새 마지막 이용일</label>
-              <Input
-                id={endDateId}
-                type="date"
-                min={minimum}
-                max={maximum}
-                required
-                readOnly={
-                  started || restricted || fixedEnd || Boolean(maximum && maximum < minimum)
-                }
-                aria-invalid={!!endIssue && !startIssue}
-                aria-describedby={endIssue && !startIssue ? endIssueId : undefined}
-                value={input.endDate}
-                onChange={(event) => {
-                  if (fieldRejection?.field === 'endDate') setFieldRejection(undefined)
-                  setInput({ ...input, endDate: event.target.value, confirmed: false })
-                }}
-              />
-              {picked && !startIssue && (
-                <p className="field-hint">
-                  선택 가능 날짜 {minimum}
-                  {maximum ? ` ~ ${maximum}` : '부터'}
-                </p>
-              )}
-              {endIssue && !startIssue && (
-                <p id={endIssueId} className="form-error" role="status">
-                  {endIssue}
-                </p>
-              )}
-            </div>
-            <label>
+            </fieldset>
+            <label className="form-field-wide">
               변경 사유
-              <Textarea
+              <Input
                 required
                 maxLength={2000}
                 value={input.reason}

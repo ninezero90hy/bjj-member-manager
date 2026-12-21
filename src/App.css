@@ -1540,7 +1540,7 @@ p.admin-info-notice.member-summary-session-purchase-notice {
   max-height: calc(100dvh - 48px);
   padding: 0;
   border: 1px solid #dfe3e8;
-  border-radius: 6px;
+  border-radius: 12px;
   background: #fff;
   color: #171719;
   box-shadow: 0 16px 64px #17171926;
@@ -1580,7 +1580,8 @@ p.admin-info-notice.member-summary-session-purchase-notice {
   justify-content: space-between;
   align-items: flex-start;
   gap: 16px;
-  padding: 24px 32px 16px;
+  padding: 16px 32px;
+  border-block-end: 1px solid var(--ui-border);
   background: #fff;
 }
 .admin-action-dialog-heading > div {
@@ -1607,7 +1608,7 @@ p.admin-info-notice.member-summary-session-purchase-notice {
   min-height: 44px;
 }
 .admin-action-dialog-body {
-  padding: 0 32px 24px;
+  padding: 18px 32px 24px;
 }
 .admin-action-dialog-body p {
   color: #50545c;
@@ -1621,10 +1622,13 @@ p.admin-info-notice.member-summary-session-purchase-notice {
 }
 .admin-action-dialog:has(.member-registration-content) .admin-action-dialog-heading {
   align-items: center;
-  padding-bottom: 6px;
+  padding-block-end: 3px;
+}
+.admin-action-dialog:has(.member-registration-content) .admin-action-dialog-body {
+  padding-block-start: 4px;
 }
 .admin-action-dialog-body .registration-form {
-  margin-top: 20px;
+  margin-top: 0;
   gap: 20px;
 }
 .admin-action-dialog .admin-action-dialog-body .admin-action-footer {
@@ -1800,6 +1804,7 @@ p.admin-info-notice.member-summary-session-purchase-notice {
     line-height: 28px;
   }
   .admin-action-dialog-body {
+    padding-block-start: 14px;
     padding-inline: 16px;
   }
   .purchase-period-review .detail-list > div {

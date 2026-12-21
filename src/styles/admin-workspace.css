@@ -1,0 +1,322 @@
+.admin-shell {
+  --workspace-gap: 20px;
+  --workspace-inset: clamp(20px, 2.2vw, 36px);
+  --workspace-radius: 12px;
+}
+
+.admin-shell > .admin-brand {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+  padding: 12px 20px;
+  border-right: 1px solid var(--ui-border);
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-muted);
+  color: var(--ui-foreground);
+  font-size: 19px;
+  letter-spacing: 0;
+}
+
+.admin-shell > .topbar:not(.mobile-admin-header) {
+  grid-column: 2;
+  grid-row: 1;
+  min-height: 64px;
+  padding-inline: var(--workspace-inset);
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.admin-shell > .sidebar {
+  grid-column: 1;
+  grid-row: 2;
+  padding: 24px 14px;
+}
+
+.sidebar .nav-link {
+  margin-bottom: 4px;
+  border-radius: 8px;
+}
+
+.sidebar .nav-link.active {
+  background: var(--ui-background);
+  box-shadow: inset 3px 0 var(--ui-primary);
+}
+
+.admin-main .page-content {
+  padding-block: 28px 36px;
+}
+
+.admin-main .admin-title-skeleton + .page-skeleton {
+  padding-block-start: 12px;
+}
+
+.admin-main .footer {
+  padding-inline: var(--workspace-inset);
+}
+
+.admin-shell .page-heading {
+  align-items: flex-end;
+  margin: 0 0 22px;
+}
+
+.admin-shell .page-heading .eyebrow {
+  display: none;
+}
+
+.admin-shell .page-heading h1,
+.account-page h1 {
+  font-size: 28px;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+
+.admin-shell .page-description {
+  margin-top: 6px;
+}
+
+.admin-shell :is([data-slot='card'].panel, [data-slot='card'].stat-card),
+.admin-shell .member-directory .panel,
+.account-page [data-slot='card'].panel {
+  border-radius: 12px;
+}
+
+.admin-shell .stats-grid {
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--workspace-radius);
+  background: var(--ui-card);
+}
+
+.admin-shell .stats-grid .stat-card {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.admin-shell .stats-grid .stat-card + .stat-card {
+  border-inline-start: 1px solid var(--ui-border);
+}
+
+.admin-shell .dashboard-expiry-panel .dashboard-member-list-link {
+  display: inline-flex;
+  align-items: center;
+  padding-inline: 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  text-decoration: none;
+}
+
+.admin-shell .dashboard-expiry-panel .dashboard-member-list-link:hover {
+  background: var(--ui-accent);
+  text-decoration: underline;
+}
+
+.admin-shell :is(.member-filters, .attendance-range-filter) {
+  padding-block-end: 16px;
+  border-block-end: 1px solid var(--ui-border);
+  margin-block-start: 0;
+}
+
+.admin-shell .member-filters {
+  margin-block-end: 18px;
+}
+
+.admin-shell .attendance-summary-layout {
+  gap: var(--workspace-gap);
+}
+
+.admin-shell .member-current-period {
+  padding: 16px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--workspace-radius);
+  background: var(--ui-canvas);
+}
+
+.admin-shell .member-next-period {
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--ui-input);
+}
+
+.admin-shell :is(.settings-tabs, .member-detail-tabs, .member-history-tabs, .attendance-tabs) {
+  margin-block-end: var(--workspace-gap);
+}
+
+.admin-shell :is(.settings-list-table, .member-history-table .table-scroll),
+.account-page .table-scroll {
+  border-radius: 8px;
+}
+
+.account-page-header {
+  padding-block-end: 16px;
+  border-block-end: 1px solid var(--ui-border);
+}
+
+.admin-error-surface.route-error-panel {
+  border-radius: 12px;
+}
+
+.login-page {
+  padding: 0;
+}
+
+.login-page .login-panel {
+  display: grid;
+  grid-template-columns: minmax(200px, 2fr) minmax(0, 3fr);
+  width: 100%;
+  max-width: none;
+  min-height: 100dvh;
+}
+
+.login-panel .login-brand {
+  align-content: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 32px;
+  border-inline-end: 1px solid var(--ui-border);
+  background: var(--ui-muted);
+  font-size: 28px;
+}
+
+.login-panel .login-brand .brand-caption {
+  flex-basis: 100%;
+  margin: 0;
+  text-align: center;
+}
+
+.login-panel .login-card {
+  align-self: center;
+  width: min(100%, 502px);
+  padding: clamp(20px, 5vw, 48px);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.login-panel h1 {
+  margin-block-end: 12px;
+  font-size: clamp(25px, 3vw, 34px);
+  line-height: 1.2;
+}
+
+.login-panel .login-kiosk-navigation {
+  margin-block-start: 24px;
+}
+
+.membership-adjustment-dates {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 10px 14px 14px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+}
+
+.membership-adjustment-dates legend {
+  padding-inline: 4px;
+  font-weight: 650;
+}
+
+.membership-adjustment-date-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px;
+}
+
+.membership-adjustment-date-fields > div {
+  min-width: 0;
+}
+
+.membership-adjustment-date-reset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ui-border);
+}
+
+.membership-adjustment-date-reset p {
+  margin: 0;
+}
+
+@media (761px <= width <= 1024px) {
+  .admin-shell:has(> .admin-brand) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+  }
+
+  .admin-shell > .sidebar {
+    grid-column: 1 / -1;
+    padding: 8px var(--workspace-inset);
+  }
+
+  .admin-shell > .admin-main {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 760px) {
+  .admin-shell {
+    --workspace-gap: 14px;
+    --workspace-inset: 16px;
+  }
+
+  .admin-main .page-content {
+    padding-block: 18px 28px;
+  }
+
+  .admin-main .admin-title-skeleton + .page-skeleton {
+    padding-block-start: 22px;
+  }
+
+  .admin-shell .page-heading {
+    align-items: center;
+    gap: 10px;
+    margin-block-end: 16px;
+  }
+
+  .admin-shell .page-heading h1,
+  .account-page h1 {
+    font-size: 23px;
+  }
+
+  .admin-shell .stats-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-shell .stats-grid .stat-card + .stat-card {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--ui-border);
+  }
+
+  .login-page .login-panel {
+    display: block;
+  }
+
+  .login-panel .login-brand {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    padding: 14px 20px;
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--ui-border);
+    font-size: 21px;
+  }
+
+  .login-panel .login-brand .brand-caption {
+    flex-basis: auto;
+    margin-inline-start: 4px;
+  }
+
+  .login-panel .login-card {
+    margin-inline: auto;
+  }
+
+  .membership-adjustment-date-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

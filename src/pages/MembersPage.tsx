@@ -105,15 +105,21 @@ function PreviewMembersPage() {
             {sorted.map((member) => (
               <tr key={member.id}>
                 <td>
-                  <strong>{member.name}</strong>
-                  {member.membership?.terms?.type === 'sessions' && (
-                    <span className="member-directory-mobile-status" aria-hidden="true">
+                  <div className="member-directory-identity">
+                    <strong>{member.name}</strong>
+                    <span
+                      className="member-directory-mobile-status"
+                      data-session-balance={
+                        member.membership?.terms?.type === 'sessions' || undefined
+                      }
+                      aria-hidden="true"
+                    >
                       <MemberDirectoryStatus
                         status={member.membershipStatus}
-                        terms={member.membership.terms}
+                        terms={member.membership?.terms}
                       />
                     </span>
-                  )}
+                  </div>
                 </td>
                 <td>{formatPhoneNumber(member.phone)}</td>
                 <td>

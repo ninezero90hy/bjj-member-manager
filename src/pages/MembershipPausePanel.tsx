@@ -1,7 +1,6 @@
 import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
-import { Textarea } from '../components/ui/textarea'
 import { useId, useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
@@ -230,9 +229,9 @@ export function MembershipPausePanel({
                   </div>
                 </dl>
               )}
-              <label>
+              <label className="form-field-wide">
                 휴회 사유(선택)
-                <Textarea
+                <Input
                   maxLength={2000}
                   value={input.reason}
                   onChange={(event) =>

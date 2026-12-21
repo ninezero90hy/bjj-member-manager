@@ -237,17 +237,19 @@ export function AdminLayout({
           </AdminMobileHeader>
         )}
         {!compactHeader && (
+          <Link to={adminPath} className="brand admin-brand">
+            <BrandMark size={32} />
+            <span>
+              MAT<span className="brand-caption">주짓수 도장 관리</span>
+            </span>
+          </Link>
+        )}
+        {!compactHeader && (
           <header
             ref={desktopHeader}
             className="topbar"
             style={{ minHeight: returning ? desktopHeaderHeight : undefined }}
           >
-            <Link to={adminPath} className="brand">
-              <BrandMark size={32} />
-              <span>
-                MAT<span className="brand-caption">주짓수 도장 관리</span>
-              </span>
-            </Link>
             {!returning && (
               <label className="branch-selector" data-return-protected>
                 <span className="branch-selector-label">관리 지점</span>

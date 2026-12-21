@@ -2,7 +2,6 @@ import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
 import { Input } from '../components/ui/input'
-import { Textarea } from '../components/ui/textarea'
 import { useId, useState, type RefObject } from 'react'
 import { DUPLICATE_MEMBER_REGISTRATION, type ManagedMember } from '../domain/memberManagement'
 import { handledAdminMutationRejection } from '../hooks/useAdminMutation'
@@ -140,13 +139,12 @@ export function MemberChangePanel({
                 </p>
               )}
             </div>
-            <label>
+            <label className="form-field-wide">
               메모
-              <Textarea
+              <Input
                 disabled={mutation.locked}
-                rows={3}
                 maxLength={2000}
-                value={input.note}
+                value={input.note.replace(/\r\n?|\n/g, ' ')}
                 onChange={(event) => setInput({ ...input, note: event.target.value })}
               />
             </label>

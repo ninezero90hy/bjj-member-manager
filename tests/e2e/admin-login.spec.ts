@@ -424,7 +424,7 @@ for (const entryPath of ['/login', '/admin/suwon']) {
       await expect(progress).toHaveCount(0)
       await expect(page.getByRole('button', { name: '가상 Google 로그인' })).toBeVisible()
       await expect(page).toHaveURL(/\/login$/)
-      await expect(page.locator('.login-brand')).toHaveText('MAT')
+      await expect(page.locator('.login-brand')).toHaveText(/MAT\s*주짓수 도장 관리/)
       await expect(page.locator('.login-brand img')).toHaveAttribute('src', '/mat-brand.png')
       await expect(page.getByRole('heading', { name: '관리자 로그인', exact: true })).toBeFocused()
       await expect(page.getByRole('link', { name: '키오스크 지점 선택' })).toHaveAttribute(

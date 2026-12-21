@@ -55,10 +55,11 @@ function LoginPanel({
   return (
     <main className="login-page">
       <section className="login-panel" aria-labelledby="login-heading">
+        <p className="login-brand">
+          <BrandMark size={40} /> MAT
+          <span className="brand-caption">주짓수 도장 관리</span>
+        </p>
         <Card className="login-card">
-          <p className="login-brand">
-            <BrandMark size={32} /> MAT
-          </p>
           <h1 id="login-heading" ref={heading} tabIndex={-1}>
             {title}
           </h1>

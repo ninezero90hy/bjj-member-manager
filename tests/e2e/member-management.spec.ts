@@ -3068,7 +3068,7 @@ test('회원 정보 수정 모달은 닫기·탭 이동 후 초안과 포커스�
     name: '저장 전 합성 이름',
     phone: '01099998888',
     registeredDate: member.registeredDate,
-    note: '아직 저장하지 않은 합성 초안\n두 번째 줄',
+    note: '아직 저장하지 않은 합성 초안 두 번째 문장',
   }
   await page.goto(`/admin/suwon/members/${member.id}`)
   const trigger = page.getByRole('button', { name: '회원 정보 수정', exact: true })
@@ -3634,9 +3634,9 @@ test('다른 회원으로 이동하면 이전 회원 요약·초안을 제거하
     nextMember.note,
   )
   expect(
-    await page.locator('textarea').evaluateAll((inputs) =>
+    await page.locator('input').evaluateAll((inputs) =>
       inputs.some((input) => {
-        if (!(input instanceof HTMLTextAreaElement)) throw new Error('회원 메모 관측 실패')
+        if (!(input instanceof HTMLInputElement)) throw new Error('회원 메모 관측 실패')
         return input.value === '이전 회원의 저장하지 않은 합성 초안'
       }),
     ),
@@ -3717,7 +3717,7 @@ test('회원 등록 모달은 저장 전 초안과 포커스를 보존하고 좁
     name: '저장 전 가상 회원',
     phone: '010-1111-5678',
     registeredDate: '2026-10-06',
-    note: '아직 저장하지 않은 합성 메모\n두 번째 줄',
+    note: '아직 저장하지 않은 합성 메모 두 번째 문장',
   }
   await page.goto('/admin/suwon/members')
   const trigger = page.getByRole('button', { name: '회원 등록', exact: true })
@@ -6312,11 +6312,9 @@ for (const scenario of ['권한 회수', '회원 전환'] as const) {
     await expect(page.getByText('보호 원사유')).toHaveCount(0)
     expect(
       await page
-        .locator('textarea')
+        .locator('input')
         .evaluateAll((inputs) =>
-          inputs.some(
-            (input) => input instanceof HTMLTextAreaElement && input.value === '보호 초안',
-          ),
+          inputs.some((input) => input instanceof HTMLInputElement && input.value === '보호 초안'),
         ),
     ).toBe(false)
     expect(writes).toBe(1)
@@ -7335,6 +7333,13 @@ test('#307 달력은 앞뒤 순서와 구매 개월 전체가 들어가는 시�
   await start.fill('2027-01-10')
   await expect(end).toHaveValue('2027-02-09')
   await form.getByLabel('변경 사유').fill('가상 시작일 확인')
+  const dateFields = form.getByRole('group', { name: '변경할 이용기간' })
+  await dateFields.getByRole('button', { name: '두 날짜 되돌리기' }).click()
+  await expect(start).toHaveValue('2027-01-07')
+  await expect(start).toBeFocused()
+  await expect(end).toHaveValue('2027-02-06')
+  await expect(form.getByLabel('변경 사유')).toHaveValue('가상 시작일 확인')
+  await start.fill('2027-01-10')
   await form.getByRole('checkbox').check()
   await expect(save).toBeEnabled()
   for (const rejected of ['2027-01-11', '2027-03-10']) {

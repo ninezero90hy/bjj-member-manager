@@ -8,7 +8,6 @@ import {
 } from '../services/adminInPageNavigation'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
-import { Textarea } from '../components/ui/textarea'
 import { Table } from '../components/ui/table'
 import { Card } from '../components/ui/card'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -243,11 +242,10 @@ function MemberRegistrationForm({
               />
               {fieldError('registeredDate')}
             </label>
-            <label>
+            <label className="form-field-wide">
               메모
-              <Textarea
+              <Input
                 disabled={registration.locked}
-                rows={3}
                 maxLength={2000}
                 aria-label="메모"
                 {...errorAttributes('note')}
@@ -358,15 +356,21 @@ export function ManagedMembersPage() {
             {sorted.map((member) => (
               <tr key={member.id}>
                 <td>
-                  <strong>{member.name}</strong>
-                  {member.membership?.terms?.type === 'sessions' && (
-                    <span className="member-directory-mobile-status" aria-hidden="true">
+                  <div className="member-directory-identity">
+                    <strong>{member.name}</strong>
+                    <span
+                      className="member-directory-mobile-status"
+                      data-session-balance={
+                        member.membership?.terms?.type === 'sessions' || undefined
+                      }
+                      aria-hidden="true"
+                    >
                       <MemberDirectoryStatus
                         status={member.status}
-                        terms={member.membership.terms}
+                        terms={member.membership?.terms}
                       />
                     </span>
-                  )}
+                  </div>
                 </td>
                 <td>{formatPhoneNumber(member.phone)}</td>
                 <td>{member.registeredDate}</td>
