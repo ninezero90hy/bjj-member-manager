@@ -1242,6 +1242,12 @@ test('#291 탈퇴가 확인되면 정정 창을 닫고 출석 기록을 조회 �
   await memberDetail(page)
   let withdrawn = false
   let saves = 0
+  let attendanceReads = 0
+  const latestEntry: AttendanceEntry = {
+    ...storedEntry,
+    checkedInAt: `${date}T00:10:00.000Z`,
+    version: 2,
+  }
   await page.route('**/api/admin/dojos/rouge-suwon/members/member', (route) =>
     route.fulfill({
       json: {
@@ -1254,17 +1260,18 @@ test('#291 탈퇴가 확인되면 정정 창을 닫고 출석 기록을 조회 �
       },
     }),
   )
-  await page.route('**/members/member/attendances', (route) =>
-    route.fulfill({
+  await page.route('**/members/member/attendances', (route) => {
+    attendanceReads += 1
+    return route.fulfill({
       json: {
         branchId: profile.branchId,
         memberId: profile.id,
         date: null,
         today: date,
-        entries: [storedEntry],
+        entries: [withdrawn ? latestEntry : storedEntry],
       },
-    }),
-  )
+    })
+  })
   await page.route(`**/members/member/attendances/${storedEntry.id}`, (route) => {
     saves += 1
     withdrawn = true
@@ -1279,7 +1286,10 @@ test('#291 탈퇴가 확인되면 정정 창을 닫고 출석 기록을 조회 �
   await form.getByRole('button', { name: '저장', exact: true }).click()
   const notice = page.getByRole('alertdialog')
   await expect(notice).toContainText('탈퇴한 회원은 변경할 수 없어요.')
+  const readsBeforeAcknowledgment = attendanceReads
   await notice.getByRole('button', { name: '확인', exact: true }).click()
+  await expect.poll(() => attendanceReads).toBeGreaterThan(readsBeforeAcknowledgment)
+  await expect(page.getByRole('table', { name: '출석 기록', exact: true })).toContainText('09:10')
   await expect(form).toHaveCount(0)
   await expect(opener).toHaveCount(0)
   await expect(page.getByRole('region', { name: '회원 출석 이력', exact: true })).toContainText(

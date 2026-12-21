@@ -408,7 +408,7 @@ export function createAdminAttendanceStore(
       )
       const replay = await replayResult(database, actor, dojoId, key, hash, now)
       if (replay) return replay
-      const before = await database
+      const current = await database
         .withSession('first-primary')
         .prepare(
           `SELECT a.id,a.member_id AS memberId,a.attendance_date AS attendanceDate,a.checked_in_at AS checkedInAt,a.source,a.reason,a.version,m.withdrawn_at AS withdrawnAt FROM attendances a JOIN members m ON m.dojo_id=a.dojo_id AND m.id=a.member_id WHERE a.dojo_id=? AND a.member_id=? AND a.id=? AND ${CURRENT_MEMBER_ACTOR}`,
@@ -424,8 +424,9 @@ export function createAdminAttendanceStore(
           now,
         )
         .first<AttendanceSnapshot & { withdrawnAt: string | null }>()
-      if (!before) throw new AuthError('NOT_FOUND', '출석 기록을 찾을 수 없습니다.', 404)
-      if (before.withdrawnAt) {
+      if (!current) throw new AuthError('NOT_FOUND', '출석 기록을 찾을 수 없습니다.', 404)
+      const { withdrawnAt, ...before } = current
+      if (withdrawnAt) {
         const latest = await replayResult(database, actor, dojoId, key, hash, now)
         if (latest) return latest
         throw new AuthError(

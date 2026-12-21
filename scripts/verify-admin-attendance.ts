@@ -252,8 +252,21 @@ export async function verifyAdminAttendanceWrites(database: D1Database, actor: M
   assert(changed)
   assert.equal(changed.recordedById, actor.adminId)
   assert.equal(changed.reason, correction.reason)
-  assert.equal(JSON.parse(changed.beforeJson ?? '{}').checkedInAt, first.checkedInAt)
-  assert.equal(JSON.parse(changed.afterJson).checkedInAt, correction.checkedInAt)
+  const beforeCorrection = JSON.parse(changed.beforeJson ?? '{}')
+  const afterCorrection = JSON.parse(changed.afterJson)
+  const snapshotKeys = [
+    'attendanceDate',
+    'checkedInAt',
+    'id',
+    'memberId',
+    'reason',
+    'source',
+    'version',
+  ]
+  assert.deepEqual(Object.keys(beforeCorrection).sort(), snapshotKeys)
+  assert.deepEqual(Object.keys(afterCorrection).sort(), snapshotKeys)
+  assert.equal(beforeCorrection.checkedInAt, first.checkedInAt)
+  assert.equal(afterCorrection.checkedInAt, correction.checkedInAt)
   assert.deepEqual(
     await store.checkIn(actor, 'rouge-suwon', fixture.memberId, input, key, today, now),
     { ...first, replayed: true },
