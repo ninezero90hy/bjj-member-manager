@@ -832,6 +832,14 @@ async function verifyMemberEditDuplicates(database: D1Database, actor: MemberAct
 
   const alternate = await register('alternate', '가상 동시 수정', '01080010104')
   const newIdentity = fixture('가상 동시에 나온 이름', '01080010105')
+  const readRaceAudits = async () =>
+    (
+      await database
+        .prepare(
+          "SELECT id,operation,target_id AS targetId FROM audit_logs WHERE operation IN ('member_register','member_edit')",
+        )
+        .all<{ id: string; operation: string; targetId: string }>()
+    ).results
   for (const withRegistration of [false, true]) {
     const label = withRegistration ? 'create' : 'edit'
     const shared = { ...newIdentity, phone: withRegistration ? '01080010106' : newIdentity.phone }
@@ -848,6 +856,7 @@ async function verifyMemberEditDuplicates(database: D1Database, actor: MemberAct
             'identity-peer-edit',
             NOW,
           )
+    const previousAuditIds = new Set((await readRaceAudits()).map(({ id }) => id))
     const outcomes = await Promise.allSettled([
       changes.edit(
         actor,
@@ -865,6 +874,19 @@ async function verifyMemberEditDuplicates(database: D1Database, actor: MemberAct
         const error: unknown = outcome.reason
         assert(error instanceof AuthError && error.code === 'DUPLICATE_MEMBER')
       }
+    const winner = outcomes.find((outcome) => outcome.status === 'fulfilled')
+    assert(winner?.status === 'fulfilled')
+    const registered = 'id' in winner.value
+    const newAudits = (await readRaceAudits()).filter(({ id }) => !previousAuditIds.has(id))
+    assert.deepEqual(
+      newAudits.map(({ operation, targetId }) => ({ operation, targetId })),
+      [
+        {
+          operation: registered ? 'member_register' : 'member_edit',
+          targetId: registered ? winner.value.id : winner.value.targetId,
+        },
+      ],
+    )
     const peers = await database
       .prepare(
         'SELECT count(*) AS total FROM members WHERE dojo_id=? AND phone=? AND name=? AND withdrawn_at IS NULL',
