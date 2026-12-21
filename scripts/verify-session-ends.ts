@@ -679,6 +679,18 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
       periodId: previousPeriod,
       periodVersion: ended.currentPeriodVersion,
     }
+    // #307: 최신 소진 버전을 사용해 폐기된 경로가 아닌 현행 기능의 자격 거절을 확인한다.
+    const exhaustedExtension = await mutation(
+      'membership-schedule',
+      'current-extension-after-end',
+      { ...expiredVersion, endDate: EXTENSION_END, reason: ADJUSTMENT_REASON },
+      BEFORE_MIDNIGHT,
+      'PATCH',
+    )
+    assert.equal(exhaustedExtension.status, 409, source)
+    assert.match(await exhaustedExtension.text(), /현재 이용기간의 변경 자격/, source)
+    assert.deepEqual(await lookup(), ended)
+    assert.deepEqual(await history.read(actor, DOJO, member.id, 1, BEFORE_MIDNIGHT), endedHistory)
     if (repurchaseType === 'months') {
       const monthlyProduct = await products.create(
         actor,

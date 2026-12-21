@@ -14,7 +14,7 @@ import { parseMembershipRefund } from '../../src/domain/membershipRefund.ts'
 import { createMembershipRefundStore } from '../memberships/refunds.ts'
 import { parseMembershipCompensation } from '../../src/domain/membershipCompensation.ts'
 import { parseMembershipAdjustment } from '../../src/domain/membershipAdjustment.ts'
-import { createMembershipAdjustmentStore } from '../memberships/adjustments.ts'
+import { createMembershipAdjustmentStore, ScheduleDateError } from '../memberships/adjustments.ts'
 import { createMembershipPurchaseStore } from '../memberships/purchases.ts'
 import { parsePurchaseInput } from '../../src/domain/membershipPurchase.ts'
 import { parseMemberEdit, parseMemberWithdrawal } from '../../src/domain/memberChanges.ts'
@@ -346,6 +346,11 @@ export async function memberManagementResponse(
       201,
     )
   } catch (error) {
+    if (error instanceof ScheduleDateError)
+      return authJson(
+        { code: error.code, message: error.message, field: error.field },
+        error.status,
+      )
     if (error instanceof AuthError)
       return authJson({ code: error.code, message: error.message }, error.status)
     if (error instanceof RangeError)

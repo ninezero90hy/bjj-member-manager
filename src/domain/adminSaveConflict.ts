@@ -1,5 +1,6 @@
 export type AdminSaveConflict =
   | 'changed'
+  | 'schedule-rejected'
   | 'reload-failed'
   | 'paused'
   | 'purchase-paused'

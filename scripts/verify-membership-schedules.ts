@@ -196,7 +196,7 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
         assert.equal(response.body.code, code)
       }
     }
-    async function attend(memberId: string, day: string, kiosk: boolean) {
+    async function attend(memberId: string, day: string, kiosk: boolean, terminal = device) {
       const key = crypto.randomUUID()
       const fixed = { ...environment, TEST_TODAY: day }
       if (!kiosk) {
@@ -220,7 +220,7 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
         )
         .bind(
           await credentialHash(token),
-          device.deviceId,
+          terminal.deviceId,
           BRANCH,
           crypto.randomUUID(),
           memberId,
@@ -233,7 +233,7 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
           method: 'POST',
           headers: {
             Origin: ORIGIN,
-            Cookie: `bjj_kiosk=${device.credential}`,
+            Cookie: `bjj_kiosk=${terminal.credential}`,
             'Content-Type': 'application/json',
             'Idempotency-Key': key,
             'X-Bjj-Kiosk-Receipt-Terms': '1',
@@ -247,40 +247,171 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
       return { status: response.status, body: await response.json() }
     }
 
+    // #307: 두 전환 방향을 이전 출석 0·2·3일과 다음 주 경계에서 독립적으로 확인한다.
     for (const [index, from] of offered.entries()) {
       const to = offered[1 - index]
-      const memberId = await addMember(`전환 ${index}`, `0108811773${index}`)
-      await assertCode(await buy(memberId, from.targetId), 200)
-      await assertCode(await change(memberId, FIRST_DAY, { endDate: '2026-10-14' }), 200)
-      await assertCode(await buy(memberId, to.targetId), 200)
-      await assertCode(await buy(memberId, to.targetId), 409, 'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED')
-      for (const [dayIndex, day] of ['2026-10-12', '2026-10-13', '2026-10-14'].entries())
-        await assertCode(await attend(memberId, day, dayIndex % 2 === 0), 200)
-      const expected = index === 0 ? 200 : 409
-      const boundary = await attend(memberId, '2026-10-15', true)
-      await assertCode(boundary, expected, index ? 'MEMBERSHIP_WEEKLY_LIMIT' : undefined)
-      if (index === 0) {
-        assert(boundary.body && typeof boundary.body === 'object')
-        assert('weeklyAttendanceDays' in boundary.body)
-        assert.equal(boundary.body.weeklyAttendanceDays, 7)
-      }
-      await assertCode(
-        await attend(memberId, '2026-10-16', false),
-        expected,
-        index ? 'MEMBERSHIP_WEEKLY_LIMIT' : undefined,
-      )
-      await assertCode(await attend(memberId, '2026-10-19', false), 200)
-      const rows = await database
-        .prepare(
-          'SELECT attendance_date AS day, weekly_attendance_days AS limitDays FROM attendances WHERE member_id=? ORDER BY attendance_date',
+      const [fromLimit, toLimit] = index === 0 ? [3, 7] : [7, 3]
+      for (const priorDays of [0, 2, 3]) {
+        const terminal = await attendanceFixture(database, actor, `010447709${index}${priorDays}`)
+        const memberId = await addMember(
+          `전환 ${index} ${priorDays}`,
+          `010881177${index}${priorDays}`,
         )
-        .bind(memberId)
-        .all<{ day: string; limitDays: number }>()
-      assert.deepEqual(
-        rows.results.map((row) => row.limitDays),
-        index === 0 ? [3, 3, 3, 7, 7, 7] : [7, 7, 7, 3],
-      )
+        await assertCode(await buy(memberId, from.targetId), 200)
+        await assertCode(await change(memberId, FIRST_DAY, { endDate: '2026-10-14' }), 200)
+        await assertCode(await buy(memberId, to.targetId), 200)
+        await assertCode(
+          await buy(memberId, to.targetId),
+          409,
+          'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED',
+        )
+        const stored: { day: string; limitDays: number }[] = []
+        for (const day of ['2026-10-12', '2026-10-13', '2026-10-14'].slice(0, priorDays)) {
+          await assertCode(await attend(memberId, day, false), 200)
+          stored.push({ day, limitDays: fromLimit })
+        }
+
+        for (const days of [
+          ['2026-10-15', '2026-10-16', '2026-10-17', '2026-10-18'],
+          ['2026-10-19', '2026-10-20', '2026-10-21', '2026-10-22'],
+        ]) {
+          const initialCount = days[0] === '2026-10-15' ? priorDays : 0
+          for (const [dayIndex, day] of days.entries()) {
+            const eligible = initialCount + dayIndex < toLimit
+            const kioskFirst = (priorDays + dayIndex) % 2 === 0
+            for (const kiosk of [kioskFirst, !kioskFirst]) {
+              const result = await attend(memberId, day, kiosk, terminal)
+              await assertCode(
+                result,
+                eligible ? 200 : 409,
+                eligible ? undefined : 'MEMBERSHIP_WEEKLY_LIMIT',
+              )
+            }
+            if (eligible) stored.push({ day, limitDays: toLimit })
+          }
+        }
+        const rows = await database
+          .prepare(
+            'SELECT attendance_date AS day, weekly_attendance_days AS limitDays FROM attendances WHERE member_id=? ORDER BY attendance_date',
+          )
+          .bind(memberId)
+          .all<{ day: string; limitDays: number }>()
+        assert.deepEqual(rows.results, stored)
+      }
     }
+
+    // 기존 자료처럼 예약권이 둘인 상태를 만든 뒤 첫 예약권 시작 전 날짜로 검증한다.
+    const orderedMember = await addMember('예약권 순서', '01088117907')
+    await assertCode(await buy(orderedMember, offered[0].targetId), 200)
+    await assertCode(await change(orderedMember, FIRST_DAY, { endDate: '2026-10-14' }), 200)
+    await assertCode(await buy(orderedMember, offered[1].targetId), 200)
+    const firstAdvance = (await getRows(orderedMember))[1]
+    await assertCode(
+      await change(orderedMember, FIRST_DAY, {
+        scheduleId: firstAdvance.id,
+        startDate: '2026-11-20',
+        endDate: '2026-12-19',
+      }),
+      200,
+    )
+    await assertCode(await buy(orderedMember, offered[0].targetId, '2026-11-20'), 200)
+    await assertCode(await attend(orderedMember, '2026-10-13', true), 200)
+    const ordered = await getRows(orderedMember)
+    const laterAdvance = ordered[2]
+    // 이관된 일정과 원구매 정렬이 다른 자료도 날짜가 실제 앞뒤를 결정한다.
+    await database
+      .prepare('UPDATE membership_purchases SET purchased_at=? WHERE id=?')
+      .bind('2026-10-06T00:00:00.000Z', laterAdvance.purchaseId)
+      .run()
+    const originalPurchaseOrder = await database
+      .prepare('SELECT id FROM membership_purchases WHERE member_id=? ORDER BY purchased_at, id')
+      .bind(orderedMember)
+      .all<{ id: string }>()
+    assert.equal(originalPurchaseOrder.results[0]?.id, laterAdvance.purchaseId)
+    const retained = () =>
+      database
+        .batch([
+          database
+            .prepare('SELECT * FROM membership_purchases WHERE member_id=? ORDER BY id')
+            .bind(orderedMember),
+          database
+            .prepare('SELECT * FROM attendances WHERE member_id=? ORDER BY id')
+            .bind(orderedMember),
+        ])
+        .then((rows) => rows.map((row) => row.results))
+    const changeCounts = () =>
+      database
+        .prepare(
+          `SELECT
+            (SELECT count(*) FROM membership_period_changes WHERE member_id=? AND kind='adjustment') AS period,
+            (SELECT count(*) FROM membership_schedule_changes c JOIN membership_schedules s
+              ON s.id=c.schedule_id WHERE s.member_id=? AND c.operation='direct') AS schedule`,
+        )
+        .bind(orderedMember, orderedMember)
+        .first<{ period: number; schedule: number }>()
+    const originals = await retained()
+    const countBefore = await changeCounts()
+    assert(countBefore)
+    for (const draft of [
+      { scheduleId: firstAdvance.id, startDate: '2027-01-20', endDate: '2027-02-19' },
+      { scheduleId: laterAdvance.id, startDate: '2026-10-15', endDate: '2026-11-14' },
+      { scheduleId: firstAdvance.id, startDate: '2026-11-21', endDate: '2026-12-20' },
+    ]) {
+      const result = await change(orderedMember, FIRST_DAY, draft)
+      await assertCode(result, 409, 'CONFLICT')
+      assert(result.body && typeof result.body === 'object' && 'field' in result.body)
+      assert.equal(result.body.field, 'startDate')
+    }
+    assert.deepEqual(await getRows(orderedMember), ordered)
+    assert.deepEqual(await changeCounts(), countBefore)
+
+    const validDates = {
+      scheduleId: firstAdvance.id,
+      startDate: '2026-11-19',
+      endDate: '2026-12-18',
+    }
+    const stale = {
+      ...(await version(orderedMember, FIRST_DAY)),
+      ...validDates,
+      reason: '오래된 일정 조정',
+    }
+    await assertCode(await change(orderedMember, FIRST_DAY, validDates), 200)
+    await assertCode(
+      await mutate(orderedMember, 'membership-schedule', FIRST_DAY, stale, 'PATCH'),
+      409,
+      'CONFLICT',
+    )
+    const started = await change(orderedMember, '2026-11-19', {
+      scheduleId: firstAdvance.id,
+      startDate: '2026-11-19',
+      endDate: '2026-12-19',
+      expectedPending: true,
+    })
+    await assertCode(started, 409, 'CONFLICT')
+    assert(started.body && typeof started.body === 'object' && 'field' in started.body)
+    assert.equal(started.body.field, 'startDate')
+    assert.deepEqual(await getRows(orderedMember), [
+      ordered[0],
+      {
+        ...ordered[1],
+        startDate: validDates.startDate,
+        endDate: validDates.endDate,
+        protectedEndDate: validDates.endDate,
+      },
+      ordered[2],
+    ])
+    assert.deepEqual(await changeCounts(), {
+      period: countBefore.period + 1,
+      schedule: countBefore.schedule + 1,
+    })
+    assert.deepEqual(await retained(), originals)
+    await assertCode(
+      await change(orderedMember, '2026-11-19', {
+        scheduleId: firstAdvance.id,
+        endDate: '2026-12-19',
+      }),
+      200,
+    )
 
     const memberId = await addMember('휴회, 공백, 일정 변경', '01088117760')
     await assertCode(await buy(memberId, offered[0].targetId), 200)

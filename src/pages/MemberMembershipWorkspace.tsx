@@ -91,7 +91,7 @@ export function MemberSummaryHeading({
                 )}
                 {(member.status === 'active' || nextSchedule?.isAdvance) && (
                   <MembershipAdjustmentPanel
-                    key={`adjustment:${scope}`}
+                    key={`adjustment:${member.branchId}:${member.id}`}
                     member={member}
                     today={today}
                     pauseRestriction={pauseRestriction}
