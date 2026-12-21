@@ -212,7 +212,8 @@ export function createMemberChangeStore(database: D1Database) {
               now,
             )
             .first<{ name: string; phone: string; peerNames: string }>()
-          if (!current) throw error
+          // 첫 예약과 재조회 사이에 같은 키가 확정되면 저장된 영수증을 반환한다.
+          if (!current) return change(actor, dojoId, memberId, edit, key, now, identity)
           const sameIdentity =
             current.phone === edit.phone && kioskNameComparisonKey(current.name) === requestedName
           const knownNames = nonWithdrawnNames(current.peerNames)

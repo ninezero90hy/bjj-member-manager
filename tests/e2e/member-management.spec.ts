@@ -2870,7 +2870,7 @@ test('#287 수정한 이름과 전화번호가 중복되면 전화번호 아래�
   const editor = page.getByRole('dialog', { name: '회원 정보 수정' })
   const name = editor.getByLabel('이름', { exact: true })
   const phone = editor.getByLabel('전화번호', { exact: true })
-  const note = editor.getByLabel('메모', { exact: true })
+  const note = editor.getByRole('textbox', { name: '메모', exact: true })
   const save = editor.getByRole('button', { name: '저장', exact: true })
   await name.fill('가상 중복 회원')
   await phone.fill('01012345789')

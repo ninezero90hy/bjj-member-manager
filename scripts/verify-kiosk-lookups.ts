@@ -231,7 +231,13 @@ export async function verifyKioskPrivacy(database: D1Database, actor: MemberActo
     GOOGLE_CLIENT_ID: 'local-test',
     AUTH_ORIGIN: ORIGIN,
   }
-  const insertMember = (id: string, branch: string, name: string, lastFour: string) =>
+  const insertMember = (
+    id: string,
+    branch: string,
+    name: string,
+    lastFour: string,
+    prefix = '0108888',
+  ) =>
     database
       .prepare(
         'INSERT INTO members(id,dojo_id,name,phone,phone_last4,notes,registered_date,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)',
@@ -240,7 +246,7 @@ export async function verifyKioskPrivacy(database: D1Database, actor: MemberActo
         id,
         branch,
         name,
-        `0108888${lastFour}`,
+        `${prefix}${lastFour}`,
         lastFour,
         '태블릿에 노출되면 안 되는 개인 메모',
         '2026-10-07',
@@ -337,7 +343,8 @@ export async function verifyKioskPrivacy(database: D1Database, actor: MemberActo
     { lastFour: '7702', names: ['합성 가', '합성  가'] },
   ]
   for (const { lastFour, names } of equivalentNames) {
-    for (const name of names) await insertMember(crypto.randomUUID(), 'rouge-suwon', name, lastFour)
+    for (const [index, name] of names.entries())
+      await insertMember(crypto.randomUUID(), 'rouge-suwon', name, lastFour, `010888${index}`)
     assert.deepEqual(await lookup(lastFour), { outcome: 'manager_required', candidates: [] })
     const tokens = await database
       .prepare('SELECT token_hash FROM kiosk_selection_tokens WHERE device_id=?')
