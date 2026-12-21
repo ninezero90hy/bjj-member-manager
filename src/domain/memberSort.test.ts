@@ -94,3 +94,47 @@ it('만료 임박 정렬은 오늘을 포함하는 환불·탈퇴되지 않은 �
   expect(sortEndDate({ membership: { ...membership, status: 'refunded' } }, today)).toBeUndefined()
   expect(sortEndDate({ membership, withdrawnAt: '2024-01-02T01:00:00Z' }, today)).toBeUndefined()
 })
+
+it('#292 만료 임박순에서는 소진·이관 0회를 날짜 만료와 함께 뒤에서 이름순으로 정렬한다', () => {
+  const today = '2026-12-13'
+  const base = { status: 'active' as const, startDate: '2026-12-01' }
+  const rows = [
+    {
+      id: 'exhausted',
+      name: '다정',
+      membership: {
+        ...base,
+        endDate: today,
+        terms: { type: 'sessions' as const, remainingSessions: 0 },
+      },
+    },
+    { id: 'expired', name: '나정', membership: { ...base, endDate: '2026-12-12' } },
+    {
+      id: 'imported',
+      name: '가정',
+      membership: {
+        ...base,
+        endDate: '2026-12-31',
+        terms: { type: 'sessions' as const, remainingSessions: 0 },
+      },
+    },
+    { id: 'active-later', name: '한별', membership: { ...base, endDate: '2026-12-23' } },
+    {
+      id: 'active-earlier',
+      name: '하람',
+      membership: {
+        ...base,
+        endDate: today,
+        terms: { type: 'sessions' as const, remainingSessions: 1 },
+      },
+    },
+  ]
+  const sortable = rows.map((row) => ({ ...row, endDate: sortEndDate(row, today) }))
+  expect(sortMembers(sortable, 'expiry', today).map(({ id }) => id)).toEqual([
+    'active-earlier',
+    'active-later',
+    'imported',
+    'expired',
+    'exhausted',
+  ])
+})

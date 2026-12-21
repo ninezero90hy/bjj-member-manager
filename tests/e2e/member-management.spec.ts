@@ -468,6 +468,77 @@ test('#222 회원 목록의 소진 상태와 잔여가 모바일과 데스크톱
   await expect(desktopStatus).toBeInViewport()
 })
 
+for (const authenticated of [true, false]) {
+  test(`#292 ${authenticated ? '관리자' : '미리보기'} 회원 목록의 0회 회원은 만료 그룹에서 이름순으로 정렬한다`, async ({
+    page,
+  }) => {
+    const today = '2026-12-13'
+    const members: ManagedMember[] = [
+      {
+        ...member,
+        id: 'active-later',
+        name: '가상 가람',
+        status: 'active',
+        membership: previousPurchasePeriod('sessions', '2026-12-31', '2026-11-01', 2),
+      },
+      {
+        ...member,
+        id: 'date-expired',
+        name: '가상 하늘',
+        status: 'expired',
+        membership: previousPurchasePeriod('sessions', '2026-12-12', '2026-11-01', 3),
+      },
+      {
+        ...member,
+        id: 'imported-zero',
+        name: '가상 나래',
+        status: 'expired',
+        membership: previousPurchasePeriod('sessions', '2026-12-14', '2026-11-01', 0),
+      },
+      {
+        ...member,
+        id: 'active-sooner',
+        name: '가상 다솔',
+        status: 'active',
+        membership: previousPurchasePeriod('months', '2026-12-20', '2026-11-21', 0),
+      },
+    ]
+    if (authenticated) {
+      await mockSession(page)
+      await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) =>
+        route.fulfill({ json: { ...directory, members, today } }),
+      )
+    }
+    if (!authenticated) {
+      await page.route('**/api/preview/branches/rouge-suwon', (route) =>
+        route.fulfill({
+          json: {
+            branchId: member.branchId,
+            members,
+            products: [],
+            metadata: {
+              source: 'd1',
+              environment: 'test',
+              dataset: 'synthetic-v1',
+              loadedAt: `${today}T00:00:00.000Z`,
+              referenceDate: today,
+              today,
+            },
+          },
+        }),
+      )
+    }
+    await page.goto('/admin/suwon/members?sort=expiry')
+    await expect(page.getByRole('combobox', { name: '정렬', exact: true })).toHaveValue('expiry')
+    await expect(page.getByRole('table').locator('tbody td:first-child')).toHaveText([
+      /가상 다솔/,
+      /가상 가람/,
+      /가상 나래/,
+      /가상 하늘/,
+    ])
+  })
+}
+
 test('#222 소진일 당일 새 횟수권을 다음 날 시작하는 별도 기간으로 등록한다', async ({ page }) => {
   const today = '2026-12-13'
   const current: ManagedMember = {
