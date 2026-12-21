@@ -876,10 +876,14 @@ for (const { code, message, audible, status = 409 } of [
     message: '이번 주(월~일) 출석 한도에 도달했습니다. 운영자에게 문의해주세요.',
     audible: true,
   },
-  { code: 'INVALID_INPUT', message: '출석 저장 결과를 확인하지 못했습니다', audible: false },
   {
     code: 'INVALID_INPUT',
-    message: '출석 저장 결과를 확인하지 못했습니다',
+    message: '출석이 저장되지 않았습니다. 관리자에게 확인해주세요.',
+    audible: false,
+  },
+  {
+    code: 'INVALID_INPUT',
+    message: '출석이 저장되지 않았습니다. 관리자에게 확인해주세요.',
     audible: false,
     status: 400,
   },
@@ -891,7 +895,11 @@ for (const { code, message, audible, status = 409 } of [
   },
   { code: 'SELECTION_EXPIRED', message: '선택이 만료됐거나', audible: false },
   { code: 'ATTENDANCE_CHANGED', message: '저장 전에 이용 상태가 변경됐습니다', audible: false },
-  { code: 'UNKNOWN_CONFLICT', message: '출석 저장 결과를 확인하지 못했습니다', audible: false },
+  {
+    code: 'UNKNOWN_CONFLICT',
+    message: '출석이 저장되지 않았습니다. 관리자에게 확인해주세요.',
+    audible: false,
+  },
   {
     code: 'DEVICE_UNAUTHORIZED',
     message: '기기 연결이 해제됐거나 만료',
@@ -922,6 +930,28 @@ for (const { code, message, audible, status = 409 } of [
     await expect(page.getByRole('heading', { name: '이미 출석했습니다' })).toHaveCount(0)
     await expectPlayback(page, audible ? [UNAVAILABLE_SOUND] : [])
     expect(requests).toEqual([{ selectionToken: TOKEN_A }])
+  })
+}
+
+for (const status of [400, 409]) {
+  test(`#290 확정 거절 ${status}는 관리자 확인 안내와 처음으로 버튼을 표시한다`, async ({
+    page,
+  }) => {
+    let requests = 0
+    await page.route('**/api/kiosk/check-ins?branchId=*', (route) => {
+      requests += 1
+      return route.fulfill({ status, json: { code: 'UNRECOGNIZED' } })
+    })
+    await selectedKiosk(page)
+    await page.getByRole('button', { name: '출석 저장', exact: true }).click()
+    await expect(page.getByRole('heading', { name: '출석 미저장' })).toBeVisible()
+    await expect(page.getByRole('alert')).toContainText('관리자에게 확인해주세요.')
+    await expect(page.getByRole('button', { name: '같은 요청으로 다시 확인' })).toHaveCount(0)
+    const restart = page.getByRole('button', { name: '처음으로', exact: true })
+    await expect(restart).toBeFocused()
+    await restart.click()
+    await expect(page.getByRole('heading', { name: '출석 · 회원권 확인' })).toBeVisible()
+    expect(requests).toBe(1)
   })
 }
 

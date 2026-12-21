@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { saveKioskAttendance, type KioskAttendanceView } from '../services/kioskAttendance'
+import {
+  isConfirmedAttendanceRejection,
+  saveKioskAttendance,
+  type KioskAttendanceView,
+} from '../services/kioskAttendance'
 import { AdminAuthError } from '../services/adminAuth'
 import type { KioskSelection } from '../domain/kioskLookup'
 import type { PrepareKioskSound } from './useKioskSounds'
@@ -27,7 +31,8 @@ export function useKioskAttendance(
     [busy, setBusy] = useState(false)
   const [receipt, setReceipt] = useState<KioskAttendanceView>(),
     [exhausted, setExhausted] = useState<AttendanceSubject>(),
-    [error, setError] = useState('')
+    [error, setError] = useState(''),
+    [rejection, setRejection] = useState('')
   const clear = useCallback(() => {
     controller.current?.abort()
     controller.current = undefined
@@ -37,6 +42,7 @@ export function useKioskAttendance(
     setReceipt(undefined)
     setExhausted(undefined)
     setError('')
+    setRejection('')
   }, [])
   useEffect(
     () => () => {
@@ -72,13 +78,21 @@ export function useKioskAttendance(
         onUnauthorized()
         return
       }
-      if (failure instanceof AdminAuthError && [400, 403, 404, 409].includes(failure.status)) {
+      if (isConfirmedAttendanceRejection(failure)) {
         pending.current = undefined
         setHasPending(false)
         if (failure.status === 409 && MEMBERSHIP_REJECTIONS.has(failure.code))
           playSound?.('unavailable')
         if (failure.status === 409 && failure.code === 'MEMBERSHIP_SESSIONS_EXHAUSTED') {
           setExhausted(request.subject)
+          return
+        }
+        if (
+          !MEMBERSHIP_REJECTIONS.has(failure.code) &&
+          failure.code !== 'SELECTION_EXPIRED' &&
+          failure.code !== 'ATTENDANCE_CHANGED'
+        ) {
+          setRejection(failure.message)
           return
         }
       }
@@ -94,5 +108,5 @@ export function useKioskAttendance(
       }
     }
   }
-  return { hasPending, busy, receipt, exhausted, error, submit, clear }
+  return { hasPending, busy, receipt, exhausted, rejection, error, submit, clear }
 }

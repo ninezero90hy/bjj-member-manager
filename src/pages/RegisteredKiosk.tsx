@@ -57,6 +57,7 @@ export function RegisteredKiosk({
     if (hasPending) return '출석 저장 확인'
     if (receipt) return attendanceHeading(receipt)
     if (exhausted) return '출석 불가'
+    if (attendance.rejection) return '출석 미저장'
     if (selection) return '회원권 조회 결과'
     if (lookup) return lookupHeading(lookup)
     return '출석 · 회원권 확인'
@@ -232,6 +233,24 @@ export function RegisteredKiosk({
           <p className="helper-text">
             이미 저장됐을 수 있습니다. 다시 입력하면 오늘의 최초 출석 기록을 확인합니다.
           </p>
+        </div>
+      )
+    if (attendance.rejection)
+      return (
+        <div className="kiosk-result">
+          <h1>출석 미저장</h1>
+          <p className="form-error" role="alert">
+            {attendance.rejection}
+          </p>
+          <div className="kiosk-actions">
+            <Button
+              ref={nextAction}
+              className="button button-primary kiosk-next-action"
+              onClick={clear}
+            >
+              처음으로
+            </Button>
+          </div>
         </div>
       )
     if (receipt)
