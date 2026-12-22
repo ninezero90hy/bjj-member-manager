@@ -64,11 +64,6 @@ function LoginPanel({
             {title}
           </h1>
           {children}
-          <div className="login-kiosk-navigation">
-            <Link className="login-kiosk-link" to="/kiosk">
-              키오스크 지점 선택 <span aria-hidden="true">→</span>
-            </Link>
-          </div>
         </Card>
       </section>
     </main>

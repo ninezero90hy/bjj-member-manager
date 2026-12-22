@@ -8,6 +8,7 @@ export const featureGroups = [
     preview: [
       '자체 제공 Pretendard와 중립 공용 역할 토큰',
       '로그인·관리자 화면과 모달의 shadcn/ui Rhea · Neutral 스타일',
+      '관리자 로그인 카드의 오른쪽 영역 중앙 배치와 별도 출석 키오스크 진입',
       '회원·출석·설정·계정의 공용 컴포넌트와 관리자 모바일·PC 탐색',
       '회원 수정·태블릿 해제·연결 코드 창과 파란 출석 달력 표시 보존',
       '같은 /design-system/ 주소의 독립 가상 디자인 샘플',

@@ -498,10 +498,7 @@ for (const width of [1280, 390]) {
           'font-size',
           width === 390 ? '21px' : '28px',
         )
-        const link = panel.getByRole('link', { name: '키오스크 지점 선택', exact: true })
-        const bounds = await link.boundingBox()
-        expect(bounds?.width).toBeGreaterThanOrEqual(44)
-        expect(bounds?.height).toBeGreaterThanOrEqual(44)
+        await expect(panel.getByRole('link', { name: '키오스크 지점 선택' })).toHaveCount(0)
       }
       if (screen.name === 'kiosk') {
         const keys = page.getByRole('button', { name: /^숫자 \d$/ })
@@ -521,7 +518,7 @@ for (const width of [1280, 390]) {
   }
 }
 
-test('독립 로그인 오류는 역할 타이포와 키오스크 이동의 실제 조작 영역을 유지한다', async ({
+test('독립 로그인 오류는 역할 타이포와 재시도 버튼의 실제 조작 영역을 유지한다', async ({
   page,
 }) => {
   await page.route('**/api/admin/auth/config', (route) =>
@@ -534,16 +531,24 @@ test('독립 로그인 오류는 역할 타이포와 키오스크 이동의 실�
     await page.setViewportSize({ width, height: 900 })
     await expect(error).toHaveCSS('font-size', '14px')
     await expect(error).toHaveCSS('line-height', '21px')
-    const link = page.getByRole('link', { name: '키오스크 지점 선택', exact: true })
-    const bounds = await link.boundingBox()
+    const retry = page.getByRole('button', { name: '다시 확인', exact: true })
+    const bounds = await retry.boundingBox()
     expect(bounds?.width).toBeGreaterThanOrEqual(44)
     expect(bounds?.height).toBeGreaterThanOrEqual(44)
-    await link.focus()
-    await expect(link).toBeFocused()
+    await retry.focus()
+    await expect(retry).toBeFocused()
+    await expect(page.getByRole('link', { name: '키오스크 지점 선택' })).toHaveCount(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
   }
-  await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(/\/kiosk$/)
+  await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === '/api/admin/auth/config' && response.status() === 503,
+    ),
+    page.keyboard.press('Enter'),
+  ])
+  await expect(error).toBeVisible()
+  await expect(page).toHaveURL(/\/login$/)
 })
 
 for (const width of [768, 390]) {

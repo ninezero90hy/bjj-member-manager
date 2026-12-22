@@ -179,7 +179,9 @@
 
 .login-panel .login-card {
   align-self: center;
-  width: min(100%, 502px);
+  justify-self: center;
+  width: min(calc(100% - 32px), 502px);
+  margin-block: 16px;
   padding: clamp(20px, 5vw, 48px);
   background: var(--ui-card);
 }
@@ -188,10 +190,6 @@
   margin-block-end: 12px;
   font-size: clamp(25px, 3vw, 34px);
   line-height: 1.2;
-}
-
-.login-panel .login-kiosk-navigation {
-  margin-block-start: 24px;
 }
 
 .membership-adjustment-dates {
