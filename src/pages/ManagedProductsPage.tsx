@@ -97,6 +97,7 @@ function ProductForm({
   return (
     <AdminActionDialog
       open={open}
+      preservesDraft
       title={title}
       description={product ? `${branchName} · ${product.name}` : branchName}
       closeDisabled={mutation.locked || mutation.busy || refreshingConflict}

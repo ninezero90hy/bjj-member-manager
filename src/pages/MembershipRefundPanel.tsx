@@ -50,6 +50,7 @@ export function MembershipRefundPanel({
       <AdminActionDialog
         open={opened}
         title="환불 처리"
+        preservesDraft
         closeDisabled={mutation.locked || mutation.busy}
         onClose={() => setOpened(false)}
       >

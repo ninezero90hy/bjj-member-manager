@@ -40,6 +40,9 @@ async function nonfinancialSnapshot(database: D1Database) {
         'membership_schedules',
         'membership_schedule_changes',
         'payment_date_corrections',
+        'production_maintenance',
+        'production_maintenance_requests',
+        'production_maintenance_worker_versions',
       ].includes(table.name),
   )
   const snapshots: { name: string; sha256: string }[] = []
@@ -259,6 +262,23 @@ export async function verifyLegacyMoneyBackup(rehearsalRoot: string) {
       )
       .first<{ total: number }>()
     assert.equal(changed?.total, 0)
+    const maintenance = await database
+      .prepare(
+        'SELECT id, phase, operation_id, workflow_run, worker_version FROM production_maintenance',
+      )
+      .all()
+    assert.deepEqual(maintenance.results, [
+      { id: 1, phase: 'open', operation_id: null, workflow_run: null, worker_version: null },
+    ])
+    for (const table of [
+      'production_maintenance_requests',
+      'production_maintenance_worker_versions',
+    ]) {
+      const rows = await database
+        .prepare(`SELECT count(*) AS total FROM ${table}`)
+        .first<{ total: number }>()
+      assert.equal(rows?.total, 0, table)
+    }
     assert.deepEqual(await nonfinancialSnapshot(database), before.nonfinancial)
     for (const table of ['membership_products', 'membership_periods', 'membership_purchases']) {
       const converted = await database
@@ -281,6 +301,20 @@ export async function verifyLegacyMoneyBackup(rehearsalRoot: string) {
     assert.equal(priorAttendance?.total, 0)
     const business = await prepareBackupBusiness(database)
     await verifyMoneyRemoval(database)
+    const operationId = 'acb21afb-9741-4953-b281-4f9964c391ea'
+    await database.batch([
+      database
+        .prepare(
+          `UPDATE production_maintenance SET phase = 'failed', operation_id = ?,
+                  workflow_run = '333' WHERE id = 1`,
+        )
+        .bind(operationId),
+      database.prepare(`INSERT INTO production_maintenance_requests (id, kind, outcome)
+                  VALUES ('fixture-maintenance-request', 'kiosk-attendance', 'unknown')`),
+      database
+        .prepare('INSERT INTO production_maintenance_worker_versions (id) VALUES (?)')
+        .bind('e60d6ff6-a268-476a-8923-bf3aef3c662d'),
+    ])
     return {
       snapshot: await readDatabaseSnapshot(database),
       business,

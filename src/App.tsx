@@ -115,105 +115,115 @@ function revalidateUnlessSortOnly(args: ShouldRevalidateFunctionArgs) {
 }
 
 const routerHolder: { current?: ReturnType<typeof createBrowserRouter> } = {}
-const router = createBrowserRouter(
-  createRoutesFromElements(
-    <Route element={<Root />} HydrateFallback={InitialPage} errorElement={<RouteErrorPage />}>
-      <Route path="/" element={<Navigate to="/admin" replace />} />
-      <Route path="/login" element={<LoginPage />} />
-      <Route
-        id="admin-auth"
-        loader={async ({ request, context }) => {
-          const navigating =
-            !routerHolder.current || routerHolder.current.state.navigation.state !== 'idle'
-          const location = routerHolder.current?.state.navigation.location
-          const snapshot = adminSession.getSnapshot()
-          const internalRedirect =
-            snapshot.mode === 'authenticated' &&
-            consumeAdminLandingRedirect(
-              new URL(request.url).pathname,
-              snapshot.epoch,
-              location?.state,
+
+function getApplicationRouter() {
+  if (routerHolder.current) return routerHolder.current
+  const router = createBrowserRouter(
+    createRoutesFromElements(
+      <Route element={<Root />} HydrateFallback={InitialPage} errorElement={<RouteErrorPage />}>
+        <Route path="/" element={<Navigate to="/admin" replace />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route
+          id="admin-auth"
+          loader={async ({ request, context }) => {
+            const navigating =
+              !routerHolder.current || routerHolder.current.state.navigation.state !== 'idle'
+            const location = routerHolder.current?.state.navigation.location
+            const snapshot = adminSession.getSnapshot()
+            const internalRedirect =
+              snapshot.mode === 'authenticated' &&
+              consumeAdminLandingRedirect(
+                new URL(request.url).pathname,
+                snapshot.epoch,
+                location?.state,
+              )
+            const filterChange = isMemberFilterNavigation(
+              routerHolder.current?.state.location.pathname ?? '',
+              location,
             )
-          const filterChange = isMemberFilterNavigation(
-            routerHolder.current?.state.location.pathname ?? '',
-            location,
-          )
-          const state = await (navigating && !internalRedirect && !filterChange
-            ? beginAdminNavigation(request, context)
-            : adminSession.ready(request.signal))
-          return { epoch: state.epoch }
-        }}
-        shouldRevalidate={(args) => {
-          if (isSortOnly(args)) return false
-          return (
-            args.currentUrl.pathname !== args.nextUrl.pathname ||
-            args.currentUrl.search !== args.nextUrl.search ||
-            args.defaultShouldRevalidate
-          )
-        }}
-        element={<AdminAuthGate />}
-      >
-        <Route path="/admin/accounts" loader={loadAccountsRoute} element={<AdminAccountsPage />} />
-        <Route path="/admin" element={<AdminLandingPage />} />
-        <Route id={ADMIN_BRANCH_ROUTE_ID} path="/admin/:branchSlug" element={<AdminLayout />}>
-          <Route errorElement={<RouteErrorPage admin />}>
-            <Route
-              index
-              loader={loadDashboardRoute}
-              shouldRevalidate={revalidateUnlessSortOnly}
-              element={<DashboardPage />}
-            />
-            <Route
-              path="members"
-              loader={loadMembersRoute}
-              shouldRevalidate={revalidateUnlessSortOnly}
-              element={<MembersPage />}
-            />
-            <Route
-              path="members/:memberId"
-              loader={loadMembersRoute}
-              element={<MemberDetailPage />}
-            />
-            <Route
-              path="attendance"
-              loader={loadAttendanceRoute}
-              shouldRevalidate={revalidateUnlessSortOnly}
-              element={<AttendancePage />}
-            />
-            <Route path="settings" loader={loadSettingsRoute} element={<SettingsPage />} />
-            <Route path="development" element={<DevelopmentPage />} />
+            const state = await (navigating && !internalRedirect && !filterChange
+              ? beginAdminNavigation(request, context)
+              : adminSession.ready(request.signal))
+            return { epoch: state.epoch }
+          }}
+          shouldRevalidate={(args) => {
+            if (isSortOnly(args)) return false
+            return (
+              args.currentUrl.pathname !== args.nextUrl.pathname ||
+              args.currentUrl.search !== args.nextUrl.search ||
+              args.defaultShouldRevalidate
+            )
+          }}
+          element={<AdminAuthGate />}
+        >
+          <Route
+            path="/admin/accounts"
+            loader={loadAccountsRoute}
+            element={<AdminAccountsPage />}
+          />
+          <Route path="/admin" element={<AdminLandingPage />} />
+          <Route id={ADMIN_BRANCH_ROUTE_ID} path="/admin/:branchSlug" element={<AdminLayout />}>
+            <Route errorElement={<RouteErrorPage admin />}>
+              <Route
+                index
+                loader={loadDashboardRoute}
+                shouldRevalidate={revalidateUnlessSortOnly}
+                element={<DashboardPage />}
+              />
+              <Route
+                path="members"
+                loader={loadMembersRoute}
+                shouldRevalidate={revalidateUnlessSortOnly}
+                element={<MembersPage />}
+              />
+              <Route
+                path="members/:memberId"
+                loader={loadMembersRoute}
+                element={<MemberDetailPage />}
+              />
+              <Route
+                path="attendance"
+                loader={loadAttendanceRoute}
+                shouldRevalidate={revalidateUnlessSortOnly}
+                element={<AttendancePage />}
+              />
+              <Route path="settings" loader={loadSettingsRoute} element={<SettingsPage />} />
+              <Route path="development" element={<DevelopmentPage />} />
+            </Route>
           </Route>
         </Route>
-      </Route>
-      <Route path="/kiosk" element={<KioskBranchesPage />} />
-      <Route path="/kiosk/:branchSlug" element={<KioskPage />} />
-      <Route path="*" element={<NotFoundPage admin />} />
-    </Route>,
-  ),
-)
+        <Route path="/kiosk" element={<KioskBranchesPage />} />
+        <Route path="/kiosk/:branchSlug" element={<KioskPage />} />
+        <Route path="*" element={<NotFoundPage admin />} />
+      </Route>,
+    ),
+  )
 
-routerHolder.current = router
-configureAdminRouteNavigation(router.routes)
-const unsubscribeNavigation = observeAdminNavigation(router)
-let confirmedEpoch = adminSession.getSnapshot().epoch
-const unsubscribe = adminSession.subscribe(() => {
-  const state = adminSession.getSnapshot()
-  if (state.mode === 'loading' || state.epoch === confirmedEpoch) return
-  confirmedEpoch = state.epoch
-  if (adminSession.isPublishingNavigation()) return
-  void router.revalidate()
-})
-if (import.meta.hot)
-  import.meta.hot.dispose(() => {
-    unsubscribe()
-    unsubscribeNavigation()
-    router.dispose()
+  routerHolder.current = router
+  configureAdminRouteNavigation(router.routes)
+  const unsubscribeNavigation = observeAdminNavigation(router)
+  let confirmedEpoch = adminSession.getSnapshot().epoch
+  const unsubscribe = adminSession.subscribe(() => {
+    const state = adminSession.getSnapshot()
+    if (state.mode === 'loading' || state.epoch === confirmedEpoch) return
+    confirmedEpoch = state.epoch
+    if (adminSession.isPublishingNavigation()) return
+    void router.revalidate()
   })
+  if (import.meta.hot)
+    import.meta.hot.dispose(() => {
+      unsubscribe()
+      unsubscribeNavigation()
+      router.dispose()
+    })
+
+  return router
+}
 
 export default function App() {
   return (
     <AdminAuthProvider>
-      <RouterProvider router={router} />
+      <RouterProvider router={getApplicationRouter()} />
     </AdminAuthProvider>
   )
 }

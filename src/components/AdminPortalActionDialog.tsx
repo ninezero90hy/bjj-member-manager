@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { X } from 'lucide-react'
 import { Button } from './ui/button'
+import { markRetainedMaintenanceDraft } from '../services/maintenanceStatus'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
 import {
   AlertDialog,
@@ -14,6 +15,7 @@ type Props = {
   title: string
   description: ReactNode
   closeDisabled: boolean
+  preservesDraft?: boolean
   busy: boolean
   onClose: () => void
   children: ReactNode
@@ -27,12 +29,19 @@ export function AdminPortalActionDialog({
   title,
   description,
   closeDisabled,
+  preservesDraft,
   busy,
   onClose,
   children,
   kind,
   openerRef,
 }: Props) {
+  const draftId = useId()
+  useEffect(() => () => markRetainedMaintenanceDraft(draftId, false), [draftId, preservesDraft])
+  const draftEvents = preservesDraft && {
+    onChangeCapture: () => markRetainedMaintenanceDraft(draftId, true),
+    onResetCapture: () => markRetainedMaintenanceDraft(draftId, false),
+  }
   const content = useRef<HTMLDivElement>(null)
   const opener = useRef<HTMLElement | null>(null)
   const fallback = useRef<HTMLElement | null>(null)
@@ -96,6 +105,8 @@ export function AdminPortalActionDialog({
       <AlertDialog open={open} onOpenChange={changeOpen}>
         <AlertDialogContent
           ref={content}
+          data-action-locked={closeDisabled || undefined}
+          {...draftEvents}
           onOpenAutoFocus={focusInitial}
           onCloseAutoFocus={restoreFocus}
           onEscapeKeyDown={handleEscape}
@@ -115,6 +126,8 @@ export function AdminPortalActionDialog({
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogContent
         ref={content}
+        data-action-locked={closeDisabled || undefined}
+        {...draftEvents}
         onOpenAutoFocus={focusInitial}
         onCloseAutoFocus={restoreFocus}
         onPointerDownOutside={(event) => event.preventDefault()}

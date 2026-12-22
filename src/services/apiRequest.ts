@@ -1,3 +1,4 @@
+import { publishMaintenanceResponse } from './maintenanceStatus'
 import { requestActivity } from './requestActivity'
 import { adminLogoutBarrier } from './adminLogoutBarrier'
 
@@ -149,6 +150,7 @@ export async function requestApi(
       throw new ApiUnavailableError(response.status)
     const body: unknown =
       response.status === 204 ? undefined : await response.json().catch(() => undefined)
+    publishMaintenanceResponse(response.status, body)
     if (!response.ok && !hasApiErrorCode(body)) throw new ApiUnavailableError(response.status)
     return { response, body }
   }

@@ -1,0 +1,249 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const headingPaused = '서비스 점검 중입니다.'
+const headingChecking = '서비스 상태를 확인하고 있습니다.'
+const resumeNotice = '저장하지 않은 입력이 있었습니다. 다시 입력해 주세요.'
+type State = 'open' | 'maintenance' | 'checking'
+
+async function serviceState(page: Page, initialState: State = 'open') {
+  let state = initialState
+  await page.clock.install()
+  await page.route('**/api/runtime/maintenance', (route) =>
+    route.fulfill({ status: state === 'checking' ? 503 : 200, json: { state } }),
+  )
+  return async (next: State) => {
+    state = next
+    await page.clock.fastForward(15_001)
+  }
+}
+
+async function authenticated(page: Page) {
+  await page.route('**/api/admin/auth/config', (route) =>
+    route.fulfill({
+      json: {
+        enabled: true,
+        configured: true,
+        previewEnabled: false,
+        clientId: 'synthetic-client',
+      },
+    }),
+  )
+}
+
+async function administrator(page: Page) {
+  await authenticated(page)
+  await page.route('**/api/admin/me', (route) =>
+    route.fulfill({
+      json: {
+        admin: {
+          id: 'synthetic-admin',
+          name: '가상 관리자',
+          email: 'admin@example.test',
+          role: 'branch_admin',
+          version: 1,
+        },
+        dojos: [{ id: 'rouge-suwon', slug: 'suwon', name: '수원점' }],
+        csrfToken: 'synthetic',
+        expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      },
+    }),
+  )
+  await page.route('**/api/admin/dojos/rouge-suwon/members*', (route) =>
+    route.fulfill({
+      json: { branchId: 'rouge-suwon', members: [], today: '2026-12-23', environment: 'test' },
+    }),
+  )
+}
+
+test('the open administrator modal yields to maintenance and returns to the same page without draft values', async ({
+  page,
+}, testInfo) => {
+  const setState = await serviceState(page)
+  await administrator(page)
+  await page.goto('/admin/suwon/members')
+  await page.getByRole('button', { name: '회원 등록' }).click()
+  await page.getByRole('textbox', { name: '이름', exact: true }).fill('임시 입력 홍길동')
+  await setState('maintenance')
+  await expect(page.getByRole('heading', { name: headingPaused })).toBeVisible()
+  await expect(page.getByText('점검이 끝나면 화면이 자동으로 돌아옵니다.')).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('button')).toHaveCount(0)
+  await page.screenshot({ path: testInfo.outputPath('administrator-maintenance.png') })
+
+  await setState('checking')
+  await expect(page.getByRole('heading', { name: headingChecking })).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('administrator-checking.png') })
+  await setState('open')
+  await expect(page).toHaveURL(/\/admin\/suwon\/members$/u)
+  await expect(page.getByText(resumeNotice)).toBeVisible()
+  await page.getByRole('button', { name: '회원 등록' }).click()
+  await expect(page.getByRole('textbox', { name: '이름', exact: true })).toHaveValue('')
+})
+
+test('a registered kiosk replaces all controls and automatically starts again with an empty keypad', async ({
+  page,
+}, testInfo) => {
+  const setState = await serviceState(page)
+  await authenticated(page)
+  await page.route('**/api/admin/me', (route) =>
+    route.fulfill({ status: 401, json: { code: 'UNAUTHENTICATED' } }),
+  )
+  await page.route('**/api/kiosk/session?branchId=*', (route) =>
+    route.fulfill({
+      json: {
+        id: 'test-device',
+        branchId: '10thplanet-seongnam',
+        name: '가상 기기',
+        version: 2,
+        expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      },
+    }),
+  )
+  let sentAttendance = 0
+  page.on('request', (request) => {
+    if (request.url().includes('/api/kiosk/check-ins')) sentAttendance += 1
+  })
+  await page.goto('/kiosk/seongnam')
+  const keypadHeading = page.getByRole('heading', { name: '출석 · 회원권 확인' })
+  await expect(keypadHeading).toBeVisible()
+  const confirm = page.getByRole('button', { name: '회원 확인', exact: true })
+  for (const digit of '1234')
+    await page.getByRole('button', { name: `숫자 ${digit}`, exact: true }).click()
+  await expect(confirm).toBeEnabled()
+
+  await setState('checking')
+  await expect(page.getByRole('heading', { name: headingChecking })).toBeVisible()
+  await expect(page.getByRole('button')).toHaveCount(0)
+  await page.screenshot({ path: testInfo.outputPath('kiosk-checking.png') })
+  await setState('maintenance')
+  await expect(page.getByRole('heading', { name: headingPaused })).toBeVisible()
+  await expect(page.getByText('MAT · 성남점')).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('kiosk-maintenance.png') })
+
+  await setState('open')
+  await expect(keypadHeading).toBeVisible()
+  await expect(page).toHaveURL(/\/kiosk\/seongnam$/u)
+  await expect(confirm).toBeDisabled()
+  expect(sentAttendance).toBe(0)
+})
+
+test('a new connection in maintenance skips business requests and opens a fresh document on release', async ({
+  page,
+}) => {
+  const setState = await serviceState(page, 'maintenance')
+  await administrator(page)
+  await page.setViewportSize({ width: 390, height: 720 })
+  let businessRequests = 0
+  let openedDocuments = 0
+  page.on('request', (request) => {
+    if (request.resourceType() === 'document') openedDocuments += 1
+    if (new URL(request.url()).pathname.startsWith('/api/admin/')) businessRequests += 1
+  })
+  await page.goto('/admin/suwon/members')
+  await expect(page.getByRole('heading', { name: headingPaused })).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+  expect(businessRequests).toBe(0)
+  expect(openedDocuments).toBe(1)
+
+  await setState('open')
+  await expect(page.getByRole('heading', { name: '회원 관리', exact: true })).toBeVisible()
+  expect(openedDocuments).toBe(2)
+})
+
+test('an already submitted form asks the administrator to verify its outcome before resubmitting', async ({
+  page,
+}) => {
+  const setState = await serviceState(page)
+  await administrator(page)
+  await page.route('**/api/admin/dojos/rouge-suwon/members', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    return route.fulfill({ status: 503, json: { code: 'SERVICE_MAINTENANCE' } })
+  })
+  await page.goto('/admin/suwon/members')
+  await page.getByRole('button', { name: '회원 등록' }).click()
+  await page.getByRole('textbox', { name: '이름', exact: true }).fill('가상 미확정')
+  await page.getByRole('textbox', { name: '전화번호', exact: true }).fill('01000001111')
+  await page.getByRole('button', { name: '저장', exact: true }).click()
+  await expect(page.getByRole('heading', { name: headingPaused })).toBeVisible()
+  await setState('open')
+  await expect(page.getByRole('alert')).toContainText(
+    '다시 처리하기 전에 저장 내역을 확인해 주세요.',
+  )
+  await expect(page.getByText(resumeNotice)).toHaveCount(0)
+})
+
+for (const scenario of ['closed draft', 'validation failure'] as const) {
+  test(`maintenance warns about unsaved input after a ${scenario}`, async ({ page }) => {
+    const setState = await serviceState(page)
+    await administrator(page)
+    let submissionRequests = 0
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith('/members')) submissionRequests += 1
+    })
+    await page.goto('/admin/suwon/members')
+    await page.getByRole('button', { name: '회원 등록' }).click()
+    const name = page.getByRole('textbox', { name: '이름', exact: true })
+    await name.fill('가상 초안')
+    if (scenario === 'closed draft') {
+      await page.getByRole('button', { name: '취소', exact: true }).click()
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+    }
+    if (scenario === 'validation failure') {
+      await page.getByRole('button', { name: '저장', exact: true }).click()
+      await expect(page.getByRole('textbox', { name: '전화번호', exact: true })).toHaveAttribute(
+        'aria-invalid',
+        'true',
+      )
+      await name.fill('가상 새 초안')
+    }
+    expect(submissionRequests).toBe(0)
+
+    await setState('maintenance')
+    await expect(page.getByRole('heading', { name: headingPaused })).toBeVisible()
+    await setState('open')
+    await expect(page.getByText(resumeNotice)).toBeVisible()
+  })
+}
+
+test('the administrator is notified about a draft in a closed member information portal', async ({
+  page,
+}) => {
+  const setState = await serviceState(page)
+  await administrator(page)
+  const branchId = 'rouge-suwon'
+  const memberId = 'maintenance-synthetic-member'
+  await page.route(`**/api/admin/dojos/${branchId}/members/${memberId}`, (route) =>
+    route.fulfill({
+      json: {
+        branchId,
+        today: '2026-12-23',
+        environment: 'test',
+        member: {
+          id: memberId,
+          branchId,
+          name: '홍길동',
+          phone: '01000001111',
+          registeredDate: '2026-12-23',
+          note: '',
+          belt: 'white',
+          stripes: 0,
+          version: 1,
+          withdrawnAt: null,
+          status: 'none',
+        },
+      },
+    }),
+  )
+  await page.goto(`/admin/suwon/members/${memberId}`)
+  const edit = page.getByRole('button', { name: '회원 정보 수정', exact: true })
+  await edit.click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox', { name: '이름', exact: true }).fill('가상 포털 초안')
+  await dialog.getByRole('button', { name: '닫기', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+
+  await setState('maintenance')
+  await expect(page.getByRole('heading', { name: headingPaused })).toBeVisible()
+  await setState('open')
+  await expect(page.getByText(resumeNotice)).toBeVisible()
+})

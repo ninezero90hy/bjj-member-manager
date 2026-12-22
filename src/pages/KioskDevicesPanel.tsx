@@ -96,6 +96,7 @@ function DeviceAction({
       {...(device ? { openerRef, busy: mutation.busy } : {})}
       open={open}
       title={device ? `${device.name} 해제` : '태블릿 등록'}
+      preservesDraft
       description={
         device ? '출석 태블릿의 연결을 해제합니다.' : '출석에 사용할 태블릿을 등록합니다.'
       }

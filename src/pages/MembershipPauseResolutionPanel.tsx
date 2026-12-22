@@ -1,7 +1,8 @@
+import { markRetainedMaintenanceDraft } from '../services/maintenanceStatus'
 import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { Button } from '../components/ui/button'
 import { NoteInput } from '../components/ui/input'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
@@ -32,6 +33,12 @@ export function MembershipPauseResolutionPanel({
   onClose: () => void
 }) {
   const [input, setInput] = useState({ reason: '', confirmed: false })
+  const draftId = useId()
+  const draftEdited = input.reason !== '' || input.confirmed
+  useEffect(() => {
+    markRetainedMaintenanceDraft(draftId, draftEdited)
+    return () => markRetainedMaintenanceDraft(draftId, false)
+  }, [draftId, draftEdited])
   const mutation = useMemberAdminMutation(member)
   const opener = useRef<HTMLButtonElement>(null)
   const summary = useRef<HTMLDListElement>(null)

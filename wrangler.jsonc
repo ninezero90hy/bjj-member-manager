@@ -47,7 +47,7 @@
     },
     "production": {
       "name": "bjj-member-manager-production",
-      "vars": { "APP_ENV": "production" },
+      "vars": { "APP_ENV": "production", "MAINTENANCE_ENABLED": "true" },
     },
   },
 }

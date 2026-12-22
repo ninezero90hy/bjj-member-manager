@@ -183,6 +183,7 @@ function MemberRegistrationForm({
       open={open}
       title="회원 등록"
       closeDisabled={registration.locked}
+      preservesDraft
       onClose={onClose}
     >
       <section aria-label="회원 등록" className="member-registration-content">

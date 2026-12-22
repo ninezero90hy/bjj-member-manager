@@ -529,13 +529,13 @@ describe('fictional D1 preview HTTP boundary', () => {
       PREVIEW_ENABLED: 'true',
     })
     expect(preview.status).toBe(503)
-    expect(await preview.json()).toMatchObject({ code: 'PREVIEW_NOT_CONFIGURED' })
+    expect(await preview.json()).toMatchObject({ code: 'SERVICE_STATUS_UNAVAILABLE' })
     const health = await worker.fetch(new Request('https://preview.test/api/runtime/health'), {
       APP_ENV: 'production',
     })
     expect(health.status).toBe(503)
     expect(await health.json()).toMatchObject({ code: 'RUNTIME_NOT_CONFIGURED' })
-    const unknown = await worker.fetch(new Request('https://preview.test/api/admin/members'), {
+    const unknown = await worker.fetch(new Request('https://preview.test/api/missing'), {
       APP_ENV: 'production',
     })
     expect(unknown.status).toBe(404)

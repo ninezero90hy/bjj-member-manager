@@ -1,3 +1,4 @@
+import { MAINTENANCE_PATH } from '../../src/domain/maintenance.ts'
 import { observeKioskSounds } from './kiosk-sound-fixture.ts'
 import { deviceStates } from './device-fixtures.ts'
 import { contrastRatio } from './colorContrast.js'
@@ -537,6 +538,7 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
     releaseSave = resolve
   })
   await page.route('**/api/**', (route) => {
+    if (new URL(route.request().url()).pathname === MAINTENANCE_PATH) return route.continue()
     unexpectedApiRequests.push(
       `${route.request().method()} ${new URL(route.request().url()).pathname}`,
     )
@@ -1068,6 +1070,7 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
   const unexpectedApiRequests: string[] = []
   const saves: Route[] = []
   await page.route('**/api/**', (route) => {
+    if (new URL(route.request().url()).pathname === MAINTENANCE_PATH) return route.continue()
     unexpectedApiRequests.push(
       `${route.request().method()} ${new URL(route.request().url()).pathname}`,
     )

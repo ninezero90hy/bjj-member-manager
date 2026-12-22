@@ -1,3 +1,4 @@
+import { MAINTENANCE_PATH } from '../../src/domain/maintenance.ts'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import type { AdminSession } from '../../src/domain/admin.ts'
@@ -446,7 +447,8 @@ test('포커스 복귀는 화면을 유지하고 보호 이동에서만 세션�
   let memberRequests = 0
   const apiRequests: string[] = []
   page.on('request', (request) => {
-    if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url())
+    const path = new URL(request.url()).pathname
+    if (path.startsWith('/api/') && path !== MAINTENANCE_PATH) apiRequests.push(request.url())
   })
   let releaseSession: () => void = () => undefined
   const sessionWait = new Promise<void>((resolve) => {
