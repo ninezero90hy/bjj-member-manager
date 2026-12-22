@@ -4,6 +4,7 @@ import type { AttendanceMembersResult } from '../../src/domain/attendanceMembers
 import type { ManagedMember } from '../../src/domain/memberManagement.ts'
 import {
   parseAttendanceRangeSearch,
+  parseAttendanceSearch,
   resolveAttendanceRange,
   type AttendanceEntry,
   type AttendanceMemberRange,
@@ -1326,6 +1327,7 @@ test('행과 조회 세대가 바뀌어도 불명확 정정은 최초 대상·�
   }
   const replacement: AttendanceEntry = { ...last, id: 'replacement', version: 8 }
   let refreshed = false
+  let firstAttendance = storedEntry
   let reads = 0
   let releaseMemberSave: (() => void) | undefined
   let markMemberSave: (() => void) | undefined
@@ -1359,31 +1361,29 @@ test('행과 조회 세대가 바뀌어도 불명확 정정은 최초 대상·�
     await memberSaveWaiting
     return route.fulfill({ json: { branchId: profile.branchId, targetId: profile.id, version: 2 } })
   })
-  await page.route('**/members/member/attendances', (route) => {
-    reads += 1
-    return route.fulfill({
-      json: {
-        branchId: profile.branchId,
-        memberId: profile.id,
-        date: null,
-        today: date,
-        entries: refreshed ? [{ ...storedEntry, version: 2 }, replacement] : [storedEntry, last],
-      },
-    })
-  })
-  await page.route(`**/members/member/attendances?date=${date}`, (route) =>
-    route.fulfill({
-      json: {
-        branchId: profile.branchId,
-        memberId: profile.id,
-        date,
-        today: date,
-        entries: [{ ...storedEntry, version: 2 }],
-      },
-    }),
+  await page.route(
+    (url) => url.pathname.endsWith('/members/member/attendances'),
+    (route) => {
+      try {
+        parseAttendanceSearch(new URL(route.request().url()).searchParams, profile.id, date)
+      } catch {
+        return route.fulfill({ status: 400, json: { code: 'INVALID_INPUT' } })
+      }
+      reads += 1
+      return route.fulfill({
+        json: {
+          branchId: profile.branchId,
+          memberId: profile.id,
+          date: null,
+          today: date,
+          entries: [firstAttendance, refreshed ? replacement : last],
+        },
+      })
+    },
   )
   await page.route('**/members/member/attendances/saved', (route) => {
     firstRequests.push({ url: route.request().url(), body: route.request().postData() })
+    firstAttendance = { ...storedEntry, checkedInAt: '2026-10-07T00:04:00.000Z', version: 2 }
     return route.fulfill({ status: 409, json: { code: 'CONFLICT' } })
   })
   await page.route('**/members/member/attendances/last', async (route) => {
@@ -1433,8 +1433,11 @@ test('행과 조회 세대가 바뀌어도 불명확 정정은 최초 대상·�
       checkedInAt: '2026-10-07T00:02:00.000Z',
       reason: '첫 행 정정',
     })
-    await dialog.press('Escape')
-    await expect(first).toBeFocused()
+    await dialog.getByRole('button', { name: '최신 정보 다시 조회', exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.getByRole('tab', { name: '출석', exact: true })).toBeFocused()
+    await expect(page.getByRole('table', { name: '출석 기록', exact: true })).toContainText('09:04')
+    expect(firstRequests).toHaveLength(1)
     const memberOpener = await page
       .getByRole('button', { name: '회원 정보 수정', exact: true })
       .elementHandle()

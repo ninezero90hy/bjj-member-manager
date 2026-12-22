@@ -417,6 +417,7 @@ export function defaultMembershipPurchaseStart(
 
 export const MEMBERSHIP_PURCHASE_START_OVERLAP = '시작일이 이전 회원권 기간과 겹칩니다.'
 export class MembershipPurchaseStartOverlap extends RangeError {}
+export class SessionPurchaseEndDateInvalid extends RangeError {}
 
 /** 입력한 시작일이 미환불 이전 기간의 마지막 이용일 이하인지 판정한다. */
 export function membershipPurchaseStartOverlaps(
@@ -424,6 +425,18 @@ export function membershipPurchaseStartOverlaps(
   startDate: string,
 ): boolean {
   return !!startDate && membership?.status === 'active' && startDate <= membership.endDate
+}
+
+/** 구매 마지막 이용일의 하한은 약속한 시작일과 한국 기준일 중 더 늦은 날짜다. */
+export function minimumPurchaseEndDate(startDate: string, today: string) {
+  return startDate > today ? startDate : today
+}
+
+/** 입력된 횟수권 마지막 이용일이 하한을 위반하면 오늘 이전 여부부터 안내한다. */
+export function sessionPurchaseEndDateError(startDate: string, endDate: string, today: string) {
+  if (!endDate || endDate >= minimumPurchaseEndDate(startDate, today)) return undefined
+  if (endDate < today) return '마지막 이용일은 오늘 또는 그 이후로 선택해주세요.'
+  return '마지막 이용일은 시작일과 같거나 이후여야 합니다.'
 }
 
 /** 개월권 추가 구매는 기존 기간에 이어지고, 적격 횟수권 구매는 별도 기간으로 계산한다. */
@@ -468,8 +481,10 @@ export function planMembershipPurchase(
     'durationMonths' in terms
       ? calculateMembershipEndDate(calculatedStartDate, terms.durationMonths)
       : addDays(terms.endDate, 0)
-  if (calculatedStartDate > calculatedEndDate)
-    throw new RangeError('구매 기간 순서를 확인해주세요.')
+  if (!('durationMonths' in terms)) {
+    const endDateError = sessionPurchaseEndDateError(calculatedStartDate, calculatedEndDate, today)
+    if (endDateError) throw new SessionPurchaseEndDateInvalid(endDateError)
+  }
   return {
     extending,
     calculatedStartDate,
@@ -589,7 +604,7 @@ export function planMonthlyPurchaseDates(
 ) {
   const defaultEndDate = calculateMembershipEndDate(startDate, durationMonths)
   const calculatedEndDate = endDate === undefined ? defaultEndDate : addDays(endDate, 0)
-  if (calculatedEndDate < startDate || calculatedEndDate < today)
+  if (calculatedEndDate < minimumPurchaseEndDate(startDate, today))
     throw new RangeError('마지막 이용일은 오늘과 시작일보다 앞설 수 없습니다.')
   return {
     defaultEndDate,

@@ -53,7 +53,9 @@
     "review:prepare": "node scripts/prepare-review.ts",
     "review:verify": "node scripts/verify-review-evidence.ts",
     "lint:docs": "node scripts/check-markdown-links.ts",
-    "test:gwangju:preflight": "node scripts/verify-gwangju-preflight.ts"
+    "test:gwangju:preflight": "node scripts/verify-gwangju-preflight.ts",
+    "verify:307": "node scripts/verify-307.ts",
+    "xlsx:307": "node scripts/verification-307/workbook.mjs"
   },
   "dependencies": {
     "@radix-ui/react-alert-dialog": "^1.2.1",

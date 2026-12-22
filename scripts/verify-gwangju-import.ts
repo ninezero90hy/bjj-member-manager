@@ -349,6 +349,35 @@ try {
     )
     assert.equal(ordinary?.purchases[0].purchasedAt, NOW)
 
+    const expiredSource = syntheticInput().contracts[17]
+    const expiredImport = await database
+      .prepare(
+        `SELECT member_id AS memberId, period_id AS periodId, purchase_id AS purchaseId
+        FROM gwangju_import_contracts WHERE run_id='synthetic-run' AND source_id=?`,
+      )
+      .bind(expiredSource.sourceId)
+      .first<{ memberId: string; periodId: string; purchaseId: string }>()
+    assert(expiredImport)
+    const expiredHistory = await createMemberHistoryStore(database).read(
+      { adminId: 'synthetic-admin', credential: issued.credential, version: 1 },
+      'rouge-gwangju',
+      expiredImport.memberId,
+      1,
+      NOW,
+    )
+    assert(expiredHistory)
+    const [expiredPeriod] = expiredHistory.periods
+    const [expiredPurchase] = expiredHistory.purchases
+    assert.equal(expiredPeriod.id, expiredImport.periodId)
+    assert.equal(expiredPeriod.type, 'sessions')
+    assert.equal(expiredPeriod.startDate, expiredSource.startDate)
+    assert.equal(expiredPeriod.endDate, expiredSource.endDate)
+    assert.equal(expiredPurchase.id, expiredImport.purchaseId)
+    assert.equal(expiredPurchase.calculatedStartDate, expiredSource.startDate)
+    assert.equal(expiredPurchase.calculatedEndDate, expiredSource.endDate)
+    assert.equal(expiredPurchase.purchasedAt, null)
+    assert.deepEqual(expiredHistory.payments, [])
+
     assert.throws(() => requirePurchaseDateSupport(new Request('http://localhost/'), authenticated))
     requirePurchaseDateSupport(
       new Request('http://localhost/', { headers: { 'X-Bjj-Unknown-Purchase-Date': '1' } }),

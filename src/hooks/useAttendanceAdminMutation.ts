@@ -8,13 +8,7 @@ export function useAttendanceAdminMutation(
   entry: AttendanceEntry,
 ) {
   return useAdminMutation(async (version, signal) => {
-    const { entries } = await loadAdminAttendance(
-      branchId,
-      memberId,
-      entry.attendanceDate,
-      version,
-      signal,
-    )
+    const { entries } = await loadAdminAttendance(branchId, memberId, null, version, signal)
     return entries.find(({ id }) => id === entry.id)?.version !== entry.version
   })
 }
