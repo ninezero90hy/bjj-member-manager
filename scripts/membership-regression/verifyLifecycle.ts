@@ -95,7 +95,7 @@ export async function verifyLifecycle({
     async function pauseRecord() {
       return database
         .prepare(
-          'SELECT id,status,actual_start_date,actual_end_date,granted_days,recovered_days FROM membership_pauses WHERE member_id=?',
+          'SELECT id,status,requested_start_date,requested_end_date,reason,actual_start_date,actual_end_date,granted_days,recovered_days FROM membership_pauses WHERE member_id=?',
         )
         .bind(memberId)
         .first()
@@ -246,9 +246,22 @@ export async function verifyLifecycle({
         await check(22, 'MEMBERSHIP_PAUSED')
       }
       if (label === 'refund-pause-mid') {
+        await check(21, fromLimit)
         await pause(22, 22, 24)
         await check(22, 'MEMBERSHIP_PAUSED')
       }
+      const attendanceRows = async () =>
+        (
+          await database
+            .prepare('SELECT * FROM attendances WHERE member_id=? ORDER BY attendance_date, id')
+            .bind(memberId)
+            .all()
+        ).results
+      const attendanceBefore = await attendanceRows()
+      if (['refund-switch', 'refund-after', 'refund-pause-mid'].includes(label)) {
+        assert.equal(attendanceBefore.length, 1, id)
+      }
+      const pauseBefore = await pauseRecord()
       const payload = {
         ...(await version(memberId, p(day))),
         refundDate: p(day),
@@ -256,8 +269,10 @@ export async function verifyLifecycle({
       }
       const key = `isolated-deadline-refund-${label}`
       await assertCode(await mutate(memberId, 'refunds', p(day), payload, 'POST', key), 200)
+      assert.deepEqual(await attendanceRows(), attendanceBefore, id)
       await assertCode(await mutate(memberId, 'refunds', p(day), payload, 'POST', key), 200)
-      await assertCode(await mutate(memberId, 'refunds', p(day), payload), 409)
+      assert.deepEqual(await attendanceRows(), attendanceBefore, id)
+      await blocked(() => mutate(memberId, 'refunds', p(day), payload), 'CONFLICT')
       assert.equal(
         await database
           .prepare('SELECT count(*) FROM membership_refunds WHERE member_id=?')
@@ -272,7 +287,15 @@ export async function verifyLifecycle({
         assert.equal((await pauseRecord())?.actual_end_date, null)
       }
       if (label === 'refund-pause-mid') assert.equal((await pauseRecord())?.actual_end_date, p(22))
-      if (label.startsWith('refund-pause-')) await resolve(day, 'cancel', 409)
+      if (label.startsWith('refund-pause-')) {
+        assert(pauseBefore, id)
+        const after = await pauseRecord()
+        assert.equal(after?.requested_start_date, pauseBefore.requested_start_date, id)
+        assert.equal(after?.requested_end_date, pauseBefore.requested_end_date, id)
+        assert.equal(after?.reason, pauseBefore.reason, id)
+        await resolve(day, 'cancel', 409)
+      }
+      assert.deepEqual(await attendanceRows(), attendanceBefore, id)
       assert.deepEqual(await purchaseEvidence(), originalPurchases, label)
       if (label === 'refund-prior') {
         await assertCode(await buy(memberId, to.targetId, p(24)), 200)
