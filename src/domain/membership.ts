@@ -427,10 +427,12 @@ export function membershipPurchaseStartOverlaps(
   return !!startDate && membership?.status === 'active' && startDate <= membership.endDate
 }
 
+/** 구매 마지막 이용일의 하한은 약속한 시작일과 한국 기준일 중 더 늦은 날짜다. */
 export function minimumPurchaseEndDate(startDate: string, today: string) {
   return startDate > today ? startDate : today
 }
 
+/** 입력된 횟수권 마지막 이용일이 하한을 위반하면 오늘 이전 여부부터 안내한다. */
 export function sessionPurchaseEndDateError(startDate: string, endDate: string, today: string) {
   if (!endDate || endDate >= minimumPurchaseEndDate(startDate, today)) return undefined
   if (endDate < today) return '마지막 이용일은 오늘 또는 그 이후로 선택해주세요.'
@@ -602,7 +604,7 @@ export function planMonthlyPurchaseDates(
 ) {
   const defaultEndDate = calculateMembershipEndDate(startDate, durationMonths)
   const calculatedEndDate = endDate === undefined ? defaultEndDate : addDays(endDate, 0)
-  if (calculatedEndDate < startDate || calculatedEndDate < today)
+  if (calculatedEndDate < minimumPurchaseEndDate(startDate, today))
     throw new RangeError('마지막 이용일은 오늘과 시작일보다 앞설 수 없습니다.')
   return {
     defaultEndDate,

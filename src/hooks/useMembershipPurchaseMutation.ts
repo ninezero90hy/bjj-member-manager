@@ -23,7 +23,11 @@ type PurchaseComparison = {
   >
   reportedVersionConflict: boolean
 }
-type ConflictReload = { conflict: Conflict; comparison?: PurchaseComparison }
+type ConflictReload = {
+  conflict: Conflict
+  comparison?: PurchaseComparison
+  sessionExpectedToday?: string
+}
 export type PurchaseConflict = Conflict & {
   profile?: MemberProfile
   productList?: ProductList
@@ -65,7 +69,7 @@ export function useMembershipPurchaseMutation(
   useEffect(() => () => reloadController.current?.abort(), [])
 
   async function reloadConflict(
-    { conflict, comparison }: ConflictReload,
+    { conflict, comparison, sessionExpectedToday }: ConflictReload,
     version: number,
     signal: AbortSignal,
     requestedByUser: boolean,
@@ -94,8 +98,12 @@ export function useMembershipPurchaseMutation(
     const productList = products.status === 'fulfilled' ? products.value : undefined
     const reloaded = profile !== undefined && productList !== undefined
     const versionChanged = comparison && confirmsVersionChange(comparison, profile, productList)
+    if (profile && sessionExpectedToday && profile.today !== sessionExpectedToday)
+      setDateChanged(true)
     setReloadRequired(
-      reloaded ? undefined : { conflict, comparison: versionChanged ? undefined : comparison },
+      reloaded
+        ? undefined
+        : { conflict, comparison: versionChanged ? undefined : comparison, sessionExpectedToday },
     )
     onConflict({ ...conflict, profile, productList, requestedByUser })
     if (versionChanged) {
@@ -150,6 +158,7 @@ export function useMembershipPurchaseMutation(
             comparison: compareVersions
               ? { input, reportedVersionConflict: error.code === 'VERSION_CONFLICT' }
               : undefined,
+            sessionExpectedToday: input.sessionPurchase ? input.expectedToday : undefined,
           },
           version,
           signal,

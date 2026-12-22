@@ -810,6 +810,18 @@ try {
     midnightBefore,
   )
   assert.equal(beforeMidnight.status, 200, JSON.stringify(beforeMidnight.body))
+  const originalHistory = await request(
+    archived,
+    'history',
+    undefined,
+    'GET',
+    midnightAdmin,
+    TODAY,
+    crypto.randomUUID(),
+    database,
+    midnightBefore,
+  )
+  assert.equal(originalHistory.status, 200, JSON.stringify(originalHistory.body))
   const replay = await submitAtMidnight(archived, archivedInput, archivedKey)
   assert.deepEqual(replay, beforeMidnight)
   assert.deepEqual(await purchaseRows(archived), { purchases: 1, payments: 1, periods: 1 })
@@ -829,6 +841,7 @@ try {
     midnightAfter,
   )
   assert.equal(archivedHistory.status, 200, JSON.stringify(archivedHistory.body))
+  assert.deepEqual(archivedHistory.body, originalHistory.body)
   assert(
     isRecord(archivedHistory.body) &&
       Array.isArray(archivedHistory.body.purchases) &&
@@ -856,6 +869,18 @@ try {
   assert.equal(importedMember?.membership?.startDate, '2026-12-01')
   assert.equal(importedMember?.membership?.endDate, priorDay)
   assert.deepEqual(await purchaseRows(imported), { purchases: 0, payments: 0, periods: 1 })
+  const importHistory = await request(imported, 'history', undefined, 'GET')
+  assert.equal(importHistory.status, 200, JSON.stringify(importHistory.body))
+  assert(isRecord(importHistory.body) && Array.isArray(importHistory.body.periods))
+  assert.deepEqual(importHistory.body.periods, [
+    {
+      id: importPeriod,
+      startDate: '2026-12-01',
+      endDate: priorDay,
+      status: 'active',
+      type: 'sessions',
+    },
+  ])
 
   console.log(
     '#321 P04·세 구매 유형·시작일 하한·한국 자정·멱등·만료/이관 이력 인증 API 및 격리 D1 검증 통과',

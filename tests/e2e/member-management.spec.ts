@@ -1675,6 +1675,58 @@ for (const [label, endDate] of [
   })
 }
 
+test('#321 자정과 상품 버전이 함께 바뀌면 날짜와 상품 재확인을 함께 안내한다', async ({ page }) => {
+  const before = '2026-10-07'
+  const after = '2026-10-08'
+  let today = before
+  let productVersion = 1
+  const current = { ...member, currentPeriodVersion: null }
+  await mockPurchaseDetail(page, () => ({ current, today }))
+  await page.route(`**/api/admin/dojos/${member.branchId}/products`, (route) =>
+    route.fulfill({
+      json: {
+        branchId: member.branchId,
+        products: purchaseProducts.map((product) =>
+          product.type === 'sessions' ? { ...product, version: productVersion } : product,
+        ),
+      },
+    }),
+  )
+  const writes: PurchaseInput[] = []
+  await page.route(`**/members/${member.id}/purchases`, (route) => {
+    const input = parsePurchaseInput(route.request().postDataJSON())
+    writes.push(input)
+    if (input.expectedToday === before) {
+      today = after
+      productVersion = 2
+      return route.fulfill({ status: 409, json: { code: 'CONFLICT' } })
+    }
+    return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 2 } })
+  })
+  const dialog = await openPurchaseWithProduct(page, 'sessions')
+  const start = dialog.getByLabel('시작일', { exact: true })
+  const end = dialog.getByLabel('마지막 이용일', { exact: true })
+  const confirmation = dialog.getByRole('checkbox')
+  const save = dialog.getByRole('button', { name: '저장', exact: true })
+  await start.fill('2026-10-05')
+  await end.fill('2026-10-10')
+  await confirmation.check()
+  await save.click()
+  await confirmPurchaseSaveConflict(page)
+  await expect(
+    dialog.getByText('이용 날짜가 바뀌었어요. 구매 조건을 확인한 뒤 다시 저장해 주세요.'),
+  ).toBeVisible()
+  await expect(start).toHaveValue('2026-10-05')
+  await expect(end).toHaveValue('2026-10-10')
+  await expect(confirmation).not.toBeChecked()
+  await expect(save).toBeDisabled()
+  await confirmation.check()
+  await save.click()
+  await expect(dialog).toHaveCount(0)
+  expect(writes).toHaveLength(2)
+  expect(writes[1]).toEqual({ ...writes[0], productVersion: 2, expectedToday: after })
+})
+
 /** 회원 요약에서 마지막 이용일에 연결된 값을 찾는다. */
 function memberPeriodEnd(page: Page) {
   return page
