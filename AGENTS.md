@@ -47,6 +47,12 @@
 
 불필요한 추상화, 예상 요구사항을 위한 설계, 무관한 코드 수정은 피한다. 테스트는 중요한 동작과 회귀 위험을 기준으로 선택하며, 재검증과 완료 보고는 [검증 기준](docs/validation.md)을 따른다.
 
+## Codex 구현·독립 리뷰 모델
+
+- 구현은 책임자 한 명이 맡는다. 프로젝트의 [Codex 설정](.codex/config.toml)은 구현 기본값을 GPT-6.2 Sol High로 지정한다. 구현을 별도 Codex 담당에게 위임할 때도 같은 모델과 추론 강도를 사용한다.
+- 독립 리뷰가 필요한 변경은 Standards와 Spec의 별도 컨텍스트에 각각 `bjj_reviewer`(GPT-6.2 Sol High)를 사용한다. 여러 단계의 이관·기존 데이터 정합성·복구 검증이 필요한 복잡한 데이터 이관 또는 실제 접근 권한 정책이 바뀌는 변경에 한해 각 리뷰에 `bjj_migration_access_reviewer`(GPT-6.3 Astra High)를 사용한다. 이 경우에도 구현 모델은 GPT-6.2 Sol High다.
+- Paperclip 등으로 Codex 독립 리뷰를 맡길 때도 이 기준에 맞는 모델과 추론 강도를 지정한다. 지정 모델로 리뷰할 수 없으면 사유와 리뷰 상태를 기록한다.
+
 ## 에이전트 스킬
 
 - 이 checkout의 답변에는 [attention-kind](.agents/skills/attention-kind/SKILL.md)를 적용한다. 한국어도 결과부터 간결하게 설명하되 근거·검증·미확인 범위와 구현·테스트 범위는 유지하며 개인 특성·진단을 가정하지 않는다. 전역 설정은 변경하지 않는다.
