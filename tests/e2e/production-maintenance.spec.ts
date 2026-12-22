@@ -204,3 +204,46 @@ for (const scenario of ['closed draft', 'validation failure'] as const) {
     await expect(page.getByText(resumeNotice)).toBeVisible()
   })
 }
+
+test('the administrator is notified about a draft in a closed member information portal', async ({
+  page,
+}) => {
+  const setState = await serviceState(page)
+  await administrator(page)
+  const branchId = 'rouge-suwon'
+  const memberId = 'maintenance-synthetic-member'
+  await page.route(`**/api/admin/dojos/${branchId}/members/${memberId}`, (route) =>
+    route.fulfill({
+      json: {
+        branchId,
+        today: '2026-12-23',
+        environment: 'test',
+        member: {
+          id: memberId,
+          branchId,
+          name: '홍길동',
+          phone: '01000001111',
+          registeredDate: '2026-12-23',
+          note: '',
+          belt: 'white',
+          stripes: 0,
+          version: 1,
+          withdrawnAt: null,
+          status: 'none',
+        },
+      },
+    }),
+  )
+  await page.goto(`/admin/suwon/members/${memberId}`)
+  const edit = page.getByRole('button', { name: '회원 정보 수정', exact: true })
+  await edit.click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox', { name: '이름', exact: true }).fill('가상 포털 초안')
+  await dialog.getByRole('button', { name: '닫기', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+
+  await setState('maintenance')
+  await expect(page.getByRole('heading', { name: headingPaused })).toBeVisible()
+  await setState('open')
+  await expect(page.getByText(resumeNotice)).toBeVisible()
+})

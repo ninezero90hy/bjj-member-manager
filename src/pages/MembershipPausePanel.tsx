@@ -108,6 +108,7 @@ export function MembershipPausePanel({
       <AdminActionDialog
         open={opened}
         title="휴회 등록"
+        preservesDraft
         closeDisabled={mutation.locked || mutation.busy}
         onClose={() => setOpened(false)}
       >

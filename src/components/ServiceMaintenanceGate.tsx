@@ -7,6 +7,7 @@ import {
 } from '../domain/maintenance'
 import {
   MAINTENANCE_RESPONSE_EVENT,
+  hasRetainedMaintenanceDraft,
   readMaintenanceState,
   type ServiceState,
 } from '../services/maintenanceStatus'
@@ -71,6 +72,7 @@ export function ServiceMaintenanceGate() {
         return
       }
       if (
+        hasRetainedMaintenanceDraft() ||
         dialogs.some((dialog) =>
           [...dialog.querySelectorAll('form')].some((form) => editedForms.has(form)),
         )
