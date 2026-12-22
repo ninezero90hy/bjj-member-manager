@@ -7826,6 +7826,45 @@ for (const state of ['자연 만료', '실제 소진', '이관 초기 0회', '�
   })
 }
 
+const purchaseBlockNotice = {
+  months: {
+    active: /이용이 종료된 뒤 새 회원권을 구매/,
+    upcoming: /이용이 종료된 뒤 새 회원권을 구매/,
+  },
+  sessions: {
+    active: /모두 사용하거나 이용기간이 끝나면 구매/,
+    upcoming: /아직 시작하지 않은 횟수권.*종료되면 새로 구매/,
+  },
+}
+for (const type of ['months', 'sessions'] as const) {
+  for (const status of ['active', 'upcoming'] as const) {
+    test(`#319 ${type} ${status} 회원권은 구매를 막고 종료 후 구매 가능하다고 안내한다`, async ({
+      page,
+    }) => {
+      const today = '2026-12-22'
+      await mockPurchaseDetail(page, () => ({
+        current: {
+          ...member,
+          status,
+          currentPeriodVersion: 1,
+          membership: previousPurchasePeriod(
+            type,
+            '2027-01-22',
+            status === 'active' ? today : '2026-12-23',
+          ),
+        },
+        today,
+      }))
+      await page.goto(`/admin/suwon/members/${member.id}`)
+      const summary = page.getByRole('region', { name: '회원 요약' })
+      const purchase = summary.getByRole('button', { name: '회원권 추가 구매', exact: true })
+      await expect(purchase).toBeDisabled()
+      await expect(purchase).toHaveAccessibleDescription(purchaseBlockNotice[type][status])
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+    })
+  }
+}
+
 test('#317 처음 구매할 개월권의 두 날짜와 실제 결제일을 확인한다', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await mockPurchaseDetail(page, () => ({

@@ -11,7 +11,7 @@ permissions:
 jobs:
   validation:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       BJJ_DOCS_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
     steps:

@@ -1,0 +1,936 @@
+원본 시트,케이스,조건,기대 동작,원본 확인 범위,원본 판정,자동 테스트 구성,테스트 연결,정책 문서,자동 검증 범위
+업무별 케이스,P01,"오늘·미래·과거 약속일, 등록일·수납일보다 앞선 시작일",약속일을 저장하고 오늘·시작일 규칙에 맞춰 유효 기간 제안,기존 검증,성공,기존·추가,"업무별 연결 P01 · 날짜의 첫 구매 약속일·등록일·실제 결제일, UI #317 처음 구매할 개월권",requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+업무별 케이스,P02,"월말 29·30·31일, 윤년·평년 2월, 연말·연초, 1·3개월","달력 기준 개월 수, 양끝 포함, 같은 날이 없으면 대상 월말",기존 검증,성공,기존·추가,"업무별 연결 P02 · 달력 단위의 월말·윤년·연초, 회원 verifyMembershipPurchases의 달력 명세 저장 순회",requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+업무별 케이스,P03,"마지막 이용일 기본값·단축·연장, 오늘/시작일이 하한","기본값 저장 허용, 수동 변경 사유 필수, 하한 전은 거절",기존 검증,성공,기존·추가,"업무별 연결 P03 · 날짜의 시작·종료 직접 입력, UI #317 처음 구매할 개월권 사유 표시, N026–N028",requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+업무별 케이스,P04,약속한 시작일 과거·오늘·미래와 약정 종료일,"유효 범위만 허용, 마지막 이용일이 시작일 또는 오늘보다 앞서면 거절",기존 검증,성공,기존·추가,"업무별 연결 P04 · verifyRejections의 P04 과거·오늘·미래 시작 및 시작일보다 이른 종료일, N025. 이미 끝난 기간의 하한은 #321의 test:membership-purchase-dates (PR #322)",requirements.md#회원권-구매-시점과-이용-시작일 / membership-purchases.md,원래 HTTP 200·구매 1건 보존 · #321 별도 구현에서 HTTP 400·구매/결제/이용기간 각각 0건 검증 · https://github.com/ninezero90hy/bjj-member-manager/pull/322
+업무별 케이스,P05,"초기값 생략, 1회, 총 횟수, 중간값, 0, 음수·소수·초과","화면 1~총 횟수, 기본은 총 횟수, 기본값 변경 사유 필요, 0회 이관 경로 유지",기존 검증,성공,기존·추가,"업무별 연결 P05 · 회원 verifyTypedMembershipPurchases의 총·초기 잔여와 이관 0, 구매 단위 범위, UI 상품 약정과 횟수권 초기 잔여, N029–N030",requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+업무별 케이스,P06,"시작 전, 이용 중, 휴회 예약·진행 중, 미래권 사이 공백","신규 선구매 차단, 허용하지 않는 이유 표시",기존 검증,성공,기존·추가,"업무별 연결 P06 · N001–N014·N132, UI #319의 시작 전·이용 중 양 상품 및 #307 횟수권의 휴회 조건",requirements.md#인증-휴회-등록의-구현-경계,연결
+업무별 케이스,P07,"권 없음, 구매 취소 후, 날짜 만료, 환불, 탈퇴","자격 있는 새 구매는 새 기간 생성, 탈퇴 동일 ID는 저장 불가",기존 검증,성공,기존·추가,"업무별 연결 P07 · 회원 verifyMembershipPurchases 첫 구매·verifyPurchaseCancellation 재등록·verifyExpiredMembershipPurchases 만료, 날짜 환불 뒤 구매, N015",requirements.md#업무-규칙,연결
+업무별 케이스,P08,"이전 마지막 이용일, 다음 날, 이후 날짜와 과거 약속일","종료일 당일 중복 차단, 다음 날부터 허용, 이전 기록과 잔여 유지",기존 검증,성공,기존·추가,"업무별 연결 P08 · 회원 verifyExpiredMembershipPurchases, Q001–Q200 자연 만료, N031, UI 개월권 재구매에서 이전 날짜가 바뀌면",requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+업무별 케이스,P09,"마지막 출석과 관리자 0회 조정 각각, 당일 등록·다음 날 이후 시작","실제 종료일 당일 기록, 새 이용 시작은 다음 날 이후",기존 검증,성공,기존·추가,"업무별 연결 P09 · 회원 verifySessionAdjustments와 키오스크 verifyTypedAttendance 실제 소진, N032, UI #307 횟수권의 실제 소진 하한",membership-admin-cases.md#먼저-회원권-종류와-상태-확인,연결
+업무별 케이스,P10,"같은 날 개월권 등록, 마지막 출석 이미 있음·없음",허용된 같은 날 전환과 같은 날 출석 중복 방지를 함께 확인,기존 검증,성공,기존·추가,업무별 연결 P10 · 키오스크 verifyTypedAttendance의 마지막 출석과 관리자 소진 이후 개월권 전환 및 중복,membership-admin-cases.md#먼저-회원권-종류와-상태-확인,연결
+업무별 케이스,P11,"계약 종료 전·당일·다음 날, 남은 횟수 있음·없음","소진일을 추정하지 않고 계약 종료일 적용, 잔여 이월 금지",기존 검증,성공,기존·추가,"업무별 연결 P11 · 회원 verifyExpiredMembershipPurchases·verifyTypedMembershipPurchases, W031, N009–N010, Z001–Z002",requirements.md#업무-규칙,연결
+업무별 케이스,P12,"이전 시작·종료 경계, 앞뒤 미환불 보관 기간, 다른 지점·회원",같은 회원의 미취소·미환불 계약만 양끝 포함 검사,기존 검증,성공,기존·추가,"업무별 연결 P12 · 회원 verifyPurchaseCancellation, 날짜의 환불 뒤 가입·미환불 기간, N031·N050, 일정 orderedMember 앞뒤 경계",requirements.md#업무-규칙,연결
+업무별 케이스,P13,"마지막 출석 있음·없음, 환불일에 등록, 허용 하한 전·당일, 미환불 과거권 존재","마지막 출석 다음 날 또는 무출석 이전 시작일, 더 늦은 정상 계약 제약 적용",기존 검증,성공,기존·추가,"업무별 연결 P13 · 날짜 sam·unused 환불 뒤 요청, 회원 verifyExpiredMembershipPurchases, 키오스크 verifyRefundAttendanceMatrix",requirements.md#업무-규칙,연결
+업무별 케이스,P14,"판매 중지·빈 목록·버전 변경, 한국 자정, 중복 클릭·불명확·동시 저장","최신 상품·날짜·자격 검증, 같은 요청은 한 건, 확정 거절 시 초안 유지",기존 검증,성공,기존·추가,"업무별 연결 P14 · N016–N023·N156, 회원 verifyProducts·verifyMembershipPurchases, UI 상품 통신 오류·회원권 구매의 불명확한 응답·#218 KST 자정",requirements.md#업무-규칙,연결
+업무별 케이스,P15,"첫 구매 미수납, 결제 수단 기록 존재, 미수납 미확인·실제 수납","적격 미수납만 취소, 원구매·결제·사유·관리자 감사 보존",기존 검증,성공,기존·추가,"업무별 연결 P15 · 회원 verifyPurchaseCancellation 첫 구매·원본·감사, UI 구매 기록 취소는 미수납 확인, N087–N089",membership-purchases.md,연결
+업무별 케이스,P16,"이전 기간, 추가 구매·출석·휴회·기간 변경·환불, 다른 관리자 경합","버튼 숨김·서버 거절, 새 취소 이력 없음",기존 검증,성공,기존·추가,"업무별 연결 P16 · 회원 verifyPurchaseCancellation 후속·경합, UI 같은 기간에 연장 구매·첫 구매 뒤 이용기간 변경·#226, N090–N093·N133",requirements.md#업무-규칙,연결
+업무별 케이스,P17,"같은 시작일 재등록, 그 뒤 기간 변경, 취소 근거 누락 또는 미취소 구매 남음","검증된 취소 기간만 제외, 원구매 유지, 다른 계약 겹침은 차단",기존 검증,성공,기존·추가,"업무별 연결 P17 · 회원 verifyPurchaseCancellation, 구매 이력 경계, N157",membership-admin-cases.md#이용기간-변경,연결
+업무별 케이스,A01,"수납 확인된 미사용 첫 구매·만료 후 재등록, 아직 시작 전·이미 시작",유효하고 후속 처리 없으면 시작일 정정 허용,기존 검증,성공,기존·추가,"업무별 연결 A01 · 날짜의 미사용 시작일 저장, UI #317 미래 시작일을 앞당겨",requirements.md#회원권-구매-시점과-이용-시작일 / requirements.md#이용기간-변경,연결
+업무별 케이스,A02,출석·휴회 이력·후속 구매·환불·만료·탈퇴·미확인 결제,"특별 시작일 정정 차단, 끝 날짜 변경은 별도 자격으로 판단",기존 검증,성공,기존·추가,"업무별 연결 A02 · 날짜 수납·휴회·출석 전제, N037–N043·N051, 일정 기존 후속 일정",requirements.md#회원권-구매-시점과-이용-시작일 / requirements.md#이용기간-변경,연결
+업무별 케이스,A03,앞당김·늦춤·다시 시작일 변경·두 날짜 복원·수동 끝 날짜 지정,"상품 개월 수로 다시 제안, 저장 전 수동 변경 가능, 두 날짜와 사유 이력",기존 검증,성공,기존·추가,"업무별 연결 A03 · 날짜의 정정 이력, UI #317 미래 시작일을 앞당겨의 수동 종료와 두 날짜 되돌리기",requirements.md#회원권-구매-시점과-이용-시작일 / requirements.md#이용기간-변경,연결
+업무별 케이스,A04,이용 중 마지막 날 단축·연장·하한인 오늘·시작일과 같은 날·출석 경계,"단축·연장 자체는 허용, 과거일·기존 출석 제외·정상 기간 겹침 거절",기존 검증,성공,기존·추가,"업무별 연결 A04 · 일정 단축·연장·겹침, 날짜 기간 조정, N044–N045·N127",requirements.md#회원권-구매-시점과-이용-시작일 / requirements.md#이용기간-변경,연결
+업무별 케이스,A05,"현재권 단축 뒤 옛 예약권 앞에 공백 생김, 연장 경계 직전·같은 날·이후","단축은 다음권 유지, 공백 출석 차단, 겹치는 연장 거절",기존 검증,성공,기존·추가,"업무별 연결 A05 · 일정 orderedMember·occupiedMember, N127·N130–N132",requirements.md#회원권-구매-시점과-이용-시작일 / requirements.md#이용기간-변경,연결
+업무별 케이스,A06,"복수 예약권, 실제 시작일과 원구매 순서 상이, 앞·뒤 이동","현재 실제 시작일 순서 유지, 앞·뒤 모두 역전 금지",기존 검증,성공,기존·추가,"업무별 연결 A06 · 일정 orderedMember 순서 경계, N122–N124, UI #307 달력",requirements.md#회원권-구매-시점과-이용-시작일 / requirements.md#이용기간-변경,연결
+업무별 케이스,A07,구매 기간 전체가 들어가는 최종 날짜·하루 초과·가능일 없음,"가능일만 선택, 직접 입력은 오류, 불가하면 시작일 고정",기존 검증,성공,기존·추가,"업무별 연결 A07 · 일정 validDates, N124, UI #307 달력과 #307 새 시작일이 없으면",requirements.md#회원권-구매-시점과-이용-시작일 / requirements.md#이용기간-변경,연결
+업무별 케이스,A08,휴회 이동 후 기존 시작일 유지·새 시작일로 변경,기존 이동된 보호 끝 날짜 유지 또는 새 계약 기간으로 다시 계산,기존 검증,성공,기존·추가,"업무별 연결 A08 · 일정 휴회 후 보호일·재계산, N125, UI #307 새 시작일이 없으면",requirements.md#회원권-구매-시점과-이용-시작일 / requirements.md#이용기간-변경,연결
+업무별 케이스,A09,창을 연 사이 이용 시작·앞뒤 기간 변경·자정·재조회 실패,"알림과 초안 보존, 최신 상태에 맞춰 관련 필드 안내·저장 제한",기존 검증,성공,기존·추가,"업무별 연결 A09 · 일정 A09의 실제 KST 자정 직전 허용·직후 거절, N019·N049·N126, UI #307 이용 시작 및 다른 관리자 저장 이후 재조회",requirements.md#회원권-구매-시점과-이용-시작일 / requirements.md#이용기간-변경,연결
+업무별 케이스,A10,잔여 있는 이용 중 연장·단축·같은 날·시작일 수정,"끝 날짜 연장만 허용, 잔여 유지, 시작일 고정",기존 검증,성공,기존·추가,"업무별 연결 A10 · 일정 횟수권 연장, N045–N047, UI #307 횟수권",requirements.md#회원권-구매-시점과-이용-시작일 / requirements.md#이용기간-변경,연결
+업무별 케이스,A11,시작 전·휴회 예약/진행·이관 0회·소진·만료·환불·탈퇴,"날짜 변경 차단, 저장 시 서버 상태 재판정",기존 검증,성공,기존·추가,"업무별 연결 A11 · N033–N036·N039·N051·N135·N137, UI #307 횟수권",requirements.md#회원권-구매-시점과-이용-시작일 / requirements.md#이용기간-변경,연결
+업무별 케이스,A12,"필수 사유 없음·공백, 다른 기간 겹침, 실패 뒤 재시도, 원구매·결제·출석","실패는 이력 0건, 성공만 기간 변경 감사 추가, 원본 보존",기존 검증,성공,기존·추가,"업무별 연결 A12 · N048–N050·N127, 일정과 날짜의 저장·이력",requirements.md#회원권-구매-시점과-이용-시작일 / requirements.md#이용기간-변경,연결
+업무별 케이스,R01,"이용 중 증가, 감소, 총 횟수 초과, 동일 값, 음수·소수·범위 초과","0 이상의 안전한 정수 최종값, 업무 사유 필수, 변경 전후 이력",기존 검증,성공,기존·추가,"업무별 연결 R01 · 회원 verifySessionAdjustments, 횟수 조정 단위, UI 최종 잔여·현재 횟수권의 명목 초과, N058–N062",requirements.md#업무-규칙 / membership-purchases.md#횟수-소진과-새-기간--222 / https://github.com/ninezero90hy/bjj-member-manager/issues/297,연결
+업무별 케이스,R02,시작 전 양수 정정·0회 입력,"입력 실수 양수 정정 허용, 시작 전 0회 거절",기존 검증,성공,기존·추가,"업무별 연결 R02 · verifyRejections의 R02 시작 전 양수 저장과 감사·원본, N053의 0회 거절, UI 이용 시작 전 0회 인라인 안내",requirements.md#업무-규칙 / membership-purchases.md#횟수-소진과-새-기간--222 / https://github.com/ninezero90hy/bjj-member-manager/issues/297,연결
+업무별 케이스,R03,"이용 중 양수→0, 같은 요청 반복, 0→양수 재시도, 마지막 출석 동시 처리","당일 소진 종료, 원래 종료일과 이력 유지, 중복 기록·복구 금지",기존 검증,성공,기존·추가,"업무별 연결 R03 · 회원 verifySessionAdjustments, 키오스크 verifyLastSessionSameKey·verifyAdjustedAttendance, N054·N063",requirements.md#업무-규칙 / membership-purchases.md#횟수-소진과-새-기간--222 / https://github.com/ninezero90hy/bjj-member-manager/issues/297,연결
+업무별 케이스,R04,"개월권, 휴회 예약·진행 중, 소진·만료·환불·탈퇴","메뉴 숨김 또는 작업 불가, 열린 창에서도 서버 거절",기존 검증,성공,기존·추가,"업무별 연결 R04 · N052·N054–N057·N064·N134·N136, UI 개월권의 다른 처리 메뉴·#307 횟수권",requirements.md#업무-규칙 / membership-purchases.md#횟수-소진과-새-기간--222 / https://github.com/ninezero90hy/bjj-member-manager/issues/297,연결
+업무별 케이스,H01,"당일·미래 시작, 첫날·마지막 날, 하루·여러 날, 사유 유무",현재권 날짜 안에서 양끝 포함 일수만큼 연장,기존 검증,성공,기존·추가,"업무별 연결 H01 · 휴회 verifyMembershipPauses, 휴회 단위, L001–L003·W008–W011",requirements.md#인증-휴회-등록의-구현-경계,연결
+업무별 케이스,H02,어제 시작·역전·다른 회원권에 걸침·예약권만·출석일 포함·중복 휴회,"서버 거절, 휴회·기간 이력 추가 없음",기존 검증,성공,기존·추가,"업무별 연결 H02 · N069–N074·N128–N129, 휴회 verifyMembershipPauses",requirements.md#인증-휴회-등록의-구현-경계,연결
+업무별 케이스,H03,권 없음·시작 전·만료·소진·환불·탈퇴·횟수권,"새 휴회 불가, 과거 횟수권 휴회 읽기와 구분",기존 검증,성공,기존·추가,"업무별 연결 H03 · N065–N068·N075·N138, 업무 자격, 탈퇴",requirements.md#업무-규칙,연결
+업무별 케이스,H04,"예약 전 출석, 첫날·마지막 날·종료 다음 날, 추가 구매·기간/횟수 변경","예약 시작 전 출석 자격 유지, 실제 휴회 기간 차단, 다른 업무 제한",기존 검증,성공,기존·추가,"업무별 연결 H04 · N011–N014·N040–N041·N114–N115·N134–N137, L001–L003·W008–W009·W022·W026",requirements.md#인증-휴회-등록의-구현-경계,연결
+업무별 케이스,H05,"휴회가 현재권 안, 뒤 일정 0·1·복수, 공백이 있는 기존 일정","현재권 종료일과 뒤 일정 양쪽 날짜를 휴회 일수만큼 이동, 원구매 보존",기존 검증,성공,기존·추가,"업무별 연결 H05 · 일정의 replayMember·orderedMember 일정 이동 및 원구매, L001–L003",requirements.md#인증-휴회-등록의-구현-경계,연결
+업무별 케이스,H06,"예약 취소, 첫날 조기 복귀, 중간·마지막 날 복귀, 자연 종료 뒤 요청","전량 또는 미사용 일수만 회수, 실제 휴회일과 원신청 유지, 이미 종료 시 거절",기존 검증,성공,기존·추가,"업무별 연결 H06 · 휴회 verifyPauseResolutions, 휴회 처리 단위, L004–L006·N076–N079",requirements.md#인증-휴회-등록의-구현-경계,연결
+업무별 케이스,H07,이미 처리·환불·탈퇴·후속 구매·기존 출석 제외·동시 저장,"무변경 거절, 동일 키 재확인과 새 요청 구분",기존 검증,성공,기존·추가,"업무별 연결 H07 · 휴회 verifyPauseResolutions 경합, 경계의 중복·출석, verifyRefundPauseResolutions, N076–N079·N149",requirements.md#업무-규칙,연결
+업무별 케이스,H08,예약 전에 차감 후 잔여 있음 vs 마지막 차감,"잔여가 있으면 예약 유지, 소진이면 자동 취소와 날짜 이력 보존",기존 검증,성공,기존·추가,업무별 연결 H08 · 키오스크 verifyTypedAttendance의 과거 횟수권 휴회와 마지막 차감,requirements.md#인증-휴회-등록의-구현-경계,연결
+업무별 케이스,F01,이용 중·시작 전·공백·자연 만료·소진·취소·이미 환불·탈퇴,"현재 기간의 환불 자격 검사, 완료 시 한 번만 기록, 새 출석 차단",기존 검증,성공,기존·추가,"업무별 연결 F01 · 회원 verifyMembershipRefunds, N080–N086·N092·N161, L009–L012·W023",requirements.md#업무-규칙,연결
+업무별 케이스,F02,예약 전·휴회 첫날·중간·마지막 날·자연 종료 뒤,"예약 자동 취소 또는 실제 휴회는 전날까지, 이미 종료한 휴회 보존",기존 검증,성공,기존·추가,"업무별 연결 F02 · verifyRefundPauseResolutions의 예약·첫날·중간·마지막·종료, L013–L015",requirements.md#업무-규칙,연결
+업무별 케이스,F03,"환불일과 처리일 다름, 출석 있음·없음, 같은 날 재시도","기존 마지막 이용일·구매·결제·출석 보존, 실제 중지일과 증빙 환불일 분리",기존 검증,성공,기존·추가,"업무별 연결 F03 · 회원 verifyMembershipRefunds 시각·원본, 날짜 수납일·출석 보존, L009–L015",requirements.md#업무-규칙,연결
+업무별 케이스,F04,"주3→7·7→3·같은 상품, 동일 주 환불 후 새 시작, 자연 만료와 비교","환불 뒤 새 시작부터 주 누적, 자연 만료는 같은 주 이전 출석 누적",기존 검증,성공,기존·추가,"업무별 연결 F04 · Q001–Q200·T001–T007, 자연 만료·환불 후 첫 출석 및 월요일",requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+업무별 케이스,D01,기본 오늘·이전 실제 수납일·누락·미래·잘못된 날짜,"유효 날짜만 저장, 앱 등록 시각 별도, 기존 미확인 유지",기존 검증,성공,기존·추가,"업무별 연결 D01 · 날짜 record와 횟수권 결제, UI #317 처음 구매할 개월권, N020–N022",requirements.md#회원권-구매-시점과-이용-시작일,연결
+업무별 케이스,D02,미확인→확인·기존 날짜→다른 날짜·재정정·같은 날짜,"최신 날짜와 정정 전후·사유·관리자·시각, 원구매·이용기간 그대로",기존 검증,성공,기존·추가,"업무별 연결 D02 · 날짜 paymentChange와 미확인 자료·재정정, UI #317 결제 목록에서 미확인 결제일, N094·N096–N099",requirements.md#회원권-구매-시점과-이용-시작일,연결
+업무별 케이스,D03,"출석 있음·환불됨·취소됨, 결제일과 환불일 같음·이후","출석과 환불 유지, 환불 이후 날짜 입력 거절, 취소 뒤 실제 수납은 새 구매",기존 검증,성공,기존·추가,"업무별 연결 D03 · 날짜 refunded·sameDay의 원기록, 회원 verifyPurchaseCancellation, N095·N158",requirements.md#회원권-구매-시점과-이용-시작일,연결
+업무별 케이스,D04,다른 권한 있는 관리자·다른 지점·권한 없음·동시/멱등,"지점 권한과 최신 순번 검사, 권한 없으면 차단, 성공만 이력",기존 검증,성공,기존·추가,"업무별 연결 D04 · 날짜의 다른 처리 관리자·정정 경합, N097·N152·N159–N160",requirements.md#회원권-구매-시점과-이용-시작일,연결
+업무별 케이스,K01,회원권 없음·시작 전·첫날·끝날·다음 날·소진·환불·탈퇴·공백,"유효 날짜·잔여·휴회·권한 조건을 모두 확인, 거절은 D1 새 행 0건",기존 검증,성공,기존·추가,"업무별 연결 K01 · N100–N119·N130–N131·N138·N140, E001·W005·W019·W036",requirements.md#업무-규칙,연결
+업무별 케이스,K02,"그 주 첫 출석·마지막 허용일·초과, 월요일 초기화","출석한 날짜 수 기준, 7일은 무제한 표시, 같은 날짜 한 건",기존 검증,성공,기존·추가,"업무별 연결 K02 · N120–N121·O001–O223, 키오스크 verifyAttendanceStorage",admin-attendance.md#구매별-개월권-출석-한도,연결
+업무별 케이스,K03,"7요일 × 양방향 × 가능한 기존 출석일 수, 같은 날 재시도","해당 날짜 상품 한도와 그 주 누적 적용, 거절은 행 0건",기존 검증,성공,기존·추가,업무별 연결 K03 · S001–S056·O001–O223·Q001–Q200의 날짜·양방향·누적,admin-attendance.md#구매별-개월권-출석-한도,연결
+업무별 케이스,K04,"연말·연초, 한도 전환·휴회·환불·공백·월요일과 겹침",동일 주 및 새 기간 시작 기준과 실제 D1 날짜 대조,기존 검증,성공,기존·추가,"업무별 연결 K04 · S001–S056 중 연말·연초, L003·L009–L015·W023·W036·W038",requirements.md#업무-규칙,연결
+업무별 케이스,K05,"잔여 2→1, 1→0, 초기 0, 0회 이후 새로운 요청/확정 영수증 재확인","하루 최대 한 행·한 차감, 소진·계약일 보존, 신규와 재확인 구분",기존 검증,성공,기존·추가,"업무별 연결 K05 · 키오스크 verifyLastSessionSameKey·verifyTypedAttendance·verifyAdjustedAttendance, W005–W006·N110–N113",requirements.md#업무-규칙,연결
+업무별 케이스,K06,0명·1명·여러 명·동명 동번호·탈퇴·지점 분리,"후보/안내에 필요한 정보만, 올바른 선별 필요, 탈퇴 미노출",기존 검증,성공,기존·추가,"업무별 연결 K06 · 키오스크 verifyKioskLookups·verifyKioskSelections·verifyKioskPrivacy, UI 후보 선택 및 미노출",requirements.md#업무-규칙,연결
+업무별 케이스,K07,연속 탭·같은/새 키·다른 기기·관리자 API·네트워크·자정·선택 만료,"필요 시 같은 요청 재확인, 최초 저장 증명·한국 날짜·한 행 보존",기존 검증,성공,기존·추가,"업무별 연결 K07 · 키오스크 verifyFixedKioskAttendanceDay·verifyAttendanceConcurrency, 관리자 verifyAdminAttendanceBoundaries, UI 같은 요청으로 다시 확인, N145",requirements.md#업무-규칙,연결
+업무별 케이스,K08,회원 해결 불가 확정 거절·저장 여부 불명확·기기 만료/해제,"확정 거절 처음으로·관리자 확인, 미확정 재확인, 해제 시 재연결",기존 검증,성공,기존·추가,"업무별 연결 K08 · 키오스크 verifyDeviceBoundaries·verifyDeviceCredentials, UI 키오스크 저장 거절·재확인",requirements.md#업무-규칙,연결
+업무별 케이스,K09,"화면 신규 수동 등록 미노출·인증 API 신규 수동 출석, 기존 기록 정정","화면은 기존 시각 정정만, 사유·시각·같은 한국 날짜·중복 및 기록 보존",기존 검증,성공,기존·추가,"업무별 연결 K09 · 관리자 verifyAdminAttendanceWrites·verifyAdminAttendanceHttp, UI 관리자 시각 정정과 신규 수동 출석 제한, N139–N144",admin-attendance.md#사유-필수-수동-출석정정,연결
+업무별 케이스,K10,탈퇴·권한 회수·버전 경합·기기 만료 및 동시 정정,"작업 불가 안내와 최신 이력, 이전 응답·초안 폐기 규칙, 잘못된 저장 없음",기존 검증,성공,기존·추가,"업무별 연결 K10 · 관리자 verifyAdminAttendanceBoundaries, UI 탈퇴·권한 회수·충돌, N139·N144·N153",admin-attendance.md#사유-필수-수동-출석정정,연결
+업무별 케이스,I01,"현재·예전 이용권, 상품 수정·보상/정정·옛 합산·취소·환불","구매 원본, 결제, 기간·출석·휴회·정정 이력을 구분해 보존",기존 검증,성공,기존·추가,"업무별 연결 I01 · 회원 verifyMemberHistory·verifyMembershipCompensations·verifyPurchaseCancellation, UI #289 기존 보상 이력·#259 이력 기준·인증 상세에서 현재·이전 기간",requirements.md#업무-규칙,연결
+업무별 케이스,I02,조회 실패·빈 자료·다른 회원/지점·탈퇴 이력과 목록 정렬/필터,"빈 자료와 오류 구분, 원래 이력 유지, 권한 범위와 선택 보존",기존 검증,성공,기존·추가,"업무별 연결 I02 · 회원 이력 경계, 회원 verifyMemberSearch·verifyMemberEditDuplicates, UI 상세 이력의 권한 회수 및 선택 복원",admin-attendance.md#회원-상세의-전체-출석-이력,연결
+차단 검증,N001,개월권 이용 중 → 개월권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N001,requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+차단 검증,N002,개월권 이용 중 → 횟수권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N002,requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+차단 검증,N003,개월권 시작 전 → 개월권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N003,requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+차단 검증,N004,개월권 시작 전 → 횟수권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N004,requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+차단 검증,N005,횟수권 이용 중 → 개월권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N005,requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+차단 검증,N006,횟수권 이용 중 → 횟수권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N006,requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+차단 검증,N007,횟수권 시작 전 → 개월권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N007,requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+차단 검증,N008,횟수권 시작 전 → 횟수권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N008,requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+차단 검증,N009,이관 초기 0회 기간 내 → 개월권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N009,requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+차단 검증,N010,이관 초기 0회 기간 내 → 횟수권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N010,requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+차단 검증,N011,휴회 예약 → 개월권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N011,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N012,휴회 예약 → 횟수권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N012,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N013,휴회 진행 → 개월권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N013,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N014,휴회 진행 → 횟수권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N014,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N015,탈퇴 회원,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N015,requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+차단 검증,N016,판매 중지,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N016,requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+차단 검증,N017,상품 버전 불일치,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N017,requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+차단 검증,N018,회원 버전 불일치,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N018,requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+차단 검증,N019,자정 전 날짜 초안,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N019,requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+차단 검증,N020,실제 결제일 누락,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N020,membership-purchases.md,연결
+차단 검증,N021,실제 결제일 미래,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N021,membership-purchases.md,연결
+차단 검증,N022,실제 결제일 잘못된 달력 날짜,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N022,membership-purchases.md,연결
+차단 검증,N023,계약 조건 미확인,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N023,requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+차단 검증,N024,개월권에 횟수권 입력,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N024,requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+차단 검증,N025,횟수권 기간 누락,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N025,requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+차단 검증,N026,개월권 마지막 이용일을 어제로 설정,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N026,requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+차단 검증,N027,개월권 시작보다 앞선 종료일,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N027,requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+차단 검증,N028,개월권 자동 계산 종료일 변경 사유 누락,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N028,requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+차단 검증,N029,횟수권 초기 횟수 상품 총 횟수 초과,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N029,requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+차단 검증,N030,횟수권 초기 횟수 기본값 변경 사유 누락,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N030,requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+차단 검증,N031,만료 재등록 시 이전 종료일과 같은 시작일,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N031,requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+차단 검증,N032,소진 당일 새 횟수권의 당일 시작,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N032,requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+차단 검증,N132,현재권과 예약권 사이 공백,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N132,membership-admin-cases.md#이용기간-변경,연결
+차단 검증,N154,부분 금액을 포함한 구형 요청,저장 거절 / HTTP 422 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N154,requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+차단 검증,N033,시작 전 횟수권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N033,membership-admin-cases.md#이용기간-변경,연결
+차단 검증,N034,이관 초기 0회,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N034,membership-admin-cases.md#이용기간-변경,연결
+차단 검증,N035,실제 소진 횟수권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N035,membership-admin-cases.md#이용기간-변경,연결
+차단 검증,N036,자연 만료 횟수권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N036,membership-admin-cases.md#이용기간-변경,연결
+차단 검증,N037,자연 만료 개월권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N037,membership-admin-cases.md#이용기간-변경,연결
+차단 검증,N038,환불 개월권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N038,requirements.md#업무-규칙,연결
+차단 검증,N039,환불 횟수권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N039,requirements.md#업무-규칙,연결
+차단 검증,N040,휴회 예약 개월권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N040,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N041,휴회 중 개월권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N041,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N042,수납 미확인인 시작 전 개월권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N042,membership-admin-cases.md#이용기간-변경,연결
+차단 검증,N043,출석 후 개월권 시작일 정정,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N043,membership-admin-cases.md#이용기간-변경,연결
+차단 검증,N044,종료일이 오늘보다 앞섬,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N044,membership-admin-cases.md#이용기간-변경,연결
+차단 검증,N045,동일 종료일을 다시 저장,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N045,membership-admin-cases.md#이용기간-변경,연결
+차단 검증,N046,횟수권을 단축,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N046,membership-admin-cases.md#이용기간-변경,연결
+차단 검증,N047,횟수권 시작일 변경,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N047,membership-admin-cases.md#이용기간-변경,연결
+차단 검증,N048,사유 공백,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N048,membership-admin-cases.md#이용기간-변경,연결
+차단 검증,N049,오래 열린 창의 기간 버전 불일치,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N049,membership-admin-cases.md#이용기간-변경,연결
+차단 검증,N050,다른 회원권 일정 지정,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N050,membership-admin-cases.md#이용기간-변경,연결
+차단 검증,N051,탈퇴 회원,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N051,membership-admin-cases.md#이용기간-변경,연결
+차단 검증,N127,현재권 종료일이 다음 권 시작일과 같음,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N127,membership-admin-cases.md#이용기간-변경,연결
+차단 검증,N135,기존 횟수권 휴회 예약 중 조정,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N135,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N137,기존 횟수권 휴회 진행 중 조정,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N137,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N052,개월권의 잔여 변경,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N052,requirements.md#업무-규칙,연결
+차단 검증,N053,시작 전 0회로 변경,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N053,requirements.md#업무-규칙,연결
+차단 검증,N054,실제 소진 0회를 양수로 복구,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N054,requirements.md#업무-규칙,연결
+차단 검증,N055,이관 초기 0회를 양수로 복구,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N055,requirements.md#업무-규칙,연결
+차단 검증,N056,자연 만료 이후 잔여 변경,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N056,requirements.md#업무-규칙,연결
+차단 검증,N057,환불 후 잔여 변경,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N057,requirements.md#업무-규칙,연결
+차단 검증,N058,음수,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N058,requirements.md#업무-규칙,연결
+차단 검증,N059,소수,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N059,requirements.md#업무-규칙,연결
+차단 검증,N060,안전한 정수 범위 초과,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N060,requirements.md#업무-규칙,연결
+차단 검증,N061,문자열,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N061,requirements.md#업무-규칙,연결
+차단 검증,N062,사유 공백,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N062,requirements.md#업무-규칙,연결
+차단 검증,N063,다른 관리자 저장으로 버전 달라짐,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N063,requirements.md#업무-규칙,연결
+차단 검증,N064,탈퇴 회원,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N064,requirements.md#업무-규칙,연결
+차단 검증,N134,기존 횟수권 휴회 예약 중 조정,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N134,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N136,기존 횟수권 휴회 진행 중 조정,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N136,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N065,횟수권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N065,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N066,시작 전 개월권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N066,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N067,날짜 만료 개월권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N067,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N068,환불 개월권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N068,requirements.md#업무-규칙,연결
+차단 검증,N069,예약 휴회 중복,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N069,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N070,진행 휴회 중복,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N070,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N071,어제부터 신청,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N071,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N072,종료가 시작보다 먼저,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N072,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N073,현재권 마지막 이용일 다음 날까지 신청,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N073,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N074,이미 출석한 날과 겹침,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N074,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N075,탈퇴 회원,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N075,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N128,두 회원권 날짜에 걸쳐 신청,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N128,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N129,미리 구매한 다음 권에만 신청,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N129,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N076,진행 중 휴회를 취소,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N076,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N077,아직 시작하지 않은 예약에 조기 복귀,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N077,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N078,자연 종료된 휴회에서 조기 복귀,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N078,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N079,이미 복귀한 휴회에 다시 복귀,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N079,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N080,이미 환불된 개월권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N080,requirements.md#업무-규칙,연결
+차단 검증,N081,이미 환불된 횟수권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N081,requirements.md#업무-규칙,연결
+차단 검증,N082,실제 결제일보다 이른 환불일,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N082,requirements.md#업무-규칙,연결
+차단 검증,N083,환불 사유 공백,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N083,requirements.md#업무-규칙,연결
+차단 검증,N084,기간 버전 충돌,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N084,requirements.md#업무-규칙,연결
+차단 검증,N085,회원권 없음,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N085,requirements.md#업무-규칙,연결
+차단 검증,N086,탈퇴 회원,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N086,requirements.md#업무-규칙,연결
+차단 검증,N155,부분 금액을 포함한 구형 요청,저장 거절 / HTTP 422 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N155,requirements.md#업무-규칙,연결
+차단 검증,N161,새 기간이 등록된 뒤 보관 기간 재환불,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N161,requirements.md#업무-규칙,연결
+차단 검증,N087,미수납 미확인 개월권,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N087,membership-admin-cases.md#구매-기록-취소와-재등록,연결
+차단 검증,N088,미수납 미확인 횟수권,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N088,membership-admin-cases.md#구매-기록-취소와-재등록,연결
+차단 검증,N089,사유 공백,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N089,membership-admin-cases.md#구매-기록-취소와-재등록,연결
+차단 검증,N090,이미 출석한 구매,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N090,membership-admin-cases.md#구매-기록-취소와-재등록,연결
+차단 검증,N091,휴회 예약한 구매,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N091,membership-admin-cases.md#구매-기록-취소와-재등록,연결
+차단 검증,N092,이미 환불한 구매,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N092,requirements.md#업무-규칙,연결
+차단 검증,N093,오래 열린 창의 버전,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N093,membership-admin-cases.md#구매-기록-취소와-재등록,연결
+차단 검증,N133,복수 구매가 있는 원구매,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N133,membership-admin-cases.md#구매-기록-취소와-재등록,연결
+차단 검증,N157,이미 취소된 구매를 새 요청으로 또 취소,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N157,membership-admin-cases.md#구매-기록-취소와-재등록,연결
+차단 검증,N094,현재 실제 결제일과 동일한 날짜,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N094,membership-purchases.md,연결
+차단 검증,N095,환불일보다 늦은 결제일,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N095,requirements.md#업무-규칙,연결
+차단 검증,N096,결제일 정정 사유 공백,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N096,membership-purchases.md,연결
+차단 검증,N097,정정 순번 충돌,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N097,membership-purchases.md,연결
+차단 검증,N098,미래 결제일,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N098,membership-purchases.md,연결
+차단 검증,N099,잘못된 달력 날짜,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N099,membership-purchases.md,연결
+차단 검증,N158,취소된 구매에 연결된 결제,저장 거절 / HTTP 404 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N158,membership-purchases.md,연결
+차단 검증,N159,탈퇴 회원 결제,저장 거절 / HTTP 404 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N159,membership-purchases.md,연결
+차단 검증,N160,다른 회원의 결제 번호,저장 거절 / HTTP 404 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N160,membership-purchases.md,연결
+차단 검증,N100,회원권 없음,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N100,membership-admin-cases.md#먼저-회원권-종류와-상태-확인,연결
+차단 검증,N102,이용 시작 전,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N102,membership-admin-cases.md#먼저-회원권-종류와-상태-확인,연결
+차단 검증,N104,횟수권 시작 전,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N104,membership-admin-cases.md#먼저-회원권-종류와-상태-확인,연결
+차단 검증,N106,개월권 날짜 만료,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N106,membership-admin-cases.md#먼저-회원권-종류와-상태-확인,연결
+차단 검증,N108,횟수권 잔여 양수 날짜 만료,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N108,membership-admin-cases.md#먼저-회원권-종류와-상태-확인,연결
+차단 검증,N110,이관 초기 0회,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N110,membership-admin-cases.md#먼저-회원권-종류와-상태-확인,연결
+차단 검증,N112,실제 소진 0회,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N112,membership-admin-cases.md#먼저-회원권-종류와-상태-확인,연결
+차단 검증,N114,휴회 중,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N114,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N116,환불된 개월권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N116,requirements.md#업무-규칙,연결
+차단 검증,N118,환불된 횟수권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N118,requirements.md#업무-규칙,연결
+차단 검증,N120,주 3일 초과,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N120,membership-admin-cases.md#먼저-회원권-종류와-상태-확인,연결
+차단 검증,N130,현재권과 예약권 사이 공백,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N130,membership-admin-cases.md#이용기간-변경,연결
+차단 검증,N138,기존 횟수권 휴회 진행,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N138,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N145,선택 유효시간이 끝난 뒤 저장,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N145,membership-admin-cases.md#먼저-회원권-종류와-상태-확인,연결
+차단 검증,N101,회원권 없음,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N101,membership-admin-cases.md#먼저-회원권-종류와-상태-확인,연결
+차단 검증,N103,이용 시작 전,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N103,membership-admin-cases.md#먼저-회원권-종류와-상태-확인,연결
+차단 검증,N105,횟수권 시작 전,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N105,membership-admin-cases.md#먼저-회원권-종류와-상태-확인,연결
+차단 검증,N107,개월권 날짜 만료,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N107,membership-admin-cases.md#먼저-회원권-종류와-상태-확인,연결
+차단 검증,N109,횟수권 잔여 양수 날짜 만료,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N109,membership-admin-cases.md#먼저-회원권-종류와-상태-확인,연결
+차단 검증,N111,이관 초기 0회,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N111,membership-admin-cases.md#먼저-회원권-종류와-상태-확인,연결
+차단 검증,N113,실제 소진 0회,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N113,membership-admin-cases.md#먼저-회원권-종류와-상태-확인,연결
+차단 검증,N115,휴회 중,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N115,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N117,환불된 개월권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N117,requirements.md#업무-규칙,연결
+차단 검증,N119,환불된 횟수권,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N119,requirements.md#업무-규칙,연결
+차단 검증,N121,주 3일 초과,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N121,membership-admin-cases.md#먼저-회원권-종류와-상태-확인,연결
+차단 검증,N131,현재권과 예약권 사이 공백,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N131,membership-admin-cases.md#이용기간-변경,연결
+차단 검증,N140,탈퇴한 회원,저장 거절 / HTTP 404 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N140,membership-admin-cases.md#먼저-회원권-종류와-상태-확인,연결
+차단 검증,N122,앞 예약권을 뒤 예약권 뒤로 이동,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N122,membership-admin-cases.md#이용기간-변경,연결
+차단 검증,N123,뒤 예약권을 앞 예약권 앞으로 이동,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N123,membership-admin-cases.md#이용기간-변경,연결
+차단 검증,N124,구매한 한 달 전부가 다음 권 전에 들어가지 않음,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N124,membership-admin-cases.md#이용기간-변경,연결
+차단 검증,N125,시작일 유지하면서 보호 종료일 하루 전으로 단축,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N125,membership-admin-cases.md#이용기간-변경,연결
+차단 검증,N126,실제 시작 뒤 오래 열린 창의 시작일 저장,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N126,membership-admin-cases.md#이용기간-변경,연결
+차단 검증,N139,탈퇴 회원의 출석 정정,저장 거절 / HTTP 404 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N139,admin-attendance.md#사유-필수-수동-출석정정,연결
+차단 검증,N141,다른 회원의 기록,저장 거절 / HTTP 404 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N141,admin-attendance.md#사유-필수-수동-출석정정,연결
+차단 검증,N142,한국 날짜를 다음 날로 변경,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N142,admin-attendance.md#사유-필수-수동-출석정정,연결
+차단 검증,N143,정정 사유 공백,저장 거절 / HTTP 400 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N143,admin-attendance.md#사유-필수-수동-출석정정,연결
+차단 검증,N144,오래 열린 창의 버전,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N144,admin-attendance.md#사유-필수-수동-출석정정,연결
+차단 검증,N146,구매,저장 거절 / HTTP 403 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N146,requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+차단 검증,N147,기간 변경,저장 거절 / HTTP 403 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N147,membership-admin-cases.md#이용기간-변경,연결
+차단 검증,N148,잔여 조정,저장 거절 / HTTP 403 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N148,requirements.md#업무-규칙,연결
+차단 검증,N149,휴회,저장 거절 / HTTP 403 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N149,requirements.md#인증-휴회-등록의-구현-경계,연결
+차단 검증,N150,환불,저장 거절 / HTTP 403 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N150,requirements.md#업무-규칙,연결
+차단 검증,N151,구매 취소,저장 거절 / HTTP 403 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N151,membership-admin-cases.md#구매-기록-취소와-재등록,연결
+차단 검증,N152,결제일 정정,저장 거절 / HTTP 403 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N152,membership-purchases.md,연결
+차단 검증,N153,관리자 출석,저장 거절 / HTTP 403 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N153,membership-admin-cases.md#먼저-회원권-종류와-상태-확인,연결
+차단 검증,N156,이미 확정된 키에 다른 구매 내용,저장 거절 / HTTP 409 / 업무 기록 변경 0건,기존 검증,성공,추가,verifyRejections N156,requirements.md#회원권-구매직접-기간-조정의-구현-경계,연결
+성남점 운영 출석,O001,2026-12-21 목요일 전환 준비 3→7 p3,기존 권으로 출석,운영,성공,추가,operationalCases O001,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O002,2026-12-21 목요일 전환 준비 7→3 p3,기존 권으로 출석,운영,성공,추가,operationalCases O002,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O003,2026-12-22 요일별 전환 전환 12-22 3→7 p0,허용 / 누적 1,운영,성공,추가,operationalCases O003,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O004,2026-12-22 요일별 전환 전환 12-22 3→7 p1,허용 / 누적 2,운영,성공,추가,operationalCases O004,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O005,2026-12-22 요일별 전환 전환 12-22 7→3 p0,허용 / 누적 1,운영,성공,추가,operationalCases O005,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O006,2026-12-22 요일별 전환 전환 12-22 7→3 p1,허용 / 누적 2,운영,성공,추가,operationalCases O006,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O007,2026-12-22 목요일 전환 준비 3→7 p2,기존 권으로 출석,운영,성공,추가,operationalCases O007,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O008,2026-12-22 목요일 전환 준비 3→7 p3,기존 권으로 출석,운영,성공,추가,operationalCases O008,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O009,2026-12-22 목요일 전환 준비 7→3 p2,기존 권으로 출석,운영,성공,추가,operationalCases O009,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O010,2026-12-22 목요일 전환 준비 7→3 p3,기존 권으로 출석,운영,성공,추가,operationalCases O010,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O011,2026-12-22 월요일 전환 후속 3→7 p3,허용,운영,성공,추가,operationalCases O011,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O012,2026-12-22 월요일 전환 후속 7→3 p2,허용,운영,성공,추가,operationalCases O012,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O013,2026-12-22 월요일 전환 후속 7→3 p3,허용,운영,성공,추가,operationalCases O013,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O014,2026-12-23 요일별 전환 전환 12-22 3→7 p0,허용 / 누적 2,운영,미실시,추가,operationalCases O014,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O015,2026-12-23 요일별 전환 전환 12-22 3→7 p1,허용 / 누적 3,운영,미실시,추가,operationalCases O015,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O016,2026-12-23 요일별 전환 전환 12-22 7→3 p0,허용 / 누적 2,운영,미실시,추가,operationalCases O016,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O017,2026-12-23 요일별 전환 전환 12-22 7→3 p1,허용 / 누적 3,운영,미실시,추가,operationalCases O017,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O018,2026-12-23 요일별 전환 전환 12-23 3→7 p0,허용 / 누적 1,운영,미실시,추가,operationalCases O018,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O019,2026-12-23 요일별 전환 전환 12-23 3→7 p1,허용 / 누적 2,운영,미실시,추가,operationalCases O019,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O020,2026-12-23 요일별 전환 전환 12-23 3→7 p2,허용 / 누적 3,운영,미실시,추가,operationalCases O020,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O021,2026-12-23 요일별 전환 전환 12-23 7→3 p0,허용 / 누적 1,운영,미실시,추가,operationalCases O021,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O022,2026-12-23 요일별 전환 전환 12-23 7→3 p1,허용 / 누적 2,운영,미실시,추가,operationalCases O022,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O023,2026-12-23 요일별 전환 전환 12-23 7→3 p2,허용 / 누적 3,운영,미실시,추가,operationalCases O023,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O024,2026-12-23 목요일 전환 준비 3→7 p1,기존 권으로 출석,운영,미실시,추가,operationalCases O024,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O025,2026-12-23 목요일 전환 준비 3→7 p2,기존 권으로 출석,운영,미실시,추가,operationalCases O025,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O026,2026-12-23 목요일 전환 준비 3→7 p3,기존 권으로 출석,운영,미실시,추가,operationalCases O026,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O027,2026-12-23 목요일 전환 준비 7→3 p1,기존 권으로 출석,운영,미실시,추가,operationalCases O027,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O028,2026-12-23 목요일 전환 준비 7→3 p2,기존 권으로 출석,운영,미실시,추가,operationalCases O028,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O029,2026-12-23 목요일 전환 준비 7→3 p3,기존 권으로 출석,운영,미실시,추가,operationalCases O029,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O030,2026-12-23 월요일 전환 후속 3→7 p3,준비 출석 시도,운영,미실시,추가,operationalCases O030,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O031,2026-12-23 월요일 전환 후속 7→3 p3,준비 출석 시도,운영,미실시,추가,operationalCases O031,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O032,2026-12-24 요일별 전환 전환 12-22 3→7 p0,허용 / 누적 3,운영,미실시,추가,operationalCases O032,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O033,2026-12-24 요일별 전환 전환 12-22 3→7 p1,허용 / 누적 4,운영,미실시,추가,operationalCases O033,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O034,2026-12-24 요일별 전환 전환 12-22 7→3 p0,허용 / 누적 3,운영,미실시,추가,operationalCases O034,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O035,2026-12-24 요일별 전환 전환 12-22 7→3 p1,차단 / 누적 3,운영,미실시,추가,operationalCases O035,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O036,2026-12-24 요일별 전환 전환 12-23 3→7 p0,허용 / 누적 2,운영,미실시,추가,operationalCases O036,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O037,2026-12-24 요일별 전환 전환 12-23 3→7 p1,허용 / 누적 3,운영,미실시,추가,operationalCases O037,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O038,2026-12-24 요일별 전환 전환 12-23 3→7 p2,허용 / 누적 4,운영,미실시,추가,operationalCases O038,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O039,2026-12-24 요일별 전환 전환 12-23 7→3 p0,허용 / 누적 2,운영,미실시,추가,operationalCases O039,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O040,2026-12-24 요일별 전환 전환 12-23 7→3 p1,허용 / 누적 3,운영,미실시,추가,operationalCases O040,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O041,2026-12-24 요일별 전환 전환 12-23 7→3 p2,차단 / 누적 3,운영,미실시,추가,operationalCases O041,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O042,2026-12-24 목요일 실제 전환 3→7 p0,허용 / 누적 1,운영,미실시,추가,operationalCases O042,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O043,2026-12-24 목요일 실제 전환 3→7 p1,허용 / 누적 2,운영,미실시,추가,operationalCases O043,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O044,2026-12-24 목요일 실제 전환 3→7 p2,허용 / 누적 3,운영,미실시,추가,operationalCases O044,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O045,2026-12-24 목요일 실제 전환 3→7 p3,허용 / 누적 4,운영,미실시,추가,operationalCases O045,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O046,2026-12-24 목요일 실제 전환 7→3 p0,허용 / 누적 1,운영,미실시,추가,operationalCases O046,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O047,2026-12-24 목요일 실제 전환 7→3 p1,허용 / 누적 2,운영,미실시,추가,operationalCases O047,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O048,2026-12-24 목요일 실제 전환 7→3 p2,허용 / 누적 3,운영,미실시,추가,operationalCases O048,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O049,2026-12-24 목요일 실제 전환 7→3 p3,차단 / 누적 3,운영,미실시,추가,operationalCases O049,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O050,2026-12-24 월요일 전환 후속 3→7 p3,허용,운영,미실시,추가,operationalCases O050,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O051,2026-12-24 월요일 전환 후속 7→3 p3,수요일 실제 누적을 확인한 뒤 확정,운영,미실시,추가,operationalCases O051,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O052,2026-12-24 월요일 전환 후속 7→3 p2,허용,운영,미실시,추가,operationalCases O052,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O053,2026-12-24 월요일 전환 후속 7→3 p1,허용,운영,미실시,추가,operationalCases O053,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O054,2026-12-25 요일별 전환 전환 12-22 3→7 p0,허용 / 누적 4,운영,미실시,추가,operationalCases O054,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O055,2026-12-25 요일별 전환 전환 12-22 3→7 p1,허용 / 누적 5,운영,미실시,추가,operationalCases O055,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O056,2026-12-25 요일별 전환 전환 12-22 7→3 p0,차단 / 누적 3,운영,미실시,추가,operationalCases O056,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O057,2026-12-25 요일별 전환 전환 12-22 7→3 p1,차단 / 누적 3,운영,미실시,추가,operationalCases O057,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O058,2026-12-25 요일별 전환 전환 12-23 3→7 p0,허용 / 누적 3,운영,미실시,추가,operationalCases O058,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O059,2026-12-25 요일별 전환 전환 12-23 3→7 p1,허용 / 누적 4,운영,미실시,추가,operationalCases O059,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O060,2026-12-25 요일별 전환 전환 12-23 3→7 p2,허용 / 누적 5,운영,미실시,추가,operationalCases O060,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O061,2026-12-25 요일별 전환 전환 12-23 7→3 p0,허용 / 누적 3,운영,미실시,추가,operationalCases O061,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O062,2026-12-25 요일별 전환 전환 12-23 7→3 p1,차단 / 누적 3,운영,미실시,추가,operationalCases O062,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O063,2026-12-25 요일별 전환 전환 12-23 7→3 p2,차단 / 누적 3,운영,미실시,추가,operationalCases O063,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O064,2026-12-25 요일별 전환 전환 12-25 3→7 p0,허용 / 누적 1,운영,미실시,추가,operationalCases O064,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O065,2026-12-25 요일별 전환 전환 12-25 3→7 p1,허용 / 누적 2,운영,미실시,추가,operationalCases O065,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O066,2026-12-25 요일별 전환 전환 12-25 3→7 p2,허용 / 누적 3,운영,미실시,추가,operationalCases O066,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O067,2026-12-25 요일별 전환 전환 12-25 3→7 p3,허용 / 누적 4,운영,미실시,추가,operationalCases O067,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O068,2026-12-25 요일별 전환 전환 12-25 7→3 p0,허용 / 누적 1,운영,미실시,추가,operationalCases O068,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O069,2026-12-25 요일별 전환 전환 12-25 7→3 p1,허용 / 누적 2,운영,미실시,추가,operationalCases O069,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O070,2026-12-25 요일별 전환 전환 12-25 7→3 p2,허용 / 누적 3,운영,미실시,추가,operationalCases O070,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O071,2026-12-25 요일별 전환 전환 12-25 7→3 p3,차단 / 누적 3,운영,미실시,추가,operationalCases O071,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O072,2026-12-25 요일별 전환 전환 12-25 7→3 p4,차단 / 누적 4,운영,미실시,추가,operationalCases O072,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O073,2026-12-25 목요일 실제 전환 3→7 p0,허용 / 누적 2,운영,미실시,추가,operationalCases O073,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O074,2026-12-25 목요일 실제 전환 3→7 p1,허용 / 누적 3,운영,미실시,추가,operationalCases O074,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O075,2026-12-25 목요일 실제 전환 3→7 p2,허용 / 누적 4,운영,미실시,추가,operationalCases O075,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O076,2026-12-25 목요일 실제 전환 3→7 p3,허용 / 누적 5,운영,미실시,추가,operationalCases O076,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O077,2026-12-25 목요일 실제 전환 7→3 p0,허용 / 누적 2,운영,미실시,추가,operationalCases O077,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O078,2026-12-25 목요일 실제 전환 7→3 p1,허용 / 누적 3,운영,미실시,추가,operationalCases O078,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O079,2026-12-25 목요일 실제 전환 7→3 p2,차단 / 누적 3,운영,미실시,추가,operationalCases O079,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O080,2026-12-25 목요일 실제 전환 7→3 p3,차단 / 누적 3,운영,미실시,추가,operationalCases O080,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O081,2026-12-25 월요일 전환 후속 3→7 p3,허용,운영,미실시,추가,operationalCases O081,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O082,2026-12-25 월요일 전환 후속 7→3 p3,수요일 실제 누적을 확인한 뒤 확정,운영,미실시,추가,operationalCases O082,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O083,2026-12-25 월요일 전환 후속 7→3 p2,차단,운영,미실시,추가,operationalCases O083,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O084,2026-12-25 월요일 전환 후속 7→3 p1,허용,운영,미실시,추가,operationalCases O084,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O085,2026-12-26 요일별 전환 전환 12-22 3→7 p0,허용 / 누적 5,운영,미실시,추가,operationalCases O085,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O086,2026-12-26 요일별 전환 전환 12-22 3→7 p1,허용 / 누적 6,운영,미실시,추가,operationalCases O086,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O087,2026-12-26 요일별 전환 전환 12-22 7→3 p0,차단 / 누적 3,운영,미실시,추가,operationalCases O087,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O088,2026-12-26 요일별 전환 전환 12-22 7→3 p1,차단 / 누적 3,운영,미실시,추가,operationalCases O088,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O089,2026-12-26 요일별 전환 전환 12-23 3→7 p0,허용 / 누적 4,운영,미실시,추가,operationalCases O089,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O090,2026-12-26 요일별 전환 전환 12-23 3→7 p1,허용 / 누적 5,운영,미실시,추가,operationalCases O090,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O091,2026-12-26 요일별 전환 전환 12-23 3→7 p2,허용 / 누적 6,운영,미실시,추가,operationalCases O091,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O092,2026-12-26 요일별 전환 전환 12-23 7→3 p0,차단 / 누적 3,운영,미실시,추가,operationalCases O092,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O093,2026-12-26 요일별 전환 전환 12-23 7→3 p1,차단 / 누적 3,운영,미실시,추가,operationalCases O093,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O094,2026-12-26 요일별 전환 전환 12-23 7→3 p2,차단 / 누적 3,운영,미실시,추가,operationalCases O094,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O095,2026-12-26 요일별 전환 전환 12-25 3→7 p0,허용 / 누적 2,운영,미실시,추가,operationalCases O095,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O096,2026-12-26 요일별 전환 전환 12-25 3→7 p1,허용 / 누적 3,운영,미실시,추가,operationalCases O096,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O097,2026-12-26 요일별 전환 전환 12-25 3→7 p2,허용 / 누적 4,운영,미실시,추가,operationalCases O097,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O098,2026-12-26 요일별 전환 전환 12-25 3→7 p3,허용 / 누적 5,운영,미실시,추가,operationalCases O098,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O099,2026-12-26 요일별 전환 전환 12-25 7→3 p0,허용 / 누적 2,운영,미실시,추가,operationalCases O099,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O100,2026-12-26 요일별 전환 전환 12-25 7→3 p1,허용 / 누적 3,운영,미실시,추가,operationalCases O100,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O101,2026-12-26 요일별 전환 전환 12-25 7→3 p2,차단 / 누적 3,운영,미실시,추가,operationalCases O101,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O102,2026-12-26 요일별 전환 전환 12-25 7→3 p3,차단 / 누적 3,운영,미실시,추가,operationalCases O102,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O103,2026-12-26 요일별 전환 전환 12-25 7→3 p4,차단 / 누적 4,운영,미실시,추가,operationalCases O103,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O104,2026-12-26 요일별 전환 전환 12-26 3→7 p0,허용 / 누적 1,운영,미실시,추가,operationalCases O104,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O105,2026-12-26 요일별 전환 전환 12-26 3→7 p1,허용 / 누적 2,운영,미실시,추가,operationalCases O105,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O106,2026-12-26 요일별 전환 전환 12-26 3→7 p2,허용 / 누적 3,운영,미실시,추가,operationalCases O106,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O107,2026-12-26 요일별 전환 전환 12-26 3→7 p3,허용 / 누적 4,운영,미실시,추가,operationalCases O107,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O108,2026-12-26 요일별 전환 전환 12-26 7→3 p0,허용 / 누적 1,운영,미실시,추가,operationalCases O108,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O109,2026-12-26 요일별 전환 전환 12-26 7→3 p1,허용 / 누적 2,운영,미실시,추가,operationalCases O109,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O110,2026-12-26 요일별 전환 전환 12-26 7→3 p2,허용 / 누적 3,운영,미실시,추가,operationalCases O110,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O111,2026-12-26 요일별 전환 전환 12-26 7→3 p3,차단 / 누적 3,운영,미실시,추가,operationalCases O111,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O112,2026-12-26 요일별 전환 전환 12-26 7→3 p4,차단 / 누적 4,운영,미실시,추가,operationalCases O112,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O113,2026-12-26 요일별 전환 전환 12-26 7→3 p5,차단 / 누적 5,운영,미실시,추가,operationalCases O113,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O114,2026-12-26 목요일 실제 전환 3→7 p0,허용 / 누적 3,운영,미실시,추가,operationalCases O114,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O115,2026-12-26 목요일 실제 전환 3→7 p1,허용 / 누적 4,운영,미실시,추가,operationalCases O115,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O116,2026-12-26 목요일 실제 전환 3→7 p2,허용 / 누적 5,운영,미실시,추가,operationalCases O116,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O117,2026-12-26 목요일 실제 전환 3→7 p3,허용 / 누적 6,운영,미실시,추가,operationalCases O117,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O118,2026-12-26 목요일 실제 전환 7→3 p0,허용 / 누적 3,운영,미실시,추가,operationalCases O118,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O119,2026-12-26 목요일 실제 전환 7→3 p1,차단 / 누적 3,운영,미실시,추가,operationalCases O119,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O120,2026-12-26 목요일 실제 전환 7→3 p2,차단 / 누적 3,운영,미실시,추가,operationalCases O120,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O121,2026-12-26 목요일 실제 전환 7→3 p3,차단 / 누적 3,운영,미실시,추가,operationalCases O121,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O122,2026-12-26 월요일 전환 후속 3→7 p3,허용,운영,미실시,추가,operationalCases O122,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O123,2026-12-26 월요일 전환 후속 7→3 p3,수요일 실제 누적을 확인한 뒤 확정,운영,미실시,추가,operationalCases O123,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O124,2026-12-26 월요일 전환 후속 7→3 p2,차단,운영,미실시,추가,operationalCases O124,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O125,2026-12-26 월요일 전환 후속 7→3 p1,차단,운영,미실시,추가,operationalCases O125,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O126,2026-12-27 요일별 전환 전환 12-22 3→7 p0,허용 / 누적 6,운영,미실시,추가,operationalCases O126,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O127,2026-12-27 요일별 전환 전환 12-22 3→7 p1,허용 / 누적 7,운영,미실시,추가,operationalCases O127,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O128,2026-12-27 요일별 전환 전환 12-22 7→3 p0,차단 / 누적 3,운영,미실시,추가,operationalCases O128,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O129,2026-12-27 요일별 전환 전환 12-22 7→3 p1,차단 / 누적 3,운영,미실시,추가,operationalCases O129,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O130,2026-12-27 요일별 전환 전환 12-23 3→7 p0,허용 / 누적 5,운영,미실시,추가,operationalCases O130,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O131,2026-12-27 요일별 전환 전환 12-23 3→7 p1,허용 / 누적 6,운영,미실시,추가,operationalCases O131,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O132,2026-12-27 요일별 전환 전환 12-23 3→7 p2,허용 / 누적 7,운영,미실시,추가,operationalCases O132,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O133,2026-12-27 요일별 전환 전환 12-23 7→3 p0,차단 / 누적 3,운영,미실시,추가,operationalCases O133,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O134,2026-12-27 요일별 전환 전환 12-23 7→3 p1,차단 / 누적 3,운영,미실시,추가,operationalCases O134,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O135,2026-12-27 요일별 전환 전환 12-23 7→3 p2,차단 / 누적 3,운영,미실시,추가,operationalCases O135,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O136,2026-12-27 요일별 전환 전환 12-25 3→7 p0,허용 / 누적 3,운영,미실시,추가,operationalCases O136,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O137,2026-12-27 요일별 전환 전환 12-25 3→7 p1,허용 / 누적 4,운영,미실시,추가,operationalCases O137,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O138,2026-12-27 요일별 전환 전환 12-25 3→7 p2,허용 / 누적 5,운영,미실시,추가,operationalCases O138,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O139,2026-12-27 요일별 전환 전환 12-25 3→7 p3,허용 / 누적 6,운영,미실시,추가,operationalCases O139,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O140,2026-12-27 요일별 전환 전환 12-25 7→3 p0,허용 / 누적 3,운영,미실시,추가,operationalCases O140,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O141,2026-12-27 요일별 전환 전환 12-25 7→3 p1,차단 / 누적 3,운영,미실시,추가,operationalCases O141,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O142,2026-12-27 요일별 전환 전환 12-25 7→3 p2,차단 / 누적 3,운영,미실시,추가,operationalCases O142,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O143,2026-12-27 요일별 전환 전환 12-25 7→3 p3,차단 / 누적 3,운영,미실시,추가,operationalCases O143,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O144,2026-12-27 요일별 전환 전환 12-25 7→3 p4,차단 / 누적 4,운영,미실시,추가,operationalCases O144,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O145,2026-12-27 요일별 전환 전환 12-26 3→7 p0,허용 / 누적 2,운영,미실시,추가,operationalCases O145,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O146,2026-12-27 요일별 전환 전환 12-26 3→7 p1,허용 / 누적 3,운영,미실시,추가,operationalCases O146,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O147,2026-12-27 요일별 전환 전환 12-26 3→7 p2,허용 / 누적 4,운영,미실시,추가,operationalCases O147,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O148,2026-12-27 요일별 전환 전환 12-26 3→7 p3,허용 / 누적 5,운영,미실시,추가,operationalCases O148,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O149,2026-12-27 요일별 전환 전환 12-26 7→3 p0,허용 / 누적 2,운영,미실시,추가,operationalCases O149,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O150,2026-12-27 요일별 전환 전환 12-26 7→3 p1,허용 / 누적 3,운영,미실시,추가,operationalCases O150,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O151,2026-12-27 요일별 전환 전환 12-26 7→3 p2,차단 / 누적 3,운영,미실시,추가,operationalCases O151,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O152,2026-12-27 요일별 전환 전환 12-26 7→3 p3,차단 / 누적 3,운영,미실시,추가,operationalCases O152,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O153,2026-12-27 요일별 전환 전환 12-26 7→3 p4,차단 / 누적 4,운영,미실시,추가,operationalCases O153,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O154,2026-12-27 요일별 전환 전환 12-26 7→3 p5,차단 / 누적 5,운영,미실시,추가,operationalCases O154,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O155,2026-12-27 요일별 전환 전환 12-27 3→7 p0,허용 / 누적 1,운영,미실시,추가,operationalCases O155,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O156,2026-12-27 요일별 전환 전환 12-27 3→7 p1,허용 / 누적 2,운영,미실시,추가,operationalCases O156,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O157,2026-12-27 요일별 전환 전환 12-27 3→7 p2,허용 / 누적 3,운영,미실시,추가,operationalCases O157,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O158,2026-12-27 요일별 전환 전환 12-27 3→7 p3,허용 / 누적 4,운영,미실시,추가,operationalCases O158,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O159,2026-12-27 요일별 전환 전환 12-27 7→3 p0,허용 / 누적 1,운영,미실시,추가,operationalCases O159,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O160,2026-12-27 요일별 전환 전환 12-27 7→3 p1,허용 / 누적 2,운영,미실시,추가,operationalCases O160,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O161,2026-12-27 요일별 전환 전환 12-27 7→3 p2,허용 / 누적 3,운영,미실시,추가,operationalCases O161,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O162,2026-12-27 요일별 전환 전환 12-27 7→3 p3,차단 / 누적 3,운영,미실시,추가,operationalCases O162,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O163,2026-12-27 요일별 전환 전환 12-27 7→3 p4,차단 / 누적 4,운영,미실시,추가,operationalCases O163,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O164,2026-12-27 요일별 전환 전환 12-27 7→3 p5,차단 / 누적 5,운영,미실시,추가,operationalCases O164,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O165,2026-12-27 요일별 전환 전환 12-27 7→3 p6,차단 / 누적 6,운영,미실시,추가,operationalCases O165,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O166,2026-12-27 요일별 전환 새 주 대조 3→7,허용 / 누적 1,운영,미실시,추가,operationalCases O166,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O167,2026-12-27 요일별 전환 새 주 대조 7→3,허용 / 누적 1,운영,미실시,추가,operationalCases O167,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O168,2026-12-27 목요일 실제 전환 3→7 p0,허용 / 누적 4,운영,미실시,추가,operationalCases O168,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O169,2026-12-27 목요일 실제 전환 3→7 p1,허용 / 누적 5,운영,미실시,추가,operationalCases O169,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O170,2026-12-27 목요일 실제 전환 3→7 p2,허용 / 누적 6,운영,미실시,추가,operationalCases O170,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O171,2026-12-27 목요일 실제 전환 3→7 p3,허용 / 누적 7,운영,미실시,추가,operationalCases O171,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O172,2026-12-27 목요일 실제 전환 7→3 p0,차단 / 누적 3,운영,미실시,추가,operationalCases O172,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O173,2026-12-27 목요일 실제 전환 7→3 p1,차단 / 누적 3,운영,미실시,추가,operationalCases O173,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O174,2026-12-27 목요일 실제 전환 7→3 p2,차단 / 누적 3,운영,미실시,추가,operationalCases O174,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O175,2026-12-27 목요일 실제 전환 7→3 p3,차단 / 누적 3,운영,미실시,추가,operationalCases O175,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O176,2026-12-27 월요일 전환 후속 3→7 p3,허용,운영,미실시,추가,operationalCases O176,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O177,2026-12-27 월요일 전환 후속 7→3 p3,수요일 실제 누적을 확인한 뒤 확정,운영,미실시,추가,operationalCases O177,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O178,2026-12-27 월요일 전환 후속 7→3 p2,차단,운영,미실시,추가,operationalCases O178,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O179,2026-12-27 월요일 전환 후속 7→3 p1,차단,운영,미실시,추가,operationalCases O179,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O180,2026-12-28 요일별 전환 전환 12-22 3→7 p0,허용 / 누적 1,운영,미실시,추가,operationalCases O180,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O181,2026-12-28 요일별 전환 전환 12-22 3→7 p1,허용 / 누적 1,운영,미실시,추가,operationalCases O181,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O182,2026-12-28 요일별 전환 전환 12-22 7→3 p0,허용 / 누적 1,운영,미실시,추가,operationalCases O182,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O183,2026-12-28 요일별 전환 전환 12-22 7→3 p1,허용 / 누적 1,운영,미실시,추가,operationalCases O183,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O184,2026-12-28 요일별 전환 전환 12-23 3→7 p0,허용 / 누적 1,운영,미실시,추가,operationalCases O184,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O185,2026-12-28 요일별 전환 전환 12-23 3→7 p1,허용 / 누적 1,운영,미실시,추가,operationalCases O185,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O186,2026-12-28 요일별 전환 전환 12-23 3→7 p2,허용 / 누적 1,운영,미실시,추가,operationalCases O186,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O187,2026-12-28 요일별 전환 전환 12-23 7→3 p0,허용 / 누적 1,운영,미실시,추가,operationalCases O187,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O188,2026-12-28 요일별 전환 전환 12-23 7→3 p1,허용 / 누적 1,운영,미실시,추가,operationalCases O188,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O189,2026-12-28 요일별 전환 전환 12-23 7→3 p2,허용 / 누적 1,운영,미실시,추가,operationalCases O189,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O190,2026-12-28 요일별 전환 전환 12-25 3→7 p0,허용 / 누적 1,운영,미실시,추가,operationalCases O190,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O191,2026-12-28 요일별 전환 전환 12-25 3→7 p1,허용 / 누적 1,운영,미실시,추가,operationalCases O191,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O192,2026-12-28 요일별 전환 전환 12-25 3→7 p2,허용 / 누적 1,운영,미실시,추가,operationalCases O192,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O193,2026-12-28 요일별 전환 전환 12-25 3→7 p3,허용 / 누적 1,운영,미실시,추가,operationalCases O193,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O194,2026-12-28 요일별 전환 전환 12-25 7→3 p0,허용 / 누적 1,운영,미실시,추가,operationalCases O194,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O195,2026-12-28 요일별 전환 전환 12-25 7→3 p1,허용 / 누적 1,운영,미실시,추가,operationalCases O195,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O196,2026-12-28 요일별 전환 전환 12-25 7→3 p2,허용 / 누적 1,운영,미실시,추가,operationalCases O196,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O197,2026-12-28 요일별 전환 전환 12-25 7→3 p3,허용 / 누적 1,운영,미실시,추가,operationalCases O197,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O198,2026-12-28 요일별 전환 전환 12-25 7→3 p4,허용 / 누적 1,운영,미실시,추가,operationalCases O198,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O199,2026-12-28 요일별 전환 전환 12-26 3→7 p0,허용 / 누적 1,운영,미실시,추가,operationalCases O199,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O200,2026-12-28 요일별 전환 전환 12-26 3→7 p1,허용 / 누적 1,운영,미실시,추가,operationalCases O200,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O201,2026-12-28 요일별 전환 전환 12-26 3→7 p2,허용 / 누적 1,운영,미실시,추가,operationalCases O201,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O202,2026-12-28 요일별 전환 전환 12-26 3→7 p3,허용 / 누적 1,운영,미실시,추가,operationalCases O202,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O203,2026-12-28 요일별 전환 전환 12-26 7→3 p0,허용 / 누적 1,운영,미실시,추가,operationalCases O203,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O204,2026-12-28 요일별 전환 전환 12-26 7→3 p1,허용 / 누적 1,운영,미실시,추가,operationalCases O204,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O205,2026-12-28 요일별 전환 전환 12-26 7→3 p2,허용 / 누적 1,운영,미실시,추가,operationalCases O205,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O206,2026-12-28 요일별 전환 전환 12-26 7→3 p3,허용 / 누적 1,운영,미실시,추가,operationalCases O206,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O207,2026-12-28 요일별 전환 전환 12-26 7→3 p4,허용 / 누적 1,운영,미실시,추가,operationalCases O207,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O208,2026-12-28 요일별 전환 전환 12-26 7→3 p5,허용 / 누적 1,운영,미실시,추가,operationalCases O208,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O209,2026-12-28 요일별 전환 전환 12-27 3→7 p0,허용 / 누적 1,운영,미실시,추가,operationalCases O209,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O210,2026-12-28 요일별 전환 전환 12-27 3→7 p1,허용 / 누적 1,운영,미실시,추가,operationalCases O210,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O211,2026-12-28 요일별 전환 전환 12-27 3→7 p2,허용 / 누적 1,운영,미실시,추가,operationalCases O211,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O212,2026-12-28 요일별 전환 전환 12-27 3→7 p3,허용 / 누적 1,운영,미실시,추가,operationalCases O212,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O213,2026-12-28 요일별 전환 전환 12-27 7→3 p0,허용 / 누적 1,운영,미실시,추가,operationalCases O213,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O214,2026-12-28 요일별 전환 전환 12-27 7→3 p1,허용 / 누적 1,운영,미실시,추가,operationalCases O214,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O215,2026-12-28 요일별 전환 전환 12-27 7→3 p2,허용 / 누적 1,운영,미실시,추가,operationalCases O215,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O216,2026-12-28 요일별 전환 전환 12-27 7→3 p3,허용 / 누적 1,운영,미실시,추가,operationalCases O216,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O217,2026-12-28 요일별 전환 전환 12-27 7→3 p4,허용 / 누적 1,운영,미실시,추가,operationalCases O217,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O218,2026-12-28 요일별 전환 전환 12-27 7→3 p5,허용 / 누적 1,운영,미실시,추가,operationalCases O218,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O219,2026-12-28 요일별 전환 전환 12-27 7→3 p6,허용 / 누적 1,운영,미실시,추가,operationalCases O219,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O220,2026-12-28 요일별 전환 전환 12-28 3→7 p0,허용 / 누적 1,운영,미실시,추가,operationalCases O220,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O221,2026-12-28 요일별 전환 전환 12-28 7→3 p0,허용 / 누적 1,운영,미실시,추가,operationalCases O221,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O222,2026-12-28 요일별 전환 새 주 대조 3→7,허용 / 누적 1,운영,미실시,추가,operationalCases O222,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 출석,O223,2026-12-28 요일별 전환 새 주 대조 7→3,허용 / 누적 1,운영,미실시,추가,operationalCases O223,admin-attendance.md#구매별-개월권-출석-한도,연결
+성남점 운영 업무,W001,휴회 취소,예약이 취소되고 2일 회수,운영,성공,기존·추가,날짜별 운영 업무 연결 W001 · 현행 예약 취소 / L004,requirements.md#업무-규칙,연결
+성남점 운영 업무,W002,휴회 첫날 조기 복귀,"휴회 당일에는 차단, 복귀 뒤에는 허용",운영,성공,기존·추가,날짜별 운영 업무 연결 W002 · 현행 첫날 조기 복귀 / L005,requirements.md#업무-규칙,연결
+성남점 운영 업무,W003,전환 전 환불,환불 뒤 예정권까지 이용 불가,운영,성공,기존·추가,날짜별 운영 업무 연결 W003 · L009의 전환 전 환불 유지,requirements.md#업무-규칙,연결
+성남점 운영 업무,W004,휴회 예약 후 환불,예약 자동 취소 및 출석 차단,운영,성공,기존·추가,날짜별 운영 업무 연결 W004 · L013 / 예약의 환불 해소,requirements.md#업무-규칙 / requirements.md#회원권-구매-시점과-이용-시작일,연결
+성남점 운영 업무,W005,새 횟수권 첫 출석,이용 중 전환 및 1회 차감,운영,성공,기존·추가,날짜별 운영 업무 연결 W005 · verifyNaturalStart 최초 출석의 D1 잔여,membership-admin-cases.md#먼저-회원권-종류와-상태-확인,연결
+성남점 운영 업무,W006,새 횟수권 당일 두 번째 출석,"최초 결과 반환, 차감 없음",운영,성공,기존·추가,날짜별 운영 업무 연결 W006 · verifyNaturalStart 재시도 뒤 D1 한 행 / verifyAttendanceStorage,membership-admin-cases.md#먼저-회원권-종류와-상태-확인,연결
+성남점 운영 업무,W007,12/21 종료 실제 경계,직전과 직후에 상태와 출석 가능 여부 비교,운영,미실시,기존·추가,날짜별 운영 업무 연결 W007 · E001 직전·직후,requirements.md#업무-규칙,연결
+성남점 운영 업무,W008,양방향 자연 휴회,"12/22~23 차단, 기존권 종료 12/25, 예약권 12/26 시작",운영,성공,기존·추가,날짜별 운영 업무 연결 W008 · L001–L002 및 현행 양방향 자연 휴회,requirements.md#인증-휴회-등록의-구현-경계,연결
+성남점 운영 업무,W009,주간 경계용 하루 휴회,12/26 휴회 예약,운영,성공,기존·추가,날짜별 운영 업무 연결 W009 · L003 및 현행 주간 경계용 하루 휴회,requirements.md#인증-휴회-등록의-구현-경계,연결
+성남점 운영 업무,W010,중간 복귀 사례,"12/22~24 휴회 등록, 오늘 출석 차단",운영,성공,기존·추가,날짜별 운영 업무 연결 W010 · L006 및 현행 중간 조기 복귀,requirements.md#인증-휴회-등록의-구현-경계,연결
+성남점 운영 업무,W011,중간 환불 사례,"12/22~24 휴회 등록, 오늘 출석 차단",운영,성공,기존·추가,날짜별 운영 업무 연결 W011 · L015의 등록과 첫날 차단,requirements.md#업무-규칙,연결
+성남점 운영 업무,W012,두 권 사이에 걸치는 신청,현재권에 들지 않는 날짜 차단,운영,성공,기존·추가,날짜별 운영 업무 연결 W012 · N128–N129 / L007,requirements.md#인증-휴회-등록의-구현-경계,연결
+성남점 운영 업무,W013,출석일을 휴회에 포함,"저장 거절, 출석 유지",운영,성공,기존·추가,날짜별 운영 업무 연결 W013 · N074 / L007,requirements.md#인증-휴회-등록의-구현-경계,연결
+성남점 운영 업무,W014,휴회 예약 이후 일반 변경,추가 구매·휴회·기간 변경 차단,운영,성공,기존·추가,날짜별 운영 업무 연결 W014 · N011–N014·N040·N069 / L008,requirements.md#인증-휴회-등록의-구현-경계,연결
+성남점 운영 업무,W015,휴회 첫날 환불,출석 차단 및 취소 기록 유지,운영,성공,기존·추가,날짜별 운영 업무 연결 W015 · L014 / verifyRefundPauseResolutions,requirements.md#업무-규칙 / requirements.md#회원권-구매-시점과-이용-시작일,연결
+성남점 운영 업무,W016,휴회 중 키오스크 거절,저장 버튼 숨김 및 신규 행 없음,운영,성공,기존·추가,날짜별 운영 업무 연결 W016 · N114 / UI 키오스크의 휴회 안내와 저장 거절,requirements.md#인증-휴회-등록의-구현-경계,연결
+성남점 운영 업무,W017,기존 월요일 사례 7→3 p3의 준비 출석,월요일 출석 1건,운영,실패,기존·추가,날짜별 운영 업무 연결 W017 · operationalCases 7→3 p3의 월요일 준비 있음·없음,membership-admin-cases.md#먼저-회원권-종류와-상태-확인,연결
+성남점 운영 업무,W018,최신 배포 후 확인,전환·선구매 차단·결제일 표시,운영,성공,기존·추가,날짜별 운영 업무 연결 W018 · O001–O223 / UI #319 추가 구매 차단 / 날짜의 실제 결제일,requirements.md#업무-규칙,연결
+성남점 운영 업무,W019,개월권과 횟수권,이용 시작일에 두 회원권이 이용 중으로 바뀌고 적격 출석이 가능,운영,미실시,기존·추가,날짜별 운영 업무 연결 W019 · verifyNaturalStart의 시작 전 거절과 시작 후 성공,requirements.md#업무-규칙,연결
+성남점 운영 업무,W020,취소했던 휴회,취소된 예약 구간에 출석 가능,운영,미실시,기존·추가,날짜별 운영 업무 연결 W020 · L004 및 현행 예약 취소,requirements.md#인증-휴회-등록의-구현-경계,연결
+성남점 운영 업무,W021,중간 조기 복귀,"12/22만 실제 휴회, 복귀 당일 출석 가능",운영,미실시,기존·추가,날짜별 운영 업무 연결 W021 · L006 및 현행 중간 조기 복귀,requirements.md#인증-휴회-등록의-구현-경계,연결
+성남점 운영 업무,W022,진행 상태의 제약,"중복 휴회, 구매 및 기간 변경 차단",운영,미실시,기존·추가,날짜별 운영 업무 연결 W022 · N013–N014·N041·N070 / L008,requirements.md#인증-휴회-등록의-구현-경계,연결
+성남점 운영 업무,W023,공백 기간에 환불,이전 권 만료·출석 차단 → 12/24 시작 새 권 1건 구매 → 시작 전 차단·환불,운영,미실시,기존·추가,날짜별 운영 업무 연결 W023 · 현행 만료 후 미래 시작과 환불,requirements.md#업무-규칙,연결
+성남점 운영 업무,W024,종료된 휴회 예약 날짜,이용 중지 유지,운영,미실시,기존·추가,날짜별 운영 업무 연결 W024 · L013의 차단 유지,requirements.md#업무-규칙,연결
+성남점 운영 업무,W025,휴회 중간 환불,"전날까지 실제 휴회 이력 보존, 출석 차단",운영,미실시,기존·추가,날짜별 운영 업무 연결 W025 · L015 / verifyRefundPauseResolutions,requirements.md#업무-규칙 / requirements.md#회원권-구매-시점과-이용-시작일,연결
+성남점 운영 업무,W026,자연 휴회 양방향 종료,기존 권으로 출석. 휴회가 끝나도 새 구매는 기존 권 종료 후에만 허용,운영,미실시,기존·추가,날짜별 운영 업무 연결 W026 · 현행 자연 휴회의 이전 한도와 추가 구매 거절,requirements.md#인증-휴회-등록의-구현-경계,연결
+성남점 운영 업무,W027,첫날 복귀 사례 전환,기존 권 종료 뒤 새 권 구매 및 새 주 한도 확인,운영,미실시,기존·추가,날짜별 운영 업무 연결 W027 · 현행 첫날 조기 복귀의 12/24 새 권과 출석,requirements.md#인증-휴회-등록의-구현-경계,연결
+성남점 운영 업무,W028,전환 전 환불 및 공백 환불,이미 환불한 회원의 출석 차단이 해당 날짜에도 유지,운영,미실시,기존·추가,날짜별 운영 업무 연결 W028 · L009 / 현행 만료 후 미래 시작과 환불,requirements.md#업무-규칙,연결
+성남점 운영 업무,W029,전환 당일 환불,"만료 후 새 권 구매·출석, 새 권만 환불, 직전 출석 보존 및 신규 0건",운영,미실시,기존·추가,날짜별 운영 업무 연결 W029 · 현행 새 권의 환불과 출석 보존 24,requirements.md#업무-규칙,연결
+성남점 운영 업무,W030,전환 다음 날 환불 준비,"만료 후 새 권 구매, 새 한도로 첫 출석",운영,미실시,기존·추가,날짜별 운영 업무 연결 W030 · 현행 새 권의 환불과 출석 보존 25의 24일 최초 출석,requirements.md#업무-규칙,연결
+성남점 운영 업무,W031,계약 마지막 이용일이 지난 이관 0회,계약일 경계를 기록하고 잔여 0 자체의 차단과 구분,운영,미실시,기존·추가,"날짜별 운영 업무 연결 W031 · verifyNaturalStart의 이관 0회 종료일·다음 날 조회, 각각의 거절 사유와 잔여 보존",requirements.md#업무-규칙,연결
+성남점 운영 업무,W032,예약 취소 후 전환,기존 권 만료 후 재구매 및 새 한도 적용,운영,미실시,기존·추가,날짜별 운영 업무 연결 W032 · 현행 예약 취소의 12/25 새 권과 한도,requirements.md#인증-휴회-등록의-구현-경계,연결
+성남점 운영 업무,W033,전환 다음 날 환불 및 재등록,"새 권만 환불, 최초 출석 보존·신규 차단, 적격 새 구매 확인",운영,미실시,기존·추가,날짜별 운영 업무 연결 W033 · 현행 새 권의 환불과 출석 보존 25의 당일 재구매,requirements.md#업무-규칙,연결
+성남점 운영 업무,W034,양방향 자연 종료·중간 복귀 뒤 전환,휴회 반영 종료 뒤 새 권 구매 및 새 한도 확인,운영,미실시,기존·추가,날짜별 운영 업무 연결 W034 · 현행 자연 휴회·중간 복귀의 12/26 새 권,requirements.md#인증-휴회-등록의-구현-경계,연결
+성남점 운영 업무,W035,주간 경계용 휴회,실제 휴회일 출석 차단,운영,미실시,기존·추가,날짜별 운영 업무 연결 W035 · 현행 주간 경계용 하루 휴회의 12/26 차단,requirements.md#인증-휴회-등록의-구현-경계,연결
+성남점 운영 업무,W036,주말 자연 종료 뒤 날짜 공백,12/26 종료 후 12/27 출석 차단. 2/5 시작 첫 권 등록 후 시작 전에도 차단,운영,미실시,기존·추가,날짜별 운영 업무 연결 W036 · 현행 자연 만료 뒤 2월 시작 공백,requirements.md#업무-규칙,연결
+성남점 운영 업무,W037,주간 경계용 휴회 종료,이전 권으로 출석,운영,미실시,기존·추가,날짜별 운영 업무 연결 W037 · 현행 주간 경계용 하루 휴회의 12/27 이전권,requirements.md#인증-휴회-등록의-구현-경계,연결
+성남점 운영 업무,W038,휴회 마감 및 새 주,"휴회가 반영된 이전 권의 종료 후 새 권 등록, 새 주 첫 출석 누적 1",운영,미실시,기존·추가,날짜별 운영 업무 연결 W038 · 현행 주간 경계용 하루 휴회의 12/28 새 권 / O222–O223,requirements.md#인증-휴회-등록의-구현-경계,연결
+격리 전환 재현,S001/2026-12-22,2026-12-22 · 전환 2026-12-22 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S001/2026-12-22,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S001/2026-12-23,2026-12-23 · 전환 2026-12-22 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S001/2026-12-23,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S001/2026-12-24,2026-12-24 · 전환 2026-12-22 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S001/2026-12-24,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S001/2026-12-25,2026-12-25 · 전환 2026-12-22 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S001/2026-12-25,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S001/2026-12-26,2026-12-26 · 전환 2026-12-22 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S001/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S001/2026-12-27,2026-12-27 · 전환 2026-12-22 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S001/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S001/2026-12-28,2026-12-28 · 전환 2026-12-22 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S001/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S002/2026-12-22,2026-12-22 · 전환 2026-12-22 · 3→7 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S002/2026-12-22,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S002/2026-12-23,2026-12-23 · 전환 2026-12-22 · 3→7 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S002/2026-12-23,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S002/2026-12-24,2026-12-24 · 전환 2026-12-22 · 3→7 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S002/2026-12-24,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S002/2026-12-25,2026-12-25 · 전환 2026-12-22 · 3→7 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S002/2026-12-25,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S002/2026-12-26,2026-12-26 · 전환 2026-12-22 · 3→7 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S002/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S002/2026-12-27,2026-12-27 · 전환 2026-12-22 · 3→7 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S002/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S002/2026-12-28,2026-12-28 · 전환 2026-12-22 · 3→7 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S002/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S003/2026-12-22,2026-12-22 · 전환 2026-12-22 · 7→3 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S003/2026-12-22,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S003/2026-12-23,2026-12-23 · 전환 2026-12-22 · 7→3 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S003/2026-12-23,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S003/2026-12-24,2026-12-24 · 전환 2026-12-22 · 7→3 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S003/2026-12-24,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S003/2026-12-25,2026-12-25 · 전환 2026-12-22 · 7→3 · 이전 0일,차단,기존 검증,성공,추가,legacyCases S003/2026-12-25,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S003/2026-12-26,2026-12-26 · 전환 2026-12-22 · 7→3 · 이전 0일,차단,기존 검증,성공,추가,legacyCases S003/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S003/2026-12-27,2026-12-27 · 전환 2026-12-22 · 7→3 · 이전 0일,차단,기존 검증,성공,추가,legacyCases S003/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S003/2026-12-28,2026-12-28 · 전환 2026-12-22 · 7→3 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S003/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S004/2026-12-22,2026-12-22 · 전환 2026-12-22 · 7→3 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S004/2026-12-22,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S004/2026-12-23,2026-12-23 · 전환 2026-12-22 · 7→3 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S004/2026-12-23,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S004/2026-12-24,2026-12-24 · 전환 2026-12-22 · 7→3 · 이전 1일,차단,기존 검증,성공,추가,legacyCases S004/2026-12-24,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S004/2026-12-25,2026-12-25 · 전환 2026-12-22 · 7→3 · 이전 1일,차단,기존 검증,성공,추가,legacyCases S004/2026-12-25,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S004/2026-12-26,2026-12-26 · 전환 2026-12-22 · 7→3 · 이전 1일,차단,기존 검증,성공,추가,legacyCases S004/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S004/2026-12-27,2026-12-27 · 전환 2026-12-22 · 7→3 · 이전 1일,차단,기존 검증,성공,추가,legacyCases S004/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S004/2026-12-28,2026-12-28 · 전환 2026-12-22 · 7→3 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S004/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S005/2026-12-23,2026-12-23 · 전환 2026-12-23 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S005/2026-12-23,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S005/2026-12-24,2026-12-24 · 전환 2026-12-23 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S005/2026-12-24,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S005/2026-12-25,2026-12-25 · 전환 2026-12-23 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S005/2026-12-25,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S005/2026-12-26,2026-12-26 · 전환 2026-12-23 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S005/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S005/2026-12-27,2026-12-27 · 전환 2026-12-23 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S005/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S005/2026-12-28,2026-12-28 · 전환 2026-12-23 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S005/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S006/2026-12-23,2026-12-23 · 전환 2026-12-23 · 3→7 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S006/2026-12-23,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S006/2026-12-24,2026-12-24 · 전환 2026-12-23 · 3→7 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S006/2026-12-24,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S006/2026-12-25,2026-12-25 · 전환 2026-12-23 · 3→7 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S006/2026-12-25,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S006/2026-12-26,2026-12-26 · 전환 2026-12-23 · 3→7 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S006/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S006/2026-12-27,2026-12-27 · 전환 2026-12-23 · 3→7 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S006/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S006/2026-12-28,2026-12-28 · 전환 2026-12-23 · 3→7 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S006/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S007/2026-12-23,2026-12-23 · 전환 2026-12-23 · 3→7 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S007/2026-12-23,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S007/2026-12-24,2026-12-24 · 전환 2026-12-23 · 3→7 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S007/2026-12-24,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S007/2026-12-25,2026-12-25 · 전환 2026-12-23 · 3→7 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S007/2026-12-25,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S007/2026-12-26,2026-12-26 · 전환 2026-12-23 · 3→7 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S007/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S007/2026-12-27,2026-12-27 · 전환 2026-12-23 · 3→7 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S007/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S007/2026-12-28,2026-12-28 · 전환 2026-12-23 · 3→7 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S007/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S008/2026-12-23,2026-12-23 · 전환 2026-12-23 · 7→3 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S008/2026-12-23,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S008/2026-12-24,2026-12-24 · 전환 2026-12-23 · 7→3 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S008/2026-12-24,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S008/2026-12-25,2026-12-25 · 전환 2026-12-23 · 7→3 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S008/2026-12-25,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S008/2026-12-26,2026-12-26 · 전환 2026-12-23 · 7→3 · 이전 0일,차단,기존 검증,성공,추가,legacyCases S008/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S008/2026-12-27,2026-12-27 · 전환 2026-12-23 · 7→3 · 이전 0일,차단,기존 검증,성공,추가,legacyCases S008/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S008/2026-12-28,2026-12-28 · 전환 2026-12-23 · 7→3 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S008/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S009/2026-12-23,2026-12-23 · 전환 2026-12-23 · 7→3 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S009/2026-12-23,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S009/2026-12-24,2026-12-24 · 전환 2026-12-23 · 7→3 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S009/2026-12-24,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S009/2026-12-25,2026-12-25 · 전환 2026-12-23 · 7→3 · 이전 1일,차단,기존 검증,성공,추가,legacyCases S009/2026-12-25,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S009/2026-12-26,2026-12-26 · 전환 2026-12-23 · 7→3 · 이전 1일,차단,기존 검증,성공,추가,legacyCases S009/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S009/2026-12-27,2026-12-27 · 전환 2026-12-23 · 7→3 · 이전 1일,차단,기존 검증,성공,추가,legacyCases S009/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S009/2026-12-28,2026-12-28 · 전환 2026-12-23 · 7→3 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S009/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S010/2026-12-23,2026-12-23 · 전환 2026-12-23 · 7→3 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S010/2026-12-23,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S010/2026-12-24,2026-12-24 · 전환 2026-12-23 · 7→3 · 이전 2일,차단,기존 검증,성공,추가,legacyCases S010/2026-12-24,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S010/2026-12-25,2026-12-25 · 전환 2026-12-23 · 7→3 · 이전 2일,차단,기존 검증,성공,추가,legacyCases S010/2026-12-25,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S010/2026-12-26,2026-12-26 · 전환 2026-12-23 · 7→3 · 이전 2일,차단,기존 검증,성공,추가,legacyCases S010/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S010/2026-12-27,2026-12-27 · 전환 2026-12-23 · 7→3 · 이전 2일,차단,기존 검증,성공,추가,legacyCases S010/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S010/2026-12-28,2026-12-28 · 전환 2026-12-23 · 7→3 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S010/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S011/2026-12-25,2026-12-25 · 전환 2026-12-25 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S011/2026-12-25,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S011/2026-12-26,2026-12-26 · 전환 2026-12-25 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S011/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S011/2026-12-27,2026-12-27 · 전환 2026-12-25 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S011/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S011/2026-12-28,2026-12-28 · 전환 2026-12-25 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S011/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S012/2026-12-25,2026-12-25 · 전환 2026-12-25 · 3→7 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S012/2026-12-25,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S012/2026-12-26,2026-12-26 · 전환 2026-12-25 · 3→7 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S012/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S012/2026-12-27,2026-12-27 · 전환 2026-12-25 · 3→7 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S012/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S012/2026-12-28,2026-12-28 · 전환 2026-12-25 · 3→7 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S012/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S013/2026-12-25,2026-12-25 · 전환 2026-12-25 · 3→7 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S013/2026-12-25,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S013/2026-12-26,2026-12-26 · 전환 2026-12-25 · 3→7 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S013/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S013/2026-12-27,2026-12-27 · 전환 2026-12-25 · 3→7 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S013/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S013/2026-12-28,2026-12-28 · 전환 2026-12-25 · 3→7 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S013/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S014/2026-12-25,2026-12-25 · 전환 2026-12-25 · 3→7 · 이전 3일,허용,기존 검증,성공,추가,legacyCases S014/2026-12-25,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S014/2026-12-26,2026-12-26 · 전환 2026-12-25 · 3→7 · 이전 3일,허용,기존 검증,성공,추가,legacyCases S014/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S014/2026-12-27,2026-12-27 · 전환 2026-12-25 · 3→7 · 이전 3일,허용,기존 검증,성공,추가,legacyCases S014/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S014/2026-12-28,2026-12-28 · 전환 2026-12-25 · 3→7 · 이전 3일,허용,기존 검증,성공,추가,legacyCases S014/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S015/2026-12-25,2026-12-25 · 전환 2026-12-25 · 7→3 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S015/2026-12-25,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S015/2026-12-26,2026-12-26 · 전환 2026-12-25 · 7→3 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S015/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S015/2026-12-27,2026-12-27 · 전환 2026-12-25 · 7→3 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S015/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S015/2026-12-28,2026-12-28 · 전환 2026-12-25 · 7→3 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S015/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S016/2026-12-25,2026-12-25 · 전환 2026-12-25 · 7→3 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S016/2026-12-25,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S016/2026-12-26,2026-12-26 · 전환 2026-12-25 · 7→3 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S016/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S016/2026-12-27,2026-12-27 · 전환 2026-12-25 · 7→3 · 이전 1일,차단,기존 검증,성공,추가,legacyCases S016/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S016/2026-12-28,2026-12-28 · 전환 2026-12-25 · 7→3 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S016/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S017/2026-12-25,2026-12-25 · 전환 2026-12-25 · 7→3 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S017/2026-12-25,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S017/2026-12-26,2026-12-26 · 전환 2026-12-25 · 7→3 · 이전 2일,차단,기존 검증,성공,추가,legacyCases S017/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S017/2026-12-27,2026-12-27 · 전환 2026-12-25 · 7→3 · 이전 2일,차단,기존 검증,성공,추가,legacyCases S017/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S017/2026-12-28,2026-12-28 · 전환 2026-12-25 · 7→3 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S017/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S018/2026-12-25,2026-12-25 · 전환 2026-12-25 · 7→3 · 이전 3일,차단,기존 검증,성공,추가,legacyCases S018/2026-12-25,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S018/2026-12-26,2026-12-26 · 전환 2026-12-25 · 7→3 · 이전 3일,차단,기존 검증,성공,추가,legacyCases S018/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S018/2026-12-27,2026-12-27 · 전환 2026-12-25 · 7→3 · 이전 3일,차단,기존 검증,성공,추가,legacyCases S018/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S018/2026-12-28,2026-12-28 · 전환 2026-12-25 · 7→3 · 이전 3일,허용,기존 검증,성공,추가,legacyCases S018/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S019/2026-12-25,2026-12-25 · 전환 2026-12-25 · 7→3 · 이전 4일,차단,기존 검증,성공,추가,legacyCases S019/2026-12-25,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S019/2026-12-26,2026-12-26 · 전환 2026-12-25 · 7→3 · 이전 4일,차단,기존 검증,성공,추가,legacyCases S019/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S019/2026-12-27,2026-12-27 · 전환 2026-12-25 · 7→3 · 이전 4일,차단,기존 검증,성공,추가,legacyCases S019/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S019/2026-12-28,2026-12-28 · 전환 2026-12-25 · 7→3 · 이전 4일,허용,기존 검증,성공,추가,legacyCases S019/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S020/2026-12-26,2026-12-26 · 전환 2026-12-26 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S020/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S020/2026-12-27,2026-12-27 · 전환 2026-12-26 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S020/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S020/2026-12-28,2026-12-28 · 전환 2026-12-26 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S020/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S021/2026-12-26,2026-12-26 · 전환 2026-12-26 · 3→7 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S021/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S021/2026-12-27,2026-12-27 · 전환 2026-12-26 · 3→7 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S021/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S021/2026-12-28,2026-12-28 · 전환 2026-12-26 · 3→7 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S021/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S022/2026-12-26,2026-12-26 · 전환 2026-12-26 · 3→7 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S022/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S022/2026-12-27,2026-12-27 · 전환 2026-12-26 · 3→7 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S022/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S022/2026-12-28,2026-12-28 · 전환 2026-12-26 · 3→7 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S022/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S023/2026-12-26,2026-12-26 · 전환 2026-12-26 · 3→7 · 이전 3일,허용,기존 검증,성공,추가,legacyCases S023/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S023/2026-12-27,2026-12-27 · 전환 2026-12-26 · 3→7 · 이전 3일,허용,기존 검증,성공,추가,legacyCases S023/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S023/2026-12-28,2026-12-28 · 전환 2026-12-26 · 3→7 · 이전 3일,허용,기존 검증,성공,추가,legacyCases S023/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S024/2026-12-26,2026-12-26 · 전환 2026-12-26 · 7→3 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S024/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S024/2026-12-27,2026-12-27 · 전환 2026-12-26 · 7→3 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S024/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S024/2026-12-28,2026-12-28 · 전환 2026-12-26 · 7→3 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S024/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S025/2026-12-26,2026-12-26 · 전환 2026-12-26 · 7→3 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S025/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S025/2026-12-27,2026-12-27 · 전환 2026-12-26 · 7→3 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S025/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S025/2026-12-28,2026-12-28 · 전환 2026-12-26 · 7→3 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S025/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S026/2026-12-26,2026-12-26 · 전환 2026-12-26 · 7→3 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S026/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S026/2026-12-27,2026-12-27 · 전환 2026-12-26 · 7→3 · 이전 2일,차단,기존 검증,성공,추가,legacyCases S026/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S026/2026-12-28,2026-12-28 · 전환 2026-12-26 · 7→3 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S026/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S027/2026-12-26,2026-12-26 · 전환 2026-12-26 · 7→3 · 이전 3일,차단,기존 검증,성공,추가,legacyCases S027/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S027/2026-12-27,2026-12-27 · 전환 2026-12-26 · 7→3 · 이전 3일,차단,기존 검증,성공,추가,legacyCases S027/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S027/2026-12-28,2026-12-28 · 전환 2026-12-26 · 7→3 · 이전 3일,허용,기존 검증,성공,추가,legacyCases S027/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S028/2026-12-26,2026-12-26 · 전환 2026-12-26 · 7→3 · 이전 4일,차단,기존 검증,성공,추가,legacyCases S028/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S028/2026-12-27,2026-12-27 · 전환 2026-12-26 · 7→3 · 이전 4일,차단,기존 검증,성공,추가,legacyCases S028/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S028/2026-12-28,2026-12-28 · 전환 2026-12-26 · 7→3 · 이전 4일,허용,기존 검증,성공,추가,legacyCases S028/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S029/2026-12-26,2026-12-26 · 전환 2026-12-26 · 7→3 · 이전 5일,차단,기존 검증,성공,추가,legacyCases S029/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S029/2026-12-27,2026-12-27 · 전환 2026-12-26 · 7→3 · 이전 5일,차단,기존 검증,성공,추가,legacyCases S029/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S029/2026-12-28,2026-12-28 · 전환 2026-12-26 · 7→3 · 이전 5일,허용,기존 검증,성공,추가,legacyCases S029/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S030/2026-12-27,2026-12-27 · 전환 2026-12-27 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S030/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S030/2026-12-28,2026-12-28 · 전환 2026-12-27 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S030/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S031/2026-12-27,2026-12-27 · 전환 2026-12-27 · 3→7 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S031/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S031/2026-12-28,2026-12-28 · 전환 2026-12-27 · 3→7 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S031/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S032/2026-12-27,2026-12-27 · 전환 2026-12-27 · 3→7 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S032/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S032/2026-12-28,2026-12-28 · 전환 2026-12-27 · 3→7 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S032/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S033/2026-12-27,2026-12-27 · 전환 2026-12-27 · 3→7 · 이전 3일,허용,기존 검증,성공,추가,legacyCases S033/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S033/2026-12-28,2026-12-28 · 전환 2026-12-27 · 3→7 · 이전 3일,허용,기존 검증,성공,추가,legacyCases S033/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S034/2026-12-27,2026-12-27 · 전환 2026-12-27 · 7→3 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S034/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S034/2026-12-28,2026-12-28 · 전환 2026-12-27 · 7→3 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S034/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S035/2026-12-27,2026-12-27 · 전환 2026-12-27 · 7→3 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S035/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S035/2026-12-28,2026-12-28 · 전환 2026-12-27 · 7→3 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S035/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S036/2026-12-27,2026-12-27 · 전환 2026-12-27 · 7→3 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S036/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S036/2026-12-28,2026-12-28 · 전환 2026-12-27 · 7→3 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S036/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S037/2026-12-27,2026-12-27 · 전환 2026-12-27 · 7→3 · 이전 3일,차단,기존 검증,성공,추가,legacyCases S037/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S037/2026-12-28,2026-12-28 · 전환 2026-12-27 · 7→3 · 이전 3일,허용,기존 검증,성공,추가,legacyCases S037/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S038/2026-12-27,2026-12-27 · 전환 2026-12-27 · 7→3 · 이전 4일,차단,기존 검증,성공,추가,legacyCases S038/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S038/2026-12-28,2026-12-28 · 전환 2026-12-27 · 7→3 · 이전 4일,허용,기존 검증,성공,추가,legacyCases S038/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S039/2026-12-27,2026-12-27 · 전환 2026-12-27 · 7→3 · 이전 5일,차단,기존 검증,성공,추가,legacyCases S039/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S039/2026-12-28,2026-12-28 · 전환 2026-12-27 · 7→3 · 이전 5일,허용,기존 검증,성공,추가,legacyCases S039/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S040/2026-12-27,2026-12-27 · 전환 2026-12-27 · 7→3 · 이전 6일,차단,기존 검증,성공,추가,legacyCases S040/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S040/2026-12-28,2026-12-28 · 전환 2026-12-27 · 7→3 · 이전 6일,허용,기존 검증,성공,추가,legacyCases S040/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S041/2026-12-28,2026-12-28 · 전환 2026-12-28 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S041/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S042/2026-12-28,2026-12-28 · 전환 2026-12-28 · 7→3 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S042/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S043/2026-12-27,2026-12-27 · 전환 2026-12-28 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S043/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S043/2026-12-28,2026-12-28 · 전환 2026-12-28 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S043/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S044/2026-12-27,2026-12-27 · 전환 2026-12-28 · 7→3 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S044/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S044/2026-12-28,2026-12-28 · 전환 2026-12-28 · 7→3 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S044/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S045/2026-12-31,2026-12-31 · 전환 2026-12-31 · 3→7 · 이전 3일,허용,기존 검증,성공,추가,legacyCases S045/2026-12-31,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S045/2027-01-01,2027-01-01 · 전환 2026-12-31 · 3→7 · 이전 3일,허용,기존 검증,성공,추가,legacyCases S045/2027-01-01,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S045/2027-01-02,2027-01-02 · 전환 2026-12-31 · 3→7 · 이전 3일,허용,기존 검증,성공,추가,legacyCases S045/2027-01-02,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S045/2027-01-03,2027-01-03 · 전환 2026-12-31 · 3→7 · 이전 3일,허용,기존 검증,성공,추가,legacyCases S045/2027-01-03,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S045/2027-01-04,2027-01-04 · 전환 2026-12-31 · 3→7 · 이전 3일,허용,기존 검증,성공,추가,legacyCases S045/2027-01-04,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S046/2026-12-31,2026-12-31 · 전환 2026-12-31 · 7→3 · 이전 3일,차단,기존 검증,성공,추가,legacyCases S046/2026-12-31,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S046/2027-01-01,2027-01-01 · 전환 2026-12-31 · 7→3 · 이전 3일,차단,기존 검증,성공,추가,legacyCases S046/2027-01-01,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S046/2027-01-02,2027-01-02 · 전환 2026-12-31 · 7→3 · 이전 3일,차단,기존 검증,성공,추가,legacyCases S046/2027-01-02,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S046/2027-01-03,2027-01-03 · 전환 2026-12-31 · 7→3 · 이전 3일,차단,기존 검증,성공,추가,legacyCases S046/2027-01-03,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S046/2027-01-04,2027-01-04 · 전환 2026-12-31 · 7→3 · 이전 3일,허용,기존 검증,성공,추가,legacyCases S046/2027-01-04,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S047/2027-01-01,2027-01-01 · 전환 2027-01-01 · 3→7 · 이전 3일,허용,기존 검증,성공,추가,legacyCases S047/2027-01-01,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S047/2027-01-02,2027-01-02 · 전환 2027-01-01 · 3→7 · 이전 3일,허용,기존 검증,성공,추가,legacyCases S047/2027-01-02,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S047/2027-01-03,2027-01-03 · 전환 2027-01-01 · 3→7 · 이전 3일,허용,기존 검증,성공,추가,legacyCases S047/2027-01-03,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S047/2027-01-04,2027-01-04 · 전환 2027-01-01 · 3→7 · 이전 3일,허용,기존 검증,성공,추가,legacyCases S047/2027-01-04,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S048/2027-01-01,2027-01-01 · 전환 2027-01-01 · 7→3 · 이전 3일,차단,기존 검증,성공,추가,legacyCases S048/2027-01-01,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S048/2027-01-02,2027-01-02 · 전환 2027-01-01 · 7→3 · 이전 3일,차단,기존 검증,성공,추가,legacyCases S048/2027-01-02,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S048/2027-01-03,2027-01-03 · 전환 2027-01-01 · 7→3 · 이전 3일,차단,기존 검증,성공,추가,legacyCases S048/2027-01-03,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S048/2027-01-04,2027-01-04 · 전환 2027-01-01 · 7→3 · 이전 3일,허용,기존 검증,성공,추가,legacyCases S048/2027-01-04,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S049/2026-12-24,2026-12-24 · 전환 2026-12-24 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S049/2026-12-24,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S049/2026-12-25,2026-12-25 · 전환 2026-12-24 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S049/2026-12-25,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S049/2026-12-26,2026-12-26 · 전환 2026-12-24 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S049/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S049/2026-12-27,2026-12-27 · 전환 2026-12-24 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S049/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S049/2026-12-28,2026-12-28 · 전환 2026-12-24 · 3→7 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S049/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S050/2026-12-24,2026-12-24 · 전환 2026-12-24 · 3→7 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S050/2026-12-24,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S050/2026-12-25,2026-12-25 · 전환 2026-12-24 · 3→7 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S050/2026-12-25,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S050/2026-12-26,2026-12-26 · 전환 2026-12-24 · 3→7 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S050/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S050/2026-12-27,2026-12-27 · 전환 2026-12-24 · 3→7 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S050/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S050/2026-12-28,2026-12-28 · 전환 2026-12-24 · 3→7 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S050/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S051/2026-12-24,2026-12-24 · 전환 2026-12-24 · 3→7 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S051/2026-12-24,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S051/2026-12-25,2026-12-25 · 전환 2026-12-24 · 3→7 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S051/2026-12-25,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S051/2026-12-26,2026-12-26 · 전환 2026-12-24 · 3→7 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S051/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S051/2026-12-27,2026-12-27 · 전환 2026-12-24 · 3→7 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S051/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S051/2026-12-28,2026-12-28 · 전환 2026-12-24 · 3→7 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S051/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S052/2026-12-24,2026-12-24 · 전환 2026-12-24 · 3→7 · 이전 3일,허용,기존 검증,성공,추가,legacyCases S052/2026-12-24,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S052/2026-12-25,2026-12-25 · 전환 2026-12-24 · 3→7 · 이전 3일,허용,기존 검증,성공,추가,legacyCases S052/2026-12-25,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S052/2026-12-26,2026-12-26 · 전환 2026-12-24 · 3→7 · 이전 3일,허용,기존 검증,성공,추가,legacyCases S052/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S052/2026-12-27,2026-12-27 · 전환 2026-12-24 · 3→7 · 이전 3일,허용,기존 검증,성공,추가,legacyCases S052/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S052/2026-12-28,2026-12-28 · 전환 2026-12-24 · 3→7 · 이전 3일,허용,기존 검증,성공,추가,legacyCases S052/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S053/2026-12-24,2026-12-24 · 전환 2026-12-24 · 7→3 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S053/2026-12-24,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S053/2026-12-25,2026-12-25 · 전환 2026-12-24 · 7→3 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S053/2026-12-25,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S053/2026-12-26,2026-12-26 · 전환 2026-12-24 · 7→3 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S053/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S053/2026-12-27,2026-12-27 · 전환 2026-12-24 · 7→3 · 이전 0일,차단,기존 검증,성공,추가,legacyCases S053/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S053/2026-12-28,2026-12-28 · 전환 2026-12-24 · 7→3 · 이전 0일,허용,기존 검증,성공,추가,legacyCases S053/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S054/2026-12-24,2026-12-24 · 전환 2026-12-24 · 7→3 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S054/2026-12-24,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S054/2026-12-25,2026-12-25 · 전환 2026-12-24 · 7→3 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S054/2026-12-25,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S054/2026-12-26,2026-12-26 · 전환 2026-12-24 · 7→3 · 이전 1일,차단,기존 검증,성공,추가,legacyCases S054/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S054/2026-12-27,2026-12-27 · 전환 2026-12-24 · 7→3 · 이전 1일,차단,기존 검증,성공,추가,legacyCases S054/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S054/2026-12-28,2026-12-28 · 전환 2026-12-24 · 7→3 · 이전 1일,허용,기존 검증,성공,추가,legacyCases S054/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S055/2026-12-24,2026-12-24 · 전환 2026-12-24 · 7→3 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S055/2026-12-24,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S055/2026-12-25,2026-12-25 · 전환 2026-12-24 · 7→3 · 이전 2일,차단,기존 검증,성공,추가,legacyCases S055/2026-12-25,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S055/2026-12-26,2026-12-26 · 전환 2026-12-24 · 7→3 · 이전 2일,차단,기존 검증,성공,추가,legacyCases S055/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S055/2026-12-27,2026-12-27 · 전환 2026-12-24 · 7→3 · 이전 2일,차단,기존 검증,성공,추가,legacyCases S055/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S055/2026-12-28,2026-12-28 · 전환 2026-12-24 · 7→3 · 이전 2일,허용,기존 검증,성공,추가,legacyCases S055/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S056/2026-12-24,2026-12-24 · 전환 2026-12-24 · 7→3 · 이전 3일,차단,기존 검증,성공,추가,legacyCases S056/2026-12-24,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S056/2026-12-25,2026-12-25 · 전환 2026-12-24 · 7→3 · 이전 3일,차단,기존 검증,성공,추가,legacyCases S056/2026-12-25,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S056/2026-12-26,2026-12-26 · 전환 2026-12-24 · 7→3 · 이전 3일,차단,기존 검증,성공,추가,legacyCases S056/2026-12-26,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S056/2026-12-27,2026-12-27 · 전환 2026-12-24 · 7→3 · 이전 3일,차단,기존 검증,성공,추가,legacyCases S056/2026-12-27,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 전환 재현,S056/2026-12-28,2026-12-28 · 전환 2026-12-24 · 7→3 · 이전 3일,허용,기존 검증,성공,추가,legacyCases S056/2026-12-28,admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 휴회 환불,L001,휴회 자연 종료 3→7,"12/22~23 차단, 12/24 기존 주3일, 12/26 주7일",기존 검증,성공,추가,verifyLifecycle L001,requirements.md#인증-휴회-등록의-구현-경계,연결
+격리 휴회 환불,L002,휴회 자연 종료 7→3,"12/22~23 차단, 12/24 기존 주7일, 12/26 주3일",기존 검증,성공,추가,verifyLifecycle L002,requirements.md#인증-휴회-등록의-구현-경계,연결
+격리 휴회 환불,L003,휴회 후 월요일 경계,"12/26 차단, 12/27 이전 권, 12/28 새 권·누적 1",기존 검증,성공,추가,verifyLifecycle L003,requirements.md#인증-휴회-등록의-구현-경계,연결
+격리 휴회 환불,L004,예약 취소,"미사용 기간 전량 회수, 신청 이력 보존, 12/23 출석 및 12/25 전환",기존 검증,성공,추가,verifyLifecycle L004,requirements.md#업무-규칙,연결
+격리 휴회 환불,L005,휴회 첫날 복귀,"실제 휴회 0일, 당일 출석과 원래 예약권 시작일 보존",기존 검증,성공,추가,verifyLifecycle L005,requirements.md#인증-휴회-등록의-구현-경계,연결
+격리 휴회 환불,L006,휴회 중간 복귀,"12/22만 실제 휴회, 12/23 출석, 12/26 다음 권 적용",기존 검증,성공,추가,verifyLifecycle L006,requirements.md#인증-휴회-등록의-구현-경계,연결
+격리 휴회 환불,L007,휴회 범위 제약,두 권을 가로지르는 휴회·예약권만 포함·이미 출석한 날짜 거절,기존 검증,성공,추가,verifyLifecycle L007,requirements.md#인증-휴회-등록의-구현-경계,연결
+격리 휴회 환불,L008,휴회 예약·진행 중 제약,중복 휴회·추가 구매·기간 변경 차단,기존 검증,성공,추가,verifyLifecycle L008,requirements.md#인증-휴회-등록의-구현-경계,연결
+격리 휴회 환불,L009,전환 전 환불,"예약 시작일에도 이용 차단, 새 적격 구매만 별도 등록",기존 검증,성공,추가,verifyLifecycle L009,requirements.md#업무-규칙,연결
+격리 휴회 환불,L010,공백 기간 환불,"공백은 출석 차단, 환불 저장 뒤 다음 일정도 중지",기존 검증,성공,추가,verifyLifecycle L010,requirements.md#업무-규칙,연결
+격리 휴회 환불,L011,전환 당일 환불,"앞선 출석 한 건 보존, 같은 날 새 저장 차단",기존 검증,성공,추가,verifyLifecycle L011,requirements.md#업무-규칙,연결
+격리 휴회 환불,L012,전환 다음 날 환불,"먼저 사용한 기록 보존, 환불 뒤 새 출석 중지",기존 검증,성공,추가,verifyLifecycle L012,requirements.md#업무-규칙,연결
+격리 휴회 환불,L013,예약 휴회 전 환불,"휴회 자동 취소, 신청 기록 보존과 실제 휴회일 없음",기존 검증,성공,추가,verifyLifecycle L013,requirements.md#업무-규칙,연결
+격리 휴회 환불,L014,휴회 첫날 환불,"휴회 및 환불 상태에서 출석 차단, 실제 휴회일 없음",기존 검증,성공,추가,verifyLifecycle L014,requirements.md#업무-규칙 / requirements.md#회원권-구매-시점과-이용-시작일,연결
+격리 휴회 환불,L015,휴회 중간 환불,"환불 처리 전날까지만 실제 휴회, 원신청·구매·출석 보존",기존 검증,성공,추가,verifyLifecycle L015,requirements.md#업무-규칙 / requirements.md#회원권-구매-시점과-이용-시작일,연결
+격리 재구매,Q001,2026-12-21 · 3→3 · 이전 0일 · 자연 만료,허용 · 1일,기존 검증,성공,추가,purchaseCases Q001,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q002,2026-12-21 · 3→3 · 이전 0일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q002,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q003,2026-12-22 · 3→3 · 이전 0일 · 자연 만료,허용 · 1일,기존 검증,성공,추가,purchaseCases Q003,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q004,2026-12-22 · 3→3 · 이전 0일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q004,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q005,2026-12-22 · 3→3 · 이전 1일 · 자연 만료,허용 · 2일,기존 검증,성공,추가,purchaseCases Q005,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q006,2026-12-22 · 3→3 · 이전 1일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q006,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q007,2026-12-23 · 3→3 · 이전 0일 · 자연 만료,허용 · 1일,기존 검증,성공,추가,purchaseCases Q007,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q008,2026-12-23 · 3→3 · 이전 0일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q008,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q009,2026-12-23 · 3→3 · 이전 1일 · 자연 만료,허용 · 2일,기존 검증,성공,추가,purchaseCases Q009,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q010,2026-12-23 · 3→3 · 이전 1일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q010,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q011,2026-12-23 · 3→3 · 이전 2일 · 자연 만료,허용 · 3일,기존 검증,성공,추가,purchaseCases Q011,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q012,2026-12-23 · 3→3 · 이전 2일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q012,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q013,2026-12-24 · 3→3 · 이전 0일 · 자연 만료,허용 · 1일,기존 검증,성공,추가,purchaseCases Q013,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q014,2026-12-24 · 3→3 · 이전 0일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q014,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q015,2026-12-24 · 3→3 · 이전 1일 · 자연 만료,허용 · 2일,기존 검증,성공,추가,purchaseCases Q015,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q016,2026-12-24 · 3→3 · 이전 1일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q016,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q017,2026-12-24 · 3→3 · 이전 2일 · 자연 만료,허용 · 3일,기존 검증,성공,추가,purchaseCases Q017,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q018,2026-12-24 · 3→3 · 이전 2일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q018,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q019,2026-12-24 · 3→3 · 이전 3일 · 자연 만료,거절 · 3일 유지,기존 검증,성공,추가,purchaseCases Q019,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q020,2026-12-24 · 3→3 · 이전 3일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q020,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q021,2026-12-25 · 3→3 · 이전 0일 · 자연 만료,허용 · 1일,기존 검증,성공,추가,purchaseCases Q021,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q022,2026-12-25 · 3→3 · 이전 0일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q022,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q023,2026-12-25 · 3→3 · 이전 1일 · 자연 만료,허용 · 2일,기존 검증,성공,추가,purchaseCases Q023,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q024,2026-12-25 · 3→3 · 이전 1일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q024,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q025,2026-12-25 · 3→3 · 이전 2일 · 자연 만료,허용 · 3일,기존 검증,성공,추가,purchaseCases Q025,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q026,2026-12-25 · 3→3 · 이전 2일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q026,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q027,2026-12-25 · 3→3 · 이전 3일 · 자연 만료,거절 · 3일 유지,기존 검증,성공,추가,purchaseCases Q027,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q028,2026-12-25 · 3→3 · 이전 3일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q028,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q029,2026-12-26 · 3→3 · 이전 0일 · 자연 만료,허용 · 1일,기존 검증,성공,추가,purchaseCases Q029,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q030,2026-12-26 · 3→3 · 이전 0일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q030,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q031,2026-12-26 · 3→3 · 이전 1일 · 자연 만료,허용 · 2일,기존 검증,성공,추가,purchaseCases Q031,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q032,2026-12-26 · 3→3 · 이전 1일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q032,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q033,2026-12-26 · 3→3 · 이전 2일 · 자연 만료,허용 · 3일,기존 검증,성공,추가,purchaseCases Q033,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q034,2026-12-26 · 3→3 · 이전 2일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q034,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q035,2026-12-26 · 3→3 · 이전 3일 · 자연 만료,거절 · 3일 유지,기존 검증,성공,추가,purchaseCases Q035,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q036,2026-12-26 · 3→3 · 이전 3일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q036,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q037,2026-12-27 · 3→3 · 이전 0일 · 자연 만료,허용 · 1일,기존 검증,성공,추가,purchaseCases Q037,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q038,2026-12-27 · 3→3 · 이전 0일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q038,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q039,2026-12-27 · 3→3 · 이전 1일 · 자연 만료,허용 · 2일,기존 검증,성공,추가,purchaseCases Q039,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q040,2026-12-27 · 3→3 · 이전 1일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q040,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q041,2026-12-27 · 3→3 · 이전 2일 · 자연 만료,허용 · 3일,기존 검증,성공,추가,purchaseCases Q041,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q042,2026-12-27 · 3→3 · 이전 2일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q042,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q043,2026-12-27 · 3→3 · 이전 3일 · 자연 만료,거절 · 3일 유지,기존 검증,성공,추가,purchaseCases Q043,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q044,2026-12-27 · 3→3 · 이전 3일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q044,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q045,2026-12-21 · 3→7 · 이전 0일 · 자연 만료,허용 · 1일,기존 검증,성공,추가,purchaseCases Q045,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q046,2026-12-21 · 3→7 · 이전 0일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q046,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q047,2026-12-22 · 3→7 · 이전 0일 · 자연 만료,허용 · 1일,기존 검증,성공,추가,purchaseCases Q047,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q048,2026-12-22 · 3→7 · 이전 0일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q048,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q049,2026-12-22 · 3→7 · 이전 1일 · 자연 만료,허용 · 2일,기존 검증,성공,추가,purchaseCases Q049,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q050,2026-12-22 · 3→7 · 이전 1일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q050,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q051,2026-12-23 · 3→7 · 이전 0일 · 자연 만료,허용 · 1일,기존 검증,성공,추가,purchaseCases Q051,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q052,2026-12-23 · 3→7 · 이전 0일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q052,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q053,2026-12-23 · 3→7 · 이전 1일 · 자연 만료,허용 · 2일,기존 검증,성공,추가,purchaseCases Q053,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q054,2026-12-23 · 3→7 · 이전 1일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q054,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q055,2026-12-23 · 3→7 · 이전 2일 · 자연 만료,허용 · 3일,기존 검증,성공,추가,purchaseCases Q055,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q056,2026-12-23 · 3→7 · 이전 2일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q056,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q057,2026-12-24 · 3→7 · 이전 0일 · 자연 만료,허용 · 1일,기존 검증,성공,추가,purchaseCases Q057,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q058,2026-12-24 · 3→7 · 이전 0일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q058,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q059,2026-12-24 · 3→7 · 이전 1일 · 자연 만료,허용 · 2일,기존 검증,성공,추가,purchaseCases Q059,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q060,2026-12-24 · 3→7 · 이전 1일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q060,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q061,2026-12-24 · 3→7 · 이전 2일 · 자연 만료,허용 · 3일,기존 검증,성공,추가,purchaseCases Q061,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q062,2026-12-24 · 3→7 · 이전 2일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q062,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q063,2026-12-24 · 3→7 · 이전 3일 · 자연 만료,허용 · 4일,기존 검증,성공,추가,purchaseCases Q063,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q064,2026-12-24 · 3→7 · 이전 3일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q064,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q065,2026-12-25 · 3→7 · 이전 0일 · 자연 만료,허용 · 1일,기존 검증,성공,추가,purchaseCases Q065,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q066,2026-12-25 · 3→7 · 이전 0일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q066,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q067,2026-12-25 · 3→7 · 이전 1일 · 자연 만료,허용 · 2일,기존 검증,성공,추가,purchaseCases Q067,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q068,2026-12-25 · 3→7 · 이전 1일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q068,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q069,2026-12-25 · 3→7 · 이전 2일 · 자연 만료,허용 · 3일,기존 검증,성공,추가,purchaseCases Q069,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q070,2026-12-25 · 3→7 · 이전 2일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q070,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q071,2026-12-25 · 3→7 · 이전 3일 · 자연 만료,허용 · 4일,기존 검증,성공,추가,purchaseCases Q071,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q072,2026-12-25 · 3→7 · 이전 3일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q072,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q073,2026-12-26 · 3→7 · 이전 0일 · 자연 만료,허용 · 1일,기존 검증,성공,추가,purchaseCases Q073,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q074,2026-12-26 · 3→7 · 이전 0일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q074,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q075,2026-12-26 · 3→7 · 이전 1일 · 자연 만료,허용 · 2일,기존 검증,성공,추가,purchaseCases Q075,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q076,2026-12-26 · 3→7 · 이전 1일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q076,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q077,2026-12-26 · 3→7 · 이전 2일 · 자연 만료,허용 · 3일,기존 검증,성공,추가,purchaseCases Q077,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q078,2026-12-26 · 3→7 · 이전 2일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q078,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q079,2026-12-26 · 3→7 · 이전 3일 · 자연 만료,허용 · 4일,기존 검증,성공,추가,purchaseCases Q079,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q080,2026-12-26 · 3→7 · 이전 3일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q080,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q081,2026-12-27 · 3→7 · 이전 0일 · 자연 만료,허용 · 1일,기존 검증,성공,추가,purchaseCases Q081,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q082,2026-12-27 · 3→7 · 이전 0일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q082,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q083,2026-12-27 · 3→7 · 이전 1일 · 자연 만료,허용 · 2일,기존 검증,성공,추가,purchaseCases Q083,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q084,2026-12-27 · 3→7 · 이전 1일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q084,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q085,2026-12-27 · 3→7 · 이전 2일 · 자연 만료,허용 · 3일,기존 검증,성공,추가,purchaseCases Q085,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q086,2026-12-27 · 3→7 · 이전 2일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q086,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q087,2026-12-27 · 3→7 · 이전 3일 · 자연 만료,허용 · 4일,기존 검증,성공,추가,purchaseCases Q087,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q088,2026-12-27 · 3→7 · 이전 3일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q088,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q089,2026-12-21 · 7→3 · 이전 0일 · 자연 만료,허용 · 1일,기존 검증,성공,추가,purchaseCases Q089,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q090,2026-12-21 · 7→3 · 이전 0일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q090,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q091,2026-12-22 · 7→3 · 이전 0일 · 자연 만료,허용 · 1일,기존 검증,성공,추가,purchaseCases Q091,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q092,2026-12-22 · 7→3 · 이전 0일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q092,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q093,2026-12-22 · 7→3 · 이전 1일 · 자연 만료,허용 · 2일,기존 검증,성공,추가,purchaseCases Q093,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q094,2026-12-22 · 7→3 · 이전 1일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q094,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q095,2026-12-23 · 7→3 · 이전 0일 · 자연 만료,허용 · 1일,기존 검증,성공,추가,purchaseCases Q095,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q096,2026-12-23 · 7→3 · 이전 0일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q096,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q097,2026-12-23 · 7→3 · 이전 1일 · 자연 만료,허용 · 2일,기존 검증,성공,추가,purchaseCases Q097,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q098,2026-12-23 · 7→3 · 이전 1일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q098,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q099,2026-12-23 · 7→3 · 이전 2일 · 자연 만료,허용 · 3일,기존 검증,성공,추가,purchaseCases Q099,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q100,2026-12-23 · 7→3 · 이전 2일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q100,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q101,2026-12-24 · 7→3 · 이전 0일 · 자연 만료,허용 · 1일,기존 검증,성공,추가,purchaseCases Q101,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q102,2026-12-24 · 7→3 · 이전 0일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q102,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q103,2026-12-24 · 7→3 · 이전 1일 · 자연 만료,허용 · 2일,기존 검증,성공,추가,purchaseCases Q103,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q104,2026-12-24 · 7→3 · 이전 1일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q104,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q105,2026-12-24 · 7→3 · 이전 2일 · 자연 만료,허용 · 3일,기존 검증,성공,추가,purchaseCases Q105,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q106,2026-12-24 · 7→3 · 이전 2일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q106,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q107,2026-12-24 · 7→3 · 이전 3일 · 자연 만료,거절 · 3일 유지,기존 검증,성공,추가,purchaseCases Q107,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q108,2026-12-24 · 7→3 · 이전 3일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q108,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q109,2026-12-25 · 7→3 · 이전 0일 · 자연 만료,허용 · 1일,기존 검증,성공,추가,purchaseCases Q109,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q110,2026-12-25 · 7→3 · 이전 0일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q110,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q111,2026-12-25 · 7→3 · 이전 1일 · 자연 만료,허용 · 2일,기존 검증,성공,추가,purchaseCases Q111,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q112,2026-12-25 · 7→3 · 이전 1일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q112,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q113,2026-12-25 · 7→3 · 이전 2일 · 자연 만료,허용 · 3일,기존 검증,성공,추가,purchaseCases Q113,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q114,2026-12-25 · 7→3 · 이전 2일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q114,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q115,2026-12-25 · 7→3 · 이전 3일 · 자연 만료,거절 · 3일 유지,기존 검증,성공,추가,purchaseCases Q115,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q116,2026-12-25 · 7→3 · 이전 3일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q116,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q117,2026-12-25 · 7→3 · 이전 4일 · 자연 만료,거절 · 4일 유지,기존 검증,성공,추가,purchaseCases Q117,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q118,2026-12-25 · 7→3 · 이전 4일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q118,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q119,2026-12-26 · 7→3 · 이전 0일 · 자연 만료,허용 · 1일,기존 검증,성공,추가,purchaseCases Q119,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q120,2026-12-26 · 7→3 · 이전 0일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q120,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q121,2026-12-26 · 7→3 · 이전 1일 · 자연 만료,허용 · 2일,기존 검증,성공,추가,purchaseCases Q121,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q122,2026-12-26 · 7→3 · 이전 1일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q122,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q123,2026-12-26 · 7→3 · 이전 2일 · 자연 만료,허용 · 3일,기존 검증,성공,추가,purchaseCases Q123,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q124,2026-12-26 · 7→3 · 이전 2일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q124,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q125,2026-12-26 · 7→3 · 이전 3일 · 자연 만료,거절 · 3일 유지,기존 검증,성공,추가,purchaseCases Q125,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q126,2026-12-26 · 7→3 · 이전 3일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q126,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q127,2026-12-26 · 7→3 · 이전 4일 · 자연 만료,거절 · 4일 유지,기존 검증,성공,추가,purchaseCases Q127,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q128,2026-12-26 · 7→3 · 이전 4일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q128,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q129,2026-12-26 · 7→3 · 이전 5일 · 자연 만료,거절 · 5일 유지,기존 검증,성공,추가,purchaseCases Q129,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q130,2026-12-26 · 7→3 · 이전 5일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q130,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q131,2026-12-27 · 7→3 · 이전 0일 · 자연 만료,허용 · 1일,기존 검증,성공,추가,purchaseCases Q131,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q132,2026-12-27 · 7→3 · 이전 0일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q132,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q133,2026-12-27 · 7→3 · 이전 1일 · 자연 만료,허용 · 2일,기존 검증,성공,추가,purchaseCases Q133,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q134,2026-12-27 · 7→3 · 이전 1일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q134,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q135,2026-12-27 · 7→3 · 이전 2일 · 자연 만료,허용 · 3일,기존 검증,성공,추가,purchaseCases Q135,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q136,2026-12-27 · 7→3 · 이전 2일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q136,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q137,2026-12-27 · 7→3 · 이전 3일 · 자연 만료,거절 · 3일 유지,기존 검증,성공,추가,purchaseCases Q137,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q138,2026-12-27 · 7→3 · 이전 3일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q138,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q139,2026-12-27 · 7→3 · 이전 4일 · 자연 만료,거절 · 4일 유지,기존 검증,성공,추가,purchaseCases Q139,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q140,2026-12-27 · 7→3 · 이전 4일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q140,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q141,2026-12-27 · 7→3 · 이전 5일 · 자연 만료,거절 · 5일 유지,기존 검증,성공,추가,purchaseCases Q141,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q142,2026-12-27 · 7→3 · 이전 5일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q142,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q143,2026-12-27 · 7→3 · 이전 6일 · 자연 만료,거절 · 6일 유지,기존 검증,성공,추가,purchaseCases Q143,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q144,2026-12-27 · 7→3 · 이전 6일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q144,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q145,2026-12-21 · 7→7 · 이전 0일 · 자연 만료,허용 · 1일,기존 검증,성공,추가,purchaseCases Q145,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q146,2026-12-21 · 7→7 · 이전 0일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q146,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q147,2026-12-22 · 7→7 · 이전 0일 · 자연 만료,허용 · 1일,기존 검증,성공,추가,purchaseCases Q147,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q148,2026-12-22 · 7→7 · 이전 0일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q148,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q149,2026-12-22 · 7→7 · 이전 1일 · 자연 만료,허용 · 2일,기존 검증,성공,추가,purchaseCases Q149,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q150,2026-12-22 · 7→7 · 이전 1일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q150,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q151,2026-12-23 · 7→7 · 이전 0일 · 자연 만료,허용 · 1일,기존 검증,성공,추가,purchaseCases Q151,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q152,2026-12-23 · 7→7 · 이전 0일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q152,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q153,2026-12-23 · 7→7 · 이전 1일 · 자연 만료,허용 · 2일,기존 검증,성공,추가,purchaseCases Q153,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q154,2026-12-23 · 7→7 · 이전 1일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q154,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q155,2026-12-23 · 7→7 · 이전 2일 · 자연 만료,허용 · 3일,기존 검증,성공,추가,purchaseCases Q155,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q156,2026-12-23 · 7→7 · 이전 2일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q156,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q157,2026-12-24 · 7→7 · 이전 0일 · 자연 만료,허용 · 1일,기존 검증,성공,추가,purchaseCases Q157,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q158,2026-12-24 · 7→7 · 이전 0일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q158,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q159,2026-12-24 · 7→7 · 이전 1일 · 자연 만료,허용 · 2일,기존 검증,성공,추가,purchaseCases Q159,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q160,2026-12-24 · 7→7 · 이전 1일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q160,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q161,2026-12-24 · 7→7 · 이전 2일 · 자연 만료,허용 · 3일,기존 검증,성공,추가,purchaseCases Q161,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q162,2026-12-24 · 7→7 · 이전 2일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q162,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q163,2026-12-24 · 7→7 · 이전 3일 · 자연 만료,허용 · 4일,기존 검증,성공,추가,purchaseCases Q163,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q164,2026-12-24 · 7→7 · 이전 3일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q164,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q165,2026-12-25 · 7→7 · 이전 0일 · 자연 만료,허용 · 1일,기존 검증,성공,추가,purchaseCases Q165,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q166,2026-12-25 · 7→7 · 이전 0일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q166,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q167,2026-12-25 · 7→7 · 이전 1일 · 자연 만료,허용 · 2일,기존 검증,성공,추가,purchaseCases Q167,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q168,2026-12-25 · 7→7 · 이전 1일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q168,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q169,2026-12-25 · 7→7 · 이전 2일 · 자연 만료,허용 · 3일,기존 검증,성공,추가,purchaseCases Q169,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q170,2026-12-25 · 7→7 · 이전 2일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q170,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q171,2026-12-25 · 7→7 · 이전 3일 · 자연 만료,허용 · 4일,기존 검증,성공,추가,purchaseCases Q171,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q172,2026-12-25 · 7→7 · 이전 3일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q172,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q173,2026-12-25 · 7→7 · 이전 4일 · 자연 만료,허용 · 5일,기존 검증,성공,추가,purchaseCases Q173,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q174,2026-12-25 · 7→7 · 이전 4일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q174,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q175,2026-12-26 · 7→7 · 이전 0일 · 자연 만료,허용 · 1일,기존 검증,성공,추가,purchaseCases Q175,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q176,2026-12-26 · 7→7 · 이전 0일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q176,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q177,2026-12-26 · 7→7 · 이전 1일 · 자연 만료,허용 · 2일,기존 검증,성공,추가,purchaseCases Q177,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q178,2026-12-26 · 7→7 · 이전 1일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q178,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q179,2026-12-26 · 7→7 · 이전 2일 · 자연 만료,허용 · 3일,기존 검증,성공,추가,purchaseCases Q179,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q180,2026-12-26 · 7→7 · 이전 2일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q180,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q181,2026-12-26 · 7→7 · 이전 3일 · 자연 만료,허용 · 4일,기존 검증,성공,추가,purchaseCases Q181,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q182,2026-12-26 · 7→7 · 이전 3일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q182,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q183,2026-12-26 · 7→7 · 이전 4일 · 자연 만료,허용 · 5일,기존 검증,성공,추가,purchaseCases Q183,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q184,2026-12-26 · 7→7 · 이전 4일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q184,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q185,2026-12-26 · 7→7 · 이전 5일 · 자연 만료,허용 · 6일,기존 검증,성공,추가,purchaseCases Q185,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q186,2026-12-26 · 7→7 · 이전 5일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q186,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q187,2026-12-27 · 7→7 · 이전 0일 · 자연 만료,허용 · 1일,기존 검증,성공,추가,purchaseCases Q187,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q188,2026-12-27 · 7→7 · 이전 0일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q188,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q189,2026-12-27 · 7→7 · 이전 1일 · 자연 만료,허용 · 2일,기존 검증,성공,추가,purchaseCases Q189,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q190,2026-12-27 · 7→7 · 이전 1일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q190,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q191,2026-12-27 · 7→7 · 이전 2일 · 자연 만료,허용 · 3일,기존 검증,성공,추가,purchaseCases Q191,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q192,2026-12-27 · 7→7 · 이전 2일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q192,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q193,2026-12-27 · 7→7 · 이전 3일 · 자연 만료,허용 · 4일,기존 검증,성공,추가,purchaseCases Q193,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q194,2026-12-27 · 7→7 · 이전 3일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q194,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q195,2026-12-27 · 7→7 · 이전 4일 · 자연 만료,허용 · 5일,기존 검증,성공,추가,purchaseCases Q195,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q196,2026-12-27 · 7→7 · 이전 4일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q196,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q197,2026-12-27 · 7→7 · 이전 5일 · 자연 만료,허용 · 6일,기존 검증,성공,추가,purchaseCases Q197,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q198,2026-12-27 · 7→7 · 이전 5일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q198,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q199,2026-12-27 · 7→7 · 이전 6일 · 자연 만료,허용 · 7일,기존 검증,성공,추가,purchaseCases Q199,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 재구매,Q200,2026-12-27 · 7→7 · 이전 6일 · 환불,허용 · 1일,기존 검증,성공,추가,purchaseCases Q200,requirements.md#회원권-구매-시점과-이용-시작일 / admin-attendance.md#구매별-개월권-출석-한도,연결
+격리 자연 만료,E001,12/21 23:59:59 → 12/22 00:00:00,"종료일 포함, 다음 날에는 잔여가 있어도 만료 및 신규 출석 차단",기존 검증,성공,추가,verifyNaturalExpiry E001,requirements.md#업무-규칙,연결
+운영 자연 만료,Z001,마지막 이용일,"관리자 이용 중, 출석 허용, 5회→4회, 신규 출석 1건",운영,성공,추가,verifyNaturalExpiry Z001,requirements.md#업무-규칙,연결
+운영 자연 만료,Z002,만료 다음 날,"관리자·키오스크 만료, 출석 차단·신규 0건, 종료일 12/22와 잔여 4회 보존",운영,미실시,추가,verifyNaturalExpiry Z002,requirements.md#업무-규칙,연결
+운영 데이터 정리,C001,성남점 전체 일정,현재권만 유지하고 활성 기간의 시작 전 추가 구매를 0건으로 정리. 기존 출석 유지.,운영,성공,기존·추가,운영 자료 점검 연결 C001,membership-admin-cases.md#먼저-회원권-종류와-상태-확인,연결
+운영 데이터 정리,C002,기존 예약권 예시,12월 현재권만 남고 새 회원권 추가 구매는 종료 전 차단.,운영,성공,기존·추가,운영 자료 점검 연결 C002,membership-admin-cases.md#이용기간-변경,연결
+운영 데이터 정리,C003,미래 시작 첫 3개월권,"시작 전에는 출석과 추가 구매 차단. 적격 시작일 정정 뒤 출석 가능, 원구매 보존.",운영,성공,기존·추가,verifyNaturalStart C003 · 정정 전후 출석과 원구매·결제 대조,requirements.md#회원권-구매-시점과-이용-시작일 / requirements.md#이용기간-변경,연결
+수원점 운영 점검,U001,수원점 회원·계약 대조,"활성 기간 중복, 회원 중복, 휴회·소진 상태 오류가 없어야 함.",운영,성공,기존·추가,운영 자료 점검 연결 U001,requirements.md#인증-휴회-등록의-구현-경계,연결
+수원점 운영 점검,U002,시작 전 추가 구매 정리,기존 예약권만 정리하고 12월 현재권·출석은 보존. 종료까지 새 구매 차단.,운영,성공,기존·추가,운영 자료 점검 연결 U002,membership-admin-cases.md#이용기간-변경,연결
+7→3 운영 재검증,T001,주 7일권 첫 출석,"허용, 이번 주 누적 1일, 당일 키오스크 출석 1건",운영,성공,추가,operationalCases T001,admin-attendance.md#구매별-개월권-출석-한도,연결
+7→3 운영 재검증,T002,주 7일권 둘째 출석,"허용, 이번 주 누적 2일, 당일 키오스크 출석 1건",운영,미실시,추가,operationalCases T002,admin-attendance.md#구매별-개월권-출석-한도,연결
+7→3 운영 재검증,T003,주 7일권 마지막 날,"허용, 이번 주 누적 3일, 당일 키오스크 출석 1건",운영,미실시,추가,operationalCases T003,admin-attendance.md#구매별-개월권-출석-한도,연결
+7→3 운영 재검증,T004,자연 만료 후 주 3일권 새 구매,"새 권에 주 3일 한도 적용, 기존 같은 주 출석 3일 유지, 추가 출석 차단, 당일 신규 0건",운영,미실시,추가,operationalCases T004,admin-attendance.md#구매별-개월권-출석-한도,연결
+7→3 운영 재검증,T005,주 3일권 · 토요일,"같은 주 3일 누적, 출석 차단, 당일 신규 0건",운영,미실시,추가,operationalCases T005,admin-attendance.md#구매별-개월권-출석-한도,연결
+7→3 운영 재검증,T006,주 3일권 · 일요일,"같은 주 3일 누적, 출석 차단, 당일 신규 0건",운영,미실시,추가,operationalCases T006,admin-attendance.md#구매별-개월권-출석-한도,연결
+7→3 운영 재검증,T007,주 3일권 · 다음 주 월요일,"새 주 출석 허용, 누적 1일, 당일 신규 1건",운영,미실시,추가,operationalCases T007,admin-attendance.md#구매별-개월권-출석-한도,연결
+#321 횟수권 종료일,321-F01,최초 구매 · 12/20 시작,"12/21 종료 차단, 신규 구매·결제·기간 0건",운영,성공,기존,scripts/verify-membership-purchase-dates.ts · 321-F01,intent/321-session-pass-purchase-end-date.md,연결
+#321 횟수권 종료일,321-F02,최초 구매 · 12/20 시작,"12/22 종료 저장, 새 구매·결제·기간 각 1건",운영,성공,기존,scripts/verify-membership-purchase-dates.ts · 321-F02,intent/321-session-pass-purchase-end-date.md,연결
+#321 횟수권 종료일,321-E01,만료 후 재등록 · 12/21 시작,"12/21 종료 차단, 이전 이력 보존",운영,미실시,추가,scripts/verify-membership-purchase-dates.ts · 321-E01,intent/321-session-pass-purchase-end-date.md,연결
+#321 횟수권 종료일,321-E02,만료 후 재등록 · 12/21 시작,"12/22 종료 저장, 이전 기간·구매·결제 보존",운영,미실시,추가,scripts/verify-membership-purchase-dates.ts · 321-E02,intent/321-session-pass-purchase-end-date.md,연결
+#321 횟수권 종료일,321-R01,환불 후 재구매 · 12/20 시작,"12/21 종료 차단, 환불 이력 보존",운영,성공,기존,scripts/verify-membership-purchase-dates.ts · 321-R01,intent/321-session-pass-purchase-end-date.md,연결
+#321 횟수권 종료일,321-R02,환불 후 재구매 · 12/20 시작,"12/22 종료 저장, 이전 구매·결제·환불 보존",운영,성공,기존,scripts/verify-membership-purchase-dates.ts · 321-R02,intent/321-session-pass-purchase-end-date.md,연결

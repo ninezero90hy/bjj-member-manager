@@ -15,12 +15,16 @@ import { createMemberRegistrationStore } from '../workers/members/registration.t
 import { createProductStore } from '../workers/products/store.ts'
 import { readSchedules } from '../workers/memberships/schedules.ts'
 import { attendanceFixture } from './verify-kiosk-attendance.ts'
-
-const BRANCH = 'rouge-suwon'
-const ORIGIN = 'http://localhost:5173'
-const MEMBER_URL = `${ORIGIN}/api/admin/dojos/${BRANCH}/members`
-const FIRST_DAY = '2026-10-07'
-const nowAt = (day: string) => `${day}T00:00:00.000Z`
+import { BRANCH, FIRST_DAY, MEMBER_URL, ORIGIN, nowAt } from './membership-regression/fixture.ts'
+import { expectUnchanged } from './membership-regression/businessState.ts'
+import { verifyRejections } from './membership-regression/verifyRejections.ts'
+import {
+  verifyNaturalExpiry,
+  verifyNaturalStart,
+} from './membership-regression/verifyNaturalExpiry.ts'
+import { verifyCurrentLifecycle } from './membership-regression/verifyCurrentLifecycle.ts'
+import { verifyLifecycle } from './membership-regression/verifyLifecycle.ts'
+import { verifyWeeklyTransitions } from './membership-regression/verifyWeeklyTransitions.ts'
 
 /** 일정 조회 직전에 같은 요청의 저장을 한 번 확정해 순서가 정해진 경합을 재현한다. */
 function beforeScheduleRead(database: D1Database, finish: () => Promise<void>) {
@@ -65,7 +69,11 @@ function beforeScheduleRead(database: D1Database, finish: () => Promise<void>) {
 }
 
 /** 실제 인증 Workers 경로 및 격리 D1에서 구매 일정과 양방향 주 한도를 검증한다. */
-export async function verifyMembershipSchedules(database: D1Database, actor: MemberActor) {
+export async function verifyMembershipSchedules(
+  database: D1Database,
+  actor: MemberActor,
+  suite: 'schedule' | 'workbook' = 'schedule',
+) {
   const hash = await credentialHash(actor.credential)
   const expiry = await database
     .prepare('SELECT expires_at FROM admin_sessions WHERE credential_hash=?')
@@ -74,7 +82,7 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
   assert(expiry)
   await database
     .prepare('UPDATE admin_sessions SET expires_at=? WHERE credential_hash=?')
-    .bind('2027-01-01T00:00:00.000Z', hash)
+    .bind('2027-01-20T00:00:00.000Z', hash)
     .run()
   try {
     const adminHeaders = {
@@ -135,7 +143,7 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
       day: string,
       input: object,
       method = 'POST',
-      key = crypto.randomUUID(),
+      key: string = crypto.randomUUID(),
       DB = database,
     ) {
       const response = await memberManagementResponse(
@@ -158,7 +166,7 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
         periodId: member.membership?.id ?? null,
       }
     }
-    async function buy(memberId: string, productId: string, day = FIRST_DAY) {
+    async function buy(memberId: string, productId: string, day = FIRST_DAY, dates: object = {}) {
       return mutate(memberId, 'purchases', day, {
         ...(await version(memberId, day)),
         productId,
@@ -168,6 +176,7 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
         actualPaidDate: day,
         termsConfirmed: true,
         expectedToday: day,
+        ...dates,
       })
     }
     // 옛 선구매 일정을 보존하는 회귀 검증용 과거 자료를 격리 D1에 재현한다.
@@ -250,7 +259,13 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
         assert.equal(response.body.code, code)
       }
     }
-    async function attend(memberId: string, day: string, kiosk: boolean, terminal = device) {
+    async function attend(
+      memberId: string,
+      day: string,
+      kiosk: boolean,
+      terminal = device,
+      instant = nowAt(day),
+    ) {
       const key = crypto.randomUUID()
       const fixed = { ...environment, TEST_TODAY: day }
       if (!kiosk) {
@@ -261,7 +276,7 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
             body: '{"reason":"일정 검증 수동 출석"}',
           }),
           fixed,
-          { now: () => new Date(nowAt(day)) },
+          { now: () => new Date(instant) },
         )
         return { status: response.status, body: await response.json() }
       }
@@ -278,7 +293,7 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
           BRANCH,
           crypto.randomUUID(),
           memberId,
-          `${day}T00:00:30.000Z`,
+          new Date(Date.parse(instant) + 30_000).toISOString(),
           memberVersion,
         )
         .run()
@@ -296,9 +311,83 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
           body: JSON.stringify({ selectionToken: token }),
         }),
         fixed,
-        nowAt(day),
+        instant,
       )
       return { status: response.status, body: await response.json() }
+    }
+
+    if (suite === 'workbook') {
+      // A09: 두 가상 회원에게 같은 예약권 초안을 적용해 한국 자정 양쪽 결과를 비교한다.
+      for (const [index, instant] of [
+        '2026-11-06T14:59:59.000Z',
+        '2026-11-06T15:00:00.000Z',
+      ].entries()) {
+        const memberId = await addMember('A09 예약권 자정 ' + index, `0108811764${index}`)
+        await assertCode(await buy(memberId, offered[0].targetId), 200)
+        await legacyAdvance(memberId, offered[1].targetId)
+        const [, schedule] = await getRows(memberId)
+        assert.equal(schedule.startDate, '2026-11-07')
+        const draft = {
+          ...(await version(memberId, '2026-11-06')),
+          scheduleId: schedule.id,
+          startDate: '2026-11-08',
+          endDate: '2026-12-07',
+          reason: '시작일 약속 확인',
+          expectedPending: true,
+        }
+        const request = async () => {
+          const result = await memberManagementResponse(
+            new Request(`${MEMBER_URL}/${memberId}/membership-schedule`, {
+              method: 'PATCH',
+              headers: { ...adminHeaders, 'Idempotency-Key': crypto.randomUUID() },
+              body: JSON.stringify(draft),
+            }),
+            environment,
+            { now: () => new Date(instant) },
+          )
+          return { status: result.status, body: await result.json() }
+        }
+        if (index === 0) {
+          await assertCode(await request(), 200)
+          assert.equal((await getRows(memberId))[1].startDate, draft.startDate, 'A09 자정 직전')
+          continue
+        }
+        const denied = await expectUnchanged(database, 'A09 자정 이후', request, {
+          memberId,
+          requester: { adminId: actor.adminId },
+        })
+        await assertCode(denied, 409, 'CONFLICT')
+        assert(isRecord(denied.body) && denied.body.field === 'startDate', 'A09 자정 이후')
+      }
+
+      const regression = {
+        database,
+        actor,
+        products,
+        offered,
+        buy,
+        addMember,
+        mutate,
+        version,
+        change,
+        assertCode,
+        attend,
+        legacyAdvance,
+        getRows,
+        device,
+        environment,
+        adminHeaders,
+      }
+      await verifyNaturalExpiry(regression)
+      await verifyNaturalStart(regression)
+      await verifyLifecycle(regression)
+      await verifyCurrentLifecycle(regression)
+      await verifyRejections(regression)
+      console.log('#319 정상 차단 161건과 시작 전 양수 정정 검증 통과')
+      await verifyWeeklyTransitions(regression)
+      console.log('#319 날짜별 출석·재구매와 휴회·환불·자정 경계 검증 통과')
+
+      return
     }
 
     // #307: 두 전환 방향을 이전 출석 0·2·3일과 다음 주 경계에서 독립적으로 확인한다.
