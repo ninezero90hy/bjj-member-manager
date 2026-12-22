@@ -28,9 +28,11 @@ import {
   membershipPurchaseIsPaused,
   membershipPurchaseStartOverlaps,
   minimumMembershipPurchaseStart,
+  minimumPurchaseEndDate,
   planMembershipPurchase,
   planMonthlyPurchaseDates,
   sessionPurchaseBlockReason,
+  sessionPurchaseEndDateError,
 } from '../domain/membership'
 import { productManagement } from '../services/productManagement'
 import type { MemberProfile } from '../services/memberManagement'
@@ -180,9 +182,7 @@ function PurchaseForm({
   const hasStartOverlap =
     showStartDate &&
     (conflict?.startOverlaps || membershipPurchaseStartOverlaps(purchaseBase, startDate ?? ''))
-  const endDateBeforeStart = Boolean(
-    startDate && selection.endDate && selection.endDate < startDate,
-  )
+  const sessionEndDateError = sessionPurchaseEndDateError(startDate, selection.endDate, today)
   const sessionMinimumStart = selected?.type === 'sessions' ? minimumStart : undefined
   const startDescription = hasStartOverlap
     ? 'purchase-start-overlap'
@@ -248,9 +248,9 @@ function PurchaseForm({
     }
   }
   const monthlyEndValue = selection.monthlyEndDate ?? automaticEndDate
-  const monthlyMinimumEnd = startDate > today ? startDate : today
+  const minimumEndDate = minimumPurchaseEndDate(startDate, today)
   const invalidMonthlyEnd =
-    selected?.type === 'months' && Boolean(monthlyEndValue && monthlyEndValue < monthlyMinimumEnd)
+    selected?.type === 'months' && Boolean(monthlyEndValue && monthlyEndValue < minimumEndDate)
   const purchaseSummary =
     plan && selected
       ? {
@@ -341,7 +341,7 @@ function PurchaseForm({
     const productChanged = latestProduct && latestProduct.version !== selection.productVersion
     const needsNewConfirmation =
       productChanged ||
-      (profile !== undefined && profile.today !== today) ||
+      (selected?.type !== 'sessions' && profile !== undefined && profile.today !== today) ||
       (member.status !== 'expired' && expiredAfterRefresh)
     if (draftStart || needsNewConfirmation)
       setSelection((current) => {
@@ -566,7 +566,7 @@ function PurchaseForm({
                     <Input
                       type="date"
                       required
-                      min={monthlyMinimumEnd}
+                      min={minimumEndDate}
                       value={monthlyEndValue}
                       aria-invalid={invalidMonthlyEnd}
                       aria-describedby={
@@ -600,15 +600,15 @@ function PurchaseForm({
               <>
                 <div>
                   <label>
-                    종료일
+                    마지막 이용일
                     <Input
                       type="date"
                       required
-                      min={startDate}
+                      min={minimumEndDate}
                       value={selection.endDate}
-                      aria-invalid={endDateBeforeStart}
+                      aria-invalid={!!sessionEndDateError}
                       aria-describedby={
-                        endDateBeforeStart ? 'purchase-end-before-start' : undefined
+                        sessionEndDateError ? 'purchase-session-end-error' : undefined
                       }
                       onChange={(event) =>
                         setSelection({
@@ -619,9 +619,9 @@ function PurchaseForm({
                       }
                     />
                   </label>
-                  {endDateBeforeStart && (
-                    <p id="purchase-end-before-start" className="form-error" role="status">
-                      시작일과 같거나 이후인 종료일을 선택해 주세요.
+                  {sessionEndDateError && (
+                    <p id="purchase-session-end-error" className="form-error" role="alert">
+                      {sessionEndDateError}
                     </p>
                   )}
                 </div>
@@ -757,7 +757,7 @@ function PurchaseForm({
                 : '구매 기간·실제 결제·판매 조건과 시작일 포함·토요일/공휴일 자동 연장 제외 조건을 회원 계약에 명시했음을 확인했습니다'}
             </label>
           </fieldset>
-          {mutation.dateChanged && !hasStartOverlap && (
+          {mutation.dateChanged && (selected?.type === 'sessions' || !hasStartOverlap) && (
             <p className="form-error" role="alert">
               이용 날짜가 바뀌었어요. 구매 조건을 확인한 뒤 다시 저장해 주세요.
             </p>

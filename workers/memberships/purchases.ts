@@ -9,6 +9,7 @@ import { parseMembershipProductTerms } from '../../src/domain/membershipProductT
 import {
   MembershipPurchaseStartOverlap,
   SessionAdvancePurchaseBlocked,
+  SessionPurchaseEndDateInvalid,
   membershipPurchaseBaseForProduct,
   type MembershipPurchasePeriod,
   planMembershipPurchase,
@@ -262,6 +263,8 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
           }
           if (error instanceof MembershipPurchaseStartOverlap)
             throw new AuthError(PURCHASE_START_OVERLAP_CODE, error.message, 409)
+          if (error instanceof SessionPurchaseEndDateInvalid)
+            throw new AuthError('INVALID_INPUT', error.message)
           throw error
         }
       })()

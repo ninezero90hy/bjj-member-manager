@@ -2080,6 +2080,13 @@ async function verifySessionAdjustments(
   }
   const dependencies = { now: () => new Date(NOW) }
   const csrf = await sessionCsrf(actor.credential)
+  const previousEndDate = '2026-09-30'
+  const previousPurchaseAt = `${previousEndDate}T00:00:00.000Z`
+  const previousPurchaseActor = {
+    ...actor,
+    credential: (await createAdminSessionStore(database).issue(actor.adminId, previousPurchaseAt))
+      .credential,
+  }
 
   for (const [scenario, imported, purchased, cap, remaining] of [
     ['import', true, false, 12, 4],
@@ -2096,15 +2103,17 @@ async function verifySessionAdjustments(
     )
     const read = () => queries.find(actor, SUWON, member.id, purchaseInput.expectedToday, NOW)
     await purchases.purchase(
-      actor,
+      previousPurchaseActor,
       SUWON,
       member.id,
       {
         ...purchaseInput,
-        sessionPurchase: { startDate: '2026-08-01', endDate: '2026-09-30' },
+        expectedToday: previousEndDate,
+        actualPaidDate: previousEndDate,
+        sessionPurchase: { startDate: '2026-08-01', endDate: previousEndDate },
       },
       `${key}-previous-period`,
-      NOW,
+      previousPurchaseAt,
     )
     const previous = await read()
     assert(previous?.membership)
