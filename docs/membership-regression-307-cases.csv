@@ -919,8 +919,6 @@
 운영 데이터 정리,C001,성남점 전체 일정,현재권만 유지하고 활성 기간의 시작 전 추가 구매를 0건으로 정리. 기존 출석 유지.,운영,성공,기존·추가,운영 자료 점검 연결 C001,membership-admin-cases.md#먼저-회원권-종류와-상태-확인,연결
 운영 데이터 정리,C002,기존 예약권 예시,12월 현재권만 남고 새 회원권 추가 구매는 종료 전 차단.,운영,성공,기존·추가,운영 자료 점검 연결 C002,membership-admin-cases.md#이용기간-변경,연결
 운영 데이터 정리,C003,미래 시작 첫 3개월권,"시작 전에는 출석과 추가 구매 차단. 적격 시작일 정정 뒤 출석 가능, 원구매 보존.",운영,성공,기존·추가,verifyNaturalStart C003 · 정정 전후 출석과 원구매·결제 대조,requirements.md#회원권-구매-시점과-이용-시작일 / requirements.md#이용기간-변경,연결
-수원점 운영 점검,U001,수원점 회원·계약 대조,"활성 기간 중복, 회원 중복, 휴회·소진 상태 오류가 없어야 함.",운영,성공,기존·추가,운영 자료 점검 연결 U001,requirements.md#인증-휴회-등록의-구현-경계,연결
-수원점 운영 점검,U002,시작 전 추가 구매 정리,기존 예약권만 정리하고 12월 현재권·출석은 보존. 종료까지 새 구매 차단.,운영,성공,기존·추가,운영 자료 점검 연결 U002,membership-admin-cases.md#이용기간-변경,연결
 7→3 운영 재검증,T001,주 7일권 첫 출석,"허용, 이번 주 누적 1일, 당일 키오스크 출석 1건",운영,성공,추가,operationalCases T001,admin-attendance.md#구매별-개월권-출석-한도,연결
 7→3 운영 재검증,T002,주 7일권 둘째 출석,"허용, 이번 주 누적 2일, 당일 키오스크 출석 1건",운영,미실시,추가,operationalCases T002,admin-attendance.md#구매별-개월권-출석-한도,연결
 7→3 운영 재검증,T003,주 7일권 마지막 날,"허용, 이번 주 누적 3일, 당일 키오스크 출석 1건",운영,미실시,추가,operationalCases T003,admin-attendance.md#구매별-개월권-출석-한도,연결
@@ -928,3 +926,9 @@
 7→3 운영 재검증,T005,주 3일권 · 토요일,"같은 주 3일 누적, 출석 차단, 당일 신규 0건",운영,미실시,추가,operationalCases T005,admin-attendance.md#구매별-개월권-출석-한도,연결
 7→3 운영 재검증,T006,주 3일권 · 일요일,"같은 주 3일 누적, 출석 차단, 당일 신규 0건",운영,미실시,추가,operationalCases T006,admin-attendance.md#구매별-개월권-출석-한도,연결
 7→3 운영 재검증,T007,주 3일권 · 다음 주 월요일,"새 주 출석 허용, 누적 1일, 당일 신규 1건",운영,미실시,추가,operationalCases T007,admin-attendance.md#구매별-개월권-출석-한도,연결
+#321 횟수권 종료일,321-F01,최초 구매 · 12/20 시작,"12/21 종료 차단, 신규 구매·결제·기간 0건",운영,성공,기존,scripts/verify-membership-purchase-dates.ts · 321-F01,intent/321-session-pass-purchase-end-date.md,연결
+#321 횟수권 종료일,321-F02,최초 구매 · 12/20 시작,"12/22 종료 저장, 새 구매·결제·기간 각 1건",운영,성공,기존,scripts/verify-membership-purchase-dates.ts · 321-F02,intent/321-session-pass-purchase-end-date.md,연결
+#321 횟수권 종료일,321-E01,만료 후 재등록 · 12/21 시작,"12/21 종료 차단, 이전 이력 보존",운영,미실시,추가,scripts/verify-membership-purchase-dates.ts · 321-E01,intent/321-session-pass-purchase-end-date.md,연결
+#321 횟수권 종료일,321-E02,만료 후 재등록 · 12/21 시작,"12/22 종료 저장, 이전 기간·구매·결제 보존",운영,미실시,추가,scripts/verify-membership-purchase-dates.ts · 321-E02,intent/321-session-pass-purchase-end-date.md,연결
+#321 횟수권 종료일,321-R01,환불 후 재구매 · 12/20 시작,"12/21 종료 차단, 환불 이력 보존",운영,성공,기존,scripts/verify-membership-purchase-dates.ts · 321-R01,intent/321-session-pass-purchase-end-date.md,연결
+#321 횟수권 종료일,321-R02,환불 후 재구매 · 12/20 시작,"12/22 종료 저장, 이전 구매·결제·환불 보존",운영,성공,기존,scripts/verify-membership-purchase-dates.ts · 321-R02,intent/321-session-pass-purchase-end-date.md,연결

@@ -679,20 +679,67 @@ try {
     actualPaidDate: day,
     sessionPurchase: { startDate, endDate },
   })
+  const purchaseHistory = async (memberId: string) => {
+    const results = await database.batch<{ id: string }>(
+      ['membership_purchases', 'payments', 'membership_periods'].map((table) =>
+        database
+          .prepare(`SELECT * FROM ${table} WHERE dojo_id=? AND member_id=? ORDER BY id`)
+          .bind(DOJO, memberId),
+      ),
+    )
+    return results.map(({ results }) => results)
+  }
 
-  for (const [scenario, suffix] of [
-    ['first', '51'],
-    ['expired', '52'],
-    ['refunded', '53'],
-  ] as const) {
+  const sessionEndDateCases = [
+    {
+      scenario: 'first',
+      suffix: '51',
+      previousEndDate: null,
+      startDate: '2026-12-20',
+      rejectedCase: '321-F01',
+      savedCase: '321-F02',
+    },
+    {
+      scenario: 'expired',
+      suffix: '52',
+      previousEndDate: '2026-12-19',
+      startDate: '2026-12-20',
+      rejectedCase: '기존 만료 후 재등록 종료일 차단',
+      savedCase: '기존 만료 후 재등록 종료일 저장',
+    },
+    {
+      scenario: 'refunded',
+      suffix: '53',
+      previousEndDate: '2027-01-19',
+      startDate: '2026-12-20',
+      rejectedCase: '321-R01',
+      savedCase: '321-R02',
+    },
+    {
+      scenario: 'expired',
+      suffix: '59',
+      previousEndDate: '2026-12-20',
+      startDate: '2026-12-21',
+      rejectedCase: '321-E01',
+      savedCase: '321-E02',
+    },
+  ]
+
+  for (const {
+    scenario,
+    suffix,
+    previousEndDate,
+    startDate,
+    rejectedCase,
+    savedCase,
+  } of sessionEndDateCases) {
     const id = await member(`가상 횟수권 ${scenario}`, `010000000${suffix}`)
-    if (scenario !== 'first') {
-      const previousEnd = scenario === 'expired' ? '2026-12-19' : '2027-01-19'
+    if (previousEndDate !== null) {
       const previous = await purchase(
         id,
-        sessionInput('2026-11-20', previousEnd, '2026-12-19'),
+        sessionInput('2026-11-20', previousEndDate, '2026-12-19'),
         '2026-12-19',
-        await actor(`dates-before-${scenario}`, '2026-12-19'),
+        await actor(`dates-before-${suffix}`, '2026-12-19'),
       )
       assert.equal(previous.status, 200, JSON.stringify(previous.body))
     }
@@ -704,29 +751,37 @@ try {
       })
       assert.equal(result.status, 200, JSON.stringify(result.body))
     }
-    if (scenario === 'expired')
-      assert.equal((await purchase(id, sessionInput('2026-12-19', TODAY))).status, 409)
+    if (scenario === 'expired' && previousEndDate !== null) {
+      const profile = await reader.find(original, DOJO, id, TODAY, now(TODAY))
+      assert.equal(profile?.status, 'expired', rejectedCase)
+      assert.equal((await purchase(id, sessionInput(previousEndDate, TODAY))).status, 409)
+    }
 
-    const before = scenario === 'first' ? 0 : 1
-    const ended = await purchase(id, sessionInput('2026-12-20', priorDay))
-    assert.equal(ended.status, 400, JSON.stringify(ended.body))
-    assert.deepEqual(ended.body, firstDateError)
-    assert.deepEqual(await purchaseRows(id), {
-      purchases: before,
-      payments: before,
-      periods: before,
-    })
+    const expectedPriorCount = previousEndDate === null ? 0 : 1
+    const originalHistory = await purchaseHistory(id)
+    for (const rows of originalHistory) assert.equal(rows.length, expectedPriorCount, rejectedCase)
 
-    const inclusive = await purchase(id, sessionInput('2026-12-20', TODAY))
-    assert.equal(inclusive.status, 200, JSON.stringify(inclusive.body))
-    assert.deepEqual(await purchaseRows(id), {
-      purchases: before + 1,
-      payments: before + 1,
-      periods: before + 1,
-    })
+    const ended = await purchase(id, sessionInput(startDate, priorDay))
+    assert.equal(ended.status, 400, `${rejectedCase}: ${JSON.stringify(ended.body)}`)
+    assert.deepEqual(ended.body, firstDateError, rejectedCase)
+    assert.deepEqual(await purchaseHistory(id), originalHistory, rejectedCase)
+
+    const inclusive = await purchase(id, sessionInput(startDate, TODAY))
+    assert.equal(inclusive.status, 200, `${savedCase}: ${JSON.stringify(inclusive.body)}`)
+    const historyAfterPurchase = await purchaseHistory(id)
+    for (const [index, originalRows] of originalHistory.entries()) {
+      const originalIds = new Set(originalRows.map(({ id }) => id))
+      const rows = historyAfterPurchase[index]
+      assert.equal(rows.length, originalRows.length + 1, savedCase)
+      assert.deepEqual(
+        rows.filter(({ id }) => originalIds.has(id)),
+        originalRows,
+        savedCase,
+      )
+    }
     const profile = await reader.find(original, DOJO, id, TODAY, now(TODAY))
-    assert.equal(profile?.membership?.startDate, '2026-12-20')
-    assert.equal(profile?.membership?.endDate, TODAY)
+    assert.equal(profile?.membership?.startDate, startDate, savedCase)
+    assert.equal(profile?.membership?.endDate, TODAY, savedCase)
   }
 
   const future = await member('가상 미래 시작 횟수권', '01000000054')
