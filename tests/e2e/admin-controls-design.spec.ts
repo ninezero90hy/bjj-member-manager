@@ -1,3 +1,4 @@
+import { MAINTENANCE_PATH } from '../../src/domain/maintenance.ts'
 import { expect, test, type Locator } from '@playwright/test'
 import { contrastRatio } from './colorContrast.js'
 import type { AttendanceMembersResult } from '../../src/domain/attendanceMembers.ts'
@@ -71,6 +72,7 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
   const attendanceQueries: string[] = []
   const unexpectedApiRequests: string[] = []
   await page.route('**/api/**', (route) => {
+    if (new URL(route.request().url()).pathname === MAINTENANCE_PATH) return route.continue()
     unexpectedApiRequests.push(new URL(route.request().url()).pathname)
     return route.fulfill({ status: 404, json: { code: 'SYNTHETIC_ROUTE_REQUIRED' } })
   })

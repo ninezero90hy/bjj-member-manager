@@ -1,0 +1,86 @@
+name: Production operations
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Production operation
+        type: choice
+        required: true
+        options:
+          - deploy
+          - migrate
+          - apply-data
+          - rollback
+          - reconcile
+          - release
+      expected_operation:
+        description: Latest operation ID (release or interrupted run recovery)
+        type: string
+        required: false
+      target:
+        description: Reviewed SQL path, verified rollback version, or reconciliation run URL
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-maintenance
+  queue: max
+
+jobs:
+  authorize:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version-file: .nvmrc
+      - run: node scripts/production-maintenance/github.ts --check-operator
+        env:
+          BJJ_PRODUCTION_OPERATOR_IDS: ${{ vars.BJJ_PRODUCTION_OPERATOR_IDS }}
+
+  production:
+    name: Run protected operation
+    needs: authorize
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: production
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Build deployment assets
+        if: inputs.operation == 'deploy'
+        run: npm run build
+      - name: Perform production operation
+        run: node scripts/production-maintenance/github.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          BJJ_PRODUCTION_WRANGLER_CONFIG: ${{ secrets.BJJ_PRODUCTION_WRANGLER_CONFIG }}
+          BJJ_PRODUCTION_OPERATOR_IDS: ${{ vars.BJJ_PRODUCTION_OPERATOR_IDS }}
+          BJJ_PRODUCTION_ACTION: ${{ inputs.operation }}
+          BJJ_EXPECTED_OPERATION: ${{ inputs.expected_operation }}
+          BJJ_PRODUCTION_TARGET: ${{ inputs.target }}
+          WRANGLER_SEND_METRICS: 'false'
+      - name: Notify operator of failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue comment 333 --repo "$GITHUB_REPOSITORY" --body "$(printf '@%s 운영 작업에 실패했습니다. 실행 기록에서 실패 단계와 다음 조치를 확인해 주세요.\n\n%s/%s/actions/runs/%s\n' "$GITHUB_ACTOR" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")"

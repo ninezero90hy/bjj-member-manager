@@ -24,6 +24,17 @@ export const featureGroups = [
     planned: ['시각 승인과 실제 태블릿의 폰트·터치·화면 확인'],
   },
   {
+    id: 'maintenance',
+    title: '운영 점검',
+    description: '운영 변경 중 관리자 웹과 출석 키오스크의 업무를 잠시 중지합니다.',
+    preview: [
+      '전 지점 점검과 상태 확인 화면, 정상화 후 자동 복귀',
+      '새 업무 요청 차단과 이미 수락한 저장의 확정 대기',
+      'GitHub 운영 작업의 점검 시작과 권한 있는 담당자의 수동 해제',
+    ],
+    planned: ['운영 점검 제어 스키마와 호환 Worker의 최초 전환'],
+  },
+  {
     id: 'database',
     title: 'D1 가상 데이터 조회',
     description: 'Workers가 개발·테스트 D1의 지점별 가상 회원·상품을 요청마다 조회합니다.',

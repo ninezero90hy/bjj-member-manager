@@ -1,0 +1,160 @@
+.service-interruption {
+  color: #171717;
+  min-block-size: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  background: #f7f7f8;
+}
+
+.service-interruption-brand {
+  min-block-size: 68px;
+  padding: 8px 26px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid #e5e5e5;
+  background: white;
+  font-size: 20px;
+  font-weight: 750;
+  line-height: 1.15;
+}
+
+.service-interruption-brand small {
+  display: block;
+  margin-top: 4px;
+  color: #595959;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.service-interruption-stage {
+  display: grid;
+  place-items: center;
+  padding: 28px 20px 54px;
+}
+
+.service-interruption-panel {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 16px;
+  width: min(100%, 620px);
+  min-height: 282px;
+  padding: 34px;
+  border: 1px solid #e5e5e5;
+  border-radius: 24px;
+  background: white;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+  text-align: center;
+}
+
+.service-interruption-panel h1 {
+  margin: 4px 0 0;
+  font-size: clamp(25px, 3vw, 36px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.28;
+  text-wrap: balance;
+  word-break: keep-all;
+}
+
+.service-interruption-panel p {
+  margin: 0;
+  color: #595959;
+  font-size: 17px;
+  line-height: 1.6;
+  word-break: keep-all;
+}
+
+.service-interruption-emblem {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  color: #404040;
+  background: #f1f1f2;
+}
+
+.service-interruption-emblem [data-state='maintenance'] {
+  width: 14px;
+  height: 18px;
+  border-inline: 4px solid currentColor;
+  border-radius: 1px;
+}
+
+.service-interruption-emblem [data-state='checking'] {
+  width: 24px;
+  height: 24px;
+  border: 3px solid #d4d4d8;
+  border-top-color: currentColor;
+  border-right-color: currentColor;
+  border-radius: 50%;
+  transform: rotate(-30deg);
+}
+
+.service-interruption[data-kiosk-surface] .service-interruption-brand {
+  min-block-size: 76px;
+  padding-inline: 32px;
+  gap: 12px;
+  font-size: 22px;
+}
+
+.service-interruption[data-kiosk-surface] .service-interruption-panel {
+  width: min(100%, 728px);
+  min-height: 354px;
+  padding: 48px;
+  gap: 22px;
+  border-color: #d6dae1;
+  border-radius: 20px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 8%);
+}
+
+.service-interruption[data-kiosk-surface] .service-interruption-panel h1 {
+  font-size: clamp(28px, 4vw, 46px);
+}
+
+.service-interruption[data-kiosk-surface] .service-interruption-panel p {
+  font-size: clamp(19px, 2.1vw, 25px);
+  color: #50545c;
+}
+
+.service-interruption[data-kiosk-surface] .service-interruption-emblem {
+  width: 72px;
+  height: 72px;
+  background: #f2f7ff;
+  color: #005eeb;
+}
+
+.service-interruption[data-kiosk-surface] .service-interruption-emblem [data-state='maintenance'] {
+  width: 19px;
+  height: 24px;
+  border-inline-width: 5px;
+}
+
+.service-interruption[data-kiosk-surface] .service-interruption-emblem [data-state='checking'] {
+  width: 30px;
+  height: 30px;
+  border-width: 4px;
+  border-bottom-color: #c4d9ff;
+  border-left-color: #c4d9ff;
+}
+
+.service-resume-notice {
+  position: fixed;
+  inset: auto 16px 16px auto;
+  max-width: min(380px, calc(100vw - 32px));
+  z-index: 20;
+}
+
+@media (max-width: 560px) {
+  .service-interruption-brand,
+  .service-interruption[data-kiosk-surface] .service-interruption-brand {
+    padding-inline: 18px;
+  }
+
+  .service-interruption-panel,
+  .service-interruption[data-kiosk-surface] .service-interruption-panel {
+    padding-inline: 20px;
+  }
+}
