@@ -8,6 +8,7 @@ import { createAdminSessionStore } from '../../workers/auth/sessions.ts'
 import { BRANCH, FIRST_DAY, MEMBER_URL, ORIGIN, nowAt } from './fixture.ts'
 import { memberManagementResponse } from '../../workers/members/router.ts'
 import { rejectionCases } from './rejectionCases.ts'
+import { expectUnchanged } from './businessState.ts'
 
 export async function verifyRejections({
   database,
@@ -145,36 +146,6 @@ export async function verifyRejections({
       ...fields,
     })
   }
-  function businessTables() {
-    return [
-      'members',
-      'membership_periods',
-      'membership_purchases',
-      'membership_schedules',
-      'membership_schedule_changes',
-      'membership_period_changes',
-      'membership_session_ends',
-      'membership_pauses',
-      'membership_refunds',
-      'payments',
-      'payment_date_corrections',
-      'membership_compensation_origins',
-      'membership_compensation_corrections',
-      'attendances',
-      'audit_logs',
-      'idempotency_requests',
-    ]
-  }
-  const existingTables = businessTables()
-  const snapshot = async () =>
-    (
-      await database.batch(
-        existingTables.map((table) => database.prepare(`SELECT * FROM ${table} ORDER BY rowid`)),
-      )
-    ).map((result) => {
-      assert(result.success)
-      return result.results
-    })
   const pendingCases = new Map<string, (typeof rejectionCases)[number]>(
     rejectionCases.map((row) => [row[1], row]),
   )
@@ -191,16 +162,11 @@ export async function verifyRejections({
     const [id, , expectedStatus, expectedCode] = expected
     assert.equal(status, expectedStatus, id)
     if (code) assert.equal(code, expectedCode, id)
-    const before = await snapshot()
-    const reply = await request()
+    const reply = await expectUnchanged(database, id + ' ' + label, request)
     assert.equal(reply.status, expectedStatus, id + ' ' + label)
     assert(isRecord(reply.body), id)
     if (expectedCode) assert.equal(reply.body.code, expectedCode, id)
     assert(typeof reply.body.message === 'string' && reply.body.message.trim().length > 0, id)
-    const afterState = await snapshot()
-    for (const [index, rows] of before.entries()) {
-      assert.deepEqual(afterState[index], rows, id + ' ' + existingTables[index])
-    }
   }
 
   const empty = await mk('회원권 없음')
@@ -344,6 +310,8 @@ export async function verifyRejections({
     'MEMBERSHIP_PURCHASE_START_OVERLAP',
   )
 
+  const otherSchedule = (await getRows(activeSeven, day))[0]
+  assert(otherSchedule)
   for (const [label, id, at, fields, expected] of [
     ['시작 전 횟수권', countPending, day, {}, 409],
     ['이관 초기 0회', countZero, day, {}, 409],
@@ -362,7 +330,7 @@ export async function verifyRejections({
     ['횟수권 시작일 변경', count, day, { startDate: '2026-10-08' }, 409],
     ['사유 공백', active, day, { reason: ' ' }, 400],
     ['오래 열린 창의 기간 버전 불일치', active, day, { periodVersion: 88 }, 409],
-    ['다른 회원권 일정 지정', active, day, { scheduleId: 'unrelated-schedule' }, 409],
+    ['다른 회원권 일정 지정', active, day, { scheduleId: otherSchedule.id }, 409],
   ] as const)
     await deny(`기간 변경 | ${label}`, expected, () =>
       change(id, at, { endDate: '2026-11-15', ...fields }),

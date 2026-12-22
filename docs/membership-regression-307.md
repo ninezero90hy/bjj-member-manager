@@ -4,6 +4,8 @@
 
 npm run test:members에서 합성 자료와 인증 경로로 조합을 실행한다. npm run test:membership-purchase-dates는 약속일·결제일·누적 출석을, npm run test:e2e는 관리자·키오스크 상호작용을 확인한다. 운영 결과와 증거는 #307 원본 엑셀에 남긴다. 운영 데이터 정리 행은 합성 자료의 업무 제약과 이력 보존에 연결한다.
 
+[929행별 CSV](membership-regression-307-cases.csv)에는 원본의 조건·판정과 자동 검사 연결을 함께 기록한다. 실행 통과 여부는 PR에서 해당 커밋의 CI 기록으로 확인한다.
+
 ## 시트별 실행 연결
 
 ID 없는 시트의 번호는 헤더 아래 첫 사례를 001로 센다. 격리 전환은 시나리오 ID와 판정 날짜를 함께 사용한다.
@@ -15,7 +17,7 @@ ID 없는 시트의 번호는 헤더 아래 첫 사례를 001로 센다. 격리 
 | 성남점 운영 출석 O001–O223      | [날짜별 행](../scripts/membership-regression/operationalCases.ts) · [verifyWeeklyTransitions](../scripts/membership-regression/verifyWeeklyTransitions.ts)의 operationalCases. 일자·상품 한도·누적·재시도·저장 행 |
 | 성남점 운영 업무 W001–W038      | 아래 날짜별 운영 업무 연결                                                                                                                                                                                        |
 | 격리 전환 재현 S001–S056, 216행 | [날짜별 조건](../scripts/membership-regression/legacyCases.ts) · [verifyWeeklyTransitions](../scripts/membership-regression/verifyWeeklyTransitions.ts)의 legacyCases                                             |
-| 격리 휴회 환불 L001–L015        | [verifyLifecycle](../scripts/membership-regression/verifyLifecycle.ts)의 시나리오 배열 순서. 예약권이 이미 존재하는 경우                                                                                          |
+| 격리 휴회 환불 L001–L015        | [verifyLifecycle](../scripts/membership-regression/verifyLifecycle.ts)의 시나리오별 L ID. 예약권이 이미 존재하는 경우                                                                                             |
 | 격리 재구매 Q001–Q200           | [재구매 조건](../scripts/membership-regression/purchaseCases.ts) · [verifyWeeklyTransitions](../scripts/membership-regression/verifyWeeklyTransitions.ts)의 purchaseCases                                         |
 | 격리 자연 만료 E001             | [verifyNaturalExpiry](../scripts/membership-regression/verifyNaturalExpiry.ts)의 12월 21일 종료 횟수권·주 3일·주 7일권. 원본의 과거 두 버전 관찰은 엑셀에 보존                                                    |
 | 운영 자연 만료 Z001–Z002        | verifyNaturalExpiry의 12월 22일 종료 5회권. 5→4회와 한국 자정 이후 4회 보존                                                                                                                                       |
@@ -148,10 +150,10 @@ O166·O167은 12월 27일 이전 상품으로 그 주 첫 출석을 저장한다
 
 ## 운영 자료 점검 연결
 
-| ID   | 업무 제약                                   | 합성 검증                                                                 |
-| ---- | ------------------------------------------- | ------------------------------------------------------------------------- |
-| C001 | 활성 기간 추가 구매 차단과 기존 출석 보존   | N001–N014의 거절 전후 비교, operationalCases의 이전·새 출석               |
-| C002 | 현재 일정·이전 출석 보존, 종료 전 구매 차단 | operationalCases의 현행 날짜, UI #319, N001                               |
-| C003 | 구매·결제 원본 조회와 예정된 최초권 처리    | 회원 verifyMemberHistory, 날짜 첫 구매, UI #317 최초 구매·시작일 정정     |
-| U001 | 지점별 중복·이용기간·휴회·소진 조건         | 회원 verifyMemberEditDuplicates·verifyMemberSearch, P12·H02·K05·N146–N153 |
-| U002 | 현재권·출석 보존 및 추가 구매 차단          | N001–N014, UI #319, T001–T007                                             |
+| ID   | 업무 제약                                   | 합성 검증                                                                                     |
+| ---- | ------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| C001 | 활성 기간 추가 구매 차단과 기존 출석 보존   | N001–N014의 거절 전후 비교, operationalCases의 이전·새 출석                                   |
+| C002 | 현재 일정·이전 출석 보존, 종료 전 구매 차단 | operationalCases의 현행 날짜, UI #319, N001                                                   |
+| C003 | 구매·결제 원본 조회와 예정된 최초권 처리    | verifyNaturalStart의 C003 시작일 정정 전후 출석 및 원구매·결제, UI #317 최초 구매·시작일 정정 |
+| U001 | 지점별 중복·이용기간·휴회·소진 조건         | 회원 verifyMemberEditDuplicates·verifyMemberSearch, P12·H02·K05·N146–N153                     |
+| U002 | 현재권·출석 보존 및 추가 구매 차단          | N001–N014, UI #319, T001–T007                                                                 |

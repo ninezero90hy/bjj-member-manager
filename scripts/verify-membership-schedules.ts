@@ -254,7 +254,13 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
         assert.equal(response.body.code, code)
       }
     }
-    async function attend(memberId: string, day: string, kiosk: boolean, terminal = device) {
+    async function attend(
+      memberId: string,
+      day: string,
+      kiosk: boolean,
+      terminal = device,
+      instant = nowAt(day),
+    ) {
       const key = crypto.randomUUID()
       const fixed = { ...environment, TEST_TODAY: day }
       if (!kiosk) {
@@ -265,7 +271,7 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
             body: '{"reason":"일정 검증 수동 출석"}',
           }),
           fixed,
-          { now: () => new Date(nowAt(day)) },
+          { now: () => new Date(instant) },
         )
         return { status: response.status, body: await response.json() }
       }
@@ -282,7 +288,7 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
           BRANCH,
           crypto.randomUUID(),
           memberId,
-          `${day}T00:00:30.000Z`,
+          new Date(Date.parse(instant) + 30_000).toISOString(),
           memberVersion,
         )
         .run()
@@ -300,7 +306,7 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
           body: JSON.stringify({ selectionToken: token }),
         }),
         fixed,
-        nowAt(day),
+        instant,
       )
       return { status: response.status, body: await response.json() }
     }

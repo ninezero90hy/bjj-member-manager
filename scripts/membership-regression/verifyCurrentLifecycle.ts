@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { addDays } from '../../src/domain/membership.ts'
 import { isRecord } from '../../workers/auth/http.ts'
 import { attendanceFixture } from '../verify-kiosk-attendance.ts'
+import { expectUnchanged } from './businessState.ts'
 import type { RegressionFixture } from './fixture.ts'
 
 const december = (day: number) => `2026-12-${day}`
@@ -37,7 +38,14 @@ export async function verifyCurrentLifecycle(fixture: RegressionFixture) {
       )
       .bind(id, date)
     const before = (await query.all()).results
-    const outcome = await attend(id, date, true, device)
+    const request = () => attend(id, date, true, device)
+    const outcome =
+      typeof expected === 'number'
+        ? await request()
+        : await expectUnchanged(database, date, request, {
+            memberId: id,
+            requester: { deviceId: device.deviceId },
+          })
     const after = (await query.all()).results
     if (typeof expected === 'number') {
       await assertCode(outcome, 200)
@@ -96,7 +104,16 @@ export async function verifyCurrentLifecycle(fixture: RegressionFixture) {
     nextLimit: number,
     code = 'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED',
   ) {
-    await assertCode(await buy(id, product(nextLimit), december(day)), 409, code)
+    const denied = await expectUnchanged(
+      database,
+      december(day),
+      () => buy(id, product(nextLimit), december(day)),
+      {
+        memberId: id,
+        requester: { adminId: actor.adminId },
+      },
+    )
+    await assertCode(denied, 409, code)
   }
 
   const pauseCases = [

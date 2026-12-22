@@ -6,6 +6,7 @@ import type { RegressionFixture } from './fixture.ts'
 import { legacyCases } from './legacyCases.ts'
 import { purchaseCases } from './purchaseCases.ts'
 import { operationalCases } from './operationalCases.ts'
+import { expectUnchanged } from './businessState.ts'
 
 export async function verifyWeeklyTransitions(fixture: RegressionFixture) {
   const {
@@ -34,6 +35,23 @@ export async function verifyWeeklyTransitions(fixture: RegressionFixture) {
   )
   assert.equal(new Set(purchaseCases.map(([id]) => id)).size, 200)
   const product = (limit: number) => offered[limit === 3 ? 0 : 1].targetId
+  async function deniedPurchase(memberId: string, productId: string, day: string, label: string) {
+    const reply = await expectUnchanged(database, label, () => buy(memberId, productId, day), {
+      memberId,
+      requester: { adminId: actor.adminId },
+    })
+    await assertCode(reply, 409, 'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED')
+  }
+  async function purchaseEvidence(memberId: string) {
+    const response = await database
+      .prepare(
+        'SELECT q.*, p.id AS payment_id, p.paid_at, p.actual_paid_date FROM membership_purchases q LEFT JOIN payments p ON p.purchase_id=q.id WHERE q.member_id=? ORDER BY q.id',
+      )
+      .bind(memberId)
+      .all()
+    return response.results
+  }
+
   async function checkDaily(
     memberId: string,
     day: string,
@@ -43,7 +61,10 @@ export async function verifyWeeklyTransitions(fixture: RegressionFixture) {
     label: string,
   ) {
     const allowed = cumulative !== null
-    const result = await attend(memberId, day, true, terminal)
+    const checkIn = () => attend(memberId, day, true, terminal)
+    const scope = { memberId, requester: { deviceId: terminal.deviceId } }
+    const attempt = () => (allowed ? checkIn() : expectUnchanged(database, label, checkIn, scope))
+    const result = await attempt()
     const status = allowed ? 200 : 409
     const code = allowed ? undefined : 'MEMBERSHIP_WEEKLY_LIMIT'
     assert.equal(result.status, status, label + ' ' + JSON.stringify(result.body))
@@ -55,7 +76,7 @@ export async function verifyWeeklyTransitions(fixture: RegressionFixture) {
       assert.equal(receipt.attendedWeekDays, cumulative, label)
       assert.equal(receipt.weeklyAttendanceDays, limit, label)
     }
-    const replay = await attend(memberId, day, true, terminal)
+    const replay = await attempt()
     await assertCode(replay, status, code)
     if (allowed) {
       const original = parseKioskAttendance(result.body)
@@ -109,12 +130,16 @@ export async function verifyWeeklyTransitions(fixture: RegressionFixture) {
     for (const [id, day, limit, cumulative, allowed] of checks) {
       const label = id + ' ' + name + ' ' + day
       if (!legacy && day === start) {
-        await assertCode(
-          await buy(memberId, product(afterLimit), addDays(start, -1)),
-          409,
-          'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED',
-        )
+        const original = await purchaseEvidence(memberId)
+        await deniedPurchase(memberId, product(afterLimit), addDays(start, -1), label)
         await assertCode(await buy(memberId, product(afterLimit), day), 200)
+        const saved = await purchaseEvidence(memberId)
+        assert.equal(saved.length, original.length + 1, label)
+        assert.deepEqual(
+          saved.filter((row) => row.id === original[0].id),
+          original,
+          label,
+        )
       }
       await checkDaily(memberId, day, terminal, limit, allowed ? cumulative : null, label)
       await checkWeekTotal(memberId, day, cumulative, label)
@@ -145,16 +170,16 @@ export async function verifyWeeklyTransitions(fixture: RegressionFixture) {
     for (const day of priorDays) {
       await assertCode(await attend(memberId, day, false), 200)
     }
-    for (const [day, allowed, cumulative] of checks) {
+    for (const [day, limit, allowed, cumulative] of checks) {
       const label = id + ' ' + day
-      await checkDaily(memberId, day, terminal, afterLimit, allowed ? cumulative : null, label)
+      await checkDaily(memberId, day, terminal, limit, allowed ? cumulative : null, label)
       await checkWeekTotal(memberId, day, cumulative, label)
     }
   }
 
   for (const [
     index,
-    [id, day, beforeLimit, afterLimit, prior, refunded, cumulative],
+    [id, day, beforeLimit, afterLimit, prior, refunded, allowed, cumulative],
   ] of purchaseCases.entries()) {
     const terminal = await attendanceFixture(database, actor, `0103390${7100 + index}`)
     const memberId = await addMember(id, `0108890${9200 + index}`)
@@ -165,11 +190,8 @@ export async function verifyWeeklyTransitions(fixture: RegressionFixture) {
       }),
       200,
     )
-    await assertCode(
-      await buy(memberId, product(afterLimit), addDays(day, -1)),
-      409,
-      'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED',
-    )
+    const original = await purchaseEvidence(memberId)
+    await deniedPurchase(memberId, product(afterLimit), addDays(day, -1), id)
     for (let offset = 0; offset < prior; offset++) {
       await assertCode(await attend(memberId, addDays('2026-12-21', offset), false), 200)
     }
@@ -184,7 +206,15 @@ export async function verifyWeeklyTransitions(fixture: RegressionFixture) {
       )
     }
     await assertCode(await buy(memberId, product(afterLimit), day, { startDate: day }), 200)
-    await checkDaily(memberId, day, terminal, afterLimit, cumulative, id)
+    await checkDaily(memberId, day, terminal, afterLimit, allowed ? cumulative : null, id)
+    await checkWeekTotal(memberId, day, cumulative + (refunded ? prior : 0), id)
+    const saved = await purchaseEvidence(memberId)
+    assert.equal(saved.length, original.length + 1, id)
+    assert.deepEqual(
+      saved.filter((row) => row.id === original[0].id),
+      original,
+      id,
+    )
     await checkDaily(memberId, '2026-12-28', terminal, afterLimit, 1, id + ' 다음 월요일')
   }
 }

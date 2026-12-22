@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { expectUnchanged } from './businessState.ts'
 import type { RegressionFixture } from './fixture.ts'
 import { attendanceFixture } from '../verify-kiosk-attendance.ts'
 
@@ -17,24 +18,24 @@ export async function verifyLifecycle({
   getRows,
 }: RegressionFixture) {
   const lifecycle = [
-    'pause-natural37',
-    'pause-natural73',
-    'pause-weekreset',
-    'pause-cancel',
-    'pause-return-first',
-    'pause-return-mid',
-    'pause-guard-advance',
-    'pause-guard-active',
-    'refund-prior',
-    'refund-gap',
-    'refund-switch',
-    'refund-after',
-    'refund-pause-booked',
-    'refund-pause-first',
-    'refund-pause-mid',
+    ['L001', 'pause-natural37'],
+    ['L002', 'pause-natural73'],
+    ['L003', 'pause-weekreset'],
+    ['L004', 'pause-cancel'],
+    ['L005', 'pause-return-first'],
+    ['L006', 'pause-return-mid'],
+    ['L007', 'pause-guard-advance'],
+    ['L008', 'pause-guard-active'],
+    ['L009', 'refund-prior'],
+    ['L010', 'refund-gap'],
+    ['L011', 'refund-switch'],
+    ['L012', 'refund-after'],
+    ['L013', 'refund-pause-booked'],
+    ['L014', 'refund-pause-first'],
+    ['L015', 'refund-pause-mid'],
   ] as const
   const p = (date: number) => `2026-12-${date}`
-  for (const [index, label] of lifecycle.entries()) {
+  for (const [index, [id, label]] of lifecycle.entries()) {
     const fromLimit = [
       'pause-natural73',
       'pause-weekreset',
@@ -50,7 +51,7 @@ export async function verifyLifecycle({
     const from = offered[fromLimit === 3 ? 0 : 1]
     const to = offered[nextLimit === 3 ? 0 : 1]
     const terminal = await attendanceFixture(database, actor, `0103300${7500 + index}`)
-    const memberId = await addMember(label, `0108800${8500 + index}`)
+    const memberId = await addMember(id + ' ' + label, `0108800${8500 + index}`)
     const saleDate = '2026-11-21'
     const cutoffByScenario: Record<string, number> = {
       'pause-weekreset': 26,
@@ -71,17 +72,25 @@ export async function verifyLifecycle({
     if (label === 'refund-gap')
       await assertCode(await change(memberId, p(21), { endDate: p(22) }), 200)
 
-    async function pause(at: number, start: number, end: number, status = 200) {
-      await assertCode(
-        await mutate(memberId, 'pauses', p(at), {
-          ...(await version(memberId, p(at))),
-          expectedToday: p(at),
-          startDate: p(start),
-          endDate: p(end),
-          reason: '격리 마감 사례',
-        }),
-        status,
-      )
+    const adminScope = { memberId, requester: { adminId: actor.adminId } }
+    async function blocked(operation: () => ReturnType<typeof mutate>, code: string) {
+      const reply = await expectUnchanged(database, id, operation, adminScope)
+      await assertCode(reply, 409, code)
+    }
+    async function pause(at: number, start: number, end: number, blockedCode?: string) {
+      const input = {
+        ...(await version(memberId, p(at))),
+        expectedToday: p(at),
+        startDate: p(start),
+        endDate: p(end),
+        reason: '격리 마감 사례',
+      }
+      const request = () => mutate(memberId, 'pauses', p(at), input)
+      if (blockedCode) {
+        await blocked(request, blockedCode)
+        return
+      }
+      await assertCode(await request(), 200)
     }
     async function pauseRecord() {
       return database
@@ -104,7 +113,14 @@ export async function verifyLifecycle({
       )
     }
     async function check(day: number, limit: number | string) {
-      const result = await attend(memberId, p(day), true, terminal)
+      const attempt = () => attend(memberId, p(day), true, terminal)
+      const result =
+        typeof limit === 'number'
+          ? await attempt()
+          : await expectUnchanged(database, id + ' ' + p(day), attempt, {
+              memberId,
+              requester: { deviceId: terminal.deviceId },
+            })
       await assertCode(
         result,
         typeof limit === 'number' ? 200 : 409,
@@ -195,19 +211,19 @@ export async function verifyLifecycle({
       await check(26, nextLimit)
     }
     if (label === 'pause-guard-advance') {
-      await pause(22, 23, 24, 409)
-      await pause(22, 24, 25, 409)
+      await pause(22, 23, 24, 'CONFLICT')
+      await pause(22, 24, 25, 'CONFLICT')
       await check(22, fromLimit)
-      await pause(22, 22, 22, 409)
+      await pause(22, 22, 22, 'CONFLICT')
       await scheduleDates(23, 24)
       assert.equal(await pauseRecord(), null)
     }
     if (label === 'pause-guard-active') {
       await pause(22, 23, 24)
-      await pause(22, 24, 24, 409)
-      await assertCode(await buy(memberId, to.targetId, p(22)), 409)
-      await assertCode(await buy(memberId, to.targetId, p(23)), 409)
-      await assertCode(await change(memberId, p(22), { endDate: p(25) }), 409)
+      await pause(22, 24, 24, 'CONFLICT')
+      await blocked(() => buy(memberId, to.targetId, p(22)), 'MEMBERSHIP_PAUSED')
+      await blocked(() => buy(memberId, to.targetId, p(23)), 'MEMBERSHIP_PAUSED')
+      await blocked(() => change(memberId, p(22), { endDate: p(25) }), 'CONFLICT')
       await check(23, 'MEMBERSHIP_PAUSED')
     }
     if (label.startsWith('refund-')) {

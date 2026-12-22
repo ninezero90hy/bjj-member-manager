@@ -38,7 +38,13 @@ export type RegressionFixture = {
   buy: (memberId: string, productId: string, day?: string, dates?: object) => Promise<Reply>
   change: (memberId: string, day: string, dates: object) => Promise<Reply>
   assertCode: (response: Reply, status: number, code?: string) => Promise<void>
-  attend: (memberId: string, day: string, kiosk: boolean, terminal?: Terminal) => Promise<Reply>
+  attend: (
+    memberId: string,
+    day: string,
+    kiosk: boolean,
+    terminal?: Terminal,
+    instant?: string,
+  ) => Promise<Reply>
   legacyAdvance: (memberId: string, productId: string, day?: string) => Promise<void>
   getRows: (memberId: string, day?: string) => ReturnType<typeof readSchedules>
   device: Terminal
