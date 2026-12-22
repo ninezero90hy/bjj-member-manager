@@ -15,12 +15,15 @@ import { createMemberRegistrationStore } from '../workers/members/registration.t
 import { createProductStore } from '../workers/products/store.ts'
 import { readSchedules } from '../workers/memberships/schedules.ts'
 import { attendanceFixture } from './verify-kiosk-attendance.ts'
-
-const BRANCH = 'rouge-suwon'
-const ORIGIN = 'http://localhost:5173'
-const MEMBER_URL = `${ORIGIN}/api/admin/dojos/${BRANCH}/members`
-const FIRST_DAY = '2026-10-07'
-const nowAt = (day: string) => `${day}T00:00:00.000Z`
+import { BRANCH, FIRST_DAY, MEMBER_URL, ORIGIN, nowAt } from './membership-regression/fixture.ts'
+import { verifyRejections } from './membership-regression/verifyRejections.ts'
+import {
+  verifyNaturalExpiry,
+  verifyNaturalStart,
+} from './membership-regression/verifyNaturalExpiry.ts'
+import { verifyCurrentLifecycle } from './membership-regression/verifyCurrentLifecycle.ts'
+import { verifyLifecycle } from './membership-regression/verifyLifecycle.ts'
+import { verifyWeeklyTransitions } from './membership-regression/verifyWeeklyTransitions.ts'
 
 /** 일정 조회 직전에 같은 요청의 저장을 한 번 확정해 순서가 정해진 경합을 재현한다. */
 function beforeScheduleRead(database: D1Database, finish: () => Promise<void>) {
@@ -135,7 +138,7 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
       day: string,
       input: object,
       method = 'POST',
-      key = crypto.randomUUID(),
+      key: string = crypto.randomUUID(),
       DB = database,
     ) {
       const response = await memberManagementResponse(
@@ -158,7 +161,7 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
         periodId: member.membership?.id ?? null,
       }
     }
-    async function buy(memberId: string, productId: string, day = FIRST_DAY) {
+    async function buy(memberId: string, productId: string, day = FIRST_DAY, dates: object = {}) {
       return mutate(memberId, 'purchases', day, {
         ...(await version(memberId, day)),
         productId,
@@ -168,6 +171,7 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
         actualPaidDate: day,
         termsConfirmed: true,
         expectedToday: day,
+        ...dates,
       })
     }
     // 옛 선구매 일정을 보존하는 회귀 검증용 과거 자료를 격리 D1에 재현한다.
@@ -300,6 +304,31 @@ export async function verifyMembershipSchedules(database: D1Database, actor: Mem
       )
       return { status: response.status, body: await response.json() }
     }
+
+    const regression = {
+      database,
+      actor,
+      products,
+      offered,
+      buy,
+      addMember,
+      mutate,
+      version,
+      change,
+      assertCode,
+      attend,
+      legacyAdvance,
+      getRows,
+      device,
+      environment,
+      adminHeaders,
+    }
+    await verifyNaturalExpiry(regression)
+    await verifyNaturalStart(regression)
+    await verifyLifecycle(regression)
+    await verifyCurrentLifecycle(regression)
+    await verifyWeeklyTransitions(regression)
+    await verifyRejections(regression)
 
     // #307: 두 전환 방향을 이전 출석 0·2·3일과 다음 주 경계에서 독립적으로 확인한다.
     for (const [index, from] of offered.entries()) {
