@@ -274,7 +274,7 @@ PR 생성·새 커밋·본문·대상 수정은 쓰기 권한·checkout 없는 [
 
 ## 프로젝트 스킬·슬롭 검사와 화면 비교
 
-프로젝트 스킬은 [attention-kind](../.agents/skills/attention-kind/SKILL.md)·[install-anti-slop](../.agents/skills/install-anti-slop/SKILL.md)다. 작업 checkout의 `.agents/skills`를 사용하며 전역 Codex 설정을 변경하지 않는다. 지원하는 CLI·IDE에서는 `/skills`로 목록을 확인하고 `$attention-kind`, `$install-anti-slop`로 명시적으로 요청할 수 있다. App Server의 `skills/list`에는 확인할 작업 디렉터리를 `cwds`로 명시하고 필요하면 `forceReload: true`로 다시 읽는다. 결과에서 각 스킬의 이름·경로·활성 상태와 오류를 확인하고, 지원되는 경우 repo scope와 해당 cwd도 확인한다. 발견·호출·설치는 별도이며 파일이나 목록의 존재만으로 실제 호출을 증명하지 않는다. 현재 세션에 변경이 보이지 않으면 해당 checkout의 새 세션에서도 확인한다. [OpenAI 스킬 안내](https://learn.chatgpt.com/docs/build-skills#how-chatgpt-and-codex-use-skills) · [App Server](https://learn.chatgpt.com/docs/app-server#skills) (2026-12-09 확인).
+프로젝트 스킬과 호출 조건은 [에이전트 스킬](../AGENTS.md#에이전트-스킬)을 따른다. 작업 checkout의 `.agents/skills`를 사용하며 전역 Codex 설정을 변경하지 않는다. 실제 발견 여부는 해당 cwd의 `skills/list` 읽기 전용 결과에서 repo scope·enabled·경로·오류를 확인한다. 현재 세션에 변경이 보이지 않으면 그 checkout에서 새 세션으로 확인하며 설치 파일 존재만으로 실제 호출을 증명하지 않는다.
 
 [선정 기록](agents/code-review.md#ai-슬롭-감소와-검사-선정)의 no-chained-type-assertions는 기존 `npm run lint:style`→`lint`→`check`→GitHub check에 연결된다. check-code-style.test.ts는 as/angle-bracket/괄호 우회·const-only 예외·정상 단언·unknown/typeof 경계·문자열/주석과 실제 CLI 종료1/0을 확인한다. 검사 성공을 리뷰 실행이나 디자인 품질 증거로 확대하지 않는다.
 
