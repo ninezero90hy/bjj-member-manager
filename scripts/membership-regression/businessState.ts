@@ -34,7 +34,7 @@ const indirectMember: Partial<Record<(typeof tables)[number], string>> = {
     'change_id IN (SELECT id FROM membership_period_changes WHERE member_id=?)',
 }
 
-export async function readBusinessState(database: D1Database, scope?: Scope) {
+async function readBusinessState(database: D1Database, scope?: Scope) {
   const statements = tables.map((table) => {
     if (!scope) return database.prepare(`SELECT * FROM ${table} ORDER BY rowid`)
     if (table === 'idempotency_requests') {

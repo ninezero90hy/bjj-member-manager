@@ -842,5 +842,72 @@ export async function verifyRejections({
     refund(afterRefundPurchase, day, { periodId: refundedVersion.periodId }),
   )
 
+  const authenticated = { adminId: actor.adminId }
+  const invalidDates = await expectUnchanged(
+    database,
+    'P04 마지막 이용일이 시작일보다 앞섬',
+    () => purchase(cancelled, countProduct, day, countTerms(futureDay, day)),
+    { memberId: cancelled, requester: authenticated },
+  )
+  await assertCode(invalidDates, 400, 'INVALID_INPUT')
+
+  for (const firstDay of [priorDay, day, futureDay]) {
+    const memberId = await mk('P04 첫 횟수권 시작 ' + firstDay)
+    await assertCode(await purchase(memberId, countProduct, day, countTerms(firstDay)), 200)
+    const period = await database
+      .prepare('SELECT start_date, end_date FROM membership_periods WHERE member_id=?')
+      .bind(memberId)
+      .first()
+    assert.deepEqual(period, { start_date: firstDay, end_date: '2026-11-06' }, 'P04 ' + firstDay)
+  }
+
+  const pendingContract = () =>
+    database
+      .prepare(
+        'SELECT id, start_date, end_date, remaining_sessions, sessions_ended_on FROM membership_periods WHERE member_id=?',
+      )
+      .bind(countPending)
+      .first()
+  const originals = async () =>
+    (
+      await database
+        .prepare(
+          'SELECT q.*, p.id AS payment_id, p.actual_paid_date, p.paid_at FROM membership_purchases q JOIN payments p ON p.purchase_id=q.id WHERE q.member_id=?',
+        )
+        .bind(countPending)
+        .all()
+    ).results
+  const originalContract = await pendingContract()
+  const originalRecords = await originals()
+  assert(originalContract)
+  assert.equal(originalContract.start_date, futureDay)
+  assert.equal(originalContract.remaining_sessions, 5)
+  assert.equal(originalRecords.length, 1)
+  await assertCode(await remaining(countPending, day, 4), 200)
+  assert.deepEqual(await pendingContract(), { ...originalContract, remaining_sessions: 4 }, 'R02')
+  assert.deepEqual(await originals(), originalRecords, 'R02')
+  const audit = await database
+    .prepare(
+      `SELECT actor_admin_id, target_id, json_extract(before_json,'$.remainingSessions') AS before,
+      json_extract(after_json,'$.remainingSessions') AS after, reason, created_at
+      FROM audit_logs WHERE member_id=? AND operation='membership_session_adjustment'`,
+    )
+    .bind(countPending)
+    .all()
+  assert.deepEqual(
+    audit.results,
+    [
+      {
+        actor_admin_id: actor.adminId,
+        target_id: originalContract.id,
+        before: 5,
+        after: 4,
+        reason,
+        created_at: nowAt(day),
+      },
+    ],
+    'R02 양수 정정 이력',
+  )
+
   assert.deepEqual([...pendingCases.keys()], [], '미실행 차단 케이스')
 }

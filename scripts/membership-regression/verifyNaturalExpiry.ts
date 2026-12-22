@@ -310,7 +310,16 @@ export async function verifyNaturalStart(fixture: RegressionFixture) {
       await assertCode(early, 409, 'MEMBERSHIP_NOT_STARTED')
     }
     await assertStatus(member, lastFour, activation.start, 'active', device)
+    const remainingSessions = () =>
+      database
+        .prepare(
+          'SELECT remaining_sessions FROM membership_periods WHERE member_id=? AND status=? ORDER BY start_date DESC LIMIT 1',
+        )
+        .bind(member, 'active')
+        .first<number>('remaining_sessions')
     const first = await attend(member, activation.start, true, device)
+    await assertCode(first, 200)
+    if (isCount) assert.equal(await remainingSessions(), 4, activation.id)
     const replay = await attend(
       member,
       activation.start,
@@ -318,8 +327,8 @@ export async function verifyNaturalStart(fixture: RegressionFixture) {
       device,
       `${activation.start}T00:00:09.000Z`,
     )
-    await assertCode(first, 200)
     await assertCode(replay, 200)
+    if (isCount) assert.equal(await remainingSessions(), 4, activation.id)
     const firstReceipt = parseKioskAttendance(first.body)
     const replayReceipt = parseKioskAttendance(replay.body)
     assert.equal(firstReceipt.outcome, 'created')
@@ -327,6 +336,11 @@ export async function verifyNaturalStart(fixture: RegressionFixture) {
     assert.equal(replayReceipt.outcome, 'already_checked_in')
     assert.equal(replayReceipt.checkedInAt, firstReceipt.checkedInAt)
     assert.equal(replayReceipt.attendanceDate, firstReceipt.attendanceDate)
+    assert.equal(replayReceipt.attendanceId, firstReceipt.attendanceId)
+    if (isCount) {
+      assert.equal(firstReceipt.remainingSessions, 4, activation.id)
+      assert.equal(replayReceipt.remainingSessions, 4, activation.id)
+    }
     const rows = await database
       .prepare(
         'SELECT attendance_date, checked_in_at, source, remaining_sessions_after FROM attendances WHERE member_id=?',
