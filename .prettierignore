@@ -5,3 +5,10 @@ playwright-report
 test-results
 .wrangler
 workers/runtime.generated.d.ts
+
+# Third-party skill files copied verbatim from upstream
+/.agents/skills/interface-design/SKILL.md
+/.agents/skills/interface-design/agents/openai.yaml
+/.agents/skills/impeccable/SKILL.md
+/.agents/skills/impeccable/reference/
+/.agents/skills/impeccable/scripts/

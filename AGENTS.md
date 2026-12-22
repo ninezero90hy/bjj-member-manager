@@ -55,6 +55,8 @@
 
 ## 에이전트 스킬
 
+- 레이아웃·시각 스타일·표시 문구·조작·상태 표시 등 사용자에게 보이는 모든 UI 변경에는 [`$interface-design`](.agents/skills/interface-design/SKILL.md)을 구현 전에 자동으로 적용한다. [프로젝트 화면 패턴](.interface-design/system.md)과 가장 유사한 기존 화면을 먼저 읽고, 공용 배치와 컴포넌트를 재사용한다. 이미 정해진 배치는 작업마다 다시 묻지 않고 적용한다.
+- [`$impeccable`](.agents/skills/impeccable/SKILL.md)은 사용자가 이 스킬을 명시적으로 호출한 화면 검수·수정에 사용한다. 화면 검수에는 `critique`, 기존 화면을 직접 다듬을 때는 `polish`를 사용한다.
 - 이 checkout의 답변에는 [attention-kind](.agents/skills/attention-kind/SKILL.md)를 적용한다. 한국어도 결과부터 간결하게 설명하되 근거·검증·미확인 범위와 구현·테스트 범위는 유지하며 개인 특성·진단을 가정하지 않는다. 전역 설정은 변경하지 않는다.
 - 검사 선정·갱신에는 프로젝트용 [install-anti-slop](.agents/skills/install-anti-slop/SKILL.md)와 [기존 리뷰 기준의 선정 기록](docs/agents/code-review.md#ai-슬롭-감소와-검사-선정)을 사용한다. 입력 경계·필요한 테스트 대역을 금지하는 규칙을 일괄 설치하지 않는다. Karpathy·완료 전 검증의 중복 원칙은 기존 기준을 재사용한다.
 - [Matt Pocock 공식 스킬](https://github.com/mattpocock/skills)은 `mattpocock-skills@mattpocock` 플러그인으로 사용한다. 동명 스킬과 구분해 `mattpocock-skills:` 접두어를 사용하며, 스킬의 일반 기준보다 이 프로젝트의 업무·코딩·검증 규칙을 우선한다.
