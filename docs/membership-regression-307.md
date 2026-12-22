@@ -2,7 +2,7 @@
 
 [2026-12-22 11:29:12 KST 엑셀](https://github.com/user-attachments/files/36689065/20261222112912-issue-307-seongnam-test-results.xlsx)의 세부 시트 12개, 929행을 기준으로 한다. 원본 SHA-256은 7958d8bba68c049749cad6161880d3e9d174dece8eb78a95e5176453f4f546e9다. 기대 동작의 근거는 [운영 명세](requirements.md), [회원권 사례](membership-admin-cases.md), [출석 관리](admin-attendance.md), [#317 구매 정책](https://github.com/ninezero90hy/bjj-member-manager/issues/317)이다.
 
-npm run test:members에서 합성 자료와 인증 경로로 조합을 실행한다. npm run test:membership-purchase-dates는 약속일·결제일·누적 출석을, npm run test:e2e는 관리자·키오스크 상호작용을 확인한다. 운영 결과와 증거는 #307 원본 엑셀에 남긴다. 운영 데이터 정리 행은 합성 자료의 업무 제약과 이력 보존에 연결한다.
+npm run test:members는 기존 회원 관리 검사를 마친 뒤 npm run test:members:workbook을 실행한다. 엑셀 검사는 매번 별도 D1에 합성 자료를 만들어 기존 조회 검사의 날짜별 출석 건수에 영향을 주지 않는다. npm run test:membership-purchase-dates는 약속일·결제일·누적 출석을, npm run test:e2e는 관리자·키오스크 상호작용을 확인한다. 운영 결과와 증거는 #307 원본 엑셀에 남긴다. 운영 데이터 정리 행은 합성 자료의 업무 제약과 이력 보존에 연결한다.
 
 [929행별 CSV](membership-regression-307-cases.csv)에는 원본의 조건·판정과 자동 검사 연결을 함께 기록한다. 실행 통과 여부는 PR에서 해당 커밋의 CI 기록으로 확인한다.
 
