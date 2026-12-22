@@ -365,7 +365,7 @@ for (const [beforeType, afterType] of [
     await expect(start).toHaveAttribute('min', today)
     await expect(start).toBeEditable()
     if (afterType === 'sessions')
-      await renewalDialog.getByLabel('종료일', { exact: true }).fill('2026-12-31')
+      await renewalDialog.getByLabel('마지막 이용일', { exact: true }).fill('2026-12-31')
     await renewalDialog.getByRole('checkbox').check()
     await expect(renewalDialog.getByRole('button', { name: '저장', exact: true })).toBeEnabled()
   })
@@ -604,7 +604,7 @@ test('#222 소진일 당일 새 횟수권을 다음 날 시작하는 별도 기�
   await expect(startDate).toHaveValue('2026-12-14')
   await expect(startDate).toHaveAttribute('min', '2026-12-14')
   await startDate.fill('2027-01-01')
-  await dialog.getByLabel('종료일', { exact: true }).fill('2027-01-10')
+  await dialog.getByLabel('마지막 이용일', { exact: true }).fill('2027-01-10')
   await expect(dialog.getByText('2027-01-01 ~ 2027-01-10 (새 기간 등록)')).toBeVisible()
   await dialog.getByRole('checkbox').check()
   await dialog.getByRole('button', { name: '저장', exact: true }).click()
@@ -920,7 +920,7 @@ for (const [beforeType, afterType] of [
     }
     if (afterType === 'sessions') {
       await expect(start).toHaveAccessibleDescription(backdated + '부터 선택할 수 있습니다.')
-      await dialog.getByLabel('종료일', { exact: true }).fill(newEnd)
+      await dialog.getByLabel('마지막 이용일', { exact: true }).fill(newEnd)
     }
     for (const invalidStart of ['2026-12-05', endDate]) {
       await start.fill(invalidStart)
@@ -1000,7 +1000,7 @@ for (const code of ['CONFLICT', 'MEMBERSHIP_PURCHASE_START_OVERLAP']) {
     })
     const dialog = await openPurchaseWithProduct(page, 'sessions')
     const start = dialog.getByLabel('시작일', { exact: true })
-    const end = dialog.getByLabel('종료일', { exact: true })
+    const end = dialog.getByLabel('마지막 이용일', { exact: true })
     const note = dialog.getByRole('textbox', { name: '메모 (선택)', exact: true })
     const payment = dialog.getByRole('combobox', { name: '결제 수단', exact: true })
     const save = dialog.getByRole('button', { name: '저장', exact: true })
@@ -1208,7 +1208,7 @@ for (const previousInitial of [100, 1, 3, 5]) {
     const reason = dialog.getByRole('textbox', { name: '초기 남은 횟수 변경 사유', exact: true })
     const note = dialog.getByRole('textbox', { name: '메모 (선택)', exact: true })
     await reason.fill('충돌 전 가상 사유')
-    await dialog.getByLabel('종료일', { exact: true }).fill('2026-12-31')
+    await dialog.getByLabel('마지막 이용일', { exact: true }).fill('2026-12-31')
     await note.fill('유지할 가상 메모')
     await dialog.getByRole('checkbox').check()
     await dialog.getByRole('button', { name: '저장', exact: true }).click()
@@ -1431,7 +1431,7 @@ test('409 뒤 다른 관리자가 횟수권을 구매했다면 날짜가 겹치�
 
   const dialog = await openPurchaseWithProduct(page, 'sessions')
   const start = dialog.getByLabel('시작일', { exact: true })
-  const end = dialog.getByLabel('종료일', { exact: true })
+  const end = dialog.getByLabel('마지막 이용일', { exact: true })
   const confirmation = dialog.getByRole('checkbox')
   const save = dialog.getByRole('button', { name: '저장', exact: true })
   await start.fill('2027-01-30')
@@ -1558,6 +1558,122 @@ test('개월권 재구매 중 KST 자정을 넘기면 약속한 시작일을 유
   await expect(dialog).toHaveCount(0)
   expect(submittedDates).toEqual(['2026-12-08', '2026-12-09'])
 })
+
+test('#321 횟수권 마지막 이용일의 하한을 적용하고 입력한 두 날짜를 유지한다', async ({
+  page,
+}, testInfo) => {
+  const today = '2026-10-07'
+  await mockPurchaseDetail(page, () => ({
+    current: { ...member, currentPeriodVersion: null },
+    today,
+  }))
+  const writes: PurchaseInput[] = []
+  await page.route(`**/members/${member.id}/purchases`, (route) => {
+    writes.push(parsePurchaseInput(route.request().postDataJSON()))
+    return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 2 } })
+  })
+  const dialog = await openPurchaseWithProduct(page, 'sessions')
+  const start = dialog.getByLabel('시작일', { exact: true })
+  const end = dialog.getByLabel('마지막 이용일', { exact: true })
+  const save = dialog.getByRole('button', { name: '저장', exact: true })
+  await start.fill('2026-10-05')
+  await end.fill('2026-10-06')
+  await dialog.getByRole('checkbox').check()
+  await expect(end).toHaveAttribute('min', today)
+  await expect(end).toHaveAccessibleDescription('마지막 이용일은 오늘 또는 그 이후로 선택해주세요.')
+  await expect(end).toHaveValue('2026-10-06')
+  await expect(save).toBeDisabled()
+  expect(writes).toHaveLength(0)
+
+  await start.fill('2026-10-10')
+  await end.fill('2026-10-08')
+  await expect(end).toHaveAttribute('min', '2026-10-10')
+  await expect(end).toHaveAccessibleDescription('마지막 이용일은 시작일과 같거나 이후여야 합니다.')
+  await expect(save).toBeDisabled()
+  await end.fill('2026-10-10')
+  await start.fill('2026-10-12')
+  await expect(start).toHaveValue('2026-10-12')
+  await expect(end).toHaveValue('2026-10-10')
+  await expect(end).toHaveAccessibleDescription('마지막 이용일은 시작일과 같거나 이후여야 합니다.')
+  await expect(save).toBeDisabled()
+  await page.screenshot({ path: testInfo.outputPath('session-pass-end-date-invalid.png') })
+  await end.fill('2026-10-12')
+  await expect(end).toHaveAttribute('aria-invalid', 'false')
+  await dialog.getByRole('checkbox').check()
+  await save.click()
+  await expect(dialog).toHaveCount(0)
+  expect(writes).toHaveLength(1)
+  expect(writes[0].sessionPurchase).toMatchObject({
+    startDate: '2026-10-12',
+    endDate: '2026-10-12',
+  })
+})
+
+for (const [label, endDate] of [
+  ['종료일 수정 후 저장', '2026-10-07'],
+  ['유효한 종료일 그대로 다시 저장', '2026-10-10'],
+] as const) {
+  test(`#321 횟수권 구매의 한국 자정 이후 ${label}`, async ({ page }, testInfo) => {
+    const before = '2026-10-07'
+    const after = '2026-10-08'
+    let today = before
+    const current = { ...member, currentPeriodVersion: null }
+    await mockPurchaseDetail(page, () => ({ current, today }))
+    const writes: PurchaseInput[] = []
+    await page.route(`**/members/${member.id}/purchases`, (route) => {
+      const input = parsePurchaseInput(route.request().postDataJSON())
+      writes.push(input)
+      if (input.expectedToday === before) {
+        today = after
+        return route.fulfill({ status: 409, json: { code: 'CONFLICT' } })
+      }
+      return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 2 } })
+    })
+    const dialog = await openPurchaseWithProduct(page, 'sessions')
+    const start = dialog.getByLabel('시작일', { exact: true })
+    const end = dialog.getByLabel('마지막 이용일', { exact: true })
+    const paymentDate = dialog.getByLabel('실제 결제일')
+    const note = dialog.getByRole('textbox', { name: '메모 (선택)', exact: true })
+    const save = dialog.getByRole('button', { name: '저장', exact: true })
+    const confirmation = dialog.getByRole('checkbox')
+    await start.fill('2026-10-05')
+    await end.fill(endDate)
+    await note.fill('가상 자정 구매 초안')
+    await confirmation.check()
+    await save.click()
+    await expect(
+      dialog.getByText('이용 날짜가 바뀌었어요. 구매 조건을 확인한 뒤 다시 저장해 주세요.'),
+    ).toBeVisible()
+    await expect(start).toHaveValue('2026-10-05')
+    await expect(paymentDate).toHaveValue(before)
+    await expect(end).toHaveValue(endDate)
+    await expect(end).toHaveAttribute('min', after)
+    await expect(note).toHaveValue('가상 자정 구매 초안')
+    await expect(confirmation).toBeChecked()
+    expect(writes).toHaveLength(1)
+    if (endDate === before) {
+      await expect(end).toHaveAccessibleDescription(
+        '마지막 이용일은 오늘 또는 그 이후로 선택해주세요.',
+      )
+      await expect(save).toBeDisabled()
+      await page.screenshot({ path: testInfo.outputPath('session-pass-midnight-invalid.png') })
+      await end.fill(after)
+      await confirmation.check()
+    }
+    await expect(save).toBeEnabled()
+    await save.click()
+    await expect(dialog).toHaveCount(0)
+    expect(writes).toHaveLength(2)
+    expect(writes[1]).toEqual({
+      ...writes[0],
+      expectedToday: after,
+      sessionPurchase: {
+        ...writes[0].sessionPurchase,
+        endDate: endDate === before ? after : endDate,
+      },
+    })
+  })
+}
 
 /** 회원 요약에서 마지막 이용일에 연결된 값을 찾는다. */
 function memberPeriodEnd(page: Page) {
@@ -1966,10 +2082,10 @@ test('상품 약정과 횟수권 초기 잔여를 회원권 등록에서 확인�
   await expect(initial).toHaveValue('15')
   await expect(initial.locator('option')).toHaveCount(15)
   await dialog.getByLabel('시작일', { exact: true }).fill('2026-10-07')
-  const endDate = dialog.getByLabel('종료일', { exact: true })
+  const endDate = dialog.getByLabel('마지막 이용일', { exact: true })
   await endDate.fill('2026-10-06')
   await expect(endDate).toHaveAccessibleDescription(
-    '시작일과 같거나 이후인 종료일을 선택해 주세요.',
+    '마지막 이용일은 오늘 또는 그 이후로 선택해주세요.',
   )
   await endDate.fill('2027-01-31')
   const label = '초기 남은 횟수 변경 사유'

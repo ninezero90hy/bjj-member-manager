@@ -68,7 +68,7 @@ try {
     .bind(DOJO, DOJO, '가상 지점', now(TODAY), now(TODAY))
     .run()
 
-  async function actor(id: string, day: string, permitted = true) {
+  async function actor(id: string, day: string, permitted = true, issuedAt = now(day)) {
     await database
       .prepare(
         `INSERT INTO admins(id,google_sub,role,created_at,updated_at)
@@ -84,7 +84,7 @@ try {
         )
         .bind(id, DOJO, now(day))
         .run()
-    const { credential } = await createAdminSessionStore(database).issue(id, now(day))
+    const { credential } = await createAdminSessionStore(database).issue(id, issuedAt)
     return { adminId: id, version: 1, credential }
   }
 
@@ -140,6 +140,7 @@ try {
     day = TODAY,
     key = crypto.randomUUID(),
     DB = database,
+    requestTime = now(day),
   ) {
     const response = await memberManagementResponse(
       new Request(`${ORIGIN}/api/admin/dojos/${DOJO}/members/${memberId}/${path}`, {
@@ -157,7 +158,7 @@ try {
         ...(input ? { body: JSON.stringify(input) } : {}),
       }),
       { ...environment, DB, TEST_TODAY: day },
-      { now: () => new Date(now(day)) },
+      { now: () => new Date(requestTime) },
     )
     return { status: response.status, body: await response.json() }
   }
@@ -630,6 +631,235 @@ try {
     0,
   )
   console.log('#317 인증 API·격리 D1 구매/기간·출석/환불/결제 정정 및 원본 이력 검증 통과')
+
+  const sessions = await createProductStore(database).create(
+    original,
+    DOJO,
+    { name: '가상 5회권', type: 'sessions', totalSessions: 5, salesTerms: '', isActive: true },
+    crypto.randomUUID(),
+    now(TODAY),
+  )
+  const priorDay = '2026-12-21'
+  const nextDay = '2026-12-23'
+  const purchaseRows = (memberId: string) =>
+    database
+      .prepare(
+        `SELECT
+        (SELECT count(*) FROM membership_purchases WHERE member_id=?1) AS purchases,
+        (SELECT count(*) FROM payments WHERE member_id=?1) AS payments,
+        (SELECT count(*) FROM membership_periods WHERE member_id=?1) AS periods`,
+      )
+      .bind(memberId)
+      .first()
+  const firstDateError = {
+    code: 'INVALID_INPUT',
+    message: '마지막 이용일은 오늘 또는 그 이후로 선택해주세요.',
+  }
+
+  // P04 uses the same dates and first-purchase conditions as the original workbook observation.
+  const p04Day = '2026-10-07'
+  const p04Admin = await actor('dates-p04', p04Day)
+  const p04 = await member('가상 P04', '01000000050')
+  const p04Result = await purchase(
+    p04,
+    {
+      productId: sessions.targetId,
+      sessionPurchase: { startDate: '2026-10-05', endDate: '2026-10-06' },
+      actualPaidDate: p04Day,
+    },
+    p04Day,
+    p04Admin,
+  )
+  assert.equal(p04Result.status, 400, JSON.stringify(p04Result.body))
+  assert.deepEqual(p04Result.body, firstDateError)
+  assert.deepEqual(await purchaseRows(p04), { purchases: 0, payments: 0, periods: 0 })
+
+  const sessionInput = (startDate: string, endDate: string, day = TODAY) => ({
+    productId: sessions.targetId,
+    actualPaidDate: day,
+    sessionPurchase: { startDate, endDate },
+  })
+
+  for (const [scenario, suffix] of [
+    ['first', '51'],
+    ['expired', '52'],
+    ['refunded', '53'],
+  ] as const) {
+    const id = await member(`가상 횟수권 ${scenario}`, `010000000${suffix}`)
+    if (scenario !== 'first') {
+      const previousEnd = scenario === 'expired' ? '2026-12-19' : '2027-01-19'
+      const previous = await purchase(
+        id,
+        sessionInput('2026-11-20', previousEnd, '2026-12-19'),
+        '2026-12-19',
+        await actor(`dates-before-${scenario}`, '2026-12-19'),
+      )
+      assert.equal(previous.status, 200, JSON.stringify(previous.body))
+    }
+    if (scenario === 'refunded') {
+      const result = await request(id, 'refunds', {
+        ...(await versions(id)),
+        refundDate: TODAY,
+        reason: '가상 횟수권 환불',
+      })
+      assert.equal(result.status, 200, JSON.stringify(result.body))
+    }
+    if (scenario === 'expired')
+      assert.equal((await purchase(id, sessionInput('2026-12-19', TODAY))).status, 409)
+
+    const before = scenario === 'first' ? 0 : 1
+    const ended = await purchase(id, sessionInput('2026-12-20', priorDay))
+    assert.equal(ended.status, 400, JSON.stringify(ended.body))
+    assert.deepEqual(ended.body, firstDateError)
+    assert.deepEqual(await purchaseRows(id), {
+      purchases: before,
+      payments: before,
+      periods: before,
+    })
+
+    const inclusive = await purchase(id, sessionInput('2026-12-20', TODAY))
+    assert.equal(inclusive.status, 200, JSON.stringify(inclusive.body))
+    assert.deepEqual(await purchaseRows(id), {
+      purchases: before + 1,
+      payments: before + 1,
+      periods: before + 1,
+    })
+    const profile = await reader.find(original, DOJO, id, TODAY, now(TODAY))
+    assert.equal(profile?.membership?.startDate, '2026-12-20')
+    assert.equal(profile?.membership?.endDate, TODAY)
+  }
+
+  const future = await member('가상 미래 시작 횟수권', '01000000054')
+  assert.equal((await purchase(future, sessionInput(nextDay, TODAY))).status, 400)
+  assert.deepEqual(await purchaseRows(future), { purchases: 0, payments: 0, periods: 0 })
+  assert.equal((await purchase(future, sessionInput(nextDay, nextDay))).status, 200)
+  assert.deepEqual(await purchaseRows(future), { purchases: 1, payments: 1, periods: 1 })
+
+  const midnightBefore = '2026-12-22T14:59:59.999Z'
+  const midnightAfter = '2026-12-22T15:00:00.000Z'
+  const midnightAdmin = await actor('dates-midnight', TODAY, true, midnightBefore)
+  function submitAtMidnight(id: string, input: object, key: ReturnType<typeof crypto.randomUUID>) {
+    return request(
+      id,
+      'purchases',
+      input,
+      'POST',
+      midnightAdmin,
+      nextDay,
+      key,
+      database,
+      midnightAfter,
+    )
+  }
+  for (const [lastDay, suffix] of [
+    [TODAY, '55'],
+    [nextDay, '56'],
+  ] as const) {
+    const id = await member('가상 자정 횟수권', `010000000${suffix}`)
+    const input = {
+      ...(await versions(id)),
+      ...sessionInput(TODAY, lastDay),
+      productVersion: 1,
+      expectedToday: TODAY,
+      method: 'cash',
+      termsConfirmed: true,
+      note: '경계 전 구매 초안',
+    }
+    const key = crypto.randomUUID()
+    const stale = await submitAtMidnight(id, input, key)
+    assert.equal(stale.status, 409, JSON.stringify(stale.body))
+    assert.deepEqual(stale.body, {
+      code: 'CONFLICT',
+      message: '한국 날짜가 변경됐습니다. 구매 기간을 다시 확인해주세요.',
+    })
+    assert.deepEqual(await purchaseRows(id), { purchases: 0, payments: 0, periods: 0 })
+
+    const refreshed = { ...input, expectedToday: nextDay }
+    if (lastDay === TODAY) {
+      const invalid = await submitAtMidnight(id, refreshed, key)
+      assert.equal(invalid.status, 400, JSON.stringify(invalid.body))
+      assert.deepEqual(invalid.body, firstDateError)
+      assert.deepEqual(await purchaseRows(id), { purchases: 0, payments: 0, periods: 0 })
+      refreshed.sessionPurchase = { ...input.sessionPurchase, endDate: nextDay }
+    }
+    const saved = await submitAtMidnight(id, refreshed, key)
+    assert.equal(saved.status, 200, JSON.stringify(saved.body))
+    assert.deepEqual(await purchaseRows(id), { purchases: 1, payments: 1, periods: 1 })
+  }
+
+  const archived = await member('가상 만료 이력 횟수권', '01000000057')
+  const archivedInput = {
+    ...(await versions(archived)),
+    ...sessionInput(priorDay, TODAY, priorDay),
+    productVersion: 1,
+    expectedToday: TODAY,
+    method: 'card',
+    termsConfirmed: true,
+    note: '',
+  }
+  const archivedKey = crypto.randomUUID()
+  const beforeMidnight = await request(
+    archived,
+    'purchases',
+    archivedInput,
+    'POST',
+    midnightAdmin,
+    TODAY,
+    archivedKey,
+    database,
+    midnightBefore,
+  )
+  assert.equal(beforeMidnight.status, 200, JSON.stringify(beforeMidnight.body))
+  const replay = await submitAtMidnight(archived, archivedInput, archivedKey)
+  assert.deepEqual(replay, beforeMidnight)
+  assert.deepEqual(await purchaseRows(archived), { purchases: 1, payments: 1, periods: 1 })
+  const archivedMember = await reader.find(midnightAdmin, DOJO, archived, nextDay, midnightAfter)
+  assert.equal(archivedMember?.status, 'expired')
+  assert.equal(archivedMember?.membership?.startDate, priorDay)
+  assert.equal(archivedMember?.membership?.endDate, TODAY)
+  const archivedHistory = await request(
+    archived,
+    'history',
+    undefined,
+    'GET',
+    midnightAdmin,
+    nextDay,
+    crypto.randomUUID(),
+    database,
+    midnightAfter,
+  )
+  assert.equal(archivedHistory.status, 200, JSON.stringify(archivedHistory.body))
+  assert(
+    isRecord(archivedHistory.body) &&
+      Array.isArray(archivedHistory.body.purchases) &&
+      Array.isArray(archivedHistory.body.payments),
+  )
+  assert.equal(archivedHistory.body.purchases.length, 1)
+  assert.equal(archivedHistory.body.payments.length, 1)
+
+  const imported = await member('가상 이관 만료 횟수권', '01000000058')
+  const importPeriod = crypto.randomUUID()
+  await database.batch([
+    database
+      .prepare(
+        `INSERT INTO membership_periods
+      (id,dojo_id,member_id,start_date,end_date,created_at,updated_at,membership_type,weekly_attendance_days,remaining_sessions,import_source,import_total_sessions,import_initial_remaining_sessions)
+      VALUES (?,?,?,?,?,?,?,'sessions',NULL,2,'synthetic import',5,5)`,
+      )
+      .bind(importPeriod, DOJO, imported, '2026-12-01', priorDay, now(priorDay), now(priorDay)),
+    database
+      .prepare('UPDATE members SET current_period_id=? WHERE dojo_id=? AND id=?')
+      .bind(importPeriod, DOJO, imported),
+  ])
+  const importedMember = await reader.find(original, DOJO, imported, TODAY, now(TODAY))
+  assert.equal(importedMember?.status, 'expired')
+  assert.equal(importedMember?.membership?.startDate, '2026-12-01')
+  assert.equal(importedMember?.membership?.endDate, priorDay)
+  assert.deepEqual(await purchaseRows(imported), { purchases: 0, payments: 0, periods: 1 })
+
+  console.log(
+    '#321 P04·세 구매 유형·시작일 하한·한국 자정·멱등·만료/이관 이력 인증 API 및 격리 D1 검증 통과',
+  )
 } finally {
   await platform.dispose()
 }
