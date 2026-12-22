@@ -54,6 +54,7 @@ async function mockGoogleLogin(page: Page) {
         renderButton(container) {
           const button = document.createElement('button');
           button.textContent = '가상 Google 로그인';
+          button.style.width = '240px';
           button.addEventListener('click', () => {
             if (configuration.nonce !== '${MOCK_NONCE}' || configuration.auto_select !== false) {
               throw new Error('Google nonce 또는 수동 로그인 설정 불일치');
@@ -100,12 +101,16 @@ test('세션 없는 관리자 접근과 Google SDK 실패는 로그인 재시도
   await expect(page).toHaveURL(/\/login$/)
   await expect(page.getByRole('button', { name: '로그인 다시 시도' })).toBeVisible()
   await expect(page.getByRole('alert')).toContainText('Google 로그인 화면을 불러오지 못했습니다')
+  await expect(page.getByRole('link', { name: '키오스크 지점 선택' })).toHaveCount(0)
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: '로그인 다시 시도' })).toBeFocused()
 })
 
 test('Google UI 대역: 승인 대기 신청 번호를 보여주고 관리자 접근을 허용하지 않는다', async ({
   page,
 }) => {
   await mockGoogleLogin(page)
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.route('**/api/admin/auth/google', async (route) => {
     expect(route.request().postDataJSON()).toEqual({
       credential: 'synthetic-ui-credential',
@@ -123,7 +128,9 @@ test('Google UI 대역: 승인 대기 신청 번호를 보여주고 관리자 �
   await page.goto('/login')
   await page.getByRole('button', { name: '가상 Google 로그인' }).click()
   await expect(page.getByRole('alert')).toContainText('승인이 필요합니다')
-  await expect(page.getByText('synthetic-ui-request', { exact: true })).toBeVisible()
+  await expect(page.getByText('synthetic-ui-request', { exact: true })).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await expect(page.getByRole('link', { name: '키오스크 지점 선택' })).toHaveCount(0)
   await expect(page).toHaveURL(/\/login$/)
 })
 
@@ -189,6 +196,11 @@ test('Google UI 대역: 승인 세션 표시·CSRF 로그아웃·비민감 회�
   await expect(page.getByText('가상 승인 관리자', { exact: true })).toBeVisible()
   await page.getByRole('combobox', { name: '관리 지점' }).selectOption('seongnam')
   await expect(page).toHaveURL(/\/admin\/seongnam$/)
+  const tabletLink = page.getByRole('link', { name: '태블릿 화면', exact: true })
+  await tabletLink.click()
+  await expect(page).toHaveURL(/\/kiosk\/seongnam$/)
+  await page.goBack()
+  await expect(page).toHaveURL(/\/admin\/seongnam$/)
   const storage = await page.evaluate(() => ({
     local: Object.entries(localStorage),
     session: sessionStorage.length,
@@ -244,37 +256,61 @@ for (const dojos of [
   })
 }
 
-for (const width of [320, 390, 1280]) {
-  test(`#286 ${width}px 로그인은 순서를 유지하고 키보드로 키오스크를 연다`, async ({ page }) => {
+for (const width of [320, 390, 760, 761, 1280, 1918]) {
+  test(`#328 ${width}px 로그인 카드와 승인 안내가 맞춰진다`, async ({ page }, testInfo) => {
     await mockGoogleLogin(page)
     await page.setViewportSize({ width, height: 800 })
     await page.goto('/login')
     const heading = page.getByRole('heading', { name: '관리자 로그인', exact: true })
     const signIn = page.getByRole('button', { name: '가상 Google 로그인' })
     const notice = page.getByText('첫 로그인은 승인 신청으로 접수됩니다.', { exact: true })
-    const kiosk = page.getByRole('link', { name: '키오스크 지점 선택' })
     await expect(heading).toBeFocused()
+    await expect(signIn).toBeVisible()
+    await expect(notice).toBeVisible()
     await expect(page.getByRole('combobox')).toHaveCount(0)
-    const elements = [heading, signIn, notice, kiosk]
-    const tops = await Promise.all(
-      elements.map(async (element) => {
-        const bounds = await element.boundingBox()
-        if (!bounds) throw new Error('로그인 요소가 없습니다.')
-        return bounds.y
-      }),
-    )
-    expect(tops[0]).toBeLessThan(tops[1])
-    expect(tops[1]).toBeLessThan(tops[2])
-    expect(tops[2]).toBeLessThan(tops[3])
+    await expect(page.locator('.login-kiosk-navigation')).toHaveCount(0)
+    await expect(page.getByRole('link', { name: '키오스크 지점 선택' })).toHaveCount(0)
+
+    const [brand, card, title, button, info] = await Promise.all([
+      page.locator('.login-brand').boundingBox(),
+      page.locator('.login-card').boundingBox(),
+      heading.boundingBox(),
+      signIn.boundingBox(),
+      page.locator('.login-approval-hint').boundingBox(),
+    ])
+    if (!brand || !card || !title || !button || !info) throw new Error('로그인 요소가 없습니다.')
+    const areaStart = width > 760 ? brand.x + brand.width : 0
+    const leftGap = card.x - areaStart
+    const rightGap = width - card.x - card.width
+    expect(leftGap).toBeGreaterThanOrEqual(15)
+    expect(Math.abs(leftGap - rightGap)).toBeLessThanOrEqual(1)
+    if (width > 760) expect(Math.abs(card.y * 2 + card.height - 800)).toBeLessThanOrEqual(1)
+    if (width <= 760) expect(card.y).toBeGreaterThanOrEqual(brand.y + brand.height)
+
+    expect(title.x).toBeCloseTo(button.x, 0)
+    expect(info.x).toBeCloseTo(button.x, 0)
+    expect(button.y).toBeGreaterThan(title.y)
+    expect(info.y).toBeGreaterThan(button.y)
+    expect(button.x + button.width).toBeLessThan(card.x + card.width)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     )
     await page.keyboard.press('Tab')
     await expect(signIn).toBeFocused()
-    await page.keyboard.press('Tab')
-    await expect(kiosk).toBeFocused()
-    await page.keyboard.press('Enter')
-    await expect(page).toHaveURL(/\/kiosk$/)
+
+    if (width === 390) {
+      await page.setViewportSize({ width, height: 180 })
+      await notice.scrollIntoViewIfNeeded()
+      await expect(notice).toBeInViewport()
+      expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(180)
+    }
+
+    if (width === 1918 || width === 390) {
+      await page.setViewportSize({ width, height: 800 })
+      const capturePath = testInfo.outputPath(`admin-login-${width}.png`)
+      await page.screenshot({ path: capturePath })
+      await testInfo.attach(`admin-login-${width}`, { path: capturePath, contentType: 'image/png' })
+    }
   })
 }
 
@@ -338,32 +374,28 @@ test('로그아웃 요청이 실패해도 현재 관리자 정보를 화면에�
   expect(logoutRequests).toBe(1)
   const heading = page.getByRole('heading', { name: '관리자 로그인' })
   const retry = page.getByRole('button', { name: '로그아웃 다시 시도' })
-  const kiosk = page.getByRole('link', { name: '키오스크 지점 선택' })
+  await expect(page.getByRole('link', { name: '키오스크 지점 선택' })).toHaveCount(0)
   await expect(heading).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(retry).toBeFocused()
   await page.keyboard.press('Enter')
   await expect.poll(() => logoutRequests).toBe(2)
   await expect(heading).toBeFocused()
-  await page.keyboard.press('Tab')
-  await expect(kiosk).toBeFocused()
   expect(sessionChecks).toBe(checksBefore)
   expect(configRequests).toBe(1)
   releaseSecond()
   await expect(page.getByRole('alert')).toContainText('로그아웃을 완료하지 못했습니다')
-  await expect(kiosk).toBeFocused()
-  await page.keyboard.press('Shift+Tab')
+  await expect(heading).toBeFocused()
+  await page.keyboard.press('Tab')
   await expect(retry).toBeFocused()
   await page.keyboard.press('Enter')
   await expect.poll(() => logoutRequests).toBe(3)
   await expect(heading).toBeFocused()
-  await page.keyboard.press('Tab')
-  await expect(kiosk).toBeFocused()
   releaseThird()
   const google = page.getByRole('button', { name: '가상 Google 로그인' })
   await expect(google).toBeVisible()
-  await expect(kiosk).toBeFocused()
-  await page.keyboard.press('Shift+Tab')
+  await expect(heading).toBeFocused()
+  await page.keyboard.press('Tab')
   await expect(google).toBeFocused()
   await expect(page.getByText('가상 승인 관리자', { exact: true })).toHaveCount(0)
   expect(sessionChecks).toBe(checksBefore)
@@ -421,6 +453,8 @@ for (const entryPath of ['/login', '/admin/suwon']) {
       await expect(loadingBrand).toHaveText('MAT')
       await expect(loadingBrand).toHaveAttribute('aria-hidden', 'true')
       await expect(loadingBrand.locator('img')).toHaveAttribute('alt', '')
+      if (entryPath === '/login')
+        await expect(page.getByRole('link', { name: '키오스크 지점 선택' })).toHaveCount(0)
       releaseConfiguration()
       await expect(progress).toHaveCount(0)
       await expect(page.getByRole('button', { name: '가상 Google 로그인' })).toBeVisible()
@@ -428,10 +462,7 @@ for (const entryPath of ['/login', '/admin/suwon']) {
       await expect(page.locator('.login-brand')).toHaveText(/MAT\s*주짓수 도장 관리/)
       await expect(page.locator('.login-brand img')).toHaveAttribute('src', '/mat-brand.png')
       await expect(page.getByRole('heading', { name: '관리자 로그인', exact: true })).toBeFocused()
-      await expect(page.getByRole('link', { name: '키오스크 지점 선택' })).toHaveAttribute(
-        'href',
-        '/kiosk',
-      )
+      await expect(page.getByRole('link', { name: '키오스크 지점 선택' })).toHaveCount(0)
     } finally {
       releaseConfiguration()
     }

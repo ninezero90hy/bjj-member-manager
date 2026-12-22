@@ -15,7 +15,8 @@ export function SessionLoadingPage({
 }) {
   const { mode } = useAdminAuth()
   const { pathname } = useLocation()
-  const adminLoading = matchPath('/admin/*', pathname) || matchPath('/login', pathname)
+  const isLoginPage = Boolean(matchPath('/login', pathname))
+  const adminLoading = isLoginPage || matchPath('/admin/*', pathname)
   const checkingSession = mode === 'loading'
   const Frame = embedded ? 'div' : 'main'
   return (
@@ -30,7 +31,7 @@ export function SessionLoadingPage({
             label ?? (checkingSession ? '로그인 상태를 확인하는 중…' : '화면을 불러오는 중입니다.')
           }
         />
-        {allowKiosk && (
+        {allowKiosk && !isLoginPage && (
           <Link className="login-kiosk-link" to="/kiosk">
             키오스크 지점 선택
           </Link>

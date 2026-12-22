@@ -43,13 +43,15 @@
   font-size: 14px;
   line-height: 1.5;
   color: var(--ui-destructive);
+  overflow-wrap: anywhere;
 }
 .login-panel .login-action {
   min-height: 44px;
 }
 .login-panel .login-approval-hint {
   width: fit-content;
-  margin: 16px auto 0;
+  max-width: 100%;
+  margin: 16px 0 0;
   text-align: start;
 }
 .login-approval {
@@ -57,17 +59,6 @@
 }
 .login-panel a.login-action {
   color: var(--ui-primary-foreground);
-}
-.login-kiosk-navigation {
-  margin-top: 20px;
-  border-top: 1px solid var(--ui-border);
-}
-.login-panel .login-kiosk-link {
-  gap: 6px;
-  margin-top: 8px;
-  color: var(--ui-foreground);
-  font-size: 14px;
-  font-weight: 600;
 }
 .page-loading-bar {
   position: fixed;
@@ -164,7 +155,6 @@
   min-height: 44px;
 }
 .google-login-button > * {
-  margin-inline: auto;
   width: fit-content;
 }
 .login-approval {
