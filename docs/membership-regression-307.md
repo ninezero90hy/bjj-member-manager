@@ -1,10 +1,10 @@
 # #307 회원권·출석 회귀 검증 대조표
 
-[기준 엑셀 929행](https://github.com/user-attachments/files/36689065/20261222112912-issue-307-seongnam-test-results.xlsx)에서 성남점 범위 밖의 과거 운영 기록 2행을 제외하고, [최신 #307 엑셀](https://github.com/user-attachments/files/36715761/20261222222649-issue-307-automated-and-representative.xlsx)의 #321 구매 6행을 연결했다. 현재 대조표는 933행이다. 기준 엑셀 SHA-256은 7958d8bba68c049749cad6161880d3e9d174dece8eb78a95e5176453f4f546e9다. 기대 동작은 [운영 명세](requirements.md), [회원권 사례](membership-admin-cases.md), [출석 관리](admin-attendance.md), [#317 구매 정책](https://github.com/ninezero90hy/bjj-member-manager/issues/317)을 따른다.
+[기준 엑셀 929행](https://github.com/user-attachments/files/36689065/20261222112912-issue-307-seongnam-test-results.xlsx)과 [최신 #307 엑셀](https://github.com/user-attachments/files/36715761/20261222222649-issue-307-automated-and-representative.xlsx)의 #321 구매 6행을 연결했다. 현행 엑셀 검증 범위는 성남점 933행이다. 이 대조표에는 기존 기준의 별도 운영 기록 2행도 이력으로 보존한다. 기준 엑셀 SHA-256은 7958d8bba68c049749cad6161880d3e9d174dece8eb78a95e5176453f4f546e9다. 기대 동작은 [운영 명세](requirements.md), [회원권 사례](membership-admin-cases.md), [출석 관리](admin-attendance.md), [#317 구매 정책](https://github.com/ninezero90hy/bjj-member-manager/issues/317)을 따른다.
 
 npm run test:members는 기존 회원 관리 검사를 마친 뒤 npm run test:members:workbook을 실행한다. 엑셀 검사는 매번 별도 D1에 합성 자료를 만들어 기존 조회 검사의 날짜별 출석 건수에 영향을 주지 않는다. npm run test:membership-purchase-dates는 약속일·결제일·누적 출석을, npm run test:e2e는 관리자·키오스크 상호작용을 확인한다. 운영 결과와 증거는 #307 원본 엑셀에 남긴다. 운영 데이터 정리 행은 합성 자료의 업무 제약과 이력 보존에 연결한다.
 
-[933행별 CSV](membership-regression-307-cases.csv)에는 원본의 조건·판정과 자동 검사 연결을 함께 기록한다. 실행 통과 여부는 PR에서 해당 커밋의 CI 기록으로 확인한다.
+[케이스별 CSV](membership-regression-307-cases.csv)에는 원본의 조건·판정과 자동 검사 연결을 함께 기록한다. 실행 통과 여부는 PR에서 해당 커밋의 CI 기록으로 확인한다.
 
 ## 시트별 실행 연결
 
@@ -22,6 +22,7 @@ ID 없는 시트의 번호는 헤더 아래 첫 사례를 001로 센다. 격리 
 | 격리 자연 만료 E001             | [verifyNaturalExpiry](../scripts/membership-regression/verifyNaturalExpiry.ts)의 12월 21일 종료 횟수권·주 3일·주 7일권. 원본의 과거 두 버전 관찰은 엑셀에 보존                                                    |
 | 운영 자연 만료 Z001–Z002        | verifyNaturalExpiry의 12월 22일 종료 5회권. 5→4회와 한국 자정 이후 4회 보존                                                                                                                                       |
 | 운영 데이터 정리 C001–C003      | 아래 운영 자료 점검 연결                                                                                                                                                                                          |
+| 수원점 운영 점검 U001–U002      | 아래 운영 자료 점검 연결                                                                                                                                                                                          |
 | 7→3 운영 재검증 T001–T007       | [날짜별 행](../scripts/membership-regression/operationalCases.ts)의 별도 주 7일권 재검증. 12/22~24 출석, 12/25~27 차단, 12/28 새 주 출석                                                                          |
 
 O166·O167은 12월 27일 이전 상품으로 그 주 첫 출석을 저장한다. O222·O223은 월요일 28일에 새 상품을 등록하고 이번 주 누적 1일을 확인한다. W017의 운영 실패는 월요일 준비 출석 1건이 기대됐으나 실제 0건이었던 기록이다. 월요일 출석을 준비한 흐름과 비워 둔 흐름의 이후 허용·차단을 각각 검증한다.
@@ -30,7 +31,7 @@ P04의 원래 엑셀은 10월 7일에 이용기간을 10월 5~6일로 하는 첫
 
 ## #321 횟수권 마지막 이용일
 
-[구매 날짜 검사](../scripts/verify-membership-purchase-dates.ts)의 `sessionEndDateCases`에서 케이스 ID별로 확인한다. 기준일은 한국 날짜 2026-12-22다. 12/21 종료는 HTTP 400과 신규 업무 기록 0건을, 12/22 종료는 HTTP 200과 새 구매·결제·이용기간 각 1건을 확인한다. 재구매 시 이전 구매·결제·이용기간 행도 대조한다.
+[구매 날짜 검사](../scripts/verify-membership-purchase-dates.ts)의 `sessionEndDateCases`에서 케이스 ID별로 확인한다. 기준일은 한국 날짜 2026-12-22다. 12/21 종료는 HTTP 400과 신규 업무 기록 0건을, 12/22 종료는 HTTP 200과 새 구매·결제·이용기간 각 1건을 확인한다. 재구매 시 이전 구매·결제·이용기간과 환불 원본도 대조한다.
 
 | 케이스  | 구매 조건                    | 확인하는 종료일 | 검사 |
 | ------- | ---------------------------- | --------------- | ---- |
@@ -169,3 +170,5 @@ P04의 원래 엑셀은 10월 7일에 이용기간을 10월 5~6일로 하는 첫
 | C001 | 활성 기간 추가 구매 차단과 기존 출석 보존   | N001–N014의 거절 전후 비교, operationalCases의 이전·새 출석                                   |
 | C002 | 현재 일정·이전 출석 보존, 종료 전 구매 차단 | operationalCases의 현행 날짜, UI #319, N001                                                   |
 | C003 | 구매·결제 원본 조회와 예정된 최초권 처리    | verifyNaturalStart의 C003 시작일 정정 전후 출석 및 원구매·결제, UI #317 최초 구매·시작일 정정 |
+| U001 | 지점별 중복·이용기간·휴회·소진 조건         | 회원 verifyMemberEditDuplicates·verifyMemberSearch, P12·H02·K05·N146–N153                     |
+| U002 | 현재권·출석 보존 및 추가 구매 차단          | N001–N014, UI #319, T001–T007                                                                 |

@@ -689,6 +689,13 @@ try {
     )
     return results.map(({ results }) => results)
   }
+  const refundHistory = async (memberId: string) => {
+    const { results } = await database
+      .prepare('SELECT * FROM membership_refunds WHERE dojo_id=? AND member_id=? ORDER BY id')
+      .bind(DOJO, memberId)
+      .all()
+    return results
+  }
 
   const sessionEndDateCases = [
     {
@@ -760,11 +767,14 @@ try {
     const expectedPriorCount = previousEndDate === null ? 0 : 1
     const originalHistory = await purchaseHistory(id)
     for (const rows of originalHistory) assert.equal(rows.length, expectedPriorCount, rejectedCase)
+    const originalRefunds = await refundHistory(id)
+    assert.equal(originalRefunds.length, scenario === 'refunded' ? 1 : 0, rejectedCase)
 
     const ended = await purchase(id, sessionInput(startDate, priorDay))
     assert.equal(ended.status, 400, `${rejectedCase}: ${JSON.stringify(ended.body)}`)
     assert.deepEqual(ended.body, firstDateError, rejectedCase)
     assert.deepEqual(await purchaseHistory(id), originalHistory, rejectedCase)
+    assert.deepEqual(await refundHistory(id), originalRefunds, rejectedCase)
 
     const inclusive = await purchase(id, sessionInput(startDate, TODAY))
     assert.equal(inclusive.status, 200, `${savedCase}: ${JSON.stringify(inclusive.body)}`)
@@ -779,6 +789,7 @@ try {
         savedCase,
       )
     }
+    assert.deepEqual(await refundHistory(id), originalRefunds, savedCase)
     const profile = await reader.find(original, DOJO, id, TODAY, now(TODAY))
     assert.equal(profile?.membership?.startDate, startDate, savedCase)
     assert.equal(profile?.membership?.endDate, TODAY, savedCase)
