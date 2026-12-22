@@ -5,6 +5,7 @@ import {
   readAuthCookie,
   type AuthEnvironment,
 } from './auth/http.ts'
+import { IDEMPOTENCY_KEY_PATTERN } from './business/mutation.ts'
 import { DEVICE_COOKIE } from './devices/cookie.ts'
 import {
   MAINTENANCE_CHECKING_MESSAGE,
@@ -16,6 +17,7 @@ import {
 
 type MaintenanceEnvironment = AuthEnvironment & { MAINTENANCE_ENABLED?: string }
 type WriteKind = 'admin-member' | 'admin-attendance' | 'kiosk-attendance'
+const UUID_PATTERN = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/iu
 type Status =
   { state: 'open' } | { state: 'maintenance'; operation: string } | { state: 'checking' }
 
@@ -71,13 +73,13 @@ async function receiptCorrelation(
   kind: WriteKind,
 ) {
   const key = request.headers.get('Idempotency-Key')
-  if (!key || !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/iu.test(key)) return
+  if (!key || !IDEMPOTENCY_KEY_PATTERN.test(key)) return
   try {
     const cookie = kind === 'kiosk-attendance' ? DEVICE_COOKIE : SESSION_COOKIE
     const credential = readAuthCookie(request, cookie, authConfiguration(environment))
     if (!credential) return
     return {
-      key,
+      key: UUID_PATTERN.test(key) ? key : null,
       value: await credentialHash(JSON.stringify([request.method, request.url, credential, key])),
     }
   } catch {
@@ -172,7 +174,7 @@ export async function maintenanceGate(
   waitUntil?: ExecutionContext['waitUntil'],
 ) {
   const { pathname } = new URL(request.url)
-  const enabled = environment.MAINTENANCE_ENABLED === 'true'
+  const enabled = environment.APP_ENV === 'production' || environment.MAINTENANCE_ENABLED === 'true'
   if (pathname === MAINTENANCE_PATH) {
     if (request.method !== 'GET') {
       return new Response(null, {
@@ -180,7 +182,7 @@ export async function maintenanceGate(
         headers: { Allow: 'GET', 'Cache-Control': 'no-store' },
       })
     }
-    if (!enabled) return json({ state: 'open' }, 200)
+    if (!enabled) return json({ state: 'open', monitor: false }, 200)
     const status = await statusOf(primarySession(environment.DB))
     return json(
       { protocol: MAINTENANCE_PROTOCOL, ...status },

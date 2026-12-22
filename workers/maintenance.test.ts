@@ -120,45 +120,58 @@ describe('maintenance request boundary on local D1', () => {
     expect(await pending()).toBe(1)
   })
 
-  it('clears an uncertain write only when the same authenticated request key confirms the save', async () => {
-    const environment = {
-      DB: database,
-      APP_ENV: 'test',
-      MAINTENANCE_ENABLED: 'true',
-      AUTH_ENABLED: 'true',
-      AUTH_ORIGIN: 'http://localhost',
-      GOOGLE_CLIENT_ID: 'synthetic-client',
-    }
-    const key = '6240264f-73de-4b45-950b-71b2c12cdf45'
-    const attendance = (credential: string) =>
-      new Request('http://localhost/api/kiosk/check-ins?branchId=rouge-suwon', {
-        method: 'POST',
-        headers: { Cookie: `bjj_kiosk=${credential}`, 'Idempotency-Key': key },
-      })
-    const pending = () =>
-      database.prepare('SELECT receipt_key, outcome FROM production_maintenance_requests').all()
-    const sameDevice = attendance('a'.repeat(43))
-    await maintenanceGate(sameDevice, environment, async () => new Response(null, { status: 503 }))
-    expect((await pending()).results).toEqual([{ receipt_key: key, outcome: 'unknown' }])
-    await maintenanceGate(
-      attendance('b'.repeat(43)),
-      environment,
-      async () => new Response(null, { status: 200 }),
-    )
-    expect((await pending()).results).toHaveLength(1)
-    await maintenanceGate(sameDevice, environment, async () => new Response(null, { status: 200 }))
-    expect((await pending()).results).toEqual([])
-    await maintenanceGate(
-      request('/api/kiosk/member-lookups', 'POST'),
-      environment,
-      async () => new Response(null, { status: 503 }),
-    )
-    expect((await pending()).results).toEqual([])
-  })
+  it.each([
+    ['6240264f-73de-4b45-950b-71b2c12cdf45', '6240264f-73de-4b45-950b-71b2c12cdf45'],
+    ['synthetic-valid-non-uuid-receipt', null],
+  ])(
+    'clears an uncertain write only when the same authenticated request key confirms %s',
+    async (key, storedKey) => {
+      const environment = {
+        DB: database,
+        APP_ENV: 'test',
+        MAINTENANCE_ENABLED: 'true',
+        AUTH_ENABLED: 'true',
+        AUTH_ORIGIN: 'http://localhost',
+        GOOGLE_CLIENT_ID: 'synthetic-client',
+      }
+      const attendance = (credential: string) =>
+        new Request('http://localhost/api/kiosk/check-ins?branchId=rouge-suwon', {
+          method: 'POST',
+          headers: { Cookie: `bjj_kiosk=${credential}`, 'Idempotency-Key': key },
+        })
+      const pending = () =>
+        database.prepare('SELECT receipt_key, outcome FROM production_maintenance_requests').all()
+      const sameDevice = attendance('a'.repeat(43))
+      await maintenanceGate(
+        sameDevice,
+        environment,
+        async () => new Response(null, { status: 503 }),
+      )
+      expect((await pending()).results).toEqual([{ receipt_key: storedKey, outcome: 'unknown' }])
+      await maintenanceGate(
+        attendance('b'.repeat(43)),
+        environment,
+        async () => new Response(null, { status: 200 }),
+      )
+      expect((await pending()).results).toHaveLength(1)
+      await maintenanceGate(
+        sameDevice,
+        environment,
+        async () => new Response(null, { status: 200 }),
+      )
+      expect((await pending()).results).toEqual([])
+      await maintenanceGate(
+        request('/api/kiosk/member-lookups', 'POST'),
+        environment,
+        async () => new Response(null, { status: 503 }),
+      )
+      expect((await pending()).results).toEqual([])
+    },
+  )
 
   it('fails closed when the production state is unavailable and preserves test-only mode', async () => {
     const operationStatus = request('/api/runtime/maintenance')
-    const missingDatabase = { APP_ENV: 'production', MAINTENANCE_ENABLED: 'true' }
+    const missingDatabase = { APP_ENV: 'production' }
     const result = await worker.fetch(operationStatus, missingDatabase)
     expect(result.status).toBe(503)
     expect(await result.json()).toMatchObject({ state: 'checking' })
@@ -167,6 +180,7 @@ describe('maintenance request boundary on local D1', () => {
     expect(await query.json()).toMatchObject({ code: 'SERVICE_STATUS_UNAVAILABLE' })
     expect(await (await worker.fetch(operationStatus, { APP_ENV: 'test' })).json()).toEqual({
       state: 'open',
+      monitor: false,
     })
   })
 })

@@ -367,6 +367,7 @@ function PurchaseForm({
       open={open}
       title={title}
       closeDisabled={mutation.locked || !!mutation.saveConflict}
+      preservesDraft
       onClose={onClose}
     >
       <section aria-label="회원권 구매">

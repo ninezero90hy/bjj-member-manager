@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
-import { requireOperator } from './github.ts'
+import { hasOtherPendingRuns, requireOperator } from './github.ts'
 import { runProductionOperation } from './operation.ts'
 
 const migration = readFileSync(
@@ -94,6 +94,19 @@ describe('GitHub production operations', () => {
         /configured production operator/u,
       )
     }
+  })
+
+  it('holds release when the GitHub queue cannot be interpreted', () => {
+    const current = { id: 123, status: 'in_progress' }
+    expect(
+      hasOtherPendingRuns({ workflow_runs: [current, { id: 124, status: 'completed' }] }, '123'),
+    ).toBe(false)
+    expect(
+      hasOtherPendingRuns({ workflow_runs: [current, { id: 124, status: 'pending' }] }, '123'),
+    ).toBe(true)
+    expect(() => hasOtherPendingRuns({ workflow_runs: [current, { id: 124 }] }, '123')).toThrow(
+      /unrecognized run/u,
+    )
   })
 
   it('checks only the latest deployment, stays closed, and rejects stale and unsafe release attempts', async () => {

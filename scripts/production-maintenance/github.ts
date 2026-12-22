@@ -138,8 +138,32 @@ async function priorRunEnded(run: string) {
   return previous.path === workflowPath && previous.status === 'completed'
 }
 
+/** 대기열의 모든 항목을 확인하고 알 수 없는 상태에서는 점검 해제를 보류한다. */
+export function hasOtherPendingRuns(response: unknown, currentRun: string | undefined) {
+  const pendingStates = new Set(['queued', 'pending', 'waiting', 'requested', 'in_progress'])
+  const result = object(response)
+  if (!Array.isArray(result.workflow_runs))
+    throw new Error('Could not confirm the production operation queue.')
+  const runs = result.workflow_runs.map((value: unknown) => object(value))
+  for (const run of runs) {
+    if (
+      !Number.isSafeInteger(run.id) ||
+      (run.status !== 'completed' &&
+        (typeof run.status !== 'string' || !pendingStates.has(run.status)))
+    ) {
+      throw new Error('The production operation queue has an unrecognized run.')
+    }
+  }
+  if (
+    !currentRun ||
+    !runs.some((run) => String(run.id) === currentRun && run.status === 'in_progress')
+  ) {
+    throw new Error('The production workflow could not confirm its active position in the queue.')
+  }
+  return runs.some((run) => String(run.id) !== currentRun && run.status !== 'completed')
+}
+
 async function otherRunPending() {
-  const active = new Set(['queued', 'pending', 'waiting', 'requested', 'in_progress'])
   const output = await command(
     'gh',
     [
@@ -149,13 +173,7 @@ async function otherRunPending() {
     'GitHub production operation queue',
     GITHUB_READ_TIMEOUT_MS,
   )
-  const result = object(JSON.parse(output))
-  if (!Array.isArray(result.workflow_runs))
-    throw new Error('Could not confirm the production operation queue.')
-  return result.workflow_runs.some((value: unknown) => {
-    const run = object(value)
-    return String(run.id) !== environment.GITHUB_RUN_ID && active.has(String(run.status))
-  })
+  return hasOtherPendingRuns(JSON.parse(output), environment.GITHUB_RUN_ID)
 }
 
 function summary(line: string) {

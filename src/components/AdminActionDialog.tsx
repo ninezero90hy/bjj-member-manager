@@ -10,6 +10,7 @@ export function AdminActionDialog({
   title,
   description,
   closeDisabled,
+  preservesDraft,
   onClose,
   children,
 }: {
@@ -17,6 +18,7 @@ export function AdminActionDialog({
   title: string
   description?: ReactNode
   closeDisabled: boolean
+  preservesDraft?: boolean
   onClose: () => void
   children: ReactNode
 }) {
@@ -50,6 +52,8 @@ export function AdminActionDialog({
     <dialog
       ref={dialog}
       className="admin-action-dialog"
+      data-action-locked={closeDisabled || undefined}
+      data-preserves-draft={preservesDraft || undefined}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
       onKeyDown={keepFocusInDialog}

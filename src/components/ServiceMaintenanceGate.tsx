@@ -18,8 +18,8 @@ import './ServiceMaintenanceGate.css'
 const POLL_INTERVAL_MS = 15_000
 const STATUS_TIMEOUT_MS = 5_000
 const DRAFT_NOTICE_KEY = 'bjj-maintenance-unsaved'
-const DIALOG_FORM_SELECTOR =
-  'dialog[open] form, [role="dialog"][data-state="open"] form, [role="alertdialog"][data-state="open"] form'
+const DIALOG_SELECTOR =
+  'dialog[open], dialog[data-preserves-draft], [role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]'
 type ResumeNotice = 'draft' | 'submitted'
 
 const RESUME_MESSAGES = {
@@ -53,28 +53,30 @@ export function ServiceMaintenanceGate() {
     let opened = false
     let interrupted = false
     let reloading = false
+    let monitoring = true
     let timer: ReturnType<typeof setTimeout> | undefined
     let check: AbortController | undefined
-    const editedForms = new WeakMap<HTMLElement, ResumeNotice>()
+    const editedForms = new WeakSet<HTMLFormElement>()
 
     function recordEdit(event: Event) {
       if (!(event.target instanceof HTMLElement)) return
-      const form = event.target.closest<HTMLElement>(DIALOG_FORM_SELECTOR)
-      if (form && editedForms.get(form) !== 'submitted') editedForms.set(form, 'draft')
-    }
-
-    function recordSubmission(event: Event) {
-      if (!(event.target instanceof HTMLElement)) return
-      if (event.target.matches(DIALOG_FORM_SELECTOR)) editedForms.set(event.target, 'submitted')
+      const form = event.target.closest('form')
+      if (form && form.closest(DIALOG_SELECTOR)) editedForms.add(form)
     }
 
     function storeResumeNotice() {
-      const dialogs = [...document.querySelectorAll<HTMLElement>(DIALOG_FORM_SELECTOR)]
-      if (dialogs.some((form) => editedForms.get(form) === 'submitted')) {
+      const dialogs = [...document.querySelectorAll(DIALOG_SELECTOR)]
+      if (dialogs.some((dialog) => dialog.hasAttribute('data-action-locked'))) {
         setResumeNotice('submitted')
         return
       }
-      if (dialogs.some((form) => editedForms.get(form) === 'draft')) setResumeNotice('draft')
+      if (
+        dialogs.some((dialog) =>
+          [...dialog.querySelectorAll('form')].some((form) => editedForms.has(form)),
+        )
+      ) {
+        setResumeNotice('draft')
+      }
     }
 
     function display(next: ServiceState) {
@@ -92,7 +94,7 @@ export function ServiceMaintenanceGate() {
     }
 
     async function refresh() {
-      if (reloading || check) return
+      if (!monitoring || reloading || check) return
       clearTimeout(timer)
       const currentCheck = new AbortController()
       check = currentCheck
@@ -101,14 +103,16 @@ export function ServiceMaintenanceGate() {
           currentCheck.signal,
           AbortSignal.timeout(STATUS_TIMEOUT_MS),
         ])
-        const next = await readMaintenanceState(signal)
-        if (check === currentCheck) display(next)
+        const status = await readMaintenanceState(signal)
+        if (check !== currentCheck) return
+        monitoring = status.monitor
+        display(status.state)
       } catch {
         if (check === currentCheck) display('checking')
       } finally {
         if (check === currentCheck) {
           check = undefined
-          if (!reloading) timer = setTimeout(refresh, POLL_INTERVAL_MS)
+          if (monitoring && !reloading) timer = setTimeout(refresh, POLL_INTERVAL_MS)
         }
       }
     }
@@ -116,6 +120,7 @@ export function ServiceMaintenanceGate() {
     function handleBlock(event: Event) {
       if (!(event instanceof CustomEvent)) return
       if (event.detail !== 'maintenance' && event.detail !== 'checking') return
+      monitoring = true
       check?.abort()
       check = undefined
       clearTimeout(timer)
@@ -129,7 +134,6 @@ export function ServiceMaintenanceGate() {
 
     document.addEventListener('input', recordEdit)
     document.addEventListener('change', recordEdit)
-    document.addEventListener('submit', recordSubmission, true)
     document.addEventListener('visibilitychange', refreshWhenVisible)
     window.addEventListener('online', refreshWhenVisible)
     window.addEventListener('pageshow', refreshWhenVisible)
@@ -142,7 +146,6 @@ export function ServiceMaintenanceGate() {
       check = undefined
       document.removeEventListener('input', recordEdit)
       document.removeEventListener('change', recordEdit)
-      document.removeEventListener('submit', recordSubmission, true)
       document.removeEventListener('visibilitychange', refreshWhenVisible)
       window.removeEventListener('online', refreshWhenVisible)
       window.removeEventListener('pageshow', refreshWhenVisible)

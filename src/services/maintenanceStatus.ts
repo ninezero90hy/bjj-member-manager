@@ -2,14 +2,18 @@ import { MAINTENANCE_CODES, MAINTENANCE_PATH } from '../domain/maintenance'
 
 export type ServiceState = 'open' | 'maintenance' | 'checking'
 
+type MaintenanceStatus = { state: ServiceState; monitor: boolean }
+const STATUS_UNAVAILABLE: MaintenanceStatus = { state: 'checking', monitor: true }
+
 /** 보호 화면을 열기 전에 최신 서버 점검 상태를 확인한다. */
-export async function readMaintenanceState(signal: AbortSignal): Promise<ServiceState> {
+export async function readMaintenanceState(signal: AbortSignal): Promise<MaintenanceStatus> {
   const response = await fetch(MAINTENANCE_PATH, { cache: 'no-store', signal })
-  if (!response.ok) return 'checking'
+  if (!response.ok) return STATUS_UNAVAILABLE
   const body: unknown = await response.json()
-  if (!body || typeof body !== 'object' || !('state' in body)) return 'checking'
-  if (body.state === 'open' || body.state === 'maintenance') return body.state
-  return 'checking'
+  if (!body || typeof body !== 'object' || !('state' in body)) return STATUS_UNAVAILABLE
+  if (body.state === 'maintenance') return { state: 'maintenance', monitor: true }
+  if (body.state !== 'open') return STATUS_UNAVAILABLE
+  return { state: 'open', monitor: !('monitor' in body && body.monitor === false) }
 }
 
 export const MAINTENANCE_RESPONSE_EVENT = 'bjj-service-maintenance-response'

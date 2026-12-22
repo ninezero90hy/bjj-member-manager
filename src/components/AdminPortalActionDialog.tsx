@@ -96,6 +96,7 @@ export function AdminPortalActionDialog({
       <AlertDialog open={open} onOpenChange={changeOpen}>
         <AlertDialogContent
           ref={content}
+          data-action-locked={closeDisabled || undefined}
           onOpenAutoFocus={focusInitial}
           onCloseAutoFocus={restoreFocus}
           onEscapeKeyDown={handleEscape}
@@ -115,6 +116,7 @@ export function AdminPortalActionDialog({
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogContent
         ref={content}
+        data-action-locked={closeDisabled || undefined}
         onOpenAutoFocus={focusInitial}
         onCloseAutoFocus={restoreFocus}
         onPointerDownOutside={(event) => event.preventDefault()}

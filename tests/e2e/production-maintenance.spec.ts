@@ -171,3 +171,36 @@ test('an already submitted form asks the administrator to verify its outcome bef
   )
   await expect(page.getByText(resumeNotice)).toHaveCount(0)
 })
+
+for (const scenario of ['closed draft', 'validation failure'] as const) {
+  test(`maintenance warns about unsaved input after a ${scenario}`, async ({ page }) => {
+    const setState = await serviceState(page)
+    await administrator(page)
+    let submissionRequests = 0
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith('/members')) submissionRequests += 1
+    })
+    await page.goto('/admin/suwon/members')
+    await page.getByRole('button', { name: '회원 등록' }).click()
+    const name = page.getByRole('textbox', { name: '이름', exact: true })
+    await name.fill('가상 초안')
+    if (scenario === 'closed draft') {
+      await page.getByRole('button', { name: '취소', exact: true }).click()
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+    }
+    if (scenario === 'validation failure') {
+      await page.getByRole('button', { name: '저장', exact: true }).click()
+      await expect(page.getByRole('textbox', { name: '전화번호', exact: true })).toHaveAttribute(
+        'aria-invalid',
+        'true',
+      )
+      await name.fill('가상 새 초안')
+    }
+    expect(submissionRequests).toBe(0)
+
+    await setState('maintenance')
+    await expect(page.getByRole('heading', { name: headingPaused })).toBeVisible()
+    await setState('open')
+    await expect(page.getByText(resumeNotice)).toBeVisible()
+  })
+}
