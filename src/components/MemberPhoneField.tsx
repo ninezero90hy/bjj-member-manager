@@ -16,10 +16,13 @@ export function MemberPhoneField({
   const labelId = useId()
   const errorId = useId()
   const { parts, legacyPrefix } = field
-  const error = serverError ?? field.error
-  const validation = {
-    'aria-invalid': error ? true : undefined,
-    'aria-describedby': error ? errorId : undefined,
+  const error = serverError ?? field.error?.message
+  function validation(segment: keyof typeof parts) {
+    const invalid = Boolean(serverError) || field.error?.field === segment
+    return {
+      'aria-invalid': invalid || undefined,
+      'aria-describedby': invalid ? errorId : undefined,
+    }
   }
 
   function update(next: typeof parts) {
@@ -37,7 +40,7 @@ export function MemberPhoneField({
   return (
     <div
       role="group"
-      className="member-phone-field form-field-wide"
+      className="member-phone-field"
       aria-labelledby={labelId}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) field.validate()
@@ -47,7 +50,7 @@ export function MemberPhoneField({
       <div className="member-phone-inputs">
         <NativeSelect
           aria-label="전화번호 앞번호"
-          {...validation}
+          {...validation('prefix')}
           value={parts.prefix}
           onChange={(event) => update({ ...parts, prefix: event.target.value })}
         >
@@ -63,9 +66,11 @@ export function MemberPhoneField({
             </option>
           ))}
         </NativeSelect>
+        <span aria-hidden="true">-</span>
         <Input
           aria-label="전화번호 가운데"
-          {...validation}
+          {...validation('middle')}
+          placeholder={parts.prefix === '010' ? '4자리' : '3~4자리'}
           type="tel"
           inputMode="numeric"
           autoComplete="off"
@@ -73,9 +78,11 @@ export function MemberPhoneField({
           onPaste={pastePhone}
           onChange={(event) => update({ ...parts, middle: event.target.value })}
         />
+        <span aria-hidden="true">-</span>
         <Input
           aria-label="전화번호 마지막"
-          {...validation}
+          {...validation('last')}
+          placeholder="4자리"
           type="tel"
           inputMode="numeric"
           autoComplete="off"

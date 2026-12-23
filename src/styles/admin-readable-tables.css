@@ -222,8 +222,8 @@
 }
 
 .attendance-calendar-workspace .attendance-member-head {
-  padding: 6px 12px 6px 15px;
-  min-height: 32px;
+  padding: 4px 12px 4px 15px;
+  min-height: 44px;
   background: var(--ui-muted);
   color: var(--ui-muted-foreground);
   font-size: 13px;
@@ -234,7 +234,7 @@
 
 @media (min-width: 761px) {
   .attendance-calendar-list-area {
-    min-height: max(384px, var(--attendance-available-height, 352px));
+    min-height: max(396px, var(--attendance-available-height, 352px));
   }
   .attendance-calendar-members {
     overflow-x: auto;

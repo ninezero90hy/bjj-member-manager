@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { INVALID_MEMBER_PHONE, parseMobilePhoneParts, splitSavedPhone } from '../domain/phone'
+import { mobilePhoneFieldError, splitSavedPhone } from '../domain/phone'
 
 export function useMemberPhoneField(savedPhone?: string) {
   const [parts, setParts] = useState(() =>
@@ -11,17 +11,16 @@ export function useMemberPhoneField(savedPhone?: string) {
   const joined = parts.prefix + parts.middle + parts.last
   const unchanged = savedPhone !== undefined && joined === savedPhone.replace(/\D/g, '')
   const legacyPrefix = savedPhone === undefined ? undefined : splitSavedPhone(savedPhone).prefix
-  const valid =
-    unchanged || Boolean(parseMobilePhoneParts(`${parts.prefix}-${parts.middle}-${parts.last}`))
+  const error = unchanged ? undefined : mobilePhoneFieldError(parts)
 
   return {
     parts,
     setParts,
     legacyPrefix,
-    error: checked && !valid ? INVALID_MEMBER_PHONE.message : undefined,
+    error: checked ? error : undefined,
     validate() {
       setChecked(true)
-      if (!valid) return undefined
+      if (error) return undefined
       return unchanged ? savedPhone : joined
     },
   }

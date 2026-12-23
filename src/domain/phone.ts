@@ -13,10 +13,25 @@ export const INVALID_MEMBER_PHONE = {
 
 export type MemberPhoneParts = { prefix: string; middle: string; last: string }
 
+export function mobilePhoneFieldError(parts: MemberPhoneParts) {
+  if (!MOBILE_PHONE_PREFIXES.some((prefix) => prefix === parts.prefix))
+    return { field: 'prefix', message: '휴대전화 앞번호를 선택해주세요.' }
+  if (parts.prefix === '010' && !/^\d{4}$/.test(parts.middle))
+    return { field: 'middle', message: '가운데 번호를 4자리로 입력해주세요.' }
+  if (!/^\d{3,4}$/.test(parts.middle))
+    return { field: 'middle', message: '가운데 번호를 3~4자리로 입력해주세요.' }
+  if (!/^\d{4}$/.test(parts.last))
+    return { field: 'last', message: '마지막 번호를 4자리로 입력해주세요.' }
+  return undefined
+}
+
 export function parseMobilePhoneParts(value: string): MemberPhoneParts | undefined {
-  const number = /^(01[016789])-?(\d{3,4})-?(\d{4})$/.exec(value)
-  if (!number || (number[1] === '010' && number[2].length !== 4)) return undefined
-  return { prefix: number[1], middle: number[2], last: number[3] }
+  const number =
+    /^(\d{3})-(\d{3,4})-(\d{4})$/.exec(value) ?? /^(\d{3})(\d{3,4})(\d{4})$/.exec(value)
+  if (!number) return undefined
+  const parts = { prefix: number[1], middle: number[2], last: number[3] }
+  if (mobilePhoneFieldError(parts)) return undefined
+  return parts
 }
 
 /** 기존 번호는 화면에서 나눠서 표시하되 저장된 숫자의 순서는 보존한다. */

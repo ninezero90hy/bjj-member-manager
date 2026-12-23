@@ -8290,7 +8290,7 @@ test('#340 회원 등록은 두 전체 붙여넣기 형식과 오류 위치를 �
   await group.getByRole('textbox', { name: '전화번호 마지막' }).fill('4567')
   await expect(group.getByRole('alert')).toHaveCount(0)
   await form.getByLabel('등록일', { exact: true }).focus()
-  await expect(middle).toHaveAccessibleDescription('휴대전화 앞번호와 자릿수를 확인해주세요.')
+  await expect(middle).toHaveAccessibleDescription('가운데 번호를 4자리로 입력해주세요.')
   await form.getByRole('button', { name: '저장', exact: true }).click()
   expect(requests).toBe(0)
 
@@ -8327,7 +8327,7 @@ test('#340 기존 유선번호는 바로 세 칸에 보이고 메모 저장 때 
   await memberPhoneMiddle(dialog).fill('123')
   const save = dialog.getByRole('button', { name: '저장', exact: true })
   await save.click()
-  await expect(dialog.getByRole('alert')).toContainText('휴대전화 앞번호와 자릿수')
+  await expect(dialog.getByRole('alert')).toContainText('휴대전화 앞번호를 선택해주세요.')
   expect(saves).toHaveLength(0)
   await memberPhoneMiddle(dialog).fill('000')
   await dialog.getByRole('textbox', { name: '메모', exact: true }).fill('가상 메모 수정')

@@ -424,8 +424,15 @@ for (const viewport of [
     const list = panel.locator('.dashboard-expiry-scroll')
     await expect(panel.getByRole('columnheader')).toHaveCount(6)
     await expect(panel.getByRole('columnheader', { name: '상태', exact: true })).toHaveCount(0)
-    await expect(panel.getByRole('columnheader').last()).toHaveText('남은 기간')
-    await expect(panel.getByRole('columnheader').last()).toBeVisible()
+    await expect(panel.getByRole('columnheader')).toHaveText([
+      '회원',
+      '남은 기간',
+      '회원권',
+      '종료일',
+      '전화번호',
+      '등록일',
+    ])
+    await expect(panel.getByRole('columnheader', { name: '남은 기간' })).toBeVisible()
     await expect(panel.getByRole('row').nth(1)).toContainText('0000')
     await expect(panel.getByRole('row').nth(1)).toContainText('—')
     const metrics = await panel.evaluate((element) => {

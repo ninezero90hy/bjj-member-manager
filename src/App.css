@@ -2175,8 +2175,9 @@ body .settings-device-register:hover:not(:disabled) {
 }
 .member-phone-inputs {
   display: grid;
-  grid-template-columns: minmax(82px, 1fr) repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: minmax(72px, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
 }
 .member-phone-inputs input {
   min-width: 0;
@@ -3553,10 +3554,6 @@ p.admin-info-notice {
   color: #245db0;
   font-size: 12px;
   line-height: 18px;
-}
-p.admin-info-notice.attendance-calendar-selection-prompt {
-  font-size: 14px;
-  line-height: 20px;
 }
 .admin-info-notice > svg {
   flex: none;

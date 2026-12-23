@@ -302,7 +302,10 @@ for (const width of [1280, 390]) {
     await expect(panel.getByText('현재 회원권 유형', { exact: true })).toBeVisible()
     await expect(panel.getByText('기간 전체 출석 횟수', { exact: true })).toBeVisible()
     await expect(field).toHaveCSS('font-size', '14px')
-    await expect(panel.getByText('조회 기간', { exact: true })).toHaveCSS('line-height', '18px')
+    const periodLabel = panel.locator('label').filter({
+      has: panel.getByRole('combobox', { name: '조회 기간', exact: true }),
+    })
+    await expect(periodLabel).toHaveCSS('line-height', '18px')
     const fieldBounds = await field.boundingBox()
     const formBounds = await form.boundingBox()
     if (!before || !fieldBounds || !formBounds) throw new Error('상품 필터 배치 좌표가 없습니다.')
@@ -590,8 +593,8 @@ for (const width of [320, 390, 1280, 1440]) {
     const requests = emptyRequests()
     const panel = await openCalendar(page, requests)
     const prompt = panel.getByText('출석 기록을 확인할 회원을 선택해주세요.', { exact: true })
-    await expect(prompt).toHaveCSS('font-size', '14px')
-    await expect(prompt).toHaveCSS('line-height', '20px')
+    await expect(prompt).toHaveCSS('font-size', '13px')
+    await expect(prompt).toHaveCSS('line-height', '18px')
     const labelMetrics = []
     for (const field of [
       panel.getByRole('combobox', { name: '조회 기간', exact: true }),
@@ -618,8 +621,8 @@ for (const width of [320, 390, 1280, 1440]) {
       await expect(panel.getByLabel('시작일', { exact: true })).toHaveCSS('font-size', '16px')
     }
     for (const metric of labelMetrics) {
-      expect(metric.fontSize).toBe('14px')
-      expect(metric.lineHeight).toBe('20px')
+      expect(metric.fontSize).toBe('13px')
+      expect(metric.lineHeight).toBe('18px')
       expect(metric.gap).toBe(labelMetrics[0].gap)
       if (width >= 1280) expect(metric.y).toBe(labelMetrics[0].y)
     }
@@ -2182,7 +2185,7 @@ for (const width of [761, 768]) {
     })
     expect(measurement.contentHeight).toBeGreaterThanOrEqual(352)
     expect(
-      Math.abs(measurement.contentHeight - Math.max(384, measurement.availableHeight)),
+      Math.abs(measurement.contentHeight - Math.max(396, measurement.availableHeight)),
     ).toBeLessThanOrEqual(1)
     expect(measurement.rows).toHaveLength(8)
     for (const row of measurement.rows) {
@@ -2288,8 +2291,6 @@ test('출석 모달의 5행 스크롤과 회원 목록 및 문서 스크롤을 �
       const expectedBottom = Math.max(listBox.top + 352, detailBox.bottom)
       return Math.abs(listBox.bottom - expectedBottom)
     })
-  await toggle.click()
-  await expect(records).toBeVisible()
   await expect(choice.locator('.truncated-text').first()).toHaveCSS('font-size', '14px')
   await expect(choice.locator('.attendance-calendar-member-count')).toHaveCSS('line-height', '20px')
   await expect(panel.getByText('현재 회원권 유형', { exact: true })).toHaveCSS('font-size', '13px')
@@ -2298,6 +2299,8 @@ test('출석 모달의 5행 스크롤과 회원 목록 및 문서 스크롤을 �
     'font-size',
     '13px',
   )
+  await toggle.click()
+  await expect(records).toBeVisible()
   await expect(dialog.locator('.attendance-details-facts dt').first()).toHaveCSS(
     'font-size',
     '13px',
