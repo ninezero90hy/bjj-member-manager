@@ -176,6 +176,11 @@ export function useAdminMutation(compareLatest?: CompareLatest) {
     }
   }
 
+  /** 확정 거절 뒤 후속 조회가 끝나기 전에도 저장 결과는 확정 상태로 알린다. */
+  function markDefinitiveRejection() {
+    setState((current) => ({ ...current, saveUnconfirmed: false }))
+  }
+
   function resetSettled() {
     if (pending.current || controller.current) return
     failedComparison.current = undefined
@@ -188,6 +193,7 @@ export function useAdminMutation(compareLatest?: CompareLatest) {
     submit,
     dismissConflict,
     retryConflictLookup,
+    markDefinitiveRejection,
     resetSettled,
   }
 }

@@ -1401,7 +1401,7 @@ test('#218 계약 갱신으로 허용 유형이 바뀌면 이전 상품을 표�
   ).toBeGreaterThanOrEqual(0)
   await dialog.screenshot({ path: testInfo.outputPath('purchase-options-focused-mobile.png') })
   await expect(note).toHaveValue('계약 변경 전 가상 구매 초안')
-  await expect(confirmation).toHaveCount(0)
+  await expect(confirmation).not.toBeChecked()
   await expect(save).toBeDisabled()
   expect(writes).toHaveLength(1)
 })
