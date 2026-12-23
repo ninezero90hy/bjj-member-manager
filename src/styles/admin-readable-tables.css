@@ -201,9 +201,15 @@
   white-space: nowrap;
 }
 
+.attendance-range-filter .attendance-product-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  order: 1;
+}
+
 .attendance-calendar-workspace .attendance-member-columns {
   display: grid;
-  grid-template-columns: minmax(4rem, 1fr) 60px 54px 68px 40px 54px;
+  grid-template-columns: minmax(4rem, 1fr) 69px 54px 68px 40px 72px;
   gap: 0 10px;
   align-items: center;
   justify-content: stretch;
@@ -222,6 +228,8 @@
   background: var(--ui-muted);
   color: var(--ui-muted-foreground);
   font-size: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 @media (min-width: 761px) {

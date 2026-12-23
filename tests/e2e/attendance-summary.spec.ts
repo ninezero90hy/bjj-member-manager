@@ -296,6 +296,11 @@ for (const width of [1280, 390]) {
     const before = await heading.boundingBox()
     const form = panel.locator('form.attendance-range-filter')
     const field = panel.getByRole('button', { name: '회원권 상품, 전체', exact: true })
+    await expect(field).toHaveAccessibleDescription(
+      '조회 기간에 선택한 상품으로 출석한 회원을 표시합니다.',
+    )
+    await expect(panel.getByText('현재 회원권 유형', { exact: true })).toBeVisible()
+    await expect(panel.getByText('기간 전체 출석 횟수', { exact: true })).toBeVisible()
     const fieldBounds = await field.boundingBox()
     const formBounds = await form.boundingBox()
     if (!before || !fieldBounds || !formBounds) throw new Error('상품 필터 배치 좌표가 없습니다.')

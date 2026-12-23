@@ -564,11 +564,11 @@ export function AttendanceSummaryPanel({
           >
             <div className="attendance-member-columns attendance-member-head" aria-hidden="true">
               <span>회원</span>
-              <span>회원권 유형</span>
+              <span>현재 회원권 유형</span>
               <span>남은 횟수</span>
               <span>주 출석 한도</span>
               <span>상태</span>
-              <span>출석 횟수</span>
+              <span>기간 전체 출석 횟수</span>
             </div>
             {members.map((member) => {
               const contract = member.contract

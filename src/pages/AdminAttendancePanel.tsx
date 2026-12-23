@@ -1,3 +1,4 @@
+import { InfoNotice } from '../components/InfoNotice'
 import { useAttendanceFilterApplication } from '../hooks/useAttendanceFilterApplication'
 import { useLoaderData } from 'react-router'
 import { MemberSortControl } from '../components/MemberSortControl'
@@ -37,6 +38,7 @@ function BranchAttendancePanel() {
   const { mode, epoch } = useAdminAuth()
   const lastFocused = useRef<HTMLElement | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+  const productHintId = useId()
   const loaded = useLoaderData<AttendanceRouteData>()
   const initial = loaded.resource === 'members' ? loaded : undefined
   const [selectedMember, setSelectedMember] = useState<AttendanceMember | null>(null)
@@ -266,6 +268,7 @@ function BranchAttendancePanel() {
           <AttendanceProductFilter
             branchId={branch.id}
             value={displayedDraft.productIds}
+            descriptionId={productHintId}
             onChange={(productIds) => setDraft({ ...displayedDraft, productIds })}
           />
           <div className="date-filter-field">
@@ -288,6 +291,9 @@ function BranchAttendancePanel() {
             attendance
             disabled={!summaryResult || !summaryEnabled}
           />
+          <InfoNotice className="attendance-product-hint" id={productHintId}>
+            조회 기간에 선택한 상품으로 출석한 회원을 표시합니다.
+          </InfoNotice>
         </form>
         {renderQueryStatus()}
         {summaryResult && (
