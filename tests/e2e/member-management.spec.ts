@@ -167,7 +167,7 @@ async function openMembershipHistory(page: Page, tab?: string) {
 /** 덜 자주 쓰는 업무는 하위 탭 대신 요약의 다른 처리 메뉴에서 시작한다. */
 async function openMembershipActions(page: Page) {
   const summary = page.getByText('다른 처리', { exact: true })
-  if ((await summary.locator('..').getAttribute('open')) === null) await summary.click()
+  if (!(await page.locator('.member-other-actions-menu').isVisible())) await summary.click()
 }
 
 const purchaseButtonName = /^(회원권 등록|회원권 추가 구매|새 회원권 등록)$/
@@ -2791,6 +2791,10 @@ for (const width of [1280, 390]) {
     await count.fill('3.5')
     await expect(count).toHaveAccessibleDescription('0, 1, 2처럼 숫자만 입력해 주세요.')
     await dialog.getByRole('button', { name: '취소', exact: true }).click()
+    await expect(dialog).toBeHidden()
+    await expect(open).toBeHidden()
+    await expect(page.getByRole('button', { name: '다른 처리', exact: true })).toBeFocused()
+    await openMembershipActions(page)
     await open.click()
     await expect(count).toHaveValue('2')
     await expect(reason).toHaveValue('')
@@ -7279,6 +7283,206 @@ test('#259 저장 경계 기준 · 이용 시작 전 0회 인라인 안내', asy
   await expect(dialog.getByRole('button', { name: '저장', exact: true })).toBeEnabled()
 })
 
+test('#330 다른 처리 메뉴는 바깥 클릭으로 닫히고 작업 창의 초점을 복구한다', async ({ page }) => {
+  const current: ManagedMember = {
+    ...member,
+    status: 'active',
+    currentPeriodVersion: 1,
+    membership: previousPurchasePeriod('sessions', '2026-12-31', '2026-12-01', 4),
+  }
+  await mockPurchaseDetail(page, () => ({ current, today: '2026-12-22' }))
+  await page.goto(`/admin/suwon/members/${member.id}`)
+  const other = page.getByText('다른 처리', { exact: true })
+  const menu = page.locator('.member-other-actions-menu')
+  await other.click()
+  await expect(menu).toBeVisible()
+  await page.getByRole('heading', { name: member.name, exact: true }).click()
+  await expect(menu).toBeHidden()
+  await other.click()
+  await page.getByRole('button', { name: '회원 정보 수정', exact: true }).click()
+  const editDialog = page.getByRole('dialog', { name: '회원 정보 수정', exact: true })
+  await expect(editDialog).toBeVisible()
+  await expect(menu).toBeHidden()
+  await editDialog.getByRole('button', { name: '닫기', exact: true }).click()
+
+  await other.click()
+  await other.click()
+  await expect(menu).toBeHidden()
+  await other.focus()
+  await other.press('Enter')
+  const adjust = menu.getByRole('button', { name: '이용기간 변경', exact: true })
+  await page.keyboard.press('Tab')
+  await expect(adjust).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeHidden()
+  await expect(other).toBeFocused()
+
+  await other.press('Space')
+  await adjust.click()
+  const adjustment = page.getByRole('dialog', { name: '이용기간 변경', exact: true })
+  await expect(adjustment).toBeVisible()
+  await expect(menu).toBeHidden()
+  await adjustment.getByRole('button', { name: '취소', exact: true }).click()
+  await expect(adjustment).toBeHidden()
+  await expect(menu).toBeHidden()
+  await expect(other).toBeFocused()
+})
+
+test('#330 메뉴는 구매 안내 위에 뜨고 화면 높이에 맞춰 위치와 스크롤을 조정한다', async ({
+  page,
+}, testInfo) => {
+  const current: ManagedMember = {
+    ...member,
+    status: 'active',
+    currentPeriodVersion: 1,
+    membership: previousPurchasePeriod('sessions', '2026-12-31', '2026-12-01', 4),
+  }
+  await mockPurchaseDetail(page, () => ({ current, today: '2026-12-22' }))
+  await page.goto(`/admin/suwon/members/${member.id}`)
+  const summary = page.getByRole('region', { name: '회원 요약', exact: true })
+  const other = summary.getByRole('button', { name: '다른 처리', exact: true })
+  const menu = summary.locator('.member-other-actions-menu')
+  const notice = summary.locator('.member-summary-session-purchase-notice')
+  const purchase = summary.getByRole('button', { name: '회원권 추가 구매', exact: true })
+  const period = summary.locator('.member-current-period')
+  await expect(notice).toBeVisible()
+
+  for (const width of [1920, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    if (width === 1280) {
+      await notice.evaluate((element) => {
+        element.style.fontSize = '22px'
+      })
+      expect(
+        await notice.evaluate(
+          (element) =>
+            element.getBoundingClientRect().height >
+            Number.parseFloat(getComputedStyle(element).lineHeight),
+        ),
+      ).toBe(true)
+    }
+    const initialPeriod = await period.boundingBox()
+    const initialNotice = await notice.boundingBox()
+    const button = await other.boundingBox()
+    if (!button || !initialNotice || !initialPeriod) throw new Error('회원 요약 배치가 없습니다.')
+    expect(button.x + button.width).toBeCloseTo(initialPeriod.x + initialPeriod.width, 0)
+    expect(initialNotice.x).toBeCloseTo((await purchase.boundingBox())?.x ?? -1, 0)
+    await other.click()
+    await expect(menu).toBeVisible()
+    await expect
+      .poll(async () => (await menu.boundingBox())?.y)
+      .toBeCloseTo(button.y + button.height + 6, 0)
+    expect(await period.boundingBox()).toEqual(initialPeriod)
+    expect(await notice.boundingBox()).toEqual(initialNotice)
+    const overlap = await menu.evaluate((element, noticeBounds) => {
+      const surface = element.getBoundingClientRect()
+      const overlapTop = Math.max(surface.top, noticeBounds.y)
+      const overlapBottom = Math.min(surface.bottom, noticeBounds.y + noticeBounds.height)
+      const overlapLeft = Math.max(surface.left, noticeBounds.x)
+      const overlapRight = Math.min(surface.right, noticeBounds.x + noticeBounds.width)
+      if (overlapTop >= overlapBottom || overlapLeft >= overlapRight) return false
+      return element.contains(
+        document.elementFromPoint(
+          (overlapLeft + overlapRight) / 2,
+          (overlapTop + overlapBottom) / 2,
+        ),
+      )
+    }, initialNotice)
+    expect(overlap).toBe(true)
+    await page.screenshot({ path: testInfo.outputPath(`floating-menu-${width}.png`) })
+    await other.press('Escape')
+    await expect(menu).toBeHidden()
+  }
+
+  await page.setViewportSize({ width: 1280, height: 390 })
+  await other.click()
+  await expect(menu).toBeVisible()
+  for (const [height, triggerTop] of [
+    [390, 195],
+    [255, 100],
+  ]) {
+    await page.setViewportSize({ width: 1280, height })
+    await other.evaluate((element, top) => {
+      window.scrollBy(0, element.getBoundingClientRect().top - top)
+    }, triggerTop)
+    const button = await other.boundingBox()
+    if (!button) throw new Error('다른 처리 버튼이 없습니다.')
+    await expect
+      .poll(async () => {
+        const bounds = await menu.boundingBox()
+        return bounds ? bounds.y + bounds.height : null
+      })
+      .toBeCloseTo(button.y - 6, 0)
+  }
+  await expect
+    .poll(() => menu.evaluate((element) => element.scrollHeight > element.clientHeight))
+    .toBe(true)
+  const originalPageScroll = await page.evaluate(() => window.scrollY)
+  for (const name of ['이용기간 변경', '환불 처리', '남은 횟수 변경']) {
+    await page.keyboard.press('Tab')
+    const action = menu.getByRole('button', { name, exact: true })
+    await expect(action).toBeFocused()
+    await expect(action).toBeInViewport()
+  }
+  expect(await menu.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+  expect(await page.evaluate(() => window.scrollY)).toBe(originalPageScroll)
+  await page.screenshot({ path: testInfo.outputPath('floating-menu-short-viewport.png') })
+
+  await page.setViewportSize({ width: 1280, height: 180 })
+  await other.evaluate((element) => {
+    element.focus({ preventScroll: true })
+    window.scrollBy(0, element.getBoundingClientRect().top - 24)
+  })
+  const trigger = await other.boundingBox()
+  if (!trigger) throw new Error('다른 처리 버튼이 없습니다.')
+  await expect
+    .poll(async () => (await menu.boundingBox())?.y)
+    .toBeCloseTo(trigger.y + trigger.height + 6, 0)
+  await expect
+    .poll(() => menu.evaluate((element) => element.scrollHeight > element.clientHeight))
+    .toBe(true)
+  for (const name of ['이용기간 변경', '환불 처리', '남은 횟수 변경']) {
+    await page.keyboard.press('Tab')
+    const action = menu.getByRole('button', { name, exact: true })
+    await expect(action).toBeFocused()
+    await expect(action).toBeInViewport({ ratio: 0.95 })
+  }
+  await other.click()
+  await expect(menu).toBeHidden()
+})
+
+test.describe('#330 좁은 터치 화면', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test('다른 처리 메뉴가 화면에 들어오고 빈 곳을 터치하면 닫힌다', async ({ page }, testInfo) => {
+    const current: ManagedMember = {
+      ...member,
+      name: '가나다라마바사아자차카타파하가나다라마바',
+      status: 'active',
+      currentPeriodVersion: 1,
+      membership: previousPurchasePeriod('sessions', '2026-12-31', '2026-12-01', 4),
+    }
+    await mockPurchaseDetail(page, () => ({ current, today: '2026-12-22' }))
+    await page.goto(`/admin/suwon/members/${member.id}`)
+    const other = page.getByRole('button', { name: '다른 처리', exact: true })
+    const menu = page.locator('.member-other-actions-menu')
+    await other.tap()
+    await expect(menu).toBeVisible()
+    const bounds = await menu.boundingBox()
+    if (!bounds) throw new Error('다른 처리 메뉴가 없습니다.')
+    expect(bounds.x).toBeGreaterThanOrEqual(0)
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(390)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    for (const name of ['이용기간 변경', '환불 처리', '남은 횟수 변경']) {
+      await page.keyboard.press('Tab')
+      await expect(menu.getByRole('button', { name, exact: true })).toBeFocused()
+    }
+    await page.screenshot({ path: testInfo.outputPath('floating-menu-touch-390.png') })
+    await page.getByRole('heading', { name: current.name, exact: true }).tap()
+    await expect(menu).toBeHidden()
+  })
+})
+
 test('#262 예약 휴회가 끝나야 시작일을 고정한 마지막 이용일 변경을 저장한다', async ({
   page,
 }, testInfo) => {
@@ -7341,6 +7545,7 @@ test('#262 예약 휴회가 끝나야 시작일을 고정한 마지막 이용일
     await expect(other).toBeFocused()
     const buttons = [purchase, edit, other]
     const before = await Promise.all(buttons.map((button) => button.boundingBox()))
+    const registrationBefore = await registered.boundingBox()
     const [noticeBounds, phoneBounds, actionBounds] = await Promise.all([
       notice.boundingBox(),
       phone.boundingBox(),
@@ -7386,9 +7591,7 @@ test('#262 예약 휴회가 끝나야 시작일을 고정한 마지막 이용일
     if (width >= 768) {
       expect(menuBounds.x).toBeGreaterThanOrEqual(noticeBounds.x + noticeBounds.width)
     }
-    if (width <= 380) {
-      expect(detailsBounds.y).toBeGreaterThanOrEqual(menuBounds.y + menuBounds.height)
-    }
+    expect(detailsBounds).toEqual(registrationBefore)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     )
@@ -7404,14 +7607,14 @@ test('#262 예약 휴회가 끝나야 시작일을 고정한 마지막 이용일
       await expect(refundDialog).toBeVisible()
       await refundDialog.press('Escape')
       await expect(refundDialog).toBeHidden()
+      await expect(other).toBeFocused()
     }
-    await page.keyboard.press('Shift+Tab')
-    await expect(other).toBeFocused()
-    await page.keyboard.press(toggleKey)
+    if (width !== 380) {
+      await page.keyboard.press('Escape')
+      await expect(other).toBeFocused()
+    }
     await expect(menuNotice).toBeHidden()
-    if (width <= 380) {
-      expect((await registered.boundingBox())?.y).toBeLessThan(detailsBounds.y)
-    }
+    expect(await registered.boundingBox()).toEqual(registrationBefore)
     if (width === 380 || width === 1280) {
       await summary.screenshot({ path: testInfo.outputPath(`reserved-pause-closed-${width}.png`) })
     }

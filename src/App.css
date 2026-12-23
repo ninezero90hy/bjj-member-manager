@@ -1311,7 +1311,7 @@ body
 }
 .member-summary-heading {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 16px;
@@ -1330,9 +1330,6 @@ p.admin-info-notice.member-summary-pause-notice {
   overflow-wrap: anywhere;
 }
 @media (width > 760px) {
-  .member-summary-heading[data-reserved-pause] .member-summary-actions {
-    margin-inline-start: auto;
-  }
   p.admin-info-notice.member-summary-pause-notice {
     order: 1;
     margin-right: calc(var(--member-actions-menu-width) + 16px);
@@ -1361,40 +1358,54 @@ p.admin-info-notice.member-summary-pause-notice {
 .member-summary-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
   gap: 12px;
+  inline-size: max-content;
+  max-inline-size: 100%;
+  margin-inline-start: auto;
+}
+@media (width > 760px) {
+  .member-summary-actions {
+    column-gap: 0;
+  }
+  /* 행을 채우는 안내가 버튼 줄의 너비에 간격을 더하지 않도록 한다. */
+  .member-summary-actions
+    > :is(button, .member-other-actions)
+    ~ :is(button, .member-other-actions) {
+    margin-inline-start: 12px;
+  }
 }
 p.admin-info-notice.member-summary-session-purchase-notice {
   order: 1;
   flex: 1 1 100%;
+  contain: inline-size;
   margin: 0;
 }
-.member-other-actions {
-  position: relative;
-}
-.member-other-actions > summary {
-  list-style: none;
-}
-.member-other-actions > summary:focus-visible {
+.member-other-actions > [data-slot='button']:focus-visible {
   outline: 2px solid var(--ui-ring);
   outline-offset: 2px;
 }
-.member-other-actions > summary::-webkit-details-marker {
-  display: none;
-}
 .member-other-actions-menu {
-  position: absolute;
-  right: 0;
-  z-index: 10;
-  display: grid;
-  gap: 8px;
+  position: fixed;
+  inset: auto;
+  margin: 0;
   width: var(--member-actions-menu-width);
   padding: 12px;
-  margin-top: 8px;
-  border: 1px solid #dfe3e8;
-  border-radius: 6px;
-  background: #fff;
-  box-shadow: none;
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  background: var(--ui-background);
+  box-shadow: 0 5px 16px rgb(0 0 0 / 12%);
+  overflow: auto;
+  overscroll-behavior: contain;
+  visibility: hidden;
+}
+.member-other-actions-menu:popover-open {
+  display: grid;
+  gap: 8px;
+}
+.member-other-actions-menu[data-positioned] {
+  visibility: visible;
 }
 .member-other-actions-menu > :is(.button, [data-slot='button']) {
   justify-content: flex-start;
@@ -1704,15 +1715,11 @@ p.admin-info-notice.member-summary-session-purchase-notice {
     flex-basis: 157px;
   }
   .member-other-actions {
+    display: flex;
+    justify-content: flex-end;
     width: 100%;
   }
-  .member-other-actions-menu {
-    right: auto;
-    left: 0;
-    width: min(var(--member-actions-menu-width), 100%);
-  }
   .member-summary-heading[data-reserved-pause] .member-summary-actions {
-    container-type: inline-size;
     align-items: flex-start;
     gap: 6px;
   }
@@ -1724,19 +1731,9 @@ p.admin-info-notice.member-summary-session-purchase-notice {
     width: auto;
     margin-inline-start: auto;
   }
-  .member-summary-heading[data-reserved-pause] summary.button {
+  .member-summary-heading[data-reserved-pause] .member-other-actions > [data-slot='button'] {
     gap: 4px;
     --admin-button-padding-inline: 6px;
-  }
-  /* 메뉴는 높이만 작업 줄에 더하고 트리거 너비는 유지한다. */
-  .member-summary-heading[data-reserved-pause] .member-other-actions-dropdown {
-    width: 0;
-    margin-inline-start: auto;
-  }
-  .member-summary-heading[data-reserved-pause] .member-other-actions-menu {
-    position: relative;
-    width: min(var(--member-actions-menu-width), 100cqi);
-    translate: -100% 0;
   }
   .member-period-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

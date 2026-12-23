@@ -1,8 +1,16 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { keepFocusInDialog } from './keepFocusInDialog'
 import { Button } from './ui/button'
 import '../styles/admin-dialog-details.css'
+
+const DialogPortalContext = createContext(false)
+
+/** 메뉴가 닫혀도 그 안에서 연 업무 창은 독립적으로 표시한다. */
+export function PortalAdminActionDialogs({ children }: { children: ReactNode }) {
+  return <DialogPortalContext value>{children}</DialogPortalContext>
+}
 
 /** 업무 입력을 유지한 채 표시만 닫으며 미확정 저장 중에는 닫기를 차단한다. */
 export function AdminActionDialog({
@@ -23,6 +31,7 @@ export function AdminActionDialog({
   children: ReactNode
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const portal = useContext(DialogPortalContext)
   const titleId = useId()
   const descriptionId = useId()
 
@@ -48,7 +57,7 @@ export function AdminActionDialog({
     }
   }, [open])
 
-  return (
+  const content = (
     <dialog
       ref={dialog}
       className="admin-action-dialog"
@@ -82,4 +91,5 @@ export function AdminActionDialog({
       <div className="admin-action-dialog-body">{children}</div>
     </dialog>
   )
+  return portal ? createPortal(content, document.body) : content
 }
