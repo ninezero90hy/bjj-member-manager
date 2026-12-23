@@ -301,6 +301,8 @@ for (const width of [1280, 390]) {
     )
     await expect(panel.getByText('현재 회원권 유형', { exact: true })).toBeVisible()
     await expect(panel.getByText('기간 전체 출석 횟수', { exact: true })).toBeVisible()
+    await expect(field).toHaveCSS('font-size', '14px')
+    await expect(panel.getByText('조회 기간', { exact: true })).toHaveCSS('line-height', '18px')
     const fieldBounds = await field.boundingBox()
     const formBounds = await form.boundingBox()
     if (!before || !fieldBounds || !formBounds) throw new Error('상품 필터 배치 좌표가 없습니다.')
@@ -2288,6 +2290,24 @@ test('출석 모달의 5행 스크롤과 회원 목록 및 문서 스크롤을 �
     })
   await toggle.click()
   await expect(records).toBeVisible()
+  await expect(choice.locator('.truncated-text').first()).toHaveCSS('font-size', '14px')
+  await expect(choice.locator('.attendance-calendar-member-count')).toHaveCSS('line-height', '20px')
+  await expect(panel.getByText('현재 회원권 유형', { exact: true })).toHaveCSS('font-size', '13px')
+  await expect(detail.locator('h3')).toHaveCSS('line-height', '24px')
+  await expect(detail.locator('.attendance-calendar-grid th').first()).toHaveCSS(
+    'font-size',
+    '13px',
+  )
+  await expect(dialog.locator('.attendance-details-facts dt').first()).toHaveCSS(
+    'font-size',
+    '13px',
+  )
+  await expect(dialog.locator('.attendance-details-facts dd').first()).toHaveCSS(
+    'font-size',
+    '14px',
+  )
+  await expect(records.getByRole('columnheader').first()).toHaveCSS('line-height', '18px')
+  await expect(records.getByRole('cell').first()).toHaveCSS('line-height', '20px')
   await expect(records.getByRole('columnheader')).toHaveText([
     '출석일',
     '출석 시각',

@@ -102,20 +102,20 @@
 }
 
 .attendance-calendar-selection-prompt {
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 13px;
+  line-height: 18px;
 }
 
 .attendance-calendar-selection-notice {
   margin-bottom: 16px;
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 13px;
+  line-height: 18px;
 }
 
 .attendance-calendar-selection h3 {
   margin: 0 0 8px;
-  font-size: 20px;
-  line-height: 28px;
+  font-size: 16px;
+  line-height: 24px;
   overflow-wrap: anywhere;
 }
 
@@ -131,15 +131,15 @@
 .attendance-calendar-identity {
   margin: 8px 0;
   color: #646b76;
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 13px;
+  line-height: 18px;
   overflow-wrap: anywhere;
 }
 
 .attendance-calendar-total {
   margin: 16px 0;
-  font-size: 16px;
-  line-height: 24px;
+  font-size: 14px;
+  line-height: 20px;
   font-weight: 600;
 }
 
@@ -173,6 +173,8 @@
 }
 
 .attendance-calendar-month-heading > span {
+  font-size: 14px;
+  line-height: 20px;
   color: var(--attendance-calendar-blue);
   font-weight: 600;
 }
@@ -200,6 +202,8 @@
 .attendance-calendar-grid th {
   background: #f7f7f8;
   color: #646b76;
+  font-size: 13px;
+  line-height: 18px;
   font-weight: 500;
 }
 
@@ -263,11 +267,15 @@
 }
 
 .attendance-details-facts dt {
+  font-size: 13px;
+  line-height: 18px;
   color: var(--ui-muted-foreground);
 }
 
 .attendance-details-facts dd {
   margin: 0;
+  font-size: 14px;
+  line-height: 20px;
   font-weight: 600;
 }
 
@@ -282,11 +290,13 @@
 .attendance-details-list-heading h3 {
   margin: 0;
   font-size: 16px;
+  line-height: 24px;
 }
 
 .attendance-details-list-heading span {
   color: var(--ui-muted-foreground);
   font-size: 13px;
+  line-height: 18px;
 }
 
 .attendance-details-scroll {
@@ -326,12 +336,16 @@
   top: 0;
   z-index: 1;
   height: var(--attendance-details-heading-height);
+  font-size: 13px;
+  line-height: 18px;
   background: var(--ui-muted);
   white-space: nowrap;
 }
 
 .attendance-details-table td {
   height: var(--attendance-details-row-height);
+  font-size: 14px;
+  line-height: 20px;
 }
 
 .attendance-details-table td:has(> .status-badge) {
@@ -344,6 +358,11 @@
 
 .attendance-details-table :is(th, td):nth-child(3) {
   text-align: center;
+}
+
+.attendance-calendar-month-field > span {
+  font-size: 13px;
+  line-height: 18px;
 }
 
 .attendance-details-footer {
@@ -386,4 +405,23 @@
   .attendance-calendar-selection {
     border-bottom: 1px solid #dfe3e8;
   }
+}
+
+.admin-shell .attendance-range-filter :is(.date-filter-field, .form-error, .admin-info-notice),
+.admin-shell [aria-label='기간별 출석 기록'] > :is([role='alert'], [role='status']),
+.attendance-calendar-selection :is([role='alert'], [role='status']) {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.admin-shell .attendance-range-filter :is(input, select, button),
+.admin-shell .attendance-calendar-month-field select {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+:is(.attendance-calendar-member-choice, .attendance-details-table) .business-status,
+.admin-shell .attendance-range-filter .business-status {
+  font-size: 12px;
+  line-height: 18px;
 }

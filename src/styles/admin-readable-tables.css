@@ -219,7 +219,6 @@
 
 .attendance-calendar-workspace .attendance-member-columns > :not(:first-child) {
   text-align: center;
-  font-size: 12px;
 }
 
 .attendance-calendar-workspace .attendance-member-head {
@@ -227,7 +226,8 @@
   min-height: 32px;
   background: var(--ui-muted);
   color: var(--ui-muted-foreground);
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 18px;
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -248,8 +248,6 @@
     white-space: normal;
   }
   .attendance-calendar-workspace .attendance-member-columns > :not(:first-child) {
-    font-size: 11px;
-    line-height: 1.2;
     overflow-wrap: anywhere;
   }
   .attendance-member-columns .business-status {
