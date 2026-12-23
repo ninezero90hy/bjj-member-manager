@@ -54,7 +54,7 @@ export async function readAdminDashboard(
     session
       .prepare(
         `WITH active AS (${ACTIVE_MEMBERS}) SELECT active.id,active.name,active.endDate,
-        m.phone_last4 AS phoneLast4, m.registered_date AS registeredDate, ${MEMBER_SORT_COLUMNS},
+        m.phone, m.phone_last4 AS phoneLast4, m.registered_date AS registeredDate, ${MEMBER_SORT_COLUMNS},
         coalesce((SELECT q.product_name_snapshot FROM membership_purchases q WHERE q.id=active.purchaseId),
         (SELECT purchase.product_name_snapshot FROM membership_purchases purchase
           WHERE purchase.dojo_id=m.dojo_id AND purchase.member_id=m.id

@@ -55,12 +55,12 @@
 }
 
 .managed-member-directory .admin-directory-table {
-  min-width: 66rem;
+  min-width: 68rem;
   table-layout: fixed;
 }
 
 .managed-member-directory .admin-directory-table .directory-product {
-  width: 18%;
+  width: auto;
 }
 
 @media (max-width: 760px) {
@@ -201,9 +201,15 @@
   white-space: nowrap;
 }
 
+.attendance-range-filter .attendance-product-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  order: 1;
+}
+
 .attendance-calendar-workspace .attendance-member-columns {
   display: grid;
-  grid-template-columns: minmax(4rem, 1fr) 60px 54px 68px 40px 54px;
+  grid-template-columns: minmax(4rem, 1fr) 69px 54px 68px 40px 72px;
   gap: 0 10px;
   align-items: center;
   justify-content: stretch;
@@ -213,20 +219,22 @@
 
 .attendance-calendar-workspace .attendance-member-columns > :not(:first-child) {
   text-align: center;
-  font-size: 12px;
 }
 
 .attendance-calendar-workspace .attendance-member-head {
-  padding: 6px 12px 6px 15px;
-  min-height: 32px;
+  padding: 4px 12px 4px 15px;
+  min-height: 44px;
   background: var(--ui-muted);
   color: var(--ui-muted-foreground);
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 18px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 @media (min-width: 761px) {
   .attendance-calendar-list-area {
-    min-height: max(384px, var(--attendance-available-height, 352px));
+    min-height: max(396px, var(--attendance-available-height, 352px));
   }
   .attendance-calendar-members {
     overflow-x: auto;
@@ -240,8 +248,6 @@
     white-space: normal;
   }
   .attendance-calendar-workspace .attendance-member-columns > :not(:first-child) {
-    font-size: 11px;
-    line-height: 1.2;
     overflow-wrap: anywhere;
   }
   .attendance-member-columns .business-status {
@@ -285,7 +291,7 @@
 }
 
 .managed-member-directory .admin-directory-table th:first-child {
-  width: 10rem;
+  width: 11rem;
 }
 
 .managed-member-directory .admin-directory-table .directory-phone {
@@ -304,8 +310,19 @@
   padding-block: 8px;
 }
 
-.member-directory.managed-member-directory .admin-directory-table td:last-child {
+.member-directory.managed-member-directory .admin-directory-table td:first-child {
   padding-block: 1px;
+}
+
+.managed-member-directory .admin-directory-table :is(.directory-type, .directory-balance) {
+  width: 6rem;
+}
+
+.managed-member-directory .member-name-link {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  font-weight: 600;
 }
 
 .managed-member-directory .admin-directory-table :is(th, td) {

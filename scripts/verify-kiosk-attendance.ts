@@ -1210,6 +1210,94 @@ export async function verifyTypedAttendance(database: D1Database, actor: MemberA
     attendedWeekDays: 3,
   })
   assert.equal(detail.entries[1].contract, undefined)
+  const earlierDate = '2026-10-05'
+  const originalPeriod = 'typed-product-filter-earlier-period'
+  const sessionProductId = 'typed-product-filter-session-product'
+  const setEarlierSnapshot = (restore: boolean) => {
+    if (restore)
+      return database
+        .prepare(
+          'UPDATE attendances SET contract_period_id=NULL,contract_product_id=NULL,contract_type=NULL,remaining_sessions_after=NULL WHERE dojo_id=? AND member_id=? AND attendance_date=?',
+        )
+        .bind(dojoId, monthly.memberId, earlierDate)
+    return database
+      .prepare(
+        "UPDATE attendances SET contract_period_id=?,contract_product_id=?,contract_type='sessions',remaining_sessions_after=1 WHERE dojo_id=? AND member_id=? AND attendance_date=?",
+      )
+      .bind(originalPeriod, sessionProductId, dojoId, monthly.memberId, earlierDate)
+  }
+  await database.batch([
+    database
+      .prepare(
+        "INSERT INTO membership_products (id,dojo_id,name,membership_type,weekly_attendance_days,total_sessions,created_at,updated_at) VALUES(?,?,?,'sessions',NULL,5,?,?)",
+      )
+      .bind(sessionProductId, dojoId, '가상 이전 횟수권', ATTENDANCE_NOW, ATTENDANCE_NOW),
+    database
+      .prepare(
+        "INSERT INTO membership_periods (id,dojo_id,member_id,start_date,end_date,membership_type,weekly_attendance_days,remaining_sessions,created_at,updated_at) VALUES(?,?,?,?,?,'sessions',NULL,1,?,?)",
+      )
+      .bind(
+        originalPeriod,
+        dojoId,
+        monthly.memberId,
+        earlierDate,
+        earlierDate,
+        ATTENDANCE_NOW,
+        ATTENDANCE_NOW,
+      ),
+    setEarlierSnapshot(false),
+  ])
+  try {
+    const byProduct = (productIds: string[], startDate = range.startDate) =>
+      readAdminAttendanceMembers(
+        database,
+        actor,
+        dojoId,
+        { ...range, startDate },
+        '',
+        true,
+        today,
+        ATTENDANCE_NOW,
+        monthly.memberId,
+        productIds,
+      )
+    for (const products of [[sessionProductId], [productId], [sessionProductId, productId], []]) {
+      const result = await byProduct(products)
+      const matching = result.members.filter((member) => member.memberId === monthly.memberId)
+      assert.equal(matching.length, 1)
+      assert.equal(matching[0].contract?.type, 'months')
+      assert.equal(matching[0].count, 3)
+      if (products.length === 1 && products[0] === sessionProductId)
+        assert.deepEqual(
+          result.members.map((member) => member.memberId),
+          [monthly.memberId],
+        )
+    }
+    const afterLastSession = await byProduct([sessionProductId], '2026-10-06')
+    assert.equal(afterLastSession.members.length, 0)
+    const snapshot = await readAdminAttendanceMemberRange(
+      database,
+      actor,
+      dojoId,
+      monthly.memberId,
+      range,
+      today,
+      ATTENDANCE_NOW,
+    )
+    assert.deepEqual(
+      snapshot.entries.map((entry) => entry.contract?.type),
+      ['months', undefined, 'sessions'],
+    )
+  } finally {
+    await database.batch([
+      setEarlierSnapshot(true),
+      database.prepare('DELETE FROM membership_periods WHERE id=?').bind(originalPeriod),
+      database.prepare('DELETE FROM membership_products WHERE id=?').bind(sessionProductId),
+    ])
+  }
+  console.log(
+    '#341 출석 당시 상품·현재 유형·기간 전체 횟수·기간 경계·복수 선택·미기록 자료 대조 통과.',
+  )
   await assert.rejects(
     () =>
       readAdminAttendanceMembers(

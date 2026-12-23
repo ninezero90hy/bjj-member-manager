@@ -102,7 +102,14 @@ test('서버 한국 날짜·집계·포함 경계와 회원 상세 경로를 표
         activeCount: 4,
         expiringCount: 2,
         members: [
-          { id: 'today', name: '오늘회원', endDate: today },
+          {
+            id: 'today',
+            name: '오늘회원',
+            endDate: today,
+            phone: '01012340000',
+            registeredDate: '2026-09-01',
+            productName: '5회권',
+          },
           {
             id: 'boundary',
             name: '경계회원 · 이름이 길어도 전체 내용을 표시하는 합성 회원',
@@ -151,7 +158,23 @@ test('서버 한국 날짜·집계·포함 경계와 회원 상세 경로를 표
     '/admin/suwon/members/boundary',
   )
   const expiryTable = page.getByRole('table', { name: '만료 예정 회원 목록' })
-  await expect(expiryTable.getByRole('columnheader')).toHaveCount(6)
+  await expect(expiryTable.getByRole('columnheader')).toHaveText([
+    '회원',
+    '남은 기간',
+    '회원권',
+    '종료일',
+    '전화번호',
+    '등록일',
+  ])
+  const todayRow = expiryTable.getByRole('row').filter({ hasText: '오늘회원' })
+  const fullPhone = todayRow.getByText('010-1234-0000', { exact: true })
+  await expect(fullPhone).toBeVisible()
+  await expect(todayRow.locator('a[href^="tel:"]')).toHaveCount(0)
+  expect(
+    await todayRow
+      .locator('td')
+      .evaluateAll((cells) => cells.map((cell) => cell.getAttribute('data-label'))),
+  ).toEqual(['회원', '남은 기간', '회원권', '종료일', '전화번호', '등록일'])
   await expect(
     expiryTable.getByRole('row').filter({ hasText: '오늘회원' }).getByRole('link'),
   ).toHaveCount(1)

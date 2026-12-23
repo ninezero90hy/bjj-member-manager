@@ -1,3 +1,4 @@
+import { INVALID_MEMBER_PHONE, parseMobilePhoneParts } from '../../src/domain/phone.ts'
 import type { D1Database } from '@cloudflare/workers-types'
 import {
   parseMemberEdit,
@@ -46,14 +47,18 @@ export function createMemberChangeStore(database: D1Database) {
     const edit = 'name' in input ? input : undefined
     const operation = edit ? 'member_edit' : 'member_withdraw'
     const memberBindings = [dojoId, memberId, input.version]
+    const memberCondition =
+      edit && !parseMobilePhoneParts(edit.phone)
+        ? { sql: `${CURRENT_MEMBER} AND phone = ?`, bindings: [...memberBindings, edit.phone] }
+        : { sql: CURRENT_MEMBER, bindings: memberBindings }
     const duplicateCondition =
       edit && identity && !identity.sameIdentity
         ? {
-            sql: `EXISTS (SELECT 1 FROM members WHERE ${CURRENT_MEMBER}
+            sql: `EXISTS (SELECT 1 FROM members WHERE ${memberCondition.sql}
           AND ((name = ? AND phone = ?) OR NOT EXISTS (SELECT 1 ${PEERS_WITH_PHONE}
             AND name NOT IN (SELECT value FROM json_each(?)))))`,
             bindings: [
-              ...memberBindings,
+              ...memberCondition.bindings,
               edit.name,
               edit.phone,
               dojoId,
@@ -63,8 +68,8 @@ export function createMemberChangeStore(database: D1Database) {
             ],
           }
         : {
-            sql: `EXISTS (SELECT 1 FROM members WHERE ${CURRENT_MEMBER})`,
-            bindings: memberBindings,
+            sql: `EXISTS (SELECT 1 FROM members WHERE ${memberCondition.sql})`,
+            bindings: memberCondition.bindings,
           }
     return commitBusinessMutation(
       database,
@@ -214,6 +219,8 @@ export function createMemberChangeStore(database: D1Database) {
             .first<{ name: string; phone: string; peerNames: string }>()
           // 첫 예약과 재조회 사이에 같은 키가 확정되면 저장된 영수증을 반환한다.
           if (!current) return change(actor, dojoId, memberId, edit, key, now, identity)
+          if (edit.phone !== current.phone && !parseMobilePhoneParts(edit.phone))
+            throw new AuthError(INVALID_MEMBER_PHONE.code, INVALID_MEMBER_PHONE.message)
           const sameIdentity =
             current.phone === edit.phone && kioskNameComparisonKey(current.name) === requestedName
           const knownNames = nonWithdrawnNames(current.peerNames)

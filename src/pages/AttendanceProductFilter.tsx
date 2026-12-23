@@ -14,11 +14,13 @@ export function AttendanceProductFilter({
   value,
   onChange,
   maxSelections,
+  descriptionId,
 }: {
   branchId: string
   value: string[]
   onChange: (value: string[]) => void
   maxSelections?: number
+  descriptionId?: string
 }) {
   const { session, refreshSession } = useAdminAuth()
   const version = session?.admin.version
@@ -118,6 +120,7 @@ export function AttendanceProductFilter({
         size="lg"
         className="attendance-product-trigger"
         aria-label={selectionLabel ? `회원권 상품, ${selectionLabel} 선택됨` : '회원권 상품, 전체'}
+        aria-describedby={descriptionId}
         aria-expanded={open}
         aria-haspopup="listbox"
         aria-controls={listId}

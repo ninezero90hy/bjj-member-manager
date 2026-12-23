@@ -1,3 +1,4 @@
+import { expectMemberPhone, fillMemberPhone, memberPhoneMiddle } from './member-phone-field.ts'
 import { expectMissingReason, expectRequiredReason } from './required-reason.ts'
 import { observeKioskSounds } from './kiosk-sound-fixture.ts'
 import { deviceStates } from './device-fixtures.ts'
@@ -571,8 +572,12 @@ for (const authenticated of [true, false]) {
       ['가상 마당', '만료'],
     ]) {
       await expect(
-        list.getByRole('row').filter({ hasText: name }).locator('.business-status:visible'),
-      ).toContainText(status)
+        list
+          .getByRole('row')
+          .filter({ hasText: name })
+          .locator('.business-status:visible')
+          .filter({ hasText: new RegExp(`^${status}$`) }),
+      ).toBeVisible()
     }
     await sort.selectOption('default')
     await expect(names).toHaveText(members.map(({ name }) => new RegExp(name)))
@@ -1796,7 +1801,7 @@ test('회원 전화번호는 목록·요약·작업 창·변경 이력에서 하
     await expect.poll(() => searches.includes(query)).toBe(true)
     await expect(page.getByRole('cell', { name: '010-1111-2222', exact: true })).toBeVisible()
   }
-  await page.getByRole('link', { name: `${profile.name} 상세 조회`, exact: true }).click()
+  await page.getByRole('link', { name: `${profile.name}`, exact: true }).click()
   await expect(page.locator('.member-summary-phone')).toHaveText('010-1111-2222')
   await page.getByRole('button', { name: '회원권 등록', exact: true }).click()
   const purchase = page.getByRole('dialog', { name: '회원권 등록', exact: true })
@@ -1804,7 +1809,7 @@ test('회원 전화번호는 목록·요약·작업 창·변경 이력에서 하
   await purchase.getByRole('button', { name: '닫기', exact: true }).click()
   await page.getByRole('button', { name: '회원 정보 수정', exact: true }).click()
   const editor = page.getByRole('dialog', { name: '회원 정보 수정', exact: true })
-  await expect(editor.getByLabel('전화번호', { exact: true })).toHaveValue('01011112222')
+  await expectMemberPhone(editor, '01011112222')
   await editor.getByRole('button', { name: '닫기', exact: true }).click()
   const table = page.getByRole('table', { name: '회원 정보 변경 내역', exact: true })
   const phone = table.getByRole('row').filter({
@@ -3256,21 +3261,21 @@ test('#287 수정한 이름과 전화번호가 중복되면 전화번호 아래�
   await page.getByRole('button', { name: '회원 정보 수정', exact: true }).click()
   const editor = page.getByRole('dialog', { name: '회원 정보 수정' })
   const name = editor.getByLabel('이름', { exact: true })
-  const phone = editor.getByLabel('전화번호', { exact: true })
+  const phone = memberPhoneMiddle(editor)
   const note = editor.getByRole('textbox', { name: '메모', exact: true })
   const save = editor.getByRole('button', { name: '저장', exact: true })
   await name.fill('가상 중복 회원')
-  await phone.fill('01012345789')
+  await fillMemberPhone(editor, '01012345789')
   await note.fill('보존된 가상 메모')
   await save.click()
   await expect(phone).toHaveAccessibleDescription(
     '같은 이름과 전화번호로 등록된 회원이 있습니다. 회원 목록에서 확인해주세요.',
   )
   await expect(phone).toHaveAttribute('aria-invalid', 'true')
-  await expect(phone).toHaveValue('01012345789')
+  await expectMemberPhone(editor, '01012345789')
   await expect(name).toHaveValue('가상 중복 회원')
   await expect(note).toHaveValue('보존된 가상 메모')
-  await phone.fill('01012345790')
+  await fillMemberPhone(editor, '01012345790')
   await expect(phone).not.toHaveAttribute('aria-invalid')
   await save.click()
   await expect(editor).toHaveCount(0)
@@ -3304,13 +3309,12 @@ test('회원 정보 수정 모달은 닫기·탭 이동 후 초안과 포커스�
   await expect(editor).toBeVisible()
   await expect(editor).toHaveAttribute('data-state', 'open')
   const name = editor.getByLabel('이름', { exact: true })
-  const phone = editor.getByLabel('전화번호', { exact: true })
   await expect(editor.getByLabel('등록일', { exact: true })).toHaveCount(0)
   const note = editor.getByRole('textbox', { name: '메모', exact: true })
   await expect(name).toBeFocused()
-  await expect(phone).toHaveValue(member.phone)
+  await expectMemberPhone(editor, member.phone)
   await name.fill(draft.name)
-  await phone.fill(draft.phone)
+  await fillMemberPhone(editor, draft.phone)
   await note.fill(draft.note)
   await page.mouse.click(2, 2)
   await expect(editor).toBeVisible()
@@ -3350,7 +3354,7 @@ test('회원 정보 수정 모달은 닫기·탭 이동 후 초안과 포커스�
   await trigger.click()
   await expect(name).toBeFocused()
   await expect(name).toHaveValue(draft.name)
-  await expect(phone).toHaveValue(draft.phone)
+  await expectMemberPhone(editor, draft.phone)
   await expect(note).toHaveValue(draft.note)
   await expect(withdrawalConfirmation).toBeChecked()
   await editor.getByRole('button', { name: '취소', exact: true }).click()
@@ -3360,7 +3364,7 @@ test('회원 정보 수정 모달은 닫기·탭 이동 후 초안과 포커스�
   for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: width === 1280 ? 900 : 844 })
     await expect(name).toHaveValue(draft.name)
-    await expect(phone).toHaveValue(draft.phone)
+    await expectMemberPhone(editor, draft.phone)
     await expect(note).toHaveValue(draft.note)
     await expect(withdrawalConfirmation).toBeChecked()
     const bounds = await editor.boundingBox()
@@ -3460,10 +3464,9 @@ test('휴회 회원의 수정 모달은 busy·미확정 닫기를 막고 같은 
   await page.getByRole('button', { name: '회원 정보 수정', exact: true }).click()
   const editor = page.getByRole('dialog', { name: '회원 정보 수정', exact: true })
   const name = editor.getByLabel('이름', { exact: true })
-  const phone = editor.getByLabel('전화번호', { exact: true })
   const note = editor.getByRole('textbox', { name: '메모', exact: true })
   await name.fill(draft.name)
-  await phone.fill(draft.phone)
+  await fillMemberPhone(editor, draft.phone)
   await expect(editor.getByLabel('등록일', { exact: true })).toHaveCount(0)
   await note.fill(draft.note)
   await editor.getByRole('button', { name: '저장', exact: true }).click()
@@ -3489,7 +3492,7 @@ test('휴회 회원의 수정 모달은 busy·미확정 닫기를 막고 같은 
   }
   await expect(editor.getByRole('alert')).toContainText('저장 결과가 확정되지 않았습니다')
   await expect(name).toHaveValue(draft.name)
-  await expect(phone).toHaveValue(draft.phone)
+  await expectMemberPhone(editor, draft.phone)
   await expect(note).toHaveValue(draft.note)
   await expect(name).toBeDisabled()
   await expect(editor.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
@@ -3860,7 +3863,7 @@ test('다른 회원으로 이동하면 이전 회원 요약·초안을 제거하
     .fill('이전 회원의 저장하지 않은 합성 초안')
   await previousEditor.getByRole('button', { name: '취소', exact: true }).click()
   await page.getByRole('link', { name: '회원 목록', exact: true }).click()
-  await page.getByRole('link', { name: `${nextMember.name} 상세 조회`, exact: true }).click()
+  await page.getByRole('link', { name: `${nextMember.name}`, exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/members/${nextMember.id}$`))
   await expect(page.getByRole('heading', { name: nextMember.name, exact: true })).toBeVisible()
   await expect(
@@ -3872,7 +3875,7 @@ test('다른 회원으로 이동하면 이전 회원 요약·초안을 제거하
   )
   await page.getByRole('button', { name: '회원 정보 수정', exact: true }).click()
   const nextEditor = page.getByRole('dialog', { name: '회원 정보 수정', exact: true })
-  await expect(nextEditor.getByLabel('전화번호', { exact: true })).toHaveValue(nextMember.phone)
+  await expectMemberPhone(nextEditor, nextMember.phone)
   await expect(nextEditor.getByRole('textbox', { name: '메모', exact: true })).toHaveValue(
     nextMember.note,
   )
@@ -3978,7 +3981,7 @@ test('회원 등록 모달은 저장 전 초안과 포커스를 보존하고 좁
   await expect(notice.locator('svg')).toHaveAttribute('aria-hidden', 'true')
   await expect(dialog.getByText('가족과 같은 번호를 사용할 수 있습니다.')).toHaveCount(0)
   const name = dialog.getByLabel('이름', { exact: true })
-  const phone = dialog.getByLabel('전화번호', { exact: true })
+  const phone = memberPhoneMiddle(dialog)
   await expect(phone).not.toHaveAttribute('aria-describedby')
   const registeredDate = dialog.getByLabel('등록일', { exact: true })
   const note = dialog.getByRole('textbox', { name: '메모', exact: true })
@@ -3990,7 +3993,7 @@ test('회원 등록 모달은 저장 전 초안과 포커스를 보존하고 좁
   expect(registrationRequests).toHaveLength(0)
   await name.fill(draft.name)
   await expect(name).not.toHaveAttribute('aria-invalid')
-  await phone.fill(draft.phone)
+  await fillMemberPhone(dialog, draft.phone)
   await registeredDate.fill(draft.registeredDate)
   await note.fill(draft.note)
   const close = dialog.getByRole('button', { name: '닫기', exact: true })
@@ -4006,7 +4009,7 @@ test('회원 등록 모달은 저장 전 초안과 포커스를 보존하고 좁
   await trigger.click()
   await expect(name).toBeFocused()
   await expect(name).toHaveValue(draft.name)
-  await expect(phone).toHaveValue(draft.phone)
+  await expectMemberPhone(dialog, draft.phone)
   await expect(registeredDate).toHaveValue(draft.registeredDate)
   await expect(note).toHaveValue(draft.note)
   await dialog.getByRole('button', { name: '취소', exact: true }).click()
@@ -4016,7 +4019,7 @@ test('회원 등록 모달은 저장 전 초안과 포커스를 보존하고 좁
   for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: width === 1280 ? 900 : 844 })
     await expect(name).toHaveValue(draft.name)
-    await expect(phone).toHaveValue(draft.phone)
+    await expectMemberPhone(dialog, draft.phone)
     await expect(registeredDate).toHaveValue(draft.registeredDate)
     await expect(note).toHaveValue(draft.note)
     const headingBounds = await heading.boundingBox()
@@ -4060,7 +4063,7 @@ test('회원 등록의 확정 입력 거절은 수정과 모달 닫기를 다시
   const dialog = page.getByRole('dialog', { name: '회원 등록', exact: true })
   const name = dialog.getByLabel('이름', { exact: true })
   await name.fill(member.name)
-  await dialog.getByLabel('전화번호', { exact: true }).fill('010-1111-5678')
+  await fillMemberPhone(dialog, '010-1111-5678')
   await dialog.getByRole('button', { name: '저장', exact: true }).click()
   await expect(dialog.getByRole('alert')).toContainText('저장 입력을 확인해주세요.')
   await expect(name).toBeEnabled()
@@ -4072,7 +4075,7 @@ test('회원 등록의 확정 입력 거절은 수정과 모달 닫기를 다시
   await expect(trigger).toBeFocused()
   await trigger.click()
   await expect(name).toHaveValue('확정 거절 후 수정 이름')
-  await expect(dialog.getByLabel('전화번호', { exact: true })).toHaveValue('010-1111-5678')
+  await expectMemberPhone(dialog, '010-1111-5678')
   expect(registrationRequests).toEqual([
     { name: member.name, phone: member.phone, registeredDate: directory.today, note: '' },
   ])
@@ -4103,15 +4106,15 @@ for (const { code, message } of [
     await page.getByRole('button', { name: '회원 등록', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: '회원 등록', exact: true })
     const name = dialog.getByLabel('이름', { exact: true })
-    const phone = dialog.getByLabel('전화번호', { exact: true })
+    const phone = memberPhoneMiddle(dialog)
     const save = dialog.getByRole('button', { name: '저장', exact: true })
     await name.fill(member.name)
-    await phone.fill(member.phone)
+    await fillMemberPhone(dialog, member.phone)
     await save.click()
     await expect(dialog.getByRole('alert')).toContainText(message)
     await expect(phone).toHaveAccessibleDescription(new RegExp(message))
     await expect(name).toHaveValue(member.name)
-    await expect(phone).toHaveValue(member.phone)
+    await expectMemberPhone(dialog, member.phone)
     await expect(dialog.getByRole('button', { name: '닫기', exact: true })).toBeEnabled()
     await name.fill('수정한 가상 이름')
     await save.click()
@@ -4158,7 +4161,7 @@ test('등록 확정 뒤 상세 조회를 기다리는 동안 다시 등록할 �
     await trigger.click()
     const dialog = page.getByRole('dialog', { name: '회원 등록', exact: true })
     await dialog.getByLabel('이름', { exact: true }).fill(member.name)
-    await dialog.getByLabel('전화번호', { exact: true }).fill(member.phone)
+    await fillMemberPhone(dialog, member.phone)
     await dialog.getByLabel('메모', { exact: true }).fill(member.note)
     await dialog.getByRole('button', { name: '저장', exact: true }).click()
     await expect.poll(() => profileRequested).toBe(true)
@@ -4232,7 +4235,7 @@ test('미확정 등록은 같은 키로 확인하고 성공 후 직접 상세와
   const dialog = page.getByRole('dialog', { name: '회원 등록', exact: true })
   const form = dialog.getByRole('region', { name: '회원 등록', exact: true })
   await form.getByLabel('이름', { exact: true }).fill(member.name)
-  await form.getByLabel('전화번호', { exact: true }).fill('010-1111-5678')
+  await fillMemberPhone(form, '010-1111-5678')
   await form.getByLabel('메모', { exact: true }).fill(member.note)
   await form.getByRole('button', { name: '저장', exact: true }).click()
   await expect(form.getByRole('alert')).toContainText('확정되지 않았습니다')
@@ -4752,7 +4755,7 @@ test('수정 충돌 후 최신 조회하고 전화번호 저장·탈퇴 상태�
   await page.getByRole('button', { name: '회원 정보 수정', exact: true }).click()
   const panel = page.getByRole('dialog', { name: '회원 정보 수정', exact: true })
   await expectDialogActions(page, panel, true)
-  await panel.getByLabel('전화번호', { exact: true }).fill('01099991234')
+  await fillMemberPhone(panel, '01099991234')
   await panel.getByRole('button', { name: '저장', exact: true }).click()
   const warning = page.getByRole('alertdialog', { name: '이번 변경은 저장되지 않았어요.' })
   const confirm = warning.getByRole('button', { name: '최신 정보 확인', exact: true })
@@ -4767,7 +4770,7 @@ test('수정 충돌 후 최신 조회하고 전화번호 저장·탈퇴 상태�
   await confirm.click()
   await expect(warning).toHaveCount(0)
   await expect(panel.getByRole('alert')).toHaveCount(0)
-  await expect(panel.getByLabel('전화번호', { exact: true })).toHaveValue('01099991234')
+  await expectMemberPhone(panel, '01099991234')
   await expect(panel.getByRole('button', { name: '저장', exact: true })).toBeDisabled()
   const refresh = panel.getByRole('button', { name: '최신 정보 다시 조회', exact: true })
   await expect(refresh).toBeFocused()
@@ -4776,7 +4779,7 @@ test('수정 충돌 후 최신 조회하고 전화번호 저장·탈퇴 상태�
   await expect(panel).not.toBeVisible()
   await expect(page.getByRole('heading', { name: '다른 관리자의 변경', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '회원 정보 수정', exact: true }).click()
-  await panel.getByLabel('전화번호', { exact: true }).fill('01099991234')
+  await fillMemberPhone(panel, '01099991234')
   await panel.getByRole('button', { name: '저장', exact: true }).click()
   await expect(panel).not.toBeVisible()
   await expect(page.getByRole('region', { name: '회원 요약', exact: true })).toContainText(
@@ -4793,13 +4796,13 @@ test('수정 충돌 후 최신 조회하고 전화번호 저장·탈퇴 상태�
   await expect(audit.getByText('010-9999-1234', { exact: true })).toBeVisible()
   expect(attempts).toBe(2)
   await page.getByRole('button', { name: '회원 정보 수정', exact: true }).click()
-  await expect(panel.getByLabel('전화번호', { exact: true })).toHaveValue('01099991234')
+  await expectMemberPhone(panel, '01099991234')
   await expect(panel.getByRole('button', { name: '탈퇴 처리', exact: true })).toBeDisabled()
   await panel.getByRole('checkbox').check()
   await panel.getByRole('button', { name: '탈퇴 처리', exact: true }).click()
   try {
     await expect.poll(() => withdrawals.length).toBe(1)
-    await expect(panel.getByLabel('전화번호', { exact: true })).toBeDisabled()
+    await expect(memberPhoneMiddle(panel)).toBeDisabled()
     await expect(panel.getByRole('button', { name: '탈퇴 처리', exact: true })).toBeDisabled()
     await expect(
       panel.getByRole('button', { name: '같은 요청 다시 확인', exact: true }),
@@ -4812,7 +4815,7 @@ test('수정 충돌 후 최신 조회하고 전화번호 저장·탈퇴 상태�
     releaseWithdrawal?.()
   }
   await expect(panel.getByRole('alert')).toContainText('저장 결과가 확정되지 않았습니다')
-  await expect(panel.getByLabel('전화번호', { exact: true })).toHaveValue('01099991234')
+  await expectMemberPhone(panel, '01099991234')
   await expect(panel.getByRole('checkbox')).toBeChecked()
   await expect(panel.getByRole('button', { name: '취소', exact: true })).toBeDisabled()
   await expect(panel.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
@@ -7179,7 +7182,7 @@ test('회원 정렬은 응답 대기 중인 검색을 유지하고 상세에서 
     await route.fulfill({ json: { ...directory, members: [member, other] } })
   })
   await page.goto('/admin/suwon/members')
-  const rows = page.getByRole('row').filter({ has: page.getByRole('link', { name: /상세 조회$/ }) })
+  const rows = page.locator('.admin-directory-table tbody tr')
   const sort = page.getByRole('combobox', { name: '정렬', exact: true })
   const search = page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })
   try {
@@ -7199,7 +7202,7 @@ test('회원 정렬은 응답 대기 중인 검색을 유지하고 상세에서 
   }
   await expect(sort).toBeEnabled()
   await expect(sort).toHaveValue('registered')
-  await page.getByRole('link', { name: `${member.name} 상세 조회`, exact: true }).click()
+  await page.getByRole('link', { name: `${member.name}`, exact: true }).click()
   const back = page.getByRole('main').getByRole('link', { name: '회원 목록', exact: true })
   await back.click()
   await expect(sort).toHaveValue('registered')
@@ -7254,7 +7257,7 @@ for (const width of [390, 1280]) {
     await expect(longCell).toHaveText(longMember.name)
     expect(await longCell.evaluate(isEllipsized)).toBe(true)
     expect(await shortCell.evaluate(isEllipsized)).toBe(false)
-    await page.getByRole('link', { name: longMember.name + ' 상세 조회', exact: true }).click()
+    await page.getByRole('link', { name: longMember.name, exact: true }).click()
     const heading = page.getByRole('heading', { name: longMember.name, exact: true })
     await expect(heading).toBeVisible()
     expect(await heading.evaluate(isEllipsized)).toBe(true)
@@ -8264,4 +8267,131 @@ test('#317 결제 목록에서 미확인 결제일을 정정하고 변경 이력
   await expect(page.getByText('미확인 → 2026-10-06', { exact: true })).toBeVisible()
   await expect(page.getByText('영수증 확인', { exact: true })).toBeVisible()
   await expect(page.getByText('정정 관리자', { exact: true })).toBeVisible()
+})
+
+test('#340 회원 등록은 두 전체 붙여넣기 형식과 오류 위치를 지원한다', async ({ page }) => {
+  await mockSession(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) =>
+    route.fulfill({ json: directory }),
+  )
+  let requests = 0
+  await page.route('**/api/admin/dojos/rouge-suwon/members', (route) => {
+    requests += 1
+    expect(route.request().postDataJSON()).toMatchObject({ phone: '0171234567' })
+    return route.fulfill({ status: 400, json: { code: 'INVALID_INPUT' } })
+  })
+  await page.goto('/admin/suwon/members')
+  await page.getByRole('button', { name: '회원 등록', exact: true }).click()
+  const form = page.getByRole('dialog', { name: '회원 등록', exact: true })
+  const group = form.getByRole('group', { name: '전화번호', exact: true })
+  const prefix = group.getByRole('combobox')
+  const middle = memberPhoneMiddle(group)
+  await expect(prefix).toHaveValue('010')
+  await expect(prefix.locator('option')).toHaveText(['010', '011', '016', '017', '018', '019'])
+  await form.getByLabel('이름', { exact: true }).fill('가상 전화 입력')
+  await middle.fill('123')
+  await group.getByRole('textbox', { name: '전화번호 마지막' }).fill('4567')
+  await expect(group.getByRole('alert')).toHaveCount(0)
+  await form.getByLabel('등록일', { exact: true }).focus()
+  await expect(middle).toHaveAccessibleDescription('가운데 번호를 4자리로 입력해주세요.')
+  await form.getByRole('button', { name: '저장', exact: true }).click()
+  expect(requests).toBe(0)
+
+  for (const value of ['0171234567', '017-123-4567']) {
+    await middle.evaluate((input, number) => {
+      const clipboardData = new DataTransfer()
+      clipboardData.setData('text/plain', number)
+      input.dispatchEvent(
+        new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }),
+      )
+    }, value)
+    await expectMemberPhone(group, '0171234567')
+  }
+  await expect(group.getByRole('alert')).toHaveCount(0)
+  expect(await group.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+  await form.getByRole('button', { name: '저장', exact: true }).click()
+  await expect(form.getByRole('alert')).toContainText('저장 입력을 확인해주세요.')
+  expect(requests).toBe(1)
+})
+
+test('#340 기존 유선번호는 바로 세 칸에 보이고 메모 저장 때 그대로 전송된다', async ({ page }) => {
+  const existing = { ...member, phone: '020000000' }
+  await mockMemberDetail(page, existing)
+  const saves: unknown[] = []
+  await page.route(`**/api/admin/dojos/${member.branchId}/members/${member.id}`, (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback()
+    saves.push(route.request().postDataJSON())
+    return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 2 } })
+  })
+  await page.goto(`/admin/suwon/members/${member.id}`)
+  await page.getByRole('button', { name: '회원 정보 수정', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '회원 정보 수정' })
+  await expectMemberPhone(dialog, existing.phone)
+  await memberPhoneMiddle(dialog).fill('123')
+  const save = dialog.getByRole('button', { name: '저장', exact: true })
+  await save.click()
+  await expect(dialog.getByRole('alert')).toContainText('휴대전화 앞번호를 선택해주세요.')
+  expect(saves).toHaveLength(0)
+  await memberPhoneMiddle(dialog).fill('000')
+  await dialog.getByRole('textbox', { name: '메모', exact: true }).fill('가상 메모 수정')
+  await save.click()
+  await expect(dialog).toHaveCount(0)
+  expect(saves).toEqual([
+    expect.objectContaining({ phone: existing.phone, note: '가상 메모 수정' }),
+  ])
+})
+
+test('#329 회원 관리 표와 카드는 확정한 열 순서와 회원권 정보를 표시한다', async ({ page }) => {
+  const sessions = {
+    ...member,
+    name: '가상 횟수권 회원',
+    status: 'expired' as const,
+    membership: previousPurchasePeriod('sessions', '2026-09-30', '2026-09-01', 0),
+  }
+  const monthly = {
+    ...member,
+    id: 'monthly-upcoming',
+    name: '가상 이용 예정',
+    status: 'upcoming' as const,
+    membership: previousPurchasePeriod('months', '2026-11-07', '2026-10-08'),
+  }
+  await mockMemberDetail(page, sessions)
+  await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) =>
+    route.fulfill({ json: { ...directory, members: [sessions, monthly] } }),
+  )
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/admin/suwon/members')
+  const table = page.locator('.admin-directory-table')
+  const columns = [
+    '회원',
+    '상태',
+    '회원권 유형',
+    '회원권 상품',
+    '시작일',
+    '종료일',
+    '남은 횟수',
+    '전화번호',
+    '등록일',
+  ]
+  await expect(table.getByRole('columnheader')).toHaveText(columns)
+  const expired = table.getByRole('row').filter({ hasText: sessions.name })
+  await expect(expired.getByRole('cell').nth(2)).toHaveText('횟수권')
+  await expect(expired.getByRole('cell').nth(4)).toHaveText('2026-09-01')
+  await expect(expired.getByRole('cell').nth(6)).toHaveText('0회')
+  const upcoming = table.getByRole('row').filter({ hasText: monthly.name })
+  await expect(upcoming.getByRole('cell').nth(1)).toHaveText('이용 예정')
+  await expect(upcoming.getByRole('cell').nth(2)).toHaveText('개월권')
+  await expect(upcoming.getByRole('cell').nth(4)).toHaveText('2026-10-08')
+  await expect(upcoming.getByRole('cell').nth(6)).toHaveText('—')
+  await page.setViewportSize({ width: 390, height: 844 })
+  const card = page.locator('.managed-member-card').filter({ hasText: sessions.name })
+  await expect(card.locator('dt')).toHaveText(columns.slice(1))
+  await expect(card.getByRole('link')).toHaveCount(1)
+  const name = card.getByRole('link', { name: sessions.name, exact: true })
+  await expect(name).toHaveCSS('text-decoration-line', 'underline')
+  await name.focus()
+  await expect(name).toHaveCSS('outline-style', 'solid')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(new RegExp('/members/' + sessions.id + '$'))
 })

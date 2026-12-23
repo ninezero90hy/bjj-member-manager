@@ -1,3 +1,6 @@
+import { BusinessStatusBadge } from '../components/ui/badge'
+import { useMemberPhoneField } from '../hooks/useMemberPhoneField'
+import { MemberPhoneField } from '../components/MemberPhoneField'
 import { TruncatedText } from '../components/TruncatedText'
 import { useCompactAdminHeader } from '../hooks/useCompactAdminHeader'
 import { InfoNotice } from '../components/InfoNotice'
@@ -14,7 +17,7 @@ import { Table } from '../components/ui/table'
 import { Card } from '../components/ui/card'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { formatPhoneNumber } from '../domain/phone'
-import { ArrowLeft, ArrowRight, Search } from 'lucide-react'
+import { ArrowLeft, Search } from 'lucide-react'
 import {
   Link,
   useLocation,
@@ -51,22 +54,33 @@ const DIRECTORY_COLUMNS: {
   render: (member: ManagedMember) => ReactNode
 }[] = [
   {
-    label: '전화번호',
-    className: 'directory-phone',
-    render: (member) => formatPhoneNumber(member.phone),
+    label: '상태',
+    className: 'directory-status',
+    render: (member) => <AdminStatusBadge status={member.status} />,
   },
-  { label: '등록일', className: 'directory-date', render: (member) => member.registeredDate },
   {
-    label: '회원권',
+    label: '회원권 유형',
+    className: 'directory-type',
+    render: ({ membership }) => {
+      if (membership?.terms?.type === 'sessions')
+        return <BusinessStatusBadge>횟수권</BusinessStatusBadge>
+      if (membership?.terms?.type === 'months')
+        return <BusinessStatusBadge>개월권</BusinessStatusBadge>
+      return '—'
+    },
+  },
+  {
+    label: '회원권 상품',
     className: 'directory-product',
     render: (member) => <TruncatedText text={member.membership?.productName ?? '—'} />,
   },
   {
-    label: '이용 시작일',
+    label: '시작일',
     className: 'directory-date',
     render: ({ membership, status }) => {
-      if (status !== 'upcoming') return '—'
-      return membership?.schedules?.[0]?.startDate ?? membership?.startDate ?? '—'
+      if (status === 'upcoming' && membership?.schedules?.[0])
+        return membership.schedules[0].startDate
+      return membership?.startDate ?? '—'
     },
   },
   {
@@ -75,17 +89,19 @@ const DIRECTORY_COLUMNS: {
     render: (member) => member.membership?.endDate ?? '—',
   },
   {
-    label: '상태',
-    className: 'directory-status',
-    render: (member) => <AdminStatusBadge status={member.status} />,
-  },
-  {
     label: '남은 횟수',
+    className: 'directory-balance',
     render: (member) => {
       const terms = member.membership?.terms
       return terms?.type === 'sessions' ? terms.remainingSessions + '회' : '—'
     },
   },
+  {
+    label: '전화번호',
+    className: 'directory-phone',
+    render: (member) => formatPhoneNumber(member.phone),
+  },
+  { label: '등록일', className: 'directory-date', render: (member) => member.registeredDate },
 ]
 
 const memberStateLabels = { ...statusLabels, withdrawn: '탈퇴' }
@@ -211,9 +227,10 @@ function MemberRegistrationForm({
   const branch = useBranch()
   const navigate = useNavigate()
   const registration = useMemberRegistration(branch.id)
-  const [input, setInput] = useState({ name: '', phone: '', registeredDate: today, note: '' })
+  const [input, setInput] = useState({ name: '', registeredDate: today, note: '' })
+  const phone = useMemberPhoneField()
   const errorId = useId()
-  function editField(field: keyof MemberRegistration, value: string) {
+  function editField(field: keyof typeof input, value: string) {
     setInput((current) => ({ ...current, [field]: value }))
     registration.clearFieldError(field)
   }
@@ -246,7 +263,9 @@ function MemberRegistrationForm({
           noValidate
           onSubmit={(event) => {
             event.preventDefault()
-            void registration.submit(input).then((member) => {
+            const number = phone.validate()
+            if (number === undefined && input.name.trim()) return
+            void registration.submit({ ...input, phone: number ?? '' }).then((member) => {
               if (!member) return
               onRegistered()
               void navigate(`/admin/${branch.slug}/members/${member.id}`)
@@ -267,20 +286,13 @@ function MemberRegistrationForm({
               />
               {fieldError('name')}
             </label>
-            <label>
-              전화번호
-              <Input
-                disabled={registration.locked}
-                required
-                type="tel"
-                maxLength={32}
-                {...errorAttributes('phone')}
-                value={input.phone}
-                onChange={(event) => editField('phone', event.target.value)}
-                aria-label="전화번호"
-              />
-              {fieldError('phone')}
-            </label>
+            <MemberPhoneField
+              field={phone}
+              onEdit={() => registration.clearFieldError('phone')}
+              serverError={
+                registration.error?.field === 'phone' ? registration.error.message : undefined
+              }
+            />
             <label>
               등록일
               <Input
@@ -373,13 +385,11 @@ export function ManagedMembersPage() {
   function detailLink(member: ManagedMember) {
     return (
       <Link
-        className="table-link"
-        aria-label={member.name + ' 상세 조회'}
-        to={'/admin/' + branch.slug + '/members/' + member.id}
+        className="member-name-link"
+        to={'/admin/' + branch.slug + '/members/' + encodeURIComponent(member.id)}
         state={{ memberList: { pathname: location.pathname, search: location.search } }}
       >
-        상세
-        <ArrowRight size={14} aria-hidden="true" />
+        <TruncatedText className="person-name" text={member.name} />
       </Link>
     )
   }
@@ -409,9 +419,7 @@ export function ManagedMembersPage() {
           <div className="managed-member-cards">
             {sorted.map((member) => (
               <article className="managed-member-card" key={member.id}>
-                <h3>
-                  <TruncatedText text={member.name} />
-                </h3>
+                <h3>{detailLink(member)}</h3>
                 <dl>
                   {DIRECTORY_COLUMNS.map(({ label, render }) => (
                     <div key={label}>
@@ -420,7 +428,6 @@ export function ManagedMembersPage() {
                     </div>
                   ))}
                 </dl>
-                {detailLink(member)}
               </article>
             ))}
           </div>
@@ -434,19 +441,15 @@ export function ManagedMembersPage() {
                     {label}
                   </th>
                 ))}
-                <th scope="col">상세 조회</th>
               </tr>
             </thead>
             <tbody>
               {sorted.map((member) => (
                 <tr key={member.id}>
-                  <td>
-                    <TruncatedText className="person-name" text={member.name} />
-                  </td>
+                  <td>{detailLink(member)}</td>
                   {DIRECTORY_COLUMNS.map(({ label, render }) => (
                     <td key={label}>{render(member)}</td>
                   ))}
-                  <td>{detailLink(member)}</td>
                 </tr>
               ))}
             </tbody>

@@ -1,3 +1,4 @@
+import { expectMemberPhone, fillMemberPhone } from './member-phone-field.ts'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { contrastRatio } from './colorContrast.js'
 import type { AdminSession } from '../../src/domain/admin.ts'
@@ -127,9 +128,7 @@ for (const width of [1280, 820, 390]) {
       expect(rowHeight).toBeGreaterThanOrEqual(44)
       expect(rowHeight).toBeLessThanOrEqual(48)
     }
-    const detailBounds = await table
-      .getByRole('link', { name: `${PROFILE.name} 상세 조회` })
-      .boundingBox()
+    const detailBounds = await table.getByRole('link', { name: `${PROFILE.name}` }).boundingBox()
     expect(detailBounds?.width).toBeGreaterThanOrEqual(44)
     expect(detailBounds?.height).toBeGreaterThanOrEqual(44)
     await capture(page, info, 'list-normal', width)
@@ -186,7 +185,7 @@ for (const width of [1280, 820, 390]) {
       await expect(name).toHaveCSS('font-size', width === 390 ? '16px' : '14px')
       await expect(name).toHaveCSS('line-height', width === 390 ? '24px' : '20px')
       await name.fill('가상 김수련')
-      await dialog.getByLabel('전화번호', { exact: true }).fill('01000001234')
+      await fillMemberPhone(dialog, '01000001234')
       await dialog.getByRole('textbox', { name: '메모', exact: true }).fill('저장 전 합성 메모')
       const endpoint = editing
         ? '**/api/admin/dojos/rouge-suwon/members/synthetic-wanted-member'
@@ -249,9 +248,10 @@ test('중립 입력·버튼의 기본 스타일과 native 등록 모달의 포�
   await expect(dialog).toHaveJSProperty('tagName', 'DIALOG')
   const field = dialog.getByLabel('이름', { exact: true })
   await expect(field).toBeFocused()
-  await expect(dialog.locator('[data-slot="input"]')).toHaveCount(4)
+  await expect(dialog.locator('[data-slot="input"]')).toHaveCount(5)
+  await expect(dialog.getByRole('combobox', { name: '전화번호 앞번호' })).toHaveValue('010')
   await expect(dialog.getByLabel('메모', { exact: true })).toHaveJSProperty('tagName', 'INPUT')
-  const fields = dialog.locator('[data-slot="input"]')
+  const fields = dialog.locator('[data-slot="input"], [data-slot="native-select"]')
   for (const input of await fields.all()) {
     expect((await input.boundingBox())?.height).toBeGreaterThanOrEqual(44)
   }
@@ -274,7 +274,7 @@ test('중립 필드의 식별 경계와 이름·전화·날짜·메모 포커스
   const background = await dialog.evaluate((element) => getComputedStyle(element).backgroundColor)
   expect(background).toBe('rgb(255, 255, 255)')
 
-  for (const label of ['이름', '전화번호', '등록일', '메모']) {
+  for (const label of ['이름', '전화번호 가운데', '전화번호 마지막', '등록일', '메모']) {
     const field = dialog.getByLabel(label, { exact: true })
     await field.focus()
     const appearance = await field.evaluate((element) => {
@@ -580,7 +580,7 @@ for (const width of [768, 390]) {
       name: longName,
       exact: true,
     })
-    const detail = directory.getByRole('link', { name: `${longName} 상세 조회`, exact: true })
+    const detail = directory.getByRole('link', { name: `${longName}`, exact: true })
     await expect(memberName).toBeInViewport()
     await expect(detail).toBeInViewport()
     expect((await memberName.boundingBox())?.width).toBeGreaterThanOrEqual(160)
@@ -644,9 +644,7 @@ for (const longName of ['가상 김수련 긴 이름 표시 확인', 'SyntheticL
     const dialog = page.getByRole('dialog', { name: '회원 정보 수정', exact: true })
     await expect(dialog.getByLabel('이름', { exact: true })).toBeFocused()
     await expect(dialog.getByLabel('이름', { exact: true })).toHaveValue(longName)
-    await expect(dialog.getByRole('textbox', { name: '전화번호', exact: true })).toHaveValue(
-      PROFILE.phone,
-    )
+    await expectMemberPhone(dialog, PROFILE.phone)
     await expect(dialog.locator('.member-dialog-phone')).toHaveCount(0)
     expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
       true,

@@ -1,3 +1,4 @@
+import { formatPhoneNumber } from '../domain/phone'
 import { TruncatedText } from '../components/TruncatedText'
 import { MemberSortControl } from '../components/MemberSortControl'
 import { useMemberSort } from '../hooks/useMemberSort'
@@ -99,11 +100,11 @@ export function ManagedDashboardPage() {
                     <thead>
                       <tr>
                         <th scope="col">회원</th>
-                        <th scope="col">전화번호</th>
-                        <th scope="col">등록일</th>
+                        <th scope="col">남은 기간</th>
                         <th scope="col">회원권</th>
                         <th scope="col">종료일</th>
-                        <th scope="col">남은 기간</th>
+                        <th scope="col">전화번호</th>
+                        <th scope="col">등록일</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -117,12 +118,6 @@ export function ManagedDashboardPage() {
                               <TruncatedText className="person-name" text={member.name} />
                             </Link>
                           </td>
-                          <td data-label="전화번호">{member.phoneLast4 ?? '—'}</td>
-                          <td data-label="등록일">{member.registeredDate ?? '—'}</td>
-                          <td data-label="회원권">
-                            <TruncatedText text={member.productName ?? '—'} />
-                          </td>
-                          <td data-label="종료일">{member.endDate}</td>
                           <td data-label="남은 기간">
                             {daysUntil(member.endDate, result.today) === 0 ? (
                               <BusinessStatusBadge tone="warning">오늘 만료</BusinessStatusBadge>
@@ -130,6 +125,16 @@ export function ManagedDashboardPage() {
                               `D-${daysUntil(member.endDate, result.today)}`
                             )}
                           </td>
+                          <td data-label="회원권">
+                            <TruncatedText text={member.productName ?? '—'} />
+                          </td>
+                          <td data-label="종료일">{member.endDate}</td>
+                          <td data-label="전화번호">
+                            {member.phone
+                              ? formatPhoneNumber(member.phone)
+                              : (member.phoneLast4 ?? '—')}
+                          </td>
+                          <td data-label="등록일">{member.registeredDate ?? '—'}</td>
                         </tr>
                       ))}
                     </tbody>

@@ -182,7 +182,7 @@ for (const viewport of [
     const windowY = await page.evaluate(() => scrollY)
     await list.focus()
     await list.press('End')
-    const last = list.getByRole('link', { name: '높이회원 24 상세 조회', exact: true })
+    const last = list.getByRole('link', { name: '높이회원 24', exact: true })
     await last.focus()
     await expect(last).toBeInViewport()
     expect(await list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
@@ -191,9 +191,7 @@ for (const viewport of [
       Math.abs((await header.evaluate((element) => element.getBoundingClientRect().top)) - top),
     ).toBeLessThan(2)
     await page.keyboard.press('Shift+Tab')
-    await expect(
-      list.getByRole('link', { name: '높이회원 23 상세 조회', exact: true }),
-    ).toBeFocused()
+    await expect(list.getByRole('link', { name: '높이회원 23', exact: true })).toBeFocused()
     await expect(
       page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }),
     ).toBeInViewport()
@@ -235,7 +233,7 @@ for (const width of [1280, 820]) {
     await expect(
       page.getByRole('row', { name: /다른이름|높이회원 만료|높이회원 다른상품/ }),
     ).toHaveCount(0)
-    const last = list.getByRole('link', { name: '높이회원 24 상세 조회', exact: true })
+    const last = list.getByRole('link', { name: '높이회원 24', exact: true })
     await last.focus()
     await list.evaluate((element) => {
       element.scrollLeft = element.scrollWidth
@@ -284,8 +282,8 @@ test('회원 짧음·빈결과·760↔761·320/390·낮은창·확대 흐름', a
     { width: 1280, height: 450 },
   ]) {
     await page.setViewportSize(viewport)
-    const last = list.getByRole('link', { name: '높이회원 24 상세 조회', exact: true })
-    const previous = list.getByRole('link', { name: '높이회원 23 상세 조회', exact: true })
+    const last = list.getByRole('link', { name: '높이회원 24', exact: true })
+    const previous = list.getByRole('link', { name: '높이회원 23', exact: true })
     await previous.focus()
     await previous.press('Tab')
     await expect(last).toBeFocused()
@@ -340,8 +338,8 @@ test('회원 짧음·빈결과·760↔761·320/390·낮은창·확대 흐름', a
     await expect(page.locator('footer')).toBeInViewport()
     await input.fill('높이회원')
     await expect(page.getByRole('row')).toHaveCount(26)
-    const last = list.getByRole('link', { name: '높이회원 24 상세 조회', exact: true })
-    await list.getByRole('link', { name: '높이회원 23 상세 조회', exact: true }).focus()
+    const last = list.getByRole('link', { name: '높이회원 24', exact: true })
+    await list.getByRole('link', { name: '높이회원 23', exact: true }).focus()
     await page.keyboard.press('Tab')
     await expect(last).toBeFocused()
     await expect(last).toBeInViewport()
@@ -426,8 +424,15 @@ for (const viewport of [
     const list = panel.locator('.dashboard-expiry-scroll')
     await expect(panel.getByRole('columnheader')).toHaveCount(6)
     await expect(panel.getByRole('columnheader', { name: '상태', exact: true })).toHaveCount(0)
-    await expect(panel.getByRole('columnheader').last()).toHaveText('남은 기간')
-    await expect(panel.getByRole('columnheader').last()).toBeVisible()
+    await expect(panel.getByRole('columnheader')).toHaveText([
+      '회원',
+      '남은 기간',
+      '회원권',
+      '종료일',
+      '전화번호',
+      '등록일',
+    ])
+    await expect(panel.getByRole('columnheader', { name: '남은 기간' })).toBeVisible()
     await expect(panel.getByRole('row').nth(1)).toContainText('0000')
     await expect(panel.getByRole('row').nth(1)).toContainText('—')
     const metrics = await panel.evaluate((element) => {
@@ -630,7 +635,8 @@ for (const viewport of [
     await page.setViewportSize(viewport)
     const panel = await attendance(page)
     const list = panel.getByRole('group', { name: '회원별 출석 목록', exact: true })
-    const budget = await list.evaluate((element) => {
+    const minimumListHeight = 44 + 8 * 44
+    const budget = await list.evaluate((element, minimumHeight) => {
       const panel = element.closest('.panel')!
       const main = panel.closest('main')!
       const footer = main.parentElement!.querySelector('footer')!
@@ -641,14 +647,16 @@ for (const viewport of [
         Number.parseFloat(getComputedStyle(panel).marginBottom) +
         Number.parseFloat(getComputedStyle(main).paddingBottom)
       return Math.max(
-        384,
+        minimumHeight,
         innerHeight - (bounds.top + scrollY) - footer.getBoundingClientRect().height - after,
       )
-    })
+    }, minimumListHeight)
     await expect
       .poll(async () => Math.abs((await list.evaluate((element) => element.clientHeight)) - budget))
       .toBeLessThanOrEqual(1)
-    expect(await list.evaluate((element) => element.clientHeight)).toBeGreaterThanOrEqual(384)
+    expect(await list.evaluate((element) => element.clientHeight)).toBeGreaterThanOrEqual(
+      minimumListHeight,
+    )
     if (viewport.height === 929) expect(budget).toBeGreaterThan(352)
     const before = await list.evaluate((element) => ({
       y: scrollY,
@@ -685,7 +693,7 @@ for (const viewport of [
     await page.setViewportSize({ width: 1280, height: 450 })
     await expect
       .poll(() => list.evaluate((element) => element.clientHeight))
-      .toBeGreaterThanOrEqual(384)
+      .toBeGreaterThanOrEqual(minimumListHeight)
     expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(
       true,
     )
@@ -860,7 +868,7 @@ visibleScrollbarTest.describe('검색 레이아웃 #216 · 폭을 차지하는 �
         )
         await search(
           () => input.fill('01000000024'),
-          () => expect(page.getByRole('link', { name: '높이회원 24 상세 조회' })).toBeVisible(),
+          () => expect(page.getByRole('link', { name: '높이회원 24' })).toBeVisible(),
         )
         await search(
           () => status.selectOption('active'),

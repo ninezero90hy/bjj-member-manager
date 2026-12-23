@@ -43,6 +43,7 @@ async function verifyDashboardExactSizes(database: D1Database, actor: MemberActo
         id: fixture.memberId,
         name: '출석검증회원',
         endDate: index === 0 ? today : '2040-01-08',
+        phone: '01099119918',
         phoneLast4: '9918',
         registeredDate: TODAY,
         updatedAt: ATTENDANCE_NOW,
@@ -92,6 +93,7 @@ export async function verifyAdminDashboardQueries(database: D1Database, actor: M
         id: fixture.memberId,
         name: '출석검증회원',
         endDate: index === 0 ? TODAY : '2026-10-14',
+        phone: '01099119918',
         phoneLast4: '9918',
         registeredDate: TODAY,
         updatedAt: ATTENDANCE_NOW,
@@ -752,16 +754,15 @@ export async function verifyAdminDashboardHttp(database: D1Database, rootActor: 
     ).status,
     404,
   )
-  assert.equal(
-    (
-      await adminDashboardResponse(
-        new Request(`${origin}/api/admin/dojos/rouge-gwangju/dashboard`, { headers }),
-        environment,
-        { now: () => new Date(ATTENDANCE_NOW) },
-      )
-    ).status,
-    403,
+  const foreignResponse = await adminDashboardResponse(
+    new Request(`${origin}/api/admin/dojos/rouge-gwangju/dashboard`, { headers }),
+    environment,
+    { now: () => new Date(ATTENDANCE_NOW) },
   )
+  assert.equal(foreignResponse.status, 403)
+  const foreignBody = await foreignResponse.text()
+  assert(!foreignBody.includes('phone'))
+  assert(!foreignBody.includes('01099119918'))
   const failure = new Proxy(database, {
     get(target, property, receiver) {
       if (property === 'withSession')

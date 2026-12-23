@@ -197,7 +197,7 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
   expect(dateAppearance.height).toBeGreaterThanOrEqual(MIN_CONTROL_HEIGHT)
   expect(dateAppearance.fontSize).toBe('16px')
   expect(dateAppearance.fontFamily).toContain('Pretendard')
-  expect(dateAppearance.labelFontSize).toBe('14px')
+  expect(dateAppearance.labelFontSize).toBe('13px')
   await date.focus()
   await date.press('ArrowRight')
   await expect(date).toHaveCSS('outline-width', '1px')

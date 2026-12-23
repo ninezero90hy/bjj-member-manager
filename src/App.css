@@ -2166,6 +2166,26 @@ body .settings-device-register:hover:not(:disabled) {
   }
 }
 
+.member-phone-field {
+  display: grid;
+  gap: 8px;
+  color: var(--ui-muted-foreground);
+  font-size: 14px;
+  line-height: 20px;
+}
+.member-phone-inputs {
+  display: grid;
+  grid-template-columns: minmax(72px, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+}
+.member-phone-inputs input {
+  min-width: 0;
+}
+.member-phone-field .form-error {
+  margin: 0;
+}
+
 .registration-fields label {
   display: grid;
   min-width: 0;
@@ -3534,10 +3554,6 @@ p.admin-info-notice {
   color: #245db0;
   font-size: 12px;
   line-height: 18px;
-}
-p.admin-info-notice.attendance-calendar-selection-prompt {
-  font-size: 14px;
-  line-height: 20px;
 }
 .admin-info-notice > svg {
   flex: none;

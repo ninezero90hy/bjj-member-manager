@@ -1,3 +1,4 @@
+import { INVALID_MEMBER_PHONE, parseMobilePhoneParts } from '../../src/domain/phone.ts'
 import type { D1Database } from '@cloudflare/workers-types'
 import { kioskNameComparisonKey } from '../../src/domain/kioskLookup.ts'
 import {
@@ -82,6 +83,7 @@ export function createMemberRegistrationStore(database: D1Database) {
       now: string,
     ): Promise<RegisteredMember> {
       const input = parseMemberRegistration(registration)
+      const validPhone = Boolean(parseMobilePhoneParts(input.phone))
       if (!IDEMPOTENCY_KEY_PATTERN.test(key))
         throw new AuthError('INVALID_INPUT', '저장 재시도 키를 확인해주세요.')
       const session = database.withSession('first-primary')
@@ -121,7 +123,7 @@ export function createMemberRegistrationStore(database: D1Database) {
               `INSERT INTO idempotency_requests
             (id, dojo_id, requester_admin_id, idempotency_key, request_hash, response_status, response_json, created_at, expires_at)
             SELECT ?, ?, ?, ?, ?, 201, ?, ?, ? WHERE ${CURRENT_MEMBER_ACTOR}
-            AND NOT EXISTS (SELECT 1 ${NON_WITHDRAWN_PHONE_MEMBERS}
+            AND ? AND NOT EXISTS (SELECT 1 ${NON_WITHDRAWN_PHONE_MEMBERS}
               AND name NOT IN (SELECT value FROM json_each(?)))
             ON CONFLICT(requester_admin_id, idempotency_key) WHERE requester_admin_id IS NOT NULL DO NOTHING`,
             )
@@ -135,6 +137,7 @@ export function createMemberRegistrationStore(database: D1Database) {
               now,
               new Date(Date.parse(now) + RESULT_LIFETIME_MS).toISOString(),
               ...authority,
+              validPhone ? 1 : 0,
               dojoId,
               input.phone,
               JSON.stringify(knownNames),
@@ -199,6 +202,8 @@ export function createMemberRegistrationStore(database: D1Database) {
           const result: unknown = JSON.parse(saved.responseJson)
           return registeredResult(result, dojoId)
         }
+        if (!validPhone)
+          throw new AuthError(INVALID_MEMBER_PHONE.code, INVALID_MEMBER_PHONE.message)
         knownNames = nonWithdrawnNames(saved.nonWithdrawnNamesJson)
         if (knownNames.some((name) => kioskNameComparisonKey(name) === requestedName))
           throw new AuthError(

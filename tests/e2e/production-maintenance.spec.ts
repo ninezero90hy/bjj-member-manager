@@ -1,3 +1,4 @@
+import { fillMemberPhone, memberPhoneMiddle } from './member-phone-field.ts'
 import { expect, test, type Page } from '@playwright/test'
 
 const headingPaused = '서비스 점검 중입니다.'
@@ -162,7 +163,7 @@ test('an already submitted form asks the administrator to verify its outcome bef
   await page.goto('/admin/suwon/members')
   await page.getByRole('button', { name: '회원 등록' }).click()
   await page.getByRole('textbox', { name: '이름', exact: true }).fill('가상 미확정')
-  await page.getByRole('textbox', { name: '전화번호', exact: true }).fill('01000001111')
+  await fillMemberPhone(page, '01000001111')
   await page.getByRole('button', { name: '저장', exact: true }).click()
   await expect(page.getByRole('heading', { name: headingPaused })).toBeVisible()
   await setState('open')
@@ -189,11 +190,9 @@ for (const scenario of ['closed draft', 'validation failure'] as const) {
       await expect(page.getByRole('dialog')).toHaveCount(0)
     }
     if (scenario === 'validation failure') {
+      await memberPhoneMiddle(page).fill('123')
       await page.getByRole('button', { name: '저장', exact: true }).click()
-      await expect(page.getByRole('textbox', { name: '전화번호', exact: true })).toHaveAttribute(
-        'aria-invalid',
-        'true',
-      )
+      await expect(memberPhoneMiddle(page)).toHaveAttribute('aria-invalid', 'true')
       await name.fill('가상 새 초안')
     }
     expect(submissionRequests).toBe(0)
