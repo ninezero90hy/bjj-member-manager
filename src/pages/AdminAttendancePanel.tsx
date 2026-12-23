@@ -142,7 +142,7 @@ function BranchAttendancePanel() {
   return (
     <Card asChild>
       <section
-        className="panel"
+        className="panel attendance-records-panel"
         aria-label="기간별 출석 기록"
         aria-busy={pending}
         onFocusCapture={(event) => {

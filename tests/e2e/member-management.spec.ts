@@ -572,8 +572,12 @@ for (const authenticated of [true, false]) {
       ['가상 마당', '만료'],
     ]) {
       await expect(
-        list.getByRole('row').filter({ hasText: name }).locator('.business-status:visible'),
-      ).toContainText(status)
+        list
+          .getByRole('row')
+          .filter({ hasText: name })
+          .locator('.business-status:visible')
+          .filter({ hasText: new RegExp(`^${status}$`) }),
+      ).toBeVisible()
     }
     await sort.selectOption('default')
     await expect(names).toHaveText(members.map(({ name }) => new RegExp(name)))

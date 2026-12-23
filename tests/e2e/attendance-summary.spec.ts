@@ -303,7 +303,7 @@ for (const width of [1280, 390]) {
     await expect(panel.getByText('기간 전체 출석 횟수', { exact: true })).toBeVisible()
     await expect(field).toHaveCSS('font-size', '14px')
     const periodLabel = panel.locator('label').filter({
-      has: panel.getByRole('combobox', { name: '조회 기간', exact: true }),
+      has: page.getByRole('combobox', { name: '조회 기간', exact: true }),
     })
     await expect(periodLabel).toHaveCSS('line-height', '18px')
     const fieldBounds = await field.boundingBox()
@@ -2350,8 +2350,9 @@ test('출석 모달의 5행 스크롤과 회원 목록 및 문서 스크롤을 �
   await records.hover()
   const modalTop = await dialog.evaluate((element) => element.scrollTop)
   const documentTop = await page.evaluate(() => window.scrollY)
+  const beforeWheel = await records.evaluate((element) => element.scrollTop)
   await page.mouse.wheel(0, 150)
-  await expect.poll(() => records.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+  await expect.poll(() => records.evaluate((element) => element.scrollTop)).toBe(beforeWheel + 150)
   expect(await dialog.evaluate((element) => element.scrollTop)).toBe(modalTop)
   expect(await page.evaluate(() => window.scrollY)).toBe(documentTop)
   await records.focus()

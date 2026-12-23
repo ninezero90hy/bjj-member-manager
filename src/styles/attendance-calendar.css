@@ -101,7 +101,7 @@
   border-left: 1px solid #dfe3e8;
 }
 
-.attendance-calendar-selection-prompt {
+.attendance-calendar-panel .attendance-calendar-selection-prompt {
   font-size: 13px;
   line-height: 18px;
 }
@@ -407,9 +407,13 @@
   }
 }
 
-.admin-shell .attendance-range-filter :is(.date-filter-field, .form-error, .admin-info-notice),
-.admin-shell [aria-label='기간별 출석 기록'] > :is([role='alert'], [role='status']),
-.attendance-calendar-selection :is([role='alert'], [role='status']) {
+.admin-shell
+  .attendance-range-filter
+  :is(.date-filter-field, .form-error, .admin-info-notice, .attendance-product-selection-summary),
+.admin-shell .attendance-records-panel > :is([role='alert'], [role='status']),
+.attendance-calendar-selection :is([role='alert'], [role='status']),
+.attendance-calendar-space > p,
+.attendance-details-dialog .admin-action-dialog-body > p {
   font-size: 13px;
   line-height: 18px;
 }
