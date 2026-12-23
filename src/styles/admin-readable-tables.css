@@ -21,6 +21,8 @@
   inset: auto;
   max-width: min(30rem, calc(100vw - 1rem));
   max-height: calc(100dvh - 1rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   margin: 0;
   padding: 8px 12px;
   border: 0;

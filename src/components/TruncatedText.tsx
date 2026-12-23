@@ -91,13 +91,15 @@ export function TruncatedText({ text, className }: { text: string; className?: s
       const fallbackHost = !useTopLayer && host !== document.body ? host : undefined
       const frame = fallbackHost?.getBoundingClientRect()
       const minLeft = Math.max(8, frame ? frame.left + 8 : 8)
+      const minTop = Math.max(8, frame ? frame.top + 8 : 8)
       const maxRight = Math.min(window.innerWidth - 8, frame ? frame.right - 8 : Infinity)
       const maxBottom = Math.min(window.innerHeight - 8, frame ? frame.bottom - 8 : Infinity)
+      bubble.style.maxHeight = Math.max(0, maxBottom - minTop) + 'px'
       const left = Math.max(minLeft, Math.min(bounds.left, maxRight - bubble.offsetWidth))
       const top =
         bounds.bottom + bubble.offsetHeight <= maxBottom
           ? bounds.bottom
-          : Math.max(frame ? frame.top + 8 : 8, bounds.top - bubble.offsetHeight)
+          : Math.max(minTop, bounds.top - bubble.offsetHeight)
       bubble.style.left = left - (frame?.left ?? 0) + (fallbackHost?.scrollLeft ?? 0) + 'px'
       bubble.style.top = top - (frame?.top ?? 0) + (fallbackHost?.scrollTop ?? 0) + 'px'
     }
@@ -110,14 +112,29 @@ export function TruncatedText({ text, className }: { text: string; className?: s
         return
       setHost(null)
     }
-    function closeOnEscape(event: KeyboardEvent) {
-      if (event.key !== 'Escape') return
+    function handleTooltipKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        setHost(null)
+        return
+      }
+      if (!focused.current || !bubble || bubble.scrollHeight <= bubble.clientHeight) return
+      const scrollOffsets: Partial<Record<string, number>> = {
+        Home: -bubble.scrollHeight,
+        End: bubble.scrollHeight,
+        PageUp: -bubble.clientHeight,
+        PageDown: bubble.clientHeight,
+      }
+      const offset = scrollOffsets[event.key]
+      if (offset === undefined) return
       event.preventDefault()
       event.stopPropagation()
-      setHost(null)
+      bubble.scrollTop += offset
     }
     const close = () => setHost(null)
-    const onScroll = () => {
+    const onScroll = (event: Event) => {
+      if (event.target === bubble) return
       if (focused.current) {
         place()
         return
@@ -125,12 +142,12 @@ export function TruncatedText({ text, className }: { text: string; className?: s
       close()
     }
     document.addEventListener('pointerdown', closeOutside, true)
-    window.addEventListener('keydown', closeOnEscape, true)
+    window.addEventListener('keydown', handleTooltipKey, true)
     window.addEventListener('scroll', onScroll, true)
     window.addEventListener('resize', close)
     return () => {
       document.removeEventListener('pointerdown', closeOutside, true)
-      window.removeEventListener('keydown', closeOnEscape, true)
+      window.removeEventListener('keydown', handleTooltipKey, true)
       window.removeEventListener('scroll', onScroll, true)
       window.removeEventListener('resize', close)
     }

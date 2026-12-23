@@ -1747,7 +1747,7 @@ async function openNavigationFixture(
   requests: Requests,
   options: {
     records?: boolean
-    longReason?: boolean
+    longReason?: string
     recordCount?: number
     rich?: boolean
     memberCount?: number
@@ -1801,8 +1801,7 @@ async function openNavigationFixture(
         attendanceDate: day,
         checkedInAt: `${day}T03:00:00.000Z`,
         source: index === 1 ? 'admin' : 'kiosk',
-        reason:
-          options.longReason && index === recordCount - 1 ? LONG_ATTENDANCE_REASON : manualReason,
+        reason: index === recordCount - 1 ? (options.longReason ?? manualReason) : manualReason,
         version: index === 0 ? 2 : 1,
         details: {
           registrantName: index === 1 ? '가상 관리자' : kioskName,
@@ -2408,7 +2407,7 @@ test('가로 스크롤바가 공간을 차지해도 출석 내역의 첫 다섯 
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
     const panel = await openNavigationFixture(page, emptyRequests(), {
       records: true,
-      longReason: true,
+      longReason: LONG_ATTENDANCE_REASON,
       recordCount: 5,
     })
     await applyRange(panel)
@@ -2441,7 +2440,7 @@ test('낮은 화면에서 마지막 출석 행과 긴 사유 및 닫기 버튼�
   await page.setViewportSize({ width: 1280, height: 400 })
   const panel = await openNavigationFixture(page, emptyRequests(), {
     records: true,
-    longReason: true,
+    longReason: LONG_ATTENDANCE_REASON,
   })
   await applyRange(panel)
   await panel.getByRole('button', { name: '가상회원01 출석 기록 보기' }).click()
@@ -2493,6 +2492,59 @@ test('낮은 화면에서 마지막 출석 행과 긴 사유 및 닫기 버튼�
   await page.keyboard.press('Enter')
   await expect(dialog).toBeHidden()
   await expect(trigger).toBeFocused()
+})
+
+test('팝오버 API 없이 좁은 출석 상세에서 긴 사유의 마지막 줄에 접근한다', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(HTMLElement.prototype, 'showPopover', {
+      configurable: true,
+      value: undefined,
+    })
+  })
+  await page.setViewportSize({ width: 390, height: 400 })
+  const longReason = LONG_ATTENDANCE_REASON.repeat(6).slice(0, 2_000).trim()
+  const panel = await openNavigationFixture(page, emptyRequests(), {
+    records: true,
+    longReason,
+  })
+  await applyRange(panel)
+  await panel.getByRole('button', { name: '가상회원01 출석 기록 보기' }).click()
+  await panel.getByRole('button', { name: '상세 기록 보기' }).click()
+  const dialog = page.getByRole('dialog', { name: '상세 출석 기록' })
+  const reason = dialog
+    .getByRole('cell', { name: longReason, exact: true })
+    .locator('.truncated-text')
+  await reason.scrollIntoViewIfNeeded()
+  await reason.focus()
+  const tooltip = dialog.getByRole('tooltip')
+  await expect(tooltip).toHaveText(longReason)
+  await expect(tooltip).not.toHaveAttribute('popover', 'manual')
+  await expect(tooltip).toBeInViewport({ ratio: 1 })
+  expect(await tooltip.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(
+    true,
+  )
+  await reason.press('End')
+  await expect
+    .poll(() =>
+      tooltip.evaluate((element) => {
+        const text = element.firstChild
+        if (!(text instanceof Text)) return false
+        const range = document.createRange()
+        range.setStart(text, text.length - 1)
+        range.setEnd(text, text.length)
+        const lastCharacter = range.getBoundingClientRect()
+        const bounds = element.getBoundingClientRect()
+        const frame = element.closest('[role="dialog"]')?.getBoundingClientRect()
+        return (
+          lastCharacter.top >= bounds.top &&
+          lastCharacter.bottom <= Math.min(bounds.bottom, frame?.bottom ?? innerHeight)
+        )
+      }),
+    )
+    .toBe(true)
+  await reason.press('Escape')
+  await expect(tooltip).toHaveCount(0)
+  await expect(dialog).toBeVisible()
 })
 
 test('상세 모달을 닫은 뒤 마지막 행과 문서 끝에서 상세를 다시 방문하지 않는다', async ({
