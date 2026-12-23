@@ -299,11 +299,14 @@ for (const outcome of ['uncertain-open', 'uncertain-closed', 'confirmed'] as con
     let writes = 0
     let allowRead = false
     let deferRead = false
+    let finishRead = () => {}
+    const pendingRead = new Promise<void>((resolve) => {
+      finishRead = resolve
+    })
     await page.route('**/api/admin/admins', async (route) => {
       if (writes && outcome === 'confirmed' && !allowRead) {
         deferRead = true
-        await route.abort()
-        return
+        await pendingRead
       }
       await route.fulfill({ json: { requests: [], admins: [target], dojos: [dojo] } })
     })
@@ -331,6 +334,7 @@ for (const outcome of ['uncertain-open', 'uncertain-closed', 'confirmed'] as con
     await setState('maintenance')
     await expect(page.getByRole('heading', { name: headingPaused })).toBeVisible()
     allowRead = true
+    finishRead()
     await setState('open')
     await expect(page.getByRole('heading', { name: '관리자 계정 관리' })).toBeVisible()
     const pendingNotice = page.getByText(/다시 처리하기 전에 저장 내역을 확인/)
