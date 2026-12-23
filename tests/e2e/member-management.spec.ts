@@ -2791,6 +2791,10 @@ for (const width of [1280, 390]) {
     await count.fill('3.5')
     await expect(count).toHaveAccessibleDescription('0, 1, 2처럼 숫자만 입력해 주세요.')
     await dialog.getByRole('button', { name: '취소', exact: true }).click()
+    await expect(dialog).toBeHidden()
+    await expect(open).toBeHidden()
+    await expect(page.getByRole('button', { name: '다른 처리', exact: true })).toBeFocused()
+    await openMembershipActions(page)
     await open.click()
     await expect(count).toHaveValue('2')
     await expect(reason).toHaveValue('')
@@ -7414,11 +7418,37 @@ test('#330 메뉴는 구매 안내 위에 뜨고 화면 높이에 맞춰 위치�
     .poll(() => menu.evaluate((element) => element.scrollHeight > element.clientHeight))
     .toBe(true)
   const originalPageScroll = await page.evaluate(() => window.scrollY)
-  const lastAction = menu.getByRole('button', { name: '남은 횟수 변경', exact: true })
-  await lastAction.focus()
-  await expect(lastAction).toBeInViewport()
+  for (const name of ['이용기간 변경', '환불 처리', '남은 횟수 변경']) {
+    await page.keyboard.press('Tab')
+    const action = menu.getByRole('button', { name, exact: true })
+    await expect(action).toBeFocused()
+    await expect(action).toBeInViewport()
+  }
+  expect(await menu.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
   expect(await page.evaluate(() => window.scrollY)).toBe(originalPageScroll)
   await page.screenshot({ path: testInfo.outputPath('floating-menu-short-viewport.png') })
+
+  await page.setViewportSize({ width: 1280, height: 180 })
+  await other.evaluate((element) => {
+    element.focus({ preventScroll: true })
+    window.scrollBy(0, element.getBoundingClientRect().top - 24)
+  })
+  const trigger = await other.boundingBox()
+  if (!trigger) throw new Error('다른 처리 버튼이 없습니다.')
+  await expect
+    .poll(async () => (await menu.boundingBox())?.y)
+    .toBeCloseTo(trigger.y + trigger.height + 6, 0)
+  await expect
+    .poll(() => menu.evaluate((element) => element.scrollHeight > element.clientHeight))
+    .toBe(true)
+  for (const name of ['이용기간 변경', '환불 처리', '남은 횟수 변경']) {
+    await page.keyboard.press('Tab')
+    const action = menu.getByRole('button', { name, exact: true })
+    await expect(action).toBeFocused()
+    await expect(action).toBeInViewport({ ratio: 0.95 })
+  }
+  await other.click()
+  await expect(menu).toBeHidden()
 })
 
 test.describe('#330 좁은 터치 화면', () => {
@@ -7443,6 +7473,10 @@ test.describe('#330 좁은 터치 화면', () => {
     expect(bounds.x).toBeGreaterThanOrEqual(0)
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(390)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    for (const name of ['이용기간 변경', '환불 처리', '남은 횟수 변경']) {
+      await page.keyboard.press('Tab')
+      await expect(menu.getByRole('button', { name, exact: true })).toBeFocused()
+    }
     await page.screenshot({ path: testInfo.outputPath('floating-menu-touch-390.png') })
     await page.getByRole('heading', { name: current.name, exact: true }).tap()
     await expect(menu).toBeHidden()
