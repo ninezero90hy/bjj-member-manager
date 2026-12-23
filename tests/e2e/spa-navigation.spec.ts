@@ -614,7 +614,7 @@ test('모바일 보호 이동은 메뉴 입력 후 업무 영역만 감춘다', 
     await expect(page.locator('main .page-skeleton[aria-hidden="true"]')).toBeVisible()
     await expect(page.getByRole('article', { name: '오늘 출석 인원' })).toHaveCount(0)
     auth.release()
-    await expect(page.getByRole('cell', { name: '가상 모바일 회원', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '가상 모바일 회원', exact: true })).toBeVisible()
   } finally {
     auth.release()
   }
@@ -1248,7 +1248,7 @@ test.describe('복귀 중 모바일 일반 메뉴', () => {
         expect(memberRequests).toBe(0)
         auth.release()
         await expect(
-          page.getByRole('cell', { name: '가상 총관리자 모바일 회원', exact: true }),
+          page.getByRole('heading', { name: '가상 총관리자 모바일 회원', exact: true }),
         ).toBeVisible()
         await page.getByRole('button', { name: '관리자 메뉴 열기' }).tap()
         await expect(page.getByRole('link', { name: '회원 관리', exact: true })).toHaveAttribute(
@@ -1294,7 +1294,7 @@ test.describe('복귀 중 모바일 일반 메뉴', () => {
       expect(auth.state.checks).toBe(checks + 1)
       auth.release()
       await expect(
-        page.getByRole('cell', { name: '가상 닫힌 메뉴 회원', exact: true }),
+        page.getByRole('heading', { name: '가상 닫힌 메뉴 회원', exact: true }),
       ).toBeVisible()
       await page.getByRole('button', { name: '관리자 메뉴 열기' }).tap()
       await expect(page.getByRole('link', { name: '회원 관리', exact: true })).toHaveAttribute(
@@ -1338,7 +1338,7 @@ test.describe('복귀 중 모바일 일반 메뉴', () => {
       await expect(page).toHaveURL(/\/admin\/suwon\/members$/)
       await expect(page.getByText('가상 늦은 모바일 회원')).toBeVisible()
       await expect(
-        page.getByRole('cell', { name: '가상 늦은 모바일 회원', exact: true }),
+        page.getByRole('heading', { name: '가상 늦은 모바일 회원', exact: true }),
       ).toBeVisible()
       await page.getByRole('button', { name: '관리자 메뉴 열기' }).tap()
       await expect(page.getByRole('link', { name: '회원 관리', exact: true })).toHaveAttribute(
@@ -1396,7 +1396,7 @@ test.describe('복귀 중 모바일 일반 메뉴', () => {
         auth.release()
         await expect(page).toHaveURL(/\/admin\/suwon\/members$/)
         await expect(
-          page.getByRole('cell', { name: '가상 모바일 회원', exact: true }),
+          page.getByRole('heading', { name: '가상 모바일 회원', exact: true }),
         ).toBeVisible()
         expect(memberRequests).toBe(1)
       } finally {
@@ -1871,7 +1871,9 @@ for (const width of [1280, 390, 820]) {
     })
     try {
       await page.goto('/admin/suwon/members')
-      await expect(page.getByRole('row')).toHaveCount(21)
+      const memberRows = page.locator('.member-results').getByRole(width <= 760 ? 'article' : 'row')
+      const count = width <= 760 ? 20 : 21
+      await expect(memberRows).toHaveCount(count)
       const input = page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })
       await input.focus()
       await page.evaluate(() => scrollTo(0, 80))
@@ -1881,7 +1883,7 @@ for (const width of [1280, 390, 820]) {
       const scroll = await page.evaluate(() => scrollY)
       await input.fill('가상')
       await expect.poll(() => held).toBe(true)
-      await expect(page.getByRole('table')).toHaveCount(0)
+      await expect(memberRows).toHaveCount(0)
       await expect(page.getByRole('status')).toContainText('회원 정보를 불러오는 중입니다.')
       await expect(input).toBeFocused()
       expect(await page.evaluate(() => scrollY)).toBe(scroll)
@@ -1895,7 +1897,7 @@ for (const width of [1280, 390, 820]) {
         }),
       ).toBe(true)
       pending.release()
-      await expect(page.getByRole('row')).toHaveCount(21)
+      await expect(memberRows).toHaveCount(count)
       await expect(input).toBeFocused()
       expect(await page.evaluate(() => scrollY)).toBe(scroll)
     } finally {
@@ -1927,7 +1929,7 @@ for (const width of [320, 390]) {
     try {
       await page.goto('/admin/suwon/members')
       await expect(
-        page.getByRole('cell', { name: '가상 모바일 전환 회원', exact: true }),
+        page.getByRole('heading', { name: '가상 모바일 전환 회원', exact: true }),
       ).toBeVisible()
       await expect(page.locator('.mobile-admin-header')).toBeVisible()
       await page.evaluate(() => document.fonts.ready)
@@ -1938,7 +1940,7 @@ for (const width of [320, 390]) {
       await expect(page.getByRole('dialog', { name: '관리자 메뉴', exact: true })).toBeVisible()
       await expect(page).toHaveURL(/\/admin\/suwon\/members$/)
       await expect(
-        page.getByRole('cell', { name: '가상 모바일 전환 회원', exact: true }),
+        page.getByRole('heading', { name: '가상 모바일 전환 회원', exact: true }),
       ).toHaveCount(0)
       await expect(page.locator('main .page-skeleton[aria-hidden="true"]')).toBeAttached()
       await expect(page.getByRole('link', { name: '도장 현황', exact: true })).toBeFocused()
@@ -2073,7 +2075,9 @@ for (const scenario of [
         target.release()
         await expect(page).toHaveURL(/\/admin\/suwon\/members$/)
         await expect(page.getByRole('heading', { name: '회원 관리', exact: true })).toBeVisible()
-        await expect(page.getByRole('cell', { name: '가상 대기 회원', exact: true })).toBeVisible()
+        await expect(
+          page.locator('.member-results').getByText('가상 대기 회원', { exact: true }),
+        ).toBeVisible()
         if (scenario.input === 'touch')
           await page.getByRole('button', { name: '관리자 메뉴 열기' }).tap()
         await expect(menu).toHaveAttribute('aria-current', 'page')

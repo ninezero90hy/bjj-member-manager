@@ -102,24 +102,31 @@ for (const width of [1280, 820, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
     await prepareMemberScreens(page)
     await page.goto('/admin/suwon/members')
-    await expect(page.getByRole('cell', { name: PROFILE.name, exact: true })).toBeVisible()
+    await expect(
+      page.locator('.member-results').getByText(PROFILE.name, { exact: true }),
+    ).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
     const table = page.getByRole('region', { name: '회원 목록 표', exact: true })
-    const dataCell = table.getByRole('cell', { name: PROFILE.name, exact: true })
-    await expect(dataCell).toHaveCSS('font-size', '14px')
-    await expect(dataCell).toHaveCSS('line-height', '20px')
+    const dataCell = table.getByRole(width <= 760 ? 'heading' : 'cell', {
+      name: PROFILE.name,
+      exact: true,
+    })
+    await expect(dataCell).toHaveCSS('font-size', width <= 760 ? '16px' : '14px')
+    await expect(dataCell).toHaveCSS('line-height', width <= 760 ? '24px' : '20px')
     const registrationButton = page.getByRole('button', { name: '회원 등록', exact: true })
     await expect(registrationButton).toHaveCSS('font-size', '14px')
     await expect(registrationButton).toHaveCSS('line-height', '20px')
     await expect(registrationButton).toHaveCSS('font-weight', '600')
-    await expect(table.getByRole('columnheader').first()).toHaveCSS('font-size', '12px')
-    await expect(table.getByRole('columnheader').first()).toHaveCSS('line-height', '18px')
-    const rowHeight = await table
-      .locator('tbody tr')
-      .first()
-      .evaluate((row) => row.getBoundingClientRect().height)
-    expect(rowHeight).toBeGreaterThanOrEqual(44)
-    expect(rowHeight).toBeLessThanOrEqual(48)
+    if (width > 760) {
+      await expect(table.getByRole('columnheader').first()).toHaveCSS('font-size', '12px')
+      await expect(table.getByRole('columnheader').first()).toHaveCSS('line-height', '18px')
+      const rowHeight = await table
+        .locator('tbody tr')
+        .first()
+        .evaluate((row) => row.getBoundingClientRect().height)
+      expect(rowHeight).toBeGreaterThanOrEqual(44)
+      expect(rowHeight).toBeLessThanOrEqual(48)
+    }
     const detailBounds = await table
       .getByRole('link', { name: `${PROFILE.name} 상세 조회` })
       .boundingBox()
@@ -127,7 +134,9 @@ for (const width of [1280, 820, 390]) {
     expect(detailBounds?.height).toBeGreaterThanOrEqual(44)
     await capture(page, info, 'list-normal', width)
     await page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }).fill('김수련')
-    await expect(page.getByRole('cell', { name: PROFILE.name, exact: true })).toBeVisible()
+    await expect(
+      page.locator('.member-results').getByText(PROFILE.name, { exact: true }),
+    ).toBeVisible()
     await capture(page, info, 'list-search', width)
     await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) =>
       route.fulfill({ json: { ...DIRECTORY, members: [] } }),
@@ -366,7 +375,9 @@ for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
     await prepareMemberScreens(page)
     await page.goto('/admin/suwon/members')
-    await expect(page.getByRole('cell', { name: PROFILE.name, exact: true })).toBeVisible()
+    await expect(
+      page.locator('.member-results').getByText(PROFILE.name, { exact: true }),
+    ).toBeVisible()
     if (width === 390)
       await page.getByRole('button', { name: '관리자 메뉴 열기', exact: true }).click()
     const menu = page.getByRole('navigation', { name: '관리자 메뉴', exact: true })
@@ -404,7 +415,9 @@ for (const width of [1280, 768, 390, 320]) {
     await page.setViewportSize({ width, height })
     await prepareMemberScreens(page)
     await page.goto('/admin/suwon/members')
-    await expect(page.getByRole('cell', { name: PROFILE.name, exact: true })).toBeVisible()
+    await expect(
+      page.locator('.member-results').getByText(PROFILE.name, { exact: true }),
+    ).toBeVisible()
     const search = page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })
     await expect(search).toBeInViewport()
     await expect(search.locator('..')).toHaveCSS('border-radius', '16px')
@@ -563,7 +576,10 @@ for (const width of [768, 390]) {
     )
     await page.goto('/admin/suwon/members')
     const directory = page.getByRole('region', { name: '회원 목록 표', exact: true })
-    const memberName = directory.getByRole('cell', { name: longName, exact: true })
+    const memberName = directory.getByRole(width <= 760 ? 'heading' : 'cell', {
+      name: longName,
+      exact: true,
+    })
     const detail = directory.getByRole('link', { name: `${longName} 상세 조회`, exact: true })
     await expect(memberName).toBeInViewport()
     await expect(detail).toBeInViewport()
@@ -589,10 +605,19 @@ for (const width of [768, 390]) {
     await directory.focus()
     await expect(directory).toBeFocused()
     await directory.press('ArrowRight')
-    await expect.poll(() => directory.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0)
+    if (width > 760) {
+      await expect
+        .poll(() => directory.evaluate((element) => element.scrollLeft))
+        .toBeGreaterThan(0)
+    }
+    if (width <= 760) {
+      expect(await directory.evaluate((element) => element.scrollLeft)).toBe(0)
+      await expect(directory.getByText('남은 횟수', { exact: true })).toBeVisible()
+    }
     await expect(detail).toBeInViewport()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    await detail.click()
+    await detail.focus()
+    await detail.press('Enter')
     await expect(page).toHaveURL(/\/members\/synthetic-wanted-member$/)
   })
 }

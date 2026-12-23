@@ -133,7 +133,10 @@ async function memberDirectory(page: Page, includeFilterDecoys = false) {
     route.fulfill({ json: { branchId: member.branchId, memberId: member.id, entries: [] } }),
   )
   await page.goto('/admin/suwon/members')
-  await expect(page.getByRole('row')).toHaveCount(entries.length + 1)
+  const compact = (page.viewportSize()?.width ?? 0) <= 760
+  await expect(page.getByRole(compact ? 'article' : 'row')).toHaveCount(
+    entries.length + Number(!compact),
+  )
   return page.getByRole('region', { name: '회원 목록 표', exact: true })
 }
 
@@ -292,15 +295,15 @@ test('회원 짧음·빈결과·760↔761·320/390·낮은창·확대 흐름', a
       height: element.clientHeight,
       scroll: element.scrollHeight,
       horizontal: element.scrollWidth > element.clientWidth,
-      lastPosition: getComputedStyle(element.querySelector('td:last-child')!).position,
-      firstPosition: getComputedStyle(element.querySelector('td:first-child')!).position,
+      lastPosition: getComputedStyle(element.querySelector('td:last-child') ?? element).position,
+      firstPosition: getComputedStyle(element.querySelector('td:first-child') ?? element).position,
     }))
     if (viewport.width <= 760) {
       expect(flow.height).toBe(flow.scroll)
-      expect(flow.horizontal).toBe(true)
-      expect(flow.firstPosition).toBe('static')
+      expect(flow.horizontal).toBe(false)
+      await expect(list.getByRole('article')).toHaveCount(25)
     }
-    if (viewport.width <= 1024) expect(flow.lastPosition).toBe('sticky')
+    if (viewport.width > 760 && viewport.width <= 1024) expect(flow.lastPosition).toBe('sticky')
     if (viewport.width === 761) expect(flow.firstPosition).toBe('sticky')
     if (viewport.height === 450)
       expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(
@@ -412,7 +415,7 @@ for (const viewport of [
   { width: 1920, height: 929 },
   { width: 1280, height: 800 },
 ]) {
-  test(`현황 가용높이·고정 제목·7열·밀도·키보드 마지막행 ${viewport.width}`, async ({
+  test(`현황 가용높이·고정 제목·6열·밀도·키보드 마지막행 ${viewport.width}`, async ({
     page,
   }, testInfo) => {
     await page.setViewportSize(viewport)
@@ -421,10 +424,10 @@ for (const viewport of [
     await page.goto('/admin/suwon')
     const panel = page.getByRole('region', { name: '만료 예정 회원', exact: true })
     const list = panel.locator('.dashboard-expiry-scroll')
-    await expect(panel.getByRole('columnheader')).toHaveCount(7)
+    await expect(panel.getByRole('columnheader')).toHaveCount(6)
     await expect(panel.getByRole('columnheader', { name: '상태', exact: true })).toHaveCount(0)
-    await expect(panel.getByRole('columnheader').last()).toHaveText('회원 상세')
-    await expect(panel.getByRole('columnheader').last().locator('.sr-only')).toBeAttached()
+    await expect(panel.getByRole('columnheader').last()).toHaveText('남은 기간')
+    await expect(panel.getByRole('columnheader').last()).toBeVisible()
     await expect(panel.getByRole('row').nth(1)).toContainText('0000')
     await expect(panel.getByRole('row').nth(1)).toContainText('—')
     const metrics = await panel.evaluate((element) => {
@@ -454,7 +457,7 @@ for (const viewport of [
     const titleTop = await panel
       .getByRole('heading')
       .evaluate((element) => element.getBoundingClientRect().top)
-    const last = panel.getByRole('link', { name: '회원 상세 · 가상회원 39', exact: true })
+    const last = panel.getByRole('link', { name: '가상회원 39', exact: true })
     await last.focus()
     await expect(last).toBeFocused()
     expect(await list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
@@ -467,12 +470,12 @@ for (const viewport of [
     ).toBeInViewport()
     await expect(last).toHaveAttribute('href', '/admin/suwon/members/height-member-39')
     await page.keyboard.press('Shift+Tab')
-    await expect(panel.getByRole('link', { name: '가상회원 39', exact: true })).toBeFocused()
-    for (const target of [last, panel.getByRole('link', { name: '가상회원 39', exact: true })]) {
-      const bounds = await target.boundingBox()
-      expect(bounds?.width).toBeGreaterThanOrEqual(44)
-      expect(bounds?.height).toBeGreaterThanOrEqual(44)
-    }
+    await expect(panel.getByRole('link', { name: '가상회원 38', exact: true })).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(last).toBeFocused()
+    const bounds = await last.boundingBox()
+    expect(bounds?.width).toBeGreaterThanOrEqual(44)
+    expect(bounds?.height).toBeGreaterThanOrEqual(44)
     await testInfo.attach('layout-metrics.json', {
       body: JSON.stringify(metrics),
       contentType: 'application/json',
@@ -511,10 +514,8 @@ test('현황 짧은/빈/구응답·긴이름·같은뒤4·반응형 경계를 �
     { width: 320, height: 640 },
   ]) {
     await page.setViewportSize(viewport)
-    await expect(
-      panel.getByRole('link', { name: '회원 상세 · 동명회원', exact: true }),
-    ).toBeVisible()
-    await panel.getByRole('link', { name: '회원 상세 · 동명회원', exact: true }).focus()
+    await expect(panel.getByRole('link', { name: '동명회원', exact: true }).first()).toBeVisible()
+    await panel.getByRole('link', { name: '동명회원', exact: true }).first().focus()
     const dimensions = await panel.locator('.dashboard-expiry-scroll').evaluate((element) => ({
       client: element.clientHeight,
       scroll: element.scrollHeight,
@@ -640,14 +641,14 @@ for (const viewport of [
         Number.parseFloat(getComputedStyle(panel).marginBottom) +
         Number.parseFloat(getComputedStyle(main).paddingBottom)
       return Math.max(
-        352,
+        384,
         innerHeight - (bounds.top + scrollY) - footer.getBoundingClientRect().height - after,
       )
     })
     await expect
       .poll(async () => Math.abs((await list.evaluate((element) => element.clientHeight)) - budget))
       .toBeLessThanOrEqual(1)
-    expect(await list.evaluate((element) => element.clientHeight)).toBeGreaterThanOrEqual(352)
+    expect(await list.evaluate((element) => element.clientHeight)).toBeGreaterThanOrEqual(384)
     if (viewport.height === 929) expect(budget).toBeGreaterThan(352)
     const before = await list.evaluate((element) => ({
       y: scrollY,
@@ -684,12 +685,11 @@ for (const viewport of [
     await page.setViewportSize({ width: 1280, height: 450 })
     await expect
       .poll(() => list.evaluate((element) => element.clientHeight))
-      .toBeGreaterThanOrEqual(352)
+      .toBeGreaterThanOrEqual(384)
     expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(
       true,
     )
     await panel.getByLabel('이름', { exact: true }).fill('없는회원')
-    await panel.getByRole('button', { name: '조회', exact: true }).click()
     await expect(panel.getByText('검색 결과가 없습니다.', { exact: true })).toBeVisible()
     expect(
       await panel
@@ -704,7 +704,6 @@ test('출석 760↔761·320/390·긴달력·문서 흐름과 선택/초점', asy
   const panel = await attendance(page)
   await panel.getByLabel('시작일', { exact: true }).fill('2025-10-08')
   await panel.getByLabel('종료일', { exact: true }).fill(today)
-  await panel.getByRole('button', { name: '조회', exact: true }).click()
   const selected = panel.getByRole('button', { name: '가상회원 20 출석 기록 보기', exact: true })
   await selected.click()
   const detail = panel.getByRole('region', { name: '선택 회원 출석 기록', exact: true })
@@ -807,6 +806,8 @@ visibleScrollbarTest.describe('검색 레이아웃 #216 · 폭을 차지하는 �
         await memberDirectory(page)
         const directory = page.locator('.member-directory')
         const card = directory.locator('.panel')
+        const memberRows =
+          viewport.width <= 760 ? card.getByRole('article') : card.locator('tbody tr')
         const filters = card.locator('.member-filters')
         const results = card.locator('.member-results')
         const input = filters.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })
@@ -855,7 +856,7 @@ visibleScrollbarTest.describe('검색 레이아웃 #216 · 폭을 차지하는 �
 
         await search(
           () => input.fill('높이회원 00'),
-          () => expect(page.getByRole('row')).toHaveCount(2),
+          () => expect(memberRows).toHaveCount(1),
         )
         await search(
           () => input.fill('01000000024'),
@@ -865,7 +866,7 @@ visibleScrollbarTest.describe('검색 레이아웃 #216 · 폭을 차지하는 �
           () => status.selectOption('active'),
           async () => {
             await expect(page).toHaveURL(/[?&]status=active(?:&|$)/)
-            await expect(page.getByRole('row')).toHaveCount(2)
+            await expect(memberRows).toHaveCount(1)
           },
         )
         await product.click()
@@ -894,7 +895,7 @@ visibleScrollbarTest.describe('검색 레이아웃 #216 · 폭을 차지하는 �
         )
         await search(
           () => input.fill(''),
-          () => expect(page.getByRole('row')).toHaveCount(26),
+          () => expect(memberRows).toHaveCount(25),
         )
       },
     )
@@ -909,7 +910,6 @@ visibleScrollbarTest.describe('검색 레이아웃 #216 · 폭을 차지하는 �
         const filters = card.locator('.attendance-range-filter')
         const initial = await searchBoundaries(page, card, filters)
         const name = filters.getByRole('searchbox', { name: '이름', exact: true })
-        const query = filters.getByRole('button', { name: '조회', exact: true })
         const product = filters.getByRole('button', { name: /회원권 상품/ })
         expect(await page.evaluate(() => innerWidth - document.body.clientWidth)).toBeGreaterThan(0)
         await expectNoDocumentHorizontalOverflow(page)
@@ -921,7 +921,6 @@ visibleScrollbarTest.describe('검색 레이아웃 #216 · 폭을 차지하는 �
         })
         try {
           await name.fill('없는 가상 회원')
-          await query.click()
           await expect(card).toHaveAttribute('aria-busy', 'true')
           expect(await searchBoundaries(page, card, filters)).toEqual(initial)
           await expectNoDocumentHorizontalOverflow(page)
@@ -940,7 +939,6 @@ visibleScrollbarTest.describe('검색 레이아웃 #216 · 폭을 차지하는 �
         await productSearch.press('Escape')
         await expect(product).toBeFocused()
         await name.fill('')
-        await query.click()
         await expect(card.getByRole('button', { name: /가상회원.*출석 기록 보기/ })).toHaveCount(40)
         expect(await searchBoundaries(page, card, filters)).toEqual(initial)
         await expectNoDocumentHorizontalOverflow(page)
@@ -959,7 +957,7 @@ visibleScrollbarTest.describe('검색 레이아웃 #216 · 폭을 차지하는 �
       const card = page.locator('.member-directory .panel')
       const filters = card.locator('.toolbar')
       const input = filters.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })
-      await expect(card.getByRole('row').first()).toBeVisible()
+      await expect(card.locator('tbody tr').first()).toBeVisible()
       const initial = await searchBoundaries(page, card, filters)
       await input.fill('미리보기에서 검색 결과가 없는 회원')
       await expect(card.getByRole('heading', { name: '검색 결과가 없습니다' })).toBeVisible()

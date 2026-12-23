@@ -1,3 +1,4 @@
+import { TruncatedText } from '../components/TruncatedText'
 import { useEffect, useState } from 'react'
 import { EmptyState } from '../components/shared'
 import { Table } from '../components/ui/table'
@@ -84,7 +85,10 @@ function MemberChangeTable({ entries }: { entries: MemberChange[] }) {
                         </time>
                       </td>
                       <td rowSpan={comparisons.length}>
-                        <span className="person-name history-person-name">{entry.recordedBy}</span>
+                        <TruncatedText
+                          className="person-name history-person-name"
+                          text={entry.recordedBy}
+                        />
                       </td>
                       <td rowSpan={comparisons.length}>
                         {entry.withdrawn ? (
@@ -103,13 +107,12 @@ function MemberChangeTable({ entries }: { entries: MemberChange[] }) {
                         : 'member-change-value'
                     }
                   >
-                    {comparison.key === 'name' ? (
-                      <span className="person-name history-person-name" title={comparison.before}>
-                        {comparison.before}
-                      </span>
-                    ) : (
-                      comparison.before
-                    )}
+                    <TruncatedText
+                      className={
+                        comparison.key === 'name' ? 'person-name history-person-name' : undefined
+                      }
+                      text={comparison.before}
+                    />
                   </td>
                   <td
                     className={
@@ -118,13 +121,12 @@ function MemberChangeTable({ entries }: { entries: MemberChange[] }) {
                         : 'member-change-value'
                     }
                   >
-                    {comparison.key === 'name' ? (
-                      <span className="person-name history-person-name" title={comparison.after}>
-                        {comparison.after}
-                      </span>
-                    ) : (
-                      comparison.after
-                    )}
+                    <TruncatedText
+                      className={
+                        comparison.key === 'name' ? 'person-name history-person-name' : undefined
+                      }
+                      text={comparison.after}
+                    />
                   </td>
                 </tr>
               ))}

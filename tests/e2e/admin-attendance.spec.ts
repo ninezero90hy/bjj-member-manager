@@ -138,7 +138,7 @@ function queryConditions(search: string) {
   return Object.fromEntries(new URLSearchParams(search))
 }
 
-test('기간별 조회는 프리셋과 직접 날짜를 명시 적용하고 25명의 출석 회원을 표시한다', async ({
+test('기간별 조회는 프리셋과 직접 날짜를 자동 적용하고 25명의 출석 회원을 표시한다', async ({
   page,
 }, testInfo) => {
   await session(page)
@@ -165,7 +165,6 @@ test('기간별 조회는 프리셋과 직접 날짜를 명시 적용하고 25�
   const period = panel.getByRole('combobox', { name: '조회 기간', exact: true })
   const start = panel.getByLabel('시작일', { exact: true })
   const end = panel.getByLabel('종료일', { exact: true })
-  const apply = panel.getByRole('button', { name: '조회', exact: true })
   await expect(panel.getByRole('button', { name: /출석 기록 보기$/ })).toHaveCount(25)
   await expect(
     panel.getByRole('button', { name: '가상 출석 회원 24 출석 기록 보기', exact: true }),
@@ -191,10 +190,6 @@ test('기간별 조회는 프리셋과 직접 날짜를 명시 적용하고 25�
     await period.selectOption(preset)
     await expect(start).toHaveValue(firstDate)
     await expect(end).toHaveValue(date)
-    expect(queries).toHaveLength(count)
-    // 초안만 바꾸었을 때는 이전 조회의 기간과 결과를 그대로 표시한다.
-    await expect(panel.getByRole('button', { name: /출석 기록 보기$/ })).toHaveCount(25)
-    await apply.click()
     await expect
       .poll(() => queryConditions(queries.at(-1) ?? ''))
       .toMatchObject({ period: preset, includeExpired: 'false' })
@@ -202,13 +197,17 @@ test('기간별 조회는 프리셋과 직접 날짜를 명시 적용하고 25�
     await expect(panel).toHaveAttribute('aria-busy', 'false')
     await expect(panel.getByRole('button', { name: /출석 기록 보기$/ })).toHaveCount(25)
   }
+  const countBeforeModeChange = queries.length
+  await period.selectOption('custom')
+  await expect(start).toHaveValue(date)
+  await expect(end).toHaveValue(date)
+  await page.clock.runFor(350)
+  expect(queries).toHaveLength(countBeforeModeChange)
   const count = queries.length
+  await end.fill('')
   await start.fill('2026-10-01')
   await end.fill('2026-10-08')
   await expect(period).toHaveValue('custom')
-  expect(queries).toHaveLength(count)
-  await expect(panel.getByRole('button', { name: /출석 기록 보기$/ })).toHaveCount(25)
-  await apply.click()
   await expect
     .poll(() => queryConditions(queries.at(-1) ?? ''))
     .toMatchObject({ startDate: '2026-10-01', endDate: '2026-10-08', includeExpired: 'false' })
@@ -219,6 +218,19 @@ test('기간별 조회는 프리셋과 직접 날짜를 명시 적용하고 25�
     path: testInfo.outputPath('attendance-range-members-25-desktop.png'),
     fullPage: true,
   })
+
+  const name = panel.getByRole('searchbox', { name: '이름', exact: true })
+  const validName = '가'.repeat(100)
+  const countBeforeNameChange = queries.length
+  await name.fill(validName + '나')
+  await expect(name).toHaveAttribute('aria-invalid', 'true')
+  await expect(name).toHaveAccessibleDescription('이름 검색은 100자까지 입력할 수 있습니다.')
+  await page.clock.runFor(350)
+  expect(queries).toHaveLength(countBeforeNameChange)
+  await name.fill(' ' + validName + ' ')
+  await expect(name).toHaveAttribute('aria-invalid', 'false')
+  await expect.poll(() => queryConditions(queries.at(-1) ?? '').q).toBe(validName)
+  expect(queries).toHaveLength(countBeforeNameChange + 1)
 })
 
 test('직접 범위의 역전·빈 날짜는 요청하지 않고 실패한 재조회에 기존 성공 결과를 남기지 않는다', async ({
@@ -242,26 +254,27 @@ test('직접 범위의 역전·빈 날짜는 요청하지 않고 실패한 재�
   })
   await page.goto('/admin/suwon/attendance')
   const panel = page.getByRole('region', { name: '기간별 출석 기록', exact: true })
-  const apply = panel.getByRole('button', { name: '조회', exact: true })
   await expect(panel.getByRole('button', { name: /출석 기록 보기$/ })).toHaveCount(1)
   const initialRequests = queries.length
   expect(initialRequests).toBeGreaterThan(0)
   await panel.getByLabel('시작일', { exact: true }).fill('2026-10-08')
-  await apply.click()
-  await expect(panel.getByRole('alert')).toContainText('시작일은 종료일보다 늦을 수 없습니다')
-  await expect(panel.getByLabel('시작일', { exact: true })).toHaveAttribute('aria-invalid', 'true')
-  await expect(panel.getByLabel('시작일', { exact: true })).toHaveCSS(
+  await expect(panel.getByRole('alert')).toContainText('종료일은 시작일과 같거나 이후여야 합니다')
+  await expect(panel.getByLabel('종료일', { exact: true })).toHaveAttribute('aria-invalid', 'true')
+  await expect(panel.getByLabel('종료일', { exact: true })).toHaveCSS(
     'border-top-color',
     await panel.getByRole('alert').evaluate((element) => getComputedStyle(element).color),
   )
   expect(queries).toHaveLength(initialRequests)
   await panel.getByLabel('시작일', { exact: true }).fill('')
-  await apply.click()
-  await expect(panel.getByRole('alert')).toContainText('시작일과 종료일을 확인')
+  await expect(panel.getByRole('alert')).toContainText('시작일을 입력해주세요.')
+  expect(queries).toHaveLength(initialRequests)
+  await panel.getByLabel('시작일', { exact: true }).fill(date)
+  await expect(panel.getByRole('alert')).toHaveCount(0)
+  await expect(panel.getByRole('button', { name: /출석 기록 보기$/ })).toHaveCount(1)
+  await page.clock.runFor(350)
   expect(queries).toHaveLength(initialRequests)
   failRefresh = true
-  await panel.getByLabel('시작일', { exact: true }).fill(date)
-  await apply.click()
+  await panel.getByLabel('시작일', { exact: true }).fill('2026-10-06')
   await expect(panel.getByRole('alert')).toContainText('출석 기록을 불러오지 못했습니다')
   await expect(panel.getByRole('button', { name: /출석 기록 보기$/ })).toHaveCount(0)
   await expect(panel.getByText('검색 결과가 없습니다.', { exact: true })).toHaveCount(0)
@@ -310,14 +323,11 @@ test('프리셋 재조회는 서버 자정을 반영하고 지연 응답은 새 
   const period = panel.getByRole('combobox', { name: '조회 기간', exact: true })
   const start = panel.getByLabel('시작일', { exact: true })
   const end = panel.getByLabel('종료일', { exact: true })
-  const apply = panel.getByRole('button', { name: '조회', exact: true })
   await expect(start).toHaveValue(date)
   await period.selectOption('1m')
-  await apply.click()
   await expect(start).toHaveValue('2026-09-08')
   await expect(end).toHaveValue('2026-10-08')
   await period.selectOption('3m')
-  await apply.click()
   await started
   await expect(panel.getByRole('status')).toContainText('불러오는 중')
   await expect(panel.getByText('검색 결과가 없습니다.', { exact: true })).toHaveCount(0)
@@ -330,10 +340,74 @@ test('프리셋 재조회는 서버 자정을 반영하고 지연 응답은 새 
   await expect(start).toHaveValue('2026-09-01')
   await expect(end).toHaveValue('2026-09-30')
   expect(queryConditions(queries.at(-1) ?? '')).toMatchObject({
-    period: '3m',
+    startDate: '2026-09-01',
+    endDate: '2026-09-30',
     includeExpired: 'false',
   })
 })
+for (const switchToCustom of [false, true]) {
+  test(`자정을 넘긴 선택 회원의 프리셋 적용은 확정 범위와 맞춘다 (직접 지정 ${switchToCustom})`, async ({
+    page,
+  }) => {
+    await session(page)
+    const requests: URLSearchParams[] = []
+    const response = requestGate()
+    const tomorrow = '2026-10-08'
+    let nextToday = date
+    await page.route('**/api/admin/dojos/rouge-suwon/attendances/members?*', async (route) => {
+      const url = new URL(route.request().url())
+      requests.push(url.searchParams)
+      if (url.searchParams.get('period') !== '1m')
+        return route.fulfill({ json: attendanceMembers(url, nextToday, [storedEntry]) })
+      await response.hold()
+      nextToday = tomorrow
+      const responseToday = switchToCustom ? tomorrow : date
+      return route.fulfill({ json: attendanceMembers(url, responseToday, [storedEntry]) })
+    })
+    await page.route(`**/members/${storedEntry.memberId}/attendances/range?*`, (route) => {
+      const url = new URL(route.request().url())
+      return route.fulfill({
+        json: {
+          ...attendanceRange(url, nextToday, [storedEntry]),
+          memberId: storedEntry.memberId,
+        } satisfies AttendanceMemberRange,
+      })
+    })
+    await page.goto('/admin/suwon/attendance')
+    const panel = page.getByRole('region', { name: '기간별 출석 기록', exact: true })
+    const period = panel.getByRole('combobox', { name: '조회 기간', exact: true })
+    await panel.getByRole('button', { name: `${storedEntry.name} 출석 기록 보기` }).click()
+    const detail = panel.getByRole('region', { name: '선택 회원 출석 기록', exact: true })
+    await expect(detail).toContainText('기간 전체 총 1회')
+    const initialCount = requests.length
+    await period.selectOption('1m')
+    await response.started
+    if (switchToCustom) await period.selectOption('custom')
+    response.release()
+    await expect(panel).toHaveAttribute('aria-busy', 'false')
+    await expect(detail).toContainText('기간 전체 총 1회')
+    const from = switchToCustom ? '2026-09-08' : '2026-09-07'
+    const through = switchToCustom ? tomorrow : date
+    await expect(panel.getByLabel('시작일', { exact: true })).toHaveValue(from)
+    await expect(panel.getByLabel('종료일', { exact: true })).toHaveValue(through)
+    await expect(
+      detail.getByRole('cell', {
+        name: `${through}, 출석` + (switchToCustom ? ' 없음' : ''),
+        exact: true,
+      }),
+    ).toBeVisible()
+    await detail.getByRole('combobox', { name: '출석 월', exact: true }).selectOption('2026-09')
+    await expect(
+      detail.getByRole('cell', { name: `${from}, 출석 없음`, exact: true }),
+    ).toBeVisible()
+    expect(requests).toHaveLength(initialCount + (switchToCustom ? 1 : 2))
+    if (!switchToCustom) {
+      expect(requests.at(-1)?.get('startDate')).toBe(from)
+      expect(requests.at(-1)?.get('endDate')).toBe(through)
+    }
+  })
+}
+
 test('회원 목록 최초 조회 실패는 자동 재시도나 빈 출석으로 표시하지 않고 명시 조회로 회복한다', async ({
   page,
 }) => {
@@ -354,7 +428,7 @@ test('회원 목록 최초 조회 실패는 자동 재시도나 빈 출석으로
   await page.clock.runFor(30_000)
   expect(queries).toHaveLength(failedRequests)
   failed = false
-  await page.getByRole('button', { name: '조회', exact: true }).click()
+  await page.getByRole('button', { name: '출석 다시 조회', exact: true }).click()
   await expect(
     page.getByRole('button', { name: `${storedEntry.name} 출석 기록 보기`, exact: true }),
   ).toBeVisible()
@@ -499,13 +573,13 @@ test('정정은 불명확한 저장의 입력·키를 보존하고 과거 확인
   })
   await page.goto('/admin/suwon/members/member')
   await page.getByRole('tab', { name: '출석', exact: true }).click()
-  const attendanceLink = page
-    .getByRole('table', { name: '출석 기록', exact: true })
-    .getByRole('link', { name: storedEntry.name, exact: true })
-  await expect(attendanceLink).toHaveAttribute('href', '/admin/suwon/members/member')
-  const attendanceLinkBounds = await attendanceLink.boundingBox()
-  expect(attendanceLinkBounds?.width).toBeGreaterThanOrEqual(44)
-  expect(attendanceLinkBounds?.height).toBeGreaterThanOrEqual(44)
+  const attendanceTable = page.getByRole('table', { name: '출석 기록', exact: true })
+  await expect(
+    attendanceTable.getByRole('link', { name: storedEntry.name, exact: true }),
+  ).toHaveCount(0)
+  await expect(
+    attendanceTable.getByRole('cell', { name: storedEntry.name, exact: true }),
+  ).toBeVisible()
   await page.getByRole('button', { name: `${date} 출석 시각 정정`, exact: true }).click()
   const form = page.getByRole('dialog', { name: '출석 시각 정정', exact: true })
   await expectDialogActions(page, form, false)
@@ -610,7 +684,7 @@ test('회원 출석 시각 정정은 같은 날짜의 한국 시각·버전·사
   expect(corrections).toBe(1)
   await form.getByRole('button', { name: '닫기' }).last().click()
   expect(corrections).toBe(1)
-  const corrected = page.getByRole('cell', { name: '09:05:00 정정됨', exact: true })
+  const corrected = page.getByRole('cell', { name: '09:05:00', exact: true }).locator('..')
   await expect(corrected.getByText('정정됨', { exact: true })).toHaveClass(/business-status-info/)
   expect(collectionPosts).toBe(0)
 })
@@ -2177,7 +2251,6 @@ for (const width of [320, 390, 760, 820, 1041, 1280, 1440, 1461, 1920]) {
       product,
       expired,
       sort,
-      panel.getByRole('button', { name: '조회', exact: true }),
     ]
     await expect(sort).toBeEnabled()
     await expect(sort).toHaveAccessibleDescription('최근 변경순에는 회원권 변경도 포함됩니다.')
@@ -2210,23 +2283,22 @@ for (const width of [320, 390, 760, 820, 1041, 1280, 1440, 1461, 1920]) {
     }
     const top = bounds[0]?.y ?? 0
     expect(bounds[6]?.width).toBeGreaterThanOrEqual(205)
-    const queryBounds = bounds.at(-1)
-    if (!queryBounds) throw new Error('조회 버튼의 배치를 측정할 수 없습니다.')
+    const sortBounds = bounds.at(-1)
+    if (!sortBounds) throw new Error('정렬 배치를 측정할 수 없습니다.')
     if (width === 1920) {
       for (const bound of bounds) expect(bound?.y).toBeCloseTo(top)
       expect(bounds[0]?.x).toBeGreaterThan(form.x + 40)
-      expect(queryBounds.x + queryBounds.width).toBeCloseTo(form.x + form.width, 0)
+      expect(sortBounds.x + sortBounds.width).toBeCloseTo(form.x + form.width, 0)
     }
     if (width <= 760) {
       const help = await panel.locator('.member-sort-help').boundingBox()
       const selection = bounds[6]
       if (!help || !selection) throw new Error('정렬 안내의 배치를 측정할 수 없습니다.')
-      expect(queryBounds.x).toBeCloseTo(form.x, 0)
-      expect(queryBounds.width).toBeCloseTo(form.width, 0)
+      expect(sortBounds.x).toBeCloseTo(form.x, 0)
+      expect(sortBounds.width).toBeCloseTo(form.width, 0)
       expect(help.y).toBeGreaterThan(selection.y + selection.height)
-      expect(queryBounds.y).toBeGreaterThan(help.y + help.height)
     }
-    if (width <= 1440) expect(queryBounds.y).toBeGreaterThan(top)
+    if (width <= 1440) expect(sortBounds.y).toBeGreaterThan(top)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     )
@@ -2316,7 +2388,7 @@ test('출석 정렬은 조회 기간 마지막 출석을 쓰고 선택 상세와
   await expect(detail.getByRole('columnheader')).toHaveCount(7)
   const beforeSort = listRequests
   const nameFilter = page.getByRole('searchbox', { name: '이름', exact: true })
-  await nameFilter.fill('가상 적용 전 검색')
+  await nameFilter.fill('   ')
   const memberList = page.locator('.attendance-calendar-members')
   await memberList.evaluate((list) => {
     list.scrollTop = 160
@@ -2336,9 +2408,9 @@ test('출석 정렬은 조회 기간 마지막 출석을 쓰고 선택 상세와
     await expect(selected).toHaveAttribute('aria-pressed', 'true')
     await expect(sort).toBeFocused()
     await expect(detail.getByRole('link', { name: earlierName })).toBeVisible()
-    await expect(nameFilter).toHaveValue('가상 적용 전 검색')
+    await expect(nameFilter).toHaveValue('   ')
   }
-  const longLabel = selected.locator('.attendance-calendar-member-name > span').first()
+  const longLabel = selected.locator('.truncated-text').first()
   await expect(longLabel).toHaveCSS('text-overflow', 'ellipsis')
   expect(await longLabel.evaluate((name) => name.scrollWidth > name.clientWidth)).toBe(true)
   await expect(selected).toHaveAccessibleDescription('2회')
@@ -2350,7 +2422,7 @@ test('출석 정렬은 조회 기간 마지막 출석을 쓰고 선택 상세와
   await expect(sort).toHaveValue('updated')
   await expect.poll(() => memberList.evaluate((list) => list.scrollTop)).toBe(160)
   await expect(selected).toHaveAttribute('aria-pressed', 'true')
-  await expect(nameFilter).toHaveValue('가상 적용 전 검색')
+  await expect(nameFilter).toHaveValue('   ')
   await expect(detail).toContainText('기간 전체 총 2회')
   expect(listRequests).toBe(beforeSort)
 })

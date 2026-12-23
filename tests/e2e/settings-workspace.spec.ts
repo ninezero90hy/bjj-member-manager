@@ -92,9 +92,15 @@ test('태블릿 네 상태와 모바일 항목의 이름·동작을 함께 표�
   await page.screenshot({ path: testInfo.outputPath('devices-1280.png'), fullPage: true })
 })
 
-test('상품 표는 공통 밀도와 조작 크기를 유지하고 긴 상품 원문은 세 폭에서 줄바꿈한다', async ({
+test('상품 표는 공통 밀도와 조작 크기를 유지하고 긴 상품 원문은 세 폭에서 한 줄과 툴팁으로 확인한다', async ({
   page,
 }, testInfo) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(HTMLElement.prototype, 'showPopover', {
+      configurable: true,
+      value: undefined,
+    })
+  })
   await mockSettingsSession(page)
   await mockSettingsLists(page)
   const longProduct: ManagedProduct = {
@@ -158,10 +164,21 @@ test('상품 표는 공통 밀도와 조작 크기를 유지하고 긴 상품 �
       .getByRole('cell', { name: longProduct.name, exact: true })
       .locator('strong')
     await expect(longName).toHaveText(longProduct.name)
-    expect((await longName.boundingBox())?.height).toBeGreaterThan(20)
-    expect(await longName.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+    const clipped = longName.locator('.truncated-text')
+    expect((await clipped.boundingBox())?.height).toBe(20)
+    expect(await clipped.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(
       true,
     )
+    await clipped.focus()
+    const tooltip = page.getByRole('tooltip')
+    await expect(tooltip).toHaveText(longProduct.name)
+    await clipped.press('Escape')
+    await expect(tooltip).toHaveCount(0)
+    await page.getByRole('heading', { name: '기본 설정', exact: true }).hover()
+    await clipped.hover()
+    await expect(tooltip).toHaveText(longProduct.name)
+    await table.getByRole('columnheader').first().click()
+    await expect(tooltip).toHaveCount(0)
     await expect(normalRow.getByRole('cell', { name: '1개월', exact: true })).toHaveCSS(
       'white-space',
       'nowrap',
@@ -1080,9 +1097,7 @@ test('확정된 태블릿 해제 뒤 목록 재조회는 해제를 반복하지 
   expect(writes).toBe(1)
   failRefresh = false
   await page.getByRole('button', { name: '목록 다시 조회', exact: true }).click()
-  await expect(
-    page.getByRole('cell', { name: '해제됨 등록 기록은 유지 · 출석 불가', exact: true }),
-  ).toBeVisible()
+  await expect(page.getByRole('cell', { name: '해제됨', exact: true })).toBeVisible()
   await expect(notice).toBeFocused()
   expect(writes).toBe(1)
 })

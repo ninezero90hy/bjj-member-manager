@@ -1,3 +1,4 @@
+import { TruncatedText } from '../components/TruncatedText'
 import { MemberSortControl } from '../components/MemberSortControl'
 import { useMemberSort } from '../hooks/useMemberSort'
 import { effectiveMemberSort, sortMembers } from '../domain/memberSort'
@@ -103,22 +104,24 @@ export function ManagedDashboardPage() {
                         <th scope="col">회원권</th>
                         <th scope="col">종료일</th>
                         <th scope="col">남은 기간</th>
-                        <th scope="col">
-                          <span className="sr-only">회원 상세</span>
-                        </th>
                       </tr>
                     </thead>
                     <tbody>
                       {members.map((member) => (
                         <tr key={member.id}>
                           <td data-label="회원">
-                            <Link to={`${adminPath}/members/${encodeURIComponent(member.id)}`}>
-                              <span className="person-name">{member.name}</span>
+                            <Link
+                              className="member-name-link"
+                              to={`${adminPath}/members/${encodeURIComponent(member.id)}`}
+                            >
+                              <TruncatedText className="person-name" text={member.name} />
                             </Link>
                           </td>
                           <td data-label="전화번호">{member.phoneLast4 ?? '—'}</td>
                           <td data-label="등록일">{member.registeredDate ?? '—'}</td>
-                          <td data-label="회원권">{member.productName ?? '—'}</td>
+                          <td data-label="회원권">
+                            <TruncatedText text={member.productName ?? '—'} />
+                          </td>
                           <td data-label="종료일">{member.endDate}</td>
                           <td data-label="남은 기간">
                             {daysUntil(member.endDate, result.today) === 0 ? (
@@ -126,14 +129,6 @@ export function ManagedDashboardPage() {
                             ) : (
                               `D-${daysUntil(member.endDate, result.today)}`
                             )}
-                          </td>
-                          <td data-label="관리">
-                            <Link
-                              to={`${adminPath}/members/${encodeURIComponent(member.id)}`}
-                              aria-label={`회원 상세 · ${member.name}`}
-                            >
-                              회원 상세
-                            </Link>
                           </td>
                         </tr>
                       ))}

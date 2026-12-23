@@ -1,3 +1,4 @@
+import { TruncatedText } from '../components/TruncatedText'
 import { useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import { Button } from '../components/ui/button'
@@ -114,7 +115,10 @@ export function AttendanceChangesPanel({
               <tr key={entry.id}>
                 <td>{changeKind(entry)}</td>
                 <td>
-                  <span className="person-name history-person-name">{recorderName(entry)}</span>
+                  <TruncatedText
+                    className="person-name history-person-name"
+                    text={recorderName(entry)}
+                  />
                 </td>
                 <td>{formatKoreanDateTime(entry.recordedAt)}</td>
                 <td>

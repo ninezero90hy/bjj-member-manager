@@ -1,10 +1,3 @@
-.attendance-entry-time {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
 .attendance-audit-table th:last-child,
 .attendance-audit-table td:last-child,
 .attendance-entries:has(td > button) th:last-child,

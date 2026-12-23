@@ -1,3 +1,4 @@
+import { TruncatedText } from '../components/TruncatedText'
 import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { InfoNotice } from '../components/InfoNotice'
 import { Button } from '../components/ui/button'
@@ -395,7 +396,9 @@ function ProductCatalog() {
               {result?.products.map((product) => (
                 <tr key={product.id}>
                   <td>
-                    <strong>{product.name}</strong>
+                    <strong>
+                      <TruncatedText text={product.name} />
+                    </strong>
                   </td>
                   <td>{product.type === 'months' ? '개월권' : '횟수권'}</td>
                   <td>

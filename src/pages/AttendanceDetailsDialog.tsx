@@ -1,3 +1,4 @@
+import { TruncatedText } from '../components/TruncatedText'
 import { useLayoutEffect, useRef } from 'react'
 import { BusinessStatusBadge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
@@ -77,9 +78,15 @@ function AttendanceDetailsTable({ entries }: { entries: AttendanceEntry[] }) {
                 )}
               </td>
               <td>{entry.source === 'admin' ? '관리자' : '태블릿'}</td>
-              <td>{entry.details?.registrantName || '—'}</td>
-              <td>{entry.details?.productName || '—'}</td>
-              <td>{entry.reason || '—'}</td>
+              <td>
+                <TruncatedText text={entry.details?.registrantName || '—'} />
+              </td>
+              <td>
+                <TruncatedText text={entry.details?.productName || '—'} />
+              </td>
+              <td>
+                <TruncatedText text={entry.reason || '—'} />
+              </td>
             </tr>
           ))}
         </tbody>
