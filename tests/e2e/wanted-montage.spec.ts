@@ -1,3 +1,4 @@
+import { expectMemberPhone, fillMemberPhone } from './member-phone-field'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { contrastRatio } from './colorContrast.js'
 import type { AdminSession } from '../../src/domain/admin.ts'
@@ -186,7 +187,7 @@ for (const width of [1280, 820, 390]) {
       await expect(name).toHaveCSS('font-size', width === 390 ? '16px' : '14px')
       await expect(name).toHaveCSS('line-height', width === 390 ? '24px' : '20px')
       await name.fill('가상 김수련')
-      await dialog.getByLabel('전화번호', { exact: true }).fill('01000001234')
+      await fillMemberPhone(dialog, '01000001234')
       await dialog.getByRole('textbox', { name: '메모', exact: true }).fill('저장 전 합성 메모')
       const endpoint = editing
         ? '**/api/admin/dojos/rouge-suwon/members/synthetic-wanted-member'
@@ -644,9 +645,7 @@ for (const longName of ['가상 김수련 긴 이름 표시 확인', 'SyntheticL
     const dialog = page.getByRole('dialog', { name: '회원 정보 수정', exact: true })
     await expect(dialog.getByLabel('이름', { exact: true })).toBeFocused()
     await expect(dialog.getByLabel('이름', { exact: true })).toHaveValue(longName)
-    await expect(dialog.getByRole('textbox', { name: '전화번호', exact: true })).toHaveValue(
-      PROFILE.phone,
-    )
+    await expectMemberPhone(dialog, PROFILE.phone)
     await expect(dialog.locator('.member-dialog-phone')).toHaveCount(0)
     expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
       true,

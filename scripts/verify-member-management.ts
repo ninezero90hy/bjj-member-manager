@@ -984,6 +984,59 @@ async function verifyMemberEditDuplicates(database: D1Database, actor: MemberAct
   )
 }
 
+async function verifyMemberPhoneValidation(database: D1Database, actor: MemberActor) {
+  const registrations = createMemberRegistrationStore(database)
+  const changes = createMemberChangeStore(database)
+  const input = { ...INPUT, name: '가상 전화번호 검증', phone: '017-123-4567' }
+  const beforeInvalid = await registrationCounts(database)
+  await assert.rejects(
+    () =>
+      registrations.register(
+        actor,
+        SUWON,
+        { ...input, phone: '0101234567' },
+        'phone-invalid-registration',
+        NOW,
+      ),
+    { code: 'INVALID_MEMBER_PHONE', status: 400 },
+  )
+  assert.deepEqual(await registrationCounts(database), beforeInvalid)
+
+  const member = await registrations.register(actor, SUWON, input, 'phone-validation-fixture', NOW)
+  assert.equal(member.phone, '0171234567')
+  await database
+    .prepare("UPDATE members SET phone='020000000', phone_last4='0000' WHERE id=?")
+    .bind(member.id)
+    .run()
+  const edit = {
+    ...input,
+    note: '기존 번호를 유지하는 수정',
+    phone: '020000000',
+    version: member.version,
+  }
+  const saved = await changes.edit(actor, SUWON, member.id, edit, 'phone-legacy-unchanged', NOW)
+  const beforeEdit = await registrationCounts(database)
+  await assert.rejects(
+    () =>
+      changes.edit(
+        actor,
+        SUWON,
+        member.id,
+        { ...edit, phone: '020000001', version: saved.version },
+        'phone-legacy-change',
+        NOW,
+      ),
+    { code: 'INVALID_MEMBER_PHONE', status: 400 },
+  )
+  assert.deepEqual(await registrationCounts(database), beforeEdit)
+  const stored = await database
+    .prepare('SELECT phone, notes, version FROM members WHERE id=?')
+    .bind(member.id)
+    .first()
+  assert.deepEqual(stored, { phone: edit.phone, notes: edit.note, version: saved.version })
+  console.log('회원 전화번호: 등록·변경 형식 거절, 기존 유선번호 보존, 원자적 저장 확인.')
+}
+
 /** 수정 충돌·재시도·감사 실패·탈퇴 후 보존을 실제 D1에서 확인한다. */
 async function verifyMemberChanges(database: D1Database, actor: MemberActor) {
   const member = await createMemberRegistrationStore(database).register(
@@ -5347,6 +5400,7 @@ async function verifyRegistration(database: D1Database) {
     404,
   )
   await verifyMemberChanges(database, actor)
+  await verifyMemberPhoneValidation(database, actor)
   await verifyMemberEditDuplicates(database, actor)
   await verifyProducts(database, actor)
   await verifyMemberSearch(database, actor, original.id)

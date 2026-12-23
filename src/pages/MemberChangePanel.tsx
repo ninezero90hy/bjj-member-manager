@@ -1,8 +1,11 @@
+import { useMemberPhoneField } from '../hooks/useMemberPhoneField'
+import { MemberPhoneField } from '../components/MemberPhoneField'
+import { INVALID_MEMBER_PHONE } from '../domain/phone'
 import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
 import { Input, NoteInput } from '../components/ui/input'
-import { useId, useState, type RefObject } from 'react'
+import { useState, type RefObject } from 'react'
 import { DUPLICATE_MEMBER_REGISTRATION, type ManagedMember } from '../domain/memberManagement'
 import { handledAdminMutationRejection } from '../hooks/useAdminMutation'
 import { AdminAuthError } from '../services/adminAuth'
@@ -27,13 +30,12 @@ export function MemberChangePanel({
 }) {
   const [input, setInput] = useState({
     name: member.name,
-    phone: member.phone,
     registeredDate: member.registeredDate,
     note: member.note,
     version: member.version,
   })
-  const [duplicate, setDuplicate] = useState(false)
-  const duplicateId = useId()
+  const phone = useMemberPhoneField(member.phone)
+  const [phoneError, setPhoneError] = useState<string>()
   const [withdrawalConfirmed, setWithdrawalConfirmed] = useState(false)
   const mutation = useMemberAdminMutation(member, false)
   if (member.withdrawnAt !== null)
@@ -49,10 +51,13 @@ export function MemberChangePanel({
     )
   function save(withdrawal: boolean) {
     if (withdrawal && !withdrawalConfirmed) return
-    const payload = withdrawal ? { version: member.version } : { ...input }
+    const number = withdrawal ? undefined : phone.validate()
+    if (!withdrawal && number === undefined) return
+    const payload = withdrawal ? { version: member.version } : { ...input, phone: number }
+
     void mutation
       .submit(async (key, csrf, version, signal) => {
-        setDuplicate(false)
+        setPhoneError(undefined)
         try {
           return await memberManagement.change(
             member.branchId,
@@ -71,7 +76,15 @@ export function MemberChangePanel({
             error.status === 409 &&
             error.code === DUPLICATE_MEMBER_REGISTRATION.code
           ) {
-            setDuplicate(true)
+            setPhoneError(DUPLICATE_MEMBER_REGISTRATION.message)
+            return handledAdminMutationRejection
+          }
+          if (
+            !signal.aborted &&
+            error instanceof AdminAuthError &&
+            error.code === INVALID_MEMBER_PHONE.code
+          ) {
+            setPhoneError(INVALID_MEMBER_PHONE.message)
             return handledAdminMutationRejection
           }
           throw error
@@ -112,34 +125,16 @@ export function MemberChangePanel({
                 maxLength={100}
                 value={input.name}
                 onChange={(event) => {
-                  setDuplicate(false)
+                  setPhoneError(undefined)
                   setInput({ ...input, name: event.target.value })
                 }}
               />
             </label>
-            <div>
-              <label>
-                전화번호
-                <Input
-                  disabled={mutation.locked}
-                  required
-                  type="tel"
-                  maxLength={32}
-                  value={input.phone}
-                  aria-invalid={duplicate || undefined}
-                  aria-describedby={duplicate ? duplicateId : undefined}
-                  onChange={(event) => {
-                    setDuplicate(false)
-                    setInput({ ...input, phone: event.target.value })
-                  }}
-                />
-              </label>
-              {duplicate && (
-                <p id={duplicateId} className="form-error" role="alert">
-                  {DUPLICATE_MEMBER_REGISTRATION.message}
-                </p>
-              )}
-            </div>
+            <MemberPhoneField
+              field={phone}
+              onEdit={() => setPhoneError(undefined)}
+              serverError={phoneError}
+            />
             <label className="form-field-wide">
               메모
               <NoteInput

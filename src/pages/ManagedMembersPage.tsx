@@ -1,3 +1,5 @@
+import { useMemberPhoneField } from '../hooks/useMemberPhoneField'
+import { MemberPhoneField } from '../components/MemberPhoneField'
 import { TruncatedText } from '../components/TruncatedText'
 import { useCompactAdminHeader } from '../hooks/useCompactAdminHeader'
 import { InfoNotice } from '../components/InfoNotice'
@@ -211,9 +213,10 @@ function MemberRegistrationForm({
   const branch = useBranch()
   const navigate = useNavigate()
   const registration = useMemberRegistration(branch.id)
-  const [input, setInput] = useState({ name: '', phone: '', registeredDate: today, note: '' })
+  const [input, setInput] = useState({ name: '', registeredDate: today, note: '' })
+  const phone = useMemberPhoneField()
   const errorId = useId()
-  function editField(field: keyof MemberRegistration, value: string) {
+  function editField(field: keyof typeof input, value: string) {
     setInput((current) => ({ ...current, [field]: value }))
     registration.clearFieldError(field)
   }
@@ -246,7 +249,9 @@ function MemberRegistrationForm({
           noValidate
           onSubmit={(event) => {
             event.preventDefault()
-            void registration.submit(input).then((member) => {
+            const number = phone.validate()
+            if (number === undefined && input.name.trim()) return
+            void registration.submit({ ...input, phone: number ?? '' }).then((member) => {
               if (!member) return
               onRegistered()
               void navigate(`/admin/${branch.slug}/members/${member.id}`)
@@ -267,20 +272,13 @@ function MemberRegistrationForm({
               />
               {fieldError('name')}
             </label>
-            <label>
-              전화번호
-              <Input
-                disabled={registration.locked}
-                required
-                type="tel"
-                maxLength={32}
-                {...errorAttributes('phone')}
-                value={input.phone}
-                onChange={(event) => editField('phone', event.target.value)}
-                aria-label="전화번호"
-              />
-              {fieldError('phone')}
-            </label>
+            <MemberPhoneField
+              field={phone}
+              onEdit={() => registration.clearFieldError('phone')}
+              serverError={
+                registration.error?.field === 'phone' ? registration.error.message : undefined
+              }
+            />
             <label>
               등록일
               <Input

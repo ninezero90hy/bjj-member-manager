@@ -2166,6 +2166,25 @@ body .settings-device-register:hover:not(:disabled) {
   }
 }
 
+.member-phone-field {
+  display: grid;
+  gap: 8px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 20px;
+}
+.member-phone-inputs {
+  display: grid;
+  grid-template-columns: minmax(82px, 1fr) repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.member-phone-inputs input {
+  min-width: 0;
+}
+.member-phone-field .form-error {
+  margin: 0;
+}
+
 .registration-fields label {
   display: grid;
   min-width: 0;

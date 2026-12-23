@@ -1,3 +1,4 @@
+import { fillMemberPhone } from './member-phone-field'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { AdminAuthConfiguration, AdminSession } from '../../src/domain/admin.ts'
 import type { AdminDashboard } from '../../src/domain/adminDashboard.ts'
@@ -1715,7 +1716,7 @@ test('이동 중 이전 회원 등록의 늦은 성공은 이전 상세로 이�
     await page.getByRole('button', { name: '회원 등록', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: '회원 등록', exact: true })
     await dialog.getByLabel('이름', { exact: true }).fill('가상 등록 회원')
-    await dialog.getByLabel('전화번호', { exact: true }).fill('010-0000-1234')
+    await fillMemberPhone(dialog, '010-0000-1234')
     await dialog.getByRole('button', { name: '저장', exact: true }).click()
     await expect.poll(() => writes).toBe(1)
     auth.state.hold = true

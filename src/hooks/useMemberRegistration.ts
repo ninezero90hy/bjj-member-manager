@@ -1,3 +1,4 @@
+import { INVALID_MEMBER_PHONE } from '../domain/phone'
 import { useEffect, useRef, useState } from 'react'
 import { useAdminAuth } from './useAdminAuth'
 import {
@@ -79,7 +80,11 @@ export function useMemberRegistration(branchId: string) {
       }
       if (error instanceof AdminAuthError && error.status === 400) {
         pending.current = undefined
-        setState({ busy: false, locked: false, error: { message: '저장 입력을 확인해주세요.' } })
+        const errorMessage: RegistrationError =
+          error.code === INVALID_MEMBER_PHONE.code
+            ? { message: INVALID_MEMBER_PHONE.message, field: 'phone' }
+            : { message: '저장 입력을 확인해주세요.' }
+        setState({ busy: false, locked: false, error: errorMessage })
         return
       }
       setState({
