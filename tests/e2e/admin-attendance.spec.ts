@@ -1166,6 +1166,8 @@ test('출석 작업 창은 입력에 초점을 두고 닫으면 진입점으로 
   await expect(opener).toBeFocused()
   expect(writes).toEqual([])
   await opener.click()
+  await expect(reason).toHaveValue('')
+  await expect(reason).not.toHaveAttribute('aria-invalid', 'true')
   await dialog.getByRole('button', { name: '취소', exact: true }).click()
   await expect(dialog).toHaveCount(0)
   await expect(opener).toBeFocused()

@@ -56,6 +56,10 @@ export function MembershipSessionAdjustmentPanel({
   const error = remainingError()
   const valid = !error && !pauseRestriction && !!reason.trim()
   const title = '남은 횟수 변경'
+  function closeDialog() {
+    setOpen(false)
+    if (mutation.refreshRequired) onSaved()
+  }
   return (
     <>
       <Button
@@ -63,6 +67,7 @@ export function MembershipSessionAdjustmentPanel({
         variant="outline"
         disabled={!!pauseRestriction}
         onClick={() => {
+          mutation.resetSettled()
           setRemaining(String(terms.remainingSessions))
           setReason('')
           setFormatError(false)
@@ -75,7 +80,8 @@ export function MembershipSessionAdjustmentPanel({
         open={open}
         title={title}
         closeDisabled={mutation.locked || mutation.busy}
-        onClose={() => setOpen(false)}
+        saveUnconfirmed={mutation.saveUnconfirmed}
+        onClose={closeDialog}
       >
         <section aria-label={title}>
           <form
@@ -161,7 +167,7 @@ export function MembershipSessionAdjustmentPanel({
                 type="button"
                 variant="outline"
                 disabled={mutation.locked || mutation.busy}
-                onClick={() => setOpen(false)}
+                onClick={closeDialog}
               >
                 취소
               </Button>

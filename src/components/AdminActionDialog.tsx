@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useRef, type ReactNode } from 'react'
+import { createContext, useContext, useLayoutEffect, useId, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { keepFocusInDialog } from './keepFocusInDialog'
@@ -12,13 +12,13 @@ export function PortalAdminActionDialogs({ children }: { children: ReactNode }) 
   return <DialogPortalContext value>{children}</DialogPortalContext>
 }
 
-/** 업무 입력을 유지한 채 표시만 닫으며 미확정 저장 중에는 닫기를 차단한다. */
+/** native 작업 창을 열고 미확정 저장 중에는 닫기를 차단한다. */
 export function AdminActionDialog({
   open,
   title,
   description,
   closeDisabled,
-  preservesDraft,
+  saveUnconfirmed = closeDisabled,
   onClose,
   children,
 }: {
@@ -26,7 +26,7 @@ export function AdminActionDialog({
   title: string
   description?: ReactNode
   closeDisabled: boolean
-  preservesDraft?: boolean
+  saveUnconfirmed?: boolean
   onClose: () => void
   children: ReactNode
 }) {
@@ -35,7 +35,7 @@ export function AdminActionDialog({
   const titleId = useId()
   const descriptionId = useId()
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = dialog.current
     if (!element) return
     if (!open) {
@@ -50,10 +50,17 @@ export function AdminActionDialog({
       ?.focus()
     element.scrollTop = 0
     const previousOverflow = document.body.style.overflow
+    const pathname = location.pathname
     document.body.style.overflow = 'hidden'
     return () => {
       document.body.style.overflow = previousOverflow
-      if (element.open) element.close()
+      // 다른 화면으로 강제 이동할 때는 이전 진입 버튼으로 초점을 보내지 않는다.
+      if (
+        element.open &&
+        location.pathname === pathname &&
+        !element.hasAttribute('data-save-unconfirmed')
+      )
+        element.close()
     }
   }, [open])
 
@@ -61,8 +68,7 @@ export function AdminActionDialog({
     <dialog
       ref={dialog}
       className="admin-action-dialog"
-      data-action-locked={closeDisabled || undefined}
-      data-preserves-draft={preservesDraft || undefined}
+      data-save-unconfirmed={saveUnconfirmed || undefined}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
       onKeyDown={keepFocusInDialog}

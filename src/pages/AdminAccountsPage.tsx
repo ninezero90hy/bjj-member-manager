@@ -119,6 +119,7 @@ type AccountSaveState = {
   error: string
   refreshRequired: boolean
   hideDirectory: boolean
+  saveUnconfirmed?: boolean
   conflict?: AdminSaveConflict
 }
 
@@ -437,7 +438,13 @@ function AdminDirectoryPanel({
     const controller = new AbortController()
     mutation.current = controller
     setNotice('')
-    setSaveState({ saving: true, error: '', refreshRequired: false, hideDirectory: false })
+    setSaveState({
+      saving: true,
+      error: '',
+      refreshRequired: false,
+      hideDirectory: false,
+      saveUnconfirmed: true,
+    })
     try {
       let admin: ManagedAdmin
       try {
@@ -445,6 +452,8 @@ function AdminDirectoryPanel({
       } catch (error) {
         if (controller.signal.aborted) return
         const refreshRequired = needsListRefresh(error)
+        const saveUnconfirmed =
+          refreshRequired && !(error instanceof AdminAuthError && error.status === 409)
         const hideDirectory = self && refreshRequired
         refreshSelf.current = hideDirectory
         if (hideDirectory) {
@@ -452,7 +461,7 @@ function AdminDirectoryPanel({
           setSelectedRequestId('')
           setSelectedAdminId('')
         }
-        if (hideDirectory) setSaveState({ saving: true, error: '', refreshRequired, hideDirectory })
+        setSaveState({ saving: true, error: '', refreshRequired, hideDirectory, saveUnconfirmed })
         const conflict = await readAccountConflict(error, controller.signal)
         if (controller.signal.aborted) return
         setSaveState({
@@ -460,11 +469,13 @@ function AdminDirectoryPanel({
           error: conflict ? '' : failureMessage(error),
           refreshRequired,
           hideDirectory,
+          saveUnconfirmed,
           conflict,
         })
         return
       }
       if (controller.signal.aborted) return
+      setSaveState((current) => ({ ...current, saveUnconfirmed: false }))
       setSelectedRequestId('')
       setSelectedAdminId('')
       if (admin.id === session.admin.id) {
@@ -503,6 +514,7 @@ function AdminDirectoryPanel({
 
   return (
     <>
+      {saveState.saveUnconfirmed && <span hidden data-save-unconfirmed />}
       {notice && (
         <div className="account-directory-actions">
           <p ref={noticeRef} tabIndex={-1} role="status">
@@ -660,6 +672,7 @@ function AdminDirectoryPanel({
               open
               title="관리자 승인"
               closeDisabled={locked}
+              saveUnconfirmed={false}
               onClose={closeDialog}
             >
               <ApprovalForm
@@ -685,6 +698,7 @@ function AdminDirectoryPanel({
               open
               title="관리자 권한 변경"
               closeDisabled={locked}
+              saveUnconfirmed={false}
               onClose={closeDialog}
             >
               <AccountForm

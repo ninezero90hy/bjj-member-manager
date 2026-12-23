@@ -29,8 +29,18 @@ export function MembershipPausePanel({
   const [serverIssue, setServerIssue] = useState('')
   const dateIssueId = useId()
   const mutation = useMemberAdminMutation(member, true, true)
-  function finishSave() {
+  function closeDialog() {
+    mutation.resetSettled()
+    setInput({ startDate: today, endDate: today, reason: '', confirmed: false })
+    setServerIssue('')
     setOpened(false)
+  }
+  function dismissDialog() {
+    closeDialog()
+    if (mutation.refreshRequired) onSaved()
+  }
+  function finishSave() {
+    closeDialog()
     onSaved()
   }
   const current = member.membership?.schedules?.find(
@@ -108,9 +118,9 @@ export function MembershipPausePanel({
       <AdminActionDialog
         open={opened}
         title="휴회 등록"
-        preservesDraft
         closeDisabled={mutation.locked || mutation.busy}
-        onClose={() => setOpened(false)}
+        saveUnconfirmed={mutation.saveUnconfirmed}
+        onClose={dismissDialog}
       >
         <section aria-label="휴회 등록">
           <dl className="detail-list admin-dialog-details">
@@ -258,7 +268,7 @@ export function MembershipPausePanel({
               mutation={mutation}
               open={opened}
               onRefresh={() => {
-                setOpened(false)
+                closeDialog()
                 onSaved()
               }}
             />
@@ -268,7 +278,7 @@ export function MembershipPausePanel({
                 type="button"
                 variant="outline"
                 disabled={mutation.locked || mutation.busy}
-                onClick={() => setOpened(false)}
+                onClick={dismissDialog}
               >
                 취소
               </Button>

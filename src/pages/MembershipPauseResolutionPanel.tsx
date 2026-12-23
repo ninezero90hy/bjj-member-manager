@@ -1,8 +1,7 @@
-import { markRetainedMaintenanceDraft } from '../services/maintenanceStatus'
 import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { Button } from '../components/ui/button'
 import { NoteInput } from '../components/ui/input'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
@@ -12,7 +11,7 @@ import { useMemberAdminMutation } from '../hooks/useMemberAdminMutation'
 import { saveMembershipPauseResolution } from '../services/membershipPauseResolution'
 import { InfoNotice } from '../components/InfoNotice'
 
-/** 휴회별 초안과 저장 상태를 유지하며 취소 또는 조기 복귀의 작업 창을 연결한다. */
+/** 휴회 취소와 조기 복귀의 작업 창과 저장 확인을 연결한다. */
 export function MembershipPauseResolutionPanel({
   member,
   pause,
@@ -33,12 +32,6 @@ export function MembershipPauseResolutionPanel({
   onClose: () => void
 }) {
   const [input, setInput] = useState({ reason: '', confirmed: false })
-  const draftId = useId()
-  const draftEdited = input.reason !== '' || input.confirmed
-  useEffect(() => {
-    markRetainedMaintenanceDraft(draftId, draftEdited)
-    return () => markRetainedMaintenanceDraft(draftId, false)
-  }, [draftId, draftEdited])
   const mutation = useMemberAdminMutation(member)
   const opener = useRef<HTMLButtonElement>(null)
   const summary = useRef<HTMLDListElement>(null)
@@ -48,11 +41,21 @@ export function MembershipPauseResolutionPanel({
     if (open && mutation.busy) summary.current?.focus()
   }, [open, mutation.busy])
   function closeDialog() {
+    mutation.resetSettled()
+    setInput({ reason: '', confirmed: false })
     onClose()
     focusFrame.current = requestAnimationFrame(() => {
       if (opener.current?.isConnected && opener.current.getClientRects().length)
         opener.current.focus()
     })
+  }
+  function dismissDialog() {
+    closeDialog()
+    if (mutation.refreshRequired) onSaved()
+  }
+  function finishSave() {
+    setInput({ reason: '', confirmed: false })
+    onSaved()
   }
   function renderNotice(message: string) {
     if (!noticeSlot) return null
@@ -135,7 +138,8 @@ export function MembershipPauseResolutionPanel({
           open
           title={label}
           closeDisabled={mutation.locked || mutation.busy}
-          onClose={closeDialog}
+          saveUnconfirmed={mutation.saveUnconfirmed}
+          onClose={dismissDialog}
         >
           <section aria-label={`${label} ${pause.requestedStartDate}`}>
             <dl
@@ -190,7 +194,7 @@ export function MembershipPauseResolutionPanel({
                 event.preventDefault()
                 if (mutation.locked) {
                   void mutation.submit().then((saved) => {
-                    if (saved) onSaved()
+                    if (saved) finishSave()
                   })
                   return
                 }
@@ -223,7 +227,7 @@ export function MembershipPauseResolutionPanel({
                     ),
                   )
                   .then((saved) => {
-                    if (saved) onSaved()
+                    if (saved) finishSave()
                   })
               }}
             >
@@ -269,7 +273,7 @@ export function MembershipPauseResolutionPanel({
                   type="button"
                   variant="outline"
                   disabled={mutation.locked || mutation.busy}
-                  onClick={closeDialog}
+                  onClick={dismissDialog}
                 >
                   {isEarlyReturn ? '취소' : '닫기'}
                 </Button>

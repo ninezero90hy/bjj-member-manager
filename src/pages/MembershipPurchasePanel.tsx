@@ -71,8 +71,8 @@ function InitialSessionsField({
   )
   const count = Math.min(SESSION_OPTION_BATCH_SIZE, total - currentFirst + 1)
   const choices = Array.from({ length: count }, (_, index) => currentFirst + index)
-  if (value !== null && value >= 1 && value <= total && !choices.includes(value))
-    choices.push(value)
+  const outsideTotal = value !== null && (value < 1 || value > total)
+  if (value !== null && !outsideTotal && !choices.includes(value)) choices.push(value)
   return (
     <div>
       <label>
@@ -85,6 +85,11 @@ function InitialSessionsField({
           }}
           onChange={(event) => onChange(Number(event.target.value))}
         >
+          {outsideTotal && (
+            <option value={value} disabled>
+              {value}회 (기존 입력)
+            </option>
+          )}
           {choices.map((choice) => (
             <option key={choice} value={choice}>
               {choice}회
@@ -92,7 +97,9 @@ function InitialSessionsField({
           ))}
         </SelectControl>
       </label>
-      {value === null && <p className="form-error">초기 남은 횟수를 다시 선택해주세요.</p>}
+      {(value === null || outsideTotal) && (
+        <p className="form-error">초기 남은 횟수를 다시 선택해주세요.</p>
+      )}
       {total > SESSION_OPTION_BATCH_SIZE && (
         <div className="toolbar">
           <Button
@@ -121,12 +128,14 @@ function PurchaseForm({
   member: initialMember,
   today: initialToday,
   onSaved,
+  onReload,
   open,
   onClose,
 }: {
   member: ManagedMember
   today: string
   onSaved: () => void
+  onReload: () => void
   open: boolean
   onClose: () => void
 }) {
@@ -143,6 +152,7 @@ function PurchaseForm({
   const today = conflict?.profile?.today ?? initialToday
   const [selection, setSelection] = useState({
     id: '',
+    productName: '',
     productVersion: 0,
     method: 'cash',
     actualPaidDate: today,
@@ -269,12 +279,8 @@ function PurchaseForm({
   const selectionUnavailable = Boolean(
     result && !mutation.reloadRequired && selection.id && !selected,
   )
-  if (confirmationChanged || selectionUnavailable)
-    setSelection({
-      ...selection,
-      ...(selectionUnavailable ? { id: '', productVersion: 0 } : {}),
-      confirmed: false,
-    })
+  if (confirmationChanged || (selectionUnavailable && selection.confirmed))
+    setSelection({ ...selection, confirmed: false })
   const confirmed = selection.confirmed && !confirmationChanged && !selectionUnavailable
   const initialReasonRequired =
     selected?.type === 'sessions' &&
@@ -344,22 +350,24 @@ function PurchaseForm({
       (selected?.type !== 'sessions' && profile !== undefined && profile.today !== today) ||
       (member.status !== 'expired' && expiredAfterRefresh)
     if (draftStart || needsNewConfirmation)
-      setSelection((current) => {
-        const invalidInitial =
-          productChanged &&
-          latestProduct.type === 'sessions' &&
-          current.initialRemainingSessions !== null &&
-          current.initialRemainingSessions !== undefined &&
-          (current.initialRemainingSessions < 1 ||
-            current.initialRemainingSessions > latestProduct.totalSessions)
-        return {
-          ...current,
-          ...(draftStart ? { startDate: draftStart } : {}),
-          ...(productChanged ? { productVersion: latestProduct.version } : {}),
-          ...(invalidInitial ? { initialRemainingSessions: null, initialRemainingReason: '' } : {}),
-          ...(needsNewConfirmation ? { confirmed: false } : {}),
-        }
-      })
+      setSelection((current) => ({
+        ...current,
+        ...(draftStart ? { startDate: draftStart } : {}),
+        ...(productChanged ? { productVersion: latestProduct.version } : {}),
+        ...(needsNewConfirmation ? { confirmed: false } : {}),
+      }))
+  }
+  function closeDialog() {
+    onClose()
+    if (conflict?.profile || mutation.reloadRequired) onReload()
+  }
+
+  const unavailableValues = {
+    시작일: selection.startDate,
+    '마지막 이용일': selection.endDate || selection.monthlyEndDate,
+    '마지막 이용일 변경 사유': selection.endDateReason,
+    '초기 남은 횟수': selection.initialRemainingSessions,
+    '초기 남은 횟수 변경 사유': selection.initialRemainingReason,
   }
   const { title, variant } = purchasePresentation(member)
   return (
@@ -367,8 +375,8 @@ function PurchaseForm({
       open={open}
       title={title}
       closeDisabled={mutation.locked || !!mutation.saveConflict}
-      preservesDraft
-      onClose={onClose}
+      saveUnconfirmed={mutation.saveUnconfirmed}
+      onClose={closeDialog}
     >
       <section aria-label="회원권 구매">
         {error && (
@@ -436,8 +444,10 @@ function PurchaseForm({
                 <SelectControl
                   ref={productField}
                   required
-                  value={selected?.id ?? ''}
-                  aria-describedby={blockReason ? 'purchase-product-restriction' : undefined}
+                  value={selection.id}
+                  aria-describedby={
+                    blockReason || selectionUnavailable ? 'purchase-product-restriction' : undefined
+                  }
                   onChange={(event) => {
                     const product = availableProducts.find(
                       (candidate) => candidate.id === event.target.value,
@@ -451,6 +461,7 @@ function PurchaseForm({
                     setSelection({
                       ...selection,
                       id: product?.id ?? '',
+                      productName: product?.name ?? '',
                       productVersion: product?.version ?? 0,
                       confirmed: false,
                       startDate: defaultMembershipPurchaseStart(productBase, today),
@@ -463,6 +474,11 @@ function PurchaseForm({
                   }}
                 >
                   <option value="">상품을 선택해주세요</option>
+                  {selection.id && !selected && (
+                    <option value={selection.id} disabled>
+                      {selection.productName} (구매 불가)
+                    </option>
+                  )}
                   {availableProducts.map((product) => (
                     <option key={product.id} value={product.id}>
                       {product.name} ·{' '}
@@ -473,10 +489,27 @@ function PurchaseForm({
                   ))}
                 </SelectControl>
               </label>
-              {blockReason && (
-                <InfoNotice id="purchase-product-restriction">{blockReason}</InfoNotice>
+              {(blockReason || selectionUnavailable) && (
+                <InfoNotice id="purchase-product-restriction">
+                  {blockReason || '선택한 상품을 구매할 수 없습니다. 다른 상품을 선택해주세요.'}
+                </InfoNotice>
               )}
             </div>
+            {selectionUnavailable && (
+              <dl
+                className="detail-list admin-dialog-details form-field-wide"
+                aria-label="입력한 구매 정보"
+              >
+                {Object.entries(unavailableValues).map(([label, value]) =>
+                  value ? (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ) : null,
+                )}
+              </dl>
+            )}
             <label>
               결제 수단
               <SelectControl
@@ -795,7 +828,7 @@ function PurchaseForm({
               variant="outline"
               type="button"
               disabled={mutation.locked}
-              onClick={onClose}
+              onClick={closeDialog}
             >
               취소
             </Button>
@@ -851,7 +884,6 @@ export function MembershipPurchasePanel({
   const purchaseNotice = pauseRestriction ? undefined : purchaseRestriction
   const [query, setQuery] = useSearchParams()
   const [opened, setOpened] = useState(query.get('purchase') === '1')
-  const [started, setStarted] = useState(opened)
   function close() {
     setOpened(false)
     if (query.get('purchase') !== '1') return
@@ -871,10 +903,7 @@ export function MembershipPurchasePanel({
         data-summary-purchase={variant}
         disabled={!!pauseRestriction || !!purchaseRestriction}
         aria-describedby={purchaseNotice ? noticeId : undefined}
-        onClick={() => {
-          setStarted(true)
-          setOpened(true)
-        }}
+        onClick={() => setOpened(true)}
       >
         {title}
       </Button>
@@ -883,13 +912,14 @@ export function MembershipPurchasePanel({
           {purchaseNotice}
         </InfoNotice>
       )}
-      {started && !purchaseRestriction && (
+      {opened && !purchaseRestriction && (
         <PurchaseForm
           key={member.version}
           member={member}
           today={today}
-          open={opened}
+          open
           onClose={close}
+          onReload={onSaved}
           onSaved={() => {
             close()
             onSaved()

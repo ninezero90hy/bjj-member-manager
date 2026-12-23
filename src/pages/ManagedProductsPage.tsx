@@ -95,14 +95,18 @@ function ProductForm({
   const weeklyDaysHint = useId()
   const quantityInput = useRef<HTMLInputElement>(null)
   const title = product ? '상품 수정' : '상품 등록'
+  function closeDialog() {
+    onClose()
+    if (mutation.refreshRequired) onConflictRefresh()
+  }
   return (
     <AdminActionDialog
       open={open}
-      preservesDraft
       title={title}
       description={product ? `${branchName} · ${product.name}` : branchName}
       closeDisabled={mutation.locked || mutation.busy || refreshingConflict}
-      onClose={onClose}
+      saveUnconfirmed={mutation.saveUnconfirmed}
+      onClose={closeDialog}
     >
       <section aria-label={title}>
         <form
@@ -254,7 +258,7 @@ function ProductForm({
               variant="outline"
               type="button"
               disabled={mutation.locked || mutation.busy || refreshingConflict}
-              onClick={onClose}
+              onClick={closeDialog}
             >
               취소
             </Button>
@@ -273,14 +277,13 @@ function ProductForm({
   )
 }
 
-/** 목록과 편집 표시를 구분해 닫기는 초안을 유지하고 저장 성공만 목록을 갱신한다. */
+/** 상품 목록과 작업 창을 관리하고 저장이 확인되면 목록을 갱신한다. */
 function ProductCatalog() {
   const branch = useBranch()
   const { epoch, mode } = useAdminAuth()
   const [revision, setRevision] = useState(0)
   const [editor, setEditor] = useState<{
     product?: ManagedProduct
-    opened: boolean
     epoch: number
   }>()
   const [savedEpoch, setSavedEpoch] = useState<number>()
@@ -312,20 +315,10 @@ function ProductCatalog() {
   function openEditor(product?: ManagedProduct) {
     setConflictRefresh(false)
     setSavedEpoch(undefined)
-    if (
-      !conflictRefreshComplete &&
-      editor &&
-      editor.epoch === epoch &&
-      editor.product?.id === product?.id &&
-      editor.product?.version === product?.version
-    ) {
-      setEditor({ ...editor, opened: true })
-      return
-    }
-    setEditor({ product, opened: true, epoch })
+    setEditor({ product, epoch })
   }
   function closeEditor() {
-    setEditor((current) => (current ? { ...current, opened: false } : current))
+    setEditor(undefined)
   }
   function finishSave(savedAtEpoch: number) {
     setEditor(undefined)
@@ -346,7 +339,7 @@ function ProductCatalog() {
           branchId={branch.id}
           branchName={branch.name}
           product={editor.product}
-          open={editor.opened}
+          open
           onClose={closeEditor}
           onSaved={() => finishSave(editor.epoch)}
           onConflictRefresh={refreshAfterConflict}

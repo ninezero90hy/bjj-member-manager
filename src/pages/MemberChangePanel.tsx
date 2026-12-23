@@ -17,13 +17,11 @@ import { InfoNotice } from '../components/InfoNotice'
 
 export function MemberChangePanel({
   member,
-  open,
   onClose,
   onReload,
   openerRef,
 }: {
   member: ManagedMember
-  open: boolean
   onClose: () => void
   onReload: () => void
   openerRef: RefObject<HTMLButtonElement | null>
@@ -49,6 +47,10 @@ export function MemberChangePanel({
         </section>
       </Card>
     )
+  function closeDialog() {
+    onClose()
+    if (mutation.refreshRequired) onReload()
+  }
   function save(withdrawal: boolean) {
     if (withdrawal && !withdrawalConfirmed) return
     const number = withdrawal ? undefined : phone.validate()
@@ -99,14 +101,14 @@ export function MemberChangePanel({
   return (
     <AdminPortalActionDialog
       kind="dialog"
-      open={open}
+      open
       openerRef={openerRef}
       title="회원 정보 수정"
-      preservesDraft
       description={<span className="tw:sr-only">회원 정보 수정 및 탈퇴</span>}
       closeDisabled={mutation.locked || mutation.busy}
+      saveUnconfirmed={mutation.saveUnconfirmed}
       busy={mutation.busy}
-      onClose={onClose}
+      onClose={closeDialog}
     >
       <section aria-label="회원 정보 수정">
         <form
@@ -147,7 +149,7 @@ export function MemberChangePanel({
           </fieldset>
           <AdminMutationFeedback
             mutation={mutation}
-            open={open}
+            open
             onRefresh={() => {
               onClose()
               onReload()
@@ -159,7 +161,7 @@ export function MemberChangePanel({
               type="button"
               variant="outline"
               disabled={mutation.locked || mutation.busy}
-              onClick={onClose}
+              onClick={closeDialog}
             >
               취소
             </Button>
@@ -174,7 +176,7 @@ export function MemberChangePanel({
             </p>
           )}
         </form>
-        <section className="form-subsection" aria-label="회원 탈퇴">
+        <section className="form-subsection" aria-label="회원 탈퇴" data-maintenance-edit-scope>
           <h3>회원 탈퇴</h3>
           <InfoNotice>
             탈퇴 후 새 출석 대상에서 제외하며 회원권·결제·출석·변경 이력은 삭제하지 않습니다.

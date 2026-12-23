@@ -1259,8 +1259,6 @@ function ScopedMemberHistoryPanel({
       : undefined
   const [pauseNoticeSlot, setPauseNoticeSlot] = useState<HTMLDivElement | null>(null)
   const [selectedPause, setSelectedPause] = useState<string>()
-  const [lastOpenedPause, setLastOpenedPause] = useState<string>()
-  const [pauseDraftGeneration, setPauseDraftGeneration] = useState(0)
   useEffect(() => {
     if (!pendingFocus || pendingFocus.scope !== focusScope) return
     if (managedMember?.version === pendingFocus.version) return
@@ -1393,18 +1391,13 @@ function ScopedMemberHistoryPanel({
             canResolvePauses
               ? (pause) => (
                   <MembershipPauseResolutionPanel
-                    key={`${pause.id}:${managedMember.version}:${managedMember.currentPeriodVersion}:${pauseDraftGeneration}`}
+                    key={`${pause.id}:${managedMember.version}:${managedMember.currentPeriodVersion}`}
                     member={managedMember}
                     pause={pause}
                     today={today}
                     noticeSlot={pauseNoticeSlot}
                     open={selectedPause === pause.id}
-                    onOpen={() => {
-                      if (lastOpenedPause && lastOpenedPause !== pause.id)
-                        setPauseDraftGeneration((value) => value + 1)
-                      setLastOpenedPause(pause.id)
-                      setSelectedPause(pause.id)
-                    }}
+                    onOpen={() => setSelectedPause(pause.id)}
                     onClose={() => setSelectedPause(undefined)}
                     onSaved={() => {
                       setSelectedPause(undefined)

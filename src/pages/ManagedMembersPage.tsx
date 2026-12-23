@@ -215,12 +215,10 @@ function MemberResults({
 
 function MemberRegistrationForm({
   today,
-  open,
   onClose,
   onRegistered,
 }: {
   today: string
-  open: boolean
   onClose: () => void
   onRegistered: () => void
 }) {
@@ -247,13 +245,7 @@ function MemberRegistrationForm({
     return { 'aria-invalid': true, 'aria-describedby': errorId }
   }
   return (
-    <AdminActionDialog
-      open={open}
-      title="회원 등록"
-      closeDisabled={registration.locked}
-      preservesDraft
-      onClose={onClose}
-    >
+    <AdminActionDialog open title="회원 등록" closeDisabled={registration.locked} onClose={onClose}>
       <section aria-label="회원 등록" className="member-registration-content">
         <InfoNotice className="member-registration-notice">
           회원 등록 후 회원권을 구매할 수 있습니다.
@@ -371,7 +363,7 @@ export function ManagedMembersPage() {
     const state = beginMemberFilterNavigation(location.pathname, search)
     void navigate({ search }, { replace, preventScrollReset: true, state })
   }
-  const [registration, setRegistration] = useState<{ today: string; opened: boolean }>()
+  const [registration, setRegistration] = useState<string>()
   const { loading, error, result } = useManagedMembers(branch.id, search)
   const directory = result && 'members' in result ? result : undefined
   const { sort, setSort } = useMemberSort()
@@ -469,10 +461,7 @@ export function ManagedMembersPage() {
             disabled={!directory || loading || navigation.state !== 'idle'}
             onClick={() => {
               if (!directory) return
-              setRegistration((previous) => ({
-                today: previous?.today ?? directory.today,
-                opened: true,
-              }))
+              setRegistration(directory.today)
             }}
           >
             회원 등록
@@ -481,12 +470,9 @@ export function ManagedMembersPage() {
       />
       {registration && (
         <MemberRegistrationForm
-          today={registration.today}
-          open={registration.opened}
+          today={registration}
           onRegistered={() => setRegistration(undefined)}
-          onClose={() => {
-            setRegistration((previous) => previous && { ...previous, opened: false })
-          }}
+          onClose={() => setRegistration(undefined)}
         />
       )}
       <Card className="panel">

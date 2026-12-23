@@ -72,6 +72,7 @@ export function MembershipPurchaseCancellationDialog({
   const reasonField = useRef<RequiredReasonFieldHandle>(null)
   const [reason, setReason] = useState('')
   const [paymentNotReceived, setPaymentNotReceived] = useState(false)
+  const [rejection, setRejection] = useState<PurchaseCancellationBlock>()
   const eligibility =
     lookup?.attempt === attempt && lookup.adminVersion === adminVersion ? lookup.result : undefined
 
@@ -103,7 +104,10 @@ export function MembershipPurchaseCancellationDialog({
 
   const eligible = eligibility && eligibility !== 'error' && eligibility.status === 'eligible'
   const canSubmit =
-    eligible && Boolean(reason.trim()) && (!eligibility.hasPayment || paymentNotReceived)
+    eligible &&
+    !rejection &&
+    Boolean(reason.trim()) &&
+    (!eligibility.hasPayment || paymentNotReceived)
 
   function submitCancellation() {
     if (mutation.locked) {
@@ -136,17 +140,28 @@ export function MembershipPurchaseCancellationDialog({
           ) {
             throw error
           }
-          setLookup({
-            attempt,
-            adminVersion: version,
-            result: { status: 'blocked', code: error.code },
-          })
+          setRejection(error.code)
           return handledAdminMutationRejection
         }
       })
       .then((saved) => {
         if (saved) onSaved()
       })
+  }
+
+  function renderBlock(code: PurchaseCancellationBlock) {
+    return (
+      <>
+        <p className="form-error" role="alert">
+          {blockMessages[code]}
+        </p>
+        {code === 'ALREADY_CANCELLED' && (
+          <Button type="button" variant="outline" onClick={onSaved}>
+            구매 이력 다시 조회
+          </Button>
+        )}
+      </>
+    )
   }
 
   function renderEligibility() {
@@ -172,20 +187,13 @@ export function MembershipPurchaseCancellationDialog({
               </div>
             </dl>
           )}
-          <p className="form-error" role="alert">
-            {blockMessages[eligibility.code]}
-          </p>
-          {eligibility.code === 'ALREADY_CANCELLED' && (
-            <Button type="button" variant="outline" onClick={onSaved}>
-              구매 이력 다시 조회
-            </Button>
-          )}
+          {renderBlock(eligibility.code)}
         </>
       )
     }
     return (
       <>
-        <fieldset className="registration-fields" disabled={mutation.locked}>
+        <fieldset className="registration-fields" disabled={mutation.locked || !!rejection}>
           {eligibility.hasPayment && (
             <div className="form-field-wide">
               <InfoNotice>
@@ -239,6 +247,7 @@ export function MembershipPurchaseCancellationDialog({
       open
       title={title}
       closeDisabled={mutation.locked || mutation.busy}
+      saveUnconfirmed={mutation.saveUnconfirmed}
       onClose={onClose}
     >
       <section aria-label="선택한 구매">
@@ -276,6 +285,7 @@ export function MembershipPurchaseCancellationDialog({
           }}
         >
           {renderEligibility()}
+          {rejection && renderBlock(rejection)}
           <AdminMutationFeedback mutation={mutation} onRefresh={onSaved} />
           <div className="toolbar admin-action-footer">
             <Button
@@ -287,7 +297,7 @@ export function MembershipPurchaseCancellationDialog({
             >
               닫기
             </Button>
-            {eligible && (
+            {eligible && !rejection && (
               <Button
                 size="lg"
                 type="submit"

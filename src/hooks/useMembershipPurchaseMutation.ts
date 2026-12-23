@@ -147,6 +147,7 @@ export function useMembershipPurchaseMutation(
           setSaveConflict('purchase-paused')
           return handledAdminMutationRejection
         }
+        mutation.markDefinitiveRejection()
         const compareVersions = error.code === 'CONFLICT' || error.code === 'VERSION_CONFLICT'
         const handled = await reloadConflict(
           {
