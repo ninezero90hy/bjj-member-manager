@@ -1,5 +1,5 @@
 import type { AdminRole } from '../../src/domain/admin.ts'
-import { DEVICE, mockSettingsLists } from './settings-fixtures.ts'
+import { DEVICE, PRODUCT, mockSettingsLists } from './settings-fixtures.ts'
 import { fillMemberPhone, memberPhoneMiddle } from './member-phone-field.ts'
 import { expect, test, type Page } from '@playwright/test'
 
@@ -344,3 +344,40 @@ for (const outcome of ['uncertain-open', 'uncertain-closed', 'confirmed'] as con
     expect(writes).toBe(1)
   })
 }
+
+test('#344 maintenance reports an open draft after an acknowledged product rejection', async ({
+  page,
+}) => {
+  const setState = await serviceState(page)
+  await administrator(page)
+  await mockSettingsLists(page)
+  let rejected = false
+  let lookupStarted = false
+  let allowLookup = () => {}
+  const pendingLookup = new Promise<void>((resolve) => {
+    allowLookup = resolve
+  })
+  await page.route('**/api/admin/dojos/rouge-suwon/products', async (route) => {
+    if (rejected && !lookupStarted) {
+      lookupStarted = true
+      await pendingLookup
+    }
+    await route.fulfill({ json: { branchId: PRODUCT.branchId, products: [PRODUCT] } })
+  })
+  await page.route(`**/products/${PRODUCT.id}`, (route) => {
+    rejected = true
+    return route.fulfill({ status: 409, json: { code: 'VERSION_CONFLICT' } })
+  })
+  await page.goto('/admin/suwon/settings')
+  await page.getByRole('button', { name: `${PRODUCT.name} 수정`, exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '상품 수정', exact: true })
+  await dialog.getByLabel('상품명', { exact: true }).fill('확정 거절된 가상 이름')
+  await dialog.getByRole('button', { name: '저장', exact: true }).click()
+  await expect.poll(() => lookupStarted).toBe(true)
+  await setState('maintenance')
+  await expect(page.getByRole('heading', { name: headingPaused })).toBeVisible()
+  allowLookup()
+  await setState('open')
+  await expect(page.getByText(resumeNotice)).toBeVisible()
+  await expect(page.getByText(/다시 처리하기 전에 저장 내역을 확인/)).toHaveCount(0)
+})
