@@ -32,7 +32,12 @@ function dateError(value: string, label: string) {
 }
 
 function filterKey(selection: AttendanceRangeSelection, filters: AttendanceMemberFilters) {
-  return attendanceRouteSearch({ resource: 'members', selection, filters, revision: 0 })
+  return attendanceRouteSearch({
+    resource: 'members',
+    selection,
+    filters: { ...filters, productIds: filters.productIds?.toSorted() },
+    revision: 0,
+  })
 }
 
 /** 브라우저 필터와 적용된 조회를 연결하며, 상세 불일치만 확정한 날짜로 재동기화한다. */

@@ -353,6 +353,15 @@ for (const width of [1280, 390]) {
       '이 지점의 회원권 상품 조회 조건을 확인해주세요.',
     )
     await expect(row).toHaveCount(0)
+    rejectProducts = false
+    const beforeOpening = requests.list.length
+    await page.goto('/admin/suwon/attendance?productIds=session-ten,month-three')
+    await expect(heading).toBeVisible()
+    await page.clock.runFor(350)
+    await expect(panel).toHaveAttribute('aria-busy', 'false')
+    expect(
+      requests.list.slice(beforeOpening).map((query) => queryConditions(query).productIds),
+    ).toEqual(['session-ten,month-three'])
   })
 }
 
