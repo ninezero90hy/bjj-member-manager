@@ -30,7 +30,7 @@ test('미리보기 전화번호의 하이픈 표시와 검색은 실제 조회 �
       page.getByRole('cell', { name: '010-0000-1001', exact: true }).first(),
     ).toBeVisible()
   }
-  await page.getByRole('link', { name: '가상 정상', exact: true }).click()
+  await page.getByRole('link', { name: '가상 정상 상세 조회', exact: true }).click()
   await expect(page.getByRole('definition').filter({ hasText: '010-0000-1001' })).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('preview-phone-detail.png'), fullPage: true })
 })
@@ -65,7 +65,7 @@ test('가상 회원 목록은 지연된 회원 조회가 끝난 뒤에만 실제
     release()
     await expect(page.getByText('총 13명 · 가상 회원 데이터')).toBeVisible()
     await expect(loading).toHaveCount(0)
-    await expect(page.getByRole('link', { name: '가상 정상', exact: true })).toBeVisible()
+    await expect(page.getByRole('link', { name: '가상 정상 상세 조회', exact: true })).toBeVisible()
     await page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }).fill('없는 합성 회원')
     await expect(page.getByText('총 0명 · 가상 회원 데이터')).toBeVisible()
     await expect(page.getByRole('heading', { name: '검색 결과가 없습니다' })).toBeVisible()
@@ -1181,7 +1181,7 @@ test('가상 회원과 도장 현황은 기존 순서를 기본으로 두고 별
   await page.setViewportSize({ width: 1920, height: 960 })
   await sort.selectOption('registered')
   await expect(rows.first().getByRole('cell', { name: '가상 마바사', exact: true })).toBeVisible()
-  await page.getByRole('link', { name: '가상 마바사' }).click()
+  await page.getByRole('link', { name: '가상 마바사 상세 조회' }).click()
   await page.getByRole('main').getByRole('link', { name: '회원 목록', exact: true }).click()
   await expect(sort).toHaveValue('registered')
   await expect(rows.first()).toContainText('가상 마바사')

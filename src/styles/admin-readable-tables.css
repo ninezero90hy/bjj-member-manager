@@ -310,6 +310,10 @@
   padding-block: 8px;
 }
 
+.member-directory.managed-member-directory .admin-directory-table td:first-child {
+  padding-block: 1px;
+}
+
 .managed-member-directory .admin-directory-table :is(.directory-type, .directory-balance) {
   width: 6rem;
 }

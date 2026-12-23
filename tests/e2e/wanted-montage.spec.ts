@@ -248,9 +248,10 @@ test('중립 입력·버튼의 기본 스타일과 native 등록 모달의 포�
   await expect(dialog).toHaveJSProperty('tagName', 'DIALOG')
   const field = dialog.getByLabel('이름', { exact: true })
   await expect(field).toBeFocused()
-  await expect(dialog.locator('[data-slot="input"]')).toHaveCount(4)
+  await expect(dialog.locator('[data-slot="input"]')).toHaveCount(5)
+  await expect(dialog.getByRole('combobox', { name: '전화번호 앞번호' })).toHaveValue('010')
   await expect(dialog.getByLabel('메모', { exact: true })).toHaveJSProperty('tagName', 'INPUT')
-  const fields = dialog.locator('[data-slot="input"]')
+  const fields = dialog.locator('[data-slot="input"], [data-slot="native-select"]')
   for (const input of await fields.all()) {
     expect((await input.boundingBox())?.height).toBeGreaterThanOrEqual(44)
   }
@@ -273,7 +274,7 @@ test('중립 필드의 식별 경계와 이름·전화·날짜·메모 포커스
   const background = await dialog.evaluate((element) => getComputedStyle(element).backgroundColor)
   expect(background).toBe('rgb(255, 255, 255)')
 
-  for (const label of ['이름', '전화번호', '등록일', '메모']) {
+  for (const label of ['이름', '전화번호 가운데', '전화번호 마지막', '등록일', '메모']) {
     const field = dialog.getByLabel(label, { exact: true })
     await field.focus()
     const appearance = await field.evaluate((element) => {
