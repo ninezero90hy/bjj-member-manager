@@ -282,10 +282,8 @@ test('#344 maintenance skips the completed connection-code receipt', async ({ pa
   await expect(page.getByText(/다시 처리하기 전에 저장 내역을 확인/)).toHaveCount(0)
 })
 
-for (const closeBeforeMaintenance of [false, true]) {
-  test(`#344 uncertain account save is reported after maintenance (closed: ${closeBeforeMaintenance})`, async ({
-    page,
-  }) => {
+for (const outcome of ['uncertain-open', 'uncertain-closed', 'confirmed'] as const) {
+  test(`#344 maintenance reports the actual account save state (${outcome})`, async ({ page }) => {
     const setState = await serviceState(page)
     await administrator(page, 'super_admin')
     const dojo = { id: 'rouge-suwon', slug: 'suwon', name: '수원점' }
@@ -298,12 +296,21 @@ for (const closeBeforeMaintenance of [false, true]) {
       version: 1,
       dojoIds: [dojo.id],
     }
-    await page.route('**/api/admin/admins', (route) =>
-      route.fulfill({ json: { requests: [], admins: [target], dojos: [dojo] } }),
-    )
     let writes = 0
+    let allowRead = false
+    let deferRead = false
+    await page.route('**/api/admin/admins', async (route) => {
+      if (writes && outcome === 'confirmed' && !allowRead) {
+        deferRead = true
+        await route.abort()
+        return
+      }
+      await route.fulfill({ json: { requests: [], admins: [target], dojos: [dojo] } })
+    })
     await page.route(`**/api/admin/admins/${target.id}`, (route) => {
       writes += 1
+      if (outcome === 'confirmed')
+        return route.fulfill({ json: { admin: { ...target, enabled: false, version: 2 } } })
       return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
     })
     await page.goto('/admin/accounts')
@@ -311,13 +318,24 @@ for (const closeBeforeMaintenance of [false, true]) {
     const dialog = page.getByRole('dialog')
     await dialog.getByRole('checkbox', { name: '계정 사용 허용' }).uncheck()
     await dialog.getByRole('button', { name: '권한 변경 저장' }).click()
-    await expect(dialog.getByRole('alert')).toContainText('저장 결과를 확인하지 못했습니다')
-    if (closeBeforeMaintenance)
+    if (outcome === 'confirmed') {
+      await expect(
+        page.getByRole('status').filter({ hasText: '관리자 권한을 저장했습니다.' }),
+      ).toBeVisible()
+      await expect.poll(() => deferRead).toBe(true)
+    }
+    if (outcome !== 'confirmed')
+      await expect(dialog.getByRole('alert')).toContainText('저장 결과를 확인하지 못했습니다')
+    if (outcome === 'uncertain-closed')
       await dialog.getByRole('button', { name: '닫기', exact: true }).click()
     await setState('maintenance')
     await expect(page.getByRole('heading', { name: headingPaused })).toBeVisible()
+    allowRead = true
     await setState('open')
-    await expect(page.getByText(/다시 처리하기 전에 저장 내역을 확인/)).toBeVisible()
+    await expect(page.getByRole('heading', { name: '관리자 계정 관리' })).toBeVisible()
+    const pendingNotice = page.getByText(/다시 처리하기 전에 저장 내역을 확인/)
+    if (outcome === 'confirmed') await expect(pendingNotice).toHaveCount(0)
+    if (outcome !== 'confirmed') await expect(pendingNotice).toBeVisible()
     await expect(page.getByText(resumeNotice)).toHaveCount(0)
     expect(writes).toBe(1)
   })

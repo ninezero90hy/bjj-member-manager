@@ -286,7 +286,7 @@ test('열린 메뉴의 지점 변경·데스크톱 전환은 메뉴와 스크롤
   await expect(page.getByRole('button', { name: '관리자 메뉴 열기', exact: true })).toBeVisible()
 })
 
-test('메뉴 열기·닫기는 검색·필터와 회원 등록 초안을 초기화하거나 저장하지 않는다', async ({
+test('메뉴 열기·닫기는 검색·필터를 유지하고 닫은 등록 창은 기본값으로 다시 열린다', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
@@ -312,10 +312,8 @@ test('메뉴 열기·닫기는 검색·필터와 회원 등록 초안을 초기�
   await expect(search).toHaveValue('가상 초안')
   await expect(status).toHaveValue('none')
   await registrationTrigger.click()
-  await expect(registration.getByLabel('이름', { exact: true })).toHaveValue('가상 등록 초안')
-  await expect(registration.getByRole('textbox', { name: '메모', exact: true })).toHaveValue(
-    '아직 저장하지 않은 내용',
-  )
+  await expect(registration.getByLabel('이름', { exact: true })).toHaveValue('')
+  await expect(registration.getByRole('textbox', { name: '메모', exact: true })).toHaveValue('')
   await registration.press('Escape')
   await expect(registrationTrigger).toBeFocused()
   expect(writes).toEqual([])

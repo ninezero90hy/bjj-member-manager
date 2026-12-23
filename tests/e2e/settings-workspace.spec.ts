@@ -1263,7 +1263,10 @@ for (const type of ['months', 'sessions'] as const) {
         await dialog.getByRole('button', { name: '취소', exact: true }).click()
         await expect(dialog).toBeHidden()
         await open.click()
-        await expect(count).toHaveValue('')
+        await expect(count).toHaveValue('3')
+        await expect(dialog.getByLabel('상품명', { exact: true })).toHaveValue(existing.name)
+        await dialog.getByLabel('상품명', { exact: true }).fill(name)
+        await count.clear()
       }
       await count.focus()
       await expect(count).toHaveValue('')
