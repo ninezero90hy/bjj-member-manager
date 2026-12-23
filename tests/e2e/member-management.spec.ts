@@ -453,15 +453,15 @@ test('#222 회원 목록의 소진 상태와 잔여가 모바일과 데스크톱
   )
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/admin/suwon/members')
-  const row = page.getByRole('row').filter({ hasText: member.name })
-  const mobileStatus = row.locator('.member-directory-mobile-status')
-  await expect(mobileStatus.getByText('만료', { exact: true })).toBeInViewport()
-  await expect(mobileStatus.getByText('남은 0회', { exact: true })).toBeInViewport()
-
+  const mobileCard = page.getByRole('article').filter({ hasText: member.name })
+  await expect(mobileCard.getByText('만료', { exact: true })).toBeInViewport()
+  await expect(mobileCard.getByText('남은 횟수', { exact: true })).toBeInViewport()
+  await expect(mobileCard.getByText('0회', { exact: true })).toBeInViewport()
   await page.setViewportSize({ width: 1280, height: 900 })
-  await expect(mobileStatus).toBeHidden()
-  const desktopStatus = row.getByRole('cell', { name: '만료 남은 0회', exact: true })
-  await expect(desktopStatus).toBeInViewport()
+  await expect(mobileCard).toHaveCount(0)
+  const row = page.getByRole('row').filter({ hasText: member.name })
+  await expect(row.getByRole('cell', { name: '만료', exact: true })).toBeInViewport()
+  await expect(row.getByRole('cell', { name: '0회', exact: true })).toBeInViewport()
 })
 
 for (const authenticated of [true, false]) {
@@ -2356,7 +2356,7 @@ async function verifyPurchaseCancellation(
   const purchaseTable = historyPanel.getByRole('table', { name: '구매 이력', exact: true })
   const currentRow = purchaseTable.getByRole('row').filter({ hasText: productName })
   await expect(currentRow.locator('[data-slot="badge"]')).toHaveText('이용 중')
-  await expect(currentRow.getByRole('cell', { name: '—', exact: true })).toBeVisible()
+  await expect(currentRow.getByRole('cell', { name: '—', exact: true }).last()).toBeVisible()
   if (previous) {
     await expect(currentRow.getByRole('cell').last()).toBeEmpty()
     await expect(open).toHaveCount(0)
@@ -2421,25 +2421,25 @@ async function verifyPurchaseCancellation(
     paymentNotReceived: hasPayment,
   })
   const badge = currentRow.locator('[data-slot="badge"]')
-  const cancellationInfo = currentRow.getByRole('cell').filter({ hasText: '취소 시각' })
-  await expect(purchaseTable.getByRole('columnheader', { name: '취소 정보' })).toBeVisible()
+  for (const name of ['취소 시각', '취소 사유', '취소 관리자']) {
+    await expect(purchaseTable.getByRole('columnheader', { name, exact: true })).toBeVisible()
+  }
   await expect(badge).toHaveText('취소됨')
   await expect(badge.locator('..')).toHaveText('취소됨')
   await expect(badge).toHaveCSS('background-color', 'rgb(247, 247, 248)')
-  await expect(cancellationInfo.locator('dt')).toHaveText(['취소 시각', '취소 사유', '취소 관리자'])
-  await expect(cancellationInfo.locator('time')).toHaveAttribute(
-    'datetime',
-    '2026-10-07T00:00:00.000Z',
-  )
-  await expect(cancellationInfo).toContainText(reason)
-  await expect(cancellationInfo).toContainText('가상 관리자')
-  await expect(currentRow.getByRole('cell').last()).toBeEmpty()
+  await expect(currentRow.locator('time')).toHaveAttribute('datetime', '2026-10-07T00:00:00.000Z')
+  await expect(currentRow.getByRole('cell', { name: reason, exact: true })).toBeVisible()
   await expect(
-    historyPanel.getByRole('cell', {
-      name: `${productName} · ${sessionPurchase ? '총 10회 · 초기 10회' : '1개월'}`,
-      exact: true,
-    }),
+    currentRow.getByRole('cell', { name: '가상 관리자', exact: true }).last(),
   ).toBeVisible()
+  await expect(currentRow.getByRole('cell').last()).toBeEmpty()
+  await expect(currentRow.getByRole('cell', { name: productName, exact: true })).toBeVisible()
+  if (sessionPurchase) {
+    await expect(currentRow.getByRole('cell', { name: '10회', exact: true })).toHaveCount(2)
+  }
+  if (!sessionPurchase) {
+    await expect(currentRow.getByRole('cell', { name: '1개월', exact: true })).toBeVisible()
+  }
   await expect(
     page.getByRole('region', { name: '회원 요약' }).getByText('회원권 없음', { exact: true }),
   ).toBeVisible()
@@ -2653,7 +2653,7 @@ test('현재 횟수권의 명목 초과와 0회 저장 요청 및 이력을 확�
     await expect(sessionsTab).toBeInViewport()
     await expect(sessionsTab).toHaveAttribute('aria-selected', 'true')
     const panel = page.getByRole('tabpanel', { name: '횟수권 통합 이력', exact: true })
-    await expect(panel.getByText('0회', { exact: true })).toBeVisible()
+    await expect(panel.getByText('0회', { exact: true }).first()).toBeVisible()
     await expect(panel.getByText('현재 이용기간', { exact: true })).toBeVisible()
     await expect(table).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
@@ -2666,19 +2666,26 @@ test('현재 횟수권의 명목 초과와 0회 저장 요청 및 이력을 확�
     await expect(table).toHaveCount(0)
   }
   await sessionsTab.click()
-  for (const change of ['15회 → 28회', '28회 → 0회']) {
-    const row = table.getByRole('row').filter({
-      hasText: change,
-      has: page.getByRole('cell', { name: title, exact: true }),
-    })
-    await expect(row.getByRole('cell')).toHaveText([
+  for (const [before, after] of [
+    ['15회', '28회'],
+    ['28회', '0회'],
+  ]) {
+    const row = table
+      .getByRole('row')
+      .filter({ has: page.getByRole('cell', { name: title, exact: true }) })
+      .filter({ has: page.getByRole('cell', { name: before, exact: true }) })
+      .filter({ has: page.getByRole('cell', { name: after, exact: true }) })
+    for (const value of [
       '가상 추가 구매',
       '2026-10-01 ~ 2027-04-30',
-      title,
-      `${change} · ${reason}`,
+      before,
+      after,
+      reason,
       '가상 관리자',
       '2026년 10월 07일 09:00:00',
-    ])
+    ]) {
+      await expect(row.getByRole('cell', { name: value, exact: true })).toBeVisible()
+    }
   }
   await expect(
     table.getByRole('cell', { name: '남은 횟수 변경으로 이용 종료', exact: true }),
@@ -2752,7 +2759,7 @@ for (const width of [1280, 390]) {
         const summary = page.getByRole('region', { name: '회원 요약', exact: true })
         await expect(summary.getByText('만료', { exact: true })).toBeVisible()
         await expect(summary.getByText('실제 이용 종료일', { exact: true })).toBeVisible()
-        await expect(summary.getByText('0회', { exact: true })).toBeVisible()
+        await expect(summary.getByText('0회', { exact: true }).first()).toBeVisible()
         await expect(page.getByRole('button', { name: '남은 횟수 변경', exact: true })).toHaveCount(
           0,
         )
@@ -6016,6 +6023,8 @@ test.describe('휴회 해결 모달', () => {
         await page.keyboard.press('Tab')
         await expect(pauseTabPanel).toBeFocused()
         await page.keyboard.press('Tab')
+        await expect(page.getByRole('region', { name: '휴회 이력 표 스크롤' })).toBeFocused()
+        await page.keyboard.press('Tab')
         await expect(openers.first()).toBeFocused()
         await page.keyboard.press('Tab')
         await expect(openers.last()).toBeFocused()
@@ -6975,6 +6984,33 @@ const history201Checks = [
   { title: '기간 변경 이력', value: (id: string) => `변경 ${id}` },
 ]
 
+test('회원 상세는 큰 화면에서 짧은 이력과 빈 이력에 세로 스크롤을 만들지 않는다', async ({
+  page,
+}) => {
+  await mockMemberDetail(page)
+  await page.goto('/admin/suwon/members/' + member.id)
+  const memberHeading = page.getByRole('heading', { name: member.name, exact: true })
+  const tabs = page.getByRole('tablist', { name: '회원권 이력 종류', exact: true })
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 1920, height: 930 },
+  ]) {
+    await page.setViewportSize(viewport)
+    for (const tabName of ['구매 이력', '휴회 이력']) {
+      await tabs.getByRole('tab', { name: tabName, exact: true }).click()
+      await expect(memberHeading).toBeInViewport()
+      const panel = page.getByRole('tabpanel', { name: tabName, exact: true })
+      await expect(panel).toBeInViewport()
+      expect(
+        await panel.evaluate((element) => element.scrollHeight - element.clientHeight),
+      ).toBeLessThanOrEqual(1)
+      expect(
+        await page.evaluate(() => document.documentElement.scrollHeight - innerHeight),
+      ).toBeLessThanOrEqual(1)
+    }
+  }
+})
+
 for (const [index, check] of history201Checks.entries()) {
   test(`회원 상세 전체 이력 201건: ${check.title}을 끝까지 표시한다`, async ({
     page,
@@ -6991,9 +7027,16 @@ for (const [index, check] of history201Checks.entries()) {
         await expect(rows.locator(`td:nth-child(${column})`)).toHaveText(dates)
       }
     }
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const active = page.getByRole('tabpanel', { name: check.title, exact: true })
     const last = rows.last()
     await last.scrollIntoViewIfNeeded()
     await expect(last).toBeInViewport()
+    await expect(page.getByRole('heading', { name: member.name, exact: true })).toBeInViewport()
+    expect(await active.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+    expect(
+      await page.evaluate(() => document.documentElement.scrollHeight - innerHeight),
+    ).toBeLessThanOrEqual(1)
     await page.screenshot({ path: testInfo.outputPath(`history-${index}-last.png`) })
   })
 }
@@ -7182,8 +7225,12 @@ for (const width of [390, 1280]) {
       }),
     )
     await page.goto('/admin/suwon/members')
-    const longCell = page.getByRole('row').filter({ hasText: longMember.name }).locator('strong')
-    const shortCell = page.getByRole('row').filter({ hasText: member.name }).locator('strong')
+    const longCell = page
+      .locator('.member-directory-scroll .truncated-text')
+      .filter({ hasText: new RegExp('^' + longMember.name + '$') })
+    const shortCell = page
+      .locator('.member-directory-scroll .truncated-text')
+      .filter({ hasText: new RegExp('^' + member.name + '$') })
     const isEllipsized = (element: Element) =>
       getComputedStyle(element).textOverflow === 'ellipsis' &&
       element.scrollWidth > element.clientWidth

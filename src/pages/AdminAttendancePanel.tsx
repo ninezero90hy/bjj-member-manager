@@ -1,3 +1,4 @@
+import { useAttendanceFilterApplication } from '../hooks/useAttendanceFilterApplication'
 import { useLoaderData } from 'react-router'
 import { MemberSortControl } from '../components/MemberSortControl'
 import { effectiveMemberSort, sortMembers } from '../domain/memberSort'
@@ -17,18 +18,12 @@ import { AttendanceProductFilter } from './AttendanceProductFilter'
 import { AttendanceEntries } from './AttendanceEntries'
 import type { AttendanceEntry } from '../domain/adminAttendance'
 import {
-  DEFAULT_ATTENDANCE_PAGE_MEMBER_FILTERS,
   type AttendanceMember,
-  type AttendanceMemberFilters,
   type AttendanceMembersQueryResult,
 } from '../domain/attendanceMembers'
 import { useAttendanceMembers } from '../hooks/useAttendanceMembers'
 import { SelectControl } from '../components/SelectControl'
-import {
-  resolveAttendanceRange,
-  type AttendanceRangePreset,
-  type AttendanceRangeSelection,
-} from '../domain/adminAttendance'
+import { resolveAttendanceRange, type AttendanceRangePreset } from '../domain/adminAttendance'
 
 const PERIOD_OPTIONS = [
   { value: 'today', label: '오늘' },
@@ -38,16 +33,6 @@ const PERIOD_OPTIONS = [
   { value: '12m', label: '최근 12개월' },
   { value: 'custom', label: '직접 지정' },
 ] satisfies { value: AttendanceRangePreset | 'custom'; label: string }[]
-type AttendanceRangeDraft = {
-  period: AttendanceRangePreset | 'custom'
-  startDate: string
-  endDate: string
-  q: string
-  includeExpired: boolean
-  productIds: string[]
-  revision: number
-}
-
 function BranchAttendancePanel() {
   const branch = useBranch()
   const { mode, epoch } = useAdminAuth()
@@ -55,48 +40,28 @@ function BranchAttendancePanel() {
   const searchRef = useRef<HTMLInputElement>(null)
   const loaded = useLoaderData<AttendanceRouteData>()
   const initial = loaded.resource === 'members' ? loaded : undefined
-  const initialSelection = initial?.selection ?? { period: 'today' as const }
   const [selectedMember, setSelectedMember] = useState<AttendanceMember | null>(null)
-  const [resolvedRange, setResolvedRange] = useState<{
-    revision: number
-    draftRevision: number
-    today: string
-    startDate: string
-    endDate: string
-  }>()
-  const [draft, setDraft] = useState<AttendanceRangeDraft>({
-    period: 'period' in initialSelection ? initialSelection.period : 'custom',
-    startDate: 'startDate' in initialSelection ? initialSelection.startDate : '',
-    endDate: 'endDate' in initialSelection ? initialSelection.endDate : '',
-    q: initial?.filters?.q ?? '',
-    includeExpired:
-      initial?.filters?.includeExpired ?? DEFAULT_ATTENDANCE_PAGE_MEMBER_FILTERS.includeExpired,
-    productIds: initial?.filters?.productIds ?? [],
-    revision: 0,
-  })
-  const [applied, setApplied] = useState<{
-    selection: AttendanceRangeSelection
-    filters: AttendanceMemberFilters
-    selectedMemberId?: string
-    draftRevision: number
-    revision: number
-  }>({
-    selection: initialSelection,
-    filters: initial?.filters ?? DEFAULT_ATTENDANCE_PAGE_MEMBER_FILTERS,
-    selectedMemberId: initial?.selectedMemberId,
-    draftRevision: 0,
-    revision: initial?.revision ?? 0,
-  })
-  const [inputError, setInputError] = useState('')
+  const {
+    draft,
+    setDraft,
+    composing,
+    setComposing,
+    applied,
+    waiting,
+    startError,
+    endError,
+    nameError,
+    retry,
+    refreshRange,
+  } = useAttendanceFilterApplication(initial, selectedMember?.memberId)
   const [lastResult, setLastResult] = useState<{
     result: AttendanceMembersQueryResult
     epoch: number
-    filters: AttendanceMemberFilters
     revision: number
   }>()
   const current = useAttendanceMembers(
     branch.id,
-    applied.selection,
+    applied.refreshRange ?? applied.selection,
     applied.filters,
     applied.revision,
     true,
@@ -106,10 +71,28 @@ function BranchAttendancePanel() {
     setLastResult({
       result: current.result,
       epoch,
-      filters: applied.filters,
       revision: applied.revision,
     })
-  if (current.result && selectedMember) {
+  const scopedResult =
+    mode === 'authenticated' &&
+    lastResult?.epoch === epoch &&
+    lastResult.result.branchId === branch.id
+      ? lastResult
+      : undefined
+  const summaryResult = current.result ?? scopedResult?.result
+  const serverToday = summaryResult?.today
+  const displayedDraft =
+    serverToday && draft.period !== 'custom'
+      ? {
+          ...draft,
+          ...(!waiting && applied.refreshRange
+            ? applied.refreshRange
+            : resolveAttendanceRange({ period: draft.period }, serverToday)),
+        }
+      : draft
+  const readyToApply = !composing && !startError && !endError && !nameError
+  const summaryEnabled = readyToApply && !waiting && !current.loading && !current.error
+  if (summaryEnabled && current.result && selectedMember) {
     const currentSelectedMember = current.result.members.find(
       (member) => member.memberId === selectedMember.memberId,
     )
@@ -122,14 +105,7 @@ function BranchAttendancePanel() {
     if (currentSelectedMember && currentSelectedMember !== selectedMember)
       setSelectedMember(currentSelectedMember)
   }
-  const scopedResult =
-    mode === 'authenticated' &&
-    lastResult?.epoch === epoch &&
-    lastResult.result.branchId === branch.id
-      ? lastResult
-      : undefined
-  const summaryResult = current.result ?? scopedResult?.result
-  const summaryEnabled = !current.loading && (!current.error || current.invalidProductFilter)
+  const pending = waiting || current.loading
   const { sort, setSort } = useMemberSort()
   const sortableMembers =
     summaryResult?.members.map((member) => ({
@@ -147,49 +123,14 @@ function BranchAttendancePanel() {
     if (active !== document.body && active !== previous) return
     searchRef.current?.focus({ preventScroll: true })
   }, [current.loading, current.error])
-  const range = current.result
-  const serverToday = range?.today ?? resolvedRange?.today
-  if (
-    range &&
-    (resolvedRange?.revision !== applied.revision ||
-      resolvedRange.today !== range.today ||
-      resolvedRange.startDate !== range.startDate ||
-      resolvedRange.endDate !== range.endDate)
-  )
-    setResolvedRange({
-      revision: applied.revision,
-      draftRevision: applied.draftRevision,
-      today: range.today,
-      startDate: range.startDate,
-      endDate: range.endDate,
-    })
-  const displayedDraft =
-    resolvedRange &&
-    resolvedRange.revision === applied.revision &&
-    draft.revision === applied.draftRevision
-      ? { ...draft, startDate: resolvedRange.startDate, endDate: resolvedRange.endDate }
-      : draft
-
-  function retry() {
-    setApplied((currentApplied) => ({ ...currentApplied, revision: currentApplied.revision + 1 }))
-  }
-
   function refreshSummary() {
     if (!summaryResult) return
-    setApplied((currentApplied) => ({
-      ...currentApplied,
-      selection: { startDate: summaryResult.startDate, endDate: summaryResult.endDate },
-      filters:
-        current.invalidProductFilter && scopedResult
-          ? scopedResult.filters
-          : currentApplied.filters,
-      selectedMemberId: selectedMember?.memberId,
-      revision: currentApplied.revision + 1,
-    }))
+    refreshRange(summaryResult.startDate, summaryResult.endDate)
   }
 
   function renderQueryStatus() {
-    if (current.loading) return <p role="status">출석 기록을 불러오는 중입니다.</p>
+    if (startError || endError || nameError || composing) return null
+    if (pending) return <p role="status">출석 기록을 불러오는 중입니다.</p>
     if (current.error)
       return (
         <>
@@ -207,7 +148,7 @@ function BranchAttendancePanel() {
       <section
         className="panel"
         aria-label="기간별 출석 기록"
-        aria-busy={current.loading}
+        aria-busy={pending}
         onFocusCapture={(event) => {
           if (event.target instanceof HTMLElement) lastFocused.current = event.target
         }}
@@ -220,38 +161,7 @@ function BranchAttendancePanel() {
         <form
           className="attendance-range-filter"
           noValidate
-          onSubmit={(event) => {
-            event.preventDefault()
-            const selection: AttendanceRangeSelection =
-              displayedDraft.period === 'custom'
-                ? { startDate: displayedDraft.startDate, endDate: displayedDraft.endDate }
-                : { period: displayedDraft.period }
-            if ('startDate' in selection) {
-              try {
-                resolveAttendanceRange(selection, serverToday ?? '')
-              } catch {
-                setInputError(
-                  '시작일과 종료일을 확인해주세요. 시작일은 종료일보다 늦을 수 없습니다.',
-                )
-                return
-              }
-            }
-            setInputError('')
-            setDraft(displayedDraft)
-            setApplied({
-              selection,
-              filters: {
-                q: displayedDraft.q.trim(),
-                includeExpired: displayedDraft.includeExpired,
-                ...(displayedDraft.productIds.length
-                  ? { productIds: displayedDraft.productIds }
-                  : {}),
-              },
-              selectedMemberId: selectedMember?.memberId,
-              draftRevision: displayedDraft.revision,
-              revision: applied.revision + 1,
-            })
-          }}
+          onSubmit={(event) => event.preventDefault()}
         >
           <label className="date-filter-field attendance-period-field">
             조회 기간
@@ -271,9 +181,8 @@ function BranchAttendancePanel() {
                   ...displayedDraft,
                   ...dates,
                   period: selected.value,
-                  revision: displayedDraft.revision + 1,
+                  uneditedCustom: selected.value === 'custom',
                 })
-                setInputError('')
               }}
             >
               {PERIOD_OPTIONS.map((option) => (
@@ -287,41 +196,51 @@ function BranchAttendancePanel() {
             시작일
             <Input
               type="date"
+              aria-label="시작일"
               required
               disabled={!serverToday}
               value={displayedDraft.startDate}
-              aria-invalid={Boolean(inputError)}
-              aria-describedby={inputError ? 'attendance-range-error' : undefined}
+              aria-invalid={Boolean(startError)}
+              aria-describedby={startError ? 'attendance-start-error' : undefined}
               onChange={(event) => {
                 setDraft({
                   ...displayedDraft,
                   period: 'custom',
+                  uneditedCustom: false,
                   startDate: event.target.value,
-                  revision: displayedDraft.revision + 1,
                 })
-                setInputError('')
               }}
             />
+            {startError && (
+              <span id="attendance-start-error" className="form-error" role="alert">
+                {startError}
+              </span>
+            )}
           </label>
           <label className="date-filter-field">
             종료일
             <Input
               type="date"
+              aria-label="종료일"
               required
               disabled={!serverToday}
               value={displayedDraft.endDate}
-              aria-invalid={Boolean(inputError)}
-              aria-describedby={inputError ? 'attendance-range-error' : undefined}
+              aria-invalid={Boolean(endError)}
+              aria-describedby={endError ? 'attendance-end-error' : undefined}
               onChange={(event) => {
                 setDraft({
                   ...displayedDraft,
                   period: 'custom',
+                  uneditedCustom: false,
                   endDate: event.target.value,
-                  revision: displayedDraft.revision + 1,
                 })
-                setInputError('')
               }}
             />
+            {endError && (
+              <span id="attendance-end-error" className="form-error" role="alert">
+                {endError}
+              </span>
+            )}
           </label>
           <label className="date-filter-field attendance-name-field">
             이름
@@ -329,10 +248,23 @@ function BranchAttendancePanel() {
               type="search"
               ref={searchRef}
               value={displayedDraft.q}
+              onCompositionStart={() => setComposing(true)}
+              onCompositionEnd={(event) => {
+                setDraft({ ...displayedDraft, q: event.currentTarget.value })
+                setComposing(false)
+              }}
               onChange={(event) => setDraft({ ...displayedDraft, q: event.currentTarget.value })}
+              aria-label="이름"
+              aria-invalid={Boolean(nameError)}
+              aria-describedby={nameError ? 'attendance-name-error' : undefined}
               placeholder="이름 검색"
               autoComplete="off"
             />
+            {nameError && (
+              <span id="attendance-name-error" className="form-error" role="alert">
+                {nameError}
+              </span>
+            )}
           </label>
           <AttendanceProductFilter
             branchId={branch.id}
@@ -359,23 +291,6 @@ function BranchAttendancePanel() {
             attendance
             disabled={!summaryResult || !summaryEnabled}
           />
-          <Button
-            className="attendance-query-button"
-            size="lg"
-            type="submit"
-            disabled={current.loading}
-          >
-            조회
-          </Button>
-          {inputError && (
-            <p
-              className="form-error attendance-range-error"
-              id="attendance-range-error"
-              role="alert"
-            >
-              {inputError}
-            </p>
-          )}
         </form>
         {renderQueryStatus()}
         {summaryResult && (
@@ -441,7 +356,13 @@ function MemberAttendancePanel({
           </Button>
         </>
       )
-    return <AttendanceEntries entries={state.result?.entries ?? []} onCorrect={onCorrect} />
+    return (
+      <AttendanceEntries
+        currentMemberId={memberId}
+        entries={state.result?.entries ?? []}
+        onCorrect={onCorrect}
+      />
+    )
   }
   return (
     <Card asChild>

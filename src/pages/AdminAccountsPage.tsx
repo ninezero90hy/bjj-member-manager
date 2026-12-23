@@ -1,3 +1,5 @@
+import { Table } from '../components/ui/table'
+import { TruncatedText } from '../components/TruncatedText'
 import { InfoNotice } from '../components/InfoNotice'
 import { BusinessStatusBadge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
@@ -561,8 +563,8 @@ function AdminDirectoryPanel({
               )}
               {directory.requests.map((request) => (
                 <div className="account-directory-row account-request-row" key={request.id}>
-                  <strong className="person-name">{request.name}</strong>
-                  <span className="account-directory-email">{request.email}</span>
+                  <TruncatedText className="person-name" text={request.name} />
+                  <TruncatedText className="account-directory-email" text={request.email} />
                   <BusinessStatusBadge tone="warning">승인 대기</BusinessStatusBadge>
                   <Button
                     size="lg"
@@ -588,35 +590,69 @@ function AdminDirectoryPanel({
               {!directory.admins.length && (
                 <p className="empty-state-description">등록된 관리자가 없습니다.</p>
               )}
-              {directory.admins.map((admin) => (
-                <div className="account-directory-row account-registered-row" key={admin.id}>
-                  <div>
-                    <strong className="person-name">{admin.name}</strong>
-                    <span className="account-directory-email">
-                      {admin.email || '이메일 미등록 계정'}
-                    </span>
-                  </div>
-                  <span>{adminRoleLabel(admin.role)}</span>
-                  <span>{adminDojoLabel(admin, directory.dojos)}</span>
-                  <BusinessStatusBadge tone={admin.enabled ? 'positive' : 'negative'}>
-                    {admin.enabled ? '사용 허용' : '사용 중지'}
-                  </BusinessStatusBadge>
-                  <Button
-                    size="lg"
-                    variant="outline"
-                    disabled={listLocked}
-                    onClick={(event) => {
-                      if (focusFrame.current !== undefined) cancelAnimationFrame(focusFrame.current)
-                      opener.current = event.currentTarget
-                      setSelectedAdminId(admin.id)
-                      setSelectedRequestId('')
-                    }}
-                    aria-label={`${admin.name} 권한 설정`}
-                  >
-                    권한 설정
-                  </Button>
+              {directory.admins.length > 0 && (
+                <div
+                  className="table-scroll"
+                  role="region"
+                  aria-label="등록 관리자 목록"
+                  tabIndex={0}
+                >
+                  <Table className="admin-directory-table account-registered-table">
+                    <thead>
+                      <tr>
+                        {['관리자 이름', '이메일', '역할', '관리 지점', '상태', '관리'].map(
+                          (label) => (
+                            <th key={label} scope="col">
+                              {label}
+                            </th>
+                          ),
+                        )}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {directory.admins.map((admin) => (
+                        <tr key={admin.id}>
+                          <td>
+                            <TruncatedText className="person-name" text={admin.name} />
+                          </td>
+                          <td>
+                            <TruncatedText
+                              className="account-directory-email"
+                              text={admin.email || '이메일 미등록 계정'}
+                            />
+                          </td>
+                          <td>{adminRoleLabel(admin.role)}</td>
+                          <td>
+                            <TruncatedText text={adminDojoLabel(admin, directory.dojos)} />
+                          </td>
+                          <td>
+                            <BusinessStatusBadge tone={admin.enabled ? 'positive' : 'negative'}>
+                              {admin.enabled ? '사용 허용' : '사용 중지'}
+                            </BusinessStatusBadge>
+                          </td>
+                          <td>
+                            <Button
+                              size="lg"
+                              variant="outline"
+                              disabled={listLocked}
+                              onClick={(event) => {
+                                if (focusFrame.current !== undefined)
+                                  cancelAnimationFrame(focusFrame.current)
+                                opener.current = event.currentTarget
+                                setSelectedAdminId(admin.id)
+                                setSelectedRequestId('')
+                              }}
+                              aria-label={`${admin.name} 권한 설정`}
+                            >
+                              권한 설정
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </Table>
                 </div>
-              ))}
+              )}
             </section>
           </Card>
           {selectedRequest && (

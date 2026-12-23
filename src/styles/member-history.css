@@ -1,23 +1,7 @@
-.purchase-cancellation-info {
-  display: grid;
-  gap: 4px;
-  min-inline-size: 14rem;
-  max-inline-size: 28rem;
-  margin: 0;
-}
-
-.purchase-cancellation-info > div {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 8px;
-}
-
-.purchase-cancellation-info dt,
 .session-history-summary dt {
   color: var(--ui-muted-foreground);
 }
 
-.purchase-cancellation-info dd,
 .session-history-summary dd {
   margin: 0;
   overflow-wrap: anywhere;

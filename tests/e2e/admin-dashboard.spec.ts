@@ -49,6 +49,48 @@ async function session(page: Page, twoBranches = false) {
   if (twoBranches) current.dojos.push({ id: 'rouge-gwangju', slug: 'gwangju', name: '광주점' })
   await page.route('**/api/admin/me', (route) => route.fulfill({ json: current }))
 }
+test('말줄임된 도장 현황 이름은 길게 눌러 읽고 짧게 눌러 상세를 연다', async ({ browser }) => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+  })
+  try {
+    const page = await context.newPage()
+    await session(page)
+    const name = '가상 출석 확인용 아주 긴 회원 이름'.repeat(4)
+    await page.route('**/dashboard', (route) =>
+      route.fulfill({
+        json: {
+          branchId: 'rouge-suwon',
+          today: '2026-10-07',
+          expiryThrough: '2026-10-14',
+          attendanceCount: 0,
+          activeCount: 1,
+          expiringCount: 1,
+          members: [{ id: 'long-name', name, endDate: '2026-10-07' }],
+        },
+      }),
+    )
+    await page.goto('/admin/suwon')
+    const link = page.getByRole('link', { name, exact: true })
+    const text = link.locator('.truncated-text')
+    await expect(text).toBeVisible()
+    expect(await text.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true)
+    await text.dispatchEvent('pointerdown', { pointerType: 'touch' })
+    await page.clock.runFor(500)
+    await expect(page.getByRole('tooltip')).toHaveText(name)
+    await text.dispatchEvent('pointerup', { pointerType: 'touch' })
+    await text.dispatchEvent('click')
+    expect(new URL(page.url()).pathname).toBe('/admin/suwon')
+    await page.getByRole('heading', { name: '만료 예정 회원' }).tap()
+    await expect(page.getByRole('tooltip')).toHaveCount(0)
+    await text.tap()
+    await expect.poll(() => new URL(page.url()).pathname).toBe('/admin/suwon/members/long-name')
+  } finally {
+    await context.close()
+  }
+})
+
 test('서버 한국 날짜·집계·포함 경계와 회원 상세 경로를 표시한다', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1920, height: 960 })
   await session(page)
@@ -104,9 +146,18 @@ test('서버 한국 날짜·집계·포함 경계와 회원 상세 경로를 표
     'href',
     '/admin/suwon/members/today',
   )
-  await expect(page.getByRole('link', { name: /^회원 상세 · 경계회원/ })).toHaveAttribute(
+  await expect(page.getByRole('link', { name: /^경계회원/ })).toHaveAttribute(
     'href',
     '/admin/suwon/members/boundary',
+  )
+  const expiryTable = page.getByRole('table', { name: '만료 예정 회원 목록' })
+  await expect(expiryTable.getByRole('columnheader')).toHaveCount(6)
+  await expect(
+    expiryTable.getByRole('row').filter({ hasText: '오늘회원' }).getByRole('link'),
+  ).toHaveCount(1)
+  await expect(expiryTable.getByRole('link', { name: '오늘회원', exact: true })).toHaveCSS(
+    'text-decoration-line',
+    'underline',
   )
   await expect(page.getByText('샘플 회원', { exact: true })).toHaveCount(0)
   const expiry = page.getByRole('region', { name: '만료 예정 회원', exact: true })
@@ -124,18 +175,12 @@ test('서버 한국 날짜·집계·포함 경계와 회원 상세 경로를 표
   ]) {
     await page.setViewportSize(viewport)
     for (const row of await page.locator('.dashboard-expiry-table tbody tr').all()) {
-      const name = await row.locator('a').nth(0).boundingBox()
-      const renewal = await row.locator('a').nth(1).boundingBox()
-      if (!name || !renewal) throw new Error('만료 회원의 상세/연장 링크가 표시되지 않았습니다')
-      for (const target of [name, renewal]) {
-        expect(target.width).toBeGreaterThanOrEqual(44)
-        expect(target.height).toBeGreaterThanOrEqual(44)
-      }
-      const overlapX =
-        Math.min(name.x + name.width, renewal.x + renewal.width) - Math.max(name.x, renewal.x)
-      const overlapY =
-        Math.min(name.y + name.height, renewal.y + renewal.height) - Math.max(name.y, renewal.y)
-      expect(overlapX <= 0 || overlapY <= 0).toBe(true)
+      const links = row.getByRole('link')
+      await expect(links).toHaveCount(1)
+      const name = await links.first().boundingBox()
+      if (!name) throw new Error('만료 회원의 상세 링크가 표시되지 않았습니다')
+      expect(name.width).toBeGreaterThanOrEqual(44)
+      expect(name.height).toBeGreaterThanOrEqual(44)
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({
@@ -258,7 +303,7 @@ test('#317 만료 예정 회원의 상세를 열고 마지막 이용일에는 �
     }),
   )
   await page.goto('/admin/suwon')
-  await page.getByRole('link', { name: '회원 상세 · 연장회원' }).click()
+  await page.getByRole('link', { name: '연장회원' }).click()
   await expect(page).toHaveURL(/members\/member$/)
   await expect(page.getByRole('tab', { name: '회원권', exact: true })).toHaveAttribute(
     'aria-selected',
@@ -392,7 +437,7 @@ test('정렬과 뒤로 앞으로 이동은 기존 집계와 조회 결과를 유
   await expect(rows.nth(1).getByRole('link', { name: '가상 하나', exact: true })).toBeVisible()
   await expect(rows.nth(0).getByRole('cell', { name: '2026-01-01', exact: true })).toBeVisible()
   await expect(rows.nth(0).getByRole('cell', { name: '오늘 만료', exact: true })).toBeVisible()
-  await expect(rows.nth(0).getByRole('link', { name: /회원 상세/ })).toBeVisible()
+  await expect(rows.nth(0).getByRole('link')).toHaveCount(1)
   await expect(rows.nth(1)).not.toContainText('출석 기록 없음')
   await page.goBack()
   await expect(sort).toHaveValue('registered')

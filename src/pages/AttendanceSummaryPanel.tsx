@@ -1,5 +1,5 @@
+import { TruncatedText } from '../components/TruncatedText'
 import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../domain/membershipProductTerms'
-import type { AttendanceContract } from '../domain/adminAttendance'
 import { BusinessStatusBadge } from '../components/ui/badge'
 import { InfoNotice } from '../components/InfoNotice'
 import { Button } from '../components/ui/button'
@@ -246,8 +246,12 @@ function SelectedMemberAttendance({
       aria-busy={details.loading}
     >
       <h3>
-        <Link ref={memberLinkRef} to={`/admin/${branch.slug}/members/${member.memberId}`}>
-          <span className="person-name">{member.name}</span>
+        <Link
+          className="member-name-link"
+          ref={memberLinkRef}
+          to={`/admin/${branch.slug}/members/${member.memberId}`}
+        >
+          <TruncatedText className="person-name" text={member.name} />
         </Link>
       </h3>
       {details.result && !mismatch && !details.loading && !details.error && (
@@ -259,14 +263,17 @@ function SelectedMemberAttendance({
   )
 }
 
-/** 서버가 조회 조건으로 확정한 회원 목록과 선택한 한 명의 같은 기간 달력을 표시한다. */
-function attendanceContractLabel(contract: AttendanceContract) {
-  if (contract.type === 'sessions') return `횟수권 남은 ${contract.remainingSessions}회`
-  return contract.weeklyAttendanceDays === UNLIMITED_WEEKLY_ATTENDANCE_DAYS
-    ? '개월권 무제한'
-    : `개월권 주${contract.weeklyAttendanceDays}`
+function memberContractType(contract: AttendanceMember['contract']) {
+  if (!contract) return '—'
+  return contract.type === 'sessions' ? '횟수권' : '개월권'
 }
 
+function memberWeeklyLimit(limit: number | undefined) {
+  if (limit === undefined) return '—'
+  return limit === UNLIMITED_WEEKLY_ATTENDANCE_DAYS ? '무제한' : limit + '일'
+}
+
+/** 서버가 조회 조건으로 확정한 회원 목록과 선택한 한 명의 같은 기간 달력을 표시한다. */
 export function AttendanceSummaryPanel({
   result,
   members,
@@ -555,9 +562,21 @@ export function AttendanceSummaryPanel({
                 exploring.current = true
             }}
           >
+            <div className="attendance-member-columns attendance-member-head" aria-hidden="true">
+              <span>회원</span>
+              <span>회원권 유형</span>
+              <span>남은 횟수</span>
+              <span>주 출석 한도</span>
+              <span>상태</span>
+              <span>출석 횟수</span>
+            </div>
             {members.map((member) => {
+              const contract = member.contract
+              const weeklyLimit =
+                contract?.type === 'months' ? contract.weeklyAttendanceDays : undefined
               const selected = member.memberId === selectedId
               const descriptions = [`attendance-count-${member.memberId}`]
+              if (member.contract) descriptions.push(`attendance-terms-${member.memberId}`)
               if (member.expired) descriptions.push(`attendance-expired-${member.memberId}`)
               const selectionKey = `${result.branchId}:${member.memberId}:${result.startDate}:${result.endDate}`
               function synchronizeCounts() {
@@ -585,7 +604,7 @@ export function AttendanceSummaryPanel({
                       variant="ghost"
                       ref={selected ? selectedRowRef : undefined}
                       type="button"
-                      className="attendance-calendar-member-choice"
+                      className="attendance-calendar-member-choice attendance-member-columns"
                       aria-label={`${member.name} 출석 기록 보기`}
                       aria-describedby={descriptions.join(' ')}
                       aria-pressed={selected}
@@ -597,20 +616,33 @@ export function AttendanceSummaryPanel({
                         onSelect(member)
                       }}
                     >
-                      <span className="attendance-calendar-member-name">
-                        <span>{member.name}</span>
-                        {member.expired && (
+                      <TruncatedText text={member.name} />
+                      <span>{memberContractType(contract)}</span>
+                      <TruncatedText
+                        text={
+                          contract?.type === 'sessions' ? contract.remainingSessions + '회' : '—'
+                        }
+                      />
+                      <span>
+                        {memberWeeklyLimit(weeklyLimit)}
+                        {contract && (
+                          <span className="sr-only" id={'attendance-terms-' + member.memberId}>
+                            {contract.type === 'sessions'
+                              ? '횟수권 남은 ' + contract.remainingSessions + '회'
+                              : '개월권 주 출석 한도 ' + memberWeeklyLimit(weeklyLimit)}
+                          </span>
+                        )}
+                      </span>
+                      <span>
+                        {member.expired ? (
                           <BusinessStatusBadge
                             id={`attendance-expired-${member.memberId}`}
                             tone="warning"
                           >
                             만료
                           </BusinessStatusBadge>
-                        )}
-                        {member.contract && (
-                          <span className="attendance-calendar-contract">
-                            {attendanceContractLabel(member.contract)}
-                          </span>
+                        ) : (
+                          '—'
                         )}
                       </span>
                       <span

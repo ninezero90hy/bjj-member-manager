@@ -1,3 +1,5 @@
+import { TruncatedText } from '../components/TruncatedText'
+import { useCompactAdminHeader } from '../hooks/useCompactAdminHeader'
 import { InfoNotice } from '../components/InfoNotice'
 import { MemberSortControl } from '../components/MemberSortControl'
 import { useMemberSort } from '../hooks/useMemberSort'
@@ -22,12 +24,7 @@ import {
   useParams,
   useRevalidator,
 } from 'react-router'
-import {
-  AdminStatusBadge,
-  EmptyState,
-  MemberDirectoryStatus,
-  PageHeading,
-} from '../components/shared'
+import { AdminStatusBadge, EmptyState, PageHeading } from '../components/shared'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import { SelectControl } from '../components/SelectControl'
 import { statusLabels } from '../config/statusLabels'
@@ -48,17 +45,39 @@ import { PagePlaceholder } from '../components/PagePlaceholder'
 import { AttendanceProductFilter } from './AttendanceProductFilter'
 import { useMemberDirectoryHeight } from '../hooks/useMemberDirectoryHeight'
 
-function MemberStatusAndStart({ member }: { member: ManagedMember }) {
-  const next = member.membership?.schedules?.[0]
-  if (member.status !== 'upcoming' || !next)
-    return <MemberDirectoryStatus status={member.status} terms={member.membership?.terms} />
-  return (
-    <span className="member-directory-status">
-      <AdminStatusBadge status="upcoming" label="시작 전" />
-      <span>{next.startDate}부터 이용 가능</span>
-    </span>
-  )
-}
+const DIRECTORY_COLUMNS: {
+  label: string
+  className?: string
+  render: (member: ManagedMember) => ReactNode
+}[] = [
+  {
+    label: '전화번호',
+    className: 'directory-phone',
+    render: (member) => formatPhoneNumber(member.phone),
+  },
+  { label: '등록일', render: (member) => member.registeredDate },
+  {
+    label: '회원권',
+    className: 'directory-product',
+    render: (member) => <TruncatedText text={member.membership?.productName ?? '—'} />,
+  },
+  {
+    label: '이용 시작일',
+    render: ({ membership, status }) => {
+      if (status !== 'upcoming') return '—'
+      return membership?.schedules?.[0]?.startDate ?? membership?.startDate ?? '—'
+    },
+  },
+  { label: '종료일', render: (member) => member.membership?.endDate ?? '—' },
+  { label: '상태', render: (member) => <AdminStatusBadge status={member.status} /> },
+  {
+    label: '남은 횟수',
+    render: (member) => {
+      const terms = member.membership?.terms
+      return terms?.type === 'sessions' ? terms.remainingSessions + '회' : '—'
+    },
+  },
+]
 
 const memberStateLabels = { ...statusLabels, withdrawn: '탈퇴' }
 const DEFAULT_SEARCH: MemberListSearch = { q: '', status: 'all' }
@@ -85,8 +104,17 @@ function searchParameters(search: MemberListSearch) {
 }
 
 /** 검색 대기에 회원 정보를 남기지 않고 직전 결과 영역의 높이만 보존한다. */
-function MemberResults({ pending, children }: { pending: boolean; children: ReactNode }) {
+function MemberResults({
+  pending,
+  compact,
+  children,
+}: {
+  pending: boolean
+  compact: boolean
+  children: ReactNode
+}) {
   const region = useRef<HTMLDivElement>(null)
+  const focusedLink = useRef<HTMLAnchorElement>(null)
   const location = useLocation()
   const navigationType = useNavigationType()
   const [settledHeight, setSettledHeight] = useState(0)
@@ -105,6 +133,14 @@ function MemberResults({ pending, children }: { pending: boolean; children: Reac
     link.focus({ preventScroll: true })
     memberDirectoryReturn = undefined
   }, [pending, navigationType, location.key])
+  useLayoutEffect(() => {
+    const oldLink = focusedLink.current
+    if (!oldLink || oldLink.isConnected || document.activeElement !== document.body) return
+    const nextLink = Array.from(region.current?.querySelectorAll('a') ?? []).find(
+      (link) => link.getAttribute('href') === oldLink.getAttribute('href'),
+    )
+    nextLink?.focus()
+  }, [compact])
   useEffect(() => {
     if (pending || !region.current) return
     const observer = new ResizeObserver(([entry]) => {
@@ -124,6 +160,12 @@ function MemberResults({ pending, children }: { pending: boolean; children: Reac
           : undefined,
       }}
       aria-busy={pending}
+      onFocusCapture={(event) => {
+        focusedLink.current = event.target instanceof HTMLAnchorElement ? event.target : null
+      }}
+      onBlurCapture={(event) => {
+        if (event.relatedTarget) focusedLink.current = null
+      }}
       onClickCapture={(event) => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
           return
@@ -288,6 +330,7 @@ function MemberRegistrationForm({
 
 export function ManagedMembersPage() {
   const branch = useBranch()
+  const compact = useCompactAdminHeader()
   const location = useLocation()
   const navigate = useNavigate()
   const navigation = useNavigation()
@@ -318,6 +361,20 @@ export function ManagedMembersPage() {
   const effectiveSort = effectiveMemberSort(sortable, sort)
   const sorted = sortMembers(sortable, effectiveSort, directory?.today ?? '')
 
+  function detailLink(member: ManagedMember) {
+    return (
+      <Link
+        className="table-link"
+        aria-label={member.name + ' 상세 조회'}
+        to={'/admin/' + branch.slug + '/members/' + member.id}
+        state={{ memberList: { pathname: location.pathname, search: location.search } }}
+      >
+        상세
+        <ArrowRight size={14} aria-hidden="true" />
+      </Link>
+    )
+  }
+
   function renderMembers() {
     if (error)
       return (
@@ -339,69 +396,58 @@ export function ManagedMembersPage() {
         aria-label="회원 목록 표"
         tabIndex={0}
       >
-        <Table>
-          <thead>
-            <tr>
-              <th scope="col">회원</th>
-              <th scope="col">전화번호</th>
-              <th scope="col">등록일</th>
-              <th scope="col">회원권</th>
-              <th scope="col">종료일</th>
-              <th scope="col" className="member-directory-state-column">
-                상태
-              </th>
-              <th scope="col">상세 조회</th>
-            </tr>
-          </thead>
-          <tbody>
+        {compact ? (
+          <div className="managed-member-cards">
             {sorted.map((member) => (
-              <tr key={member.id}>
-                <td>
-                  <div className="member-directory-identity">
-                    <strong>{member.name}</strong>
-                    <span
-                      className="member-directory-mobile-status"
-                      data-session-balance={
-                        member.membership?.terms?.type === 'sessions' || undefined
-                      }
-                      aria-hidden="true"
-                    >
-                      <MemberDirectoryStatus
-                        status={member.status}
-                        terms={member.membership?.terms}
-                      />
-                    </span>
-                  </div>
-                </td>
-                <td>{formatPhoneNumber(member.phone)}</td>
-                <td>{member.registeredDate}</td>
-                <td>
-                  <span className="table-text">{member.membership?.productName ?? '—'}</span>
-                </td>
-                <td>{member.membership?.endDate ?? '—'}</td>
-                <td className="member-directory-state-column">
-                  <MemberStatusAndStart member={member} />
-                </td>
-                <td>
-                  <Link
-                    className="table-link"
-                    aria-label={`${member.name} 상세 조회`}
-                    to={`/admin/${branch.slug}/members/${member.id}`}
-                    state={{ memberList: { pathname: location.pathname, search: location.search } }}
-                  >
-                    상세
-                    <ArrowRight size={14} aria-hidden="true" />
-                  </Link>
-                </td>
-              </tr>
+              <article className="managed-member-card" key={member.id}>
+                <h3>
+                  <TruncatedText text={member.name} />
+                </h3>
+                <dl>
+                  {DIRECTORY_COLUMNS.map(({ label, render }) => (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{render(member)}</dd>
+                    </div>
+                  ))}
+                </dl>
+                {detailLink(member)}
+              </article>
             ))}
-          </tbody>
-        </Table>
+          </div>
+        ) : (
+          <Table className="admin-directory-table">
+            <thead>
+              <tr>
+                <th scope="col">회원</th>
+                {DIRECTORY_COLUMNS.map(({ label, className }) => (
+                  <th key={label} scope="col" className={className}>
+                    {label}
+                  </th>
+                ))}
+                <th scope="col">상세 조회</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sorted.map((member) => (
+                <tr key={member.id}>
+                  <td>
+                    <TruncatedText className="person-name" text={member.name} />
+                  </td>
+                  {DIRECTORY_COLUMNS.map(({ label, render }) => (
+                    <td key={label}>{render(member)}</td>
+                  ))}
+                  <td>{detailLink(member)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
       </div>
     )
   }
   return (
-    <div className="member-directory">
+    <div className="member-directory managed-member-directory">
       <PageHeading
         eyebrow="MEMBERS"
         title="회원 관리"
@@ -474,7 +520,9 @@ export function ManagedMembersPage() {
           </label>
           <MemberSortControl members={sortable} sort={sort} onChange={setSort} disabled={loading} />
         </div>
-        <MemberResults pending={loading}>{renderMembers()}</MemberResults>
+        <MemberResults pending={loading} compact={compact}>
+          {renderMembers()}
+        </MemberResults>
       </Card>
     </div>
   )
@@ -496,7 +544,7 @@ function ScopedManagedMemberDetailPage() {
     return <PagePlaceholder label="회원 정보를 불러오는 중입니다." />
   const member = result.member
   return (
-    <>
+    <div className="managed-member-detail">
       <Link
         className="back-link"
         to={{
@@ -521,7 +569,7 @@ function ScopedManagedMemberDetailPage() {
         selectedHistoryTab={selectedHistoryTab}
         onHistoryTabChange={setSelectedHistoryTab}
       />
-    </>
+    </div>
   )
 }
 

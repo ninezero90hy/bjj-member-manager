@@ -1,3 +1,5 @@
+@import './styles/admin-readable-tables.css';
+
 .login-page {
   min-height: 100vh;
   display: grid;
@@ -922,7 +924,7 @@ a.button-primary:not([data-slot='button']):hover {
   display: grid;
   grid-template-columns:
     minmax(106px, 144px) repeat(2, minmax(132px, 152px)) minmax(120px, 156px)
-    minmax(145px, 194px) max-content minmax(205px, 224px) max-content;
+    minmax(145px, 194px) max-content minmax(205px, 224px);
   align-items: end;
   justify-content: end;
   gap: 12px;
@@ -1053,20 +1055,12 @@ a.button-primary:not([data-slot='button']):hover {
 .attendance-range-filter [data-slot='button'] {
   min-height: 44px;
 }
-.attendance-query-button {
-  min-width: 64px;
-}
-.attendance-range-error {
-  grid-column: 1 / -1;
-  order: 2;
-  margin: 0;
-}
 @media (min-width: 761px) {
   .attendance-range-filter input:not([type='checkbox']) {
     height: 44px;
   }
   .attendance-range-filter .member-sort-help {
-    grid-column: 1 / -2;
+    grid-column: 1 / -1;
     justify-self: end;
   }
 }
@@ -1089,11 +1083,6 @@ a.button-primary:not([data-slot='button']):hover {
   }
   .attendance-range-filter .member-sort-help {
     order: 0;
-  }
-  .attendance-query-button {
-    grid-column: 1 / -1;
-    justify-self: stretch;
-    order: 1;
   }
 }
 @media (max-width: 380px) {
@@ -1913,12 +1902,6 @@ body .settings-device-register:hover:not(:disabled) {
 .settings-devices-list .device-name {
   overflow-wrap: anywhere;
 }
-.device-state-description {
-  display: block;
-  margin-top: 4px;
-  color: #50545c;
-  font-size: 12px;
-}
 .device-last-used-label {
   display: none;
 }
@@ -2042,7 +2025,7 @@ body .settings-device-register:hover:not(:disabled) {
   .device-last-used-label {
     display: inline;
   }
-  .settings-devices-list .device-state-description {
+  .settings-devices-list .device-connection-guidance {
     grid-column: 1 / -1;
     grid-row: 3;
     margin: 0;

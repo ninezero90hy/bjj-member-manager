@@ -1,3 +1,4 @@
+import { TruncatedText } from '../components/TruncatedText'
 import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { InfoNotice } from '../components/InfoNotice'
 import { DeviceCredentialPanel } from './DeviceCredentialPanel'
@@ -370,6 +371,7 @@ export function KioskDevicesPanel() {
               <th>기기 이름</th>
               <th>최근 사용</th>
               <th>상태</th>
+              <th>연결 안내</th>
               <th>관리</th>
             </tr>
           </thead>
@@ -380,7 +382,9 @@ export function KioskDevicesPanel() {
               return (
                 <tr key={device.id}>
                   <td className="device-name">
-                    <strong>{device.name}</strong>
+                    <strong>
+                      <TruncatedText text={device.name} />
+                    </strong>
                   </td>
                   <td className="device-last-used">
                     {device.lastUsedAt ? (
@@ -398,7 +402,9 @@ export function KioskDevicesPanel() {
                   </td>
                   <td className="device-state">
                     <BusinessStatusBadge tone={state.tone}>{state.label}</BusinessStatusBadge>
-                    <span className="device-state-description">{state.description}</span>
+                  </td>
+                  <td className="device-connection-guidance">
+                    <TruncatedText text={state.description} />
                   </td>
                   <td className="device-actions">
                     {device.revokedAt === null && (

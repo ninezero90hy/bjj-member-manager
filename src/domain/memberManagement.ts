@@ -43,7 +43,7 @@ export const MEMBER_STATES: readonly MemberState[] = [
   'none',
 ]
 const MAX_MEMBER_PAGE = 1_000
-const MAX_MEMBER_SEARCH_LENGTH = 100
+export const MAX_MEMBER_SEARCH_LENGTH = 100
 export const MAX_MEMBER_PRODUCT_FILTERS = 50
 
 /** 탈퇴 상태를 우선하며 현재 기간·실제 휴회와 명시한 한국 날짜로 목록 상태를 구한다. */

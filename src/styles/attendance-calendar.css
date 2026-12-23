@@ -75,31 +75,6 @@
   cursor: pointer;
 }
 
-.attendance-calendar-member-name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.attendance-calendar-member-name > span:first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.attendance-calendar-member-name > .business-status {
-  flex-shrink: 0;
-}
-
-.attendance-calendar-contract {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: #50545c;
-  font-size: 12px;
-}
 .attendance-calendar-member-choice[aria-pressed='true'] {
   border-left-color: var(--action-color);
   background: var(--action-subtle);
