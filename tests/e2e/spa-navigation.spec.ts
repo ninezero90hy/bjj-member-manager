@@ -1,4 +1,4 @@
-import { fillMemberPhone } from './member-phone-field'
+import { fillMemberPhone } from './member-phone-field.ts'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { AdminAuthConfiguration, AdminSession } from '../../src/domain/admin.ts'
 import type { AdminDashboard } from '../../src/domain/adminDashboard.ts'

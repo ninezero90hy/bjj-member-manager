@@ -1,4 +1,4 @@
-import { expectMemberPhone, fillMemberPhone } from './member-phone-field'
+import { expectMemberPhone, fillMemberPhone } from './member-phone-field.ts'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { contrastRatio } from './colorContrast.js'
 import type { AdminSession } from '../../src/domain/admin.ts'
@@ -128,9 +128,7 @@ for (const width of [1280, 820, 390]) {
       expect(rowHeight).toBeGreaterThanOrEqual(44)
       expect(rowHeight).toBeLessThanOrEqual(48)
     }
-    const detailBounds = await table
-      .getByRole('link', { name: `${PROFILE.name} 상세 조회` })
-      .boundingBox()
+    const detailBounds = await table.getByRole('link', { name: `${PROFILE.name}` }).boundingBox()
     expect(detailBounds?.width).toBeGreaterThanOrEqual(44)
     expect(detailBounds?.height).toBeGreaterThanOrEqual(44)
     await capture(page, info, 'list-normal', width)
@@ -581,7 +579,7 @@ for (const width of [768, 390]) {
       name: longName,
       exact: true,
     })
-    const detail = directory.getByRole('link', { name: `${longName} 상세 조회`, exact: true })
+    const detail = directory.getByRole('link', { name: `${longName}`, exact: true })
     await expect(memberName).toBeInViewport()
     await expect(detail).toBeInViewport()
     expect((await memberName.boundingBox())?.width).toBeGreaterThanOrEqual(160)

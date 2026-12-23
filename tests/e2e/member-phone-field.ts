@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
-import { splitSavedPhone } from '../../src/domain/phone'
+import { splitSavedPhone } from '../../src/domain/phone.ts'
 
 export function memberPhoneMiddle(scope: Locator | Page) {
   return scope.getByRole('textbox', { name: '전화번호 가운데', exact: true })

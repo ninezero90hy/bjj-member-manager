@@ -42,7 +42,7 @@
 .dashboard-expiry-table th:first-child {
   width: 21%;
 }
-.dashboard-expiry-table th:nth-child(4) {
+.dashboard-expiry-table th:nth-child(3) {
   width: 19%;
 }
 .dashboard-expiry-table a {

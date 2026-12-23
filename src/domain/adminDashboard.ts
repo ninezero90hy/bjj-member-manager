@@ -6,6 +6,7 @@ export type ExpiringMember = SortFields & {
   id: string
   name: string
   endDate: string
+  phone?: string
   phoneLast4?: string
   registeredDate?: string
   productName?: string | null
@@ -45,11 +46,14 @@ function count(value: unknown) {
 }
 
 function displayFields(member: Record<string, unknown>) {
-  const phoneLast4 = member.phoneLast4
+  const { phone, phoneLast4 } = member
+  if ('phone' in member && (typeof phone !== 'string' || !/^\d{4,}$/.test(phone)))
+    throw new RangeError('전화번호를 확인해주세요.')
   if ('phoneLast4' in member && (typeof phoneLast4 !== 'string' || !/^\d{4}$/.test(phoneLast4)))
     throw new RangeError('전화번호 뒤 네 자리를 확인해주세요.')
   return {
     ...parseSortFields(member),
+    ...('phone' in member ? { phone: text(phone) } : {}),
     ...('phoneLast4' in member ? { phoneLast4: text(phoneLast4) } : {}),
     ...('registeredDate' in member
       ? { registeredDate: addDays(text(member.registeredDate), 0) }

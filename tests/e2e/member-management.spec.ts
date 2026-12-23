@@ -1,4 +1,4 @@
-import { expectMemberPhone, fillMemberPhone, memberPhoneMiddle } from './member-phone-field'
+import { expectMemberPhone, fillMemberPhone, memberPhoneMiddle } from './member-phone-field.ts'
 import { expectMissingReason, expectRequiredReason } from './required-reason.ts'
 import { observeKioskSounds } from './kiosk-sound-fixture.ts'
 import { deviceStates } from './device-fixtures.ts'
@@ -1797,7 +1797,7 @@ test('회원 전화번호는 목록·요약·작업 창·변경 이력에서 하
     await expect.poll(() => searches.includes(query)).toBe(true)
     await expect(page.getByRole('cell', { name: '010-1111-2222', exact: true })).toBeVisible()
   }
-  await page.getByRole('link', { name: `${profile.name} 상세 조회`, exact: true }).click()
+  await page.getByRole('link', { name: `${profile.name}`, exact: true }).click()
   await expect(page.locator('.member-summary-phone')).toHaveText('010-1111-2222')
   await page.getByRole('button', { name: '회원권 등록', exact: true }).click()
   const purchase = page.getByRole('dialog', { name: '회원권 등록', exact: true })
@@ -3859,7 +3859,7 @@ test('다른 회원으로 이동하면 이전 회원 요약·초안을 제거하
     .fill('이전 회원의 저장하지 않은 합성 초안')
   await previousEditor.getByRole('button', { name: '취소', exact: true }).click()
   await page.getByRole('link', { name: '회원 목록', exact: true }).click()
-  await page.getByRole('link', { name: `${nextMember.name} 상세 조회`, exact: true }).click()
+  await page.getByRole('link', { name: `${nextMember.name}`, exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/members/${nextMember.id}$`))
   await expect(page.getByRole('heading', { name: nextMember.name, exact: true })).toBeVisible()
   await expect(
@@ -7178,7 +7178,7 @@ test('회원 정렬은 응답 대기 중인 검색을 유지하고 상세에서 
     await route.fulfill({ json: { ...directory, members: [member, other] } })
   })
   await page.goto('/admin/suwon/members')
-  const rows = page.getByRole('row').filter({ has: page.getByRole('link', { name: /상세 조회$/ }) })
+  const rows = page.locator('.admin-directory-table tbody tr')
   const sort = page.getByRole('combobox', { name: '정렬', exact: true })
   const search = page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })
   try {
@@ -7198,7 +7198,7 @@ test('회원 정렬은 응답 대기 중인 검색을 유지하고 상세에서 
   }
   await expect(sort).toBeEnabled()
   await expect(sort).toHaveValue('registered')
-  await page.getByRole('link', { name: `${member.name} 상세 조회`, exact: true }).click()
+  await page.getByRole('link', { name: `${member.name}`, exact: true }).click()
   const back = page.getByRole('main').getByRole('link', { name: '회원 목록', exact: true })
   await back.click()
   await expect(sort).toHaveValue('registered')
@@ -7253,7 +7253,7 @@ for (const width of [390, 1280]) {
     await expect(longCell).toHaveText(longMember.name)
     expect(await longCell.evaluate(isEllipsized)).toBe(true)
     expect(await shortCell.evaluate(isEllipsized)).toBe(false)
-    await page.getByRole('link', { name: longMember.name + ' 상세 조회', exact: true }).click()
+    await page.getByRole('link', { name: longMember.name, exact: true }).click()
     const heading = page.getByRole('heading', { name: longMember.name, exact: true })
     await expect(heading).toBeVisible()
     expect(await heading.evaluate(isEllipsized)).toBe(true)
@@ -8336,4 +8336,58 @@ test('#340 기존 유선번호는 바로 세 칸에 보이고 메모 저장 때 
   expect(saves).toEqual([
     expect.objectContaining({ phone: existing.phone, note: '가상 메모 수정' }),
   ])
+})
+
+test('#329 회원 관리 표와 카드는 확정한 열 순서와 회원권 정보를 표시한다', async ({ page }) => {
+  const sessions = {
+    ...member,
+    name: '가상 횟수권 회원',
+    status: 'expired' as const,
+    membership: previousPurchasePeriod('sessions', '2026-09-30', '2026-09-01', 0),
+  }
+  const monthly = {
+    ...member,
+    id: 'monthly-upcoming',
+    name: '가상 이용 예정',
+    status: 'upcoming' as const,
+    membership: previousPurchasePeriod('months', '2026-11-07', '2026-10-08'),
+  }
+  await mockMemberDetail(page, sessions)
+  await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) =>
+    route.fulfill({ json: { ...directory, members: [sessions, monthly] } }),
+  )
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/admin/suwon/members')
+  const table = page.locator('.admin-directory-table')
+  const columns = [
+    '회원',
+    '상태',
+    '회원권 유형',
+    '회원권 상품',
+    '시작일',
+    '종료일',
+    '남은 횟수',
+    '전화번호',
+    '등록일',
+  ]
+  await expect(table.getByRole('columnheader')).toHaveText(columns)
+  const expired = table.getByRole('row').filter({ hasText: sessions.name })
+  await expect(expired.getByRole('cell').nth(2)).toHaveText('횟수권')
+  await expect(expired.getByRole('cell').nth(4)).toHaveText('2026-09-01')
+  await expect(expired.getByRole('cell').nth(6)).toHaveText('0회')
+  const upcoming = table.getByRole('row').filter({ hasText: monthly.name })
+  await expect(upcoming.getByRole('cell').nth(1)).toHaveText('이용 예정')
+  await expect(upcoming.getByRole('cell').nth(2)).toHaveText('개월권')
+  await expect(upcoming.getByRole('cell').nth(4)).toHaveText('2026-10-08')
+  await expect(upcoming.getByRole('cell').nth(6)).toHaveText('—')
+  await page.setViewportSize({ width: 390, height: 844 })
+  const card = page.locator('.managed-member-card').filter({ hasText: sessions.name })
+  await expect(card.locator('dt')).toHaveText(columns.slice(1))
+  await expect(card.getByRole('link')).toHaveCount(1)
+  const name = card.getByRole('link', { name: sessions.name, exact: true })
+  await expect(name).toHaveCSS('text-decoration-line', 'underline')
+  await name.focus()
+  await expect(name).toHaveCSS('outline-style', 'solid')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(new RegExp('/members/' + sessions.id + '$'))
 })

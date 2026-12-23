@@ -88,6 +88,7 @@ export async function verifyDashboardDisplay(database: D1Database, actor: Member
           id: fixture.memberId,
           name: '동명 합성회원',
           endDate: today,
+          phone: '01012340000',
           phoneLast4: '0000',
           registeredDate: '2024-02-29',
           updatedAt: now,

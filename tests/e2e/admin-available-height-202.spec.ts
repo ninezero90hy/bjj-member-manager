@@ -182,7 +182,7 @@ for (const viewport of [
     const windowY = await page.evaluate(() => scrollY)
     await list.focus()
     await list.press('End')
-    const last = list.getByRole('link', { name: '높이회원 24 상세 조회', exact: true })
+    const last = list.getByRole('link', { name: '높이회원 24', exact: true })
     await last.focus()
     await expect(last).toBeInViewport()
     expect(await list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
@@ -191,9 +191,7 @@ for (const viewport of [
       Math.abs((await header.evaluate((element) => element.getBoundingClientRect().top)) - top),
     ).toBeLessThan(2)
     await page.keyboard.press('Shift+Tab')
-    await expect(
-      list.getByRole('link', { name: '높이회원 23 상세 조회', exact: true }),
-    ).toBeFocused()
+    await expect(list.getByRole('link', { name: '높이회원 23', exact: true })).toBeFocused()
     await expect(
       page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }),
     ).toBeInViewport()
@@ -235,7 +233,7 @@ for (const width of [1280, 820]) {
     await expect(
       page.getByRole('row', { name: /다른이름|높이회원 만료|높이회원 다른상품/ }),
     ).toHaveCount(0)
-    const last = list.getByRole('link', { name: '높이회원 24 상세 조회', exact: true })
+    const last = list.getByRole('link', { name: '높이회원 24', exact: true })
     await last.focus()
     await list.evaluate((element) => {
       element.scrollLeft = element.scrollWidth
@@ -284,8 +282,8 @@ test('회원 짧음·빈결과·760↔761·320/390·낮은창·확대 흐름', a
     { width: 1280, height: 450 },
   ]) {
     await page.setViewportSize(viewport)
-    const last = list.getByRole('link', { name: '높이회원 24 상세 조회', exact: true })
-    const previous = list.getByRole('link', { name: '높이회원 23 상세 조회', exact: true })
+    const last = list.getByRole('link', { name: '높이회원 24', exact: true })
+    const previous = list.getByRole('link', { name: '높이회원 23', exact: true })
     await previous.focus()
     await previous.press('Tab')
     await expect(last).toBeFocused()
@@ -340,8 +338,8 @@ test('회원 짧음·빈결과·760↔761·320/390·낮은창·확대 흐름', a
     await expect(page.locator('footer')).toBeInViewport()
     await input.fill('높이회원')
     await expect(page.getByRole('row')).toHaveCount(26)
-    const last = list.getByRole('link', { name: '높이회원 24 상세 조회', exact: true })
-    await list.getByRole('link', { name: '높이회원 23 상세 조회', exact: true }).focus()
+    const last = list.getByRole('link', { name: '높이회원 24', exact: true })
+    await list.getByRole('link', { name: '높이회원 23', exact: true }).focus()
     await page.keyboard.press('Tab')
     await expect(last).toBeFocused()
     await expect(last).toBeInViewport()
@@ -860,7 +858,7 @@ visibleScrollbarTest.describe('검색 레이아웃 #216 · 폭을 차지하는 �
         )
         await search(
           () => input.fill('01000000024'),
-          () => expect(page.getByRole('link', { name: '높이회원 24 상세 조회' })).toBeVisible(),
+          () => expect(page.getByRole('link', { name: '높이회원 24' })).toBeVisible(),
         )
         await search(
           () => status.selectOption('active'),

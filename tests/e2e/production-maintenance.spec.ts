@@ -1,4 +1,4 @@
-import { fillMemberPhone, memberPhoneMiddle } from './member-phone-field'
+import { fillMemberPhone, memberPhoneMiddle } from './member-phone-field.ts'
 import { expect, test, type Page } from '@playwright/test'
 
 const headingPaused = '서비스 점검 중입니다.'

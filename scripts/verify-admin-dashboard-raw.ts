@@ -13,6 +13,7 @@ const MEMBER_KEYS = [
   'id',
   'name',
   'endDate',
+  'phone',
   'phoneLast4',
   'registeredDate',
   'productName',
@@ -43,14 +44,20 @@ function assertNoSyntheticPhone(value: unknown) {
     for (const entry of Object.values(value)) assertNoSyntheticPhone(entry)
 }
 
-/** 클라이언트 파싱 전에 새 서버 원시 응답의 허용 키와 합성 전화 원문 부재를 검사한다. */
+/** 클라이언트 파싱 전에 새 서버 원시 응답의 허용 키와 전화번호의 단일 허용 위치를 검사한다. */
 export function assertRawAdminDashboard(value: unknown) {
   const envelope = record(value)
   assert.deepEqual(Object.keys(envelope).sort(), [...ENVELOPE_KEYS].sort())
   assert(Array.isArray(envelope.members))
-  for (const member of envelope.members)
+  for (const member of envelope.members) {
+    const { phone, ...display } = record(member)
     assert.deepEqual(Object.keys(record(member)).sort(), [...MEMBER_KEYS].sort())
-  assertNoSyntheticPhone(envelope)
+    assert(typeof phone === 'string' && /^\d{4,}$/.test(phone))
+    assert.equal(phone.slice(-4), display.phoneLast4)
+    assertNoSyntheticPhone(display)
+  }
+  const { members: _members, ...summary } = envelope
+  assertNoSyntheticPhone(summary)
 }
 
 /** 미지 키 제거와 허용 필드 속 원문 삽입으로 검사가 우회되지 않는지 확인한다. */

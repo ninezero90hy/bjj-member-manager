@@ -55,12 +55,12 @@
 }
 
 .managed-member-directory .admin-directory-table {
-  min-width: 66rem;
+  min-width: 68rem;
   table-layout: fixed;
 }
 
 .managed-member-directory .admin-directory-table .directory-product {
-  width: 18%;
+  width: auto;
 }
 
 @media (max-width: 760px) {
@@ -285,7 +285,7 @@
 }
 
 .managed-member-directory .admin-directory-table th:first-child {
-  width: 10rem;
+  width: 11rem;
 }
 
 .managed-member-directory .admin-directory-table .directory-phone {
@@ -304,8 +304,15 @@
   padding-block: 8px;
 }
 
-.member-directory.managed-member-directory .admin-directory-table td:last-child {
-  padding-block: 1px;
+.managed-member-directory .admin-directory-table :is(.directory-type, .directory-balance) {
+  width: 6rem;
+}
+
+.managed-member-directory .member-name-link {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  font-weight: 600;
 }
 
 .managed-member-directory .admin-directory-table :is(th, td) {
