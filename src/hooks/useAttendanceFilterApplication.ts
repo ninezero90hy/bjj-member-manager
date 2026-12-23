@@ -35,7 +35,7 @@ function filterKey(selection: AttendanceRangeSelection, filters: AttendanceMembe
   return attendanceRouteSearch({
     resource: 'members',
     selection,
-    filters: { ...filters, productIds: filters.productIds?.toSorted() },
+    filters: { ...filters, productIds: filters.productIds && [...filters.productIds].sort() },
     revision: 0,
   })
 }
