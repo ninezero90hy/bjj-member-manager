@@ -3541,10 +3541,14 @@ test('휴회 회원의 수정 모달은 busy·미확정 닫기를 막고 같은 
     await expect(
       adminSaveRetryDialog(page).getByRole('button', { name: '다시 보내는 중…', exact: true }),
     ).toBeDisabled()
+    const heading = adminSaveRetryDialog(page).getByRole('heading')
+    await expect(heading).toBeFocused()
     await page.keyboard.press('Tab')
-    expect(await editor.evaluate((element) => element.contains(document.activeElement))).toBe(true)
+    await expect(heading).toBeFocused()
     await page.keyboard.press('Shift+Tab')
-    expect(await editor.evaluate((element) => element.contains(document.activeElement))).toBe(true)
+    await expect(heading).toBeFocused()
+    await page.keyboard.press('Enter')
+    expect(requests).toHaveLength(2)
     await page.keyboard.press('Escape')
     await expect(editor).toBeVisible()
     expect(requests[0]).toEqual(requests[1])
@@ -4283,7 +4287,9 @@ test('미확정 등록은 같은 키로 확인하고 성공 후 직접 상세와
   await form.getByLabel('메모', { exact: true }).fill(member.note)
   await form.getByRole('button', { name: '저장', exact: true }).click()
   const retryDialog = adminSaveRetryDialog(page)
-  await expect(retryDialog.getByRole('heading')).toBeFocused()
+  const heading = retryDialog.getByRole('heading')
+  const retry = retryDialog.getByRole('button', { name: '같은 요청 다시 보내기', exact: true })
+  await expect(heading).toBeFocused()
   await page.keyboard.press('Enter')
   await page.keyboard.press('Escape')
   await page.mouse.click(2, 2)
@@ -4300,7 +4306,10 @@ test('미확정 등록은 같은 키로 확인하고 성공 후 직접 상세와
   await expect(dialog).toBeVisible()
   await expect(page.getByRole('button', { name: '다시 불러오기', exact: true })).toHaveCount(0)
   await expect(form.getByLabel('이름', { exact: true })).toBeDisabled()
-  const retry = retryDialog.getByRole('button', { name: '같은 요청 다시 보내기', exact: true })
+  await heading.focus()
+  await page.keyboard.press('Shift+Tab')
+  await expect(retry).toBeFocused()
+  await heading.focus()
   await page.keyboard.press('Tab')
   await expect(retry).toBeFocused()
   await page.keyboard.press('Enter')
@@ -4913,6 +4922,7 @@ test('빈 지점 상품 등록·개월 수정·판매 중지를 저장하고 새
       },
     }),
   )
+  const registrations: { key?: string; body: string | null }[] = []
   await page.route('**/api/admin/dojos/rouge-suwon/products', (route) => {
     if (route.request().method() === 'GET') return route.fallback()
     expect(route.request().method()).toBe('POST')
@@ -4924,6 +4934,11 @@ test('빈 지점 상품 등록·개월 수정·판매 중지를 저장하고 새
       isActive: true,
       salesTerms: '도복 대여 약정',
     })
+    registrations.push({
+      key: route.request().headers()['idempotency-key'],
+      body: route.request().postData(),
+    })
+    if (registrations.length === 1) return route.abort()
     products = [
       {
         id: 'synthetic-product',
@@ -4981,7 +4996,13 @@ test('빈 지점 상품 등록·개월 수정·판매 중지를 저장하고 새
     })
   }
   await registration.getByRole('button', { name: '저장', exact: true }).click()
+  await adminSaveRetryDialog(page)
+    .getByRole('button', { name: '같은 요청 다시 보내기', exact: true })
+    .click()
   await page.getByRole('button', { name: '가상 1개월권 수정' }).click()
+  expect(registrations).toHaveLength(2)
+  expect(registrations[0].key).toBeTruthy()
+  expect(registrations[1]).toEqual(registrations[0])
   const editor = page.getByRole('dialog', { name: '상품 수정', exact: true })
   await expectDialogActions(page, editor, true)
   await editor.getByLabel('상품명', { exact: true }).fill('가상 3개월권')
@@ -8430,7 +8451,11 @@ for (const conflict of [false, true]) {
     if (conflict) {
       await expect(dialog.getByRole('alert')).toContainText('다른 변경이 반영됐습니다.')
       await expect(dialog.getByLabel('정정 사유')).toHaveValue('영수증 확인')
-      await dialog.getByRole('button', { name: '취소', exact: true }).click()
+      const cancel = dialog.getByRole('button', { name: '취소', exact: true })
+      await expect(cancel).toBeFocused()
+      await page.keyboard.press('Tab')
+      await expect(dialog.getByRole('button', { name: '결제 이력 다시 조회' })).toBeFocused()
+      await cancel.click()
     }
     await expect(dialog).toBeHidden()
     await expect(page.getByRole('cell', { name: '2026-10-06', exact: true })).toBeVisible()
