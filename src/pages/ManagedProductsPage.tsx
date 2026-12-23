@@ -105,7 +105,7 @@ function ProductForm({
       title={title}
       description={product ? `${branchName} · ${product.name}` : branchName}
       closeDisabled={mutation.locked || mutation.busy || refreshingConflict}
-      saveUnconfirmed={mutation.locked}
+      saveUnconfirmed={mutation.saveUnconfirmed}
       onClose={closeDialog}
     >
       <section aria-label={title}>

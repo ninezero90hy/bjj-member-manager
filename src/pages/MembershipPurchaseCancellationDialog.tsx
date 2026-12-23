@@ -247,6 +247,7 @@ export function MembershipPurchaseCancellationDialog({
       open
       title={title}
       closeDisabled={mutation.locked || mutation.busy}
+      saveUnconfirmed={mutation.saveUnconfirmed}
       onClose={onClose}
     >
       <section aria-label="선택한 구매">

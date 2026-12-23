@@ -59,6 +59,7 @@ export function AdminAttendanceMutation({
       title="출석 시각 정정"
       description="출석일·회원은 유지하고 시각만 정정합니다."
       closeDisabled={mutation.busy || mutation.locked}
+      saveUnconfirmed={mutation.saveUnconfirmed}
       onClose={closeDialog}
     >
       <dl className="detail-list admin-dialog-details">

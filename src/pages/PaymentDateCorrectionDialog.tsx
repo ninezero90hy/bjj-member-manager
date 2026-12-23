@@ -85,6 +85,7 @@ export function PaymentDateCorrectionDialog({
       title="결제일 정정"
       onClose={closeDialog}
       closeDisabled={mutation.locked}
+      saveUnconfirmed={mutation.saveUnconfirmed}
     >
       <form
         onSubmit={(event) => {

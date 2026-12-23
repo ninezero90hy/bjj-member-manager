@@ -128,12 +128,14 @@ function PurchaseForm({
   member: initialMember,
   today: initialToday,
   onSaved,
+  onReload,
   open,
   onClose,
 }: {
   member: ManagedMember
   today: string
   onSaved: () => void
+  onReload: () => void
   open: boolean
   onClose: () => void
 }) {
@@ -355,14 +357,26 @@ function PurchaseForm({
         ...(needsNewConfirmation ? { confirmed: false } : {}),
       }))
   }
+  function closeDialog() {
+    onClose()
+    if (conflict?.profile || mutation.reloadRequired) onReload()
+  }
+
+  const unavailableValues = {
+    시작일: selection.startDate,
+    '마지막 이용일': selection.endDate || selection.monthlyEndDate,
+    '마지막 이용일 변경 사유': selection.endDateReason,
+    '초기 남은 횟수': selection.initialRemainingSessions,
+    '초기 남은 횟수 변경 사유': selection.initialRemainingReason,
+  }
   const { title, variant } = purchasePresentation(member)
   return (
     <AdminActionDialog
       open={open}
       title={title}
       closeDisabled={mutation.locked || !!mutation.saveConflict}
-      saveUnconfirmed={mutation.locked}
-      onClose={onClose}
+      saveUnconfirmed={mutation.saveUnconfirmed}
+      onClose={closeDialog}
     >
       <section aria-label="회원권 구매">
         {error && (
@@ -481,6 +495,21 @@ function PurchaseForm({
                 </InfoNotice>
               )}
             </div>
+            {selectionUnavailable && (
+              <dl
+                className="detail-list admin-dialog-details form-field-wide"
+                aria-label="입력한 구매 정보"
+              >
+                {Object.entries(unavailableValues).map(([label, value]) =>
+                  value ? (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ) : null,
+                )}
+              </dl>
+            )}
             <label>
               결제 수단
               <SelectControl
@@ -799,7 +828,7 @@ function PurchaseForm({
               variant="outline"
               type="button"
               disabled={mutation.locked}
-              onClick={onClose}
+              onClick={closeDialog}
             >
               취소
             </Button>
@@ -890,6 +919,7 @@ export function MembershipPurchasePanel({
           today={today}
           open
           onClose={close}
+          onReload={onSaved}
           onSaved={() => {
             close()
             onSaved()

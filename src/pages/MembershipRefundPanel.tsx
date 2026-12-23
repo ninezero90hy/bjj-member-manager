@@ -35,6 +35,10 @@ export function MembershipRefundPanel({
     setInput({ refundDate: today, reason: '', confirmed: false })
     setOpened(false)
   }
+  function dismissDialog() {
+    closeDialog()
+    if (mutation.refreshRequired) onSaved()
+  }
   function finishSave() {
     closeDialog()
     onSaved()
@@ -56,7 +60,8 @@ export function MembershipRefundPanel({
         open={opened}
         title="환불 처리"
         closeDisabled={mutation.locked || mutation.busy}
-        onClose={closeDialog}
+        saveUnconfirmed={mutation.saveUnconfirmed}
+        onClose={dismissDialog}
       >
         <section aria-label="환불 처리">
           {opened && (
@@ -176,7 +181,7 @@ export function MembershipRefundPanel({
                 type="button"
                 variant="outline"
                 disabled={mutation.locked || mutation.busy}
-                onClick={closeDialog}
+                onClick={dismissDialog}
               >
                 취소
               </Button>

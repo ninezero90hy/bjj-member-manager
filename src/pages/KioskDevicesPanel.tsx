@@ -105,7 +105,7 @@ function DeviceAction({
         device ? '출석 태블릿의 연결을 해제합니다.' : '출석에 사용할 태블릿을 등록합니다.'
       }
       closeDisabled={mutation.locked || mutation.busy || refreshingConflict}
-      saveUnconfirmed={mutation.locked}
+      saveUnconfirmed={mutation.saveUnconfirmed}
       onClose={closeDialog}
     >
       <form

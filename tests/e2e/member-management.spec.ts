@@ -1337,7 +1337,7 @@ test('#218 KST 자정 충돌 뒤 조회가 실패해도 초안을 보존하고 �
   ])
 })
 
-test('#218 계약 갱신으로 허용 유형이 바뀌면 이전 상품을 지우고 저장을 막는다', async ({
+test('#218 계약 갱신으로 허용 유형이 바뀌면 이전 상품을 표시하고 저장을 막는다', async ({
   page,
 }, testInfo) => {
   const today = '2026-12-09'
@@ -1374,8 +1374,8 @@ test('#218 계약 갱신으로 허용 유형이 바뀌면 이전 상품을 지�
   await save.click()
   await confirmPurchaseSaveConflict(page)
 
-  await expect(products.getByRole('option')).toHaveText(['상품을 선택해주세요'])
-  await expect(products).toHaveValue('')
+  await expect(products).toHaveValue('expired-month-product')
+  await expect(products.locator('option:checked')).toHaveJSProperty('disabled', true)
   const close = dialog.getByRole('button', { name: '닫기', exact: true })
   await close.focus()
   await page.keyboard.press('Tab')
@@ -1401,7 +1401,7 @@ test('#218 계약 갱신으로 허용 유형이 바뀌면 이전 상품을 지�
   ).toBeGreaterThanOrEqual(0)
   await dialog.screenshot({ path: testInfo.outputPath('purchase-options-focused-mobile.png') })
   await expect(note).toHaveValue('계약 변경 전 가상 구매 초안')
-  await expect(confirmation).not.toBeChecked()
+  await expect(confirmation).toHaveCount(0)
   await expect(save).toBeDisabled()
   expect(writes).toHaveLength(1)
 })
@@ -1461,8 +1461,12 @@ test('409 뒤 다른 관리자가 횟수권을 구매했다면 날짜가 겹치�
   await expect(options).toHaveAccessibleDescription(
     '현재 횟수권을 모두 사용하거나 이용기간이 끝나면 구매할 수 있습니다.',
   )
+  const attempted = dialog.getByRole('definition').filter({ hasText: '2027-01-30' })
+  await expect(attempted).toBeVisible()
   await expect(save).toBeDisabled()
   expect(writes).toHaveLength(1)
+  await dialog.getByRole('button', { name: '닫기', exact: true }).click()
+  await expect(page.getByRole('button', { name: '회원권 추가 구매', exact: true })).toBeDisabled()
 })
 
 test('개월권 재구매에서 이전 날짜가 바뀌면 시작일을 다시 확인한다', async ({ page }) => {

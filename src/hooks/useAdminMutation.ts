@@ -11,6 +11,7 @@ type CompareLatest = (version: number, signal: AbortSignal) => Promise<boolean |
 type MutationState = {
   busy: boolean
   locked: boolean
+  saveUnconfirmed?: boolean
   error: string
   refreshRequired?: boolean
   conflict?: AdminSaveConflict
@@ -46,7 +47,7 @@ export function useAdminMutation(compareLatest?: CompareLatest) {
     if (!pendingRequest) return false
     const operation = new AbortController()
     controller.current = operation
-    setState({ busy: true, locked: true, error: '' })
+    setState({ busy: true, locked: true, saveUnconfirmed: true, error: '' })
     try {
       const result = await pendingRequest.execute(
         pendingRequest.key,
@@ -78,6 +79,7 @@ export function useAdminMutation(compareLatest?: CompareLatest) {
           error.status === 409 &&
           (error.code === 'CONFLICT' || error.code === 'VERSION_CONFLICT')
         ) {
+          setState({ busy: true, locked: true, error: '' })
           let conflict: AdminSaveConflict | undefined
           try {
             const changed = await pendingRequest.compareLatest(
@@ -123,6 +125,7 @@ export function useAdminMutation(compareLatest?: CompareLatest) {
       setState({
         busy: false,
         locked: true,
+        saveUnconfirmed: true,
         error: '저장 결과가 확정되지 않았습니다. 같은 요청으로 다시 확인해주세요.',
       })
       return false
@@ -179,5 +182,12 @@ export function useAdminMutation(compareLatest?: CompareLatest) {
     setState({ busy: false, locked: false, error: '' })
   }
 
-  return { ...state, submit, dismissConflict, retryConflictLookup, resetSettled }
+  return {
+    ...state,
+    saveUnconfirmed: state.saveUnconfirmed === true,
+    submit,
+    dismissConflict,
+    retryConflictLookup,
+    resetSettled,
+  }
 }

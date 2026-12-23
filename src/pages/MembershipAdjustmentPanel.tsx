@@ -240,6 +240,11 @@ export function MembershipAdjustmentPanel({
     setOpen(false)
   }
 
+  function dismissDialog() {
+    closeDialog()
+    if (rejection) onSaved()
+  }
+
   function finishSave() {
     setProfile(undefined)
     closeDialog()
@@ -360,7 +365,8 @@ export function MembershipAdjustmentPanel({
         open={open}
         title={TITLE}
         closeDisabled={mutation.locked || mutation.busy}
-        onClose={closeDialog}
+        saveUnconfirmed={mutation.saveUnconfirmed}
+        onClose={dismissDialog}
       >
         <form
           className="registration-form"
@@ -587,7 +593,7 @@ export function MembershipAdjustmentPanel({
               type="button"
               variant="outline"
               disabled={mutation.locked || mutation.busy}
-              onClick={closeDialog}
+              onClick={dismissDialog}
             >
               취소
             </Button>

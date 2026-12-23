@@ -35,6 +35,10 @@ export function MembershipPausePanel({
     setServerIssue('')
     setOpened(false)
   }
+  function dismissDialog() {
+    closeDialog()
+    if (mutation.refreshRequired) onSaved()
+  }
   function finishSave() {
     closeDialog()
     onSaved()
@@ -115,7 +119,8 @@ export function MembershipPausePanel({
         open={opened}
         title="휴회 등록"
         closeDisabled={mutation.locked || mutation.busy}
-        onClose={closeDialog}
+        saveUnconfirmed={mutation.saveUnconfirmed}
+        onClose={dismissDialog}
       >
         <section aria-label="휴회 등록">
           <dl className="detail-list admin-dialog-details">
@@ -273,7 +278,7 @@ export function MembershipPausePanel({
                 type="button"
                 variant="outline"
                 disabled={mutation.locked || mutation.busy}
-                onClick={closeDialog}
+                onClick={dismissDialog}
               >
                 취소
               </Button>

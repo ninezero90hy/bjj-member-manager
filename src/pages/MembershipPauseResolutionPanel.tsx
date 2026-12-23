@@ -49,6 +49,10 @@ export function MembershipPauseResolutionPanel({
         opener.current.focus()
     })
   }
+  function dismissDialog() {
+    closeDialog()
+    if (mutation.refreshRequired) onSaved()
+  }
   function finishSave() {
     setInput({ reason: '', confirmed: false })
     onSaved()
@@ -134,7 +138,8 @@ export function MembershipPauseResolutionPanel({
           open
           title={label}
           closeDisabled={mutation.locked || mutation.busy}
-          onClose={closeDialog}
+          saveUnconfirmed={mutation.saveUnconfirmed}
+          onClose={dismissDialog}
         >
           <section aria-label={`${label} ${pause.requestedStartDate}`}>
             <dl
@@ -268,7 +273,7 @@ export function MembershipPauseResolutionPanel({
                   type="button"
                   variant="outline"
                   disabled={mutation.locked || mutation.busy}
-                  onClick={closeDialog}
+                  onClick={dismissDialog}
                 >
                   {isEarlyReturn ? '취소' : '닫기'}
                 </Button>

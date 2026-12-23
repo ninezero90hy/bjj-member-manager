@@ -106,6 +106,7 @@ export function MemberChangePanel({
       title="회원 정보 수정"
       description={<span className="tw:sr-only">회원 정보 수정 및 탈퇴</span>}
       closeDisabled={mutation.locked || mutation.busy}
+      saveUnconfirmed={mutation.saveUnconfirmed}
       busy={mutation.busy}
       onClose={closeDialog}
     >
