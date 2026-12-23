@@ -1,9 +1,9 @@
-import { ChevronDown } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { InfoNotice } from '../components/InfoNotice'
 import { hasExhaustedMembershipSessions, membershipPurchaseIsPaused } from '../domain/membership'
 import type { ManagedMember } from '../domain/memberManagement'
 import { MemberHistoryPanel, type HistoryTab } from './MemberHistoryPanel'
+import { MemberOtherActions } from './MemberOtherActions'
 import { MembershipAdjustmentPanel } from './MembershipAdjustmentPanel'
 import { MembershipPausePanel } from './MembershipPausePanel'
 import { MembershipPurchasePanel } from './MembershipPurchasePanel'
@@ -74,47 +74,40 @@ export function MemberSummaryHeading({
             />
           )}
         {hasCurrentPeriod && !restricted && (
-          <details className="member-other-actions">
-            <summary className="button button-outline">
-              다른 처리 <ChevronDown size={16} aria-hidden="true" />
-            </summary>
-            <div className="member-other-actions-dropdown">
-              <div className="member-other-actions-menu">
-                {pauseRestriction && <p>예약 휴회로 일부 처리가 제한됩니다.</p>}
-                {!isSessions && member.status === 'active' && (
-                  <MembershipPausePanel
-                    key={`pause:${scope}`}
-                    member={member}
-                    today={today}
-                    onSaved={onSaved}
-                  />
-                )}
-                {(member.status === 'active' ||
-                  nextSchedule?.isAdvance ||
-                  nextSchedule?.canCorrectStart) && (
-                  <MembershipAdjustmentPanel
-                    key={`adjustment:${member.branchId}:${member.id}`}
-                    member={member}
-                    today={today}
-                    pauseRestriction={pauseRestriction}
-                    onSaved={onSaved}
-                  />
-                )}
-                <MembershipRefundPanel
-                  key={`refund:${scope}`}
-                  member={member}
-                  today={today}
-                  onSaved={onSaved}
-                />
-                <MembershipSessionAdjustmentPanel
-                  key={`sessions:${scope}`}
-                  member={member}
-                  pauseRestriction={pauseRestriction}
-                  onSaved={onSaved}
-                />
-              </div>
-            </div>
-          </details>
+          <MemberOtherActions key={`${member.branchId}:${member.id}`}>
+            {pauseRestriction && <p>예약 휴회로 일부 처리가 제한됩니다.</p>}
+            {!isSessions && member.status === 'active' && (
+              <MembershipPausePanel
+                key={`pause:${scope}`}
+                member={member}
+                today={today}
+                onSaved={onSaved}
+              />
+            )}
+            {(member.status === 'active' ||
+              nextSchedule?.isAdvance ||
+              nextSchedule?.canCorrectStart) && (
+              <MembershipAdjustmentPanel
+                key={`adjustment:${member.branchId}:${member.id}`}
+                member={member}
+                today={today}
+                pauseRestriction={pauseRestriction}
+                onSaved={onSaved}
+              />
+            )}
+            <MembershipRefundPanel
+              key={`refund:${scope}`}
+              member={member}
+              today={today}
+              onSaved={onSaved}
+            />
+            <MembershipSessionAdjustmentPanel
+              key={`sessions:${scope}`}
+              member={member}
+              pauseRestriction={pauseRestriction}
+              onSaved={onSaved}
+            />
+          </MemberOtherActions>
         )}
       </div>
     </div>
