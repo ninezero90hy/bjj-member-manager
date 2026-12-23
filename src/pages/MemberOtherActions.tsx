@@ -61,6 +61,20 @@ export function MemberOtherActions({ children }: { children: ReactNode }) {
     }
   }, [open])
 
+  function toggleMenu(event: MouseEvent<HTMLButtonElement>) {
+    const surface = menu.current
+    if (!surface) return
+    event.preventDefault()
+    const trigger = event.currentTarget
+    trigger.focus({ preventScroll: true })
+    if (surface.matches(':popover-open')) {
+      surface.hidePopover()
+      return
+    }
+    surface.showPopover({ source: trigger })
+    positionMenu(trigger, surface)
+  }
+
   function chooseAction(event: MouseEvent<HTMLDivElement>) {
     const { currentTarget, target } = event
     if (!(target instanceof Element) || !currentTarget.contains(target)) return
@@ -79,7 +93,7 @@ export function MemberOtherActions({ children }: { children: ReactNode }) {
         size="lg"
         variant="outline"
         popoverTarget={id}
-        onClick={(event) => event.currentTarget.focus({ preventScroll: true })}
+        onClick={toggleMenu}
       >
         다른 처리 <ChevronDown size={16} aria-hidden="true" />
       </Button>
@@ -92,7 +106,6 @@ export function MemberOtherActions({ children }: { children: ReactNode }) {
           if (event.target !== event.currentTarget) return
           const surface = event.currentTarget
           const isOpen = surface.matches(':popover-open')
-          if (isOpen && button.current) positionMenu(button.current, surface)
           if (!isOpen) delete surface.dataset.positioned
           setOpen(isOpen)
         }}
