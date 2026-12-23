@@ -21,7 +21,6 @@ import {
   type AttendanceMember,
   type AttendanceMembersQueryResult,
 } from '../domain/attendanceMembers'
-import { useAttendanceMembers } from '../hooks/useAttendanceMembers'
 import { SelectControl } from '../components/SelectControl'
 import { resolveAttendanceRange, type AttendanceRangePreset } from '../domain/adminAttendance'
 
@@ -44,6 +43,7 @@ function BranchAttendancePanel() {
   const {
     draft,
     setDraft,
+    current,
     composing,
     setComposing,
     applied,
@@ -53,20 +53,12 @@ function BranchAttendancePanel() {
     nameError,
     retry,
     refreshRange,
-  } = useAttendanceFilterApplication(initial, selectedMember?.memberId)
+  } = useAttendanceFilterApplication(branch.id, initial, selectedMember?.memberId)
   const [lastResult, setLastResult] = useState<{
     result: AttendanceMembersQueryResult
     epoch: number
     revision: number
   }>()
-  const current = useAttendanceMembers(
-    branch.id,
-    applied.refreshRange ?? applied.selection,
-    applied.filters,
-    applied.revision,
-    true,
-    applied.selectedMemberId,
-  )
   if (current.result && current.result !== lastResult?.result)
     setLastResult({
       result: current.result,
@@ -81,15 +73,17 @@ function BranchAttendancePanel() {
       : undefined
   const summaryResult = current.result ?? scopedResult?.result
   const serverToday = summaryResult?.today
-  const displayedDraft =
+  const appliedPresetMatches =
+    'period' in applied.selection && applied.selection.period === draft.period
+  const confirmedRange =
+    !waiting && appliedPresetMatches ? (current.result ?? applied.refreshRange) : undefined
+  const presetRange =
     serverToday && draft.period !== 'custom'
-      ? {
-          ...draft,
-          ...(!waiting && applied.refreshRange
-            ? applied.refreshRange
-            : resolveAttendanceRange({ period: draft.period }, serverToday)),
-        }
-      : draft
+      ? (confirmedRange ?? resolveAttendanceRange({ period: draft.period }, serverToday))
+      : undefined
+  const displayedDraft = presetRange
+    ? { ...draft, startDate: presetRange.startDate, endDate: presetRange.endDate }
+    : draft
   const readyToApply = !composing && !startError && !endError && !nameError
   const summaryEnabled = readyToApply && !waiting && !current.loading && !current.error
   if (summaryEnabled && current.result && selectedMember) {
@@ -181,7 +175,10 @@ function BranchAttendancePanel() {
                   ...displayedDraft,
                   ...dates,
                   period: selected.value,
-                  uneditedCustom: selected.value === 'custom',
+                  inheritedPeriod:
+                    selected.value === 'custom' && draft.period !== 'custom'
+                      ? draft.period
+                      : undefined,
                 })
               }}
             >
@@ -206,7 +203,7 @@ function BranchAttendancePanel() {
                 setDraft({
                   ...displayedDraft,
                   period: 'custom',
-                  uneditedCustom: false,
+                  inheritedPeriod: undefined,
                   startDate: event.target.value,
                 })
               }}
@@ -231,7 +228,7 @@ function BranchAttendancePanel() {
                 setDraft({
                   ...displayedDraft,
                   period: 'custom',
-                  uneditedCustom: false,
+                  inheritedPeriod: undefined,
                   endDate: event.target.value,
                 })
               }}

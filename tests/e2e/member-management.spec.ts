@@ -3599,6 +3599,7 @@ test('회원 정보 변경 이력 표는 처리별 전후 값·탈퇴·빈 값�
 }, testInfo) => {
   await mockMemberDetail(page, { ...member, currentPeriodVersion: null })
   const multilineNote = `합성 메모 첫 줄\n<img src="synthetic" onerror="alert(1)">\n${'가상긴메모'.repeat(80)}`
+  const shortMultilineNote = '메모 첫 줄\n메모 둘째 줄'
   const editEntries: MemberChangeResponseEntry[] = [
     {
       id: 'synthetic-withdrawal-record',
@@ -3623,7 +3624,7 @@ test('회원 정보 변경 이력 표는 처리별 전후 값·탈퇴·빈 값�
         name: member.name,
         phone: member.phone,
         registeredDate: '2026-09-01',
-        note: null,
+        note: shortMultilineNote,
         withdrawnAt: null,
       }),
       afterJson: JSON.stringify({
@@ -3734,7 +3735,10 @@ test('회원 정보 변경 이력 표는 처리별 전후 값·탈퇴·빈 값�
     '2026-09-01',
     member.registeredDate,
   ])
-  await expect(firstEdit.getByRole('row').nth(3).getByRole('cell')).toHaveText(['—', multilineNote])
+  await expect(firstEdit.getByRole('row').nth(3).getByRole('cell')).toHaveText([
+    shortMultilineNote,
+    multilineNote,
+  ])
   await expect(firstEdit.getByRole('row').nth(4).getByRole('cell')).toHaveText(['—', '—'])
   const memoCell = firstEdit.getByRole('row').nth(3).getByRole('cell').nth(1)
   await expect(memoCell).toHaveJSProperty('textContent', multilineNote)
@@ -3744,6 +3748,19 @@ test('회원 정보 변경 이력 표는 처리별 전후 값·탈퇴·빈 값�
     Number.parseFloat(getComputedStyle(cell).lineHeight),
   )
   expect(memoBounds?.height).toBeGreaterThan(lineHeight * 2)
+  const shortMemo = firstEdit.getByRole('row').nth(3).getByRole('cell').first()
+  const clippedNote = shortMemo.locator('.truncated-text')
+  await expect(clippedNote).toHaveCSS('-webkit-line-clamp', '1')
+  await clippedNote.focus()
+  const tooltip = page.getByRole('tooltip')
+  await expect(tooltip).toHaveJSProperty('textContent', shortMultilineNote)
+  await expect(tooltip).toHaveCSS('white-space', 'pre-wrap')
+  await clippedNote.press('Escape')
+  await expect(tooltip).toHaveCount(0)
+  await clippedNote.dispatchEvent('pointerup', { pointerType: 'touch' })
+  await expect(tooltip).toHaveJSProperty('textContent', shortMultilineNote)
+  await firstEdit.getByRole('rowheader', { name: '메모', exact: true }).click()
+  await expect(tooltip).toHaveCount(0)
   await expect(history.locator('img, script')).toHaveCount(0)
 
   const scrollArea = history.getByRole('region', { name: '회원 정보 변경 내역 표', exact: true })

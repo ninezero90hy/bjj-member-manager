@@ -3,6 +3,13 @@ import { useLayoutEffect, useRef, useState } from 'react'
 
 const TOUCH_HOLD_MS = 450
 
+function isClipped(element: HTMLElement) {
+  return (
+    element.clientWidth > 0 &&
+    (element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight)
+  )
+}
+
 const sizeCallbacks = new Map<Element, () => void>()
 let observer: ResizeObserver | undefined
 
@@ -32,7 +39,7 @@ export function TruncatedText({ text, className }: { text: string; className?: s
 
   function showTooltip() {
     const node = anchor.current
-    if (!node || node.scrollWidth <= node.clientWidth) return
+    if (!node || !isClipped(node)) return
     setHost(node.closest<HTMLElement>('[role="dialog"], dialog') ?? document.body)
   }
 
@@ -49,12 +56,11 @@ export function TruncatedText({ text, className }: { text: string; className?: s
     setInsideControl(Boolean(control))
     function measure() {
       if (!node) return
-      setClipped(node.clientWidth > 0 && node.scrollWidth > node.clientWidth)
+      setClipped(isClipped(node))
     }
     function showOnFocus() {
       focused.current = true
-      if (node && node.scrollWidth > node.clientWidth && control?.matches(':focus-visible'))
-        showTooltip()
+      if (node && isClipped(node) && control?.matches(':focus-visible')) showTooltip()
     }
     function closeOnBlur() {
       focused.current = false
@@ -129,6 +135,7 @@ export function TruncatedText({ text, className }: { text: string; className?: s
       <span
         ref={anchor}
         className={className ? 'truncated-text ' + className : 'truncated-text'}
+        data-multiline={/[\r\n]/.test(text) || undefined}
         tabIndex={clipped && !insideControl ? 0 : undefined}
         onFocus={() => {
           focused.current = true

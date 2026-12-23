@@ -1,5 +1,6 @@
 import { MAX_MEMBER_SEARCH_LENGTH } from '../domain/memberManagement'
 import { useEffect, useMemo, useState } from 'react'
+import { useAttendanceMembers } from './useAttendanceMembers'
 import { addDays } from '../domain/membership'
 import type { AttendanceRangePreset, AttendanceRangeSelection } from '../domain/adminAttendance'
 import {
@@ -15,7 +16,7 @@ type AttendanceRangeDraft = {
   q: string
   includeExpired: boolean
   productIds: string[]
-  uneditedCustom?: boolean
+  inheritedPeriod?: AttendanceRangePreset
 }
 
 const NAME_SEARCH_DELAY_MS = 300
@@ -36,6 +37,7 @@ function filterKey(selection: AttendanceRangeSelection, filters: AttendanceMembe
 
 /** 브라우저 필터와 적용된 조회를 연결하며, 상세 불일치만 확정한 날짜로 재동기화한다. */
 export function useAttendanceFilterApplication(
+  branchId: string,
   initial: Extract<AttendanceRouteData, { resource: 'members' }> | undefined,
   selectedMemberId?: string,
 ) {
@@ -62,12 +64,27 @@ export function useAttendanceFilterApplication(
     revision: initial?.revision ?? 0,
   })
   const [composing, setComposing] = useState(false)
+  const current = useAttendanceMembers(
+    branchId,
+    applied.refreshRange ?? applied.selection,
+    applied.filters,
+    applied.revision,
+    true,
+    applied.selectedMemberId,
+  )
+  const inheritsAppliedPeriod =
+    draft.period === 'custom' &&
+    draft.inheritedPeriod !== undefined &&
+    'period' in applied.selection &&
+    draft.inheritedPeriod === applied.selection.period
+  const inheritedRange = inheritsAppliedPeriod
+    ? (current.result ?? applied.refreshRange)
+    : undefined
+  const startDate = inheritedRange?.startDate ?? draft.startDate
+  const endDate = inheritedRange?.endDate ?? draft.endDate
   const selection = useMemo<AttendanceRangeSelection>(
-    () =>
-      draft.period === 'custom'
-        ? { startDate: draft.startDate, endDate: draft.endDate }
-        : { period: draft.period },
-    [draft.period, draft.startDate, draft.endDate],
+    () => (draft.period === 'custom' ? { startDate, endDate } : { period: draft.period }),
+    [draft.period, startDate, endDate],
   )
   const filters = useMemo<AttendanceMemberFilters>(
     () => ({
@@ -78,14 +95,19 @@ export function useAttendanceFilterApplication(
     [draft.q, draft.includeExpired, draft.productIds],
   )
   const baselineKey = filterKey(applied.selection, applied.filters)
+  const datesMatchConfirmedRange =
+    draft.period === 'custom' &&
+    current.result?.startDate === startDate &&
+    current.result.endDate === endDate
+  const filtersMatch = filterKey(applied.selection, filters) === baselineKey
   const conditionKey =
-    draft.uneditedCustom && filterKey(applied.selection, filters) === baselineKey
+    filtersMatch && (inheritsAppliedPeriod || datesMatchConfirmedRange)
       ? baselineKey
       : filterKey(selection, filters)
-  const startError = draft.period === 'custom' ? dateError(draft.startDate, '시작일') : ''
-  const invalidEndDate = draft.period === 'custom' ? dateError(draft.endDate, '종료일') : ''
+  const startError = draft.period === 'custom' ? dateError(startDate, '시작일') : ''
+  const invalidEndDate = draft.period === 'custom' ? dateError(endDate, '종료일') : ''
   const orderInvalid =
-    draft.period === 'custom' && !startError && !invalidEndDate && draft.startDate > draft.endDate
+    draft.period === 'custom' && !startError && !invalidEndDate && startDate > endDate
   const endError =
     invalidEndDate || (orderInvalid ? '종료일은 시작일과 같거나 이후여야 합니다.' : '')
   const nameError =
@@ -129,8 +151,9 @@ export function useAttendanceFilterApplication(
   }
 
   return {
-    draft,
+    draft: { ...draft, startDate, endDate },
     setDraft,
+    current,
     composing,
     setComposing,
     applied,

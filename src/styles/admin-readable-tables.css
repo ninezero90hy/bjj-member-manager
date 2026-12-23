@@ -7,6 +7,14 @@
   white-space: nowrap;
 }
 
+.truncated-text[data-multiline] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .truncated-text-tooltip {
   inset: auto;
   max-width: min(30rem, calc(100vw - 1rem));
