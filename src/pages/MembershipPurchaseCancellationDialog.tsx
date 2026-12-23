@@ -110,12 +110,7 @@ export function MembershipPurchaseCancellationDialog({
     (!eligibility.hasPayment || paymentNotReceived)
 
   function submitCancellation() {
-    if (mutation.locked) {
-      void mutation.submit().then((saved) => {
-        if (saved) onSaved()
-      })
-      return
-    }
+    if (mutation.locked) return
     if (!canSubmit) return
     const input = { memberVersion: member.version, periodVersion, reason, paymentNotReceived }
     void mutation
@@ -286,7 +281,7 @@ export function MembershipPurchaseCancellationDialog({
         >
           {renderEligibility()}
           {rejection && renderBlock(rejection)}
-          <AdminMutationFeedback mutation={mutation} onRefresh={onSaved} />
+          <AdminMutationFeedback mutation={mutation} onRetrySaved={onSaved} onRefresh={onSaved} />
           <div className="toolbar admin-action-footer">
             <Button
               size="lg"
@@ -301,11 +296,9 @@ export function MembershipPurchaseCancellationDialog({
               <Button
                 size="lg"
                 type="submit"
-                disabled={
-                  mutation.busy || mutation.refreshRequired || (!mutation.locked && !canSubmit)
-                }
+                disabled={mutation.locked || mutation.refreshRequired || !canSubmit}
               >
-                {mutation.locked ? '저장 결과 확인' : title}
+                {title}
               </Button>
             )}
           </div>

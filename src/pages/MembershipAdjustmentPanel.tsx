@@ -310,7 +310,7 @@ export function MembershipAdjustmentPanel({
   }
 
   function submit() {
-    if (mutation.locked) return mutation.submit()
+    if (mutation.locked) return
     if (!valid || !period || !periodVersion) return
     return mutation.submit((key, csrf, version, signal) =>
       saveMembershipAdjustment(
@@ -562,7 +562,12 @@ export function MembershipAdjustmentPanel({
               변경 전후 날짜와 사유를 확인했습니다
             </label>
           </fieldset>
-          <AdminMutationFeedback mutation={mutation} open={open} onRefresh={finishSave} />
+          <AdminMutationFeedback
+            mutation={mutation}
+            onRetrySaved={finishSave}
+            open={open}
+            onRefresh={finishSave}
+          />
           {refreshing && <p role="status">최신 일정을 불러오고 있어요.</p>}
           {rejection && refreshFailed && (
             <>
@@ -600,9 +605,9 @@ export function MembershipAdjustmentPanel({
             <Button
               size="lg"
               type="submit"
-              disabled={mutation.busy || mutation.refreshRequired || (!mutation.locked && !valid)}
+              disabled={mutation.locked || mutation.refreshRequired || !valid}
             >
-              {mutation.locked ? '저장 결과 확인' : '저장'}
+              저장
             </Button>
           </div>
         </form>

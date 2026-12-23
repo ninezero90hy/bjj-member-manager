@@ -192,12 +192,7 @@ export function MembershipPauseResolutionPanel({
               className="registration-form"
               onSubmit={(event) => {
                 event.preventDefault()
-                if (mutation.locked) {
-                  void mutation.submit().then((saved) => {
-                    if (saved) finishSave()
-                  })
-                  return
-                }
+                if (mutation.locked) return
                 if (
                   !input.confirmed ||
                   !period ||
@@ -261,6 +256,7 @@ export function MembershipPauseResolutionPanel({
               </fieldset>
               <AdminMutationFeedback
                 mutation={mutation}
+                onRetrySaved={finishSave}
                 open={open}
                 onRefresh={() => {
                   closeDialog()
@@ -282,12 +278,10 @@ export function MembershipPauseResolutionPanel({
                   variant="default"
                   type="submit"
                   disabled={
-                    mutation.busy ||
-                    mutation.refreshRequired ||
-                    (!mutation.locked && !input.confirmed)
+                    mutation.busy || mutation.refreshRequired || mutation.locked || !input.confirmed
                   }
                 >
-                  {mutation.locked ? '같은 요청 다시 확인' : '저장'}
+                  저장
                 </Button>
               </div>
             </form>

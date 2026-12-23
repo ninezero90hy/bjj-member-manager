@@ -11,6 +11,8 @@ import {
 } from '../domain/memberManagement'
 import { memberManagement } from '../services/memberManagement'
 import { AdminAuthError, requiresAdminSessionRefresh } from '../services/adminAuth'
+import { ProtectedAccessRejected, ProtectedSessionRejected } from '../services/apiRequest'
+import type { AdminSaveRetryState } from './useAdminMutation'
 
 const REGISTRATION_REJECTIONS = [DUPLICATE_MEMBER_REGISTRATION, MEMBER_REGISTRATION_BUSY]
 
@@ -21,47 +23,62 @@ export function useMemberRegistration(branchId: string) {
   const { session, refreshSession } = useAdminAuth()
   const pending = useRef<{ input: MemberRegistration; key: string } | undefined>(undefined)
   const controller = useRef<AbortController | undefined>(undefined)
-  const [state, setState] = useState<{ busy: boolean; locked: boolean; error?: RegistrationError }>(
-    {
-      busy: false,
-      locked: false,
-    },
-  )
+  const [state, setState] = useState<{
+    locked: boolean
+    error?: RegistrationError
+    retryState?: AdminSaveRetryState
+  }>({ locked: false })
   useEffect(() => () => controller.current?.abort(), [])
 
   async function submit(input: MemberRegistration): Promise<RegisteredMember | undefined> {
-    if (!session || controller.current) return
+    if (!session || pending.current || controller.current) return
     try {
-      pending.current ??= { input: parseMemberRegistration(input), key: crypto.randomUUID() }
+      pending.current = { input: parseMemberRegistration(input), key: crypto.randomUUID() }
     } catch (error: unknown) {
       const failure =
         error instanceof MemberRegistrationFieldError
           ? { message: error.message, field: error.field }
           : { message: '이름·전화번호·등록일·메모를 확인해주세요.' }
-      setState({ busy: false, locked: false, error: failure })
+      setState({ locked: false, error: failure })
       return
     }
+    return send(false)
+  }
+
+  async function retry() {
+    if (!state.retryState || state.retryState === 'sending') return
+    return send(true)
+  }
+
+  async function send(retried: boolean) {
+    const request = pending.current
+    if (!session || controller.current || !request) return
     const operation = new AbortController()
     controller.current = operation
-    setState({ busy: true, locked: true })
+    setState({ locked: true, retryState: retried ? 'sending' : undefined })
     try {
       const member = await memberManagement.register(
         branchId,
-        pending.current.input,
-        pending.current.key,
+        request.input,
+        request.key,
         session.csrfToken,
         session.admin.version,
         operation.signal,
       )
       if (operation.signal.aborted) return
       pending.current = undefined
-      setState({ busy: false, locked: false })
+      setState({ locked: false })
       return member
     } catch (error: unknown) {
       if (operation.signal.aborted) return
+      if (error instanceof ProtectedAccessRejected || error instanceof ProtectedSessionRejected) {
+        pending.current = undefined
+        setState({ locked: false })
+        return
+      }
       if (requiresAdminSessionRefresh(error)) {
         pending.current = undefined
-        setState({ busy: false, locked: false })
+        setState({ locked: false })
         void refreshSession()
         return
       }
@@ -72,25 +89,23 @@ export function useMemberRegistration(branchId: string) {
       if (rejection) {
         pending.current = undefined
         setState({
-          busy: false,
           locked: false,
           error: { message: rejection.message, field: 'phone' },
         })
         return
       }
-      if (error instanceof AdminAuthError && error.status === 400) {
+      if (error instanceof AdminAuthError && [400, 404, 409].includes(error.status)) {
         pending.current = undefined
         const errorMessage: RegistrationError =
           error.code === INVALID_MEMBER_PHONE.code
             ? { message: INVALID_MEMBER_PHONE.message, field: 'phone' }
             : { message: '저장 입력을 확인해주세요.' }
-        setState({ busy: false, locked: false, error: errorMessage })
+        setState({ locked: false, error: errorMessage })
         return
       }
       setState({
-        busy: false,
         locked: true,
-        error: { message: '저장 결과가 확정되지 않았습니다. 같은 입력으로 다시 확인해주세요.' },
+        retryState: retried ? 'failed' : 'needed',
       })
     } finally {
       controller.current = undefined
@@ -103,5 +118,5 @@ export function useMemberRegistration(branchId: string) {
     })
   }
 
-  return { ...state, submit, clearFieldError }
+  return { ...state, submit, retry, clearFieldError }
 }

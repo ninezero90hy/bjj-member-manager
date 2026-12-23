@@ -1,3 +1,4 @@
+import { adminSaveRetryDialog } from './dialog-actions.ts'
 import { expectMemberPhone, fillMemberPhone } from './member-phone-field.ts'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { contrastRatio } from './colorContrast.js'
@@ -217,9 +218,12 @@ for (const width of [1280, 820, 390]) {
         await expect(dialog.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
         await capture(page, info, `${operation}-saving`, width)
         release()
-        await expect(dialog.getByRole('alert')).toBeVisible()
+        await expect(adminSaveRetryDialog(page)).toBeVisible()
         await expect(
-          dialog.getByRole('button', { name: '같은 요청 다시 확인', exact: true }),
+          adminSaveRetryDialog(page).getByRole('button', {
+            name: '같은 요청 다시 보내기',
+            exact: true,
+          }),
         ).toBeEnabled()
         await dialog.press('Escape')
         await expect(dialog).toBeVisible()

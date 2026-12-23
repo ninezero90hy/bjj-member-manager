@@ -80,12 +80,7 @@ export function AdminAttendanceMutation({
         className="registration-form"
         onSubmit={(event) => {
           event.preventDefault()
-          if (mutation.locked) {
-            void mutation.submit().then((saved) => {
-              if (saved) onSaved()
-            })
-            return
-          }
+          if (mutation.locked) return
           if (!reason.trim()) return
           const input = {
             version: entry.version,
@@ -139,6 +134,7 @@ export function AdminAttendanceMutation({
         </fieldset>
         <AdminMutationFeedback
           mutation={mutation}
+          onRetrySaved={onSaved}
           onRefresh={() => {
             onClose()
             onSaved()
@@ -166,10 +162,11 @@ export function AdminAttendanceMutation({
               mutation.busy ||
               mutation.refreshRequired ||
               Boolean(receipt) ||
-              (!mutation.locked && !reason.trim())
+              mutation.locked ||
+              !reason.trim()
             }
           >
-            {mutation.locked ? '같은 출석 요청 다시 확인' : '저장'}
+            저장
           </Button>
           {receipt && (
             <Button

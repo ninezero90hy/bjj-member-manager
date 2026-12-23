@@ -113,12 +113,7 @@ function ProductForm({
           className="registration-form"
           onSubmit={(event) => {
             event.preventDefault()
-            if (mutation.locked) {
-              void mutation.submit().then((saved) => {
-                if (saved) onSaved()
-              })
-              return
-            }
+            if (mutation.locked) return
             const input = productSubmission(draft)
             if (!input) {
               quantityInput.current?.focus()
@@ -247,6 +242,7 @@ function ProductForm({
           </fieldset>
           <AdminMutationFeedback
             mutation={mutation}
+            onRetrySaved={onSaved}
             open={open}
             onRefresh={onConflictRefresh}
             refreshing={refreshingConflict}
@@ -265,10 +261,10 @@ function ProductForm({
             <Button
               size="lg"
               variant="default"
-              disabled={mutation.busy || mutation.refreshRequired}
+              disabled={mutation.locked || mutation.refreshRequired}
               type="submit"
             >
-              {mutation.locked ? '저장 결과 확인' : '저장'}
+              저장
             </Button>
           </div>
         </form>

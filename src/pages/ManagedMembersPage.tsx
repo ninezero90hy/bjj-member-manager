@@ -28,6 +28,7 @@ import {
   useRevalidator,
 } from 'react-router'
 import { AdminStatusBadge, EmptyState, PageHeading } from '../components/shared'
+import { AdminSaveRetryDialog } from '../components/AdminSaveRetryDialog'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import { SelectControl } from '../components/SelectControl'
 import { statusLabels } from '../config/statusLabels'
@@ -36,6 +37,7 @@ import {
   type ManagedMember,
   MAX_MEMBER_PRODUCT_FILTERS,
   type MemberRegistration,
+  type RegisteredMember,
   parseMemberListSearch,
   type MemberListSearch,
 } from '../domain/memberManagement'
@@ -228,6 +230,12 @@ function MemberRegistrationForm({
   const [input, setInput] = useState({ name: '', registeredDate: today, note: '' })
   const phone = useMemberPhoneField()
   const errorId = useId()
+  function finishRegistration(member?: RegisteredMember) {
+    if (!member) return
+    onRegistered()
+    void navigate(`/admin/${branch.slug}/members/${member.id}`)
+  }
+
   function editField(field: keyof typeof input, value: string) {
     setInput((current) => ({ ...current, [field]: value }))
     registration.clearFieldError(field)
@@ -255,13 +263,10 @@ function MemberRegistrationForm({
           noValidate
           onSubmit={(event) => {
             event.preventDefault()
+            if (registration.locked) return
             const number = phone.validate()
             if (number === undefined && input.name.trim()) return
-            void registration.submit({ ...input, phone: number ?? '' }).then((member) => {
-              if (!member) return
-              onRegistered()
-              void navigate(`/admin/${branch.slug}/members/${member.id}`)
-            })
+            void registration.submit({ ...input, phone: number ?? '' }).then(finishRegistration)
           }}
         >
           <fieldset disabled={registration.locked} className="registration-fields">
@@ -326,14 +331,15 @@ function MemberRegistrationForm({
             >
               취소
             </Button>
-            <Button size="lg" disabled={registration.busy} type="submit">
-              {registration.locked ? '같은 요청 다시 확인' : '저장'}
+            <Button size="lg" disabled={registration.locked} type="submit">
+              저장
             </Button>
           </div>
-          {registration.locked && (
-            <p className="helper-text">
-              저장 확인 전에는 입력과 창이 잠깁니다. 같은 요청으로 다시 확인해주세요.
-            </p>
+          {registration.retryState && (
+            <AdminSaveRetryDialog
+              state={registration.retryState}
+              onRetry={() => void registration.retry().then(finishRegistration)}
+            />
           )}
         </form>
       </section>

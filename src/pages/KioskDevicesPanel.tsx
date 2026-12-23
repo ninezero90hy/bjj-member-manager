@@ -92,7 +92,6 @@ function DeviceAction({
     if (mutation.refreshRequired) onConflictRefresh()
   }
   function actionLabel() {
-    if (mutation.locked) return '저장 결과 확인'
     if (device) return '해제 확정'
     return '저장'
   }
@@ -113,7 +112,7 @@ function DeviceAction({
         aria-label={device ? '태블릿 해제' : '태블릿 등록'}
         onSubmit={(event) => {
           event.preventDefault()
-          if (!mutation.locked && !confirmed) return
+          if (mutation.locked || !confirmed) return
           void mutation
             .submit((key, csrf, version, signal) =>
               deviceManagement.save(
@@ -177,6 +176,7 @@ function DeviceAction({
         </fieldset>
         <AdminMutationFeedback
           mutation={mutation}
+          onRetrySaved={onSaved}
           open={open}
           onRefresh={onConflictRefresh}
           refreshing={refreshingConflict}
@@ -197,7 +197,7 @@ function DeviceAction({
             variant={device ? 'outline' : 'default'}
             className={device ? 'device-danger' : undefined}
             type="submit"
-            disabled={mutation.busy || mutation.refreshRequired || (!mutation.locked && !confirmed)}
+            disabled={mutation.locked || mutation.refreshRequired || !confirmed}
           >
             {actionLabel()}
           </Button>

@@ -8,11 +8,14 @@ const SAVE_CONFLICT_MESSAGE = '다른 변경이 반영됐습니다. 최신 정�
 
 type CompareLatest = (version: number, signal: AbortSignal) => Promise<boolean | AdminSaveConflict>
 
+export type AdminSaveRetryState = 'needed' | 'sending' | 'failed'
+
 type MutationState = {
   busy: boolean
   locked: boolean
   saveUnconfirmed?: boolean
   error: string
+  retryState?: AdminSaveRetryState
   refreshRequired?: boolean
   conflict?: AdminSaveConflict
 }
@@ -39,15 +42,30 @@ export function useAdminMutation(compareLatest?: CompareLatest) {
   )
   const [state, setState] = useState<MutationState>({ busy: false, locked: false, error: '' })
   useEffect(() => () => controller.current?.abort(), [])
-  async function submit(execute?: Mutation): Promise<boolean> {
-    if (!session || controller.current || state.refreshRequired) return false
-    if (!pending.current && execute)
-      pending.current = { key: crypto.randomUUID(), execute, compareLatest }
+  function submit(execute: Mutation): Promise<boolean> {
+    if (!session || pending.current || controller.current || state.refreshRequired)
+      return Promise.resolve(false)
+    pending.current = { key: crypto.randomUUID(), execute, compareLatest }
+    return send(false)
+  }
+
+  function retry(): Promise<boolean> {
+    if (!state.retryState || state.retryState === 'sending') return Promise.resolve(false)
+    return send(true)
+  }
+
+  async function send(retried: boolean): Promise<boolean> {
     const pendingRequest = pending.current
-    if (!pendingRequest) return false
+    if (!session || controller.current || !pendingRequest) return false
     const operation = new AbortController()
     controller.current = operation
-    setState({ busy: true, locked: true, saveUnconfirmed: true, error: '' })
+    setState({
+      busy: true,
+      locked: true,
+      saveUnconfirmed: true,
+      retryState: retried ? 'sending' : undefined,
+      error: '',
+    })
     try {
       const result = await pendingRequest.execute(
         pendingRequest.key,
@@ -64,6 +82,11 @@ export function useAdminMutation(compareLatest?: CompareLatest) {
       if (error instanceof RangeError) {
         pending.current = undefined
         setState({ busy: false, locked: false, error: '입력을 확인해주세요.' })
+        return false
+      }
+      if (error instanceof ProtectedAccessRejected || error instanceof ProtectedSessionRejected) {
+        pending.current = undefined
+        setState({ busy: false, locked: false, error: '' })
         return false
       }
       if (requiresAdminSessionRefresh(error)) {
@@ -126,7 +149,8 @@ export function useAdminMutation(compareLatest?: CompareLatest) {
         busy: false,
         locked: true,
         saveUnconfirmed: true,
-        error: '저장 결과가 확정되지 않았습니다. 같은 요청으로 다시 확인해주세요.',
+        retryState: retried ? 'failed' : 'needed',
+        error: '',
       })
       return false
     } finally {
@@ -178,7 +202,7 @@ export function useAdminMutation(compareLatest?: CompareLatest) {
 
   /** 확정 거절 뒤 후속 조회가 끝나기 전에도 저장 결과는 확정 상태로 알린다. */
   function markDefinitiveRejection() {
-    setState((current) => ({ ...current, saveUnconfirmed: false }))
+    setState((current) => ({ ...current, saveUnconfirmed: false, retryState: undefined }))
   }
 
   function resetSettled() {
@@ -191,6 +215,7 @@ export function useAdminMutation(compareLatest?: CompareLatest) {
     ...state,
     saveUnconfirmed: state.saveUnconfirmed === true,
     submit,
+    retry,
     dismissConflict,
     retryConflictLookup,
     markDefinitiveRejection,

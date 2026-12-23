@@ -34,12 +34,7 @@ export function PaymentDateCorrectionDialog({
   const canSubmit = date && date <= today && date !== payment.actualPaidDate && !!reason.trim()
 
   function submit() {
-    if (mutation.locked) {
-      void mutation.submit().then((saved) => {
-        if (saved) onSaved()
-      })
-      return
-    }
+    if (mutation.locked) return
     if (!canSubmit || conflicted) return
     void mutation
       .submit(async (key, csrf, version, signal) => {
@@ -129,7 +124,7 @@ export function PaymentDateCorrectionDialog({
             다른 변경이 반영됐습니다. 최신 결제 이력을 다시 확인해주세요.
           </p>
         )}
-        <AdminMutationFeedback mutation={mutation} onRefresh={onSaved} />
+        <AdminMutationFeedback mutation={mutation} onRetrySaved={onSaved} onRefresh={onSaved} />
         <div className="admin-action-footer">
           <Button type="button" variant="outline" disabled={mutation.locked} onClick={closeDialog}>
             취소
@@ -140,8 +135,8 @@ export function PaymentDateCorrectionDialog({
             </Button>
           )}
           {!conflicted && (
-            <Button type="submit" disabled={mutation.busy || (!mutation.locked && !canSubmit)}>
-              {mutation.locked ? '결과 다시 확인' : '저장'}
+            <Button type="submit" disabled={mutation.locked || !canSubmit}>
+              저장
             </Button>
           )}
         </div>

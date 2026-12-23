@@ -1,3 +1,4 @@
+import { adminSaveRetryDialog } from './dialog-actions.ts'
 import { expect, test } from '@playwright/test'
 import { captureAdminStorage, expectStorageUnchanged } from './admin-storage-snapshot.ts'
 import { deviceStates } from './device-fixtures.ts'
@@ -110,13 +111,16 @@ test('연결 코드 모달은 발급 미확정을 같은 원문·키로 확인�
       await expect.poll(() => saves.length).toBe(1)
       await expect(confirmation.getByRole('checkbox')).toBeDisabled()
       await expect(confirmation.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
-      await expect(confirmation.getByRole('button', { name: '저장 결과 확인' })).toBeDisabled()
+      await expect(
+        confirmation.getByRole('button', { name: '연결 코드 발급 확정', exact: true }),
+      ).toBeDisabled()
+      await expect(adminSaveRetryDialog(page)).toHaveCount(0)
       await expectBusyDialogFocus(page, confirmation)
       expect(saves.length).toBe(1)
     } finally {
       releaseFirstSave()
     }
-    await expect(confirmation.getByRole('alert')).toContainText('저장 결과가 확정되지 않았습니다')
+    await expect(adminSaveRetryDialog(page)).toBeVisible()
     await expectStorageUnchanged(
       page,
       storageBeforeIssue,
@@ -136,7 +140,9 @@ test('연결 코드 모달은 발급 미확정을 같은 원문·키로 확인�
       parseDeviceCredential(JSON.parse(saves[0].body)).credential,
       saves[0].key,
     )
-    await confirmation.getByRole('button', { name: '저장 결과 확인', exact: true }).click()
+    await adminSaveRetryDialog(page)
+      .getByRole('button', { name: '같은 요청 다시 보내기', exact: true })
+      .click()
     const receipt = page.getByRole('dialog', { name: '연결 코드 전달', exact: true })
     const connectionCode = receipt.getByRole('textbox', { name: '태블릿 연결 코드', exact: true })
     const credential = parseDeviceCredential(JSON.parse(saves[0].body)).credential

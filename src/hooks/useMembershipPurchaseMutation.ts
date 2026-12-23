@@ -130,8 +130,7 @@ export function useMembershipPurchaseMutation(
     }
   }
 
-  function submit(input?: PurchaseInput) {
-    if (!input) return mutation.submit()
+  function submit(input: PurchaseInput) {
     setDateChanged(false)
     return mutation.submit(async (key, csrf, version, signal) => {
       try {
