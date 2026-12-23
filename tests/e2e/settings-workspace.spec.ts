@@ -95,6 +95,12 @@ test('태블릿 네 상태와 모바일 항목의 이름·동작을 함께 표�
 test('상품 표는 공통 밀도와 조작 크기를 유지하고 긴 상품 원문은 세 폭에서 한 줄과 툴팁으로 확인한다', async ({
   page,
 }, testInfo) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(HTMLElement.prototype, 'showPopover', {
+      configurable: true,
+      value: undefined,
+    })
+  })
   await mockSettingsSession(page)
   await mockSettingsLists(page)
   const longProduct: ManagedProduct = {

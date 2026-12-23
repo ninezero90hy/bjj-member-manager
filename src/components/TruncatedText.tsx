@@ -84,16 +84,22 @@ export function TruncatedText({ text, className }: { text: string; className?: s
     const node = anchor.current
     const bubble = tooltip.current
     if (!host || !clipped || !node || !bubble) return
-    bubble.showPopover()
+    const useTopLayer = typeof bubble.showPopover === 'function'
+    if (useTopLayer) bubble.showPopover()
     const place = () => {
       const bounds = node.getBoundingClientRect()
-      const left = Math.max(8, Math.min(bounds.left, window.innerWidth - bubble.offsetWidth - 8))
+      const fallbackHost = !useTopLayer && host !== document.body ? host : undefined
+      const frame = fallbackHost?.getBoundingClientRect()
+      const minLeft = Math.max(8, frame ? frame.left + 8 : 8)
+      const maxRight = Math.min(window.innerWidth - 8, frame ? frame.right - 8 : Infinity)
+      const maxBottom = Math.min(window.innerHeight - 8, frame ? frame.bottom - 8 : Infinity)
+      const left = Math.max(minLeft, Math.min(bounds.left, maxRight - bubble.offsetWidth))
       const top =
-        bounds.bottom + bubble.offsetHeight + 8 <= window.innerHeight
+        bounds.bottom + bubble.offsetHeight <= maxBottom
           ? bounds.bottom
-          : Math.max(8, bounds.top - bubble.offsetHeight)
-      bubble.style.left = left + 'px'
-      bubble.style.top = top + 'px'
+          : Math.max(frame ? frame.top + 8 : 8, bounds.top - bubble.offsetHeight)
+      bubble.style.left = left - (frame?.left ?? 0) + (fallbackHost?.scrollLeft ?? 0) + 'px'
+      bubble.style.top = top - (frame?.top ?? 0) + (fallbackHost?.scrollTop ?? 0) + 'px'
     }
     place()
     function closeOutside(event: PointerEvent) {
@@ -191,7 +197,8 @@ export function TruncatedText({ text, className }: { text: string; className?: s
         createPortal(
           <span
             ref={tooltip}
-            popover="manual"
+            popover={typeof HTMLElement.prototype.showPopover === 'function' ? 'manual' : undefined}
+            data-in-dialog={host !== document.body || undefined}
             role="tooltip"
             className="truncated-text-tooltip"
             onClick={(event) => event.stopPropagation()}

@@ -16,6 +16,8 @@
 }
 
 .truncated-text-tooltip {
+  position: fixed;
+  z-index: 60;
   inset: auto;
   max-width: min(30rem, calc(100vw - 1rem));
   max-height: calc(100dvh - 1rem);
@@ -31,6 +33,11 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   box-shadow: 0 3px 10px #0003;
+}
+
+.truncated-text-tooltip[data-in-dialog]:not([popover]) {
+  position: absolute;
+  max-width: min(30rem, calc(100% - 1rem));
 }
 
 .admin-directory-table :is(th, td),
