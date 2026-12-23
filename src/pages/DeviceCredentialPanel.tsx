@@ -90,6 +90,7 @@ export function DeviceCredentialPanel({
       return
     }
     onClose()
+    if (mutation.refreshRequired) onConflictRefresh()
   }
   async function copyCode() {
     try {

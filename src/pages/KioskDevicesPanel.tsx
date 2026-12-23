@@ -87,6 +87,10 @@ function DeviceAction({
   const mutation = useDeviceAdminMutation(device)
   const ActionDialog = device ? RevokeDialog : AdminActionDialog
   const state = connectionState && stateDisplay(connectionState)
+  function closeDialog() {
+    onClose()
+    if (mutation.refreshRequired) onConflictRefresh()
+  }
   function actionLabel() {
     if (mutation.locked) return '저장 결과 확인'
     if (device) return '해제 확정'
@@ -102,7 +106,7 @@ function DeviceAction({
       }
       closeDisabled={mutation.locked || mutation.busy || refreshingConflict}
       saveUnconfirmed={mutation.locked}
-      onClose={onClose}
+      onClose={closeDialog}
     >
       <form
         className="registration-form settings-device-form"
@@ -184,7 +188,7 @@ function DeviceAction({
             variant="outline"
             type="button"
             disabled={mutation.locked || mutation.busy || refreshingConflict}
-            onClick={onClose}
+            onClick={closeDialog}
           >
             취소
           </Button>

@@ -38,6 +38,10 @@ export function AdminAttendanceMutation({
   const [withdrawn, setWithdrawn] = useState(false)
   const [receipt, setReceipt] = useState<AttendanceReceipt>()
   const mutation = useAttendanceAdminMutation(branchId, memberId, entry)
+  function closeDialog() {
+    onClose()
+    if (mutation.refreshRequired) onSaved()
+  }
   function resultMessage() {
     if (!receipt) return null
     if (receipt.replayed)
@@ -55,7 +59,7 @@ export function AdminAttendanceMutation({
       title="출석 시각 정정"
       description="출석일·회원은 유지하고 시각만 정정합니다."
       closeDisabled={mutation.busy || mutation.locked}
-      onClose={onClose}
+      onClose={closeDialog}
     >
       <dl className="detail-list admin-dialog-details">
         <div>
@@ -148,7 +152,7 @@ export function AdminAttendanceMutation({
               type="button"
               variant="outline"
               disabled={mutation.busy || mutation.locked}
-              onClick={onClose}
+              onClick={closeDialog}
             >
               취소
             </Button>

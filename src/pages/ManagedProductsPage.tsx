@@ -95,6 +95,10 @@ function ProductForm({
   const weeklyDaysHint = useId()
   const quantityInput = useRef<HTMLInputElement>(null)
   const title = product ? '상품 수정' : '상품 등록'
+  function closeDialog() {
+    onClose()
+    if (mutation.refreshRequired) onConflictRefresh()
+  }
   return (
     <AdminActionDialog
       open={open}
@@ -102,7 +106,7 @@ function ProductForm({
       description={product ? `${branchName} · ${product.name}` : branchName}
       closeDisabled={mutation.locked || mutation.busy || refreshingConflict}
       saveUnconfirmed={mutation.locked}
-      onClose={onClose}
+      onClose={closeDialog}
     >
       <section aria-label={title}>
         <form
@@ -254,7 +258,7 @@ function ProductForm({
               variant="outline"
               type="button"
               disabled={mutation.locked || mutation.busy || refreshingConflict}
-              onClick={onClose}
+              onClick={closeDialog}
             >
               취소
             </Button>

@@ -1230,7 +1230,7 @@ for (const previousInitial of [100, 1, 3, 5]) {
     ])
     if (previousInitial === 100) {
       await expect(initial).toHaveValue('100')
-      await expect(initial.locator('option:checked')).toBeDisabled()
+      await expect(initial.locator('option:checked')).toHaveJSProperty('disabled', true)
       await expect(reason).toHaveValue('충돌 전 가상 사유')
       await dialog.getByRole('checkbox').check()
       await expect(dialog.getByRole('button', { name: '저장', exact: true })).toBeDisabled()
@@ -1456,7 +1456,8 @@ test('409 뒤 다른 관리자가 횟수권을 구매했다면 날짜가 겹치�
   await confirmPurchaseSaveConflict(page)
 
   const options = dialog.getByRole('combobox', { name: '상품', exact: true })
-  await expect(options.getByRole('option')).toHaveText(['상품을 선택해주세요'])
+  await expect(options).toHaveValue('expired-session-product')
+  await expect(options.locator('option:checked')).toHaveJSProperty('disabled', true)
   await expect(options).toHaveAccessibleDescription(
     '현재 횟수권을 모두 사용하거나 이용기간이 끝나면 구매할 수 있습니다.',
   )
@@ -3211,10 +3212,12 @@ for (const status of ['expired', 'refunded', 'withdrawn'] as const) {
     }
     const purchase = page.getByRole('button', { name: '새 회원권 등록', exact: true })
     await purchase.click()
-    const dialog = page.getByRole('dialog', { name: '새 회원권 등록' })
-    const product = dialog.getByLabel('상품', { exact: true })
+    const dialog = page
+      .getByRole('dialog')
+      .filter({ has: page.getByRole('heading', { name: '새 회원권 등록', exact: true }) })
+    const product = dialog.getByRole('combobox', { name: '상품', exact: true })
     await product.selectOption(purchaseProducts[0].id)
-    const memo = dialog.getByLabel('메모 (선택)', { exact: true })
+    const memo = dialog.getByRole('textbox', { name: '메모 (선택)', exact: true })
     await memo.fill('저장하지 않은 재등록 메모')
     await dialog.press('Escape')
     await purchase.click()
@@ -4806,7 +4809,7 @@ test('수정 충돌 후 최신 조회하고 전화번호 저장·탈퇴 상태�
   const refresh = panel.getByRole('button', { name: '최신 정보 다시 조회', exact: true })
   await expect(refresh).toBeFocused()
   expect(attempts).toBe(1)
-  await refresh.click()
+  await panel.getByRole('button', { name: '닫기', exact: true }).click()
   await expect(panel).not.toBeVisible()
   await expect(page.getByRole('heading', { name: '다른 관리자의 변경', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '회원 정보 수정', exact: true }).click()

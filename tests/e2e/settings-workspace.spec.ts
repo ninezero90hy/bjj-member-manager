@@ -1363,8 +1363,10 @@ for (const code of ['CONFLICT', 'VERSION_CONFLICT']) {
     await expect(form.getByRole('button', { name: '저장', exact: true })).toBeDisabled()
     const refresh = form.getByRole('button', { name: '최신 정보 다시 조회', exact: true })
     const deviceReadsBeforeRefresh = deviceReads
-    await refresh.click()
+    if (code === 'VERSION_CONFLICT')
+      await form.getByRole('button', { name: '닫기', exact: true }).click()
     if (code === 'CONFLICT') {
+      await refresh.click()
       await expect(warning).toHaveAccessibleDescription(
         '다른 화면에서 먼저 저장한 내용이 있으니 최신 내용을 확인한 뒤 다시 저장해 주세요.',
       )
@@ -1379,6 +1381,8 @@ for (const code of ['CONFLICT', 'VERSION_CONFLICT']) {
     await expect(form).toHaveCount(0)
     expect(deviceReads).toBe(deviceReadsBeforeRefresh)
     await expect(page.getByRole('cell', { name: product.name, exact: true })).toBeVisible()
+    await page.getByRole('button', { name: `${product.name} 수정`, exact: true }).click()
+    await expect(form.getByLabel('상품명', { exact: true })).toHaveValue(product.name)
     expect(writes).toBe(1)
   })
 }

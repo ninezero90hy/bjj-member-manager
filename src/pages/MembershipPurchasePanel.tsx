@@ -150,6 +150,7 @@ function PurchaseForm({
   const today = conflict?.profile?.today ?? initialToday
   const [selection, setSelection] = useState({
     id: '',
+    productName: '',
     productVersion: 0,
     method: 'cash',
     actualPaidDate: today,
@@ -276,12 +277,8 @@ function PurchaseForm({
   const selectionUnavailable = Boolean(
     result && !mutation.reloadRequired && selection.id && !selected,
   )
-  if (confirmationChanged || selectionUnavailable)
-    setSelection({
-      ...selection,
-      ...(selectionUnavailable ? { id: '', productVersion: 0 } : {}),
-      confirmed: false,
-    })
+  if (confirmationChanged || (selectionUnavailable && selection.confirmed))
+    setSelection({ ...selection, confirmed: false })
   const confirmed = selection.confirmed && !confirmationChanged && !selectionUnavailable
   const initialReasonRequired =
     selected?.type === 'sessions' &&
@@ -433,8 +430,10 @@ function PurchaseForm({
                 <SelectControl
                   ref={productField}
                   required
-                  value={selected?.id ?? ''}
-                  aria-describedby={blockReason ? 'purchase-product-restriction' : undefined}
+                  value={selection.id}
+                  aria-describedby={
+                    blockReason || selectionUnavailable ? 'purchase-product-restriction' : undefined
+                  }
                   onChange={(event) => {
                     const product = availableProducts.find(
                       (candidate) => candidate.id === event.target.value,
@@ -448,6 +447,7 @@ function PurchaseForm({
                     setSelection({
                       ...selection,
                       id: product?.id ?? '',
+                      productName: product?.name ?? '',
                       productVersion: product?.version ?? 0,
                       confirmed: false,
                       startDate: defaultMembershipPurchaseStart(productBase, today),
@@ -460,6 +460,11 @@ function PurchaseForm({
                   }}
                 >
                   <option value="">상품을 선택해주세요</option>
+                  {selection.id && !selected && (
+                    <option value={selection.id} disabled>
+                      {selection.productName} (구매 불가)
+                    </option>
+                  )}
                   {availableProducts.map((product) => (
                     <option key={product.id} value={product.id}>
                       {product.name} ·{' '}
@@ -470,8 +475,10 @@ function PurchaseForm({
                   ))}
                 </SelectControl>
               </label>
-              {blockReason && (
-                <InfoNotice id="purchase-product-restriction">{blockReason}</InfoNotice>
+              {(blockReason || selectionUnavailable) && (
+                <InfoNotice id="purchase-product-restriction">
+                  {blockReason || '선택한 상품을 구매할 수 없습니다. 다른 상품을 선택해주세요.'}
+                </InfoNotice>
               )}
             </div>
             <label>

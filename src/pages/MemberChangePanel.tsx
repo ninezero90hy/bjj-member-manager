@@ -47,6 +47,10 @@ export function MemberChangePanel({
         </section>
       </Card>
     )
+  function closeDialog() {
+    onClose()
+    if (mutation.refreshRequired) onReload()
+  }
   function save(withdrawal: boolean) {
     if (withdrawal && !withdrawalConfirmed) return
     const number = withdrawal ? undefined : phone.validate()
@@ -103,7 +107,7 @@ export function MemberChangePanel({
       description={<span className="tw:sr-only">회원 정보 수정 및 탈퇴</span>}
       closeDisabled={mutation.locked || mutation.busy}
       busy={mutation.busy}
-      onClose={onClose}
+      onClose={closeDialog}
     >
       <section aria-label="회원 정보 수정">
         <form
@@ -156,7 +160,7 @@ export function MemberChangePanel({
               type="button"
               variant="outline"
               disabled={mutation.locked || mutation.busy}
-              onClick={onClose}
+              onClick={closeDialog}
             >
               취소
             </Button>
