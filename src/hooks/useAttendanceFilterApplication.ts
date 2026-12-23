@@ -72,14 +72,13 @@ export function useAttendanceFilterApplication(
     true,
     applied.selectedMemberId,
   )
+  const confirmedRange = current.result ?? applied.refreshRange
   const inheritsAppliedPeriod =
     draft.period === 'custom' &&
     draft.inheritedPeriod !== undefined &&
     'period' in applied.selection &&
     draft.inheritedPeriod === applied.selection.period
-  const inheritedRange = inheritsAppliedPeriod
-    ? (current.result ?? applied.refreshRange)
-    : undefined
+  const inheritedRange = inheritsAppliedPeriod ? confirmedRange : undefined
   const startDate = inheritedRange?.startDate ?? draft.startDate
   const endDate = inheritedRange?.endDate ?? draft.endDate
   const selection = useMemo<AttendanceRangeSelection>(
@@ -97,8 +96,8 @@ export function useAttendanceFilterApplication(
   const baselineKey = filterKey(applied.selection, applied.filters)
   const datesMatchConfirmedRange =
     draft.period === 'custom' &&
-    current.result?.startDate === startDate &&
-    current.result.endDate === endDate
+    confirmedRange?.startDate === startDate &&
+    confirmedRange.endDate === endDate
   const filtersMatch = filterKey(applied.selection, filters) === baselineKey
   const conditionKey =
     filtersMatch && (inheritsAppliedPeriod || datesMatchConfirmedRange)

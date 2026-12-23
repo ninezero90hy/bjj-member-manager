@@ -55,7 +55,7 @@ const DIRECTORY_COLUMNS: {
     className: 'directory-phone',
     render: (member) => formatPhoneNumber(member.phone),
   },
-  { label: '등록일', render: (member) => member.registeredDate },
+  { label: '등록일', className: 'directory-date', render: (member) => member.registeredDate },
   {
     label: '회원권',
     className: 'directory-product',
@@ -63,13 +63,22 @@ const DIRECTORY_COLUMNS: {
   },
   {
     label: '이용 시작일',
+    className: 'directory-date',
     render: ({ membership, status }) => {
       if (status !== 'upcoming') return '—'
       return membership?.schedules?.[0]?.startDate ?? membership?.startDate ?? '—'
     },
   },
-  { label: '종료일', render: (member) => member.membership?.endDate ?? '—' },
-  { label: '상태', render: (member) => <AdminStatusBadge status={member.status} /> },
+  {
+    label: '종료일',
+    className: 'directory-date',
+    render: (member) => member.membership?.endDate ?? '—',
+  },
+  {
+    label: '상태',
+    className: 'directory-status',
+    render: (member) => <AdminStatusBadge status={member.status} />,
+  },
   {
     label: '남은 횟수',
     render: (member) => {

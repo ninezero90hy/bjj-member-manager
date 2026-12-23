@@ -46,7 +46,7 @@
 }
 
 .managed-member-directory .admin-directory-table {
-  min-width: 58rem;
+  min-width: 66rem;
   table-layout: fixed;
 }
 
@@ -65,7 +65,6 @@
   }
   .managed-member-card h3 {
     margin: 0;
-    font-size: 14px;
   }
   .managed-member-card dl {
     display: grid;
@@ -277,11 +276,27 @@
 }
 
 .managed-member-directory .admin-directory-table th:first-child {
-  width: 14%;
+  width: 10rem;
 }
 
 .managed-member-directory .admin-directory-table .directory-phone {
-  width: 14%;
+  width: 8.5rem;
+}
+
+.managed-member-directory .admin-directory-table :is(.directory-date, .directory-status) {
+  width: 6.5rem;
+}
+
+.managed-member-directory .admin-directory-table .business-status {
+  white-space: nowrap;
+}
+
+.member-directory.managed-member-directory .admin-directory-table td {
+  padding-block: 8px;
+}
+
+.member-directory.managed-member-directory .admin-directory-table td:last-child {
+  padding-block: 1px;
 }
 
 .managed-member-directory .admin-directory-table :is(th, td) {
