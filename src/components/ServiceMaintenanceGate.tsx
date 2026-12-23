@@ -7,7 +7,6 @@ import {
 } from '../domain/maintenance'
 import {
   MAINTENANCE_RESPONSE_EVENT,
-  hasRetainedMaintenanceDraft,
   readMaintenanceState,
   type ServiceState,
 } from '../services/maintenanceStatus'
@@ -20,7 +19,8 @@ const POLL_INTERVAL_MS = 15_000
 const STATUS_TIMEOUT_MS = 5_000
 const DRAFT_NOTICE_KEY = 'bjj-maintenance-unsaved'
 const DIALOG_SELECTOR =
-  'dialog[open], dialog[data-preserves-draft], [role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]'
+  'dialog[open], [role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]'
+const EDIT_SCOPE_SELECTOR = 'form, [data-maintenance-edit-scope]'
 type ResumeNotice = 'draft' | 'submitted'
 
 const RESUME_MESSAGES = {
@@ -57,24 +57,31 @@ export function ServiceMaintenanceGate() {
     let monitoring = true
     let timer: ReturnType<typeof setTimeout> | undefined
     let check: AbortController | undefined
-    const editedForms = new WeakSet<HTMLFormElement>()
+    const editedScopes = new WeakSet<Element>()
 
     function recordEdit(event: Event) {
       if (!(event.target instanceof HTMLElement)) return
-      const form = event.target.closest('form')
-      if (form && form.closest(DIALOG_SELECTOR)) editedForms.add(form)
+      const scope = event.target.closest(EDIT_SCOPE_SELECTOR)
+      if (scope?.closest(DIALOG_SELECTOR)) editedScopes.add(scope)
+    }
+
+    function discardEdits(event: Event) {
+      if (!(event.target instanceof HTMLDialogElement) || event.target.open) return
+      for (const scope of event.target.querySelectorAll(EDIT_SCOPE_SELECTOR))
+        editedScopes.delete(scope)
     }
 
     function storeResumeNotice() {
       const dialogs = [...document.querySelectorAll(DIALOG_SELECTOR)]
-      if (dialogs.some((dialog) => dialog.hasAttribute('data-action-locked'))) {
+      if (document.querySelector('[data-save-unconfirmed]')) {
         setResumeNotice('submitted')
         return
       }
       if (
-        hasRetainedMaintenanceDraft() ||
         dialogs.some((dialog) =>
-          [...dialog.querySelectorAll('form')].some((form) => editedForms.has(form)),
+          [...dialog.querySelectorAll(EDIT_SCOPE_SELECTOR)].some((scope) =>
+            editedScopes.has(scope),
+          ),
         )
       ) {
         setResumeNotice('draft')
@@ -136,6 +143,7 @@ export function ServiceMaintenanceGate() {
 
     document.addEventListener('input', recordEdit)
     document.addEventListener('change', recordEdit)
+    document.addEventListener('close', discardEdits, true)
     document.addEventListener('visibilitychange', refreshWhenVisible)
     window.addEventListener('online', refreshWhenVisible)
     window.addEventListener('pageshow', refreshWhenVisible)
@@ -148,6 +156,7 @@ export function ServiceMaintenanceGate() {
       check = undefined
       document.removeEventListener('input', recordEdit)
       document.removeEventListener('change', recordEdit)
+      document.removeEventListener('close', discardEdits, true)
       document.removeEventListener('visibilitychange', refreshWhenVisible)
       window.removeEventListener('online', refreshWhenVisible)
       window.removeEventListener('pageshow', refreshWhenVisible)

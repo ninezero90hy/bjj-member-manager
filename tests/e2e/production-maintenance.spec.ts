@@ -1,3 +1,5 @@
+import type { AdminRole } from '../../src/domain/admin.ts'
+import { DEVICE, mockSettingsLists } from './settings-fixtures.ts'
 import { fillMemberPhone, memberPhoneMiddle } from './member-phone-field.ts'
 import { expect, test, type Page } from '@playwright/test'
 
@@ -31,7 +33,7 @@ async function authenticated(page: Page) {
   )
 }
 
-async function administrator(page: Page) {
+async function administrator(page: Page, role: AdminRole = 'branch_admin') {
   await authenticated(page)
   await page.route('**/api/admin/me', (route) =>
     route.fulfill({
@@ -40,7 +42,7 @@ async function administrator(page: Page) {
           id: 'synthetic-admin',
           name: '가상 관리자',
           email: 'admin@example.test',
-          role: 'branch_admin',
+          role,
           version: 1,
         },
         dojos: [{ id: 'rouge-suwon', slug: 'suwon', name: '수원점' }],
@@ -173,8 +175,8 @@ test('an already submitted form asks the administrator to verify its outcome bef
   await expect(page.getByText(resumeNotice)).toHaveCount(0)
 })
 
-for (const scenario of ['closed draft', 'validation failure'] as const) {
-  test(`maintenance warns about unsaved input after a ${scenario}`, async ({ page }) => {
+for (const scenario of ['closed draft', 'reopened untouched', 'validation failure'] as const) {
+  test(`maintenance checks whether input still exists after a ${scenario}`, async ({ page }) => {
     const setState = await serviceState(page)
     await administrator(page)
     let submissionRequests = 0
@@ -185,7 +187,7 @@ for (const scenario of ['closed draft', 'validation failure'] as const) {
     await page.getByRole('button', { name: '회원 등록' }).click()
     const name = page.getByRole('textbox', { name: '이름', exact: true })
     await name.fill('가상 초안')
-    if (scenario === 'closed draft') {
+    if (scenario !== 'validation failure') {
       await page.getByRole('button', { name: '취소', exact: true }).click()
       await expect(page.getByRole('dialog')).toHaveCount(0)
     }
@@ -195,16 +197,24 @@ for (const scenario of ['closed draft', 'validation failure'] as const) {
       await expect(memberPhoneMiddle(page)).toHaveAttribute('aria-invalid', 'true')
       await name.fill('가상 새 초안')
     }
+    if (scenario === 'reopened untouched') {
+      await page.getByRole('button', { name: '회원 등록' }).click()
+      await expect(name).toHaveValue('')
+    }
     expect(submissionRequests).toBe(0)
 
     await setState('maintenance')
     await expect(page.getByRole('heading', { name: headingPaused })).toBeVisible()
     await setState('open')
-    await expect(page.getByText(resumeNotice)).toBeVisible()
+    if (scenario !== 'validation failure') {
+      await expect(page.getByRole('button', { name: '회원 등록' })).toBeVisible()
+      await expect(page.getByText(resumeNotice)).toHaveCount(0)
+    }
+    if (scenario === 'validation failure') await expect(page.getByText(resumeNotice)).toBeVisible()
   })
 }
 
-test('the administrator is notified about a draft in a closed member information portal', async ({
+test('maintenance skips discarded input in a closed member information portal', async ({
   page,
 }) => {
   const setState = await serviceState(page)
@@ -244,5 +254,71 @@ test('the administrator is notified about a draft in a closed member information
   await setState('maintenance')
   await expect(page.getByRole('heading', { name: headingPaused })).toBeVisible()
   await setState('open')
-  await expect(page.getByText(resumeNotice)).toBeVisible()
+  await expect(edit).toBeVisible()
+  await expect(page.getByText(resumeNotice)).toHaveCount(0)
 })
+
+test('#344 maintenance skips the completed connection-code receipt', async ({ page }) => {
+  const setState = await serviceState(page)
+  await administrator(page)
+  await mockSettingsLists(page)
+  await page.route(`**/kiosk-devices/${DEVICE.id}/credentials`, (route) =>
+    route.fulfill({
+      json: { branchId: DEVICE.branchId, targetId: DEVICE.id, version: DEVICE.version + 1 },
+    }),
+  )
+  await page.goto('/admin/suwon/settings')
+  await page.getByRole('tab', { name: '출석 태블릿', exact: true }).click()
+  await page.getByRole('button', { name: `${DEVICE.name} 연결 코드 발급` }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('checkbox').check()
+  await dialog.getByRole('button', { name: '연결 코드 발급 확정' }).click()
+  await expect(dialog).toHaveAccessibleName('연결 코드 전달')
+  await setState('maintenance')
+  await expect(page.getByRole('heading', { name: headingPaused })).toBeVisible()
+  await setState('open')
+  await expect(page.getByRole('heading', { name: '기본 설정', exact: true })).toBeVisible()
+  await expect(page.getByText(resumeNotice)).toHaveCount(0)
+  await expect(page.getByText(/다시 처리하기 전에 저장 내역을 확인/)).toHaveCount(0)
+})
+
+for (const closeBeforeMaintenance of [false, true]) {
+  test(`#344 uncertain account save is reported after maintenance (closed: ${closeBeforeMaintenance})`, async ({
+    page,
+  }) => {
+    const setState = await serviceState(page)
+    await administrator(page, 'super_admin')
+    const dojo = { id: 'rouge-suwon', slug: 'suwon', name: '수원점' }
+    const target = {
+      id: 'synthetic-target',
+      name: '가상 지점 관리자',
+      email: 'target@example.test',
+      role: 'branch_admin',
+      enabled: true,
+      version: 1,
+      dojoIds: [dojo.id],
+    }
+    await page.route('**/api/admin/admins', (route) =>
+      route.fulfill({ json: { requests: [], admins: [target], dojos: [dojo] } }),
+    )
+    let writes = 0
+    await page.route(`**/api/admin/admins/${target.id}`, (route) => {
+      writes += 1
+      return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+    })
+    await page.goto('/admin/accounts')
+    await page.getByRole('button', { name: '가상 지점 관리자 권한 설정' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('checkbox', { name: '계정 사용 허용' }).uncheck()
+    await dialog.getByRole('button', { name: '권한 변경 저장' }).click()
+    await expect(dialog.getByRole('alert')).toContainText('저장 결과를 확인하지 못했습니다')
+    if (closeBeforeMaintenance)
+      await dialog.getByRole('button', { name: '닫기', exact: true }).click()
+    await setState('maintenance')
+    await expect(page.getByRole('heading', { name: headingPaused })).toBeVisible()
+    await setState('open')
+    await expect(page.getByText(/다시 처리하기 전에 저장 내역을 확인/)).toBeVisible()
+    await expect(page.getByText(resumeNotice)).toHaveCount(0)
+    expect(writes).toBe(1)
+  })
+}

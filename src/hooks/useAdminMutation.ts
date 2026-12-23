@@ -173,5 +173,11 @@ export function useAdminMutation(compareLatest?: CompareLatest) {
     }
   }
 
-  return { ...state, submit, dismissConflict, retryConflictLookup }
+  function resetSettled() {
+    if (pending.current || controller.current) return
+    failedComparison.current = undefined
+    setState({ busy: false, locked: false, error: '' })
+  }
+
+  return { ...state, submit, dismissConflict, retryConflictLookup, resetSettled }
 }

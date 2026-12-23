@@ -100,6 +100,10 @@ test('승인 대기 Google 계정에 여러 지점을 배정하고 서버 성공
     form.getByText('승인하면 이 계정으로 로그인하고 관리자 기능을 사용할 수 있습니다.'),
   ).toBeVisible()
   await form.getByRole('checkbox', { name: '수원점' }).check()
+  await form.getByRole('button', { name: '취소' }).click()
+  await page.getByRole('button', { name: '가상 신청자 승인 설정' }).click()
+  await expect(form.getByRole('checkbox', { name: '수원점' })).not.toBeChecked()
+  await form.getByRole('checkbox', { name: '수원점' }).check()
   await form.getByRole('checkbox', { name: '광주점' }).check()
   await form.getByRole('button', { name: '관리자 승인 저장' }).click()
   await expect(
@@ -132,6 +136,12 @@ test('기존 관리자의 모든 지점 권한과 계정 사용 허용을 해제
   await expect(row.getByText('사용 허용', { exact: true })).toHaveAttribute('data-slot', 'badge')
   await page.getByRole('button', { name: '가상 지점 관리자 권한 설정' }).click()
   const form = page.getByRole('form', { name: '관리자 권한 변경' })
+  await form.getByRole('checkbox', { name: '수원점' }).uncheck()
+  await form.getByRole('checkbox', { name: '계정 사용 허용' }).uncheck()
+  await form.getByRole('button', { name: '취소' }).click()
+  await page.getByRole('button', { name: '가상 지점 관리자 권한 설정' }).click()
+  await expect(form.getByRole('checkbox', { name: '수원점' })).toBeChecked()
+  await expect(form.getByRole('checkbox', { name: '계정 사용 허용' })).toBeChecked()
   await form.getByRole('checkbox', { name: '수원점' }).uncheck()
   await form.getByRole('checkbox', { name: '계정 사용 허용' }).uncheck()
   await form.getByRole('button', { name: '권한 변경 저장' }).click()

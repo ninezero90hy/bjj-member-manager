@@ -274,6 +274,7 @@ export function DeviceCredentialPanel({
       title={saved ? '연결 코드 전달' : `${device.name} 연결 코드 발급·교체`}
       description={dialogDescription()}
       closeDisabled={mutation.locked || mutation.busy || refreshingConflict}
+      saveUnconfirmed={mutation.locked}
       busy={mutation.busy}
       onClose={closeDialog}
     >

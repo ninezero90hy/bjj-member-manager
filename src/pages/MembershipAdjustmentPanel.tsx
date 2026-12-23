@@ -142,8 +142,12 @@ export function MembershipAdjustmentPanel({
   const endDateId = useId()
   const endIssueId = useId()
 
-  const current = profile?.member ?? member
-  const currentDay = profile?.today ?? today
+  const latest =
+    profile && profile.member.version >= member.version && profile.today >= today
+      ? profile
+      : undefined
+  const current = latest?.member ?? member
+  const currentDay = latest?.today ?? today
   const period = current.membership
   const periodVersion = current.currentPeriodVersion
   const options = availableSchedules(current, currentDay)
@@ -221,8 +225,7 @@ export function MembershipAdjustmentPanel({
       ))
 
   function openDialog() {
-    setProfile(undefined)
-    setInput(initialDraft(member, today))
+    setInput(initialDraft(current, currentDay))
     setRejection(undefined)
     setFieldRejection(undefined)
     setConflict(undefined)
@@ -232,11 +235,13 @@ export function MembershipAdjustmentPanel({
   }
 
   function closeDialog() {
+    mutation.resetSettled()
     cancel()
     setOpen(false)
   }
 
   function finishSave() {
+    setProfile(undefined)
     closeDialog()
     onSaved()
   }

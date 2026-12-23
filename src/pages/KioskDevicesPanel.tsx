@@ -97,11 +97,11 @@ function DeviceAction({
       {...(device ? { openerRef, busy: mutation.busy } : {})}
       open={open}
       title={device ? `${device.name} 해제` : '태블릿 등록'}
-      preservesDraft
       description={
         device ? '출석 태블릿의 연결을 해제합니다.' : '출석에 사용할 태블릿을 등록합니다.'
       }
       closeDisabled={mutation.locked || mutation.busy || refreshingConflict}
+      saveUnconfirmed={mutation.locked}
       onClose={onClose}
     >
       <form
@@ -213,7 +213,7 @@ type DeviceEditor =
       state: DeviceConnectionState
     }
 
-/** 동일한 기기·업무·버전의 창을 다시 열 때만 입력과 요청 확인 상태를 유지한다. */
+/** 업무 종류와 대상 기기의 버전으로 작업 창을 구분한다. */
 function editorScope(editor: DeviceEditor): string {
   if (editor.kind === 'register') return `${editor.branchId}:${editor.epoch}:register`
   return `${editor.branchId}:${editor.epoch}:${editor.kind}:${editor.device.id}:${editor.device.version}`
@@ -224,7 +224,6 @@ export function KioskDevicesPanel() {
   const { epoch, mode } = useAdminAuth()
   const [revision, setRevision] = useState(0)
   const [editor, setEditor] = useState<DeviceEditor>()
-  const [opened, setOpened] = useState(false)
   const editorOpener = useRef<HTMLButtonElement>(null)
   const [saveResult, setSaveResult] = useState<{ epoch: number; registered: boolean }>()
   const [conflictRefresh, setConflictRefresh] = useState(false)
@@ -248,7 +247,6 @@ export function KioskDevicesPanel() {
     if (result && saved) saveNotice.current?.focus()
   }, [state.loading, error, result, saved])
   function reload(savedAtEpoch: number, registered = false) {
-    setOpened(false)
     setEditor(undefined)
     setSaveResult({ epoch: savedAtEpoch, registered })
     setRevision((current) => current + 1)
@@ -261,9 +259,7 @@ export function KioskDevicesPanel() {
   function openEditor(selected: DeviceEditor) {
     setConflictRefresh(false)
     setSaveResult(undefined)
-    if (conflictRefreshComplete || !editor || editorScope(editor) !== editorScope(selected))
-      setEditor(selected)
-    setOpened(true)
+    setEditor(selected)
   }
   return (
     <section
@@ -296,9 +292,9 @@ export function KioskDevicesPanel() {
             key={editorScope(editor)}
             device={editor.device}
             persistenceEnabled={result?.persistenceEnabled === true}
-            open={opened}
+            open
             openerRef={editorOpener}
-            onClose={() => setOpened(false)}
+            onClose={() => setEditor(undefined)}
             onSaved={() => reload(editor.epoch)}
             onConflictRefresh={refreshAfterConflict}
             refreshingConflict={conflictRefresh && state.loading}
@@ -315,9 +311,9 @@ export function KioskDevicesPanel() {
             branchId={branch.id}
             device={editor.kind === 'revoke' ? editor.device : undefined}
             connectionState={editor.kind === 'revoke' ? editor.state : undefined}
-            open={opened}
+            open
             openerRef={editorOpener}
-            onClose={() => setOpened(false)}
+            onClose={() => setEditor(undefined)}
             onSaved={() => reload(editor.epoch, editor.kind === 'register')}
             onConflictRefresh={refreshAfterConflict}
             refreshingConflict={conflictRefresh && state.loading}

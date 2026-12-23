@@ -30,8 +30,13 @@ export function MembershipRefundPanel({
   })
   const mutation = useMemberAdminMutation(member)
   const valid = input.confirmed && Boolean(input.reason.trim())
-  function finishSave() {
+  function closeDialog() {
+    mutation.resetSettled()
+    setInput({ refundDate: today, reason: '', confirmed: false })
     setOpened(false)
+  }
+  function finishSave() {
+    closeDialog()
     onSaved()
   }
   if (
@@ -50,9 +55,8 @@ export function MembershipRefundPanel({
       <AdminActionDialog
         open={opened}
         title="환불 처리"
-        preservesDraft
         closeDisabled={mutation.locked || mutation.busy}
-        onClose={() => setOpened(false)}
+        onClose={closeDialog}
       >
         <section aria-label="환불 처리">
           {opened && (
@@ -162,7 +166,7 @@ export function MembershipRefundPanel({
               mutation={mutation}
               open={opened}
               onRefresh={() => {
-                setOpened(false)
+                closeDialog()
                 onSaved()
               }}
             />
@@ -172,7 +176,7 @@ export function MembershipRefundPanel({
                 type="button"
                 variant="outline"
                 disabled={mutation.locked || mutation.busy}
-                onClick={() => setOpened(false)}
+                onClick={closeDialog}
               >
                 취소
               </Button>

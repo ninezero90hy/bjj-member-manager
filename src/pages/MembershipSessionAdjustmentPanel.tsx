@@ -63,6 +63,7 @@ export function MembershipSessionAdjustmentPanel({
         variant="outline"
         disabled={!!pauseRestriction}
         onClick={() => {
+          mutation.resetSettled()
           setRemaining(String(terms.remainingSessions))
           setReason('')
           setFormatError(false)

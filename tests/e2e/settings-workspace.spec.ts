@@ -352,6 +352,8 @@ test('태블릿 해제는 hover·키보드 포커스에서도 위험 색상을 �
   await credential.focus()
   await revoke.dispatchEvent('click')
   await expect(dialog).toBeVisible()
+  await expect(confirmation).not.toBeChecked()
+  await expect(confirm).toBeDisabled()
   await dialog.getByRole('button', { name: '취소', exact: true }).click()
   await expect(revoke).toBeFocused()
   await revoke.click()
@@ -366,7 +368,7 @@ test('태블릿 해제는 hover·키보드 포커스에서도 위험 색상을 �
   expect(writeRequests).toEqual([])
 })
 
-test('기본설정 시안 1은 두 업무 탭과 목록을 유지하고 모달 초안·포커스·좁은 화면을 보존한다', async ({
+test('기본설정 시안 1은 두 업무 탭과 목록을 유지하고 모달 재열기·포커스·좁은 화면을 확인한다', async ({
   page,
 }) => {
   const pageErrors: string[] = []
@@ -455,11 +457,11 @@ test('기본설정 시안 1은 두 업무 탭과 목록을 유지하고 모달 �
   await productsTab.click()
   await expect(productPanel.getByRole('cell', { name: '일반 3개월권', exact: true })).toBeVisible()
   await edit.click()
-  await expect(productName).toHaveValue('수정 중인 가상 상품')
+  await expect(productName).toHaveValue(PRODUCT.name)
   await expect(dialog.getByLabel('기본 금액(원)', { exact: true })).toHaveCount(0)
   await expect(
     dialog.getByRole('textbox', { name: '별도 약정 혜택·판매 조건', exact: true }),
-  ).toHaveValue('초안 조건')
+  ).toHaveValue(PRODUCT.salesTerms ?? '')
   await close.click()
   await page.getByRole('button', { name: '일반 3개월권 수정', exact: true }).click()
   await expect(productName).toHaveValue('일반 3개월권')
@@ -474,10 +476,8 @@ test('기본설정 시안 1은 두 업무 탭과 목록을 유지하고 모달 �
   await productsTab.click()
   await devicesTab.click()
   await page.getByRole('button', { name: '태블릿 등록', exact: true }).click()
-  await expect(registration.getByLabel('기기 이름', { exact: true })).toHaveValue(
-    '등록 중인 가상 태블릿',
-  )
-  await expect(registration.getByRole('checkbox')).toBeChecked()
+  await expect(registration.getByLabel('기기 이름', { exact: true })).toHaveValue('')
+  await expect(registration.getByRole('checkbox')).not.toBeChecked()
   await registration.getByRole('button', { name: '닫기', exact: true }).click()
   await page.goto('/admin/gwangju/settings')
   await page.getByRole('tab', { name: '출석 태블릿', exact: true }).click()
@@ -550,9 +550,7 @@ test('첫 태블릿 설치 안내와 등록 확인을 좁은 화면에서도 사
   expect(writes).toBe(0)
 })
 
-test('두 전체 목록에서 기기 저장은 상품 조회와 닫힌 모달 초안을 바꾸지 않는다', async ({
-  page,
-}) => {
+test('두 전체 목록에서 기기 저장은 상품 조회와 상품 저장값을 바꾸지 않는다', async ({ page }) => {
   await mockSettingsSession(page)
   const productRequests: string[] = []
   const deviceRequests: string[] = []
@@ -644,7 +642,7 @@ test('두 전체 목록에서 기기 저장은 상품 조회와 닫힌 모달 �
   await productTab.click()
   await expect(products.getByRole('cell', { name: PRODUCT.name, exact: true })).toBeVisible()
   await edit.click()
-  await expect(dialog.getByLabel('상품명', { exact: true })).toHaveValue('닫아 둔 상품 초안')
+  await expect(dialog.getByLabel('상품명', { exact: true })).toHaveValue(PRODUCT.name)
   expect(productRequests).toEqual(productsBeforeSave)
   expect(deviceRequests).toEqual([...devicesBeforeSave, 'GET', 'GET'])
 })
@@ -1146,6 +1144,12 @@ test('상품 유형별 입력은 주 출석 가능일과 총 횟수를 구분한
   await page.getByRole('button', { name: '상품 등록', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '상품 등록', exact: true })
   const weeklyDays = dialog.getByLabel('주 출석 가능일')
+  await dialog.getByLabel('상품명').fill('취소할 가상 상품')
+  await weeklyDays.selectOption('3')
+  await dialog.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await page.getByRole('button', { name: '상품 등록', exact: true }).click()
+  await expect(dialog.getByLabel('상품명')).toHaveValue('')
   await expect(weeklyDays).toHaveValue('7')
   await expect(weeklyDays).toHaveAccessibleDescription('한국 시간 월요일~일요일 기준')
   await expect(weeklyDays.locator('option')).toHaveCount(7)

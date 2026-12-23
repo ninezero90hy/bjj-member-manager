@@ -29,15 +29,3 @@ export function publishMaintenanceResponse(status: number, body: unknown) {
     window.dispatchEvent(new CustomEvent(MAINTENANCE_RESPONSE_EVENT, { detail: 'checking' }))
   }
 }
-
-const retainedDrafts = new Set<string>()
-
-/** 입력 화면이 닫혀도 남는 편집 여부만 기록한다. 입력 내용은 보관하지 않는다. */
-export function markRetainedMaintenanceDraft(formId: string, edited: boolean) {
-  if (edited) retainedDrafts.add(formId)
-  if (!edited) retainedDrafts.delete(formId)
-}
-
-export function hasRetainedMaintenanceDraft() {
-  return retainedDrafts.size > 0
-}

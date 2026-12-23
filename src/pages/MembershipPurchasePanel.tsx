@@ -71,8 +71,8 @@ function InitialSessionsField({
   )
   const count = Math.min(SESSION_OPTION_BATCH_SIZE, total - currentFirst + 1)
   const choices = Array.from({ length: count }, (_, index) => currentFirst + index)
-  if (value !== null && value >= 1 && value <= total && !choices.includes(value))
-    choices.push(value)
+  const outsideTotal = value !== null && (value < 1 || value > total)
+  if (value !== null && !outsideTotal && !choices.includes(value)) choices.push(value)
   return (
     <div>
       <label>
@@ -85,6 +85,11 @@ function InitialSessionsField({
           }}
           onChange={(event) => onChange(Number(event.target.value))}
         >
+          {outsideTotal && (
+            <option value={value} disabled>
+              {value}회 (기존 입력)
+            </option>
+          )}
           {choices.map((choice) => (
             <option key={choice} value={choice}>
               {choice}회
@@ -92,7 +97,9 @@ function InitialSessionsField({
           ))}
         </SelectControl>
       </label>
-      {value === null && <p className="form-error">초기 남은 횟수를 다시 선택해주세요.</p>}
+      {(value === null || outsideTotal) && (
+        <p className="form-error">초기 남은 횟수를 다시 선택해주세요.</p>
+      )}
       {total > SESSION_OPTION_BATCH_SIZE && (
         <div className="toolbar">
           <Button
@@ -344,22 +351,12 @@ function PurchaseForm({
       (selected?.type !== 'sessions' && profile !== undefined && profile.today !== today) ||
       (member.status !== 'expired' && expiredAfterRefresh)
     if (draftStart || needsNewConfirmation)
-      setSelection((current) => {
-        const invalidInitial =
-          productChanged &&
-          latestProduct.type === 'sessions' &&
-          current.initialRemainingSessions !== null &&
-          current.initialRemainingSessions !== undefined &&
-          (current.initialRemainingSessions < 1 ||
-            current.initialRemainingSessions > latestProduct.totalSessions)
-        return {
-          ...current,
-          ...(draftStart ? { startDate: draftStart } : {}),
-          ...(productChanged ? { productVersion: latestProduct.version } : {}),
-          ...(invalidInitial ? { initialRemainingSessions: null, initialRemainingReason: '' } : {}),
-          ...(needsNewConfirmation ? { confirmed: false } : {}),
-        }
-      })
+      setSelection((current) => ({
+        ...current,
+        ...(draftStart ? { startDate: draftStart } : {}),
+        ...(productChanged ? { productVersion: latestProduct.version } : {}),
+        ...(needsNewConfirmation ? { confirmed: false } : {}),
+      }))
   }
   const { title, variant } = purchasePresentation(member)
   return (
@@ -367,7 +364,7 @@ function PurchaseForm({
       open={open}
       title={title}
       closeDisabled={mutation.locked || !!mutation.saveConflict}
-      preservesDraft
+      saveUnconfirmed={mutation.locked}
       onClose={onClose}
     >
       <section aria-label="회원권 구매">
@@ -851,7 +848,6 @@ export function MembershipPurchasePanel({
   const purchaseNotice = pauseRestriction ? undefined : purchaseRestriction
   const [query, setQuery] = useSearchParams()
   const [opened, setOpened] = useState(query.get('purchase') === '1')
-  const [started, setStarted] = useState(opened)
   function close() {
     setOpened(false)
     if (query.get('purchase') !== '1') return
@@ -871,10 +867,7 @@ export function MembershipPurchasePanel({
         data-summary-purchase={variant}
         disabled={!!pauseRestriction || !!purchaseRestriction}
         aria-describedby={purchaseNotice ? noticeId : undefined}
-        onClick={() => {
-          setStarted(true)
-          setOpened(true)
-        }}
+        onClick={() => setOpened(true)}
       >
         {title}
       </Button>
@@ -883,12 +876,12 @@ export function MembershipPurchasePanel({
           {purchaseNotice}
         </InfoNotice>
       )}
-      {started && !purchaseRestriction && (
+      {opened && !purchaseRestriction && (
         <PurchaseForm
           key={member.version}
           member={member}
           today={today}
-          open={opened}
+          open
           onClose={close}
           onSaved={() => {
             close()

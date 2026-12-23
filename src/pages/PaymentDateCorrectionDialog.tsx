@@ -71,8 +71,21 @@ export function PaymentDateCorrectionDialog({
       })
   }
 
+  function closeDialog() {
+    if (conflicted) {
+      onSaved()
+      return
+    }
+    onClose()
+  }
+
   return (
-    <AdminActionDialog open title="결제일 정정" onClose={onClose} closeDisabled={mutation.locked}>
+    <AdminActionDialog
+      open
+      title="결제일 정정"
+      onClose={closeDialog}
+      closeDisabled={mutation.locked}
+    >
       <form
         onSubmit={(event) => {
           event.preventDefault()
@@ -117,7 +130,7 @@ export function PaymentDateCorrectionDialog({
         )}
         <AdminMutationFeedback mutation={mutation} onRefresh={onSaved} />
         <div className="admin-action-footer">
-          <Button type="button" variant="outline" disabled={mutation.locked} onClick={onClose}>
+          <Button type="button" variant="outline" disabled={mutation.locked} onClick={closeDialog}>
             취소
           </Button>
           {conflicted && (

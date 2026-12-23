@@ -331,14 +331,15 @@ export function MemberDetailWorkspace({
         tabIndex={0}
         hidden={selectedTab !== 'information'}
       >
-        <MemberChangePanel
-          key={`edit:${scope}:${member.version}`}
-          member={member}
-          open={informationOpen}
-          openerRef={informationOpener}
-          onClose={() => setInformationOpen(false)}
-          onReload={onSaved}
-        />
+        {(informationOpen || member.withdrawnAt !== null) && (
+          <MemberChangePanel
+            key={`edit:${scope}:${member.version}`}
+            member={member}
+            openerRef={informationOpener}
+            onClose={() => setInformationOpen(false)}
+            onReload={onSaved}
+          />
+        )}
         <MemberChangeHistory
           key={`changes:${scope}:${member.version}`}
           branchId={member.branchId}

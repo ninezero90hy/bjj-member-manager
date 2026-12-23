@@ -119,6 +119,7 @@ type AccountSaveState = {
   error: string
   refreshRequired: boolean
   hideDirectory: boolean
+  saveUnconfirmed?: boolean
   conflict?: AdminSaveConflict
 }
 
@@ -460,6 +461,8 @@ function AdminDirectoryPanel({
           error: conflict ? '' : failureMessage(error),
           refreshRequired,
           hideDirectory,
+          saveUnconfirmed:
+            refreshRequired && !(error instanceof AdminAuthError && error.status === 409),
           conflict,
         })
         return
@@ -503,6 +506,7 @@ function AdminDirectoryPanel({
 
   return (
     <>
+      {(saveState.saving || saveState.saveUnconfirmed) && <span hidden data-save-unconfirmed />}
       {notice && (
         <div className="account-directory-actions">
           <p ref={noticeRef} tabIndex={-1} role="status">
@@ -660,6 +664,7 @@ function AdminDirectoryPanel({
               open
               title="관리자 승인"
               closeDisabled={locked}
+              saveUnconfirmed={false}
               onClose={closeDialog}
             >
               <ApprovalForm
@@ -685,6 +690,7 @@ function AdminDirectoryPanel({
               open
               title="관리자 권한 변경"
               closeDisabled={locked}
+              saveUnconfirmed={false}
               onClose={closeDialog}
             >
               <AccountForm
