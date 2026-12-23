@@ -60,6 +60,11 @@ export function MembershipSessionAdjustmentPanel({
     setOpen(false)
     if (mutation.refreshRequired) onSaved()
   }
+  function finishSave() {
+    setOpen(false)
+    onSaved()
+  }
+
   return (
     <>
       <Button
@@ -88,30 +93,26 @@ export function MembershipSessionAdjustmentPanel({
             className="registration-form"
             onSubmit={(event) => {
               event.preventDefault()
-              if (!mutation.locked && !valid) return
-              const save = mutation.locked
-                ? mutation.submit()
-                : mutation.submit((key, csrf, version, signal) =>
-                    saveMembershipSessionAdjustment(
-                      member.branchId,
-                      member.id,
-                      {
-                        memberVersion: member.version,
-                        periodId,
-                        periodVersion,
-                        remainingSessions,
-                        reason,
-                      },
-                      key,
-                      csrf,
-                      version,
-                      signal,
-                    ),
-                  )
+              if (mutation.locked || !valid) return
+              const save = mutation.submit((key, csrf, version, signal) =>
+                saveMembershipSessionAdjustment(
+                  member.branchId,
+                  member.id,
+                  {
+                    memberVersion: member.version,
+                    periodId,
+                    periodVersion,
+                    remainingSessions,
+                    reason,
+                  },
+                  key,
+                  csrf,
+                  version,
+                  signal,
+                ),
+              )
               void save.then((saved) => {
-                if (!saved) return
-                setOpen(false)
-                onSaved()
+                if (saved) finishSave()
               })
             }}
           >
@@ -155,6 +156,7 @@ export function MembershipSessionAdjustmentPanel({
             </fieldset>
             <AdminMutationFeedback
               mutation={mutation}
+              onRetrySaved={finishSave}
               open={open}
               onRefresh={() => {
                 setOpen(false)
@@ -174,9 +176,9 @@ export function MembershipSessionAdjustmentPanel({
               <Button
                 size="lg"
                 type="submit"
-                disabled={mutation.busy || mutation.refreshRequired || (!mutation.locked && !valid)}
+                disabled={mutation.locked || mutation.refreshRequired || !valid}
               >
-                {mutation.locked ? '저장 결과 확인' : '저장'}
+                저장
               </Button>
             </div>
           </form>

@@ -1,3 +1,4 @@
+import { adminSaveRetryDialog } from './dialog-actions.ts'
 import { contrastRatio } from './colorContrast.js'
 import { deviceStates } from './device-fixtures.ts'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -715,7 +716,7 @@ test('상품 수정 모달은 저장 중·미확정에 닫기를 막고 같은 �
     await dialog.press('Escape')
     await expect(dialog).toBeVisible()
     releaseFirstSave()
-    await expect(dialog.getByRole('alert')).toContainText('저장 결과가 확정되지 않았습니다')
+    await expect(adminSaveRetryDialog(page)).toBeVisible()
     await expect(page.getByText('상품 저장이 완료되었습니다.', { exact: true })).toHaveCount(0)
     expect(listRequests).toBe(listsBeforeSave)
     await expect(dialog.getByLabel('상품명', { exact: true })).toBeDisabled()
@@ -723,7 +724,9 @@ test('상품 수정 모달은 저장 중·미확정에 닫기를 막고 같은 �
     await expect(cancel).toBeDisabled()
     await dialog.press('Escape')
     await expect(dialog).toBeVisible()
-    await dialog.getByRole('button', { name: '저장 결과 확인', exact: true }).click()
+    await adminSaveRetryDialog(page)
+      .getByRole('button', { name: '같은 요청 다시 보내기', exact: true })
+      .click()
     await expect(dialog).not.toBeVisible()
     await expect(page.getByRole('cell', { name: '수정 확정 상품', exact: true })).toBeVisible()
     await expect.poll(() => listRequests).toBe(listsBeforeSave + 1)
@@ -1080,7 +1083,8 @@ test('확정된 태블릿 해제 뒤 목록 재조회는 해제를 반복하지 
     await expect.poll(() => writes).toBe(1)
     await expect(dialog.getByRole('checkbox')).toBeDisabled()
     await expect(dialog.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
-    await expect(dialog.getByRole('button', { name: '저장 결과 확인' })).toBeDisabled()
+    await expect(confirm).toBeDisabled()
+    await expect(adminSaveRetryDialog(page)).toHaveCount(0)
     await expectBusyDialogFocus(page, dialog)
     expect(writes).toBe(1)
   } finally {

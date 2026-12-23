@@ -51,7 +51,13 @@ export function MemberChangePanel({
     onClose()
     if (mutation.refreshRequired) onReload()
   }
+  function finishSave() {
+    onClose()
+    onReload()
+  }
+
   function save(withdrawal: boolean) {
+    if (mutation.locked) return
     if (withdrawal && !withdrawalConfirmed) return
     const number = withdrawal ? undefined : phone.validate()
     if (!withdrawal && number === undefined) return
@@ -93,9 +99,7 @@ export function MemberChangePanel({
         }
       })
       .then((success) => {
-        if (!success) return
-        onClose()
-        onReload()
+        if (success) finishSave()
       })
   }
   return (
@@ -149,6 +153,7 @@ export function MemberChangePanel({
           </fieldset>
           <AdminMutationFeedback
             mutation={mutation}
+            onRetrySaved={finishSave}
             open
             onRefresh={() => {
               onClose()
@@ -165,16 +170,10 @@ export function MemberChangePanel({
             >
               취소
             </Button>
-            <Button size="lg" type="submit" disabled={mutation.busy || mutation.refreshRequired}>
-              {mutation.locked ? '같은 요청 다시 확인' : '저장'}
+            <Button size="lg" type="submit" disabled={mutation.locked || mutation.refreshRequired}>
+              저장
             </Button>
           </div>
-          {mutation.locked && (
-            <p className="helper-text">
-              저장 여부를 확인할 때까지 입력을 변경하거나 창을 닫을 수 없습니다. 같은 요청으로 다시
-              확인해주세요.
-            </p>
-          )}
         </form>
         <section className="form-subsection" aria-label="회원 탈퇴" data-maintenance-edit-scope>
           <h3>회원 탈퇴</h3>

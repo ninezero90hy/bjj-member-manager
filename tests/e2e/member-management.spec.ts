@@ -3,7 +3,7 @@ import { expectMissingReason, expectRequiredReason } from './required-reason.ts'
 import { observeKioskSounds } from './kiosk-sound-fixture.ts'
 import { deviceStates } from './device-fixtures.ts'
 import { writeFile } from 'node:fs/promises'
-import { expectDialogActions } from './dialog-actions.ts'
+import { adminSaveRetryDialog, expectDialogActions } from './dialog-actions.ts'
 import { captureAdminStorage, expectStorageUnchanged } from './admin-storage-snapshot.ts'
 import { parseDeviceCredential } from '../../src/domain/kioskDevice.ts'
 import { expect, test, type Locator, type Page } from '@playwright/test'
@@ -2431,7 +2431,9 @@ async function verifyPurchaseCancellation(
   if (hasPayment) await notPaid.check()
   await save.focus()
   await save.press('Enter')
-  await dialog.getByRole('button', { name: '저장 결과 확인' }).click()
+  await adminSaveRetryDialog(page)
+    .getByRole('button', { name: '같은 요청 다시 보내기', exact: true })
+    .click()
   await expect(dialog).toHaveCount(0)
   expect(attempts).toHaveLength(2)
   expect(attempts[0].key).toBeTruthy()
@@ -2859,7 +2861,9 @@ test('잔여 변경 미확정 저장은 열린 창에서 같은 키와 본문으
   await dialog.getByRole('button', { name: '저장', exact: true }).click()
   await expect(dialog.getByRole('button', { name: '취소', exact: true })).toBeDisabled()
   await expect(dialog.getByLabel('변경할 남은 횟수', { exact: true })).toHaveValue('3')
-  await dialog.getByRole('button', { name: '저장 결과 확인', exact: true }).click()
+  await adminSaveRetryDialog(page)
+    .getByRole('button', { name: '같은 요청 다시 보내기', exact: true })
+    .click()
   await expect(dialog).toBeHidden()
   expect(requests).toHaveLength(2)
   expect(requests[0].key).toBeTruthy()
@@ -3505,9 +3509,8 @@ test('휴회 회원의 수정 모달은 busy·미확정 닫기를 막고 같은 
     await expect.poll(() => requests.length).toBe(1)
     await expect(name).toBeDisabled()
     await expect(editor.getByRole('checkbox')).toBeDisabled()
-    await expect(
-      editor.getByRole('button', { name: '같은 요청 다시 확인', exact: true }),
-    ).toBeDisabled()
+    await expect(editor.getByRole('button', { name: '저장', exact: true })).toBeDisabled()
+    await expect(adminSaveRetryDialog(page)).toHaveCount(0)
     await expect(editor.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
     await expect(editor.getByRole('button', { name: '취소', exact: true })).toBeDisabled()
     await page.keyboard.press('Tab')
@@ -3521,7 +3524,7 @@ test('휴회 회원의 수정 모달은 busy·미확정 닫기를 막고 같은 
   } finally {
     releaseFirstSave?.()
   }
-  await expect(editor.getByRole('alert')).toContainText('저장 결과가 확정되지 않았습니다')
+  await expect(adminSaveRetryDialog(page)).toBeVisible()
   await expect(name).toHaveValue(draft.name)
   await expectMemberPhone(editor, draft.phone)
   await expect(note).toHaveValue(draft.note)
@@ -3530,14 +3533,22 @@ test('휴회 회원의 수정 모달은 busy·미확정 닫기를 막고 같은 
   await expect(editor.getByRole('button', { name: '취소', exact: true })).toBeDisabled()
   await editor.press('Escape')
   await expect(editor).toBeVisible()
-  await editor.getByRole('button', { name: '같은 요청 다시 확인', exact: true }).click()
+  await adminSaveRetryDialog(page)
+    .getByRole('button', { name: '같은 요청 다시 보내기', exact: true })
+    .click()
   try {
     await expect.poll(() => requests.length).toBe(2)
-    await expect(editor.getByRole('button', { name: '같은 요청 다시 확인' })).toBeDisabled()
+    await expect(
+      adminSaveRetryDialog(page).getByRole('button', { name: '다시 보내는 중…', exact: true }),
+    ).toBeDisabled()
+    const heading = adminSaveRetryDialog(page).getByRole('heading')
+    await expect(heading).toBeFocused()
     await page.keyboard.press('Tab')
-    expect(await editor.evaluate((element) => element.contains(document.activeElement))).toBe(true)
+    await expect(heading).toBeFocused()
     await page.keyboard.press('Shift+Tab')
-    expect(await editor.evaluate((element) => element.contains(document.activeElement))).toBe(true)
+    await expect(heading).toBeFocused()
+    await page.keyboard.press('Enter')
+    expect(requests).toHaveLength(2)
     await page.keyboard.press('Escape')
     await expect(editor).toBeVisible()
     expect(requests[0]).toEqual(requests[1])
@@ -4232,8 +4243,7 @@ test('미확정 등록은 같은 키로 확인하고 성공 후 직접 상세와
       key: route.request().headers()['idempotency-key'],
       body: route.request().postData(),
     })
-    if (requests.length === 1)
-      return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+    if (requests.length === 1) return route.abort()
     return route.fulfill({ status: 201, json: { member } })
   })
   await page.route('**/api/admin/dojos/rouge-suwon/members/synthetic-registered-member', (route) =>
@@ -4276,7 +4286,16 @@ test('미확정 등록은 같은 키로 확인하고 성공 후 직접 상세와
   await fillMemberPhone(form, '010-1111-5678')
   await form.getByLabel('메모', { exact: true }).fill(member.note)
   await form.getByRole('button', { name: '저장', exact: true }).click()
-  await expect(form.getByRole('alert')).toContainText('확정되지 않았습니다')
+  const retryDialog = adminSaveRetryDialog(page)
+  const heading = retryDialog.getByRole('heading')
+  const retry = retryDialog.getByRole('button', { name: '같은 요청 다시 보내기', exact: true })
+  await expect(heading).toBeFocused()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Escape')
+  await page.mouse.click(2, 2)
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect(retryDialog).toBeVisible()
+  expect(requests).toHaveLength(1)
   await expect(form.getByLabel('이름', { exact: true })).toBeDisabled()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
@@ -4284,11 +4303,16 @@ test('미확정 등록은 같은 키로 확인하고 성공 후 직접 상세와
   // native 모달은 배경 검색을 막고, 미확정 등록의 최초 입력·키를 유지하도록 닫기를 차단한다.
   await expect(dialog.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
   await expect(dialog.getByRole('button', { name: '취소', exact: true })).toBeDisabled()
-  await dialog.press('Escape')
   await expect(dialog).toBeVisible()
   await expect(page.getByRole('button', { name: '다시 불러오기', exact: true })).toHaveCount(0)
   await expect(form.getByLabel('이름', { exact: true })).toBeDisabled()
-  await form.getByRole('button', { name: '같은 요청 다시 확인' }).click()
+  await heading.focus()
+  await page.keyboard.press('Shift+Tab')
+  await expect(retry).toBeFocused()
+  await heading.focus()
+  await page.keyboard.press('Tab')
+  await expect(retry).toBeFocused()
+  await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/members\/synthetic-registered-member$/)
   await expect(page.getByRole('heading', { name: member.name, exact: true })).toBeVisible()
   expect(requests).toHaveLength(2)
@@ -4842,9 +4866,8 @@ test('수정 충돌 후 최신 조회하고 전화번호 저장·탈퇴 상태�
     await expect.poll(() => withdrawals.length).toBe(1)
     await expect(memberPhoneMiddle(panel)).toBeDisabled()
     await expect(panel.getByRole('button', { name: '탈퇴 처리', exact: true })).toBeDisabled()
-    await expect(
-      panel.getByRole('button', { name: '같은 요청 다시 확인', exact: true }),
-    ).toBeDisabled()
+    await expect(panel.getByRole('button', { name: '저장', exact: true })).toBeDisabled()
+    await expect(adminSaveRetryDialog(page)).toHaveCount(0)
     await expect(panel.getByRole('button', { name: '취소', exact: true })).toBeDisabled()
     await expect(panel.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
     await panel.press('Escape')
@@ -4852,14 +4875,16 @@ test('수정 충돌 후 최신 조회하고 전화번호 저장·탈퇴 상태�
   } finally {
     releaseWithdrawal?.()
   }
-  await expect(panel.getByRole('alert')).toContainText('저장 결과가 확정되지 않았습니다')
+  await expect(adminSaveRetryDialog(page)).toBeVisible()
   await expectMemberPhone(panel, '01099991234')
   await expect(panel.getByRole('checkbox')).toBeChecked()
   await expect(panel.getByRole('button', { name: '취소', exact: true })).toBeDisabled()
   await expect(panel.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
   await panel.press('Escape')
   await expect(panel).toBeVisible()
-  await panel.getByRole('button', { name: '같은 요청 다시 확인', exact: true }).click()
+  await adminSaveRetryDialog(page)
+    .getByRole('button', { name: '같은 요청 다시 보내기', exact: true })
+    .click()
   await expect(panel).not.toBeVisible()
   expect(withdrawals).toHaveLength(2)
   expect(withdrawals[0].key).toBeTruthy()
@@ -4897,6 +4922,7 @@ test('빈 지점 상품 등록·개월 수정·판매 중지를 저장하고 새
       },
     }),
   )
+  const registrations: { key?: string; body: string | null }[] = []
   await page.route('**/api/admin/dojos/rouge-suwon/products', (route) => {
     if (route.request().method() === 'GET') return route.fallback()
     expect(route.request().method()).toBe('POST')
@@ -4908,6 +4934,11 @@ test('빈 지점 상품 등록·개월 수정·판매 중지를 저장하고 새
       isActive: true,
       salesTerms: '도복 대여 약정',
     })
+    registrations.push({
+      key: route.request().headers()['idempotency-key'],
+      body: route.request().postData(),
+    })
+    if (registrations.length === 1) return route.abort()
     products = [
       {
         id: 'synthetic-product',
@@ -4965,7 +4996,13 @@ test('빈 지점 상품 등록·개월 수정·판매 중지를 저장하고 새
     })
   }
   await registration.getByRole('button', { name: '저장', exact: true }).click()
+  await adminSaveRetryDialog(page)
+    .getByRole('button', { name: '같은 요청 다시 보내기', exact: true })
+    .click()
   await page.getByRole('button', { name: '가상 1개월권 수정' }).click()
+  expect(registrations).toHaveLength(2)
+  expect(registrations[0].key).toBeTruthy()
+  expect(registrations[1]).toEqual(registrations[0])
   const editor = page.getByRole('dialog', { name: '상품 수정', exact: true })
   await expectDialogActions(page, editor, true)
   await editor.getByLabel('상품명', { exact: true }).fill('가상 3개월권')
@@ -5117,7 +5154,7 @@ for (const responseStatus of [503, 422]) {
     await dialog.press('Escape')
     await expect(dialog).toBeVisible()
     releaseFirstSave?.()
-    await expect(form.getByRole('alert')).toContainText('저장 결과가 확정되지 않았습니다')
+    await expect(adminSaveRetryDialog(page)).toBeVisible()
     await expect(form.getByRole('textbox', { name: '메모 (선택)', exact: true })).toBeDisabled()
     // 승인된 시안 3: 미확정 구매 모달을 닫아 최초 입력·키를 폐기하면 중복 구매 위험이 생긴다.
     await expect(dialog.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
@@ -5129,9 +5166,11 @@ for (const responseStatus of [503, 422]) {
     )
     await expect(form.getByRole('textbox', { name: '메모 (선택)', exact: true })).toBeDisabled()
     await expect(form.getByRole('checkbox')).toBeChecked()
-    await expect(form.getByRole('alert')).toContainText('저장 결과가 확정되지 않았습니다')
+    await expect(adminSaveRetryDialog(page)).toBeVisible()
     expect(requests).toHaveLength(1)
-    await form.getByRole('button', { name: '저장 결과 확인' }).click()
+    await adminSaveRetryDialog(page)
+      .getByRole('button', { name: '같은 요청 다시 보내기', exact: true })
+      .click()
     expect(requests[1]).toEqual(requests[0])
     await expect(dialog).toHaveCount(0)
     await expect(page).toHaveURL(/members\/synthetic-registered-member$/)
@@ -5445,7 +5484,9 @@ test('#289 기존 보상 이력은 조회하고, 회원권을 골라 실제 날�
   await reasonInput.fill('가상 일정 조정')
   await form.getByRole('checkbox').check()
   await save.click()
-  await form.getByRole('button', { name: '저장 결과 확인', exact: true }).click()
+  await adminSaveRetryDialog(page)
+    .getByRole('button', { name: '같은 요청 다시 보내기', exact: true })
+    .click()
   await expect(form).toHaveCount(0)
   expect(requests).toHaveLength(2)
   expect(requests[1]).toEqual(requests[0])
@@ -5617,9 +5658,11 @@ test('환불일·사유를 기록하고 불명확한 저장은 같은 입력·�
     await form.screenshot({ path: testInfo.outputPath(`refund-${width}.png`) })
   }
   await form.getByRole('button', { name: '저장', exact: true }).click()
-  await expect(form.getByRole('alert')).toContainText('같은 요청으로 다시 확인')
+  await expect(adminSaveRetryDialog(page)).toBeVisible()
   await expect(form.getByLabel('실제 환불일', { exact: true })).toBeDisabled()
-  await form.getByRole('button', { name: '저장 결과 확인' }).click()
+  await adminSaveRetryDialog(page)
+    .getByRole('button', { name: '같은 요청 다시 보내기', exact: true })
+    .click()
   expect(requests[1]).toEqual(requests[0])
   await expect(page.getByRole('region', { name: '회원 요약', exact: true })).toContainText(
     '환불로 이용 중지됨',
@@ -5859,9 +5902,11 @@ test('휴회 사유 없이 전체 일수를 확인하고 불명확한 저장은 
   await expect(pauseSummary.locator('dd')).toHaveText(['3일', '2026-11-03'])
   await form.getByRole('checkbox').check()
   await form.getByRole('button', { name: '저장', exact: true }).click()
-  await expect(form.getByRole('alert')).toContainText('같은 요청으로 다시 확인')
+  await expect(adminSaveRetryDialog(page)).toBeVisible()
   await expect(form.getByLabel('휴회 시작일', { exact: true })).toBeDisabled()
-  await form.getByRole('button', { name: '저장 결과 확인' }).click()
+  await adminSaveRetryDialog(page)
+    .getByRole('button', { name: '같은 요청 다시 보내기', exact: true })
+    .click()
   expect(requests[1]).toEqual(requests[0])
   await expectMemberPeriodEnd(page, '2026-11-03')
   await expect(page.getByRole('dialog', { name: '휴회 등록', exact: true })).toHaveCount(0)
@@ -6213,14 +6258,16 @@ test.describe('휴회 해결 모달', () => {
       expect(requests[0]?.url).toMatch(
         new RegExp(`/pauses/${scenario.pauseId}/${scenario.action}$`),
       )
-      const retry = dialog.getByRole('button', { name: '같은 요청 다시 확인' })
+      const confirmRetry = adminSaveRetryDialog(page)
+      const retry = confirmRetry.getByRole('button', { name: '같은 요청 다시 보내기' })
       const closeButton = dialog.getByRole('button', { name: '닫기', exact: true }).first()
       const cancelButton = footerClose(dialog, scenario.action)
       await expect(closeButton).toBeDisabled()
       await expect(cancelButton).toBeDisabled()
       await expect(reasonInput).toBeDisabled()
       await expect(confirmation).toBeDisabled()
-      await expect(retry).toBeDisabled()
+      await expect(dialog.getByRole('button', { name: '저장', exact: true })).toBeDisabled()
+      await expect(confirmRetry).toHaveCount(0)
       await expect(summary).toBeFocused()
       await page.keyboard.press('Tab')
       await expect(summary).toBeFocused()
@@ -6230,7 +6277,7 @@ test.describe('휴회 해결 모달', () => {
       await page.keyboard.press('Escape')
       await expect(dialog).toBeVisible()
       releaseFirstRequest?.()
-      await expect(dialog.getByRole('alert')).toContainText('같은 요청으로 다시 확인')
+      await expect(adminSaveRetryDialog(page)).toBeVisible()
       expect(postRequests).toHaveLength(1)
       expect(requests[0]?.key).toBeTruthy()
       await expect(reasonInput).toBeDisabled()
@@ -6240,14 +6287,13 @@ test.describe('휴회 해결 모달', () => {
       await expect(dialog).toBeVisible()
       await expect(closeButton).toBeDisabled()
       await expect(cancelButton).toBeDisabled()
-      await retry.focus()
+      await expect(confirmRetry.getByRole('heading')).toBeFocused()
+      await page.keyboard.press('Enter')
+      await page.mouse.click(2, 2)
+      expect(postRequests).toHaveLength(1)
       await page.keyboard.press('Tab')
-      await expect(summary).toBeFocused()
-      await page.keyboard.press('Shift+Tab')
       await expect(retry).toBeFocused()
       await page.keyboard.press('Shift+Tab')
-      await expect(summary).toBeFocused()
-      await page.keyboard.press('Tab')
       await expect(retry).toBeFocused()
       await retry.scrollIntoViewIfNeeded()
       const retryBounds = await retry.boundingBox()
@@ -6255,7 +6301,7 @@ test.describe('휴회 해결 모달', () => {
         true,
       )
       await page.screenshot({ path: testInfo.outputPath('pause-uncertain-320.png') })
-      await retry.click()
+      await retry.press('Enter')
       await expect.poll(() => requests.length).toBe(2)
       expect(postRequests).toHaveLength(2)
       expect(requests[1]).toEqual(requests[0])
@@ -6759,14 +6805,22 @@ test('기기 등록의 불명확한 응답은 같은 키로 재확인하고 해�
       json: { branchId: member.branchId, targetId: 'synthetic-device', version: 1 },
     })
   })
+  const revokeRequests: { key?: string; body: string | null }[] = []
   await page.route('**/kiosk-devices/synthetic-device', (route) => {
+    revokeRequests.push({
+      key: route.request().headers()['idempotency-key'],
+      body: route.request().postData(),
+    })
     expect(route.request().method()).toBe('DELETE')
     expect(route.request().postDataJSON()).toEqual({ version: 1 })
-    devices = devices.map((device) => ({
-      ...device,
-      version: 2,
-      revokedAt: '2026-10-07T01:00:00.000Z',
-    }))
+    if (revokeRequests.length === 1) {
+      devices = devices.map((device) => ({
+        ...device,
+        version: device.version + 1,
+        revokedAt: '2026-10-07T01:00:00.000Z',
+      }))
+      return route.abort()
+    }
     return route.fulfill({
       json: { branchId: member.branchId, targetId: 'synthetic-device', version: 2 },
     })
@@ -6781,11 +6835,21 @@ test('기기 등록의 불명확한 응답은 같은 키로 재확인하고 해�
   await panel.getByRole('checkbox').check()
   await registration.getByRole('button', { name: '저장', exact: true }).click()
   await expect(panel.getByLabel('기기 이름', { exact: true })).toBeDisabled()
-  await panel.getByRole('button', { name: '저장 결과 확인' }).click()
+  await adminSaveRetryDialog(page)
+    .getByRole('button', { name: '같은 요청 다시 보내기', exact: true })
+    .click()
   await panel.getByRole('button', { name: '입구 태블릿 해제' }).click()
   const revocation = page.getByRole('alertdialog', { name: '입구 태블릿 해제', exact: true })
   await revocation.getByRole('checkbox').check()
   await revocation.getByRole('button', { name: '해제 확정' }).click()
+  await adminSaveRetryDialog(page)
+    .getByRole('button', { name: '같은 요청 다시 보내기', exact: true })
+    .click()
+  await expect(revocation).toHaveCount(0)
+  expect(revokeRequests).toHaveLength(2)
+  expect(revokeRequests[0].key).toBeTruthy()
+  expect(revokeRequests[1]).toEqual(revokeRequests[0])
+  expect(devices[0].version).toBe(2)
   await expect(panel.getByText('해제됨', { exact: true })).toBeVisible()
   await page.reload()
   await page.getByRole('tab', { name: '출석 태블릿', exact: true }).click()
@@ -6856,7 +6920,7 @@ test('연결 코드 발급의 미확정 응답은 같은 원문·키로 확인�
   const storageBeforeIssue = await captureAdminStorage(page)
   await form.getByRole('button', { name: '연결 코드 발급 확정' }).click()
   await expect(form.getByRole('checkbox')).toBeDisabled()
-  await expect(form.getByRole('alert')).toContainText('저장 결과가 확정되지 않았습니다')
+  await expect(adminSaveRetryDialog(page)).toBeVisible()
   await expectStorageUnchanged(page, storageBeforeIssue, issued, firstKey)
   const probeBeforeFocus = await page.evaluate(() =>
     localStorage.getItem('bjj.admin.logout.storage-probe'),
@@ -6865,9 +6929,13 @@ test('연결 코드 발급의 미확정 응답은 같은 원문·키로 확인�
   await expect
     .poll(() => page.evaluate(() => localStorage.getItem('bjj.admin.logout.storage-probe')))
     .not.toBe(probeBeforeFocus)
-  await expect(form.getByRole('button', { name: '저장 결과 확인' })).toBeEnabled()
+  await expect(
+    adminSaveRetryDialog(page).getByRole('button', { name: '같은 요청 다시 보내기', exact: true }),
+  ).toBeEnabled()
   await expectStorageUnchanged(page, storageBeforeIssue, issued, firstKey)
-  await form.getByRole('button', { name: '저장 결과 확인' }).click()
+  await adminSaveRetryDialog(page)
+    .getByRole('button', { name: '같은 요청 다시 보내기', exact: true })
+    .click()
   await expect(page.getByRole('textbox', { name: '태블릿 연결 코드', exact: true })).toHaveValue(
     issued,
   )
@@ -8303,6 +8371,7 @@ for (const conflict of [false, true]) {
       recordedById: 'first-admin',
     }
     let date: string | null = null
+    const writes: { key?: string; body: string | null }[] = []
     await page.route(`**/members/${member.id}/history`, (route) =>
       route.fulfill({
         json: {
@@ -8341,6 +8410,14 @@ for (const conflict of [false, true]) {
         sequence: 0,
         reason: '영수증 확인',
       })
+      writes.push({
+        key: route.request().headers()['idempotency-key'],
+        body: route.request().postData(),
+      })
+      if (writes.length === 1) {
+        await route.abort()
+        return
+      }
       date = '2026-10-06'
       if (conflict) {
         await route.fulfill({ status: 409, json: { code: 'VERSION_CONFLICT' } })
@@ -8364,10 +8441,21 @@ for (const conflict of [false, true]) {
     await dialog.getByLabel('새 실제 결제일').fill('2026-10-06')
     await dialog.getByLabel('정정 사유').fill('영수증 확인')
     await dialog.getByRole('button', { name: '저장', exact: true }).click()
+    await adminSaveRetryDialog(page)
+      .getByRole('button', { name: '같은 요청 다시 보내기', exact: true })
+      .click()
+    await expect(adminSaveRetryDialog(page)).toHaveCount(0)
+    expect(writes).toHaveLength(2)
+    expect(writes[0].key).toBeTruthy()
+    expect(writes[1]).toEqual(writes[0])
     if (conflict) {
       await expect(dialog.getByRole('alert')).toContainText('다른 변경이 반영됐습니다.')
       await expect(dialog.getByLabel('정정 사유')).toHaveValue('영수증 확인')
-      await dialog.getByRole('button', { name: '취소', exact: true }).click()
+      const cancel = dialog.getByRole('button', { name: '취소', exact: true })
+      await expect(cancel).toBeFocused()
+      await page.keyboard.press('Tab')
+      await expect(dialog.getByRole('button', { name: '결제 이력 다시 조회' })).toBeFocused()
+      await cancel.click()
     }
     await expect(dialog).toBeHidden()
     await expect(page.getByRole('cell', { name: '2026-10-06', exact: true })).toBeVisible()

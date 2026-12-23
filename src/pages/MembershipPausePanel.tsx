@@ -135,12 +135,7 @@ export function MembershipPausePanel({
             className="registration-form"
             onSubmit={(event) => {
               event.preventDefault()
-              if (mutation.locked) {
-                void mutation.submit().then((saved) => {
-                  if (saved) finishSave()
-                })
-                return
-              }
+              if (mutation.locked) return
               if (
                 !plan?.allowed ||
                 !!serverIssue ||
@@ -266,6 +261,7 @@ export function MembershipPausePanel({
             </fieldset>
             <AdminMutationFeedback
               mutation={mutation}
+              onRetrySaved={finishSave}
               open={opened}
               onRefresh={() => {
                 closeDialog()
@@ -289,11 +285,14 @@ export function MembershipPausePanel({
                 disabled={
                   mutation.busy ||
                   mutation.refreshRequired ||
-                  (!mutation.locked &&
-                    (!plan?.allowed || !!issue || !!serverIssue || !input.confirmed))
+                  mutation.locked ||
+                  !plan?.allowed ||
+                  !!issue ||
+                  !!serverIssue ||
+                  !input.confirmed
                 }
               >
-                {mutation.locked ? '저장 결과 확인' : '저장'}
+                저장
               </Button>
             </div>
           </form>

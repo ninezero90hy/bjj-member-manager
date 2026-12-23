@@ -945,9 +945,7 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
     expect(JSON.parse(saveRequests[0])).toEqual({ name: '가상 확인 태블릿' })
     await expect(confirmation).toBeDisabled()
     await expect(deviceName).toBeDisabled()
-    await expect(
-      devicesPanel.getByRole('button', { name: '저장 결과 확인', exact: true }),
-    ).toBeDisabled()
+    await expect(devicesPanel.getByRole('button', { name: '저장', exact: true })).toBeDisabled()
     releaseSave()
     await expect(confirmation).toBeEnabled()
     const registrationError = devicesPanel.getByRole('alert')

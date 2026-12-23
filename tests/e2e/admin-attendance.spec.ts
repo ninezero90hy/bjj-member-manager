@@ -1,5 +1,5 @@
 import { expectMissingReason, expectRequiredReason } from './required-reason.ts'
-import { expectDialogActions } from './dialog-actions.ts'
+import { adminSaveRetryDialog, expectDialogActions } from './dialog-actions.ts'
 import type { AttendanceMembersResult } from '../../src/domain/attendanceMembers.ts'
 import type { ManagedMember } from '../../src/domain/memberManagement.ts'
 import {
@@ -586,17 +586,21 @@ test('정정은 불명확한 저장의 입력·키를 보존하고 과거 확인
   await expect(form.getByRole('button', { name: '저장', exact: true })).toBeDisabled()
   await form.getByLabel('출석 정정 사유').fill('시각 정정')
   await form.getByRole('button', { name: '저장', exact: true }).click()
-  await expect(form.getByRole('alert')).toContainText('확정되지 않았습니다')
+  await expect(adminSaveRetryDialog(page)).toBeVisible()
   await expect(form.getByLabel('출석 정정 사유')).toBeDisabled()
   await expect(form.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
   await expect(form.getByRole('button', { name: '취소', exact: true })).toBeDisabled()
   await page.keyboard.press('Escape')
   await expect(form).toBeVisible()
   for (const attempt of [2, 3, 4, 5]) {
-    await form.getByRole('button', { name: '같은 출석 요청 다시 확인' }).click()
+    await adminSaveRetryDialog(page)
+      .getByRole('button', { name: '같은 요청 다시 보내기', exact: true })
+      .click()
     await expect.poll(() => requests.length).toBe(attempt)
     if (attempt < 5) {
-      await expect(form.getByRole('alert')).toContainText('확정되지 않았습니다')
+      await expect(adminSaveRetryDialog(page).getByRole('status')).toHaveText(
+        '아직 저장 결과를 확인하지 못했습니다.',
+      )
       await expect(form.getByLabel('출석 정정 사유')).toBeDisabled()
     }
     if (attempt === 2) {
@@ -1527,7 +1531,8 @@ test('행과 조회 세대가 바뀌어도 불명확 정정은 최초 대상·�
     await correctionStarted
     await expect(dialog.getByRole('button', { name: '취소', exact: true })).toBeDisabled()
     await expect(dialog.getByRole('button', { name: '닫기', exact: true })).toBeDisabled()
-    await expect(dialog.getByRole('button', { name: '같은 출석 요청 다시 확인' })).toBeDisabled()
+    await expect(dialog.getByRole('button', { name: '저장', exact: true })).toBeDisabled()
+    await expect(adminSaveRetryDialog(page)).toHaveCount(0)
     await dialog.press('Escape')
     await expect(dialog).toBeVisible()
     const parentTab = page
@@ -1561,7 +1566,7 @@ test('행과 조회 세대가 바뀌어도 불명확 정정은 최초 대상·�
     releaseCorrection?.()
     await correctionResponse
     const hiddenCorrection = page.locator('dialog[open]').filter({ hasText: '출석 시각 정정' })
-    await expect(hiddenCorrection.locator('[role="alert"]')).toContainText('확정되지 않았습니다')
+    await expect(adminSaveRetryDialog(page)).toBeVisible()
     await expect(hiddenCorrection).toBeVisible()
     await expect(hiddenCorrection.locator('button[aria-label="닫기"]')).toBeDisabled()
     await expect(parentTab).toHaveAttribute('aria-selected', 'false')
@@ -1569,7 +1574,7 @@ test('행과 조회 세대가 바뀌어도 불명확 정정은 최초 대상·�
     refreshed = true
     releaseMemberSave?.()
     await expect.poll(() => reads).toBeGreaterThan(previousReads)
-    await expect(dialog.getByRole('alert')).toContainText('확정되지 않았습니다')
+    await expect(adminSaveRetryDialog(page)).toBeVisible()
     await expect(dialog.getByRole('button', { name: '닫기' })).toBeDisabled()
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
     await expect(dialog).toBeVisible()
@@ -1590,7 +1595,9 @@ test('행과 조회 세대가 바뀌어도 불명확 정정은 최초 대상·�
       .last()
       .evaluate((button: HTMLButtonElement) => button.click())
     await expect(changesTab).toHaveAttribute('aria-selected', 'true')
-    await dialog.getByRole('button', { name: '같은 출석 요청 다시 확인' }).click()
+    await adminSaveRetryDialog(page)
+      .getByRole('button', { name: '같은 요청 다시 보내기', exact: true })
+      .click()
     await expect(dialog.getByRole('status')).toContainText('현재 이용 가능 승인이 아닙니다')
     expect(requests).toHaveLength(2)
     expect(requests[1]).toEqual(requests[0])
@@ -1952,7 +1959,7 @@ for (const scope of ['member', 'branch', 'session'] as const) {
     const dialog = page.getByRole('dialog', { name: '출석 시각 정정', exact: true })
     await dialog.getByLabel('출석 정정 사유').fill('이전 범위 초안')
     await dialog.getByRole('button', { name: '저장', exact: true }).click()
-    await expect(dialog.getByRole('alert')).toContainText('확정되지 않았습니다')
+    await expect(adminSaveRetryDialog(page)).toBeVisible()
     await oldOpener.evaluate((button) => {
       document.documentElement.dataset.oldFocusCount = '0'
       button.addEventListener('focus', () => {

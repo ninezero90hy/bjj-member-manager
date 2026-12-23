@@ -27,3 +27,7 @@ export async function expectDialogActions(page: Page, dialog: Locator, saveEnabl
   }
   if (originalViewport) await page.setViewportSize(originalViewport)
 }
+
+export function adminSaveRetryDialog(page: Page) {
+  return page.getByRole('alertdialog', { name: '저장 결과를 확인하지 못했습니다', exact: true })
+}

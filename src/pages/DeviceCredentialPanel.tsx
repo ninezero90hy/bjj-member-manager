@@ -196,12 +196,7 @@ export function DeviceCredentialPanel({
         aria-label="기기 자격 증명 발급"
         onSubmit={(event) => {
           event.preventDefault()
-          if (mutation.locked) {
-            void mutation.submit().then((saved) => {
-              if (saved) setSaved(true)
-            })
-            return
-          }
+          if (mutation.locked) return
           if (!confirmed) return
           const token = newDeviceCredential()
           setCredential(token)
@@ -234,6 +229,7 @@ export function DeviceCredentialPanel({
         </label>
         <AdminMutationFeedback
           mutation={mutation}
+          onRetrySaved={() => setSaved(true)}
           open={open}
           onRefresh={onConflictRefresh}
           refreshing={refreshingConflict}
@@ -253,9 +249,9 @@ export function DeviceCredentialPanel({
             size="lg"
             variant="default"
             type="submit"
-            disabled={mutation.busy || mutation.refreshRequired || (!mutation.locked && !confirmed)}
+            disabled={mutation.locked || mutation.refreshRequired || !confirmed}
           >
-            {mutation.locked ? '저장 결과 확인' : '연결 코드 발급 확정'}
+            연결 코드 발급 확정
           </Button>
         </div>
       </form>

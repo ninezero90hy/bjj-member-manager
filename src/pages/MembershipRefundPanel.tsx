@@ -90,12 +90,7 @@ export function MembershipRefundPanel({
             className="registration-form"
             onSubmit={(event) => {
               event.preventDefault()
-              if (mutation.locked) {
-                void mutation.submit().then((saved) => {
-                  if (saved) finishSave()
-                })
-                return
-              }
+              if (mutation.locked) return
               if (
                 !valid ||
                 !member.membership ||
@@ -169,6 +164,7 @@ export function MembershipRefundPanel({
             </fieldset>
             <AdminMutationFeedback
               mutation={mutation}
+              onRetrySaved={finishSave}
               open={opened}
               onRefresh={() => {
                 closeDialog()
@@ -189,9 +185,9 @@ export function MembershipRefundPanel({
                 size="lg"
                 variant="default"
                 type="submit"
-                disabled={mutation.busy || mutation.refreshRequired || (!mutation.locked && !valid)}
+                disabled={mutation.locked || mutation.refreshRequired || !valid}
               >
-                {mutation.locked ? '저장 결과 확인' : '저장'}
+                저장
               </Button>
             </div>
           </form>

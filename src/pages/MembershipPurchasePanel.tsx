@@ -9,6 +9,7 @@ import { useSearchParams } from 'react-router'
 import { useEffect, useId, useRef, useState } from 'react'
 import { SelectControl } from '../components/SelectControl'
 import { AdminActionDialog } from '../components/AdminActionDialog'
+import { AdminSaveRetryDialog } from '../components/AdminSaveRetryDialog'
 import { AdminSaveConflictDialog } from '../components/AdminSaveConflictDialog'
 import type { ManagedMember } from '../domain/memberManagement'
 import { InfoNotice } from '../components/InfoNotice'
@@ -400,12 +401,7 @@ function PurchaseForm({
           className="registration-form membership-purchase-form"
           onSubmit={(event) => {
             event.preventDefault()
-            if (mutation.locked) {
-              void mutation.submit().then((saved) => {
-                if (saved) onSaved()
-              })
-              return
-            }
+            if (mutation.locked) return
             const method = PAYMENT_METHODS.find((candidate) => candidate === selection.method)
             if (!selected || !method || !ready) return
             const input: PurchaseInput = {
@@ -832,17 +828,22 @@ function PurchaseForm({
             >
               취소
             </Button>
-            <Button
-              size="lg"
-              variant="default"
-              type="submit"
-              disabled={mutation.busy || (!mutation.locked && !ready)}
-            >
-              {mutation.locked ? '저장 결과 확인' : '저장'}
+            <Button size="lg" variant="default" type="submit" disabled={mutation.locked || !ready}>
+              저장
             </Button>
           </div>
         </form>
       </section>
+      {open && mutation.retryState && (
+        <AdminSaveRetryDialog
+          state={mutation.retryState}
+          onRetry={() => {
+            void mutation.retry().then((saved) => {
+              if (saved) onSaved()
+            })
+          }}
+        />
+      )}
       {open && mutation.saveConflict && (
         <AdminSaveConflictDialog
           conflict={mutation.saveConflict}
