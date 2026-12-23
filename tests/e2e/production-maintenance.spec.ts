@@ -345,39 +345,81 @@ for (const outcome of ['uncertain-open', 'uncertain-closed', 'confirmed'] as con
   })
 }
 
-test('#344 maintenance reports an open draft after an acknowledged product rejection', async ({
-  page,
-}) => {
-  const setState = await serviceState(page)
-  await administrator(page)
-  await mockSettingsLists(page)
-  let rejected = false
-  let lookupStarted = false
-  let allowLookup = () => {}
-  const pendingLookup = new Promise<void>((resolve) => {
-    allowLookup = resolve
-  })
-  await page.route('**/api/admin/dojos/rouge-suwon/products', async (route) => {
-    if (rejected && !lookupStarted) {
-      lookupStarted = true
-      await pendingLookup
+for (const operation of ['product', 'purchase'] as const) {
+  test(`#344 maintenance distinguishes an acknowledged ${operation} rejection from an uncertain save`, async ({
+    page,
+  }) => {
+    const setState = await serviceState(page)
+    await administrator(page)
+    await mockSettingsLists(page)
+    const memberId = 'synthetic-purchase-member'
+    await page.route(`**/api/admin/dojos/rouge-suwon/members/${memberId}`, (route) =>
+      route.fulfill({
+        json: {
+          branchId: PRODUCT.branchId,
+          today: '2026-12-23',
+          environment: 'test',
+          member: {
+            id: memberId,
+            branchId: PRODUCT.branchId,
+            name: '가상 구매 회원',
+            phone: '01000001111',
+            registeredDate: '2026-12-23',
+            note: '',
+            belt: 'white',
+            stripes: 0,
+            version: 1,
+            currentPeriodVersion: null,
+            withdrawnAt: null,
+            status: 'none',
+          },
+        },
+      }),
+    )
+    let rejected = false
+    let lookupStarted = false
+    let allowLookup = () => {}
+    const pendingLookup = new Promise<void>((resolve) => {
+      allowLookup = resolve
+    })
+    await page.route('**/api/admin/dojos/rouge-suwon/products', async (route) => {
+      if (rejected && !lookupStarted) {
+        lookupStarted = true
+        await pendingLookup
+      }
+      await route.fulfill({ json: { branchId: PRODUCT.branchId, products: [PRODUCT] } })
+    })
+    const savePath =
+      operation === 'product' ? `**/products/${PRODUCT.id}` : `**/members/${memberId}/purchases`
+    await page.route(savePath, (route) => {
+      rejected = true
+      return route.fulfill({ status: 409, json: { code: 'VERSION_CONFLICT' } })
+    })
+    if (operation === 'product') {
+      await page.goto('/admin/suwon/settings')
+      await page.getByRole('button', { name: `${PRODUCT.name} 수정`, exact: true }).click()
+      await page
+        .getByRole('dialog')
+        .getByLabel('상품명', { exact: true })
+        .fill('확정 거절된 가상 이름')
     }
-    await route.fulfill({ json: { branchId: PRODUCT.branchId, products: [PRODUCT] } })
+    if (operation === 'purchase') {
+      await page.goto(`/admin/suwon/members/${memberId}`)
+      await page.getByRole('button', { name: '회원권 등록', exact: true }).click()
+      const purchase = page.getByRole('dialog')
+      await purchase.getByRole('combobox', { name: '상품', exact: true }).selectOption(PRODUCT.id)
+      await purchase
+        .getByRole('textbox', { name: '메모 (선택)', exact: true })
+        .fill('확정 거절된 가상 구매')
+      await purchase.getByRole('checkbox').check()
+    }
+    await page.getByRole('dialog').getByRole('button', { name: '저장', exact: true }).click()
+    await expect.poll(() => lookupStarted).toBe(true)
+    await setState('maintenance')
+    await expect(page.getByRole('heading', { name: headingPaused })).toBeVisible()
+    allowLookup()
+    await setState('open')
+    await expect(page.getByText(resumeNotice)).toBeVisible()
+    await expect(page.getByText(/다시 처리하기 전에 저장 내역을 확인/)).toHaveCount(0)
   })
-  await page.route(`**/products/${PRODUCT.id}`, (route) => {
-    rejected = true
-    return route.fulfill({ status: 409, json: { code: 'VERSION_CONFLICT' } })
-  })
-  await page.goto('/admin/suwon/settings')
-  await page.getByRole('button', { name: `${PRODUCT.name} 수정`, exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: '상품 수정', exact: true })
-  await dialog.getByLabel('상품명', { exact: true }).fill('확정 거절된 가상 이름')
-  await dialog.getByRole('button', { name: '저장', exact: true }).click()
-  await expect.poll(() => lookupStarted).toBe(true)
-  await setState('maintenance')
-  await expect(page.getByRole('heading', { name: headingPaused })).toBeVisible()
-  allowLookup()
-  await setState('open')
-  await expect(page.getByText(resumeNotice)).toBeVisible()
-  await expect(page.getByText(/다시 처리하기 전에 저장 내역을 확인/)).toHaveCount(0)
-})
+}
