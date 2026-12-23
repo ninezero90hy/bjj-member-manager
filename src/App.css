@@ -2169,7 +2169,7 @@ body .settings-device-register:hover:not(:disabled) {
 .member-phone-field {
   display: grid;
   gap: 8px;
-  color: var(--muted-foreground);
+  color: var(--ui-muted-foreground);
   font-size: 14px;
   line-height: 20px;
 }

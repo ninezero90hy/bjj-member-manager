@@ -635,7 +635,8 @@ for (const viewport of [
     await page.setViewportSize(viewport)
     const panel = await attendance(page)
     const list = panel.getByRole('group', { name: '회원별 출석 목록', exact: true })
-    const budget = await list.evaluate((element) => {
+    const minimumListHeight = 44 + 8 * 44
+    const budget = await list.evaluate((element, minimumHeight) => {
       const panel = element.closest('.panel')!
       const main = panel.closest('main')!
       const footer = main.parentElement!.querySelector('footer')!
@@ -646,14 +647,16 @@ for (const viewport of [
         Number.parseFloat(getComputedStyle(panel).marginBottom) +
         Number.parseFloat(getComputedStyle(main).paddingBottom)
       return Math.max(
-        384,
+        minimumHeight,
         innerHeight - (bounds.top + scrollY) - footer.getBoundingClientRect().height - after,
       )
-    })
+    }, minimumListHeight)
     await expect
       .poll(async () => Math.abs((await list.evaluate((element) => element.clientHeight)) - budget))
       .toBeLessThanOrEqual(1)
-    expect(await list.evaluate((element) => element.clientHeight)).toBeGreaterThanOrEqual(384)
+    expect(await list.evaluate((element) => element.clientHeight)).toBeGreaterThanOrEqual(
+      minimumListHeight,
+    )
     if (viewport.height === 929) expect(budget).toBeGreaterThan(352)
     const before = await list.evaluate((element) => ({
       y: scrollY,
@@ -690,7 +693,7 @@ for (const viewport of [
     await page.setViewportSize({ width: 1280, height: 450 })
     await expect
       .poll(() => list.evaluate((element) => element.clientHeight))
-      .toBeGreaterThanOrEqual(384)
+      .toBeGreaterThanOrEqual(minimumListHeight)
     expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(
       true,
     )
