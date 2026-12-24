@@ -221,8 +221,8 @@ test('자신을 지점 관리자로 변경하면 계정 관리 목록을 즉시 
   await expect(branchChoices).toHaveAccessibleDescription(
     '선택한 지점만 관리할 수 있습니다. 선택하지 않으면 모든 지점 접근 권한이 해제됩니다.',
   )
-  const roleNotice = page.getByText('저장하면 관리자 계정 관리 권한이 해제됩니다.', {
-    exact: false,
+  const roleNotice = page.locator('[data-notice-tone=info]').filter({
+    hasText: '저장하면 관리자 계정 관리 권한이 해제됩니다.',
   })
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 })
