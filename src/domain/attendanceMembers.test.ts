@@ -51,6 +51,8 @@ describe('서버 출석 회원 목록 검증', () => {
     { count: 0.5 },
     { count: Number.MAX_SAFE_INTEGER + 1 },
     { expired: 'false' },
+    { status: 'unknown' },
+    { status: 'active' },
     { phoneLast4: '12345' },
     { phoneLast4: undefined },
     { memberId: '' },
@@ -69,6 +71,14 @@ describe('서버 출석 회원 목록 검증', () => {
         { ...FILTERS, includeExpired: false },
       ).members,
     ).toEqual([RESULT.members[1]])
+  })
+
+  it('현재 상태와 만료 여부가 일치하면 공통 태그에 사용할 상태를 보존한다', () => {
+    const members = [
+      { ...RESULT.members[0], status: 'expired' },
+      { ...RESULT.members[1], status: 'paused' },
+    ]
+    expect(parse({ ...RESULT, members }).members).toEqual(members)
   })
 
   it('프리셋은 브라우저 날짜 대신 응답의 한국 날짜로 대조한다', () => {

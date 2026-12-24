@@ -603,7 +603,7 @@ async function attendance(page: Page, products: ManagedProduct[] = []) {
             memberId: member.id,
             name: member.name,
             phoneLast4: '0000',
-            count: 0,
+            count: 1,
             expired: false,
           })),
       },
@@ -611,13 +611,26 @@ async function attendance(page: Page, products: ManagedProduct[] = []) {
   })
   await page.route('**/api/admin/dojos/rouge-suwon/members/*/attendances/range?*', (route) => {
     const url = new URL(route.request().url())
+    const memberId = url.pathname.split('/')[6]
+    const range = rangeFor(url)
     return route.fulfill({
       json: {
         branchId: 'rouge-suwon',
         today,
-        ...rangeFor(url),
-        memberId: url.pathname.split('/')[6],
-        entries: [],
+        ...range,
+        memberId,
+        entries: [
+          {
+            id: memberId + '-entry',
+            memberId,
+            name: dashboard.members.find((member) => member.id === memberId)?.name ?? '가상회원',
+            attendanceDate: range.endDate,
+            checkedInAt: range.endDate + 'T03:00:00.000Z',
+            source: 'kiosk',
+            reason: '',
+            version: 1,
+          },
+        ],
       },
     })
   })
@@ -680,7 +693,7 @@ for (const viewport of [
     await page.keyboard.press('Enter')
     await expect(last).toHaveAttribute('aria-pressed', 'true')
     const detail = panel.getByRole('region', { name: '선택 회원 출석 기록', exact: true })
-    await expect(detail).toContainText('기간 전체 총 0회')
+    await expect(detail).toContainText('기간 전체 총 1회')
     await page.keyboard.press('Tab')
     await expect(detail.getByRole('link', { name: '가상회원 39', exact: true })).toBeFocused()
     await page.keyboard.press('Shift+Tab')
@@ -715,11 +728,11 @@ test('출석 760↔761·320/390·긴달력·문서 흐름과 선택/초점', asy
   const selected = panel.getByRole('button', { name: '가상회원 20 출석 기록 보기', exact: true })
   await selected.click()
   const detail = panel.getByRole('region', { name: '선택 회원 출석 기록', exact: true })
-  await expect(detail).toContainText('기간 전체 총 0회')
+  await expect(detail).toContainText('기간 전체 총 1회')
   const records = detail.getByRole('button', { name: '상세 기록 보기', exact: true })
   await records.click()
   const dialog = page.getByRole('dialog', { name: '상세 출석 기록' })
-  await expect(dialog.getByText('저장된 출석이 없습니다.')).toBeVisible()
+  await expect(dialog.getByText('전체 1건')).toBeVisible()
   await dialog.getByRole('button', { name: '닫기', exact: true }).click()
   await expect(records).toBeFocused()
   const link = detail.getByRole('link', { name: '가상회원 20', exact: true })

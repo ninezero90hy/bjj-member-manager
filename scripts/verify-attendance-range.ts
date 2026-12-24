@@ -559,7 +559,7 @@ async function verifyAttendanceMembersRuntime(
         .bind(now, dojo, `${dojo}-member-98`),
       database
         .prepare('UPDATE members SET name=? WHERE dojo_id=? AND id=?')
-        .bind('특수%_\\이름', dojo, `${dojo}-member-97`),
+        .bind('특수%_\\이름', dojo, `${dojo}-member-3`),
       database
         .prepare('UPDATE members SET name=? WHERE dojo_id=? AND id=?')
         .bind('만료0회', dojo, `${dojo}-member-96`),
@@ -584,11 +584,16 @@ async function verifyAttendanceMembersRuntime(
     assert.equal(included.body.q, '동명이인')
     assert.equal(included.body.includeExpired, true)
     assert.deepEqual(
-      included.members.map(({ memberId, count, expired }) => ({ memberId, count, expired })),
+      included.members.map(({ memberId, count, expired, status }) => ({
+        memberId,
+        count,
+        expired,
+        status,
+      })),
       [
-        { memberId: `${dojo}-member-0`, count: 27, expired: true },
-        { memberId: `${dojo}-member-1`, count: 1, expired: false },
-        { memberId: `${dojo}-member-2`, count: 1, expired: false },
+        { memberId: `${dojo}-member-0`, count: 27, expired: true, status: 'expired' },
+        { memberId: `${dojo}-member-1`, count: 1, expired: false, status: 'withdrawn' },
+        { memberId: `${dojo}-member-2`, count: 1, expired: false, status: 'active' },
       ],
     )
     assert(included.members.every((member) => member.phoneLast4 === '3333'))
@@ -687,7 +692,7 @@ async function verifyAttendanceMembersRuntime(
     const literal = await read(`${query}&q=${encodeURIComponent('%_\\')}`)
     assert.deepEqual(
       literal.members.map((member) => member.memberId),
-      [`${dojo}-member-97`],
+      [`${dojo}-member-3`],
     )
     const phone = await read(`${query}&q=3333`)
     assert.equal(phone.members.length, 0)
