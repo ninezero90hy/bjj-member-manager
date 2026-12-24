@@ -644,8 +644,18 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
         END_DATE,
         BEFORE_MIDNIGHT,
       )
-    assert.equal((await directory(true)).members[0]?.expired, true)
-    assert.deepEqual((await directory(false)).members, [])
+    const attendedOnEndDate = source === 'attendance' || earlier?.attendanceDate === END_DATE
+    const expiredAttendees = (await directory(true)).members.map(
+      ({ memberId, count, status, expired }) => ({ memberId, count, status, expired }),
+    )
+    assert.deepEqual(
+      expiredAttendees,
+      attendedOnEndDate
+        ? [{ memberId: member.id, count: 1, status: 'expired', expired: true }]
+        : [],
+      key,
+    )
+    assert.deepEqual((await directory(false)).members, [], key)
 
     const endedHistory = await history.read(actor, DOJO, member.id, 1, BEFORE_MIDNIGHT)
     assert(endedHistory)

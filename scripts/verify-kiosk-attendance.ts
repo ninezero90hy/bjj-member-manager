@@ -1542,10 +1542,7 @@ async function verifyAdjustedAttendance(
     ATTENDANCE_NOW,
     fixture.memberId,
   )
-  assert.deepEqual(
-    directory.members.find((member) => member.memberId === fixture.memberId)?.contract,
-    { type: 'sessions', remainingSessions: target },
-  )
+  assert(!directory.members.some((member) => member.memberId === fixture.memberId))
   const receipts = await checkIn()
   for (const receipt of receipts) assert.equal(receipt.status, 200)
   if (path === 'kiosk') {
@@ -1567,5 +1564,20 @@ async function verifyAdjustedAttendance(
     ])
   }
   assert.deepEqual(await read(), { remaining: target - 1, version: 3, attendances: 1 })
+  const attendedDirectory = await readAdminAttendanceMembers(
+    database,
+    actor,
+    dojoId,
+    { startDate: '2026-10-07', endDate: '2026-10-07' },
+    '',
+    true,
+    '2026-10-07',
+    ATTENDANCE_NOW,
+    fixture.memberId,
+  )
+  assert.deepEqual(
+    attendedDirectory.members.find((member) => member.memberId === fixture.memberId)?.contract,
+    { type: 'sessions', remainingSessions: target - 1 },
+  )
   console.log(`관리자 조정 ${target}→${target - 1}: ${path} 인증 출석·차감 검증 통과.`)
 }

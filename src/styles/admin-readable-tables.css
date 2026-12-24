@@ -201,15 +201,20 @@
   white-space: nowrap;
 }
 
+.attendance-product-filter-group {
+  min-width: 0;
+}
+
 .attendance-range-filter .attendance-product-hint {
-  grid-column: 1 / -1;
-  margin: 0;
-  order: 1;
+  margin: 6px 0 0;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .attendance-calendar-workspace .attendance-member-columns {
   display: grid;
-  grid-template-columns: minmax(4rem, 1fr) 69px 54px 68px 40px 72px;
+  grid-template-columns: minmax(4rem, 1fr) 69px 54px 68px 60px 72px;
   gap: 0 10px;
   align-items: center;
   justify-content: stretch;
@@ -219,6 +224,32 @@
 
 .attendance-calendar-workspace .attendance-member-columns > :not(:first-child) {
   text-align: center;
+}
+
+.attendance-member-status {
+  display: flex;
+  min-width: 0;
+  justify-content: center;
+  align-items: center;
+}
+
+.attendance-member-status .business-status {
+  display: block;
+  padding-block: 3px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+.attendance-calendar-member-row:has(
+  :is([data-status='refunded'], [data-status='none'], [data-status='upcoming'])
+),
+.attendance-calendar-member-choice:has(
+  :is([data-status='refunded'], [data-status='none'], [data-status='upcoming'])
+) {
+  min-height: 44px;
+  height: auto;
 }
 
 .attendance-calendar-workspace .attendance-member-head {
@@ -243,7 +274,7 @@
 @media (max-width: 760px) {
   .attendance-calendar-workspace .attendance-member-columns {
     min-width: 0;
-    grid-template-columns: minmax(0, 1fr) repeat(5, minmax(0, 0.6fr));
+    grid-template-columns: minmax(0, 1fr) repeat(3, minmax(0, 0.6fr)) 56px minmax(0, 0.6fr);
     gap: 4px;
     white-space: normal;
   }

@@ -1,10 +1,12 @@
 import type { LoaderFunctionArgs } from 'react-router'
+import { AdminAuthError } from './adminAuth'
 import { parseMemberListSearch, type MemberListSearch } from '../domain/memberManagement'
 import { loadAdminRouteQuery, type AdminRouteData } from './adminRouteData'
 import { memberManagement, type MemberDirectory, type MemberProfile } from './memberManagement'
 
 export type MemberRouteData = AdminRouteData<MemberDirectory | MemberProfile> & {
   memberId?: string
+  inputError?: string
   search: MemberListSearch
 }
 
@@ -36,9 +38,19 @@ export async function loadMembersRoute({
     load: async ({ branchId, version, signal }) => {
       if (inputError) throw new RangeError(inputError)
       if (memberId) return memberManagement.find(branchId, memberId, version, signal)
-      return memberManagement.list(branchId, search, version, signal)
+      try {
+        return await memberManagement.list(branchId, search, version, signal)
+      } catch (error) {
+        if (
+          error instanceof AdminAuthError &&
+          error.status === 400 &&
+          error.code === 'INVALID_INPUT'
+        )
+          inputError = '회원 검색 조건을 확인해주세요.'
+        throw error
+      }
     },
     errorMessage: '회원 조회에 실패했습니다.',
   })
-  return { ...data, memberId, search }
+  return { ...data, memberId, search, inputError }
 }

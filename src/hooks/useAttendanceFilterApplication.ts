@@ -44,7 +44,8 @@ function filterKey(selection: AttendanceRangeSelection, filters: AttendanceMembe
 export function useAttendanceFilterApplication(
   branchId: string,
   initial: Extract<AttendanceRouteData, { resource: 'members' }> | undefined,
-  selectedMemberId?: string,
+  selectedMemberId: string | undefined,
+  onApplyFilters: () => void,
 ) {
   const initialSelection = initial?.selection ?? { period: 'today' as const }
   const [draft, setDraft] = useState<AttendanceRangeDraft>({
@@ -123,26 +124,28 @@ export function useAttendanceFilterApplication(
   const appliedName = applied.filters.q
   useEffect(() => {
     if (!waiting) return
-    const apply = () =>
-      setApplied((previous) => {
-        if (filterKey(previous.selection, previous.filters) === conditionKey) return previous
-        return {
-          selection,
-          filters,
-          selectedMemberId,
-          revision: previous.revision + 1,
-        }
-      })
+    const apply = () => {
+      onApplyFilters()
+      setApplied((previous) => ({
+        selection,
+        filters,
+        revision: previous.revision + 1,
+      }))
+    }
     if (filters.q === appliedName) {
       apply()
       return
     }
     const timer = window.setTimeout(apply, NAME_SEARCH_DELAY_MS)
     return () => window.clearTimeout(timer)
-  }, [waiting, conditionKey, selection, filters, selectedMemberId, appliedName])
+  }, [waiting, selection, filters, onApplyFilters, appliedName])
 
   function retry() {
-    setApplied((current) => ({ ...current, revision: current.revision + 1 }))
+    setApplied((current) => ({
+      ...current,
+      selectedMemberId: undefined,
+      revision: current.revision + 1,
+    }))
   }
 
   function refreshRange(startDate: string, endDate: string) {

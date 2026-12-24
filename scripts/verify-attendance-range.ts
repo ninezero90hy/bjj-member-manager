@@ -10,6 +10,7 @@ import {
   parseAttendanceRange,
   parseAttendanceSummary,
   parseAttendanceMemberRange,
+  parseAttendanceMembers,
   parseAttendanceList,
   resolveAttendanceRange,
   type AttendanceRangePreset,
@@ -524,12 +525,16 @@ async function verifyAttendanceMembersRuntime(
     { index: 2, end: today, status: 'active' },
     { index: 99, end: addDays(today, -1), status: 'refunded' },
     { index: 96, end: addDays(today, -1), status: 'active' },
+    { index: 4, end: addDays(today, 15), status: 'active' },
+    { index: 5, start: addDays(today, 1), end: addDays(today, 15), status: 'active' },
+    { index: 6, end: addDays(today, 15), status: 'refunded' },
+    { index: 7, end: addDays(today, 15), status: 'active' },
   ]
   const path = `/api/admin/dojos/${dojo}/attendances/members`
   const query = `?startDate=${range.startDate}&endDate=${range.endDate}`
   try {
     await database.batch(
-      states.map(({ index, end, status }) =>
+      states.map(({ index, start, end, status }) =>
         database
           .prepare(
             'INSERT INTO membership_periods(id,dojo_id,member_id,start_date,end_date,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)',
@@ -538,7 +543,7 @@ async function verifyAttendanceMembersRuntime(
             `${dojo}-period-${index}`,
             dojo,
             `${dojo}-member-${index}`,
-            range.startDate,
+            start ?? range.startDate,
             end,
             status,
             now,
@@ -559,10 +564,37 @@ async function verifyAttendanceMembersRuntime(
         .bind(now, dojo, `${dojo}-member-98`),
       database
         .prepare('UPDATE members SET name=? WHERE dojo_id=? AND id=?')
-        .bind('특수%_\\이름', dojo, `${dojo}-member-97`),
+        .bind('특수%_\\이름', dojo, `${dojo}-member-3`),
       database
         .prepare('UPDATE members SET name=? WHERE dojo_id=? AND id=?')
         .bind('만료0회', dojo, `${dojo}-member-96`),
+    ])
+    await database.batch([
+      database
+        .prepare(
+          `INSERT INTO membership_pauses(id,dojo_id,member_id,period_id,requested_start_date,requested_end_date,
+          actual_start_date,actual_end_date,granted_days,created_by_admin_id,created_at)
+         VALUES(?,?,?,?,?,?,?,?,1,?,?)`,
+        )
+        .bind(
+          `${dojo}-status-pause`,
+          dojo,
+          `${dojo}-member-4`,
+          `${dojo}-period-4`,
+          today,
+          today,
+          today,
+          today,
+          actor.adminId,
+          now,
+        ),
+      database
+        .prepare(
+          `UPDATE membership_periods SET membership_type='sessions',weekly_attendance_days=NULL,remaining_sessions=0,
+           import_source='synthetic roster status',import_total_sessions=5,import_initial_remaining_sessions=5
+         WHERE id=? AND dojo_id=?`,
+        )
+        .bind(`${dojo}-period-7`, dojo),
     ])
     async function read(suffix: string) {
       const response = await runtimeFetch(`${path}${suffix}`, { headers })
@@ -584,19 +616,23 @@ async function verifyAttendanceMembersRuntime(
     assert.equal(included.body.q, '동명이인')
     assert.equal(included.body.includeExpired, true)
     assert.deepEqual(
-      included.members.map(({ memberId, count, expired }) => ({ memberId, count, expired })),
+      included.members.map(({ memberId, count, expired, status }) => ({
+        memberId,
+        count,
+        expired,
+        status,
+      })),
       [
-        { memberId: `${dojo}-member-0`, count: 27, expired: true },
-        { memberId: `${dojo}-member-1`, count: 1, expired: false },
-        { memberId: `${dojo}-member-2`, count: 1, expired: false },
-        { memberId: `${dojo}-member-99`, count: 0, expired: false },
+        { memberId: `${dojo}-member-0`, count: 27, expired: true, status: 'expired' },
+        { memberId: `${dojo}-member-1`, count: 1, expired: false, status: 'withdrawn' },
+        { memberId: `${dojo}-member-2`, count: 1, expired: false, status: 'active' },
       ],
     )
     assert(included.members.every((member) => member.phoneLast4 === '3333'))
     const excluded = await read(`${query}&q=${encodeURIComponent('동명이인')}&includeExpired=false`)
     assert.equal(excluded.body.includeExpired, false)
     assert(!excluded.members.some((member) => member.memberId === `${dojo}-member-0`))
-    assert.equal(excluded.members.length, 3)
+    assert.equal(excluded.members.length, 2)
     assert(!('excludedSelectedMemberId' in excluded.body))
     const selectedExpired = await read(
       `${query}&q=${encodeURIComponent('동명이인')}&includeExpired=false&selectedMemberId=${dojo}-member-0`,
@@ -685,17 +721,71 @@ async function verifyAttendanceMembersRuntime(
     assert.equal(all.body.includeExpired, true)
     assert(!all.members.some((member) => member.memberId === `${dojo}-member-98`))
     assert(!all.members.some((member) => String(member.memberId).startsWith(otherDojo)))
+    const byIndex = (index: number) =>
+      all.members.find((member) => member.memberId === `${dojo}-member-${index}`)
+    for (const [index, status] of [
+      [4, 'paused'],
+      [5, 'upcoming'],
+      [6, 'refunded'],
+      [7, 'expired'],
+      [8, 'none'],
+    ] as const) {
+      const member = byIndex(index)
+      assert(member)
+      assert.equal(member.status, status)
+      assert.equal(member.expired, status === 'expired')
+      assert.equal(member.count, 1)
+    }
+    const activeOnly = await read(`${query}&includeExpired=false`)
+    assert(!activeOnly.members.some((member) => member.memberId === `${dojo}-member-7`))
+    assert(activeOnly.members.some((member) => member.memberId === `${dojo}-member-4`))
+    const directoryResponse = await runtimeFetch(`/api/admin/dojos/${dojo}/members?status=all`, {
+      headers,
+    })
+    assert.equal(directoryResponse.status, 200)
+    const directory: unknown = await directoryResponse.json()
+    assert(isRecord(directory) && Array.isArray(directory.members))
+    const directoryRows: unknown[] = directory.members
+    for (const index of [0, 1, 2, 4, 5, 6, 7, 8]) {
+      const directoryRow = directoryRows.find(
+        (member) => isRecord(member) && member.id === `${dojo}-member-${index}`,
+      )
+      assert(isRecord(directoryRow))
+      assert.equal(byIndex(index)?.status, directoryRow.status)
+    }
+    const pastRange = { ...range, endDate: addDays(today, -1) }
+    const pastPausedQuery = `?startDate=${pastRange.startDate}&endDate=${pastRange.endDate}`
+    const pastRosterResponse = await runtimeFetch(path + pastPausedQuery, { headers })
+    assert.equal(pastRosterResponse.status, 200)
+    const pastRoster = parseAttendanceMembers(
+      await pastRosterResponse.json(),
+      dojo,
+      pastRange,
+      '',
+      true,
+    )
+    const paused = pastRoster.members.find((member) => member.memberId === `${dojo}-member-4`)
+    assert.equal(paused?.status, 'paused')
+    const pausedDetails = await runtimeFetch(
+      `/api/admin/dojos/${dojo}/members/${dojo}-member-4/attendances/range${pastPausedQuery}`,
+      { headers },
+    )
+    assert.equal(pausedDetails.status, 200)
+    assert.equal(
+      parseAttendanceMemberRange(await pausedDetails.json(), dojo, `${dojo}-member-4`, pastRange)
+        .entries.length,
+      paused?.count,
+    )
     const literal = await read(`${query}&q=${encodeURIComponent('%_\\')}`)
     assert.deepEqual(
       literal.members.map((member) => member.memberId),
-      [`${dojo}-member-97`],
+      [`${dojo}-member-3`],
     )
     const phone = await read(`${query}&q=3333`)
     assert.equal(phone.members.length, 0)
     const expiredZero = await read(`${query}&q=${encodeURIComponent('만료0회')}`)
-    assert.equal(expiredZero.members.length, 1)
-    assert.equal(expiredZero.members[0].count, 0)
-    assert.equal(expiredZero.members[0].expired, true)
+    assert.equal(expiredZero.members.length, 0)
+    assert(all.members.every((member) => typeof member.count === 'number' && member.count > 0))
     const hiddenZero = await read(
       `${query}&q=${encodeURIComponent('만료0회')}&includeExpired=false`,
     )
@@ -792,6 +882,10 @@ async function verifyAttendanceMembersRuntime(
       assert(isRecord(failure) && failure.code === 'INVALID_INPUT' && !('members' in failure))
     }
   } finally {
+    await database
+      .prepare('DELETE FROM membership_pauses WHERE dojo_id=? AND id=?')
+      .bind(dojo, `${dojo}-status-pause`)
+      .run()
     await database
       .prepare(
         'UPDATE members SET current_period_id=NULL WHERE dojo_id=? AND current_period_id LIKE ?',

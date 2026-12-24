@@ -119,13 +119,16 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
       q: url.searchParams.get('q') ?? '',
       includeExpired: url.searchParams.get('includeExpired') !== 'false',
       ...(url.searchParams.has('selectedMemberId') ? { excludedSelectedMemberId: null } : {}),
-      members: Array.from({ length: 21 }, (_, index) => ({
-        memberId: `synthetic-member-${index}`,
-        name: `가상 출석 ${index}`,
-        phoneLast4: '1234',
-        count: requested.startDate <= TODAY && TODAY <= requested.endDate ? 1 : 0,
-        expired: false,
-      })),
+      members: Array.from(
+        { length: requested.startDate <= TODAY && TODAY <= requested.endDate ? 21 : 0 },
+        (_, index) => ({
+          memberId: `synthetic-member-${index}`,
+          name: `가상 출석 ${index}`,
+          phoneLast4: '1234',
+          count: 1,
+          expired: false,
+        }),
+      ),
     }
     return route.fulfill({ json: result })
   })
@@ -251,8 +254,8 @@ test('인증 관리자 선택·기간·회원 페이지 컨트롤의 공통 스�
 
   await date.fill('2026-10-08')
   await expect(period).toHaveValue('custom')
-  await expect(attendance.getByRole('button', { name: /출석 기록 보기$/ })).toHaveCount(21)
-  await expect(attendance.getByText('0회', { exact: true })).toHaveCount(21)
+  await expect(attendance.getByRole('button', { name: /출석 기록 보기$/ })).toHaveCount(0)
+  await expect(attendance.getByText('검색 결과가 없습니다.', { exact: true })).toBeVisible()
   await expect
     .poll(() => Object.fromEntries(new URLSearchParams(attendanceQueries.at(-1) ?? '')))
     .toMatchObject({ startDate: '2026-10-08', endDate: '2026-10-08', includeExpired: 'false' })

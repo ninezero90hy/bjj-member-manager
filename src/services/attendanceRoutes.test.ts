@@ -67,12 +67,12 @@ const SELECTED_MEMBERS_RESULT: AttendanceMembersResult = {
       memberId: 'synthetic-member',
       name: '가상 회원',
       phoneLast4: '1234',
-      count: 0,
+      count: 1,
       expired: false,
     },
   ],
 }
-const SELECTED_MEMBER_RESULT: AttendanceMemberRange = {
+const EMPTY_SELECTED_MEMBER_RESULT: AttendanceMemberRange = {
   ...MEMBER_RESULT,
   startDate: SELECTED_MEMBERS_RESULT.startDate,
   endDate: SELECTED_MEMBERS_RESULT.endDate,
@@ -80,7 +80,7 @@ const SELECTED_MEMBER_RESULT: AttendanceMemberRange = {
 const SELECTED_MEMBERS_SEARCH =
   '?resource=members&revision=3&period=3m&q=&includeExpired=true&selectedMemberId=synthetic-member'
 const DETAIL_WITH_ATTENDANCE: AttendanceMemberRange = {
-  ...SELECTED_MEMBER_RESULT,
+  ...EMPTY_SELECTED_MEMBER_RESULT,
   entries: [
     {
       id: 'synthetic-attendance',
@@ -94,6 +94,7 @@ const DETAIL_WITH_ATTENDANCE: AttendanceMemberRange = {
     },
   ],
 }
+const SELECTED_MEMBER_RESULT = DETAIL_WITH_ATTENDANCE
 const INVALID_QUERIES: { reason: string; search: string }[] = [
   { reason: '중복 이름', search: '?resource=members&q=가상&q=다른' },
   { reason: '무효 만료조건', search: '?resource=members&includeExpired=0' },
@@ -258,10 +259,13 @@ describe('출석 브라우저 loader', () => {
   it.each([
     {
       reason: '횟수',
-      detail: DETAIL_WITH_ATTENDANCE,
+      detail: {
+        ...DETAIL_WITH_ATTENDANCE,
+        entries: [...DETAIL_WITH_ATTENDANCE.entries, ...DETAIL_WITH_ATTENDANCE.entries],
+      },
       confirmed: {
         ...SELECTED_MEMBERS_RESULT,
-        members: SELECTED_MEMBERS_RESULT.members.map((member) => ({ ...member, count: 1 })),
+        members: SELECTED_MEMBERS_RESULT.members.map((member) => ({ ...member, count: 2 })),
       },
     },
     {
@@ -307,7 +311,7 @@ describe('출석 브라우저 loader', () => {
 
   it('재확인 뒤에도 불일치하면 두 번 조회 상한에서 전체 오류를 반환한다', async () => {
     vi.mocked(attendanceMembers.loadAttendanceMembers).mockResolvedValue(SELECTED_MEMBERS_RESULT)
-    vi.mocked(attendance.loadMemberAttendanceRange).mockResolvedValue(DETAIL_WITH_ATTENDANCE)
+    vi.mocked(attendance.loadMemberAttendanceRange).mockResolvedValue(EMPTY_SELECTED_MEMBER_RESULT)
 
     const result = await loadAttendanceRoute(args(SELECTED_MEMBERS_SEARCH))
 

@@ -1,3 +1,5 @@
+import { QueryFailureNotice } from '../components/QueryFailureNotice'
+import { todayInSeoul } from '../domain/membership'
 import { InfoNotice } from '../components/InfoNotice'
 import { useAttendanceFilterApplication } from '../hooks/useAttendanceFilterApplication'
 import { useLoaderData } from 'react-router'
@@ -9,7 +11,7 @@ import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
 import { Input } from '../components/ui/input'
 import { TabsList, TabsTrigger } from '../components/ui/tabs'
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { AttendanceChangesPanel } from './AttendanceChangesPanel'
 import { useAdminAttendance } from '../hooks/useAdminAttendance'
 import { useAdminAuth } from '../hooks/useAdminAuth'
@@ -42,6 +44,8 @@ function BranchAttendancePanel() {
   const loaded = useLoaderData<AttendanceRouteData>()
   const initial = loaded.resource === 'members' ? loaded : undefined
   const [selectedMember, setSelectedMember] = useState<AttendanceMember | null>(null)
+  const clearSelection = useCallback(() => setSelectedMember(null), [])
+  const [retryRevision, setRetryRevision] = useState<number>()
   const {
     draft,
     setDraft,
@@ -55,7 +59,7 @@ function BranchAttendancePanel() {
     nameError,
     retry,
     refreshRange,
-  } = useAttendanceFilterApplication(branch.id, initial, selectedMember?.memberId)
+  } = useAttendanceFilterApplication(branch.id, initial, selectedMember?.memberId, clearSelection)
   const [lastResult, setLastResult] = useState<{
     result: AttendanceMembersQueryResult
     epoch: number
@@ -74,34 +78,27 @@ function BranchAttendancePanel() {
       ? lastResult
       : undefined
   const summaryResult = current.result ?? scopedResult?.result
-  const serverToday = summaryResult?.today
+  const serverToday = summaryResult?.today ?? todayInSeoul()
   const appliedPresetMatches =
     'period' in applied.selection && applied.selection.period === draft.period
   const confirmedRange =
     !waiting && appliedPresetMatches ? (current.result ?? applied.refreshRange) : undefined
   const presetRange =
-    serverToday && draft.period !== 'custom'
+    draft.period !== 'custom'
       ? (confirmedRange ?? resolveAttendanceRange({ period: draft.period }, serverToday))
       : undefined
   const displayedDraft = presetRange
     ? { ...draft, startDate: presetRange.startDate, endDate: presetRange.endDate }
     : draft
-  const readyToApply = !composing && !startError && !endError && !nameError
-  const summaryEnabled = readyToApply && !waiting && !current.loading && !current.error
+  const summaryEnabled = !waiting && !current.loading && !current.error
+  if (current.error && selectedMember) setSelectedMember(null)
   if (summaryEnabled && current.result && selectedMember) {
-    const currentSelectedMember = current.result.members.find(
-      (member) => member.memberId === selectedMember.memberId,
-    )
-    if (
-      current.result.excludedSelectedMemberId === selectedMember.memberId ||
-      current.result.excludedSelectedProductMemberId === selectedMember.memberId ||
-      (!applied.filters.q && applied.filters.productIds?.length && !currentSelectedMember)
-    )
-      setSelectedMember(null)
-    if (currentSelectedMember && currentSelectedMember !== selectedMember)
-      setSelectedMember(currentSelectedMember)
+    const currentSelectedMember =
+      current.result.members.find((member) => member.memberId === selectedMember.memberId) ?? null
+    if (currentSelectedMember !== selectedMember) setSelectedMember(currentSelectedMember)
   }
   const pending = waiting || current.loading
+  const retrying = pending && retryRevision === applied.revision && !waiting
   const { sort, setSort } = useMemberSort()
   const sortableMembers =
     summaryResult?.members.map((member) => ({
@@ -125,17 +122,21 @@ function BranchAttendancePanel() {
   }
 
   function renderQueryStatus() {
-    if (startError || endError || nameError || composing) return null
-    if (pending) return <p role="status">출석 기록을 불러오는 중입니다.</p>
-    if (current.error)
+    if (current.error || retrying)
       return (
-        <>
-          <p role="alert">{current.error}</p>
-          <Button size="lg" variant="outline" type="button" onClick={retry}>
-            출석 다시 조회
-          </Button>
-        </>
+        <QueryFailureNotice
+          message="출석 기록을 불러오지 못했습니다."
+          detail={current.invalidProductFilter ? current.error : undefined}
+          pending={retrying}
+          disabled={pending || Boolean(startError || endError || nameError || composing)}
+          onRetry={() => {
+            clearSelection()
+            setRetryRevision(applied.revision + 1)
+            retry()
+          }}
+        />
       )
+    if (pending) return <p role="status">출석 기록을 불러오는 중입니다.</p>
     return null
   }
 
@@ -163,12 +164,11 @@ function BranchAttendancePanel() {
             조회 기간
             <SelectControl
               value={displayedDraft.period}
-              disabled={!serverToday}
               onChange={(event) => {
                 const selected = PERIOD_OPTIONS.find(
                   (option) => option.value === event.target.value,
                 )
-                if (!selected || !serverToday) return
+                if (!selected) return
                 const dates =
                   selected.value === 'custom'
                     ? { startDate: displayedDraft.startDate, endDate: displayedDraft.endDate }
@@ -197,7 +197,6 @@ function BranchAttendancePanel() {
               type="date"
               aria-label="시작일"
               required
-              disabled={!serverToday}
               value={displayedDraft.startDate}
               aria-invalid={Boolean(startError)}
               aria-describedby={startError ? 'attendance-start-error' : undefined}
@@ -222,7 +221,6 @@ function BranchAttendancePanel() {
               type="date"
               aria-label="종료일"
               required
-              disabled={!serverToday}
               value={displayedDraft.endDate}
               aria-invalid={Boolean(endError)}
               aria-describedby={endError ? 'attendance-end-error' : undefined}
@@ -265,12 +263,17 @@ function BranchAttendancePanel() {
               </span>
             )}
           </label>
-          <AttendanceProductFilter
-            branchId={branch.id}
-            value={displayedDraft.productIds}
-            descriptionId={productHintId}
-            onChange={(productIds) => setDraft({ ...displayedDraft, productIds })}
-          />
+          <div className="attendance-product-filter-group">
+            <AttendanceProductFilter
+              branchId={branch.id}
+              value={displayedDraft.productIds}
+              descriptionId={productHintId}
+              onChange={(productIds) => setDraft({ ...displayedDraft, productIds })}
+            />
+            <InfoNotice className="attendance-product-hint" id={productHintId}>
+              조회 기간에 선택한 상품으로 출석한 회원을 표시합니다.
+            </InfoNotice>
+          </div>
           <div className="date-filter-field">
             <span>회원권 상태</span>
             <label className="attendance-expired-field">
@@ -291,9 +294,6 @@ function BranchAttendancePanel() {
             attendance
             disabled={!summaryResult || !summaryEnabled}
           />
-          <InfoNotice className="attendance-product-hint" id={productHintId}>
-            조회 기간에 선택한 상품으로 출석한 회원을 표시합니다.
-          </InfoNotice>
         </form>
         {renderQueryStatus()}
         {summaryResult && (

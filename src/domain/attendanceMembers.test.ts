@@ -11,7 +11,7 @@ const RESULT: AttendanceMembersResult = {
   ...FILTERS,
   members: [
     { memberId: 'expired', name: '가상 동명', phoneLast4: '1234', count: 5, expired: true },
-    { memberId: 'zero', name: '가상 동명', phoneLast4: '1234', count: 0, expired: false },
+    { memberId: 'active', name: '가상 동명', phoneLast4: '1234', count: 1, expired: false },
   ],
 }
 function parse(value: unknown, filters = FILTERS) {
@@ -25,7 +25,7 @@ function parse(value: unknown, filters = FILTERS) {
 }
 
 describe('서버 출석 회원 목록 검증', () => {
-  it('서버 확정 기간·기준일·조건과 ID별 0회·만료를 그대로 유지한다', () => {
+  it('서버 확정 기간·기준일·조건과 ID별 출석 횟수·만료를 그대로 유지한다', () => {
     expect(parse(RESULT)).toEqual(RESULT)
     expect(parse(RESULT, { ...FILTERS, q: '  가상  ' })).toEqual(RESULT)
     expect(parse({ ...RESULT, members: [] }).members).toEqual([])
@@ -47,9 +47,12 @@ describe('서버 출석 회원 목록 검증', () => {
 
   it.each([
     { count: -1 },
+    { count: 0 },
     { count: 0.5 },
     { count: Number.MAX_SAFE_INTEGER + 1 },
     { expired: 'false' },
+    { status: 'unknown' },
+    { status: 'active' },
     { phoneLast4: '12345' },
     { phoneLast4: undefined },
     { memberId: '' },
@@ -68,6 +71,14 @@ describe('서버 출석 회원 목록 검증', () => {
         { ...FILTERS, includeExpired: false },
       ).members,
     ).toEqual([RESULT.members[1]])
+  })
+
+  it('현재 상태와 만료 여부가 일치하면 공통 태그에 사용할 상태를 보존한다', () => {
+    const members = [
+      { ...RESULT.members[0], status: 'expired' },
+      { ...RESULT.members[1], status: 'paused' },
+    ]
+    expect(parse({ ...RESULT, members }).members).toEqual(members)
   })
 
   it('프리셋은 브라우저 날짜 대신 응답의 한국 날짜로 대조한다', () => {
