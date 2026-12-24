@@ -204,7 +204,7 @@ test('빠른 조회는 막대 없이 바로 시작·완료하고 다음 느린 �
   }
 })
 
-test('회원 목록 조회 실패는 전역 로딩을 종료하고 기존 오류 안내를 유지한다', async ({ page }) => {
+test('회원 목록 조회 실패는 전역 로딩을 종료하고 다시 조회를 안내한다', async ({ page }) => {
   await mockAuthentication(page, syntheticSession(new Date()))
   const members = await delayedResponse(
     page,
@@ -217,9 +217,9 @@ test('회원 목록 조회 실패는 전역 로딩을 종료하고 기존 오류
     await expect.poll(members.requests).toBeGreaterThan(0)
     const progress = await expectLoading(page)
     members.release()
-    await expect(page.getByRole('alert')).toHaveText(
-      '회원 정보를 불러오지 못했습니다. 잠시 후 조회를 다시 시도해주세요.',
-    )
+    const failureNotice = page.getByRole('alert')
+    await expect(failureNotice).toContainText('회원 목록을 불러오지 못했습니다.')
+    await expect(failureNotice.getByRole('button', { name: '다시 조회' })).toBeEnabled()
     await expect(progress).toHaveCount(0)
     await expect(page.getByRole('heading', { name: '검색 결과가 없습니다' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: '회원 등록', exact: true })).toBeDisabled()
