@@ -361,7 +361,7 @@ export function RegisteredKiosk({
               tone="error"
               role={exhausted ? 'alert' : undefined}
             >
-              현재 회원권으로는 출석할 수 없습니다.
+              이 회원권으로 출석할 수 없습니다.
               <br />
               출석은 저장되지 않았습니다.
               {exhausted && (
