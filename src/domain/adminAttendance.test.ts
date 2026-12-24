@@ -149,12 +149,12 @@ const attendanceMembersResult: AttendanceMembers = {
   q: '동명',
   includeExpired: true,
   members: [
-    { memberId: 'one', name: '동명이인', phoneLast4: '0001', count: 0, expired: true },
+    { memberId: 'one', name: '동명이인', phoneLast4: '0001', count: 1, expired: true },
     { memberId: 'two', name: '동명이인', phoneLast4: '0001', count: 2, expired: false },
   ],
 }
 
-test('출석 회원 응답은 조건·동명이인·0회와 빈 결과를 보존한다', () => {
+test('출석 회원 응답은 조건·동명이인·만료와 빈 결과를 보존한다', () => {
   expect(
     parseAttendanceMembers(attendanceMembersResult, 'dojo', { period: '1m' }, ' 동명 ', true),
   ).toEqual(attendanceMembersResult)

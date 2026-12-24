@@ -589,14 +589,13 @@ async function verifyAttendanceMembersRuntime(
         { memberId: `${dojo}-member-0`, count: 27, expired: true },
         { memberId: `${dojo}-member-1`, count: 1, expired: false },
         { memberId: `${dojo}-member-2`, count: 1, expired: false },
-        { memberId: `${dojo}-member-99`, count: 0, expired: false },
       ],
     )
     assert(included.members.every((member) => member.phoneLast4 === '3333'))
     const excluded = await read(`${query}&q=${encodeURIComponent('동명이인')}&includeExpired=false`)
     assert.equal(excluded.body.includeExpired, false)
     assert(!excluded.members.some((member) => member.memberId === `${dojo}-member-0`))
-    assert.equal(excluded.members.length, 3)
+    assert.equal(excluded.members.length, 2)
     assert(!('excludedSelectedMemberId' in excluded.body))
     const selectedExpired = await read(
       `${query}&q=${encodeURIComponent('동명이인')}&includeExpired=false&selectedMemberId=${dojo}-member-0`,
@@ -693,9 +692,8 @@ async function verifyAttendanceMembersRuntime(
     const phone = await read(`${query}&q=3333`)
     assert.equal(phone.members.length, 0)
     const expiredZero = await read(`${query}&q=${encodeURIComponent('만료0회')}`)
-    assert.equal(expiredZero.members.length, 1)
-    assert.equal(expiredZero.members[0].count, 0)
-    assert.equal(expiredZero.members[0].expired, true)
+    assert.equal(expiredZero.members.length, 0)
+    assert(all.members.every((member) => typeof member.count === 'number' && member.count > 0))
     const hiddenZero = await read(
       `${query}&q=${encodeURIComponent('만료0회')}&includeExpired=false`,
     )

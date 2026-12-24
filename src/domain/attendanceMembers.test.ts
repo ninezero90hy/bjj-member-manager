@@ -11,7 +11,7 @@ const RESULT: AttendanceMembersResult = {
   ...FILTERS,
   members: [
     { memberId: 'expired', name: '가상 동명', phoneLast4: '1234', count: 5, expired: true },
-    { memberId: 'zero', name: '가상 동명', phoneLast4: '1234', count: 0, expired: false },
+    { memberId: 'active', name: '가상 동명', phoneLast4: '1234', count: 1, expired: false },
   ],
 }
 function parse(value: unknown, filters = FILTERS) {
@@ -25,7 +25,7 @@ function parse(value: unknown, filters = FILTERS) {
 }
 
 describe('서버 출석 회원 목록 검증', () => {
-  it('서버 확정 기간·기준일·조건과 ID별 0회·만료를 그대로 유지한다', () => {
+  it('서버 확정 기간·기준일·조건과 ID별 출석 횟수·만료를 그대로 유지한다', () => {
     expect(parse(RESULT)).toEqual(RESULT)
     expect(parse(RESULT, { ...FILTERS, q: '  가상  ' })).toEqual(RESULT)
     expect(parse({ ...RESULT, members: [] }).members).toEqual([])
@@ -47,6 +47,7 @@ describe('서버 출석 회원 목록 검증', () => {
 
   it.each([
     { count: -1 },
+    { count: 0 },
     { count: 0.5 },
     { count: Number.MAX_SAFE_INTEGER + 1 },
     { expired: 'false' },

@@ -147,7 +147,6 @@ export async function verifyAttendanceCalendarRuntime(
   for (const [id, count] of [
     ['calendar-kim-five', 5],
     ['calendar-kim-four', 4],
-    ['calendar-zero', 0],
   ] as const) {
     assert.equal(roster.find((member) => member.memberId === memberId(id))?.count, count)
   }
@@ -159,6 +158,7 @@ export async function verifyAttendanceCalendarRuntime(
     roster.find((member) => member.memberId === memberId('calendar-kim-four'))?.phoneLast4,
     '5678',
   )
+  assert(!roster.some((member) => member.memberId === memberId('calendar-zero')))
   const searchResponse = await runtimeFetch(
     `${base}/members?q=${encodeURIComponent('박서연')}&status=all`,
     { headers },

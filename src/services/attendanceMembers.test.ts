@@ -11,7 +11,13 @@ const RESULT: AttendanceMembersResult = {
   q: '가상',
   includeExpired: false,
   members: [
-    { memberId: 'synthetic-zero', name: '가상 0회', phoneLast4: '1234', count: 0, expired: false },
+    {
+      memberId: 'synthetic-member',
+      name: '가상 회원',
+      phoneLast4: '1234',
+      count: 1,
+      expired: false,
+    },
   ],
 }
 function load(signal?: AbortSignal) {
@@ -84,7 +90,7 @@ describe('선택 회원 만료 판정', () => {
     expect(String(fetch.mock.calls[0]?.[0])).toContain('selectedMemberId=selected')
   })
 
-  it('검색 결과 밖의 이용 중인 선택은 해제하지 않는다', async () => {
+  it('별도 상세 조회 판정에서 만료 제외 사유가 없으면 null을 보존한다', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(Response.json({ ...RESULT, excludedSelectedMemberId: null })),

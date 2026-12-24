@@ -97,7 +97,7 @@ export async function readAdminAttendanceMembers(
           WHERE m.dojo_id=? AND (m.name LIKE ? ESCAPE '\\' OR m.id=?) AND ${CURRENT_MEMBER_ACTOR}
         ), candidates AS (
           SELECT selected.*, CASE WHEN ? = '[]' OR (
-            selected.contractType IS NOT NULL AND EXISTS (
+            EXISTS (
               SELECT 1 FROM attendances matched
               WHERE matched.dojo_id=selected.dojo_id AND matched.member_id=selected.id
                 AND matched.attendance_date BETWEEN ? AND ?
@@ -114,7 +114,7 @@ export async function readAdminAttendanceMembers(
           ON a.dojo_id=m.dojo_id AND a.member_id=m.id AND a.attendance_date>=? AND a.attendance_date<=?
         WHERE (m.matchesName=1 AND m.matchesProduct=1 AND (?=1 OR m.expired=0)) OR m.id=?
         GROUP BY m.id,m.name,m.phone_last4,m.withdrawn_at,m.expired
-        HAVING m.withdrawn_at IS NULL OR COUNT(a.id)>0
+        HAVING COUNT(a.id)>0 OR (m.id=? AND m.withdrawn_at IS NULL)
         ORDER BY count DESC,m.name COLLATE BINARY,m.id COLLATE BINARY`,
       )
       .bind(
@@ -136,6 +136,7 @@ export async function readAdminAttendanceMembers(
         range.endDate,
         includeExpired ? 1 : 0,
         selectedMemberId,
+        selectedMemberId,
       ),
   ])
   if (results.some((result) => !result.success)) throw new Error('출석 회원 조회 실패')
@@ -156,7 +157,10 @@ export async function readAdminAttendanceMembers(
   const members = candidates
     .filter(
       (row) =>
-        row.matchesName === 1 && row.matchesProduct === 1 && (includeExpired || row.expired === 0),
+        row.count > 0 &&
+        row.matchesName === 1 &&
+        row.matchesProduct === 1 &&
+        (includeExpired || row.expired === 0),
     )
     .map((row): AttendanceMembers['members'][number] => {
       const {

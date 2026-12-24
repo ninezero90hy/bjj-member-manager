@@ -374,7 +374,7 @@ export function parseAttendanceMembers(
       !/^\d{4}$/.test(phoneLast4) ||
       typeof row.count !== 'number' ||
       !Number.isSafeInteger(row.count) ||
-      row.count < 0 ||
+      row.count < 1 ||
       typeof row.expired !== 'boolean' ||
       (!includeExpired && row.expired)
     )

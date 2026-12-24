@@ -510,8 +510,6 @@ export function AttendanceSummaryPanel({
   if (!enabled) return null
 
   function renderMembers() {
-    if (members.length === 0 && !result.q && result.includeExpired && !result.productIds?.length)
-      return <p>등록된 회원과 출석 기록이 없습니다.</p>
     if (members.length === 0) return <p>검색 결과가 없습니다.</p>
 
     return (
