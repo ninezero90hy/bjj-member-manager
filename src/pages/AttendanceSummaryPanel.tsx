@@ -1,6 +1,6 @@
 import { TruncatedText } from '../components/TruncatedText'
 import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../domain/membershipProductTerms'
-import { BusinessStatusBadge } from '../components/ui/badge'
+import { AdminStatusBadge } from '../components/shared'
 import { InfoNotice } from '../components/InfoNotice'
 import { Button } from '../components/ui/button'
 import {
@@ -575,7 +575,8 @@ export function AttendanceSummaryPanel({
               const selected = member.memberId === selectedId
               const descriptions = [`attendance-count-${member.memberId}`]
               if (member.contract) descriptions.push(`attendance-terms-${member.memberId}`)
-              if (member.expired) descriptions.push(`attendance-expired-${member.memberId}`)
+              const status = member.status ?? (member.expired ? 'expired' : undefined)
+              if (status) descriptions.push(`attendance-status-${member.memberId}`)
               const selectionKey = `${result.branchId}:${member.memberId}:${result.startDate}:${result.endDate}`
               function synchronizeCounts() {
                 if (synchronizationAttempts.current.has(selectionKey)) return
@@ -631,17 +632,11 @@ export function AttendanceSummaryPanel({
                           </span>
                         )}
                       </span>
-                      <span>
-                        {member.expired ? (
-                          <BusinessStatusBadge
-                            id={`attendance-expired-${member.memberId}`}
-                            tone="warning"
-                          >
-                            만료
-                          </BusinessStatusBadge>
-                        ) : (
-                          '—'
-                        )}
+                      <span
+                        className="attendance-member-status"
+                        id={`attendance-status-${member.memberId}`}
+                      >
+                        {status ? <AdminStatusBadge status={status} /> : '—'}
                       </span>
                       <span
                         id={`attendance-count-${member.memberId}`}

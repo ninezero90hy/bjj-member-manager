@@ -1,3 +1,4 @@
+import { MEMBER_STATES, type MemberState } from './memberManagement.ts'
 import { parseSortFields, type SortFields } from './memberSort.ts'
 import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from './membershipProductTerms.ts'
 import { addDays, calendarMonthsBefore, todayInSeoul } from './membership.ts'
@@ -75,6 +76,7 @@ export type AttendanceMembers = {
     phoneLast4: string
     count: number
     expired: boolean
+    status?: MemberState
     contract?: AttendanceContract
   })[]
 }
@@ -368,6 +370,7 @@ export function parseAttendanceMembers(
     const memberId = text(row.memberId)
     const name = text(row.name)
     const phoneLast4 = text(row.phoneLast4)
+    const status = MEMBER_STATES.find((state) => state === row.status)
     if (
       !memberId.trim() ||
       !name.trim() ||
@@ -376,6 +379,7 @@ export function parseAttendanceMembers(
       !Number.isSafeInteger(row.count) ||
       row.count < 1 ||
       typeof row.expired !== 'boolean' ||
+      (row.status !== undefined && (!status || (status === 'expired') !== row.expired)) ||
       (!includeExpired && row.expired)
     )
       throw new RangeError('출석 회원 집계를 확인해주세요.')
@@ -386,6 +390,7 @@ export function parseAttendanceMembers(
       phoneLast4,
       count: row.count,
       expired: row.expired,
+      ...(status ? { status } : {}),
       ...(row.contract === undefined ? {} : { contract: parseAttendanceContract(row.contract) }),
     }
   })

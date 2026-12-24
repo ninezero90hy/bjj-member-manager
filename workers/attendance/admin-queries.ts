@@ -1,5 +1,6 @@
 import { scheduleWeeklyDays } from '../memberships/schedules.ts'
 import { ATTENDANCE_PRODUCT_FILTER_ERROR } from '../../src/domain/attendanceMembers.ts'
+import { MEMBER_STATES, type MemberState } from '../../src/domain/memberManagement.ts'
 import type { D1Database } from '@cloudflare/workers-types'
 import {
   type AttendanceEntry,
@@ -22,7 +23,7 @@ type AttendanceDirectoryRow = {
   name: string
   phoneLast4: string
   count: number
-  expired: number
+  status: MemberState
   contractType: 'months' | 'sessions' | null
   weeklyAttendanceDays: number | null
   remainingSessions: number | null
@@ -89,7 +90,7 @@ export async function readAdminAttendanceMembers(
         `WITH selected AS (
           SELECT m.id,m.dojo_id,m.name,m.phone_last4,m.withdrawn_at,m.registered_date,m.updated_at,
             CASE WHEN m.name LIKE ? ESCAPE '\\' THEN 1 ELSE 0 END AS matchesName,
-            CASE WHEN (${CURRENT_MEMBER_STATUS})='expired' THEN 1 ELSE 0 END AS expired,
+            ${CURRENT_MEMBER_STATUS} AS status,
             p.membership_type AS contractType, (SELECT ${scheduleWeeklyDays('observed.today')} FROM (SELECT ? AS today) observed) AS weeklyAttendanceDays,
             p.remaining_sessions AS remainingSessions
           FROM members m LEFT JOIN membership_periods p
@@ -108,12 +109,12 @@ export async function readAdminAttendanceMembers(
         )
         SELECT m.id AS memberId,m.name,m.phone_last4 AS phoneLast4,
           COUNT(a.id) AS count, MAX(a.attendance_date) AS lastAttendanceDate,
-          m.registered_date AS registeredDate, m.updated_at AS updatedAt, m.expired,m.contractType,m.weeklyAttendanceDays,m.remainingSessions,
+          m.registered_date AS registeredDate, m.updated_at AS updatedAt, m.status,m.contractType,m.weeklyAttendanceDays,m.remainingSessions,
           m.matchesName,m.matchesProduct
         FROM candidates m LEFT JOIN attendances a
           ON a.dojo_id=m.dojo_id AND a.member_id=m.id AND a.attendance_date>=? AND a.attendance_date<=?
-        WHERE (m.matchesName=1 AND m.matchesProduct=1 AND (?=1 OR m.expired=0)) OR m.id=?
-        GROUP BY m.id,m.name,m.phone_last4,m.withdrawn_at,m.expired
+        WHERE (m.matchesName=1 AND m.matchesProduct=1 AND (?=1 OR m.status<>'expired')) OR m.id=?
+        GROUP BY m.id,m.name,m.phone_last4,m.withdrawn_at,m.status
         HAVING COUNT(a.id)>0 OR (m.id=? AND m.withdrawn_at IS NULL)
         ORDER BY count DESC,m.name COLLATE BINARY,m.id COLLATE BINARY`,
       )
@@ -146,12 +147,13 @@ export async function readAdminAttendanceMembers(
   if (access.unknownProducts !== 0)
     throw new AuthError('INVALID_ATTENDANCE_PRODUCT', ATTENDANCE_PRODUCT_FILTER_ERROR)
   const candidates = results[1].results.map((row) => {
-    if ('allowed' in row || (row.expired !== 0 && row.expired !== 1))
+    if ('allowed' in row || !MEMBER_STATES.includes(row.status))
       throw new Error('출석 회원 조회 형식 오류')
     return row
   })
   const selected = candidates.find((row) => row.memberId === selectedMemberId)
-  const excludedExpired = !includeExpired && selected?.expired === 1 ? selected.memberId : null
+  const excludedExpired =
+    !includeExpired && selected?.status === 'expired' ? selected.memberId : null
   const excludedProduct =
     !excludedExpired && selected?.matchesProduct === 0 ? selected.memberId : undefined
   const members = candidates
@@ -160,19 +162,18 @@ export async function readAdminAttendanceMembers(
         row.count > 0 &&
         row.matchesName === 1 &&
         row.matchesProduct === 1 &&
-        (includeExpired || row.expired === 0),
+        (includeExpired || row.status !== 'expired'),
     )
     .map((row): AttendanceMembers['members'][number] => {
       const {
         contractType,
         weeklyAttendanceDays,
         remainingSessions,
-        expired,
         matchesName: _matchesName,
         matchesProduct: _matchesProduct,
         ...member
       } = row
-      const listed = { ...member, expired: expired === 1 }
+      const listed = { ...member, expired: member.status === 'expired' }
       if (contractType === null) return listed
       if (contractType === 'months' && weeklyAttendanceDays !== null)
         return { ...listed, contract: { type: contractType, weeklyAttendanceDays } }
