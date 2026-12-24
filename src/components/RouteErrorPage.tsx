@@ -1,3 +1,4 @@
+import { InfoNotice } from './InfoNotice'
 import { Button } from './ui/button'
 import { Card } from './ui/card'
 import { Link, matchPath, useLocation, useRevalidator } from 'react-router'
@@ -14,7 +15,9 @@ export function RouteErrorPage({ admin = false }: { admin?: boolean }) {
       }
     >
       <h1>화면을 표시하지 못했습니다</h1>
-      <p role="alert">다시 조회하거나 다른 메뉴를 선택해주세요.</p>
+      <InfoNotice role="alert" tone="error">
+        다시 조회하거나 다른 메뉴를 선택해주세요.
+      </InfoNotice>
       <div className="toolbar">
         {admin ? (
           <>

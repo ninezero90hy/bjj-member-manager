@@ -1,3 +1,4 @@
+import { InfoNotice } from '../components/InfoNotice'
 import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { CircleAlert } from 'lucide-react'
@@ -48,7 +49,7 @@ export function DeviceCredentialPanel({
     expiresAt: string | null
   }>()
   const [codeReplaced, setCodeReplaced] = useState(false)
-  const [copyMessage, setCopyMessage] = useState('')
+  const [copyResult, setCopyResult] = useState<'copied' | 'failed'>()
   const connectionCode = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
     if (!open || !saved) return
@@ -95,20 +96,21 @@ export function DeviceCredentialPanel({
   async function copyCode() {
     try {
       await navigator.clipboard.writeText(credential)
-      setCopyMessage('연결 코드를 복사했습니다.')
+      setCopyResult('copied')
     } catch {
       connectionCode.current?.focus()
       connectionCode.current?.select()
-      setCopyMessage('자동으로 복사하지 못했습니다. 선택된 코드를 직접 복사해주세요.')
+      setCopyResult('failed')
     }
   }
   function renderContent() {
     if (saved && codeReplaced)
       return (
         <>
-          <p role="status">
-            이 코드는 다시 교체됐거나 기기가 해제됐습니다. 목록에서 상태를 확인해 주세요.
-          </p>
+          <InfoNotice role="status" tone="warning">
+            이 코드는 다시 교체됐거나 기기가 해제됐습니다.
+            <br /> 목록에서 상태를 확인해 주세요.
+          </InfoNotice>
           <div className="admin-action-footer">
             <Button size="lg" type="button" onClick={closeDialog}>
               닫기
@@ -157,11 +159,17 @@ export function DeviceCredentialPanel({
               복사
             </Button>
           </div>
-          {copyMessage && (
-            <p className="helper-text" role="status">
-              {copyMessage}
-            </p>
-          )}
+          <div role="status" className="device-copy-status">
+            {copyResult === 'copied' && (
+              <InfoNotice tone="success">연결 코드를 복사했습니다.</InfoNotice>
+            )}
+            {copyResult === 'failed' && (
+              <InfoNotice tone="warning">
+                자동으로 복사하지 못했습니다.
+                <br /> 선택된 코드를 직접 복사해주세요.
+              </InfoNotice>
+            )}
+          </div>
           <section
             className="device-credential-guide"
             aria-labelledby="device-credential-guide-title"

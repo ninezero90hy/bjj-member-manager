@@ -75,7 +75,7 @@ export function MemberSummaryHeading({
           )}
         {hasCurrentPeriod && !restricted && (
           <MemberOtherActions key={`${member.branchId}:${member.id}`}>
-            {pauseRestriction && <p>예약 휴회로 일부 처리가 제한됩니다.</p>}
+            {pauseRestriction && <InfoNotice>예약 휴회로 일부 처리가 제한됩니다.</InfoNotice>}
             {!isSessions && member.status === 'active' && (
               <MembershipPausePanel
                 key={`pause:${scope}`}

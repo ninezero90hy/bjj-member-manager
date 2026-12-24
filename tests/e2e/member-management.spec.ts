@@ -3666,10 +3666,11 @@ test.describe('브라우저 시간대와 회원 변경 시각', () => {
       has: page.getByRole('rowheader', { name: '메모', exact: true }),
     })
     await expect(note.getByRole('cell')).toHaveText(['—', recordedAt])
+    await expect(page.getByText(`탈퇴 시각: ${displayedAt}.`, { exact: true })).toBeVisible()
     await expect(
-      page.getByText(`탈퇴 시각: ${displayedAt}. 회원 ID와 기존 이력은 보존됩니다.`, {
-        exact: true,
-      }),
+      page
+        .locator('[data-notice-tone=info]')
+        .filter({ hasText: '회원 ID와 기존 이력은 보존됩니다.' }),
     ).toBeVisible()
     await expect(page.getByRole('button', { name: '회원 정보 수정', exact: true })).toBeDisabled()
     await expect(page.getByRole('dialog', { name: '회원 정보 수정', exact: true })).toHaveCount(0)
@@ -7065,7 +7066,11 @@ test('태블릿 지점 불일치와 해제 후 회원 확인은 회원 조회로
   await expect(page.getByRole('region', { name: '등록 기기 회원 조회' })).toHaveCount(0)
   await expect(page.getByLabel('태블릿 연결 코드', { exact: true })).toBeVisible()
   await page.goto('/kiosk/gwangju')
-  await expect(page.getByRole('alert')).toContainText('이 지점의 연결 코드')
+  await expect(page.locator('#kiosk-connection-notice')).toHaveAttribute('data-notice-tone', 'info')
+  await expect(page.getByLabel('태블릿 연결 코드', { exact: true })).toHaveAccessibleDescription(
+    '관리자가 발급한 이 지점의 연결 코드를 입력해주세요.',
+  )
+  await expect(page.getByRole('alert')).toHaveCount(0)
   expect(requests.some((url) => url.endsWith('rouge-gwangju'))).toBe(true)
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(

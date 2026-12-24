@@ -106,7 +106,7 @@
   line-height: 18px;
 }
 
-.attendance-calendar-selection-notice {
+p.admin-info-notice.attendance-calendar-selection-notice {
   margin-bottom: 16px;
   font-size: 13px;
   line-height: 18px;

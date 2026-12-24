@@ -1,3 +1,4 @@
+import { EmptyState } from '../components/shared'
 import { TruncatedText } from '../components/TruncatedText'
 import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { InfoNotice } from '../components/InfoNotice'
@@ -180,27 +181,29 @@ function ProductForm({
                     onChange={(event) => setDraft({ ...draft, durationMonths: event.target.value })}
                   />
                 </label>
-                <label>
-                  주 출석 가능일
-                  <SelectControl
-                    aria-describedby={weeklyDaysHint}
-                    value={draft.weeklyAttendanceDays}
-                    onChange={(event) =>
-                      setDraft({ ...draft, weeklyAttendanceDays: Number(event.target.value) })
-                    }
-                  >
-                    {WEEKLY_ATTENDANCE_DAYS.map((days) => (
-                      <option key={days} value={days}>
-                        {days === UNLIMITED_WEEKLY_ATTENDANCE_DAYS
-                          ? `${days}일 (무제한)`
-                          : `${days}일`}
-                      </option>
-                    ))}
-                  </SelectControl>
-                  <span id={weeklyDaysHint} className="helper-text">
+                <div className="settings-weekly-days-field">
+                  <label>
+                    주 출석 가능일
+                    <SelectControl
+                      aria-describedby={weeklyDaysHint}
+                      value={draft.weeklyAttendanceDays}
+                      onChange={(event) =>
+                        setDraft({ ...draft, weeklyAttendanceDays: Number(event.target.value) })
+                      }
+                    >
+                      {WEEKLY_ATTENDANCE_DAYS.map((days) => (
+                        <option key={days} value={days}>
+                          {days === UNLIMITED_WEEKLY_ATTENDANCE_DAYS
+                            ? `${days}일 (무제한)`
+                            : `${days}일`}
+                        </option>
+                      ))}
+                    </SelectControl>
+                  </label>
+                  <InfoNotice id={weeklyDaysHint} className="field-hint">
                     한국 시간 월요일~일요일 기준
-                  </span>
-                </label>
+                  </InfoNotice>
+                </div>
               </>
             ) : (
               <label>
@@ -367,7 +370,7 @@ function ProductCatalog() {
       )}
       {!error && !result && <p role="status">상품을 불러오는 중입니다.</p>}
       {result && !result.products.length && (
-        <p className="settings-list-empty">등록된 상품이 없습니다. 상품 등록을 눌러주세요.</p>
+        <EmptyState title="등록된 상품이 없습니다.">상품 등록을 눌러주세요.</EmptyState>
       )}
       <div className="settings-list-table">
         <div className="table-scroll" role="region" aria-label="회원권 상품 표 스크롤" tabIndex={0}>

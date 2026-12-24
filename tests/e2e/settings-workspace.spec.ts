@@ -1156,6 +1156,9 @@ test('상품 유형별 입력은 주 출석 가능일과 총 횟수를 구분한
   await expect(dialog.getByLabel('상품명')).toHaveValue('')
   await expect(weeklyDays).toHaveValue('7')
   await expect(weeklyDays).toHaveAccessibleDescription('한국 시간 월요일~일요일 기준')
+  await expect(
+    dialog.locator('[data-notice-tone="info"]').filter({ hasText: '한국 시간 월요일~일요일 기준' }),
+  ).toBeVisible()
   await expect(weeklyDays.locator('option')).toHaveCount(7)
   expect(
     await weeklyDays

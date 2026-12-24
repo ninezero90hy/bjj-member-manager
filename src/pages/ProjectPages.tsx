@@ -1,3 +1,4 @@
+import { InfoNotice } from '../components/InfoNotice'
 import { Card } from '../components/ui/card'
 import { Button } from '../components/ui/button'
 import { Table } from '../components/ui/table'
@@ -96,7 +97,7 @@ function PreviewSettingsPage() {
             <span className="preview-tag">가상 상품</span>
           </div>
           {renderProducts()}
-          <p className="helper-text">예시 상품 · 편집할 수 없습니다.</p>
+          <InfoNotice>예시 상품 · 편집할 수 없습니다.</InfoNotice>
         </section>
       </Card>
       <Card asChild>
@@ -237,7 +238,7 @@ export function NotFoundPage({ admin = false }: { admin?: boolean }) {
     <>
       <p className="eyebrow">404</p>
       <h1>페이지를 찾을 수 없습니다</h1>
-      <p>주소를 확인하거나 도장 현황으로 이동해주세요.</p>
+      <InfoNotice>주소를 확인하거나 도장 현황으로 이동해주세요.</InfoNotice>
     </>
   )
   if (admin)

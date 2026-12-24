@@ -1,3 +1,4 @@
+import { EmptyState } from '../components/shared'
 import { TruncatedText } from '../components/TruncatedText'
 import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
 import { InfoNotice } from '../components/InfoNotice'
@@ -160,15 +161,21 @@ function DeviceAction({
             </label>
           )}
           {device && (
-            <p className="settings-revoke-impact form-field-wide">
-              해제하면 이 태블릿에서 회원 조회와 출석을 할 수 없습니다. 기존 출석 기록은 보존합니다.
-            </p>
+            <InfoNotice
+              id="device-revoke-impact"
+              className="settings-revoke-impact form-field-wide"
+              tone="warning"
+            >
+              해제하면 이 태블릿에서 회원 조회와 출석을 할 수 없습니다.
+              <br /> 기존 출석 기록은 보존합니다.
+            </InfoNotice>
           )}
           <label className="settings-confirmation">
             <input
               type="checkbox"
               required
               checked={confirmed}
+              aria-describedby={device ? 'device-revoke-impact' : undefined}
               onChange={(event) => setConfirmed(event.target.checked)}
             />
             {device ? '기기 해제를 확인했습니다' : '등록할 지점과 기기 이름을 확인했습니다'}
@@ -357,7 +364,9 @@ export function KioskDevicesPanel() {
         </p>
       )}
       {result && !result.devices.length && (
-        <p className="settings-list-empty">등록된 태블릿이 없습니다.</p>
+        <EmptyState title="등록된 태블릿이 없습니다.">
+          태블릿 등록 후 연결 코드를 발급해 해당 지점 태블릿에서 입력해주세요.
+        </EmptyState>
       )}
       <div
         className="table-scroll settings-list-table"
@@ -451,11 +460,6 @@ export function KioskDevicesPanel() {
         <InfoNotice className="settings-list-help">
           연결됨은 현재 코드의 인증 이력이며 실시간 접속 상태는 아닙니다. 최근 사용은 이전 코드의
           이력을 포함할 수 있습니다.
-        </InfoNotice>
-      )}
-      {result && !result.devices.length && (
-        <InfoNotice className="settings-list-help">
-          태블릿 등록 후 연결 코드를 발급해 해당 지점 태블릿에서 입력해주세요.
         </InfoNotice>
       )}
     </section>

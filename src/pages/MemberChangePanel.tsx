@@ -41,9 +41,8 @@ export function MemberChangePanel({
       <Card asChild>
         <section className="panel">
           <h2>탈퇴 회원</h2>
-          <p>
-            탈퇴 시각: {formatKoreanDateTime(member.withdrawnAt)}. 회원 ID와 기존 이력은 보존됩니다.
-          </p>
+          <p>탈퇴 시각: {formatKoreanDateTime(member.withdrawnAt)}.</p>
+          <InfoNotice>회원 ID와 기존 이력은 보존됩니다.</InfoNotice>
         </section>
       </Card>
     )

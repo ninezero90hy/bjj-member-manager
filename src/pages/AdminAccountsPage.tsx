@@ -4,8 +4,8 @@ import { InfoNotice } from '../components/InfoNotice'
 import { BusinessStatusBadge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { Link, useLoaderData, useLocation, useNavigation, useRevalidator } from 'react-router'
 import { SelectControl } from '../components/SelectControl'
 import { AdminActionDialog } from '../components/AdminActionDialog'
@@ -62,33 +62,42 @@ function AdminGrantFields({
   role,
   dojoIds,
   dojos,
+  roleDescription,
   onRole,
   onDojos,
 }: {
   role: AdminRole
   dojoIds: string[]
   dojos: Branch[]
+  roleDescription?: ReactNode
   onRole: (role: AdminRole) => void
   onDojos: (ids: string[]) => void
 }) {
+  const roleDescriptionId = useId()
+  const dojosDescriptionId = useId()
+
   return (
     <div className="account-grant-fields">
-      <label>
-        <span>관리자 역할</span>
-        <SelectControl
-          value={role}
-          onChange={(event) => {
-            const selected = event.target.value
-            if (selected !== 'super_admin' && selected !== 'branch_admin') return
-            onRole(selected)
-          }}
-        >
-          <option value="branch_admin">지점 관리자</option>
-          <option value="super_admin">총관리자</option>
-        </SelectControl>
-      </label>
+      <div className="account-role-field">
+        <label>
+          <span>관리자 역할</span>
+          <SelectControl
+            value={role}
+            aria-describedby={roleDescription ? roleDescriptionId : undefined}
+            onChange={(event) => {
+              const selected = event.target.value
+              if (selected !== 'super_admin' && selected !== 'branch_admin') return
+              onRole(selected)
+            }}
+          >
+            <option value="branch_admin">지점 관리자</option>
+            <option value="super_admin">총관리자</option>
+          </SelectControl>
+        </label>
+        {roleDescription && <InfoNotice id={roleDescriptionId}>{roleDescription}</InfoNotice>}
+      </div>
       {role === 'branch_admin' && (
-        <fieldset className="account-dojo-choices">
+        <fieldset className="account-dojo-choices" aria-describedby={dojosDescriptionId}>
           <legend>관리 지점 배정</legend>
           {dojos.map((dojo) => (
             <label key={dojo.id}>
@@ -107,7 +116,10 @@ function AdminGrantFields({
             </label>
           ))}
           {!dojos.length && <p className="empty-state-description">등록된 지점이 없습니다.</p>}
-          <p>선택한 지점만 관리할 수 있습니다. 선택하지 않으면 모든 지점 접근 권한이 해제됩니다.</p>
+          <InfoNotice id={dojosDescriptionId}>
+            선택한 지점만 관리할 수 있습니다.
+            <br /> 선택하지 않으면 모든 지점 접근 권한이 해제됩니다.
+          </InfoNotice>
         </fieldset>
       )}
     </div>
@@ -226,8 +238,12 @@ function ApprovalForm({
           dojos={dojos}
           onRole={setRole}
           onDojos={setDojoIds}
+          roleDescription={
+            role === 'super_admin'
+              ? '승인하면 모든 지점과 관리자 계정 관리 권한이 부여됩니다.'
+              : undefined
+          }
         />
-        {role === 'super_admin' && <p>승인하면 모든 지점과 관리자 계정 관리 권한이 부여됩니다.</p>}
       </fieldset>
       <AccountActions {...actions} savingLabel="승인 중…" submitLabel="관리자 승인 저장" />
     </form>
@@ -256,6 +272,17 @@ function AccountForm({
       dojoIds: role === 'super_admin' ? [] : dojoIds,
     })
   }
+  function describeSelectedRole() {
+    if (admin.role === 'super_admin' && role === 'branch_admin')
+      return (
+        <>
+          저장하면 관리자 계정 관리 권한이 해제됩니다.
+          <br /> 선택한 지점만 조회할 수 있습니다.
+        </>
+      )
+    if (role === 'super_admin') return '저장하면 모든 지점과 관리자 계정 관리 권한이 부여됩니다.'
+  }
+
   return (
     <form className="account-edit-form" aria-label="관리자 권한 변경" onSubmit={submit}>
       <dl className="detail-list admin-dialog-details">
@@ -300,11 +327,8 @@ function AccountForm({
           dojos={dojos}
           onRole={setRole}
           onDojos={setDojoIds}
+          roleDescription={describeSelectedRole()}
         />
-        {admin.role === 'super_admin' && role === 'branch_admin' && (
-          <p>저장하면 관리자 계정 관리 권한이 해제되고, 선택한 지점만 조회할 수 있습니다.</p>
-        )}
-        {role === 'super_admin' && <p>저장하면 모든 지점과 관리자 계정 관리 권한이 부여됩니다.</p>}
       </fieldset>
       <AccountActions {...actions} savingLabel="저장 중…" submitLabel="권한 변경 저장" />
     </form>
@@ -785,7 +809,7 @@ export function AdminAccountsPage() {
             <h2 ref={accessTitle} tabIndex={-1}>
               총관리자 권한이 필요합니다
             </h2>
-            <p>관리자 등록과 지점 배정은 총관리자가 처리합니다.</p>
+            <InfoNotice>관리자 등록과 지점 배정은 총관리자가 처리합니다.</InfoNotice>
           </section>
         </Card>
       )}

@@ -1,3 +1,4 @@
+import { InfoNotice } from '../components/InfoNotice'
 import { MemberSortControl } from '../components/MemberSortControl'
 import { useMemberSort } from '../hooks/useMemberSort'
 import { effectiveMemberSort, sortEndDate, sortMembers } from '../domain/memberSort'
@@ -327,9 +328,7 @@ function MembershipProductsPreview({
           </div>
         ))}
       </dl>
-      <p className="helper-text">
-        회원권 등록·연장·결제 기록은 관리자 로그인 후 처리할 수 있습니다.
-      </p>
+      <InfoNotice>회원권 등록·연장·결제 기록은 관리자 로그인 후 처리할 수 있습니다.</InfoNotice>
     </Card>
   )
 }

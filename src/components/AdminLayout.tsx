@@ -1,3 +1,4 @@
+import { InfoNotice } from './InfoNotice'
 import { Button } from './ui/button'
 import { Card } from './ui/card'
 import {
@@ -80,7 +81,7 @@ function AdminBranchAccessNotice({ unavailable = false }: { unavailable?: boolea
           {moving && <PageSkeleton />}
           {!moving && (
             <>
-              <p>총관리자에게 지점 배정을 요청해주세요.</p>
+              <InfoNotice>총관리자에게 지점 배정을 요청해주세요.</InfoNotice>
               <nav className="branch-access-links" aria-label="접근 가능한 지점">
                 {session?.dojos.map((dojo) => (
                   <Button asChild size="lg" variant="outline" key={dojo.id}>
