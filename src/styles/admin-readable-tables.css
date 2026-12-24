@@ -266,6 +266,14 @@
     min-height: max(396px, var(--attendance-available-height, 352px));
   }
 }
+@media (800px <= width < 1024px) {
+  .attendance-calendar-workspace .attendance-member-columns {
+    min-width: 30rem;
+    grid-template-columns: minmax(4.5rem, 1fr) 63px 50px 60px 6.5rem 64px;
+    column-gap: 7px;
+  }
+}
+
 @media (max-width: 760px) {
   .attendance-calendar-workspace .attendance-calendar-members {
     --attendance-compact-row-width: 20.875rem;

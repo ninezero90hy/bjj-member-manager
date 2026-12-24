@@ -2598,6 +2598,7 @@ test('#355 중간 화면 폭에서도 목록과 오른쪽 상세에 공간을 �
   await expect(detail.getByRole('link', { name: '가상회원01' })).toBeVisible()
   for (const width of [820, 900, 1023]) {
     await page.setViewportSize({ width, height: 900 })
+    await page.evaluate(() => document.fonts.ready.then(() => undefined))
     const layout = await list.evaluate((element) => {
       const workspace = element.closest('.attendance-calendar-workspace')
       const bounds = element.getBoundingClientRect()
@@ -2605,11 +2606,12 @@ test('#355 중간 화면 폭에서도 목록과 오른쪽 상세에 공간을 �
         .querySelector('.attendance-member-status .business-status')
         ?.getBoundingClientRect()
       const detail = workspace?.querySelector('.attendance-calendar-detail-slot')
+      if (!status || !detail) throw new Error('상태 태그와 오른쪽 상세가 필요합니다.')
       return {
-        listWidth: bounds.width,
-        listRight: bounds.right,
-        statusRight: status?.right ?? 0,
-        detailWidth: detail?.getBoundingClientRect().width ?? 0,
+        listWidth: element.clientWidth,
+        listRight: bounds.left + element.clientWidth,
+        statusRight: status.right,
+        detailWidth: detail.getBoundingClientRect().width,
         overflow: element.scrollWidth - element.clientWidth,
       }
     })
