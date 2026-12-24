@@ -78,22 +78,24 @@ function AdminGrantFields({
 
   return (
     <div className="account-grant-fields">
-      <label>
-        <span>관리자 역할</span>
-        <SelectControl
-          value={role}
-          aria-describedby={roleDescription ? roleDescriptionId : undefined}
-          onChange={(event) => {
-            const selected = event.target.value
-            if (selected !== 'super_admin' && selected !== 'branch_admin') return
-            onRole(selected)
-          }}
-        >
-          <option value="branch_admin">지점 관리자</option>
-          <option value="super_admin">총관리자</option>
-        </SelectControl>
-      </label>
-      {roleDescription && <InfoNotice id={roleDescriptionId}>{roleDescription}</InfoNotice>}
+      <div className="account-role-field">
+        <label>
+          <span>관리자 역할</span>
+          <SelectControl
+            value={role}
+            aria-describedby={roleDescription ? roleDescriptionId : undefined}
+            onChange={(event) => {
+              const selected = event.target.value
+              if (selected !== 'super_admin' && selected !== 'branch_admin') return
+              onRole(selected)
+            }}
+          >
+            <option value="branch_admin">지점 관리자</option>
+            <option value="super_admin">총관리자</option>
+          </SelectControl>
+        </label>
+        {roleDescription && <InfoNotice id={roleDescriptionId}>{roleDescription}</InfoNotice>}
+      </div>
       {role === 'branch_admin' && (
         <fieldset className="account-dojo-choices" aria-describedby={dojosDescriptionId}>
           <legend>관리 지점 배정</legend>

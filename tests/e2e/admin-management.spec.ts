@@ -217,9 +217,28 @@ test('자신을 지점 관리자로 변경하면 계정 관리 목록을 즉시 
   await expect(roleControl).toHaveAccessibleDescription(
     '저장하면 관리자 계정 관리 권한이 해제됩니다. 선택한 지점만 조회할 수 있습니다.',
   )
-  await expect(page.getByRole('group', { name: '관리 지점 배정' })).toHaveAccessibleDescription(
+  const branchChoices = page.getByRole('group', { name: '관리 지점 배정' })
+  await expect(branchChoices).toHaveAccessibleDescription(
     '선택한 지점만 관리할 수 있습니다. 선택하지 않으면 모든 지점 접근 권한이 해제됩니다.',
   )
+  const roleNotice = page.getByText('저장하면 관리자 계정 관리 권한이 해제됩니다.', {
+    exact: false,
+  })
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    const [roleBounds, branchBounds, noticeBounds] = await Promise.all([
+      roleControl.boundingBox(),
+      branchChoices.boundingBox(),
+      roleNotice.boundingBox(),
+    ])
+    if (!roleBounds || !branchBounds || !noticeBounds)
+      throw new Error('권한 안내의 배치를 확인할 수 없습니다.')
+    expect(noticeBounds.x).toBeCloseTo(roleBounds.x)
+    expect(noticeBounds.y).toBeGreaterThanOrEqual(roleBounds.y + roleBounds.height)
+    if (width === 1280) expect(branchBounds.x).toBeGreaterThan(roleBounds.x)
+    if (width === 390)
+      expect(branchBounds.y).toBeGreaterThanOrEqual(noticeBounds.y + noticeBounds.height)
+  }
   await page.getByRole('button', { name: '권한 변경 저장' }).click()
   await expect(page.getByRole('heading', { name: '총관리자 권한이 필요합니다' })).toBeFocused()
   await expect(page.getByText('request@example.test', { exact: true })).toHaveCount(0)

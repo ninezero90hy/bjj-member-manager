@@ -308,14 +308,19 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-.account-grant-fields > label {
+.account-role-field {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin-bottom: 20px;
+}
+.account-role-field > label {
   display: grid;
   gap: 8px;
   max-width: 320px;
   color: #50545c;
   font-size: 14px;
   line-height: 20px;
-  margin-bottom: 20px;
 }
 .account-dojo-choices {
   min-inline-size: 0;
