@@ -214,11 +214,11 @@
 
 .attendance-calendar-workspace .attendance-member-columns {
   display: grid;
-  grid-template-columns: minmax(4rem, 1fr) 69px 54px 68px 60px 72px;
+  grid-template-columns: minmax(6rem, 1fr) 69px 54px 68px 6.5rem 72px;
   gap: 0 10px;
   align-items: center;
   justify-content: stretch;
-  min-width: 26rem;
+  min-width: 34rem;
   white-space: nowrap;
 }
 
@@ -234,22 +234,7 @@
 }
 
 .attendance-member-status .business-status {
-  display: block;
   padding-block: 3px;
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  word-break: keep-all;
-}
-
-.attendance-calendar-member-row:has(
-  :is([data-status='refunded'], [data-status='none'], [data-status='upcoming'])
-),
-.attendance-calendar-member-choice:has(
-  :is([data-status='refunded'], [data-status='none'], [data-status='upcoming'])
-) {
-  min-height: 44px;
-  height: auto;
 }
 
 .attendance-calendar-workspace .attendance-member-head {
@@ -260,26 +245,35 @@
   font-size: 13px;
   line-height: 18px;
   white-space: normal;
-  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+.attendance-calendar-workspace .attendance-calendar-members {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
 }
 
 @media (min-width: 761px) {
+  .attendance-calendar-workspace {
+    grid-template-columns: minmax(min(34rem, 55%), 0.9fr) minmax(0, 1.1fr);
+  }
+
   .attendance-calendar-list-area {
     min-height: max(396px, var(--attendance-available-height, 352px));
-  }
-  .attendance-calendar-members {
-    overflow-x: auto;
   }
 }
 @media (max-width: 760px) {
   .attendance-calendar-workspace .attendance-member-columns {
-    min-width: 0;
-    grid-template-columns: minmax(0, 1fr) repeat(3, minmax(0, 0.6fr)) 56px minmax(0, 0.6fr);
-    gap: 4px;
+    min-width: 20.875rem;
+    grid-template-columns: minmax(50px, 1fr) 46px 34px 40px 6rem 34px;
+    column-gap: 3px;
     white-space: normal;
   }
-  .attendance-calendar-workspace .attendance-member-columns > :not(:first-child) {
-    overflow-wrap: anywhere;
+  .attendance-calendar-workspace .attendance-member-head {
+    padding-inline: 9px 6px;
+  }
+  .attendance-calendar-workspace .attendance-calendar-member-choice {
+    padding-inline: 6px;
   }
   .attendance-member-columns .business-status {
     padding-inline: 4px;
@@ -331,10 +325,6 @@
 
 .managed-member-directory .admin-directory-table :is(.directory-date, .directory-status) {
   width: 6.5rem;
-}
-
-.managed-member-directory .admin-directory-table .business-status {
-  white-space: nowrap;
 }
 
 .member-directory.managed-member-directory .admin-directory-table td {

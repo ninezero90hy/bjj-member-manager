@@ -19,6 +19,8 @@ import type {
   MemberHistory,
   MembershipSessionAdjustmentHistory,
   MembershipSessionEndHistory,
+  PaymentDateChange,
+  PaymentHistory,
 } from '../../src/domain/types.ts'
 import { parseMembershipSessionAdjustment } from '../../src/domain/membershipSessionAdjustment.ts'
 import { parsePurchaseInput, type PurchaseInput } from '../../src/domain/membershipPurchase.ts'
@@ -4600,6 +4602,19 @@ test('인증 상세에서 현재·이전 기간과 원구매·환불·휴회·�
   const cancelledPause = pauses.getByRole('row').filter({ hasText: '회원권 환불로 자동 취소' })
   await expect(cancelledPause.getByText('2026-10-20 ~ 2026-10-22', { exact: true })).toBeVisible()
   await expect(cancelledPause.getByText('—', { exact: true })).toBeVisible()
+  for (const badge of await pauses.locator('[data-slot="badge"]').all()) {
+    const geometry = await badge.evaluate((element) => {
+      const text = document.createRange()
+      text.selectNodeContents(element)
+      const bounds = element.getBoundingClientRect()
+      const cell = element.closest('td')?.getBoundingClientRect()
+      return {
+        lines: text.getClientRects().length,
+        insideCell: !!cell && bounds.left >= cell.left && bounds.right <= cell.right,
+      }
+    })
+    expect(geometry).toEqual({ lines: 1, insideCell: true })
+  }
   expect(listRequests).toBe(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
@@ -8463,10 +8478,134 @@ for (const conflict of [false, true]) {
     await expect(dialog.getByLabel('새 실제 결제일')).toHaveValue('2026-10-06')
     await expect(dialog.getByLabel('정정 사유')).toHaveValue('')
     await dialog.press('Escape')
-    await page.getByText('정정 이력', { exact: true }).click()
-    await expect(page.getByText('미확인 → 2026-10-06', { exact: true })).toBeVisible()
-    await expect(page.getByText('영수증 확인', { exact: true })).toBeVisible()
-    await expect(page.getByText('정정 관리자', { exact: true })).toBeVisible()
+    const historyButton = page.getByRole('button', { name: '정정 이력 보기' })
+    await historyButton.click()
+    const history = page.getByRole('dialog', { name: '결제일 정정 이력' })
+    await expect(history.getByText('미확인', { exact: true })).toBeVisible()
+    await expect(history.getByText('2026-10-06', { exact: true })).toBeVisible()
+    await expect(history.getByText('영수증 확인', { exact: true })).toBeVisible()
+    await expect(history.getByText('정정 관리자', { exact: true })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(historyButton).toBeFocused()
+  })
+}
+
+for (const width of [320, 430, 1440]) {
+  test(`#356 정정 기록 수에 따라 모달이 최대 높이까지만 늘어난다 ${width}px`, async ({ page }) => {
+    const viewportHeight = width === 320 ? 500 : 900
+    await page.setViewportSize({ width, height: viewportHeight })
+    await mockMemberDetail(page, member)
+    const recordedAt = '2026-10-07T02:00:00.000Z'
+    const payment: PaymentHistory = {
+      id: 'payment',
+      purchaseId: 'purchase',
+      method: 'cash',
+      paidAt: recordedAt,
+      recordedAt,
+      recordedBy: '등록 관리자',
+      recordedById: 'registration-admin',
+    }
+    const dates = [
+      null,
+      '2026-10-01',
+      '2026-10-02',
+      '2026-10-03',
+      '2026-10-04',
+      '2026-10-06',
+      '2026-10-05',
+    ]
+    const changes = dates.slice(1).map((afterDate, index): PaymentDateChange => ({
+      sequence: index + 1,
+      beforeDate: dates[index],
+      afterDate: afterDate ?? '2026-10-01',
+      reason: index === 0 ? '첫 영수증 확인' : '실제 결제일과 영수증의 날짜를 대조해 정정했습니다.',
+      recordedAt,
+      recordedBy: '정정 관리자',
+      recordedById: 'correction-admin',
+    }))
+    await page.route(`**/members/${member.id}/history`, (route) =>
+      route.fulfill({
+        json: {
+          branchId: member.branchId,
+          memberId: member.id,
+          periods: [],
+          purchases: [],
+          payments: [
+            { ...payment, actualPaidDate: '2026-10-05', dateChanges: [...changes].reverse() },
+            {
+              ...payment,
+              id: 'one-correction',
+              actualPaidDate: '2026-10-01',
+              dateChanges: changes.slice(0, 1),
+            },
+            { ...payment, id: 'cancelled', actualPaidDate: '2026-09-28', cancelled: true },
+          ],
+          refunds: [],
+          pauses: [],
+          changes: [],
+        } satisfies MemberHistory,
+      }),
+    )
+    const writes: string[] = []
+    page.on('request', (request) => {
+      if (request.url().includes('/payments/') && request.method() !== 'GET') {
+        writes.push(request.url())
+      }
+    })
+    await page.goto(`/admin/suwon/members/${member.id}`)
+    await openMembershipHistory(page, '결제 이력')
+    const table = page.getByRole('table', { name: '결제 이력' })
+    await expect(table.getByRole('columnheader')).toHaveText([
+      '실제 결제일',
+      '결제 수단',
+      '상태',
+      '결제 메모',
+      '처리 관리자',
+      '기록 시각',
+      '관리',
+    ])
+    const cancelled = table.getByRole('row').filter({ hasText: '취소됨' })
+    await expect(cancelled.getByRole('cell').last()).toBeEmpty()
+    const one = table.getByRole('row').filter({ hasText: '2026-10-01' })
+    const oneButton = one.getByRole('button', { name: '정정 이력 보기' })
+    const dialog = page.getByRole('dialog', { name: '결제일 정정 이력' })
+    const list = dialog.getByRole('list', { name: '결제일 정정 기록' })
+    await oneButton.click()
+    await expect(list.getByRole('listitem')).toHaveCount(1)
+    const oneHeight = await dialog.evaluate((element) => element.getBoundingClientRect().height)
+    expect(await list.evaluate((element) => element.scrollHeight)).toBe(
+      await list.evaluate((element) => element.clientHeight),
+    )
+    await dialog.getByRole('button', { name: '닫기', exact: true }).last().click()
+    await expect(oneButton).toBeFocused()
+
+    const many = table.getByRole('row').filter({ hasText: '2026-10-05' })
+    const manyButton = many.getByRole('button', { name: '정정 이력 보기' })
+    const rowHeight = await many.evaluate((element) => element.getBoundingClientRect().height)
+    await manyButton.click()
+    const records = list.getByRole('listitem')
+    await expect(records).toHaveCount(6)
+    await expect(records.first().getByText('2026-10-06', { exact: true })).toBeVisible()
+    await expect(records.first().getByText('2026-10-05', { exact: true })).toBeVisible()
+    const manyHeight = await dialog.evaluate((element) => element.getBoundingClientRect().height)
+    expect(manyHeight).toBeGreaterThan(oneHeight)
+    expect(manyHeight).toBeCloseTo(Math.min(540, viewportHeight - 48), 0)
+    const heading = dialog.getByRole('heading')
+    const close = dialog.getByRole('button', { name: '닫기', exact: true }).last()
+    const headingY = (await heading.boundingBox())?.y
+    const closeY = (await close.boundingBox())?.y
+    await list.evaluate((element) => {
+      element.scrollTop = element.scrollHeight
+    })
+    expect(await list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+    await expect(records.last().getByText('미확인', { exact: true })).toBeInViewport()
+    expect((await heading.boundingBox())?.y).toBe(headingY)
+    expect((await close.boundingBox())?.y).toBe(closeY)
+    expect(await dialog.evaluate((element) => element.scrollTop)).toBe(0)
+    expect(await many.evaluate((element) => element.getBoundingClientRect().height)).toBe(rowHeight)
+    await page.keyboard.press('Escape')
+    await expect(manyButton).toBeFocused()
+    expect(writes).toEqual([])
   })
 }
 

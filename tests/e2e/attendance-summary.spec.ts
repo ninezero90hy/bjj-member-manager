@@ -2869,7 +2869,7 @@ test('목록 끝의 터치 이동이 문서로 전파되지 않는다', async ({
   }
 })
 
-for (const width of [320, 390, 1440]) {
+for (const width of [320, 390, 430, 1440]) {
   test(`출석 목록이 조회일 기준 상태를 공통 태그로 표시한다 ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await session(page)
@@ -2915,10 +2915,39 @@ for (const width of [320, 390, 1440]) {
       const badgeBounds = await badge.boundingBox()
       const rowBounds = await row.boundingBox()
       if (!badgeBounds || !rowBounds) throw new Error('상태 태그의 위치를 확인할 수 없습니다.')
+      const text = await badge.evaluate((element) => {
+        const range = document.createRange()
+        range.selectNodeContents(element)
+        return { lines: range.getClientRects().length, width: range.getBoundingClientRect().width }
+      })
+      expect(text.lines).toBe(1)
+      expect(text.width).toBeLessThanOrEqual(badgeBounds.width)
+      const statusCell = await badge.locator('..').boundingBox()
+      if (!statusCell) throw new Error('상태 열을 확인할 수 없습니다.')
+      expect(badgeBounds.x).toBeGreaterThanOrEqual(statusCell.x - 1)
+      expect(badgeBounds.x + badgeBounds.width).toBeLessThanOrEqual(
+        statusCell.x + statusCell.width + 1,
+      )
+      expect(rowBounds.height).toBe(44)
       expect(badgeBounds.y).toBeGreaterThanOrEqual(rowBounds.y - 1)
       expect(badgeBounds.y + badgeBounds.height).toBeLessThanOrEqual(
         rowBounds.y + rowBounds.height + 1,
       )
     }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true)
+    if (width === 320) {
+      const list = panel.getByRole('group', { name: '회원별 출석 목록' })
+      const horizontalScroll = await list.evaluate((element) => {
+        element.scrollLeft = element.scrollWidth
+        return element.scrollLeft
+      })
+      expect(horizontalScroll).toBeGreaterThan(0)
+    }
+    const refunded = panel.getByRole('button', { name: '가상 상태 refunded 출석 기록 보기' })
+    await refunded.focus()
+    await page.keyboard.press('Enter')
+    await expect(refunded).toHaveAttribute('aria-pressed', 'true')
   })
 }

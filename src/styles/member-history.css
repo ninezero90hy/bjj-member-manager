@@ -22,3 +22,148 @@
 .session-history-summary > div {
   gap: 8px;
 }
+
+.payment-history-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+dialog.admin-action-dialog[open]:has(.payment-date-history) {
+  inline-size: min(640px, calc(100vw - 32px));
+  block-size: fit-content;
+  max-block-size: min(540px, calc(100dvh - 48px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.admin-action-dialog:has(.payment-date-history) .admin-action-dialog-heading {
+  flex-shrink: 0;
+}
+
+.admin-action-dialog:has(.payment-date-history) .admin-action-dialog-body {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  padding-block: 8px 0;
+}
+
+.admin-action-dialog:has(.payment-date-history) .admin-action-dialog-body .admin-action-footer {
+  position: static;
+  flex-shrink: 0;
+  padding: 10px 0 14px;
+  margin: 0;
+}
+
+.payment-date-history {
+  --payment-history-label-width: 65px;
+  --payment-history-field-gap: 6px;
+  --payment-history-section-gap: 10px;
+  min-block-size: 0;
+  margin: 0;
+  padding: 0 9px 0 0;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.payment-date-history li {
+  padding-block: 9px;
+}
+
+.payment-date-history li + li {
+  border-block-start: 1px solid var(--ui-border);
+}
+
+.payment-date-history :is(dl, dd) {
+  margin: 0;
+}
+
+.payment-date-history dt {
+  color: var(--ui-muted-foreground);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.payment-date-history dd {
+  font-size: 13px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.payment-date-history :is(.payment-date-history-dates, .payment-date-history-recording) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr);
+  gap: 2px var(--payment-history-section-gap);
+}
+
+.payment-date-history-recording > div:last-child {
+  grid-column: 3;
+}
+
+.payment-date-history-dates > div,
+.payment-date-history-recording > div,
+.payment-date-history .payment-date-history-reason {
+  display: grid;
+  grid-template-columns: var(--payment-history-label-width) minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: var(--payment-history-field-gap);
+}
+
+.payment-date-history-dates svg {
+  align-self: center;
+  color: var(--ui-muted-foreground);
+}
+
+.payment-date-history-dates dt + dd {
+  font-size: 14px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.payment-date-history-dates > div:last-child dd {
+  font-weight: 650;
+}
+
+.payment-date-history .payment-date-history-reason {
+  margin-block: 5px 4px;
+}
+
+.payment-date-history-recording dd {
+  color: var(--ui-muted-foreground);
+  font-size: 12px;
+}
+
+@media (max-width: 570px) {
+  .payment-date-history {
+    --payment-history-label-width: 60px;
+  }
+
+  .payment-date-history .payment-date-history-recording {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .payment-date-history-recording > div:last-child {
+    grid-column: 1;
+  }
+
+  .payment-date-history-dates dt + dd {
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 380px) {
+  .payment-date-history {
+    --payment-history-section-gap: 7px;
+  }
+
+  .payment-date-history-dates > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

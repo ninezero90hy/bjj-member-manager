@@ -3395,9 +3395,12 @@ body .kiosk-page .kiosk-card input.kiosk-next-action:focus {
   line-height: 18px;
 }
 .business-status {
-  max-inline-size: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  inline-size: max-content;
+  max-inline-size: none;
+}
+
+[data-slot='badge'].status-badge {
+  white-space: nowrap;
 }
 .business-status-neutral {
   background: #f7f7f8;
