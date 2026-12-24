@@ -5,6 +5,7 @@ import { memberManagement, type MemberDirectory, type MemberProfile } from './me
 
 export type MemberRouteData = AdminRouteData<MemberDirectory | MemberProfile> & {
   memberId?: string
+  inputError?: string
   search: MemberListSearch
 }
 
@@ -40,5 +41,5 @@ export async function loadMembersRoute({
     },
     errorMessage: '회원 조회에 실패했습니다.',
   })
-  return { ...data, memberId, search }
+  return { ...data, memberId, search, inputError }
 }

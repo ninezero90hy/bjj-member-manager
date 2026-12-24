@@ -899,12 +899,57 @@ visibleScrollbarTest.describe('검색 레이아웃 #216 · 폭을 차지하는 �
         )
         await search(
           () => input.fill('가상오류'),
-          () => expect(card.getByRole('alert')).toContainText('회원 정보를 불러오지 못했습니다'),
+          () => expect(card.getByRole('alert')).toContainText('회원 목록을 불러오지 못했습니다'),
         )
         await search(
           () => input.fill(''),
           () => expect(memberRows).toHaveCount(25),
         )
+      },
+    )
+  }
+
+  for (const width of [390, 1280]) {
+    visibleScrollbarTest(
+      `회원 목록 재조회는 최신 실패 조건을 유지한다 ${width}px`,
+      async ({ page }) => {
+        await page.setViewportSize({ width, height: 844 })
+        await memberDirectory(page)
+        const input = page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })
+        const alert = page
+          .getByRole('alert')
+          .filter({ hasText: '회원 목록을 불러오지 못했습니다.' })
+        const requests: string[] = []
+        const retryGate = searchResponseGate()
+        let retries = 0
+        await page.route('**/api/admin/dojos/rouge-suwon/members?*', async (route) => {
+          const url = new URL(route.request().url())
+          const name = url.searchParams.get('q')
+          if (!name) return route.fallback()
+          requests.push(url.search)
+          if (name === '높이회원 24' && ++retries > 1) {
+            await retryGate.promise
+            return route.fallback()
+          }
+          return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+        })
+        await input.fill('높이회원 00')
+        await expect(alert).toBeVisible()
+        await expect(page.getByRole('link', { name: '높이회원 00' })).toHaveCount(0)
+        await input.fill('높이회원 24')
+        await expect.poll(() => new URLSearchParams(requests.at(-1)).get('q')).toBe('높이회원 24')
+        await expect(alert).toBeVisible()
+        await expect(input).toHaveValue('높이회원 24')
+        await alert.getByRole('button', { name: '다시 조회', exact: true }).click()
+        try {
+          await expect(alert.getByRole('button', { name: '조회 중…', exact: true })).toBeDisabled()
+          await expect.poll(() => requests.length).toBe(3)
+          expect(requests[2]).toBe(requests[1])
+        } finally {
+          retryGate.release()
+        }
+        await expect(page.getByRole('link', { name: '높이회원 24' })).toBeVisible()
+        await expect(alert).toHaveCount(0)
       },
     )
   }

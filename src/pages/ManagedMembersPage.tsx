@@ -1,3 +1,4 @@
+import { QueryFailureNotice } from '../components/QueryFailureNotice'
 import { BusinessStatusBadge } from '../components/ui/badge'
 import { useMemberPhoneField } from '../hooks/useMemberPhoneField'
 import { MemberPhoneField } from '../components/MemberPhoneField'
@@ -353,6 +354,7 @@ export function ManagedMembersPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const navigation = useNavigation()
+  const revalidator = useRevalidator()
   const [draft, setDraft] = useState(() => ({
     key: location.key,
     search: readSearch(location.search),
@@ -370,7 +372,9 @@ export function ManagedMembersPage() {
     void navigate({ search }, { replace, preventScrollReset: true, state })
   }
   const [registration, setRegistration] = useState<string>()
-  const { loading, error, result } = useManagedMembers(branch.id, search)
+  const { loading, error, inputError, result } = useManagedMembers(branch.id, search)
+  const revalidating = revalidator.state === 'loading'
+  const listingPending = loading || revalidating
   const directory = result && 'members' in result ? result : undefined
   const { sort, setSort } = useMemberSort()
   const sortable = (directory?.members ?? []).map((member) => ({
@@ -393,13 +397,23 @@ export function ManagedMembersPage() {
   }
 
   function renderMembers() {
-    if (error)
+    if (inputError)
       return (
         <p role="alert" className="form-error">
-          {error}
+          {inputError}
         </p>
       )
-    if (loading || !directory) return <PagePlaceholder label="회원 정보를 불러오는 중입니다." />
+    if (error)
+      return (
+        <QueryFailureNotice
+          message="회원 목록을 불러오지 못했습니다."
+          pending={revalidating}
+          disabled={navigation.state !== 'idle'}
+          onRetry={() => void revalidator.revalidate()}
+        />
+      )
+    if (listingPending || !directory)
+      return <PagePlaceholder label="회원 정보를 불러오는 중입니다." />
     if (!directory.members.length)
       return (
         <EmptyState title="검색 결과가 없습니다">
@@ -464,7 +478,7 @@ export function ManagedMembersPage() {
         action={
           <Button
             size="lg"
-            disabled={!directory || loading || navigation.state !== 'idle'}
+            disabled={!directory || listingPending || navigation.state !== 'idle'}
             onClick={() => {
               if (!directory) return
               setRegistration(directory.today)
@@ -522,9 +536,14 @@ export function ManagedMembersPage() {
               ))}
             </SelectControl>
           </label>
-          <MemberSortControl members={sortable} sort={sort} onChange={setSort} disabled={loading} />
+          <MemberSortControl
+            members={sortable}
+            sort={sort}
+            onChange={setSort}
+            disabled={listingPending}
+          />
         </div>
-        <MemberResults pending={loading} compact={compact}>
+        <MemberResults pending={listingPending} compact={compact}>
           {renderMembers()}
         </MemberResults>
       </Card>
