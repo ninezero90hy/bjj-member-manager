@@ -251,40 +251,53 @@ test('권한 버전 409는 자동 재조회 없이 권한 오류를 표시한다
   expect(checks).toBe(1)
 })
 
-test('새 이동에서 권한이 바뀌면 이전 검색 응답을 표시하지 않는다', async ({ page }) => {
-  let account = session([suwon])
-  await mockSession(page, () => account)
-  let releaseOld: () => void = () => undefined
-  const oldRequestWait = new Promise<void>((resolve) => {
-    releaseOld = resolve
-  })
-  let oldRequests = 0
-  let oldResponsesFinished = 0
-  await page.route('**/api/admin/dojos/rouge-suwon/members?*', async (route) => {
-    if (new URL(route.request().url()).searchParams.get('q') === '가상') {
-      oldRequests += 1
-      await oldRequestWait
-      await route
-        .fulfill({ json: directory(suwon.id, '가상 이전 권한 회원') })
-        .catch(() => undefined)
-      oldResponsesFinished += 1
-      return
+for (const retry of [false, true]) {
+  test(`새 이동에서 권한이 바뀌면 이전 ${retry ? '재조회' : '검색'} 응답을 표시하지 않는다`, async ({
+    page,
+  }) => {
+    let account = session([suwon])
+    await mockSession(page, () => account)
+    let releaseOld: () => void = () => undefined
+    const oldRequestWait = new Promise<void>((resolve) => {
+      releaseOld = resolve
+    })
+    let retryRequested = false
+    let oldRequests = 0
+    let oldResponsesFinished = 0
+    await page.route('**/api/admin/dojos/rouge-suwon/members?*', async (route) => {
+      if (new URL(route.request().url()).searchParams.get('q') === '가상') {
+        if (retry && !retryRequested)
+          return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+        oldRequests += 1
+        await oldRequestWait
+        await route
+          .fulfill({ json: directory(suwon.id, '가상 이전 권한 회원') })
+          .catch(() => undefined)
+        oldResponsesFinished += 1
+        return
+      }
+      await route.fulfill({ json: directory(suwon.id, '가상 최초 회원') })
+    })
+    try {
+      await page.goto('/admin/suwon/members')
+      await expect(page.getByText('가상 최초 회원', { exact: true })).toBeVisible()
+      await page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }).fill('가상')
+      if (retry) {
+        const button = page.getByRole('button', { name: '다시 조회', exact: true })
+        await expect(button).toBeEnabled()
+        retryRequested = true
+        await button.click()
+      }
+      await expect.poll(() => oldRequests).toBeGreaterThan(0)
+      account = session([suwon], 2)
+      await page.getByRole('link', { name: '도장 현황', exact: true }).click()
+      await expect(page).toHaveURL(/\/login$/)
+      releaseOld()
+      await expect.poll(() => oldResponsesFinished).toBe(oldRequests)
+      await expect(page.getByText('가상 이전 권한 회원', { exact: true })).toHaveCount(0)
+      await expect(page.getByRole('alert')).toBeVisible()
+    } finally {
+      releaseOld()
     }
-    await route.fulfill({ json: directory(suwon.id, '가상 최초 회원') })
   })
-  try {
-    await page.goto('/admin/suwon/members')
-    await expect(page.getByText('가상 최초 회원', { exact: true })).toBeVisible()
-    await page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' }).fill('가상')
-    await expect.poll(() => oldRequests).toBeGreaterThan(0)
-    account = session([suwon], 2)
-    await page.getByRole('link', { name: '도장 현황', exact: true }).click()
-    await expect(page).toHaveURL(/\/login$/)
-    releaseOld()
-    await expect.poll(() => oldResponsesFinished).toBe(oldRequests)
-    await expect(page.getByText('가상 이전 권한 회원', { exact: true })).toHaveCount(0)
-    await expect(page.getByRole('alert')).toBeVisible()
-  } finally {
-    releaseOld()
-  }
-})
+}

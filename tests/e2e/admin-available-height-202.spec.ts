@@ -984,6 +984,8 @@ visibleScrollbarTest.describe('검색 레이아웃 #216 · 폭을 차지하는 �
     async ({ page }) => {
       await session(page)
       const held = searchResponseGate()
+      const started = searchResponseGate()
+      const finished = searchResponseGate()
       const requests: string[] = []
       let delayRetry = false
       await page.route('**/api/admin/dojos/rouge-suwon/members?*', async (route) => {
@@ -993,8 +995,15 @@ visibleScrollbarTest.describe('검색 레이아웃 #216 · 폭을 차지하는 �
           return route.fulfill({
             json: { branchId: 'rouge-suwon', today, members: [], environment: 'test' },
           })
-        if (delayRetry) await held.promise
-        return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+        if (!delayRetry)
+          return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+        started.release()
+        await held.promise
+        try {
+          await route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+        } finally {
+          finished.release()
+        }
       })
       await page.goto('/admin/suwon/members?q=가상&sort=name')
       const error = page.getByRole('alert').filter({ hasText: '회원 목록을 불러오지 못했습니다.' })
@@ -1014,11 +1023,13 @@ visibleScrollbarTest.describe('검색 레이아웃 #216 · 폭을 차지하는 �
       try {
         await retry.click()
         await expect(error.getByRole('button', { name: '조회 중…', exact: true })).toBeDisabled()
+        await started.promise
         await page.getByRole('combobox', { name: '회원권 상태' }).selectOption('active')
         await expect(page.getByRole('heading', { name: '검색 결과가 없습니다' })).toBeVisible()
       } finally {
         held.release()
       }
+      await finished.promise
       await expect(error).toHaveCount(0)
       await expect(name).toHaveValue('가상')
       await expect(page).toHaveURL(/sort=name/)
