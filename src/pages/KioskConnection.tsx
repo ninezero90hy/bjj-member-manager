@@ -1,6 +1,7 @@
 import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
 import { Input } from '../components/ui/input'
+import { InfoNotice } from '../components/InfoNotice'
 import { AdminAuthError } from '../services/adminAuth'
 import { ApiUnavailableError } from '../services/apiRequest'
 import { RegisteredKiosk } from './RegisteredKiosk'
@@ -8,6 +9,9 @@ import { useEffect, useRef, useState } from 'react'
 import { kioskSession, type KioskIdentity } from '../services/kioskSession'
 import { useKioskActionFocus } from '../hooks/useKioskActionFocus'
 import type { Branch } from '../config/branches'
+
+const CONNECTION_CODE_GUIDE = '관리자가 발급한 이 지점의 연결 코드를 입력해주세요.'
+
 /** 연결 코드는 입력 화면에서만 사용하고 쿠키 설정 후 지우며 등록 기기 조회로 연결하며 실제 출석의 성공으로 표시하지 않는다. */
 export function KioskConnection({ branch }: { branch: Branch }) {
   const [credential, setCredential] = useState('')
@@ -31,7 +35,7 @@ export function KioskConnection({ branch }: { branch: Branch }) {
           setError(
             !(failure instanceof AdminAuthError && [400, 401, 403].includes(failure.status))
               ? new ApiUnavailableError().message
-              : '관리자가 발급한 이 지점의 연결 코드를 입력해주세요.',
+              : CONNECTION_CODE_GUIDE,
           )
       })
       .finally(() => {
@@ -39,6 +43,8 @@ export function KioskConnection({ branch }: { branch: Branch }) {
       })
     return () => pending.current?.abort()
   }, [branch.id])
+  const needsConnectionCode = error === CONNECTION_CODE_GUIDE
+
   return (
     <main className="kiosk-page" data-kiosk-surface="true">
       <Card asChild>
@@ -52,9 +58,14 @@ export function KioskConnection({ branch }: { branch: Branch }) {
             </>
           )}
           {error && (
-            <p className="form-error kiosk-connection-note" role="alert">
+            <InfoNotice
+              id="kiosk-connection-notice"
+              className="kiosk-notice"
+              tone={needsConnectionCode ? 'info' : 'error'}
+              role={needsConnectionCode ? undefined : 'alert'}
+            >
               {error}
-            </p>
+            </InfoNotice>
           )}
           {identity && (
             <RegisteredKiosk
@@ -115,6 +126,7 @@ export function KioskConnection({ branch }: { branch: Branch }) {
                   required
                   maxLength={43}
                   minLength={43}
+                  aria-describedby={error ? 'kiosk-connection-notice' : undefined}
                   value={credential}
                   disabled={busy}
                   onChange={(event) => setCredential(event.target.value)}

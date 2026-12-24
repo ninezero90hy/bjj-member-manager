@@ -1,3 +1,4 @@
+import { InfoNotice } from '../components/InfoNotice'
 import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../domain/membershipProductTerms'
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { CalendarCheck, CreditCard, UserRound } from 'lucide-react'
@@ -148,7 +149,16 @@ export function MemberDetailWorkspace({
                 </div>
                 <p className="member-summary-phone">{formatPhoneNumber(member.phone)}</p>
                 {availability && (
-                  <p className="helper-text member-summary-availability">{availability}</p>
+                  <InfoNotice className="member-summary-availability">
+                    {availability}
+                    {member.status === 'none' &&
+                      member.withdrawnAt === null &&
+                      member.currentPeriodVersion !== undefined && (
+                        <>
+                          <br /> 새 회원권을 등록할 수 있습니다.
+                        </>
+                      )}
+                  </InfoNotice>
                 )}
               </div>
             </div>

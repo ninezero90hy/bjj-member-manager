@@ -841,7 +841,7 @@ test('취소된 휴회의 원문·회수 이력과 관리자·키오스크 이�
   await lookupKioskMember(page, '1011')
   await expect(page.locator('.kiosk-result .status-badge')).toHaveText('이용 중')
   await expect(page.locator('.kiosk-result')).toContainText('2026-10-31')
-  await expect(page.locator('.kiosk-status-note')).toHaveCount(0)
+  await expect(page.locator('.kiosk-result [data-notice-tone=warning]')).toHaveCount(0)
   await expect(page.locator('.kiosk-result')).toContainText('출석 기록은 저장되지 않습니다')
   await page.screenshot({ path: testInfo.outputPath('preview-kiosk-status.png'), fullPage: true })
 })
@@ -904,7 +904,7 @@ test('조기 복귀의 실제 휴회·미사용 일수 회수 이력과 복귀�
   ])
   await expect(page.locator('.kiosk-result .status-badge')).toHaveText('이용 중')
   await expect(page.locator('.kiosk-result')).toContainText('2026-11-01')
-  await expect(page.locator('.kiosk-status-note')).toHaveCount(0)
+  await expect(page.locator('.kiosk-result [data-notice-tone=warning]')).toHaveCount(0)
   await expect(page.locator('.kiosk-result')).toContainText('출석 기록은 저장되지 않습니다')
 })
 
@@ -1002,7 +1002,7 @@ test('직접 기간 조정의 전후 날짜·사유와 원구매·이전 기간 
   await expect(page.locator('.kiosk-result .status-badge')).toHaveText('이용 중')
   await expect(page.locator('.kiosk-result')).toContainText('2026-11-03')
   await expect(page.locator('.kiosk-result')).not.toContainText('가상 시설 휴관 보상')
-  await expect(page.locator('.kiosk-status-note')).toHaveCount(0)
+  await expect(page.locator('.kiosk-result [data-notice-tone=warning]')).toHaveCount(0)
   await expect(page.locator('.kiosk-result')).toContainText('출석 기록은 저장되지 않습니다')
 })
 

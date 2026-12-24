@@ -395,7 +395,10 @@ function PurchaseForm({
         )}
         {!error && !result && <p role="status">판매 상품을 불러오는 중입니다.</p>}
         {result && availableProducts.length === 0 && (
-          <p>등록 가능한 상품이 없습니다. 기본 설정에서 확인해주세요.</p>
+          <InfoNotice>
+            등록 가능한 상품이 없습니다.
+            <br /> 기본 설정에서 확인해주세요.
+          </InfoNotice>
         )}
         <form
           className="registration-form membership-purchase-form"
@@ -582,9 +585,9 @@ function PurchaseForm({
                   </p>
                 )}
                 {!hasStartOverlap && sessionMinimumStart && (
-                  <p id="purchase-session-minimum-start" className="field-hint">
+                  <InfoNotice id="purchase-session-minimum-start" className="field-hint">
                     {sessionMinimumStart}부터 선택할 수 있습니다.
-                  </p>
+                  </InfoNotice>
                 )}
               </div>
             )}
@@ -758,15 +761,16 @@ function PurchaseForm({
                 </dl>
               )}
               {selected?.type === 'sessions' ? (
-                <p>{SESSION_MEMBERSHIP_CONTRACT_NOTICE}</p>
+                <InfoNotice>{SESSION_MEMBERSHIP_CONTRACT_NOTICE.replace('. ', '.\n')}</InfoNotice>
               ) : (
-                <p>
+                <InfoNotice>
                   시작일과 종료일을 포함해 달력 개월로 계산합니다. 시작일에서 약정 개월 뒤 같은
                   날짜가 있으면 그 전날까지, 없으면 해당 월 말일까지입니다. 매월 1일 시작은 마지막
-                  이용월 말일까지입니다. 종료일은 마지막 이용 가능일이며 시설 운영시간 내에 이용할
-                  수 있습니다. 종료일이 토요일·공휴일이라는 이유만으로 자동 연장되지는 않습니다.
-                  휴회·휴관 조정은 별도 규정을 따릅니다.
-                </p>
+                  이용월 말일까지입니다.
+                  <br /> 종료일은 마지막 이용 가능일이며 시설 운영시간 내에 이용할 수 있습니다.
+                  종료일이 토요일·공휴일이라는 이유만으로 자동 연장되지는 않습니다. 휴회·휴관 조정은
+                  별도 규정을 따릅니다.
+                </InfoNotice>
               )}
             </div>
             <InfoNotice>이미 받은 결제 내용을 기록합니다.</InfoNotice>
@@ -799,7 +803,9 @@ function PurchaseForm({
           )}
           {mutation.reloadRequired && (
             <div className="form-error" role="status">
-              <p>최신 회원 정보와 상품 조건을 확인하지 못했습니다.</p>
+              <InfoNotice tone="error">
+                최신 회원 정보와 상품 조건을 확인하지 못했습니다.
+              </InfoNotice>
               <Button
                 type="button"
                 variant="outline"
@@ -894,7 +900,7 @@ export function MembershipPurchasePanel({
   }
   if (member.withdrawnAt !== null) return null
   if (member.currentPeriodVersion === undefined)
-    return <p>구매 전 최신 회원 정보를 다시 확인해주세요.</p>
+    return <InfoNotice tone="warning">구매 전 최신 회원 정보를 다시 확인해주세요.</InfoNotice>
   const { title, variant } = purchasePresentation(member)
   return (
     <>

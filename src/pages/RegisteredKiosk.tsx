@@ -1,3 +1,4 @@
+import { InfoNotice } from '../components/InfoNotice'
 import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../domain/membershipProductTerms'
 import { Button } from '../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
@@ -20,6 +21,8 @@ import { useKioskSounds } from '../hooks/useKioskSounds'
 import { useKioskActionFocus } from '../hooks/useKioskActionFocus'
 import type { KioskAttendanceView } from '../services/kioskAttendance'
 import { KioskCandidateNames, KioskResultName } from './KioskCandidateNames'
+
+const idleNotice = `${KIOSK_IDLE_MS / 1000}초간 입력이 없으면 처음 화면으로 돌아갑니다.`
 
 function lookupHeading(lookup: KioskLookup) {
   if (lookup.outcome === 'manager_required') return '안내 데스크에 확인해주세요'
@@ -231,18 +234,20 @@ export function RegisteredKiosk({
               처음으로
             </Button>
           </div>
-          <p className="helper-text">
-            이미 저장됐을 수 있습니다. 다시 입력하면 오늘의 최초 출석 기록을 확인합니다.
-          </p>
+          <InfoNotice className="kiosk-notice" tone="warning">
+            이미 저장됐을 수 있습니다.
+            <br /> 다시 입력하면 오늘의 최초 출석 기록을 확인합니다.
+          </InfoNotice>
         </div>
       )
     if (rejection)
       return (
         <div className="kiosk-result">
           <h1>출석 미저장</h1>
-          <p className="form-error" role="alert">
-            {rejection} 관리자에게 확인해주세요.
-          </p>
+          <InfoNotice className="kiosk-notice" role="alert" tone="error">
+            {rejection}
+            <br /> 관리자에게 확인해주세요.
+          </InfoNotice>
           <div className="kiosk-actions">
             <Button
               ref={nextAction}
@@ -278,9 +283,10 @@ export function RegisteredKiosk({
             </p>
           )}
           {receipt.replayed && (
-            <p className="kiosk-status-note">
-              이전 출석의 저장을 확인했습니다. 현재 이용 가능 여부를 승인한 결과는 아닙니다.
-            </p>
+            <InfoNotice className="kiosk-notice">
+              이전 출석의 저장을 확인했습니다.
+              <br /> 현재 이용 가능 여부를 승인한 결과는 아닙니다.
+            </InfoNotice>
           )}
           <div className="kiosk-actions">
             <Button
@@ -291,7 +297,9 @@ export function RegisteredKiosk({
               처음으로
             </Button>
           </div>
-          <p className="helper-text">5초 후 처음 화면으로 돌아갑니다.</p>
+          <InfoNotice className="kiosk-notice">
+            {KIOSK_RESULT_MS / 1000}초 후 처음 화면으로 돌아갑니다.
+          </InfoNotice>
           {receipt.replayed && (
             <details className="kiosk-stage-details" open={!receipt.displayName}>
               <summary>출석 세부 정보</summary>
@@ -348,12 +356,20 @@ export function RegisteredKiosk({
             </Badge>
           )}
           {!canSave && (
-            <p className="preview-notice" role={exhausted ? 'alert' : undefined}>
+            <InfoNotice
+              className="kiosk-notice"
+              tone="error"
+              role={exhausted ? 'alert' : undefined}
+            >
               현재 회원권으로는 출석할 수 없습니다.
               <br />
               출석은 저장되지 않았습니다.
-              {exhausted && ' 관리자에게 확인해주세요.'}
-            </p>
+              {exhausted && (
+                <>
+                  <br /> 관리자에게 확인해주세요.
+                </>
+              )}
+            </InfoNotice>
           )}
           <div className="kiosk-actions">
             {selection && canSave && (
@@ -385,7 +401,7 @@ export function RegisteredKiosk({
               {exhausted ? '처음으로' : '다시 입력'}
             </Button>
           </div>
-          <p className="helper-text">30초간 입력이 없으면 처음 화면으로 돌아갑니다.</p>
+          <InfoNotice className="kiosk-notice">{idleNotice}</InfoNotice>
         </div>
       )
     }
@@ -394,9 +410,10 @@ export function RegisteredKiosk({
         <div className="kiosk-selection">
           <h1>{lookupHeading(lookup)}</h1>
           {lookup.outcome === 'manager_required' && (
-            <p className="kiosk-status-note">
-              같은 이름의 회원이 있거나 후보가 많습니다. 관리자의 확인이 필요합니다.
-            </p>
+            <InfoNotice className="kiosk-notice" tone="warning">
+              같은 이름의 회원이 있거나 후보가 많습니다.
+              <br /> 안내 데스크에서 관리자에게 확인해주세요.
+            </InfoNotice>
           )}
           <KioskCandidateNames
             candidates={lookup.candidates.map(({ displayName, selectionToken }) => ({
@@ -419,6 +436,7 @@ export function RegisteredKiosk({
               다시 입력
             </Button>
           </div>
+          <InfoNotice className="kiosk-notice">{idleNotice}</InfoNotice>
         </div>
       )
     return (
@@ -497,7 +515,7 @@ export function RegisteredKiosk({
           {busy ? '확인 중…' : '회원 확인'}
         </Button>
         <div className="kiosk-guidance">
-          <p className="helper-text">30초간 입력이 없으면 처음 화면으로 돌아갑니다.</p>
+          <InfoNotice className="kiosk-notice">{idleNotice}</InfoNotice>
         </div>
       </>
     )

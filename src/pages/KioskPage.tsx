@@ -1,3 +1,4 @@
+import { InfoNotice } from '../components/InfoNotice'
 import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
 import { adminAuth } from '../services/adminAuth'
@@ -220,9 +221,13 @@ function BranchKiosk({ branch }: { branch: Branch }) {
             )}
           </dl>
           {selectedStatus !== 'active' && (
-            <p className="kiosk-status-note">이용 상태는 안내 데스크에 문의해주세요.</p>
+            <InfoNotice className="kiosk-notice" tone="warning">
+              이용 상태는 안내 데스크에 문의해주세요.
+            </InfoNotice>
           )}
-          <p className="preview-notice">조회 미리보기입니다. 출석 기록은 저장되지 않습니다.</p>
+          <InfoNotice className="kiosk-notice">
+            조회 미리보기입니다. 출석 기록은 저장되지 않습니다.
+          </InfoNotice>
           <Button
             ref={nextAction}
             variant="outline"
@@ -232,7 +237,7 @@ function BranchKiosk({ branch }: { branch: Branch }) {
             다시 입력
             <RotateCcw size={16} aria-hidden="true" />
           </Button>
-          <p className="helper-text">5초 후 처음 화면으로 돌아갑니다.</p>
+          <InfoNotice className="kiosk-notice">5초 후 처음 화면으로 돌아갑니다.</InfoNotice>
         </div>
       )
     if (matches)
@@ -270,6 +275,7 @@ function BranchKiosk({ branch }: { branch: Branch }) {
       <>
         <h1>출석 · 회원권 확인</h1>
         <p className="kiosk-instruction">휴대폰 번호 뒤 4자리를 입력해주세요.</p>
+        <InfoNotice className="kiosk-notice">가상 미리보기 · 출석은 저장되지 않습니다.</InfoNotice>
         <div className="digit-slots" aria-label={`4자리 중 ${digits.length}자리 입력됨`}>
           {[0, 1, 2, 3].map((index) => (
             <span key={index} className={digits[index] ? 'filled' : ''}>
@@ -341,10 +347,9 @@ function BranchKiosk({ branch }: { branch: Branch }) {
         >
           {loading ? '확인 중…' : '회원 확인'}
         </Button>
-        <p className="helper-text">
+        <InfoNotice className="kiosk-notice">
           {KIOSK_SAMPLE_HINTS[branch.slug] ?? '이 지점에는 가상 회원이 없습니다.'}
-        </p>
-        <p className="kiosk-preview-note">가상 미리보기 · 출석은 저장되지 않습니다.</p>
+        </InfoNotice>
       </>
     )
   }

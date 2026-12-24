@@ -1,3 +1,4 @@
+import { InfoNotice } from '../components/InfoNotice'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
 import { BusinessStatusBadge } from '../components/ui/badge'
@@ -38,6 +39,8 @@ export function AttendanceProductFilter({
   const field = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const listId = useId()
+  const limitId = useId()
+  const selectionLimitReached = maxSelections !== undefined && value.length >= maxSelections
   const productState = state?.branchId === branchId && state.version === version ? state : undefined
   const needsProducts = open || value.length > 0
   useEffect(() => {
@@ -157,8 +160,10 @@ export function AttendanceProductFilter({
               </Button>
             </div>
           )}
-          {maxSelections !== undefined && value.length >= maxSelections && (
-            <p>상품은 최대 {maxSelections}개까지 선택할 수 있습니다.</p>
+          {selectionLimitReached && (
+            <InfoNotice id={limitId} role="status">
+              상품은 최대 {maxSelections}개까지 선택할 수 있습니다.
+            </InfoNotice>
           )}
           {productState?.failed && (
             <div role="alert">
@@ -182,6 +187,7 @@ export function AttendanceProductFilter({
             id={listId}
             role="listbox"
             aria-label="회원권 상품 목록"
+            aria-describedby={selectionLimitReached ? limitId : undefined}
             aria-multiselectable="true"
           >
             {visible.map((product) => {
@@ -193,9 +199,7 @@ export function AttendanceProductFilter({
                   role="option"
                   tabIndex={-1}
                   aria-selected={selected}
-                  disabled={
-                    !selected && maxSelections !== undefined && value.length >= maxSelections
-                  }
+                  disabled={!selected && selectionLimitReached}
                   onClick={() =>
                     onChange(
                       selected ? value.filter((id) => id !== product.id) : [...value, product.id],

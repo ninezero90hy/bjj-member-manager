@@ -688,10 +688,10 @@ export function AttendanceSummaryPanel({
         <h3 className="attendance-calendar-list-heading">회원별 출석 목록</h3>
       </div>
       {showSelectionNotice && (
-        <p className="attendance-calendar-selection-notice" role="status">
-          선택한 회원이 만료 회원 제외 조건으로 목록에서 제외되었습니다. 만료 회원을 포함해 다시
-          조회한 뒤 회원을 선택해주세요.
-        </p>
+        <InfoNotice className="attendance-calendar-selection-notice" role="status">
+          선택한 회원이 만료 회원 제외 조건으로 목록에서 제외되었습니다.
+          <br /> 만료 회원을 포함해 다시 조회한 뒤 회원을 선택해주세요.
+        </InfoNotice>
       )}
       <div ref={spaceRef} className="attendance-calendar-space">
         {renderMembers()}

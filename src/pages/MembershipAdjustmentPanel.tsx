@@ -1,3 +1,4 @@
+import { InfoNotice } from '../components/InfoNotice'
 import {
   RequiredReasonField,
   type RequiredReasonFieldHandle,
@@ -141,6 +142,7 @@ export function MembershipAdjustmentPanel({
   const startHintId = useId()
   const endDateId = useId()
   const endIssueId = useId()
+  const endHintId = useId()
 
   const latest =
     profile && profile.member.version >= member.version && profile.today >= today
@@ -191,6 +193,7 @@ export function MembershipAdjustmentPanel({
     fieldRejection?.field === 'endDate'
       ? fieldRejection.message
       : endDateIssue(input.endDate, input.startDate, minimum, maximum)
+  const endHint = picked && !startIssue ? endHintId : undefined
   const startHint = pending && !hasAlternateStart ? startHintId : undefined
   const issue = startIssue ?? endIssue
   const unchanged = input.endDate === target.endDate && !changedStart
@@ -449,9 +452,9 @@ export function MembershipAdjustmentPanel({
                     onChange={(event) => changeStart(event.target.value)}
                   />
                   {pending && !hasAlternateStart && (
-                    <p id={startHintId} className="field-hint">
+                    <InfoNotice id={startHintId} className="field-hint">
                       {NO_AVAILABLE_START}
-                    </p>
+                    </InfoNotice>
                   )}
                   {startIssue && (
                     <p id={startIssueId} className="form-error" role="status">
@@ -476,7 +479,7 @@ export function MembershipAdjustmentPanel({
                       started || restricted || fixedEnd || Boolean(maximum && maximum < minimum)
                     }
                     aria-invalid={!!endIssue && !startIssue}
-                    aria-describedby={endIssue && !startIssue ? endIssueId : undefined}
+                    aria-describedby={endIssue && !startIssue ? endIssueId : endHint}
                     value={input.endDate}
                     onChange={(event) => {
                       if (fieldRejection?.field === 'endDate') setFieldRejection(undefined)
@@ -484,10 +487,10 @@ export function MembershipAdjustmentPanel({
                     }}
                   />
                   {picked && !startIssue && (
-                    <p className="field-hint">
+                    <InfoNotice id={endHintId} className="field-hint">
                       선택 가능 날짜 {minimum}
                       {maximum ? ` ~ ${maximum}` : '부터'}
-                    </p>
+                    </InfoNotice>
                   )}
                   {endIssue && !startIssue && (
                     <p id={endIssueId} className="form-error" role="status">
@@ -509,9 +512,9 @@ export function MembershipAdjustmentPanel({
                     >
                       두 날짜 되돌리기
                     </Button>
-                    <p className="field-hint">
+                    <InfoNotice className="field-hint">
                       시작일과 마지막 이용일을 변경 전 날짜로 되돌립니다.
-                    </p>
+                    </InfoNotice>
                   </div>
                 )}
             </fieldset>

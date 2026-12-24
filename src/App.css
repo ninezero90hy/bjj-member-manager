@@ -1405,11 +1405,6 @@ p.admin-info-notice.member-summary-session-purchase-notice {
   width: max-content;
   white-space: nowrap;
 }
-.member-other-actions-menu > p {
-  margin: 0;
-  font-size: 12px;
-  color: #50545c;
-}
 .member-summary-title {
   display: flex;
   align-items: center;
@@ -2451,7 +2446,6 @@ body td > a {
   line-height: 1.65;
   margin: 16px 0 0;
 }
-.kiosk-card .kiosk-connection-note,
 .kiosk-card .form-error {
   font-size: 14px;
   line-height: 1.65;
@@ -2468,14 +2462,7 @@ body td > a {
 .kiosk-card .kiosk-guidance p {
   margin: 0;
 }
-.kiosk-card
-  :is(
-    .kiosk-instruction,
-    .helper-text,
-    .kiosk-status-note,
-    .preview-notice,
-    .kiosk-connection-note
-  ) {
+.kiosk-card :is(.kiosk-instruction, .helper-text) {
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
@@ -2542,11 +2529,6 @@ body td > a {
   margin-top: 18px;
   touch-action: manipulation;
 }
-.kiosk-preview-note {
-  font-size: 12px;
-  color: #646b76;
-  margin: 10px 0 0;
-}
 .kiosk-footer {
   text-align: center;
   color: #646b76;
@@ -2603,22 +2585,6 @@ body td > a {
 .kiosk-result .detail-list {
   text-align: left;
   margin: 20px 0;
-}
-.kiosk-result .preview-notice {
-  margin-bottom: 0;
-  font-size: 12px;
-}
-.kiosk-card .preview-notice {
-  color: var(--action-color);
-  line-height: 1.7;
-}
-.kiosk-card .kiosk-status-note {
-  border-radius: 6px;
-  background: #ff920014;
-  color: #855400;
-  font-size: 14px;
-  padding: 12px;
-  line-height: 1.65;
 }
 .kiosk-card .kiosk-next-action:focus {
   outline: 3px solid var(--focus-color);
@@ -3354,9 +3320,7 @@ body .kiosk-page .kiosk-card input.kiosk-next-action:focus {
   gap: 8px;
 }
 
-.kiosk-page
-  .kiosk-card
-  :is(.kiosk-instruction, .helper-text, .kiosk-receipt-summary, .preview-notice) {
+.kiosk-page .kiosk-card :is(.kiosk-instruction, .helper-text, .kiosk-receipt-summary) {
   color: var(--ui-muted-foreground);
 }
 .kiosk-page .kiosk-card .status-badge {
@@ -3370,10 +3334,6 @@ body .kiosk-page .kiosk-card input.kiosk-next-action:focus {
 .kiosk-page .preview-tag {
   background: var(--ui-muted);
   border-color: var(--ui-border);
-  color: var(--ui-muted-foreground);
-}
-.kiosk-page .kiosk-card .kiosk-status-note {
-  background: var(--ui-muted);
   color: var(--ui-muted-foreground);
 }
 
@@ -3550,9 +3510,47 @@ p.admin-info-notice {
   align-items: flex-start;
   gap: 6px;
   margin: 0;
-  color: #245db0;
+  min-width: 0;
+  color: var(--ui-muted-foreground);
   font-size: 12px;
   line-height: 18px;
+}
+.admin-info-notice > span {
+  min-width: 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+p.admin-info-notice[data-notice-tone='warning'] {
+  color: #9a3412;
+}
+p.admin-info-notice[data-notice-tone='error'] {
+  color: var(--ui-destructive);
+}
+p.admin-info-notice[data-notice-tone='success'] {
+  color: #166534;
+}
+p.admin-info-notice.field-hint {
+  margin-top: 4px;
+}
+.kiosk-card p.kiosk-notice {
+  justify-content: center;
+  width: fit-content;
+  max-width: 100%;
+  margin: 12px auto 0;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+}
+.kiosk-card p.kiosk-notice:is([data-notice-tone='warning'], [data-notice-tone='error']) {
+  margin-inline: auto;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, currentColor 24%, var(--ui-border));
+  border-radius: var(--ui-radius);
+  background: color-mix(in srgb, currentColor 5%, var(--ui-background));
+}
+.kiosk-card .kiosk-guidance p.kiosk-notice {
+  margin-block: 0;
 }
 .admin-info-notice > svg {
   flex: none;

@@ -780,6 +780,15 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
         ),
       )
       const [name, type, months, weeklyDays, terms] = layouts
+      const weeklyGuide = productEditor.locator('[data-notice-tone=info]').filter({
+        hasText: '한국 시간 월요일~일요일 기준',
+      })
+      const weeklyGuideBounds = await weeklyGuide.boundingBox()
+      if (!weeklyGuideBounds) throw new Error('주 출석 가능일 안내를 찾지 못했습니다.')
+      expect(weeklyGuideBounds.x).toBeCloseTo(weeklyDays.x, 1)
+      expect(weeklyGuideBounds.y - weeklyDays.y - weeklyDays.height).toBeCloseTo(4, 1)
+      const weeklyFieldBottom = weeklyGuideBounds.y + weeklyGuideBounds.height
+
       for (const field of layouts) {
         expect(field.labelFontSize).toBe('14px')
         expect(field.labelGap).toBe('8px')
@@ -801,7 +810,7 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
         expect(months.labelY - (type.labelY + type.labelHeight)).toBeCloseTo(20, 1)
         expect(months.labelY).toBeCloseTo(weeklyDays.labelY, 1)
         expect(weeklyDays.x - (months.x + months.width)).toBeCloseTo(24, 1)
-        expect(terms.labelY - (weeklyDays.labelY + weeklyDays.labelHeight)).toBeCloseTo(20, 1)
+        expect(terms.labelY - weeklyFieldBottom).toBeCloseTo(20, 1)
       }
       if (width === 390) {
         for (const field of layouts) {
@@ -810,10 +819,9 @@ test('인증된 설정의 공통 버튼과 체크박스 배치·레이블·키�
         }
         for (let index = 1; index < layouts.length; index += 1) {
           const previous = layouts[index - 1]
-          expect(layouts[index].labelY - (previous.labelY + previous.labelHeight)).toBeCloseTo(
-            20,
-            1,
-          )
+          const previousBottom =
+            previous === weeklyDays ? weeklyFieldBottom : previous.labelY + previous.labelHeight
+          expect(layouts[index].labelY - previousBottom).toBeCloseTo(20, 1)
         }
       }
       const saveBounds = await productEditor
@@ -977,8 +985,13 @@ test('태블릿 연결 입력창과 두 버튼은 모바일·세로·가로 화�
   )
   await page.goto('/kiosk/suwon')
   await expect(page.getByRole('heading', { name: '수원점 태블릿 연결' })).toBeVisible()
-  await expect(page.getByRole('alert')).toContainText('연결 코드를 입력해주세요')
+  const initialGuide = page.locator('#kiosk-connection-notice')
+  await expect(initialGuide).toHaveAttribute('data-notice-tone', 'info')
+  await expect(page.getByRole('alert')).toHaveCount(0)
   const code = page.getByLabel('태블릿 연결 코드', { exact: true })
+  await expect(code).toHaveAccessibleDescription(
+    '관리자가 발급한 이 지점의 연결 코드를 입력해주세요.',
+  )
   const connect = page.getByRole('button', { name: '기기 연결', exact: true })
   const retry = page.getByRole('button', { name: '현재 기기 권한 다시 확인', exact: true })
   for (const viewport of [
@@ -1098,8 +1111,10 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
   })
   const kiosk = page.getByRole('region', { name: '등록 기기 회원 조회' })
   const idleText = '30초간 입력이 없으면 처음 화면으로 돌아갑니다.'
-  const uncertainGuideText =
-    '이미 저장됐을 수 있습니다. 다시 입력하면 오늘의 최초 출석 기록을 확인합니다.'
+  const idleGuide = kiosk.locator('[data-notice-tone=info]').filter({ hasText: idleText })
+  const uncertainGuide = kiosk.locator('[data-notice-tone=warning]').filter({
+    hasText: '이미 저장됐을 수 있습니다.',
+  })
   const expectNoOverflow = async () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   }
@@ -1124,8 +1139,7 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
         kiosk.getByText('수원점 · 휴대폰 번호 뒤 4자리를 입력해주세요.', { exact: true }),
         16,
       )
-      const idleGuide = kiosk.getByText(idleText, { exact: true })
-      await expectKioskCopy(idleGuide, 12)
+      await expectKioskCopy(idleGuide, 14, SECONDARY_TEXT_COLOR, 20 / 14)
       await expect(kiosk.getByText('출석 저장을 눌러주세요.', { exact: false })).toHaveCount(0)
       const guidanceAppearance = await idleGuide.evaluate((paragraph) => {
         const guidance = paragraph.parentElement
@@ -1166,14 +1180,12 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
     await expect(kiosk.getByLabel('4자리 중 0자리 입력됨', { exact: true })).toBeVisible()
     await enterMember()
     await expect(kiosk.getByRole('heading', { name: '안내 데스크에 확인해주세요' })).toBeVisible()
-    const managerGuide = kiosk.getByText(
-      '같은 이름의 회원이 있거나 후보가 많습니다. 관리자의 확인이 필요합니다.',
-      { exact: true },
-    )
-    await expectKioskCopy(managerGuide, 14, 'rgb(82, 82, 91)')
-    expect(
-      await managerGuide.evaluate((element) => getComputedStyle(element).backgroundColor),
-    ).toBe('rgb(244, 244, 245)')
+    const managerGuide = kiosk.locator('[data-notice-tone=warning]').filter({
+      hasText: '같은 이름의 회원이 있거나 후보가 많습니다.',
+    })
+    await expect(managerGuide).toContainText('안내 데스크에서 관리자에게 확인해주세요.')
+    await expect(managerGuide.locator('br')).toHaveCount(1)
+    await expectKioskCopy(managerGuide, 14, 'rgb(154, 52, 18)', 20 / 14)
     await expectNoOverflow()
     await kiosk.getByRole('button', { name: '다시 입력', exact: true }).click()
     lookup = {
@@ -1203,8 +1215,8 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
     const resetInput = kiosk.getByRole('button', { name: '다시 입력', exact: true })
     const restart = kiosk.getByRole('button', { name: '처음으로', exact: true })
     await expectVerticalGap(saveButton, resetInput, 12)
-    await expectKioskCopy(kiosk.getByText(idleText, { exact: true }), 12)
-    await expectVerticalGap(resetInput, kiosk.getByText(idleText, { exact: true }), 16)
+    await expectKioskCopy(idleGuide, 14, SECONDARY_TEXT_COLOR, 20 / 14)
+    await expectVerticalGap(resetInput, idleGuide, 12)
     expect(saves).toHaveLength(0)
     await expectNoOverflow()
     await page.screenshot({
@@ -1221,9 +1233,10 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
     const failure = kiosk.getByRole('alert')
     await expect(failure).toContainText('출석 저장 결과를 확인하지 못했습니다')
     await expectKioskCopy(failure, 14, 'rgb(180, 35, 50)')
-    await expectKioskCopy(kiosk.getByText(uncertainGuideText, { exact: true }), 12)
+    await expectKioskCopy(uncertainGuide, 14, 'rgb(154, 52, 18)', 20 / 14)
+    await expect(uncertainGuide.locator('br')).toHaveCount(1)
     await expectVerticalGap(retry, restart, 12)
-    await expectVerticalGap(restart, kiosk.getByText(uncertainGuideText, { exact: true }), 16)
+    await expectVerticalGap(restart, uncertainGuide, 12)
     await expect(
       kiosk.getByRole('heading', { name: '출석이 저장되었습니다', exact: true }),
     ).toHaveCount(0)
@@ -1252,11 +1265,11 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
     })
     const completed = kiosk.getByRole('heading', { name: '출석이 저장되었습니다', exact: true })
     await expect(completed).toBeVisible()
-    const completionGuide = kiosk.getByText('5초 후 처음 화면으로 돌아갑니다.', {
-      exact: true,
+    const completionGuide = kiosk.locator('[data-notice-tone=info]').filter({
+      hasText: '5초 후 처음 화면으로 돌아갑니다.',
     })
-    await expectKioskCopy(completionGuide, 12)
-    await expectVerticalGap(restart, completionGuide, 16)
+    await expectKioskCopy(completionGuide, 14, SECONDARY_TEXT_COLOR, 20 / 14)
+    await expectVerticalGap(restart, completionGuide, 12)
     await expectNoOverflow()
     await page.screenshot({
       path: testInfo.outputPath('mat-registered-kiosk-completed-mobile.png'),
@@ -1267,7 +1280,7 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
     await page.clock.fastForward(1)
     await expect(completed).toHaveCount(0)
     await expect(kiosk.getByLabel('4자리 중 0자리 입력됨', { exact: true })).toBeVisible()
-    await expectKioskCopy(kiosk.getByText(idleText, { exact: true }), 12)
+    await expectKioskCopy(idleGuide, 14, SECONDARY_TEXT_COLOR, 20 / 14)
     expect(unexpectedApiRequests).toEqual([])
   } finally {
     for (const save of saves) await save.abort().catch(() => undefined)

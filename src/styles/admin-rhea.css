@@ -165,10 +165,6 @@ body
   font-weight: 500;
 }
 
-:is(.admin-shell, .account-page, .login-page, .admin-action-dialog) p.admin-info-notice {
-  color: var(--ui-muted-foreground);
-}
-
 :is(.admin-shell, .account-page) .empty-state {
   border: 1px dashed var(--ui-border);
   border-radius: var(--admin-surface-radius);

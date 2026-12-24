@@ -106,6 +106,11 @@ test('등록 기기 중복 후보의 확인은 별도의 출석 저장 버튼을
   await expect(page.getByText('관리자 화면으로 돌아가기', { exact: true })).toHaveCount(0)
   await enterDigits(page, '1001')
   await expect(page.getByRole('heading', { name: '본인을 선택해주세요' })).toBeVisible()
+  await expect(
+    page
+      .locator('.kiosk-selection [data-notice-tone=info]')
+      .filter({ hasText: '30초간 입력이 없으면' }),
+  ).toBeVisible()
   await expectKioskSurface(page)
   expect(writes).toHaveLength(0)
   const chosen = page.getByRole('button', { name: '가상회원 선택' })
@@ -263,12 +268,12 @@ test('이용 불가 확인은 만료 배지만 제거하고 두 문장을 별도
   await expect(page.getByText('만료', { exact: true })).toHaveCount(0)
   await expect(page.getByText('회원권 세부 정보', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '출석 저장', exact: true })).toHaveCount(0)
-  const notice = page.locator('.kiosk-result .preview-notice')
-  await expect(notice).toHaveCSS('text-align', 'center')
+  const notice = page.locator('.kiosk-result [data-notice-tone=error]')
+  await expect(notice).toHaveCSS('text-align', 'left')
   await expect(notice.locator('br')).toHaveCount(1)
   await expect(notice).toContainText('현재 회원권으로는 출석할 수 없습니다.')
   await expect(notice).toContainText('출석은 저장되지 않았습니다.')
-  const lineRects = await notice.evaluate((element) =>
+  const lineRects = await notice.locator('span').evaluate((element) =>
     Array.from(element.childNodes)
       .filter((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim())
       .map((node) => {
@@ -817,7 +822,7 @@ for (const { status, label } of [
       const badge = page.getByText(label, { exact: true })
       if (status === 'expired') await expect(badge).toHaveCount(0)
       if (status !== 'expired') await expect(badge).toBeVisible()
-      const notice = page.locator('.kiosk-result .preview-notice')
+      const notice = page.locator('.kiosk-result [data-notice-tone=error]')
       await expect(notice).toContainText('현재 회원권으로는 출석할 수 없습니다.')
       await expect(notice).toContainText('출석은 저장되지 않았습니다.')
       await expect(page.getByRole('button', { name: '출석 저장', exact: true })).toHaveCount(0)
@@ -1024,9 +1029,11 @@ test('횟수권 0회 확정 거절은 같은 이용 불가 카드로 안내하�
     const result = page.locator('.kiosk-result')
     await expect(result.getByRole('heading', { name: '가상회원님', exact: true })).toBeVisible()
     await expect(result.locator('.kiosk-receipt-summary')).toContainText(/가상 5회권.*남은 0회/)
-    const notice = result.locator('.preview-notice')
+    const notice = result.locator('[data-notice-tone=error]')
     await expect(notice).toContainText('현재 회원권으로는 출석할 수 없습니다.')
-    await expect(notice).toContainText('출석은 저장되지 않았습니다. 관리자에게 확인해주세요.')
+    await expect(notice).toContainText('출석은 저장되지 않았습니다.')
+    await expect(notice).toContainText('관리자에게 확인해주세요.')
+    await expect(notice.locator('br')).toHaveCount(2)
     await expect(page.getByRole('button', { name: '출석 저장', exact: true })).toHaveCount(0)
     await expect(page.getByRole('button', { name: '같은 요청으로 다시 확인' })).toHaveCount(0)
     await expectPlayback(

@@ -212,10 +212,14 @@ test('자신을 지점 관리자로 변경하면 계정 관리 목록을 즉시 
   })
   await page.goto('/admin/accounts')
   await page.getByRole('button', { name: '가상 총관리자 권한 설정' }).click()
-  await page.getByRole('combobox', { name: '관리자 역할' }).selectOption('branch_admin')
-  await expect(
-    page.getByText('저장하면 관리자 계정 관리 권한이 해제되고, 선택한 지점만 조회할 수 있습니다.'),
-  ).toBeVisible()
+  const roleControl = page.getByRole('combobox', { name: '관리자 역할' })
+  await roleControl.selectOption('branch_admin')
+  await expect(roleControl).toHaveAccessibleDescription(
+    '저장하면 관리자 계정 관리 권한이 해제됩니다. 선택한 지점만 조회할 수 있습니다.',
+  )
+  await expect(page.getByRole('group', { name: '관리 지점 배정' })).toHaveAccessibleDescription(
+    '선택한 지점만 관리할 수 있습니다. 선택하지 않으면 모든 지점 접근 권한이 해제됩니다.',
+  )
   await page.getByRole('button', { name: '권한 변경 저장' }).click()
   await expect(page.getByRole('heading', { name: '총관리자 권한이 필요합니다' })).toBeFocused()
   await expect(page.getByText('request@example.test', { exact: true })).toHaveCount(0)

@@ -113,7 +113,9 @@ export function MembershipPausePanel({
         휴회 등록
       </Button>
       {!hasOpenPause && member.membership.startDate > today && (
-        <p>회원권 이용 시작일({member.membership.startDate})부터 휴회를 등록할 수 있습니다.</p>
+        <InfoNotice>
+          회원권 이용 시작일({member.membership.startDate})부터 휴회를 등록할 수 있습니다.
+        </InfoNotice>
       )}
       <AdminActionDialog
         open={opened}

@@ -50,7 +50,12 @@ export function MembershipRefundPanel({
   )
     return null
   if (member.membership.status === 'refunded')
-    return <p>이 기간은 이미 환불로 이용 중지됐습니다. 기존 환불 기록은 이력에서 확인해주세요.</p>
+    return (
+      <InfoNotice tone="warning">
+        이 기간은 이미 환불로 이용 중지됐습니다.
+        <br /> 기존 환불 기록은 이력에서 확인해주세요.
+      </InfoNotice>
+    )
   return (
     <>
       <Button size="lg" variant="outline" onClick={() => setOpened(true)}>

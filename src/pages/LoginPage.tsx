@@ -172,7 +172,7 @@ export function LoginPage() {
   if (mode === 'preview')
     return (
       <LoginPanel>
-        <p>가상 자료 미리보기입니다. 실제 정보는 저장되지 않습니다.</p>
+        <InfoNotice>가상 자료 미리보기입니다. 실제 정보는 저장되지 않습니다.</InfoNotice>
         <Button asChild className="login-action">
           <Link to="/admin">미리보기 열기</Link>
         </Button>
@@ -181,8 +181,16 @@ export function LoginPage() {
   if (mode === 'unconfigured')
     return (
       <LoginPanel>
-        <p>이 환경에는 관리자 로그인이 아직 설정되지 않았습니다. 서비스 운영자에게 문의해주세요.</p>
-        <Button variant="outline" className="login-action" onClick={() => void refreshSession()}>
+        <InfoNotice id="login-config-notice">
+          이 환경에는 관리자 로그인이 아직 설정되지 않았습니다.
+          <br /> 서비스 운영자에게 문의해주세요.
+        </InfoNotice>
+        <Button
+          variant="outline"
+          className="login-action"
+          aria-describedby="login-config-notice"
+          onClick={() => void refreshSession()}
+        >
           설정 다시 확인
         </Button>
       </LoginPanel>
@@ -254,7 +262,10 @@ export function LoginPage() {
       <GoogleSignInButton />
       {approvalRequestId && (
         <Alert role={undefined} className="login-approval">
-          <p>승인 후 다시 로그인해주세요. 서비스 운영자에게 아래 신청 번호를 알려주세요.</p>
+          <InfoNotice>
+            승인 후 다시 로그인해주세요.
+            <br /> 서비스 운영자에게 아래 신청 번호를 알려주세요.
+          </InfoNotice>
           <code>{approvalRequestId}</code>
         </Alert>
       )}
