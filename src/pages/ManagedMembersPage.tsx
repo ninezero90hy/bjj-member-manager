@@ -373,8 +373,12 @@ export function ManagedMembersPage() {
   }
   const [registration, setRegistration] = useState<string>()
   const { loading, error, inputError, result } = useManagedMembers(branch.id, search)
-  const revalidating = revalidator.state === 'loading'
-  const listingPending = loading || revalidating
+  const [retryLocationKey, setRetryLocationKey] = useState<string>()
+  const retrying =
+    retryLocationKey === location.key &&
+    navigation.state === 'idle' &&
+    revalidator.state === 'loading'
+  const listingPending = loading || retrying
   const directory = result && 'members' in result ? result : undefined
   const { sort, setSort } = useMemberSort()
   const sortable = (directory?.members ?? []).map((member) => ({
@@ -407,9 +411,12 @@ export function ManagedMembersPage() {
       return (
         <QueryFailureNotice
           message="회원 목록을 불러오지 못했습니다."
-          pending={revalidating}
+          pending={retrying}
           disabled={navigation.state !== 'idle'}
-          onRetry={() => void revalidator.revalidate()}
+          onRetry={() => {
+            setRetryLocationKey(location.key)
+            void revalidator.revalidate()
+          }}
         />
       )
     if (listingPending || !directory)

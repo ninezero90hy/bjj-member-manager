@@ -361,7 +361,7 @@ for (const switchToCustom of [false, true]) {
         return route.fulfill({ json: attendanceMembers(url, nextToday, [storedEntry]) })
       await response.hold()
       nextToday = tomorrow
-      const responseToday = switchToCustom ? tomorrow : date
+      const responseToday = tomorrow
       return route.fulfill({ json: attendanceMembers(url, responseToday, [storedEntry]) })
     })
     await page.route(`**/members/${storedEntry.memberId}/attendances/range?*`, (route) => {
@@ -385,14 +385,16 @@ for (const switchToCustom of [false, true]) {
     if (switchToCustom) await period.selectOption('custom')
     response.release()
     await expect(panel).toHaveAttribute('aria-busy', 'false')
-    await expect(detail).toContainText('기간 전체 총 1회')
-    const from = switchToCustom ? '2026-09-08' : '2026-09-07'
-    const through = switchToCustom ? tomorrow : date
+    await expect(detail).toHaveCount(0)
+    const from = '2026-09-08'
+    const through = tomorrow
     await expect(panel.getByLabel('시작일', { exact: true })).toHaveValue(from)
     await expect(panel.getByLabel('종료일', { exact: true })).toHaveValue(through)
+    await panel.getByRole('button', { name: `${storedEntry.name} 출석 기록 보기` }).click()
+    await expect(detail).toContainText('기간 전체 총 1회')
     await expect(
       detail.getByRole('cell', {
-        name: `${through}, 출석` + (switchToCustom ? ' 없음' : ''),
+        name: `${through}, 출석 없음`,
         exact: true,
       }),
     ).toBeVisible()
@@ -400,11 +402,9 @@ for (const switchToCustom of [false, true]) {
     await expect(
       detail.getByRole('cell', { name: `${from}, 출석 없음`, exact: true }),
     ).toBeVisible()
-    expect(requests).toHaveLength(initialCount + (switchToCustom ? 1 : 2))
-    if (!switchToCustom) {
-      expect(requests.at(-1)?.get('startDate')).toBe(from)
-      expect(requests.at(-1)?.get('endDate')).toBe(through)
-    }
+    expect(requests).toHaveLength(initialCount + 1)
+    expect(requests.at(-1)?.get('period')).toBe('1m')
+    expect(requests.at(-1)?.has('selectedMemberId')).toBe(false)
   })
 }
 

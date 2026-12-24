@@ -524,12 +524,16 @@ async function verifyAttendanceMembersRuntime(
     { index: 2, end: today, status: 'active' },
     { index: 99, end: addDays(today, -1), status: 'refunded' },
     { index: 96, end: addDays(today, -1), status: 'active' },
+    { index: 4, end: addDays(today, 15), status: 'active' },
+    { index: 5, start: addDays(today, 1), end: addDays(today, 15), status: 'active' },
+    { index: 6, end: addDays(today, 15), status: 'refunded' },
+    { index: 7, end: addDays(today, 15), status: 'active' },
   ]
   const path = `/api/admin/dojos/${dojo}/attendances/members`
   const query = `?startDate=${range.startDate}&endDate=${range.endDate}`
   try {
     await database.batch(
-      states.map(({ index, end, status }) =>
+      states.map(({ index, start, end, status }) =>
         database
           .prepare(
             'INSERT INTO membership_periods(id,dojo_id,member_id,start_date,end_date,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)',
@@ -538,7 +542,7 @@ async function verifyAttendanceMembersRuntime(
             `${dojo}-period-${index}`,
             dojo,
             `${dojo}-member-${index}`,
-            range.startDate,
+            start ?? range.startDate,
             end,
             status,
             now,
@@ -563,6 +567,32 @@ async function verifyAttendanceMembersRuntime(
       database
         .prepare('UPDATE members SET name=? WHERE dojo_id=? AND id=?')
         .bind('만료0회', dojo, `${dojo}-member-96`),
+    ])
+    await database.batch([
+      database
+        .prepare(
+          `INSERT INTO membership_pauses(id,dojo_id,member_id,period_id,requested_start_date,requested_end_date,
+          actual_start_date,actual_end_date,granted_days,created_by_admin_id,created_at)
+         VALUES(?,?,?,?,?,?,?,?,1,?,?)`,
+        )
+        .bind(
+          `${dojo}-status-pause`,
+          dojo,
+          `${dojo}-member-4`,
+          `${dojo}-period-4`,
+          today,
+          today,
+          today,
+          today,
+          actor.adminId,
+          now,
+        ),
+      database
+        .prepare(
+          `UPDATE membership_periods SET membership_type='sessions',weekly_attendance_days=NULL,remaining_sessions=0
+         WHERE id=? AND dojo_id=?`,
+        )
+        .bind(`${dojo}-period-7`, dojo),
     ])
     async function read(suffix: string) {
       const response = await runtimeFetch(`${path}${suffix}`, { headers })
@@ -689,6 +719,48 @@ async function verifyAttendanceMembersRuntime(
     assert.equal(all.body.includeExpired, true)
     assert(!all.members.some((member) => member.memberId === `${dojo}-member-98`))
     assert(!all.members.some((member) => String(member.memberId).startsWith(otherDojo)))
+    const byIndex = (index: number) =>
+      all.members.find((member) => member.memberId === `${dojo}-member-${index}`)
+    for (const [index, status] of [
+      [4, 'paused'],
+      [5, 'upcoming'],
+      [6, 'refunded'],
+      [7, 'expired'],
+      [8, 'none'],
+    ] as const) {
+      const member = byIndex(index)
+      assert(member)
+      assert.equal(member.status, status)
+      assert.equal(member.expired, status === 'expired')
+      assert.equal(member.count, 1)
+    }
+    const activeOnly = await read(`${query}&includeExpired=false`)
+    assert(!activeOnly.members.some((member) => member.memberId === `${dojo}-member-7`))
+    assert(activeOnly.members.some((member) => member.memberId === `${dojo}-member-4`))
+    const directoryResponse = await runtimeFetch(`/api/admin/dojos/${dojo}/members?status=all`, {
+      headers,
+    })
+    assert.equal(directoryResponse.status, 200)
+    const directory: unknown = await directoryResponse.json()
+    assert(isRecord(directory) && Array.isArray(directory.members))
+    const directoryRows: unknown[] = directory.members
+    for (const index of [0, 1, 2, 4, 5, 6, 7, 8]) {
+      const directoryRow = directoryRows.find(
+        (member) => isRecord(member) && member.id === `${dojo}-member-${index}`,
+      )
+      assert(isRecord(directoryRow))
+      assert.equal(byIndex(index)?.status, directoryRow.status)
+    }
+    const pausedDetails = await runtimeFetch(
+      `/api/admin/dojos/${dojo}/members/${dojo}-member-4/attendances/range${query}`,
+      { headers },
+    )
+    assert.equal(pausedDetails.status, 200)
+    assert.equal(
+      parseAttendanceMemberRange(await pausedDetails.json(), dojo, `${dojo}-member-4`, range)
+        .entries.length,
+      byIndex(4)?.count,
+    )
     const literal = await read(`${query}&q=${encodeURIComponent('%_\\')}`)
     assert.deepEqual(
       literal.members.map((member) => member.memberId),
@@ -795,6 +867,10 @@ async function verifyAttendanceMembersRuntime(
       assert(isRecord(failure) && failure.code === 'INVALID_INPUT' && !('members' in failure))
     }
   } finally {
+    await database
+      .prepare('DELETE FROM membership_pauses WHERE dojo_id=? AND id=?')
+      .bind(dojo, `${dojo}-status-pause`)
+      .run()
     await database
       .prepare(
         'UPDATE members SET current_period_id=NULL WHERE dojo_id=? AND current_period_id LIKE ?',

@@ -383,7 +383,7 @@ const dashboard: AdminDashboard = {
     productName: index === 0 ? null : '가상 1개월권',
   })),
 }
-async function session(page: Page) {
+async function session(page: Page, twoBranches = false) {
   const current: AdminSession = {
     admin: {
       id: 'height-admin',
@@ -392,7 +392,10 @@ async function session(page: Page) {
       role: 'branch_admin',
       version: 1,
     },
-    dojos: [{ id: 'rouge-suwon', slug: 'suwon', name: '수원점' }],
+    dojos: [
+      { id: 'rouge-suwon', slug: 'suwon', name: '수원점' },
+      ...(twoBranches ? [{ id: 'rouge-gwangju', slug: 'gwangju', name: '광주점' }] : []),
+    ],
     csrfToken: 'synthetic-height-csrf',
     expiresAt: '2099-01-01T00:00:00.000Z',
   }
@@ -934,13 +937,13 @@ visibleScrollbarTest.describe('검색 레이아웃 #216 · 폭을 차지하는 �
           .filter({ hasText: '회원 목록을 불러오지 못했습니다.' })
         const requests: string[] = []
         const retryGate = searchResponseGate()
-        let retries = 0
+        let retryRequested = false
         await page.route('**/api/admin/dojos/rouge-suwon/members?*', async (route) => {
           const url = new URL(route.request().url())
           const name = url.searchParams.get('q')
           if (!name) return route.fallback()
           requests.push(url.search)
-          if (name === '높이회원 24' && ++retries > 1) {
+          if (name === '높이회원 24' && retryRequested) {
             await retryGate.promise
             return route.fallback()
           }
@@ -948,16 +951,25 @@ visibleScrollbarTest.describe('검색 레이아웃 #216 · 폭을 차지하는 �
         })
         await input.fill('높이회원 00')
         await expect(alert).toBeVisible()
+        const button = alert.getByRole('button', { name: '다시 조회', exact: true })
+        const messageBox = await alert.getByText('회원 목록을 불러오지 못했습니다.').boundingBox()
+        const buttonBox = await button.boundingBox()
+        if (!messageBox || !buttonBox) throw new Error('오류 안내 배치를 확인할 수 없습니다.')
+        if (width <= 560) expect(buttonBox.y).toBeGreaterThan(messageBox.y + messageBox.height)
+        if (width > 560) expect(buttonBox.x).toBeGreaterThan(messageBox.x + messageBox.width)
         await expect(page.getByRole('link', { name: '높이회원 00' })).toHaveCount(0)
         await input.fill('높이회원 24')
         await expect.poll(() => new URLSearchParams(requests.at(-1)).get('q')).toBe('높이회원 24')
         await expect(alert).toBeVisible()
         await expect(input).toHaveValue('높이회원 24')
+        const failedQuery = requests.at(-1)
+        const previousRequests = requests.length
+        retryRequested = true
         await alert.getByRole('button', { name: '다시 조회', exact: true }).click()
         try {
           await expect(alert.getByRole('button', { name: '조회 중…', exact: true })).toBeDisabled()
-          await expect.poll(() => requests.length).toBe(3)
-          expect(requests[2]).toBe(requests[1])
+          await expect.poll(() => requests.length).toBe(previousRequests + 1)
+          expect(requests.at(-1)).toBe(failedQuery)
         } finally {
           retryGate.release()
         }
@@ -966,6 +978,123 @@ visibleScrollbarTest.describe('검색 레이아웃 #216 · 폭을 차지하는 �
       },
     )
   }
+
+  visibleScrollbarTest(
+    '최초 회원 조회 실패 뒤 재실패와 새 필터 경합을 분리한다',
+    async ({ page }) => {
+      await session(page)
+      const held = searchResponseGate()
+      const requests: string[] = []
+      let delayRetry = false
+      await page.route('**/api/admin/dojos/rouge-suwon/members?*', async (route) => {
+        const url = new URL(route.request().url())
+        requests.push(url.search)
+        if (url.searchParams.get('status') === 'active')
+          return route.fulfill({
+            json: { branchId: 'rouge-suwon', today, members: [], environment: 'test' },
+          })
+        if (delayRetry) await held.promise
+        return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+      })
+      await page.goto('/admin/suwon/members?q=가상&sort=name')
+      const error = page.getByRole('alert').filter({ hasText: '회원 목록을 불러오지 못했습니다.' })
+      const retry = error.getByRole('button', { name: '다시 조회', exact: true })
+      const name = page.getByRole('textbox', { name: '회원 이름 또는 전화번호 검색' })
+      await expect(error).toBeVisible()
+      await expect(name).toHaveValue('가상')
+      await expect(page).toHaveURL(/sort=name/)
+      const initialQuery = requests.at(-1)
+      const initialRequests = requests.length
+      await retry.focus()
+      await retry.press('Enter')
+      await expect.poll(() => requests.length).toBe(initialRequests + 1)
+      await expect(retry).toBeEnabled()
+      expect(requests.at(-1)).toBe(initialQuery)
+      delayRetry = true
+      try {
+        await retry.click()
+        await expect(error.getByRole('button', { name: '조회 중…', exact: true })).toBeDisabled()
+        await page.getByRole('combobox', { name: '회원권 상태' }).selectOption('active')
+        await expect(page.getByRole('heading', { name: '검색 결과가 없습니다' })).toBeVisible()
+      } finally {
+        held.release()
+      }
+      await expect(error).toHaveCount(0)
+      await expect(name).toHaveValue('가상')
+      await expect(page).toHaveURL(/sort=name/)
+      expect(new URLSearchParams(requests.at(-1)).get('status')).toBe('active')
+    },
+  )
+
+  visibleScrollbarTest(
+    '잘못된 상품은 입력 오류로 안내하고 제거하면 목록을 다시 조회한다',
+    async ({ page }) => {
+      await session(page)
+      await page.route('**/api/admin/dojos/rouge-suwon/products', (route) =>
+        route.fulfill({ json: { branchId: 'rouge-suwon', products: [heightProduct] } }),
+      )
+      await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) => {
+        const url = new URL(route.request().url())
+        if (url.searchParams.has('productIds'))
+          return route.fulfill({ status: 400, json: { code: 'INVALID_INPUT' } })
+        return route.fulfill({
+          json: { branchId: 'rouge-suwon', today, members: [], environment: 'test' },
+        })
+      })
+      await page.goto('/admin/suwon/members?productIds=unknown-product')
+      await expect(page.getByRole('alert')).toHaveText('회원 검색 조건을 확인해주세요.')
+      await expect(page.getByRole('button', { name: '다시 조회', exact: true })).toHaveCount(0)
+      await page.getByRole('button', { name: /회원권 상품/ }).click()
+      await page.getByRole('button', { name: '전체 해제', exact: true }).click()
+      await expect(page.getByRole('heading', { name: '검색 결과가 없습니다' })).toBeVisible()
+    },
+  )
+
+  visibleScrollbarTest(
+    '회원 재조회 중 지점을 바꿔도 이전 오류가 새 지점에 나타나지 않는다',
+    async ({ page }) => {
+      await session(page, true)
+      const held = searchResponseGate()
+      const started = searchResponseGate()
+      const finished = searchResponseGate()
+      let delayRetry = false
+      await page.route('**/api/admin/dojos/rouge-suwon/members?*', async (route) => {
+        if (!delayRetry)
+          return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+        started.release()
+        await held.promise
+        try {
+          await route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+        } finally {
+          finished.release()
+        }
+      })
+      await page.route('**/api/admin/dojos/rouge-gwangju/dashboard', (route) =>
+        route.fulfill({ json: { ...dashboard, branchId: 'rouge-gwangju' } }),
+      )
+      await page.route('**/api/admin/dojos/rouge-gwangju/members?*', (route) =>
+        route.fulfill({
+          json: { branchId: 'rouge-gwangju', today, members: [], environment: 'test' },
+        }),
+      )
+      await page.goto('/admin/suwon/members')
+      const error = page.getByRole('alert').filter({ hasText: '회원 목록을 불러오지 못했습니다.' })
+      await expect(error).toBeVisible()
+      delayRetry = true
+      await error.getByRole('button', { name: '다시 조회', exact: true }).click()
+      await started.promise
+      try {
+        await page.getByLabel('관리 지점').selectOption('gwangju')
+        await expect(page).toHaveURL(/\/admin\/gwangju/)
+        await page.getByRole('link', { name: '회원 관리', exact: true }).click()
+        await expect(page.getByRole('heading', { name: '검색 결과가 없습니다' })).toBeVisible()
+      } finally {
+        held.release()
+      }
+      await finished.promise
+      await expect(error).toHaveCount(0)
+    },
+  )
 
   for (const width of [320, 390]) {
     visibleScrollbarTest(

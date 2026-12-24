@@ -927,10 +927,11 @@ test('조회가 실패해도 새 이름으로 자동 조회하고 마지막 실�
   await expect(detail).toBeVisible()
   const gate = responseGate()
   const requests: string[] = []
+  let retryRequested = false
   await page.route('**/api/admin/dojos/rouge-suwon/attendances/members?*', async (route) => {
     const url = new URL(route.request().url())
     requests.push(url.search)
-    if (requests.length < 3)
+    if (!retryRequested)
       return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
     await gate.promise
     return route.fulfill({ json: membersResponse(url) })
@@ -944,10 +945,13 @@ test('조회가 실패해도 새 이름으로 자동 조회하고 마지막 실�
   await search.fill('박서연')
   await expect.poll(() => new URLSearchParams(requests.at(-1)).get('q')).toBe('박서연')
   await expect(error).toBeVisible()
+  const failedQuery = requests.at(-1)
+  const previousRequests = requests.length
+  retryRequested = true
   await error.getByRole('button', { name: '다시 조회', exact: true }).click()
   await expect(error.getByRole('button', { name: '조회 중…', exact: true })).toBeDisabled()
-  await expect.poll(() => requests.length).toBe(3)
-  expect(requests[2]).toBe(requests[1])
+  await expect.poll(() => requests.length).toBe(previousRequests + 1)
+  expect(requests.at(-1)).toBe(failedQuery)
   gate.resolve()
   const choice = panel.getByRole('button', { name: '박서연 출석 기록 보기' })
   await expect(choice).toHaveAttribute('aria-pressed', 'false')
@@ -2865,7 +2869,7 @@ test('목록 끝의 터치 이동이 문서로 전파되지 않는다', async ({
   }
 })
 
-for (const width of [390, 1440]) {
+for (const width of [320, 390, 1440]) {
   test(`출석 목록이 조회일 기준 상태를 공통 태그로 표시한다 ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await session(page)
@@ -2908,6 +2912,13 @@ for (const width of [390, 1440]) {
       await expect(badge).toHaveText(label)
       await expect(badge).toHaveClass(new RegExp('business-status-' + tone))
       await expect(row).toHaveAccessibleDescription(new RegExp(label))
+      const badgeBounds = await badge.boundingBox()
+      const rowBounds = await row.boundingBox()
+      if (!badgeBounds || !rowBounds) throw new Error('상태 태그의 위치를 확인할 수 없습니다.')
+      expect(badgeBounds.y).toBeGreaterThanOrEqual(rowBounds.y - 1)
+      expect(badgeBounds.y + badgeBounds.height).toBeLessThanOrEqual(
+        rowBounds.y + rowBounds.height + 1,
+      )
     }
   })
 }
