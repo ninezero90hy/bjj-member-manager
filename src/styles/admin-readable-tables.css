@@ -253,13 +253,15 @@
   overscroll-behavior-x: contain;
 }
 
-@media (min-width: 1024px) {
-  .attendance-calendar-workspace {
-    grid-template-columns: minmax(min(34rem, 55%), 0.9fr) minmax(0, 1.1fr);
-  }
-}
-
 @media (min-width: 761px) {
+  .attendance-calendar-workspace {
+    /* 분할 화면의 좁은 끝에서는 상세 공간을 우선 지키고, 넓어지면 목록 열을 먼저 드러낸다. */
+    --attendance-detail-space: clamp(21rem, calc(27rem - (100vw - 48rem)), 27rem);
+    grid-template-columns:
+      minmax(max(180px, min(34rem, calc(100% - var(--attendance-detail-space)))), 0.7fr)
+      minmax(0, 1.3fr);
+  }
+
   .attendance-calendar-list-area {
     min-height: max(396px, var(--attendance-available-height, 352px));
   }

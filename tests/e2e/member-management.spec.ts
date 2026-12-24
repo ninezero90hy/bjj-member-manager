@@ -8613,6 +8613,10 @@ for (const width of [320, 390, 430, 1440]) {
     const list = dialog.getByRole('list', { name: '결제일 정정 기록' })
     await oneButton.click()
     await expect(list.getByRole('listitem')).toHaveCount(1)
+    await expect(list.getByText('정정 관리자', { exact: true }).last()).toHaveAttribute(
+      'title',
+      'correction-admin',
+    )
     const oneHeight = await dialog.evaluate((element) => element.getBoundingClientRect().height)
     expect(await list.evaluate((element) => element.scrollHeight)).toBe(
       await list.evaluate((element) => element.clientHeight),

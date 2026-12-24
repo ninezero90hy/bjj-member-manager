@@ -54,7 +54,7 @@ export function PaymentDateHistoryButton({ changes }: { changes: PaymentDateChan
                   <dl className="payment-date-history-recording">
                     <div>
                       <dt>처리 관리자</dt>
-                      <dd>{change.recordedBy}</dd>
+                      <dd title={change.recordedById}>{change.recordedBy}</dd>
                     </div>
                     <div>
                       <dt>처리 시각</dt>

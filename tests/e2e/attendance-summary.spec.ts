@@ -1701,6 +1701,7 @@ async function openNavigationFixture(
     recordCount?: number
     rich?: boolean
     memberCount?: number
+    status?: AttendanceMember['status']
   } = {},
 ) {
   await session(page)
@@ -1713,6 +1714,7 @@ async function openNavigationFixture(
       phoneLast4: '1234',
       count: options.rich && index === 34 ? 123 : 1,
       expired: Boolean(options.rich && index === 34),
+      status: options.status,
       ...(options.rich && index === 34
         ? { contract: { type: 'sessions', remainingSessions: 123456789 } }
         : {}),
@@ -2584,6 +2586,47 @@ test('상세 모달을 닫은 뒤 마지막 행과 문서 끝에서 상세를 �
   await last.focus()
   await page.keyboard.press('Tab')
   expect(await detail.evaluate((element) => element.contains(document.activeElement))).toBe(false)
+})
+
+test('#355 중간 화면 폭에서도 목록과 오른쪽 상세에 공간을 충분히 나눈다', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 900 })
+  const panel = await openNavigationFixture(page, emptyRequests(), { status: 'refunded' })
+  const list = panel.getByRole('group', { name: '회원별 출석 목록' })
+  const row = panel.getByRole('button', { name: '가상회원01 출석 기록 보기' })
+  await row.click()
+  const detail = panel.getByRole('region', { name: '선택 회원 출석 기록' })
+  await expect(detail.getByRole('link', { name: '가상회원01' })).toBeVisible()
+  for (const width of [820, 900, 1023]) {
+    await page.setViewportSize({ width, height: 900 })
+    const layout = await list.evaluate((element) => {
+      const workspace = element.closest('.attendance-calendar-workspace')
+      const bounds = element.getBoundingClientRect()
+      const status = element
+        .querySelector('.attendance-member-status .business-status')
+        ?.getBoundingClientRect()
+      const detail = workspace?.querySelector('.attendance-calendar-detail-slot')
+      return {
+        listWidth: bounds.width,
+        listRight: bounds.right,
+        statusRight: status?.right ?? 0,
+        detailWidth: detail?.getBoundingClientRect().width ?? 0,
+        overflow: element.scrollWidth - element.clientWidth,
+      }
+    })
+    expect(layout.detailWidth).toBeGreaterThanOrEqual(310)
+    if (width === 820) expect(layout.listWidth).toBeGreaterThan(260)
+    if (width >= 900) expect(layout.statusRight).toBeLessThanOrEqual(layout.listRight)
+    if (width === 1023) expect(layout.overflow).toBeLessThanOrEqual(1)
+    await list.evaluate((element) => {
+      element.scrollLeft = element.scrollWidth
+    })
+    const count = row.locator('.attendance-calendar-member-count')
+    const countRight = await count.evaluate((element) => element.getBoundingClientRect().right)
+    expect(countRight).toBeLessThanOrEqual(layout.listRight)
+    await list.evaluate((element) => {
+      element.scrollLeft = 0
+    })
+  }
 })
 
 test('#355 좁은 화면에서 목록을 가로로 끝까지 이동해도 상세를 조작할 수 있다', async ({ page }) => {
