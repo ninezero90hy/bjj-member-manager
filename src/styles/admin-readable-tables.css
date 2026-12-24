@@ -201,10 +201,15 @@
   white-space: nowrap;
 }
 
+.attendance-product-filter-group {
+  min-width: 0;
+}
+
 .attendance-range-filter .attendance-product-hint {
-  grid-column: 1 / -1;
-  margin: 0;
-  order: 1;
+  margin: 6px 0 0;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .attendance-calendar-workspace .attendance-member-columns {

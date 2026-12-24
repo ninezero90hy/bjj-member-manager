@@ -263,12 +263,17 @@ function BranchAttendancePanel() {
               </span>
             )}
           </label>
-          <AttendanceProductFilter
-            branchId={branch.id}
-            value={displayedDraft.productIds}
-            descriptionId={productHintId}
-            onChange={(productIds) => setDraft({ ...displayedDraft, productIds })}
-          />
+          <div className="attendance-product-filter-group">
+            <AttendanceProductFilter
+              branchId={branch.id}
+              value={displayedDraft.productIds}
+              descriptionId={productHintId}
+              onChange={(productIds) => setDraft({ ...displayedDraft, productIds })}
+            />
+            <InfoNotice className="attendance-product-hint" id={productHintId}>
+              조회 기간에 선택한 상품으로 출석한 회원을 표시합니다.
+            </InfoNotice>
+          </div>
           <div className="date-filter-field">
             <span>회원권 상태</span>
             <label className="attendance-expired-field">
@@ -289,9 +294,6 @@ function BranchAttendancePanel() {
             attendance
             disabled={!summaryResult || !summaryEnabled}
           />
-          <InfoNotice className="attendance-product-hint" id={productHintId}>
-            조회 기간에 선택한 상품으로 출석한 회원을 표시합니다.
-          </InfoNotice>
         </form>
         {renderQueryStatus()}
         {summaryResult && (

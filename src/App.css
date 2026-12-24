@@ -925,7 +925,7 @@ a.button-primary:not([data-slot='button']):hover {
   grid-template-columns:
     minmax(106px, 144px) repeat(2, minmax(132px, 152px)) minmax(120px, 156px)
     minmax(145px, 194px) max-content minmax(205px, 224px);
-  align-items: end;
+  align-items: start;
   justify-content: end;
   gap: 12px;
   margin: 16px 0 24px;
@@ -1077,7 +1077,7 @@ a.button-primary:not([data-slot='button']):hover {
 @media (max-width: 760px) {
   .attendance-period-field,
   .attendance-name-field,
-  .attendance-product-field,
+  .attendance-product-filter-group,
   .attendance-range-filter .member-sort-control .date-filter-field {
     grid-column: 1 / -1;
   }
