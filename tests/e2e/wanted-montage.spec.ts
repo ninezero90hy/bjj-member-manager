@@ -508,9 +508,10 @@ for (const width of [1280, 390]) {
       await expect(page.locator('h1')).toBeVisible()
       if (screen.name === 'login') {
         const panel = page.locator('.login-panel')
-        const explanation = panel.locator('.login-card > p:not(.login-brand, .login-error)')
-        await expect(explanation).toHaveCSS('font-size', '14px')
-        await expect(explanation).toHaveCSS('line-height', '20px')
+        const explanation = panel.locator('.login-card > [data-notice-tone=info]')
+        await expect(explanation).toContainText('가상 자료 미리보기입니다.')
+        await expect(explanation).toHaveCSS('font-size', '12px')
+        await expect(explanation).toHaveCSS('line-height', '18px')
         await expect(panel.locator('.login-brand')).toHaveCSS(
           'font-size',
           width === 390 ? '21px' : '28px',
