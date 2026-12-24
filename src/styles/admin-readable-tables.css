@@ -235,6 +235,12 @@
   word-break: keep-all;
 }
 
+.attendance-calendar-member-row:has([data-status='refunded']),
+.attendance-calendar-member-choice:has([data-status='refunded']) {
+  min-height: 44px;
+  height: auto;
+}
+
 .attendance-calendar-workspace .attendance-member-head {
   padding: 4px 12px 4px 15px;
   min-height: 44px;
@@ -257,7 +263,7 @@
 @media (max-width: 760px) {
   .attendance-calendar-workspace .attendance-member-columns {
     min-width: 0;
-    grid-template-columns: minmax(0, 1fr) repeat(5, minmax(0, 0.6fr));
+    grid-template-columns: minmax(0, 1fr) repeat(3, minmax(0, 0.6fr)) 56px minmax(0, 0.6fr);
     gap: 4px;
     white-space: normal;
   }

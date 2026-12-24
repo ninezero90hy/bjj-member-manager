@@ -634,6 +634,7 @@ export function AttendanceSummaryPanel({
                       </span>
                       <span
                         className="attendance-member-status"
+                        data-status={status}
                         id={`attendance-status-${member.memberId}`}
                       >
                         {status ? <AdminStatusBadge status={status} /> : '—'}

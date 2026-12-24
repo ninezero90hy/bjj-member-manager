@@ -10,6 +10,7 @@ import {
   parseAttendanceRange,
   parseAttendanceSummary,
   parseAttendanceMemberRange,
+  parseAttendanceMembers,
   parseAttendanceList,
   resolveAttendanceRange,
   type AttendanceRangePreset,
@@ -589,7 +590,8 @@ async function verifyAttendanceMembersRuntime(
         ),
       database
         .prepare(
-          `UPDATE membership_periods SET membership_type='sessions',weekly_attendance_days=NULL,remaining_sessions=0
+          `UPDATE membership_periods SET membership_type='sessions',weekly_attendance_days=NULL,remaining_sessions=0,
+           import_source='synthetic roster status',import_total_sessions=5,import_initial_remaining_sessions=5
          WHERE id=? AND dojo_id=?`,
         )
         .bind(`${dojo}-period-7`, dojo),
@@ -751,15 +753,28 @@ async function verifyAttendanceMembersRuntime(
       assert(isRecord(directoryRow))
       assert.equal(byIndex(index)?.status, directoryRow.status)
     }
+    const pastRange = { ...range, endDate: addDays(today, -1) }
+    const pastQuery = `?startDate=${pastRange.startDate}&endDate=${pastRange.endDate}`
+    const pastRosterResponse = await runtimeFetch(path + pastQuery, { headers })
+    assert.equal(pastRosterResponse.status, 200)
+    const pastRoster = parseAttendanceMembers(
+      await pastRosterResponse.json(),
+      dojo,
+      pastRange,
+      '',
+      true,
+    )
+    const paused = pastRoster.members.find((member) => member.memberId === `${dojo}-member-4`)
+    assert.equal(paused?.status, 'paused')
     const pausedDetails = await runtimeFetch(
-      `/api/admin/dojos/${dojo}/members/${dojo}-member-4/attendances/range${query}`,
+      `/api/admin/dojos/${dojo}/members/${dojo}-member-4/attendances/range${pastQuery}`,
       { headers },
     )
     assert.equal(pausedDetails.status, 200)
     assert.equal(
-      parseAttendanceMemberRange(await pausedDetails.json(), dojo, `${dojo}-member-4`, range)
+      parseAttendanceMemberRange(await pausedDetails.json(), dojo, `${dojo}-member-4`, pastRange)
         .entries.length,
-      byIndex(4)?.count,
+      paused?.count,
     )
     const literal = await read(`${query}&q=${encodeURIComponent('%_\\')}`)
     assert.deepEqual(
