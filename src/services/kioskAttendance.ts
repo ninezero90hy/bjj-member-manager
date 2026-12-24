@@ -1,5 +1,8 @@
 import { requestApi } from './apiRequest'
 import {
+  KIOSK_ATTENDANCE_DAY_HEADER,
+  KIOSK_ATTENDANCE_RETRY_HEADER,
+  KIOSK_CLOSED_MESSAGE,
   KIOSK_FULL_NAME_FORMAT,
   KIOSK_RECEIPT_NAME_HEADER,
   KIOSK_RECEIPT_TERMS_HEADER,
@@ -7,7 +10,9 @@ import {
   parseKioskAttendance,
   type KioskAttendance,
 } from '../domain/kioskAttendance'
+import { parseKioskSelection, type KioskSelection } from '../domain/kioskLookup'
 import { AdminAuthError } from './adminAuth'
+import { readKioskClockSample, type KioskClockSample } from './kioskClock'
 export type KioskAttendanceView = Omit<KioskAttendance, 'displayName'> & {
   displayName?: string
 }
@@ -28,12 +33,40 @@ const CONFIRMED_REJECTION_STATUSES = [400, 403, 404, 409]
 export function isConfirmedAttendanceRejection(error: unknown): error is AdminAuthError {
   return error instanceof AdminAuthError && CONFIRMED_REJECTION_STATUSES.includes(error.status)
 }
+export class KioskAttendanceRejectionError extends AdminAuthError {
+  readonly member: KioskSelection
+
+  constructor(code: string, message: string, status: number, member: KioskSelection) {
+    super(code, message, status)
+    this.member = member
+  }
+}
+
+export class KioskClosedError extends AdminAuthError {
+  readonly clock: KioskClockSample | undefined
+
+  constructor(response: Response) {
+    super('KIOSK_ATTENDANCE_CLOSED', KIOSK_CLOSED_MESSAGE, response.status)
+    this.clock = readKioskClockSample(response)
+  }
+}
+
+function verifiedRejectionMember(value: unknown) {
+  if (!value || typeof value !== 'object' || !('member' in value)) return undefined
+  try {
+    return parseKioskSelection(value.member)
+  } catch {
+    return undefined
+  }
+}
+
 /** 원문 토큰은 POST 본문에만 보내고 동일 키로 저장 결과를 확인한다. 서버 메시지를 그대로 노출하지 않는다. */
 export async function saveKioskAttendance(
   branchId: string,
   selectionToken: string,
   key: string,
   signal: AbortSignal,
+  selection: { today: string; retry: boolean },
 ): Promise<KioskAttendanceView> {
   const { response, body: decoded } = await requestApi(
     `/api/kiosk/check-ins?branchId=${encodeURIComponent(branchId)}`,
@@ -46,6 +79,8 @@ export async function saveKioskAttendance(
         'Content-Type': 'application/json',
         'X-Bjj-Request': '1',
         'Idempotency-Key': key,
+        [KIOSK_ATTENDANCE_DAY_HEADER]: selection.today,
+        ...(selection.retry ? { [KIOSK_ATTENDANCE_RETRY_HEADER]: '1' } : {}),
         [KIOSK_RECEIPT_TERMS_HEADER]: '1',
         [KIOSK_RECEIPT_WEEKLY_HEADER]: '1',
       },
@@ -60,6 +95,8 @@ export async function saveKioskAttendance(
       typeof decoded.code === 'string'
         ? decoded.code
         : 'ATTENDANCE_FAILED'
+    if (response.status === 409 && code === 'KIOSK_ATTENDANCE_CLOSED')
+      throw new KioskClosedError(response)
     const message = (() => {
       if (response.status === 401)
         return '기기 연결이 해제됐거나 만료됐습니다. 관리자에게 확인해주세요.'
@@ -71,6 +108,9 @@ export async function saveKioskAttendance(
         return '출석이 저장되지 않았습니다.'
       return '출석 저장 결과를 확인하지 못했습니다. 같은 요청으로 다시 확인해주세요.'
     })()
+    const member = verifiedRejectionMember(decoded)
+    if (member && response.status === 409)
+      throw new KioskAttendanceRejectionError(code, message, response.status, member)
     throw new AdminAuthError(code, message, response.status)
   }
   const { displayName, ...receipt } = parseKioskAttendance(decoded)

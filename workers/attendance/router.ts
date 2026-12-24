@@ -1,5 +1,10 @@
 import { mutationDayCondition } from '../business/mutation.ts'
-import { addDays, attendanceInstantOnSeoulDate, seoulDateAt } from '../../src/domain/membership.ts'
+import {
+  addDays,
+  attendanceInstantOnSeoulDate,
+  KIOSK_CUTOFF_TIME,
+  seoulDateAt,
+} from '../../src/domain/membership.ts'
 import {
   AuthError,
   authConfiguration,
@@ -12,18 +17,23 @@ import {
 import { requireDeviceIdentity } from '../devices/access.ts'
 import { DEVICE_COOKIE, deviceCookieRefresh } from '../devices/cookie.ts'
 import {
+  KIOSK_ATTENDANCE_CLOCK_HEADER,
+  KIOSK_ATTENDANCE_DAY_HEADER,
+  KIOSK_ATTENDANCE_RETRY_HEADER,
   KIOSK_FULL_NAME_FORMAT,
   KIOSK_RECEIPT_NAME_HEADER,
   KIOSK_RECEIPT_TERMS_HEADER,
   KIOSK_RECEIPT_WEEKLY_HEADER,
 } from '../../src/domain/kioskAttendance.ts'
 import { checkInKiosk } from './store.ts'
+import { KioskMembershipRejection } from './eligibility.ts'
 const ATTENDANCE_BODY_BYTES = 4096
 /** 기기 전용 쿠키·정확한 Origin·지점·선택 토큰·멱등 키를 검증하고 저장 확인 후에만 성공한다. */
 export async function kioskAttendanceResponse(
   request: Request,
   environment: AuthEnvironment & { TEST_TODAY?: string },
   fixedNow?: string,
+  testWriteNow = fixedNow,
 ): Promise<Response> {
   const now = fixedNow ?? new Date().toISOString()
   const supportsContractTerms = request.headers.get(KIOSK_RECEIPT_TERMS_HEADER) === '1'
@@ -60,6 +70,15 @@ export async function kioskAttendanceResponse(
     // 고정 테스트 날짜는 출석 시각에만 적용하고 권한·토큰·요청 시각은 실제 값을 사용한다.
     const checkedInAt =
       today === actualDay ? now : attendanceInstantOnSeoulDate(attendanceInstant, today)
+    const testInstant = environment.APP_ENV === 'test' ? testWriteNow : undefined
+    const dayCondition = mutationDayCondition({
+      expectedToday: today,
+      ...(environment.APP_ENV === 'test' && (fixedNow || environment.TEST_TODAY)
+        ? { testToday: today }
+        : {}),
+    })
+    const cutoffClock = testInstant ? '?' : "'now'"
+    const requestDay = request.headers.get(KIOSK_ATTENDANCE_DAY_HEADER) ?? undefined
     const { fullNameReceipt, remainingSessions, ...receipt } = await checkInKiosk(
       environment.DB,
       identity,
@@ -68,12 +87,19 @@ export async function kioskAttendanceResponse(
       today,
       now,
       checkedInAt,
-      mutationDayCondition({
-        expectedToday: today,
-        ...(environment.APP_ENV === 'test' && (fixedNow || environment.TEST_TODAY)
-          ? { testToday: today }
-          : {}),
-      }),
+      {
+        sql: dayCondition.sql + ' AND time(' + cutoffClock + ", '+9 hours') < ?",
+        bindings: [
+          ...dayCondition.bindings,
+          ...(testInstant ? [testInstant] : []),
+          KIOSK_CUTOFF_TIME,
+        ],
+      },
+      {
+        requestDay,
+        retry: request.headers.get(KIOSK_ATTENDANCE_RETRY_HEADER) === '1',
+        now: () => new Date(testInstant ?? Date.now()),
+      },
     )
     const typedReceipt =
       supportsContractTerms && remainingSessions !== undefined
@@ -102,6 +128,21 @@ export async function kioskAttendanceResponse(
       (error.code === 'MEMBERSHIP_WEEKLY_LIMIT' || error.code === 'MEMBERSHIP_SESSIONS_EXHAUSTED')
     )
       return authJson({ code: 'ATTENDANCE_CHANGED', message: error.message }, error.status)
+    if (
+      error instanceof KioskMembershipRejection &&
+      request.headers.has(KIOSK_ATTENDANCE_DAY_HEADER)
+    )
+      return authJson(
+        { code: error.code, message: error.message, member: error.member },
+        error.status,
+      )
+    if (error instanceof AuthError && error.code === 'KIOSK_ATTENDANCE_CLOSED') {
+      const clock =
+        environment.APP_ENV === 'test' ? (testWriteNow ?? now) : new Date().toISOString()
+      return authJson({ code: error.code, message: error.message }, error.status, {
+        [KIOSK_ATTENDANCE_CLOCK_HEADER]: clock,
+      })
+    }
     if (error instanceof AuthError)
       return authJson(
         { code: error.code, message: error.message },

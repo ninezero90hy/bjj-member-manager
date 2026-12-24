@@ -504,6 +504,27 @@ export function seoulDateAt(instant: Date): string {
   return addDays(todayInSeoul(instant).padStart(10, '0'), 0)
 }
 
+export const KIOSK_CUTOFF_TIME = '23:55:00'
+const SEOUL_TIME_FORMATTER = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Seoul',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+})
+
+export function isKioskAttendanceClosed(instant: Date): boolean {
+  return SEOUL_TIME_FORMATTER.format(instant) >= KIOSK_CUTOFF_TIME
+}
+
+/** 열린 탭은 다음 한국 시각 경계에서만 다시 평가한다. */
+export function nextKioskAttendanceBoundary(instant: Date): number {
+  const today = seoulDateAt(instant)
+  const cutoff = Date.parse(today + 'T' + KIOSK_CUTOFF_TIME + '+09:00')
+  if (instant.getTime() < cutoff) return cutoff
+  return Date.parse(addDays(today, 1) + 'T00:00:00+09:00')
+}
+
 /** 고정 출석 시험 날짜의 기록 시각을 만들고, 역사적 시간대 차이로 날짜가 바뀌면 날짜를 우선한다. */
 export function attendanceInstantOnSeoulDate(instant: Date, date: string): string {
   const shifted = new Date(

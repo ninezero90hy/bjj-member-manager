@@ -301,11 +301,11 @@ test('등록 키오스크의 기기 확인·회원 조회·선택·출석 저장
     await expect.poll(attendance.requests).toBeGreaterThan(0)
     await expectLoading(page)
     await expect(
-      page.getByRole('heading', { name: '출석이 저장되었습니다', exact: true }),
+      page.getByRole('heading', { name: '출석이 저장되었습니다.', exact: true }),
     ).toHaveCount(0)
     attendance.release()
     await expect(
-      page.getByRole('heading', { name: '출석이 저장되었습니다', exact: true }),
+      page.getByRole('heading', { name: '출석이 저장되었습니다.', exact: true }),
     ).toBeVisible()
     await expect(progress).toHaveCount(0)
   } finally {

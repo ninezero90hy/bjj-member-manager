@@ -9,6 +9,7 @@ import {
   type AuthEnvironment,
 } from '../auth/http.ts'
 import { requireDeviceIdentity } from './access.ts'
+import { KIOSK_ATTENDANCE_CLOCK_HEADER } from '../../src/domain/kioskAttendance.ts'
 import { DEVICE_COOKIE, DEVICE_COOKIE_LIFETIME_SECONDS, deviceCookieRefresh } from './cookie.ts'
 /** 관리자 세션과 분리된 기기 쿠키를 설정하고 현재 primary 기기 권한만 최소 응답으로 제공한다. */
 export async function kioskSessionResponse(
@@ -62,7 +63,10 @@ export async function kioskSessionResponse(
         expiresAt: new Date(Date.parse(now) + DEVICE_COOKIE_LIFETIME_SECONDS * 1000).toISOString(),
       },
       200,
-      deviceCookieRefresh(credential ?? '', configuration),
+      {
+        ...deviceCookieRefresh(credential ?? '', configuration),
+        [KIOSK_ATTENDANCE_CLOCK_HEADER]: now,
+      },
     )
   } catch (error) {
     if (error instanceof AuthError)

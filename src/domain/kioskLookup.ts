@@ -15,6 +15,7 @@ export type KioskSelection = {
   productName: string | null
   endDate: string | null
   remainingDays: number
+  remainingSessions?: 0
 }
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
@@ -74,7 +75,15 @@ export function parseKioskLookup(value: unknown): KioskLookup {
 export function parseKioskSelection(value: unknown): KioskSelection {
   if (
     !record(value) ||
-    !keys(value, ['displayName', 'today', 'status', 'productName', 'endDate', 'remainingDays']) ||
+    !keys(value, [
+      'displayName',
+      'today',
+      'status',
+      'productName',
+      'endDate',
+      'remainingDays',
+      'remainingSessions',
+    ]) ||
     typeof value.displayName !== 'string' ||
     !value.displayName ||
     typeof value.today !== 'string' ||
@@ -82,7 +91,8 @@ export function parseKioskSelection(value: unknown): KioskSelection {
     !(value.endDate === null || typeof value.endDate === 'string') ||
     typeof value.remainingDays !== 'number' ||
     !Number.isSafeInteger(value.remainingDays) ||
-    value.remainingDays < 0
+    value.remainingDays < 0 ||
+    (value.remainingSessions !== undefined && value.remainingSessions !== 0)
   )
     throw new Error('회원권 응답을 확인할 수 없습니다.')
   addDays(value.today, 0)
@@ -106,5 +116,6 @@ export function parseKioskSelection(value: unknown): KioskSelection {
     productName: value.productName,
     endDate: value.endDate,
     remainingDays: value.remainingDays,
+    ...(value.remainingSessions === 0 ? { remainingSessions: 0 } : {}),
   }
 }

@@ -1,3 +1,8 @@
+import type { KioskSelection } from '../../src/domain/kioskLookup.ts'
+import {
+  ATTENDANCE_INTENT_LIFETIME_MS,
+  ATTENDANCE_LOOKUP_SUFFIX,
+} from '../kiosk/attendance-intent.ts'
 import { nextSchedule, schedulePurchaseField } from '../memberships/schedules.ts'
 import { requireAttendanceContract, SAME_DAY_ATTENDANCE } from './contract.ts'
 import type { D1DatabaseSession } from '@cloudflare/workers-types'
@@ -7,15 +12,33 @@ import { AuthError, isRecord } from '../auth/http.ts'
 import type { DeviceIdentity } from '../devices/access.ts'
 import { CURRENT_DEVICE } from '../kiosk/lookups.ts'
 
-function selectionQuery(dateJoin: string) {
+const MEMBERSHIP_ONLY_CHANGE = `(m.version=token.member_version+1 AND EXISTS(
+ SELECT 1 FROM audit_logs change
+ WHERE change.dojo_id=m.dojo_id AND change.member_id=m.id AND change.target_type='membership_period'
+ AND change.target_id=p.id AND change.created_at=m.updated_at
+ AND change.operation IN ('membership_refund','membership_pause','membership_adjustment')
+ AND json_extract(change.after_json,'$.version')=p.version
+))`
+
+function selectionQuery(dateJoin: string, classifyMembershipChange = false) {
+  const exactVersion = 'token.member_version=m.version'
+  const issuedAtOffset = '-' + ATTENDANCE_INTENT_LIFETIME_MS / 1000 + ' seconds'
+  const memberVersion = classifyMembershipChange
+    ? '(' + exactVersion + ' OR ' + MEMBERSHIP_ONLY_CHANGE + ')'
+    : exactVersion
+  const peerVersion = classifyMembershipChange
+    ? '(peer.member_version=other.version OR other.id=m.id)'
+    : 'peer.member_version=other.version'
+
   return `FROM kiosk_selection_tokens token
  JOIN members m ON m.id=token.member_id AND m.dojo_id=token.dojo_id
  LEFT JOIN membership_periods p ON p.id=m.current_period_id AND p.dojo_id=m.dojo_id AND p.member_id=m.id
  ${dateJoin}
  WHERE token.token_hash=? AND token.device_id=? AND token.dojo_id=? AND token.device_version=?
- AND token.expires_at>? AND token.member_version=m.version AND m.withdrawn_at IS NULL
+ AND token.expires_at>? AND ${memberVersion} AND m.withdrawn_at IS NULL
+ AND (? IS NULL OR date(token.expires_at, '${issuedAtOffset}', '+9 hours')=?)
  AND NOT EXISTS(SELECT 1 FROM members other WHERE other.dojo_id=m.dojo_id AND other.phone_last4=m.phone_last4 AND other.withdrawn_at IS NULL
-   AND NOT EXISTS(SELECT 1 FROM kiosk_selection_tokens peer WHERE peer.device_id=token.device_id AND peer.lookup_id=token.lookup_id AND peer.member_id=other.id AND peer.member_version=other.version))
+   AND NOT EXISTS(SELECT 1 FROM kiosk_selection_tokens peer WHERE peer.device_id=token.device_id AND peer.lookup_id=replace(token.lookup_id,'${ATTENDANCE_LOOKUP_SUFFIX}','') AND peer.member_id=other.id AND ${peerVersion}))
  AND ${CURRENT_DEVICE}`
 }
 export const CURRENT_SELECTION = selectionQuery('')
@@ -48,6 +71,7 @@ export function attendanceVersionBindings(
 type EligibilityRow = {
   memberId: string
   memberVersion: number
+  selectionVersion: number
   name: string
   periodId: string | null
   periodVersion: number | null
@@ -82,19 +106,36 @@ export type AttendanceEligibility = {
   remainingDays: number
 }
 /** 조회와 원자적 저장에서 동일한 선택·기기 조건에 사용할 바인딩 값이다. */
-export function selectionBindings(identity: DeviceIdentity, tokenHash: string, now: string) {
+export function selectionBindings(
+  identity: DeviceIdentity,
+  tokenHash: string,
+  now: string,
+  selectionTime = now,
+  issuedDay: string | null = null,
+) {
   return [
     tokenHash,
     identity.id,
     identity.branchId,
     identity.version,
-    now,
+    selectionTime,
+    issuedDay,
+    issuedDay,
     identity.id,
     identity.branchId,
     identity.version,
     now,
   ]
 }
+export class KioskMembershipRejection extends AuthError {
+  readonly member: KioskSelection
+
+  constructor(code: string, message: string, member: KioskSelection) {
+    super(code, message, 409)
+    this.member = member
+  }
+}
+
 /** primary의 선택·회원 버전·기기 권한과 확정 기간·실제 휴회로 새 출석 자격을 판정한다. */
 export async function requireAttendanceEligibility(
   session: D1DatabaseSession,
@@ -102,10 +143,12 @@ export async function requireAttendanceEligibility(
   tokenHash: string,
   today: string,
   now: string,
+  selectionTime = now,
+  issuedDay: string | null = null,
 ): Promise<AttendanceEligibility> {
   const row = await session
     .prepare(
-      `SELECT m.id AS memberId,m.version AS memberVersion,m.name,
+      `SELECT m.id AS memberId,m.version AS memberVersion,token.member_version AS selectionVersion,m.name,
     p.id AS periodId,p.version AS periodVersion,coalesce(${nextSchedule('observed.today', 'start_date')},p.start_date) AS startDate,coalesce(${nextSchedule('observed.today', 'end_date')},p.end_date) AS endDate,p.status AS periodStatus,
     p.sessions_ended_on AS sessionsEndedOn,
     ${schedulePurchaseField(
@@ -117,9 +160,9 @@ export async function requireAttendanceEligibility(
     )} AS productName,
     (SELECT json_group_array(json_object('startDate',actual_start_date,'endDate',actual_end_date)) FROM membership_pauses pause
       WHERE pause.dojo_id=m.dojo_id AND pause.member_id=m.id AND pause.period_id=p.id AND pause.status<>'cancelled' AND actual_start_date IS NOT NULL AND actual_end_date IS NOT NULL) AS pausesJson
-    ${selectionQuery('CROSS JOIN (SELECT ? AS today) observed')}`,
+    ${selectionQuery('CROSS JOIN (SELECT ? AS today) observed', true)}`,
     )
-    .bind(today, ...selectionBindings(identity, tokenHash, now))
+    .bind(today, ...selectionBindings(identity, tokenHash, now, selectionTime, issuedDay))
     .first<EligibilityRow>()
   if (!row) {
     const active = await session
@@ -160,10 +203,28 @@ export async function requireAttendanceEligibility(
     return current
   })()
   const decision = evaluateAttendanceBaseEligibility(membership, today)
-  if (!decision.allowed)
+  if (!decision.allowed && decision.status === 'none')
     throw new AuthError(decision.code, '현재 회원권으로 출석할 수 없습니다.', 409)
   if (!membership || row.periodVersion === null) throw new Error('기간 조회 실패')
-  await requireAttendanceContract(session, identity.branchId, row.memberId, membership.id, today)
+  const member: KioskSelection = {
+    displayName: row.name,
+    today,
+    status: decision.status,
+    productName: membership.productName,
+    endDate: membership.endDate,
+    remainingDays: Math.max(0, daysUntil(membership.endDate, today) + 1),
+  }
+  if (!decision.allowed)
+    throw new KioskMembershipRejection(decision.code, '현재 회원권으로 출석할 수 없습니다.', member)
+  if (row.memberVersion !== row.selectionVersion)
+    throw new AuthError('SELECTION_EXPIRED', '회원 정보가 변경됐습니다. 다시 입력해주세요.', 409)
+  try {
+    await requireAttendanceContract(session, identity.branchId, row.memberId, membership.id, today)
+  } catch (error) {
+    if (error instanceof AuthError)
+      throw new KioskMembershipRejection(error.code, error.message, member)
+    throw error
+  }
   return {
     memberId: row.memberId,
     memberVersion: row.memberVersion,

@@ -2,6 +2,18 @@ import { addDays, daysUntil, seoulDateAt } from './membership.ts'
 export const KIOSK_RECEIPT_NAME_HEADER = 'X-Bjj-Kiosk-Receipt-Format'
 export const KIOSK_RECEIPT_TERMS_HEADER = 'X-Bjj-Kiosk-Receipt-Terms'
 export const KIOSK_RECEIPT_WEEKLY_HEADER = 'X-Bjj-Kiosk-Receipt-Weekly'
+export const KIOSK_ATTENDANCE_DAY_HEADER = 'X-Bjj-Kiosk-Attendance-Day'
+export const KIOSK_ATTENDANCE_RETRY_HEADER = 'X-Bjj-Kiosk-Attendance-Retry'
+export const KIOSK_ATTENDANCE_CLOCK_HEADER = 'X-Bjj-Kiosk-Attendance-Clock'
+export const KIOSK_CLOSED_MESSAGE = '밤 12시부터 출석할 수 있습니다.'
+export const KIOSK_MEMBERSHIP_REJECTIONS: ReadonlySet<string> = new Set([
+  'MEMBERSHIP_EXPIRED',
+  'MEMBERSHIP_PAUSED',
+  'MEMBERSHIP_REFUNDED',
+  'MEMBERSHIP_NOT_STARTED',
+  'MEMBERSHIP_WEEKLY_LIMIT',
+  'MEMBERSHIP_SESSIONS_EXHAUSTED',
+])
 export const KIOSK_FULL_NAME_FORMAT = 'full-name-v1'
 
 export type KioskAttendance = {
