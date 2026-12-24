@@ -754,8 +754,8 @@ async function verifyAttendanceMembersRuntime(
       assert.equal(byIndex(index)?.status, directoryRow.status)
     }
     const pastRange = { ...range, endDate: addDays(today, -1) }
-    const pastQuery = `?startDate=${pastRange.startDate}&endDate=${pastRange.endDate}`
-    const pastRosterResponse = await runtimeFetch(path + pastQuery, { headers })
+    const pastPausedQuery = `?startDate=${pastRange.startDate}&endDate=${pastRange.endDate}`
+    const pastRosterResponse = await runtimeFetch(path + pastPausedQuery, { headers })
     assert.equal(pastRosterResponse.status, 200)
     const pastRoster = parseAttendanceMembers(
       await pastRosterResponse.json(),
@@ -767,7 +767,7 @@ async function verifyAttendanceMembersRuntime(
     const paused = pastRoster.members.find((member) => member.memberId === `${dojo}-member-4`)
     assert.equal(paused?.status, 'paused')
     const pausedDetails = await runtimeFetch(
-      `/api/admin/dojos/${dojo}/members/${dojo}-member-4/attendances/range${pastQuery}`,
+      `/api/admin/dojos/${dojo}/members/${dojo}-member-4/attendances/range${pastPausedQuery}`,
       { headers },
     )
     assert.equal(pausedDetails.status, 200)
