@@ -1701,6 +1701,7 @@ async function openNavigationFixture(
     recordCount?: number
     rich?: boolean
     memberCount?: number
+    status?: AttendanceMember['status']
   } = {},
 ) {
   await session(page)
@@ -1713,6 +1714,7 @@ async function openNavigationFixture(
       phoneLast4: '1234',
       count: options.rich && index === 34 ? 123 : 1,
       expired: Boolean(options.rich && index === 34),
+      status: options.status,
       ...(options.rich && index === 34
         ? { contract: { type: 'sessions', remainingSessions: 123456789 } }
         : {}),
@@ -2051,10 +2053,10 @@ for (const width of [320, 390, 760]) {
       await expect(detail.locator('a[href$="/members/navigation-01"]')).toHaveCount(1)
       await expect(detail).toContainText('기간 전체 총 1회')
       await expect(detail.getByRole('columnheader')).toHaveCount(7)
-      await expect(panel.getByRole('group', { name: '회원별 출석 목록' })).toHaveCSS(
-        'overflow-y',
-        'visible',
-      )
+      const list = panel.getByRole('group', { name: '회원별 출석 목록' })
+      expect(
+        await list.evaluate((element) => element.scrollHeight - element.clientHeight),
+      ).toBeLessThanOrEqual(1)
       const row = await choice.boundingBox()
       const detailBox = await detail.boundingBox()
       expect(row?.height).toBe(44)
@@ -2586,6 +2588,78 @@ test('상세 모달을 닫은 뒤 마지막 행과 문서 끝에서 상세를 �
   expect(await detail.evaluate((element) => element.contains(document.activeElement))).toBe(false)
 })
 
+test('#355 중간 화면 폭에서도 목록과 오른쪽 상세에 공간을 충분히 나눈다', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 900 })
+  const panel = await openNavigationFixture(page, emptyRequests(), { status: 'refunded' })
+  const list = panel.getByRole('group', { name: '회원별 출석 목록' })
+  const row = panel.getByRole('button', { name: '가상회원01 출석 기록 보기' })
+  await row.click()
+  const detail = panel.getByRole('region', { name: '선택 회원 출석 기록' })
+  await expect(detail.getByRole('link', { name: '가상회원01' })).toBeVisible()
+  for (const width of [820, 900, 1023]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.evaluate(() => document.fonts.ready.then(() => undefined))
+    const layout = await list.evaluate((element) => {
+      const workspace = element.closest('.attendance-calendar-workspace')
+      const bounds = element.getBoundingClientRect()
+      const status = element
+        .querySelector('.attendance-member-status .business-status')
+        ?.getBoundingClientRect()
+      const detail = workspace?.querySelector('.attendance-calendar-detail-slot')
+      if (!status || !detail) throw new Error('상태 태그와 오른쪽 상세가 필요합니다.')
+      return {
+        listWidth: element.clientWidth,
+        listRight: bounds.left + element.clientWidth,
+        statusRight: status.right,
+        detailWidth: detail.getBoundingClientRect().width,
+        overflow: element.scrollWidth - element.clientWidth,
+      }
+    })
+    expect(layout.detailWidth).toBeGreaterThanOrEqual(310)
+    if (width === 820) expect(layout.listWidth).toBeGreaterThan(260)
+    if (width >= 900) expect(layout.statusRight).toBeLessThanOrEqual(layout.listRight)
+    if (width === 1023) expect(layout.overflow).toBeLessThanOrEqual(1)
+    await list.evaluate((element) => {
+      element.scrollLeft = element.scrollWidth
+    })
+    const count = row.locator('.attendance-calendar-member-count')
+    const countRight = await count.evaluate((element) => element.getBoundingClientRect().right)
+    expect(countRight).toBeLessThanOrEqual(layout.listRight)
+    await list.evaluate((element) => {
+      element.scrollLeft = 0
+    })
+  }
+})
+
+test('#355 좁은 화면에서 목록을 가로로 끝까지 이동해도 상세를 조작할 수 있다', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 })
+  const panel = await openNavigationFixture(page, emptyRequests())
+  const selected = panel.getByRole('button', {
+    name: '가상회원18아주긴이름을가진합성회원 출석 기록 보기',
+  })
+  await selected.focus()
+  await page.keyboard.press('Enter')
+  const detail = panel.getByRole('region', { name: '선택 회원 출석 기록' })
+  await expect(detail).toContainText('기간 전체 총 1회')
+  const list = panel.getByRole('group', { name: '회원별 출석 목록' })
+  const detailsButton = detail.getByRole('button', { name: '상세 기록 보기' })
+  const left = (await detail.boundingBox())?.x
+  expect(left).toBeDefined()
+  const scroll = await list.evaluate((element) => {
+    element.scrollLeft = element.scrollWidth
+    return element.scrollLeft
+  })
+  expect(scroll).toBeGreaterThan(0)
+  expect((await detail.boundingBox())?.x).toBe(left)
+  const count = selected.locator('.attendance-calendar-member-count')
+  const countRight = await count.evaluate((element) => element.getBoundingClientRect().right)
+  const listRight = await list.evaluate((element) => element.getBoundingClientRect().right)
+  expect(countRight).toBeLessThanOrEqual(listRight)
+  await detailsButton.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog', { name: '상세 출석 기록' })).toBeVisible()
+})
+
 test('760↔761 전환은 이전 목록 위치를 폐기하고 단일 상세를 유지한다', async ({ page }) => {
   await page.setViewportSize({ width: 761, height: 900 })
   const requests = emptyRequests()
@@ -2604,7 +2678,9 @@ test('760↔761 전환은 이전 목록 위치를 폐기하고 단일 상세를 
   expect(before).toBeGreaterThan(0)
   const count = requests.members.length
   await page.setViewportSize({ width: 760, height: 900 })
-  await expect(list).toHaveCSS('overflow-y', 'visible')
+  expect(
+    await list.evaluate((element) => element.scrollHeight - element.clientHeight),
+  ).toBeLessThanOrEqual(1)
   await expect(detail).toHaveCount(1)
   expect(
     await selected.evaluate((element) =>
@@ -2655,10 +2731,13 @@ for (const control of ['link', 'month', 'summary'] as const) {
     if (!original) throw new Error('상세 조작을 찾지 못했습니다.')
     for (const width of [760, 761]) {
       await page.setViewportSize({ width, height: 900 })
-      await expect(panel.getByRole('group', { name: '회원별 출석 목록' })).toHaveCSS(
-        'overflow-y',
-        width === 760 ? 'visible' : 'auto',
-      )
+      const list = panel.getByRole('group', { name: '회원별 출석 목록' })
+      await expect(list).toHaveCSS('position', width === 760 ? 'static' : 'absolute')
+      if (width === 760) {
+        expect(
+          await list.evaluate((element) => element.scrollHeight - element.clientHeight),
+        ).toBeLessThanOrEqual(1)
+      }
       await expect(focused).toBeFocused()
       expect(
         await original.evaluate(
@@ -2680,10 +2759,13 @@ test('폭 전환은 상세 밖에 있는 사용자 초점을 옮기지 않는다
   await search.focus()
   for (const width of [760, 761]) {
     await page.setViewportSize({ width, height: 900 })
-    await expect(panel.getByRole('group', { name: '회원별 출석 목록' })).toHaveCSS(
-      'overflow-y',
-      width === 760 ? 'visible' : 'auto',
-    )
+    const list = panel.getByRole('group', { name: '회원별 출석 목록' })
+    await expect(list).toHaveCSS('position', width === 760 ? 'static' : 'absolute')
+    if (width === 760) {
+      expect(
+        await list.evaluate((element) => element.scrollHeight - element.clientHeight),
+      ).toBeLessThanOrEqual(1)
+    }
     await expect(search).toBeFocused()
   }
 })
@@ -2869,7 +2951,7 @@ test('목록 끝의 터치 이동이 문서로 전파되지 않는다', async ({
   }
 })
 
-for (const width of [320, 390, 1440]) {
+for (const width of [320, 390, 430, 1440]) {
   test(`출석 목록이 조회일 기준 상태를 공통 태그로 표시한다 ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await session(page)
@@ -2915,10 +2997,39 @@ for (const width of [320, 390, 1440]) {
       const badgeBounds = await badge.boundingBox()
       const rowBounds = await row.boundingBox()
       if (!badgeBounds || !rowBounds) throw new Error('상태 태그의 위치를 확인할 수 없습니다.')
+      const text = await badge.evaluate((element) => {
+        const range = document.createRange()
+        range.selectNodeContents(element)
+        return { lines: range.getClientRects().length, width: range.getBoundingClientRect().width }
+      })
+      expect(text.lines).toBe(1)
+      expect(text.width).toBeLessThanOrEqual(badgeBounds.width)
+      const statusCell = await badge.locator('..').boundingBox()
+      if (!statusCell) throw new Error('상태 열을 확인할 수 없습니다.')
+      expect(badgeBounds.x).toBeGreaterThanOrEqual(statusCell.x - 1)
+      expect(badgeBounds.x + badgeBounds.width).toBeLessThanOrEqual(
+        statusCell.x + statusCell.width + 1,
+      )
+      expect(rowBounds.height).toBe(44)
       expect(badgeBounds.y).toBeGreaterThanOrEqual(rowBounds.y - 1)
       expect(badgeBounds.y + badgeBounds.height).toBeLessThanOrEqual(
         rowBounds.y + rowBounds.height + 1,
       )
     }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true)
+    if (width === 320) {
+      const list = panel.getByRole('group', { name: '회원별 출석 목록' })
+      const horizontalScroll = await list.evaluate((element) => {
+        element.scrollLeft = element.scrollWidth
+        return element.scrollLeft
+      })
+      expect(horizontalScroll).toBeGreaterThan(0)
+    }
+    const refunded = panel.getByRole('button', { name: '가상 상태 refunded 출석 기록 보기' })
+    await refunded.focus()
+    await page.keyboard.press('Enter')
+    await expect(refunded).toHaveAttribute('aria-pressed', 'true')
   })
 }

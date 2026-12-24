@@ -1,5 +1,6 @@
 import { TruncatedText } from '../components/TruncatedText'
 import { PaymentDateCorrectionDialog } from './PaymentDateCorrectionDialog'
+import { PaymentDateHistoryButton } from './PaymentDateHistoryButton'
 import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../domain/membershipProductTerms'
 import { BusinessStatusBadge, type BusinessStatusTone } from '../components/ui/badge'
 import { MembershipPauseResolutionPanel } from './MembershipPauseResolutionPanel'
@@ -232,27 +233,8 @@ function PaymentHistoryActions({
 }) {
   const [open, setOpen] = useState(false)
   return (
-    <>
-      {!!payment.dateChanges?.length && (
-        <details>
-          <summary>정정 이력</summary>
-          <ul>
-            {payment.dateChanges.map((change) => (
-              <li key={change.sequence}>
-                <div>
-                  {change.beforeDate ?? '미확인'} → {change.afterDate}
-                </div>
-                <div>{change.reason}</div>
-                <div>
-                  <span title={change.recordedById}>{change.recordedBy}</span> ·{' '}
-                  {formatKoreanDateTime(change.recordedAt)}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-      {payment.cancelled && <BusinessStatusBadge>취소됨</BusinessStatusBadge>}
+    <div className="payment-history-actions">
+      {!!payment.dateChanges?.length && <PaymentDateHistoryButton changes={payment.dateChanges} />}
       {member && !member.withdrawnAt && !payment.cancelled && today && onSaved && (
         <>
           <Button type="button" variant="outline" onClick={() => setOpen(true)}>
@@ -272,7 +254,7 @@ function PaymentHistoryActions({
           )}
         </>
       )}
-    </>
+    </div>
   )
 }
 
@@ -1125,17 +1107,38 @@ function HistoryRecords({
           title="결제 이력"
           headingRef={paymentHeading}
           rows={history.payments}
-          columns={withRecording(
+          columns={
             authenticated
               ? [
+                  ...withRecording<PaymentHistory>(
+                    [
+                      {
+                        heading: '실제 결제일',
+                        value: (payment) => payment.actualPaidDate ?? '미확인',
+                      },
+                      paymentMethodColumn,
+                      ...(history.payments.some((payment) => payment.cancelled)
+                        ? [
+                            {
+                              heading: '상태',
+                              value: (payment: PaymentHistory) =>
+                                payment.cancelled ? (
+                                  <BusinessStatusBadge>취소됨</BusinessStatusBadge>
+                                ) : null,
+                            },
+                          ]
+                        : []),
+                      {
+                        heading: '결제 메모',
+                        value: (payment) => payment.note || '—',
+                        wrap: true,
+                      },
+                    ],
+                    authenticated,
+                  ),
                   {
-                    heading: '실제 결제일',
-                    value: (payment) => payment.actualPaidDate ?? '미확인',
-                  },
-                  paymentMethodColumn,
-                  {
-                    heading: '정정',
-                    value: (payment: PaymentHistory) => (
+                    heading: '관리',
+                    value: (payment) => (
                       <PaymentHistoryActions
                         payment={payment}
                         member={managedMember}
@@ -1144,15 +1147,9 @@ function HistoryRecords({
                       />
                     ),
                   },
-                  {
-                    heading: '결제 메모',
-                    value: (payment: PaymentHistory) => payment.note || '—',
-                    wrap: true,
-                  },
                 ]
-              : previewPaymentColumns,
-            authenticated,
-          )}
+              : previewPaymentColumns
+          }
         />
       </HistoryGroup>
       <HistoryGroup title="휴회 이력" compact={compact} selectedTab={selectedTab} prefix={prefix}>

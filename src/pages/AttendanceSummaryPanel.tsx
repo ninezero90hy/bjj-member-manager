@@ -307,7 +307,11 @@ export function AttendanceSummaryPanel({
     memberId: string | undefined
     revision: number
   } | null>(null)
-  const [detailHost] = useState(() => document.createElement('div'))
+  const [detailHost] = useState(() => {
+    const host = document.createElement('div')
+    host.className = 'attendance-calendar-detail-host'
+    return host
+  })
   const desktop = !useCompactAttendanceLayout()
   const detailTabOrder = useDetailTabOrder(detailHost, desktop && enabled)
   const { spaceRef, workspaceRef, reserveBeforeSelection, trimUnusedSpace } =
