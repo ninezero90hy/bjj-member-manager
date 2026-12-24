@@ -106,7 +106,7 @@ dialog.admin-action-dialog[open]:has(.payment-date-history) {
   grid-column: 3;
 }
 
-.payment-date-history-dates > div,
+.payment-date-history-dates > dl,
 .payment-date-history-recording > div,
 .payment-date-history .payment-date-history-reason {
   display: grid;
@@ -127,7 +127,7 @@ dialog.admin-action-dialog[open]:has(.payment-date-history) {
   white-space: nowrap;
 }
 
-.payment-date-history-dates > div:last-child dd {
+.payment-date-history-dates > dl:last-child dd {
   font-weight: 650;
 }
 
@@ -158,12 +158,31 @@ dialog.admin-action-dialog[open]:has(.payment-date-history) {
   }
 }
 
-@media (max-width: 380px) {
+@media (max-width: 420px) {
   .payment-date-history {
     --payment-history-section-gap: 7px;
   }
 
-  .payment-date-history-dates > div {
+  .payment-date-history-dates > dl {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-height: 400px) {
+  dialog.admin-action-dialog[open]:has(.payment-date-history) {
+    max-block-size: calc(100dvh - 16px);
+  }
+
+  .admin-action-dialog:has(.payment-date-history) .admin-action-dialog-heading {
+    align-items: center;
+    padding-block: 4px;
+  }
+
+  .admin-action-dialog:has(.payment-date-history) .admin-action-dialog-body {
+    padding-block-start: 4px;
+  }
+
+  .admin-action-dialog:has(.payment-date-history) .admin-action-dialog-body .admin-action-footer {
+    padding-block: 4px;
   }
 }

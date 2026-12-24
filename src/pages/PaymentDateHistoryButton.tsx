@@ -28,20 +28,25 @@ export function PaymentDateHistoryButton({ changes }: { changes: PaymentDateChan
       {open && (
         <PortalAdminActionDialogs>
           <AdminActionDialog open title="결제일 정정 이력" closeDisabled={false} onClose={close}>
-            <ol className="payment-date-history" aria-label="결제일 정정 기록" tabIndex={0}>
+            <ol
+              className="payment-date-history"
+              role="list"
+              aria-label="결제일 정정 기록"
+              tabIndex={0}
+            >
               {changes.map((change) => (
                 <li key={change.sequence}>
-                  <dl className="payment-date-history-dates">
-                    <div>
+                  <div className="payment-date-history-dates">
+                    <dl>
                       <dt>정정 전</dt>
                       <dd>{change.beforeDate ?? '미확인'}</dd>
-                    </div>
+                    </dl>
                     <ArrowRight size={16} aria-hidden="true" />
-                    <div>
+                    <dl>
                       <dt>정정 후</dt>
                       <dd>{change.afterDate}</dd>
-                    </div>
-                  </dl>
+                    </dl>
+                  </div>
                   <dl className="payment-date-history-reason">
                     <dt>정정 사유</dt>
                     <dd>{change.reason}</dd>

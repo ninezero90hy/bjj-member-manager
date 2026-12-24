@@ -438,6 +438,45 @@ test('#297 이관 0회 기간은 계약 종료일까지 구매 CTA를 차단한�
   await expect(dialog.getByLabel('시작일', { exact: true })).toHaveAttribute('min', today)
 })
 
+test('#357 회원 관리의 긴 상태가 다른 열을 침범하지 않는다', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 850 })
+  const refunded: ManagedMember = {
+    ...member,
+    status: 'refunded',
+    currentPeriodVersion: 1,
+    membership: {
+      ...previousPurchasePeriod('months', '2026-10-31', '2026-10-01'),
+      status: 'refunded',
+      refundEndedOn: directory.today,
+    },
+  }
+  await mockSession(page)
+  await page.route('**/api/admin/dojos/rouge-suwon/members?*', (route) =>
+    route.fulfill({ json: { ...directory, members: [refunded] } }),
+  )
+  await page.goto('/admin/suwon/members')
+  const table = page.locator('.admin-directory-table')
+  const badge = table.getByText('환불 · 이용 중지', { exact: true })
+  await expect(badge).toBeVisible()
+  for (const zoom of ['1', '2']) {
+    await table.evaluate((element, value) => {
+      element.style.zoom = value
+    }, zoom)
+    const geometry = await badge.evaluate((element) => {
+      const ink = document.createRange()
+      ink.selectNodeContents(element)
+      const bounds = element.getBoundingClientRect()
+      const cell = element.closest('td')?.getBoundingClientRect()
+      return {
+        lines: ink.getClientRects().length,
+        insideCell: !!cell && bounds.left >= cell.left && bounds.right <= cell.right,
+        pageFits: document.documentElement.scrollWidth <= window.innerWidth,
+      }
+    })
+    expect(geometry).toEqual({ lines: 1, insideCell: true, pageFits: true })
+  }
+})
+
 test('#222 회원 목록의 소진 상태와 잔여가 모바일과 데스크톱에 표시된다', async ({ page }) => {
   const today = '2026-12-13'
   const exhausted: ManagedMember = {
@@ -8490,7 +8529,7 @@ for (const conflict of [false, true]) {
   })
 }
 
-for (const width of [320, 430, 1440]) {
+for (const width of [320, 390, 430, 1440]) {
   test(`#356 정정 기록 수에 따라 모달이 최대 높이까지만 늘어난다 ${width}px`, async ({ page }) => {
     const viewportHeight = width === 320 ? 500 : 900
     await page.setViewportSize({ width, height: viewportHeight })
@@ -8514,11 +8553,13 @@ for (const width of [320, 430, 1440]) {
       '2026-10-06',
       '2026-10-05',
     ]
+    const longReason =
+      '가상 영수증과 카드 청구 내역에서 실제 결제일과 처리 날짜를 다시 확인했습니다.'
     const changes = dates.slice(1).map((afterDate, index): PaymentDateChange => ({
       sequence: index + 1,
       beforeDate: dates[index],
       afterDate: afterDate ?? '2026-10-01',
-      reason: index === 0 ? '첫 영수증 확인' : '실제 결제일과 영수증의 날짜를 대조해 정정했습니다.',
+      reason: index === 0 ? '첫 영수증 확인' : longReason,
       recordedAt,
       recordedBy: '정정 관리자',
       recordedById: 'correction-admin',
@@ -8578,6 +8619,9 @@ for (const width of [320, 430, 1440]) {
     )
     await dialog.getByRole('button', { name: '닫기', exact: true }).last().click()
     await expect(oneButton).toBeFocused()
+    await oneButton.click()
+    await dialog.getByRole('button', { name: '닫기', exact: true }).first().click()
+    await expect(oneButton).toBeFocused()
 
     const many = table.getByRole('row').filter({ hasText: '2026-10-05' })
     const manyButton = many.getByRole('button', { name: '정정 이력 보기' })
@@ -8590,10 +8634,31 @@ for (const width of [320, 430, 1440]) {
     const manyHeight = await dialog.evaluate((element) => element.getBoundingClientRect().height)
     expect(manyHeight).toBeGreaterThan(oneHeight)
     expect(manyHeight).toBeCloseTo(Math.min(540, viewportHeight - 48), 0)
+    expect(await list.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
     const heading = dialog.getByRole('heading')
     const close = dialog.getByRole('button', { name: '닫기', exact: true }).last()
     const headingY = (await heading.boundingBox())?.y
     const closeY = (await close.boundingBox())?.y
+    const tableScroll = page.getByRole('region', { name: '결제 이력 표 스크롤' })
+    const scrollBefore = await tableScroll.evaluate((element) => ({
+      x: element.scrollLeft,
+      y: element.scrollTop,
+      documentY: window.scrollY,
+    }))
+    const reason = records.first().getByText(longReason, { exact: true })
+    const reasonLayout = await reason.evaluate((element) => {
+      const range = document.createRange()
+      range.selectNodeContents(element)
+      const left = element.getBoundingClientRect().left
+      const starts = new Map<number, number>()
+      for (const rect of range.getClientRects()) {
+        if (!rect.width) continue
+        starts.set(rect.top, Math.min(starts.get(rect.top) ?? rect.left, rect.left))
+      }
+      return [...starts.values()].map((start) => Math.abs(start - left))
+    })
+    if (width < 500) expect(reasonLayout.length).toBeGreaterThan(1)
+    expect(reasonLayout.every((start) => start <= 1)).toBe(true)
     await list.evaluate((element) => {
       element.scrollTop = element.scrollHeight
     })
@@ -8602,9 +8667,25 @@ for (const width of [320, 430, 1440]) {
     expect((await heading.boundingBox())?.y).toBe(headingY)
     expect((await close.boundingBox())?.y).toBe(closeY)
     expect(await dialog.evaluate((element) => element.scrollTop)).toBe(0)
+    expect(
+      await tableScroll.evaluate((element) => ({
+        x: element.scrollLeft,
+        y: element.scrollTop,
+        documentY: window.scrollY,
+      })),
+    ).toEqual(scrollBefore)
     expect(await many.evaluate((element) => element.getBoundingClientRect().height)).toBe(rowHeight)
     await page.keyboard.press('Escape')
     await expect(manyButton).toBeFocused()
+    if (width === 320) {
+      await page.setViewportSize({ width, height: 180 })
+      await manyButton.click()
+      expect(await list.evaluate((element) => element.clientHeight)).toBeGreaterThan(25)
+      await expect(heading).toBeInViewport({ ratio: 1 })
+      await expect(close).toBeInViewport({ ratio: 1 })
+      await close.click()
+      await expect(manyButton).toBeFocused()
+    }
     expect(writes).toEqual([])
   })
 }

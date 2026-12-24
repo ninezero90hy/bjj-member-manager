@@ -253,18 +253,32 @@
   overscroll-behavior-x: contain;
 }
 
-@media (min-width: 761px) {
+@media (min-width: 1024px) {
   .attendance-calendar-workspace {
     grid-template-columns: minmax(min(34rem, 55%), 0.9fr) minmax(0, 1.1fr);
   }
+}
 
+@media (min-width: 761px) {
   .attendance-calendar-list-area {
     min-height: max(396px, var(--attendance-available-height, 352px));
   }
 }
 @media (max-width: 760px) {
+  .attendance-calendar-workspace .attendance-calendar-members {
+    --attendance-compact-row-width: 20.875rem;
+    container-type: inline-size;
+  }
+  .attendance-calendar-workspace :is(.attendance-member-columns, .attendance-calendar-member) {
+    min-inline-size: var(--attendance-compact-row-width);
+  }
+  /* 펼친 상세는 넓은 행에 붙여 두되 목록을 옆으로 밀어도 읽을 수 있어야 한다. */
+  .attendance-calendar-member .attendance-calendar-detail-host {
+    position: sticky;
+    inset-inline-start: 0;
+    inline-size: 100cqi;
+  }
   .attendance-calendar-workspace .attendance-member-columns {
-    min-width: 20.875rem;
     grid-template-columns: minmax(50px, 1fr) 46px 34px 40px 6rem 34px;
     column-gap: 3px;
     white-space: normal;
@@ -323,8 +337,12 @@
   width: 8.5rem;
 }
 
-.managed-member-directory .admin-directory-table :is(.directory-date, .directory-status) {
+.managed-member-directory .admin-directory-table .directory-date {
   width: 6.5rem;
+}
+
+.managed-member-directory .admin-directory-table .directory-status {
+  width: 8rem;
 }
 
 .member-directory.managed-member-directory .admin-directory-table td {

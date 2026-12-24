@@ -2051,10 +2051,10 @@ for (const width of [320, 390, 760]) {
       await expect(detail.locator('a[href$="/members/navigation-01"]')).toHaveCount(1)
       await expect(detail).toContainText('기간 전체 총 1회')
       await expect(detail.getByRole('columnheader')).toHaveCount(7)
-      await expect(panel.getByRole('group', { name: '회원별 출석 목록' })).toHaveCSS(
-        'overflow-y',
-        'visible',
-      )
+      const list = panel.getByRole('group', { name: '회원별 출석 목록' })
+      expect(
+        await list.evaluate((element) => element.scrollHeight - element.clientHeight),
+      ).toBeLessThanOrEqual(1)
       const row = await choice.boundingBox()
       const detailBox = await detail.boundingBox()
       expect(row?.height).toBe(44)
@@ -2586,6 +2586,35 @@ test('상세 모달을 닫은 뒤 마지막 행과 문서 끝에서 상세를 �
   expect(await detail.evaluate((element) => element.contains(document.activeElement))).toBe(false)
 })
 
+test('#355 좁은 화면에서 목록을 가로로 끝까지 이동해도 상세를 조작할 수 있다', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 })
+  const panel = await openNavigationFixture(page, emptyRequests())
+  const selected = panel.getByRole('button', {
+    name: '가상회원18아주긴이름을가진합성회원 출석 기록 보기',
+  })
+  await selected.focus()
+  await page.keyboard.press('Enter')
+  const detail = panel.getByRole('region', { name: '선택 회원 출석 기록' })
+  await expect(detail).toContainText('기간 전체 총 1회')
+  const list = panel.getByRole('group', { name: '회원별 출석 목록' })
+  const detailsButton = detail.getByRole('button', { name: '상세 기록 보기' })
+  const left = (await detail.boundingBox())?.x
+  expect(left).toBeDefined()
+  const scroll = await list.evaluate((element) => {
+    element.scrollLeft = element.scrollWidth
+    return element.scrollLeft
+  })
+  expect(scroll).toBeGreaterThan(0)
+  expect((await detail.boundingBox())?.x).toBe(left)
+  const count = selected.locator('.attendance-calendar-member-count')
+  const countRight = await count.evaluate((element) => element.getBoundingClientRect().right)
+  const listRight = await list.evaluate((element) => element.getBoundingClientRect().right)
+  expect(countRight).toBeLessThanOrEqual(listRight)
+  await detailsButton.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog', { name: '상세 출석 기록' })).toBeVisible()
+})
+
 test('760↔761 전환은 이전 목록 위치를 폐기하고 단일 상세를 유지한다', async ({ page }) => {
   await page.setViewportSize({ width: 761, height: 900 })
   const requests = emptyRequests()
@@ -2604,7 +2633,9 @@ test('760↔761 전환은 이전 목록 위치를 폐기하고 단일 상세를 
   expect(before).toBeGreaterThan(0)
   const count = requests.members.length
   await page.setViewportSize({ width: 760, height: 900 })
-  await expect(list).toHaveCSS('overflow-y', 'visible')
+  expect(
+    await list.evaluate((element) => element.scrollHeight - element.clientHeight),
+  ).toBeLessThanOrEqual(1)
   await expect(detail).toHaveCount(1)
   expect(
     await selected.evaluate((element) =>
@@ -2655,10 +2686,13 @@ for (const control of ['link', 'month', 'summary'] as const) {
     if (!original) throw new Error('상세 조작을 찾지 못했습니다.')
     for (const width of [760, 761]) {
       await page.setViewportSize({ width, height: 900 })
-      await expect(panel.getByRole('group', { name: '회원별 출석 목록' })).toHaveCSS(
-        'overflow-y',
-        width === 760 ? 'visible' : 'auto',
-      )
+      const list = panel.getByRole('group', { name: '회원별 출석 목록' })
+      await expect(list).toHaveCSS('position', width === 760 ? 'static' : 'absolute')
+      if (width === 760) {
+        expect(
+          await list.evaluate((element) => element.scrollHeight - element.clientHeight),
+        ).toBeLessThanOrEqual(1)
+      }
       await expect(focused).toBeFocused()
       expect(
         await original.evaluate(
@@ -2680,10 +2714,13 @@ test('폭 전환은 상세 밖에 있는 사용자 초점을 옮기지 않는다
   await search.focus()
   for (const width of [760, 761]) {
     await page.setViewportSize({ width, height: 900 })
-    await expect(panel.getByRole('group', { name: '회원별 출석 목록' })).toHaveCSS(
-      'overflow-y',
-      width === 760 ? 'visible' : 'auto',
-    )
+    const list = panel.getByRole('group', { name: '회원별 출석 목록' })
+    await expect(list).toHaveCSS('position', width === 760 ? 'static' : 'absolute')
+    if (width === 760) {
+      expect(
+        await list.evaluate((element) => element.scrollHeight - element.clientHeight),
+      ).toBeLessThanOrEqual(1)
+    }
     await expect(search).toBeFocused()
   }
 })
