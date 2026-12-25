@@ -91,7 +91,7 @@ function KioskClosedNotice() {
 export function RegisteredKiosk({
   branch,
   clock,
-  ...props
+  onUnauthorized,
 }: RegisteredKioskProps & { clock?: KioskClockSample }) {
   const [sample, setSample] = useState(clock)
   const [instant, setInstant] = useState(() => kioskClockNow(clock))
@@ -115,10 +115,13 @@ export function RegisteredKiosk({
       dayCheck.current = day
       void kioskSession(branch.id, undefined, controller.signal)
         .then(({ clock: fresh }) => {
-          if (fresh && !controller.signal.aborted) setSample(fresh)
+          if (!fresh || controller.signal.aborted) return
+          if (seoulDateAt(kioskClockNow(fresh)) < seoulDateAt(readClock())) return
+          setSample(fresh)
         })
-        .catch(() => {
-          // 새 시각을 읽지 못해도 기존 타이머가 자정을 다시 확인한다.
+        .catch((failure: unknown) => {
+          if (controller.signal.aborted) return
+          if (failure instanceof AdminAuthError && failure.status === 401) onUnauthorized()
         })
     }
     refresh()
@@ -128,7 +131,7 @@ export function RegisteredKiosk({
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', refresh)
     }
-  }, [branch.id, readClock, sample])
+  }, [branch.id, onUnauthorized, readClock, sample])
   if (isKioskAttendanceClosed(instant)) return <KioskClosedNotice />
   const day = seoulDateAt(instant)
   return (
@@ -138,7 +141,7 @@ export function RegisteredKiosk({
       day={day}
       readClock={readClock}
       onClosed={syncClock}
-      {...props}
+      onUnauthorized={onUnauthorized}
     />
   )
 }

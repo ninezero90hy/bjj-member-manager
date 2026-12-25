@@ -2265,29 +2265,72 @@ test('#362 23:55 전에 요청한 기기 응답이 제한 시간에 도착하면
   await expect(page.getByLabel('4자리 중 0자리 입력됨')).toBeVisible()
 })
 
-test('#362 지연된 시각으로 자정이 불확실하면 새 서버 시각을 받아 빈 번호판을 연다', async ({
+for (const { authorized, label } of [
+  { authorized: true, label: '새 서버 시각을 받아 빈 번호판을 연다' },
+  { authorized: false, label: '기기 해제가 확인되면 연결 화면으로 돌아간다' },
+]) {
+  test(`#362 지연된 시각으로 자정이 불확실하면 ${label}`, async ({ page }) => {
+    await connectedKiosk(page)
+    await page.clock.pauseAt(new Date('2026-10-07T14:54:55Z'))
+    let midnightChecks = 0
+    await page.route('**/api/kiosk/session?branchId=*', (route) => {
+      midnightChecks++
+      if (!authorized) return route.fulfill({ status: 401, json: { code: 'DEVICE_UNAUTHORIZED' } })
+      return route.fulfill({
+        headers: { [KIOSK_ATTENDANCE_CLOCK_HEADER]: '2026-10-07T15:00:00.000Z' },
+        json: CONNECTED_DEVICE,
+      })
+    })
+    const releaseClock = await holdKioskClockResponse(page, '2026-10-07T14:54:55.000Z')
+    await page.goto('/kiosk/suwon')
+    await releaseClock.deliver(8_000)
+    const notice = page.getByRole('heading', { name: '밤 12시부터 출석할 수 있습니다.' })
+    await expect(notice).toBeVisible()
+    releaseClock.useFreshResponse()
+    await page.clock.fastForward(296_999)
+    await expect(notice).toBeVisible()
+    expect(midnightChecks).toBe(0)
+    await page.clock.fastForward(1)
+    if (authorized) await expect(page.getByLabel('4자리 중 0자리 입력됨')).toBeVisible()
+    if (!authorized) {
+      await expect(page.getByRole('heading', { name: '수원점 태블릿 연결' })).toBeVisible()
+      await expect(page.getByLabel('4자리 중 0자리 입력됨')).toHaveCount(0)
+    }
+    expect(midnightChecks).toBe(1)
+  })
+}
+
+test('#362 늦게 도착한 이전 날짜의 시각 확인이 자정 이후 번호를 지우지 않는다', async ({
   page,
 }) => {
   await connectedKiosk(page)
   await page.clock.pauseAt(new Date('2026-10-07T14:54:55Z'))
-  let midnightChecks = 0
-  await page.route('**/api/kiosk/session?branchId=*', (route) => {
-    midnightChecks++
-    return route.fulfill({
-      headers: { [KIOSK_ATTENDANCE_CLOCK_HEADER]: '2026-10-07T15:00:00.000Z' },
+  let answerMidnight: () => void = () => undefined
+  const pending = new Promise<void>((resolve) => {
+    answerMidnight = resolve
+  })
+  const midnightRequest = '**/api/kiosk/session?branchId=*'
+  await page.route(midnightRequest, async (route) => {
+    await pending
+    await route.fulfill({
+      headers: { [KIOSK_ATTENDANCE_CLOCK_HEADER]: '2026-10-07T14:59:59.900Z' },
       json: CONNECTED_DEVICE,
     })
   })
   const releaseClock = await holdKioskClockResponse(page, '2026-10-07T14:54:55.000Z')
   await page.goto('/kiosk/suwon')
   await releaseClock.deliver(8_000)
-  const notice = page.getByRole('heading', { name: '밤 12시부터 출석할 수 있습니다.' })
-  await expect(notice).toBeVisible()
+  await expect(page.getByRole('heading', { name: '밤 12시부터 출석할 수 있습니다.' })).toBeVisible()
   releaseClock.useFreshResponse()
-  await page.clock.fastForward(296_999)
-  await expect(notice).toBeVisible()
-  expect(midnightChecks).toBe(0)
-  await page.clock.fastForward(1)
+  const requested = page.waitForRequest(midnightRequest)
+  await page.clock.fastForward(297_000)
+  await requested
+  await page.clock.fastForward(8_100)
   await expect(page.getByLabel('4자리 중 0자리 입력됨')).toBeVisible()
-  expect(midnightChecks).toBe(1)
+  await page.getByRole('button', { name: '숫자 1', exact: true }).click()
+  const received = page.waitForResponse(midnightRequest)
+  answerMidnight()
+  await received
+  await page.clock.runFor(200)
+  await expect(page.getByLabel('4자리 중 1자리 입력됨')).toBeVisible()
 })
