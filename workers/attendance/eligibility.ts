@@ -16,8 +16,16 @@ const MEMBERSHIP_ONLY_CHANGE = `(m.version=token.member_version+1 AND EXISTS(
  SELECT 1 FROM audit_logs change
  WHERE change.dojo_id=m.dojo_id AND change.member_id=m.id AND change.target_type='membership_period'
  AND change.target_id=p.id AND change.created_at=m.updated_at
- AND change.operation IN ('membership_refund','membership_pause','membership_adjustment')
- AND json_extract(change.after_json,'$.version')=p.version
+ AND (
+   (change.operation IN ('membership_refund','membership_pause','membership_adjustment')
+    AND json_extract(change.after_json,'$.version')=p.version)
+   OR (change.operation='membership_session_adjustment' AND p.membership_type='sessions'
+    AND p.remaining_sessions=0 AND p.updated_at=m.updated_at
+    AND EXISTS(SELECT 1 FROM membership_session_ends ended
+      WHERE ended.adjustment_id=change.id AND ended.source='adjustment'
+      AND ended.dojo_id=p.dojo_id AND ended.member_id=p.member_id AND ended.period_id=p.id
+      AND ended.ended_on=p.sessions_ended_on))
+ )
 ))`
 
 function selectionQuery(dateJoin: string, classifyMembershipChange = false) {

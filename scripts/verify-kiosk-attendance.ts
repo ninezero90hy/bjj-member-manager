@@ -1,5 +1,6 @@
 import { membershipAttendanceWeek, phoneLastFour } from '../src/domain/membership.ts'
 import { createMembershipRefundStore } from '../workers/memberships/refunds.ts'
+import { createMembershipSessionAdjustmentStore } from '../workers/memberships/session-adjustments.ts'
 import { createMemberQueryStore } from '../workers/members/queries.ts'
 import { createAdminAttendanceStore } from '../workers/attendance/admin-store.ts'
 import {
@@ -328,9 +329,136 @@ async function verifyKioskRetryAndCutoff(database: D1Database, actor: MemberActo
   )
 }
 
+async function verifyKioskSessionAdjustment(database: D1Database, actor: MemberActor) {
+  const origin = 'http://localhost:5173'
+  const dojoId = 'rouge-suwon'
+  const environment = {
+    DB: database,
+    APP_ENV: 'test',
+    AUTH_ENABLED: 'true',
+    GOOGLE_CLIENT_ID: 'local-test',
+    AUTH_ORIGIN: origin,
+  }
+  for (const [phone, remainingSessions, duringWrite] of [
+    ['01000003623', 0, false],
+    ['01000003624', 0, true],
+    ['01000003625', 2, false],
+  ] as const) {
+    const fixture = await attendanceFixture(database, actor, phone)
+    await database
+      .prepare(
+        `UPDATE membership_periods SET membership_type='sessions', weekly_attendance_days=NULL,
+        remaining_sessions=3, import_source='synthetic verified statement',
+        import_total_sessions=3, import_initial_remaining_sessions=3 WHERE id=?`,
+      )
+      .bind(fixture.periodId)
+      .run()
+    const request = (operation: string) =>
+      new Request(`${origin}/api/kiosk/${operation}?branchId=${dojoId}`, {
+        method: 'POST',
+        headers: {
+          Origin: origin,
+          Cookie: `bjj_kiosk=${fixture.credential}`,
+          'Content-Type': 'application/json',
+          'Idempotency-Key': `362-session-adjustment-${phone}`,
+          [KIOSK_RECEIPT_TERMS_HEADER]: '1',
+          [KIOSK_ATTENDANCE_DAY_HEADER]: '2026-10-07',
+        },
+        body: JSON.stringify({ selectionToken: fixture.token }),
+      })
+    const selection = await kioskLookupResponse(
+      request('member-selections'),
+      environment,
+      ATTENDANCE_NOW,
+    )
+    assert.equal(selection.status, 200)
+    assert.equal(parseKioskSelection(await selection.json()).status, 'active')
+    const adjust = async (now: string) => {
+      await createMembershipSessionAdjustmentStore(database, 'request').adjust(
+        actor,
+        dojoId,
+        fixture.memberId,
+        {
+          periodId: fixture.periodId,
+          periodVersion: 1,
+          memberVersion: 1,
+          remainingSessions,
+          reason: '가상 회원 잔여 입력 정정',
+        },
+        `362-admin-adjustment-${phone}`,
+        now,
+      )
+    }
+    let reachedWrite = false
+    const databaseDuringWrite = new Proxy(database, {
+      get(target, property, receiver) {
+        if (property !== 'withSession') return Reflect.get(target, property, receiver)
+        return (constraint: D1SessionConstraint) => {
+          const session = target.withSession(constraint)
+          return new Proxy(session, {
+            get(targetSession, method, receiverSession) {
+              if (method !== 'batch') return Reflect.get(targetSession, method, receiverSession)
+              return async (statements: D1PreparedStatement[]) => {
+                if (!reachedWrite) {
+                  reachedWrite = true
+                  await adjust('2026-10-07T00:00:03.000Z')
+                }
+                return targetSession.batch(statements)
+              }
+            },
+          })
+        }
+      },
+    })
+    if (!duringWrite) await adjust('2026-10-07T00:00:01.000Z')
+    const response = await kioskAttendanceResponse(
+      request('check-ins'),
+      { ...environment, DB: duringWrite ? databaseDuringWrite : database },
+      '2026-10-07T00:00:02.000Z',
+      '2026-10-07T00:00:04.000Z',
+    )
+    assert.equal(reachedWrite, duringWrite)
+    assert.equal(response.status, 409)
+    const result: unknown = await response.json()
+    assert(isRecord(result))
+    if (remainingSessions === 0) {
+      assert.equal(result.code, 'MEMBERSHIP_SESSIONS_EXHAUSTED')
+      const member = parseKioskSelection(result.member)
+      assert.equal(member.status, 'expired')
+      assert.equal(member.displayName, '출석검증회원')
+    }
+    if (remainingSessions > 0) {
+      assert.equal(result.code, 'SELECTION_EXPIRED')
+      assert.equal(result.member, undefined)
+    }
+    const counts = await database
+      .prepare(
+        `SELECT remaining_sessions AS remaining,
+        (SELECT count(*) FROM attendances WHERE member_id=p.member_id) AS attendance,
+        (SELECT count(*) FROM audit_logs WHERE member_id=p.member_id AND operation='attendance.created') AS attendanceAudit,
+        (SELECT count(*) FROM audit_logs WHERE member_id=p.member_id AND operation='membership_session_adjustment') AS adjustments,
+        (SELECT count(*) FROM membership_session_ends WHERE period_id=p.id AND source='adjustment') AS ends,
+        (SELECT count(*) FROM idempotency_requests WHERE requester_kiosk_device_id=?) AS writes
+        FROM membership_periods p WHERE p.id=?`,
+      )
+      .bind(fixture.deviceId, fixture.periodId)
+      .first()
+    assert.deepEqual(counts, {
+      remaining: remainingSessions,
+      attendance: 0,
+      attendanceAudit: 0,
+      adjustments: 1,
+      ends: remainingSessions === 0 ? 1 : 0,
+      writes: 0,
+    })
+  }
+  console.log('#362 잔여 0회 정정 2건, 양수 정정 대조 및 출석·차감 차단 통과.')
+}
+
 export async function verifyAttendanceStorage(database: D1Database, actor: MemberActor) {
   await verifyFixedKioskAttendanceDay(database, actor)
   await verifyKioskRetryAndCutoff(database, actor)
+  await verifyKioskSessionAdjustment(database, actor)
   const fixture = await attendanceFixture(database, actor)
   const today = '2026-10-07',
     key = 'attendance-first-request'
