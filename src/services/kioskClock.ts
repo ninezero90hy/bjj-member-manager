@@ -12,11 +12,21 @@ export function readKioskClockSample(
   if (Number.isFinite(serverTime)) return { serverTime, requestedAt, receivedAt: performance.now() }
 }
 
-/** 요청 지연을 포함해 마감하고, 한국 날짜가 확정된 뒤에만 다음 날을 사용한다. */
-export function kioskClockNow(sample?: KioskClockSample) {
-  if (!sample) return new Date()
+function clockRange(sample: KioskClockSample) {
   const now = performance.now()
   const earliest = new Date(sample.serverTime + now - sample.receivedAt)
   const latest = new Date(sample.serverTime + now - sample.requestedAt)
-  return seoulDateAt(earliest) === seoulDateAt(latest) ? latest : earliest
+  return { earliest, latest, crossesMidnight: seoulDateAt(earliest) !== seoulDateAt(latest) }
+}
+
+/** 요청 지연을 포함해 마감하고, 한국 날짜가 확정된 뒤에만 다음 날을 사용한다. */
+export function kioskClockNow(sample?: KioskClockSample) {
+  if (!sample) return new Date()
+  const { earliest, latest, crossesMidnight } = clockRange(sample)
+  return crossesMidnight ? earliest : latest
+}
+
+/** 지연 범위가 자정을 가로지르면 새 서버 시각으로 업무 날짜를 확인한다. */
+export function kioskClockNeedsDayCheck(sample?: KioskClockSample): boolean {
+  return sample !== undefined && clockRange(sample).crossesMidnight
 }

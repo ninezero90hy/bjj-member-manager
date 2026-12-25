@@ -15,8 +15,9 @@ import { DEVICE_COOKIE, DEVICE_COOKIE_LIFETIME_SECONDS, deviceCookieRefresh } fr
 export async function kioskSessionResponse(
   request: Request,
   environment: AuthEnvironment,
-  now = new Date().toISOString(),
+  fixedNow?: string,
 ): Promise<Response> {
+  const now = fixedNow ?? new Date().toISOString()
   try {
     const url = new URL(request.url)
     if (url.pathname !== '/api/kiosk/session')
@@ -65,7 +66,7 @@ export async function kioskSessionResponse(
       200,
       {
         ...deviceCookieRefresh(credential ?? '', configuration),
-        [KIOSK_ATTENDANCE_CLOCK_HEADER]: now,
+        [KIOSK_ATTENDANCE_CLOCK_HEADER]: fixedNow ?? new Date().toISOString(),
       },
     )
   } catch (error) {

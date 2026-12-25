@@ -27,7 +27,12 @@ import {
 } from '../domain/membership'
 import { KIOSK_CLOSED_MESSAGE, KIOSK_MEMBERSHIP_REJECTIONS } from '../domain/kioskAttendance'
 import { BrandMark } from '../components/BrandMark'
-import { kioskClockNow, type KioskClockSample } from '../services/kioskClock'
+import {
+  kioskClockNeedsDayCheck,
+  kioskClockNow,
+  type KioskClockSample,
+} from '../services/kioskClock'
+import { kioskSession } from '../services/kioskSession'
 import './RegisteredKiosk.css'
 
 const idleNotice = `${KIOSK_IDLE_MS / 1000}초간 입력이 없으면 처음 화면으로 돌아갑니다.`
@@ -84,36 +89,52 @@ function KioskClosedNotice() {
 
 /** 전환 때 진행 중인 조회·저장 화면을 마운트 해제한다. */
 export function RegisteredKiosk({
+  branch,
   clock,
   ...props
 }: RegisteredKioskProps & { clock?: KioskClockSample }) {
   const [sample, setSample] = useState(clock)
   const [instant, setInstant] = useState(() => kioskClockNow(clock))
+  const dayCheck = useRef<string | undefined>(undefined)
   const readClock = useCallback(() => kioskClockNow(sample), [sample])
   const syncClock = (next: KioskClockSample) => {
     setSample(next)
     setInstant(kioskClockNow(next))
   }
   useEffect(() => {
+    const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout>
     function refresh() {
       clearTimeout(timer)
       const now = readClock()
       setInstant(now)
       timer = setTimeout(refresh, nextKioskAttendanceBoundary(now) - now.getTime())
+      if (!kioskClockNeedsDayCheck(sample)) return
+      const day = seoulDateAt(now)
+      if (dayCheck.current === day) return
+      dayCheck.current = day
+      void kioskSession(branch.id, undefined, controller.signal)
+        .then(({ clock: fresh }) => {
+          if (fresh && !controller.signal.aborted) setSample(fresh)
+        })
+        .catch(() => {
+          // 새 시각을 읽지 못해도 기존 타이머가 자정을 다시 확인한다.
+        })
     }
     refresh()
     document.addEventListener('visibilitychange', refresh)
     return () => {
+      controller.abort()
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', refresh)
     }
-  }, [readClock])
+  }, [branch.id, readClock, sample])
   if (isKioskAttendanceClosed(instant)) return <KioskClosedNotice />
   const day = seoulDateAt(instant)
   return (
     <KioskAttendanceSession
       key={day}
+      branch={branch}
       day={day}
       readClock={readClock}
       onClosed={syncClock}
