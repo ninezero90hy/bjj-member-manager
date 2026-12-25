@@ -9,6 +9,7 @@ async function kioskRequest(
   signal?: AbortSignal,
   attendanceKey?: string,
 ): Promise<unknown> {
+  const requestedAt = performance.now()
   const { response, body: result } = await requestApi(
     `/api/kiosk/${path}?branchId=${encodeURIComponent(branchId)}`,
     {
@@ -33,7 +34,7 @@ async function kioskRequest(
       'code' in result &&
       result.code === 'KIOSK_ATTENDANCE_CLOSED'
     )
-      throw new KioskClosedError(response)
+      throw new KioskClosedError(response, requestedAt)
     const message = (() => {
       if (response.status === 401)
         return '기기 연결이 해제됐거나 만료됐습니다. 관리자에게 확인해주세요.'

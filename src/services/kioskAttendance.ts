@@ -45,9 +45,9 @@ export class KioskAttendanceRejectionError extends AdminAuthError {
 export class KioskClosedError extends AdminAuthError {
   readonly clock: KioskClockSample | undefined
 
-  constructor(response: Response) {
+  constructor(response: Response, requestedAt: number) {
     super('KIOSK_ATTENDANCE_CLOSED', KIOSK_CLOSED_MESSAGE, response.status)
-    this.clock = readKioskClockSample(response)
+    this.clock = readKioskClockSample(response, requestedAt)
   }
 }
 
@@ -68,6 +68,7 @@ export async function saveKioskAttendance(
   signal: AbortSignal,
   selection: { today: string; retry: boolean },
 ): Promise<KioskAttendanceView> {
+  const requestedAt = performance.now()
   const { response, body: decoded } = await requestApi(
     `/api/kiosk/check-ins?branchId=${encodeURIComponent(branchId)}`,
     {
@@ -96,7 +97,7 @@ export async function saveKioskAttendance(
         ? decoded.code
         : 'ATTENDANCE_FAILED'
     if (response.status === 409 && code === 'KIOSK_ATTENDANCE_CLOSED')
-      throw new KioskClosedError(response)
+      throw new KioskClosedError(response, requestedAt)
     const message = (() => {
       if (response.status === 401)
         return '기기 연결이 해제됐거나 만료됐습니다. 관리자에게 확인해주세요.'

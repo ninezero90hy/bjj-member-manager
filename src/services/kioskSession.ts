@@ -15,6 +15,7 @@ export async function kioskSession(
   credential?: string,
   signal?: AbortSignal,
 ): Promise<KioskIdentity> {
+  const requestedAt = performance.now()
   const { response, body } = await requestApi(
     `/api/kiosk/session?branchId=${encodeURIComponent(branchId)}`,
     {
@@ -59,7 +60,7 @@ export async function kioskSession(
     !Number.isFinite(Date.parse(body.expiresAt))
   )
     throw new Error('기기 응답을 확인할 수 없습니다.')
-  const clock = readKioskClockSample(response)
+  const clock = readKioskClockSample(response, requestedAt)
   return {
     ...(clock ? { clock } : {}),
     id: body.id,

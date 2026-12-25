@@ -54,6 +54,31 @@ async function connectedKiosk(page: Page, audioMode?: AudioStubMode) {
   )
   return assets
 }
+async function holdKioskClockResponse(page: Page, serverTime: string) {
+  let release: () => void = () => undefined
+  const pending = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/api/kiosk/session?branchId=*', async (route) => {
+    await pending
+    await route.fulfill({
+      headers: { [KIOSK_ATTENDANCE_CLOCK_HEADER]: serverTime },
+      json: {
+        id: 'test-device',
+        branchId: 'rouge-suwon',
+        name: '테스트 기기',
+        version: 2,
+        expiresAt: '2027-01-01T00:00:00Z',
+      },
+    })
+  })
+  const request = page.waitForRequest('**/api/kiosk/session?branchId=*')
+  return async (elapsed: number) => {
+    await request
+    await page.clock.fastForward(elapsed)
+    release()
+  }
+}
 async function enterDigits(page: Page, digits: string) {
   for (const digit of digits)
     await page.getByRole('button', { name: `숫자 ${digit}`, exact: true }).click()
@@ -2006,6 +2031,7 @@ test('#362 단일 후보 자동 저장과 23:55 진행 중 화면 차단, 자정
 }, info) => {
   await connectedKiosk(page)
   await page.clock.pauseAt(new Date('2026-10-07T14:54:50Z'))
+  const releaseClock = await holdKioskClockResponse(page, '2026-10-07T14:54:50.000Z')
   const routes: Route[] = []
   await page.route('**/api/kiosk/member-lookups?branchId=*', (route) =>
     route.fulfill({
@@ -2022,6 +2048,7 @@ test('#362 단일 후보 자동 저장과 23:55 진행 중 화면 차단, 자정
     routes.push(route)
   })
   await page.goto('/kiosk/suwon')
+  await releaseClock(3_000)
   for (const digit of '1001')
     await page.getByRole('button', { name: '숫자 ' + digit, exact: true }).click()
   expect(routes).toHaveLength(0)
@@ -2029,14 +2056,14 @@ test('#362 단일 후보 자동 저장과 23:55 진행 중 화면 차단, 자정
   await expect.poll(() => routes.length).toBe(1)
   await expect(page.getByRole('button', { name: '저장 중…' })).toBeDisabled()
   await expect(page.getByRole('heading', { name: '가상회원님' })).toHaveCount(0)
-  await page.clock.fastForward(9_000)
+  await page.clock.fastForward(6_000)
   await expect(page.getByRole('button', { name: '저장 중…' })).toBeVisible()
   await page.clock.fastForward(1_000)
   await expect(page.getByRole('heading', { name: '밤 12시부터 출석할 수 있습니다.' })).toBeVisible()
   await expect(page.getByRole('button')).toHaveCount(0)
   await page.screenshot({ path: info.outputPath('362-2355-kiosk.png') })
   await routes[0]!.fulfill({ json: SAVED, headers: FULL_NAME_HEADER }).catch(() => undefined)
-  await page.clock.fastForward(300_000)
+  await page.clock.fastForward(303_000)
   await expect(page.getByLabel('4자리 중 0자리 입력됨')).toBeVisible()
   await expect(page.getByRole('heading', { name: '출석이 저장되었습니다.' })).toHaveCount(0)
   expect(routes).toHaveLength(1)
@@ -2216,3 +2243,21 @@ for (const { browserTime, label } of [
     await expect(page.getByLabel('4자리 중 0자리 입력됨')).toBeVisible()
   })
 }
+
+test('#362 23:55 전에 요청한 기기 응답이 제한 시간에 도착하면 번호판을 열지 않는다', async ({
+  page,
+}) => {
+  await connectedKiosk(page)
+  await page.clock.pauseAt(new Date('2026-10-07T14:54:55Z'))
+  const releaseClock = await holdKioskClockResponse(page, '2026-10-07T14:54:55.000Z')
+  await page.goto('/kiosk/suwon')
+  await releaseClock(8_000)
+  const notice = page.getByRole('heading', { name: '밤 12시부터 출석할 수 있습니다.' })
+  await expect(notice).toBeVisible()
+  await expect(page.getByLabel('4자리 중 0자리 입력됨')).toHaveCount(0)
+
+  await page.clock.fastForward(297_000)
+  await expect(notice).toBeVisible()
+  await page.clock.fastForward(8_100)
+  await expect(page.getByLabel('4자리 중 0자리 입력됨')).toBeVisible()
+})
