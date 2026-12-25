@@ -1,4 +1,6 @@
 import { mutationDayCondition } from '../business/mutation.ts'
+import { isKioskAttendanceClosed, seoulDateAt } from '../../src/domain/membership.ts'
+import { KIOSK_CLOSED_MESSAGE } from '../../src/domain/kioskAttendance.ts'
 import {
   ATTENDANCE_CONTRACT_ALLOWED,
   ATTENDANCE_CONTRACT_COLUMNS,
@@ -14,6 +16,10 @@ import { AuthError, credentialHash } from '../auth/http.ts'
 import type { DeviceIdentity } from '../devices/access.ts'
 import { CURRENT_DEVICE, reserveKioskRequest } from '../kiosk/lookups.ts'
 import {
+  ATTENDANCE_RETRY_WINDOW_MS,
+  kioskAttendanceIntentHash,
+} from '../kiosk/attendance-intent.ts'
+import {
   ATTENDANCE_VERSION_ALLOWED,
   CURRENT_SELECTION,
   NO_CURRENT_PAUSE,
@@ -25,6 +31,12 @@ import {
 const FULL_NAME_RESULT_PREFIX = 'kiosk-full-name-v1:'
 const GENERATED_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
 type ConfirmedAttendance = KioskAttendance & { fullNameReceipt: boolean }
+type KioskWriteBoundary = { requestDay?: string; retry: boolean; now: () => Date }
+
+function requireOpenAttendance(instant: Date) {
+  if (isKioskAttendanceClosed(instant))
+    throw new AuthError('KIOSK_ATTENDANCE_CLOSED', KIOSK_CLOSED_MESSAGE, 409)
+}
 const RESULT_LIFETIME_MS = 86_400_000
 const OWN_RESULT = 'EXISTS(SELECT 1 FROM idempotency_requests WHERE id=?)'
 type StoredResult = { id: string; requestHash: string; responseJson: string }
@@ -76,8 +88,11 @@ export async function persistAttendance(
   now: string,
   checkedInAt = now,
   dateCondition = mutationDayCondition({}),
+  selectionTime = now,
+  writeBoundary?: KioskWriteBoundary,
 ): Promise<ConfirmedAttendance> {
   const session = database.withSession('first-primary')
+  const issuedDay = writeBoundary?.requestDay ? seoulDateAt(new Date(now)) : null
   const week = membershipAttendanceWeek(today)
   const maskedName = maskName(eligible.displayName)
   const auditDisplayName = maskedName === eligible.displayName ? '회원 이름 숨김' : maskedName
@@ -107,7 +122,7 @@ export async function persistAttendance(
         hash,
         now,
         new Date(Date.parse(now) + RESULT_LIFETIME_MS).toISOString(),
-        ...selectionBindings(identity, tokenHash, now),
+        ...selectionBindings(identity, tokenHash, now, selectionTime, issuedDay),
         eligible.memberId,
         eligible.periodId,
         ...attendanceVersionBindings(eligible.memberVersion, eligible.periodVersion, today),
@@ -184,7 +199,16 @@ export async function persistAttendance(
   ])
   const stored = await readResult(session, identity, key, now)
   if (stored) return confirmedResult(stored, hash, stored.id !== operationId)
-  await requireAttendanceEligibility(session, identity, tokenHash, today, now)
+  if (writeBoundary) requireOpenAttendance(writeBoundary.now())
+  await requireAttendanceEligibility(
+    session,
+    identity,
+    tokenHash,
+    today,
+    now,
+    selectionTime,
+    issuedDay,
+  )
   throw new AuthError(
     'ATTENDANCE_CHANGED',
     '저장 전에 이용 상태가 변경됐습니다. 다시 확인해주세요.',
@@ -201,6 +225,7 @@ export async function checkInKiosk(
   now: string,
   checkedInAt = now,
   dateCondition = mutationDayCondition({}),
+  writeBoundary?: KioskWriteBoundary,
 ) {
   if (!/^[A-Za-z0-9_-]{16,100}$/.test(key))
     throw new AuthError('INVALID_INPUT', '요청 키를 확인해주세요.')
@@ -211,13 +236,32 @@ export async function checkInKiosk(
   const session = database.withSession('first-primary')
   const stored = await readResult(session, identity, key, now)
   if (stored) return confirmedResult(stored, hash, true)
+  if (writeBoundary) {
+    requireOpenAttendance(new Date(now))
+    if (writeBoundary.requestDay && writeBoundary.requestDay !== today)
+      throw new AuthError('SELECTION_EXPIRED', '날짜가 바뀌었습니다. 다시 입력해주세요.', 409)
+  }
+  const intent = writeBoundary?.requestDay
+  const selectionHash = intent ? await kioskAttendanceIntentHash(token, key, today) : tokenHash
+  const selectionTime =
+    intent && !writeBoundary?.retry
+      ? new Date(Date.parse(now) + ATTENDANCE_RETRY_WINDOW_MS).toISOString()
+      : now
   try {
     const { session: limited } = await reserveKioskRequest(database, identity, now)
-    const eligible = await requireAttendanceEligibility(limited, identity, tokenHash, today, now)
+    const eligible = await requireAttendanceEligibility(
+      limited,
+      identity,
+      selectionHash,
+      today,
+      now,
+      selectionTime,
+      writeBoundary?.requestDay ? seoulDateAt(new Date(now)) : null,
+    )
     return await persistAttendance(
       database,
       identity,
-      tokenHash,
+      selectionHash,
       key,
       hash,
       eligible,
@@ -225,6 +269,8 @@ export async function checkInKiosk(
       now,
       checkedInAt,
       dateCondition,
+      selectionTime,
+      writeBoundary,
     )
   } catch (error) {
     if (!(error instanceof AuthError)) throw error

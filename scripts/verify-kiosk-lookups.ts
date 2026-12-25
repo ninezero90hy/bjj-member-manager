@@ -352,9 +352,13 @@ export async function verifyKioskPrivacy(database: D1Database, actor: MemberActo
       .all()
     assert.deepEqual(tokens.results, [])
   }
-  for (let index = 0; index < 11; index++)
+  for (let index = 0; index < 10; index++)
     await insertMember(crypto.randomUUID(), 'rouge-suwon', `후보${index}`, '4444')
-  assert.equal((await lookup('4444')).outcome, 'manager_required')
+  const ten = await lookup('4444')
+  assert.equal(ten.outcome, 'choose')
+  assert.equal(new Set(ten.candidates.map(({ displayName }) => displayName)).size, 10)
+  await insertMember(crypto.randomUUID(), 'rouge-suwon', '후보10', '4444')
+  assert.deepEqual(await lookup('4444'), { outcome: 'manager_required', candidates: [] })
   assert.deepEqual(await lookup('0007'), { outcome: 'not_found', candidates: [] })
   assert.equal(
     (

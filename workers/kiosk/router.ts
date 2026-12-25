@@ -1,5 +1,5 @@
 import { selectKioskMember } from './selection.ts'
-import { addDays, todayInSeoul } from '../../src/domain/membership.ts'
+import { addDays, isKioskAttendanceClosed, seoulDateAt } from '../../src/domain/membership.ts'
 import {
   AuthError,
   authConfiguration,
@@ -12,6 +12,11 @@ import {
 import { DEVICE_COOKIE, deviceCookieRefresh } from '../devices/cookie.ts'
 import { requireDeviceIdentity } from '../devices/access.ts'
 import { lookupKioskCandidates } from './lookups.ts'
+import {
+  KIOSK_ATTENDANCE_CLOCK_HEADER,
+  KIOSK_CLOSED_MESSAGE,
+} from '../../src/domain/kioskAttendance.ts'
+import { IDEMPOTENCY_KEY_PATTERN } from '../business/mutation.ts'
 const KIOSK_BODY_BYTES = 4096
 /** 등록 기기의 쿠키·정확한 출처·URL 지점을 검사한 후 POST 본문의 네 자리만 조회한다. */
 export async function kioskLookupResponse(
@@ -46,13 +51,18 @@ export async function kioskLookupResponse(
       throw new AuthError('AUTH_NOT_CONFIGURED', '기기 설정을 확인해주세요.', 503)
     const credential = readAuthCookie(request, DEVICE_COOKIE, configuration) ?? ''
     const identity = await requireDeviceIdentity(environment.DB, credential, now, branchId)
+    if (isKioskAttendanceClosed(new Date(now)))
+      throw new AuthError('KIOSK_ATTENDANCE_CLOSED', KIOSK_CLOSED_MESSAGE, 409)
     if (selecting) {
+      const attendanceKey = request.headers.get('Idempotency-Key') ?? undefined
+      if (attendanceKey && !IDEMPOTENCY_KEY_PATTERN.test(attendanceKey))
+        throw new AuthError('INVALID_INPUT', '요청 키를 확인해주세요.')
       const today =
         environment.APP_ENV === 'test' && environment.TEST_TODAY
           ? addDays(environment.TEST_TODAY, 0)
-          : todayInSeoul()
+          : seoulDateAt(new Date(now))
       return authJson(
-        await selectKioskMember(environment.DB, identity, value, today, now),
+        await selectKioskMember(environment.DB, identity, value, today, now, attendanceKey),
         200,
         deviceCookieRefresh(credential, configuration),
       )
@@ -64,11 +74,12 @@ export async function kioskLookupResponse(
     )
   } catch (error) {
     if (error instanceof AuthError)
-      return authJson(
-        { code: error.code, message: error.message },
-        error.status,
-        error.status === 429 ? { 'Retry-After': '60' } : {},
-      )
+      return authJson({ code: error.code, message: error.message }, error.status, {
+        ...(error.status === 429 ? { 'Retry-After': '60' } : {}),
+        ...(error.code === 'KIOSK_ATTENDANCE_CLOSED'
+          ? { [KIOSK_ATTENDANCE_CLOCK_HEADER]: now }
+          : {}),
+      })
     return authJson(
       {
         code: 'DATABASE_UNAVAILABLE',

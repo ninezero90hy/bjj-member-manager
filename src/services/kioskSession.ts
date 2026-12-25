@@ -1,11 +1,13 @@
 import { requestApi } from './apiRequest'
 import { AdminAuthError } from './adminAuth'
+import { readKioskClockSample, type KioskClockSample } from './kioskClock'
 export type KioskIdentity = {
   id: string
   branchId: string
   name: string
   version: number
   expiresAt: string
+  clock?: KioskClockSample
 }
 /** 기기 쿠키는 브라우저가 전달하고 응답에는 원문 없이 현재 기기·지점만 검증한다. */
 export async function kioskSession(
@@ -13,6 +15,7 @@ export async function kioskSession(
   credential?: string,
   signal?: AbortSignal,
 ): Promise<KioskIdentity> {
+  const requestedAt = performance.now()
   const { response, body } = await requestApi(
     `/api/kiosk/session?branchId=${encodeURIComponent(branchId)}`,
     {
@@ -57,7 +60,9 @@ export async function kioskSession(
     !Number.isFinite(Date.parse(body.expiresAt))
   )
     throw new Error('기기 응답을 확인할 수 없습니다.')
+  const clock = readKioskClockSample(response, requestedAt)
   return {
+    ...(clock ? { clock } : {}),
     id: body.id,
     branchId,
     name: body.name,

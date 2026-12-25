@@ -157,6 +157,7 @@ export async function verifyNaturalExpiry({
           .all()
       ).results
 
+    const lastCheckIn = `${end}T14:54:59.000Z`
     const before = `${end}T14:59:59.000Z`
     const after = `${end}T15:00:00.000Z`
     const next = addDays(end, 1)
@@ -164,11 +165,11 @@ export async function verifyNaturalExpiry({
     assert.equal(seoulDateAt(new Date(after)), next, name)
     await assertMemberAt(before, end, 'active', sessions)
     assert.deepEqual(await rows(), [], name)
-    const valid = await selectAt(before, 'active', 1)
+    const valid = await selectAt(lastCheckIn, 'active', 1)
     const created = await kioskAttendanceResponse(
       kioskRequest('check-ins', { selectionToken: valid }),
       environment,
-      before,
+      lastCheckIn,
     )
     assert.equal(created.status, 200, name)
     const receipt = parseKioskAttendance(await created.json())
@@ -185,6 +186,16 @@ export async function verifyNaturalExpiry({
       { attendance_date: end, source: 'kiosk', remaining_sessions_after: remaining },
     ]
     assert.deepEqual(await rows(), expectedRows, name)
+    const cutoff = await kioskLookupResponse(
+      kioskRequest('member-lookups', { lastFour }),
+      environment,
+      before,
+    )
+    await assertCode(
+      { status: cutoff.status, body: await cutoff.json() },
+      409,
+      'KIOSK_ATTENDANCE_CLOSED',
+    )
     await assertMemberAt(after, next, 'expired', remaining)
     const expired = await selectAt(after, 'expired', 0)
     const denied = await expectUnchanged(

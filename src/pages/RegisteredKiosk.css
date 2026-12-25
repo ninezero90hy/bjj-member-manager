@@ -1,0 +1,117 @@
+.kiosk-closed {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  background: #f5f6f8;
+  overflow-y: auto;
+}
+
+.kiosk-closed-brand {
+  display: flex;
+  min-height: 4rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.75rem clamp(1rem, 5vw, 4rem);
+  border-bottom: 1px solid #e2e7f0;
+  background: white;
+  color: #4b586d;
+  font-size: 0.875rem;
+}
+
+.kiosk-closed-brand span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: #171920;
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+
+.kiosk-closed-card {
+  display: grid;
+  grid-template-columns: minmax(0, 19rem) minmax(0, 1fr);
+  place-self: center;
+  align-items: center;
+  gap: clamp(1rem, 4vw, 3rem);
+  width: min(calc(100% - 2rem), 55rem);
+  margin-block: 1.5rem;
+  padding: 0.875rem 2rem 0.875rem 0.875rem;
+  border: 1px solid #e0e5ed;
+  border-radius: 1.75rem;
+  background: white;
+  box-shadow: 0 0.875rem 2.625rem #2034550c;
+  text-align: left;
+}
+
+.kiosk-closed-clock {
+  display: grid;
+  min-height: 18.5rem;
+  place-items: center;
+  border: 1px solid #dce7fb;
+  border-radius: 1.125rem;
+  background: radial-gradient(circle, #fff, #eaf2ff);
+  color: #005eeb;
+}
+
+.kiosk-closed-clock svg {
+  width: 9rem;
+  height: 9rem;
+  border-radius: 50%;
+  stroke-width: 0.75;
+  box-shadow:
+    0 0 0 0.65rem #dfebff80,
+    0 0 0 1.25rem #dfebff54;
+}
+
+.kiosk-closed-copy h1 {
+  margin: 0;
+  color: #171920;
+  font-size: clamp(2rem, 4.5vw, 3.5rem);
+  font-weight: 750;
+  line-height: 1.13;
+  letter-spacing: -0.045em;
+  word-break: keep-all;
+}
+
+.kiosk-closed-copy strong {
+  display: block;
+  color: #005eeb;
+}
+
+.kiosk-closed-copy p {
+  margin: 1.25rem 0 0;
+  padding-top: 1rem;
+  border-top: 1px solid #e2e7f0;
+  color: #4b586d;
+  font-size: 1rem;
+  word-break: keep-all;
+}
+
+@media (width <= 710px) {
+  .kiosk-closed-card {
+    grid-template-columns: 1fr;
+    gap: 0;
+    width: min(calc(100% - 2rem), 26.5rem);
+    padding: 0.625rem;
+    text-align: center;
+  }
+
+  .kiosk-closed-clock {
+    min-height: 12rem;
+  }
+
+  .kiosk-closed-clock svg {
+    width: 7rem;
+    height: 7rem;
+  }
+
+  .kiosk-closed-copy {
+    padding: 1.5rem 0.75rem 1rem;
+  }
+
+  .kiosk-closed-copy p {
+    font-size: 0.875rem;
+  }
+}

@@ -1112,9 +1112,6 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
   const kiosk = page.getByRole('region', { name: '등록 기기 회원 조회' })
   const idleText = '30초간 입력이 없으면 처음 화면으로 돌아갑니다.'
   const idleGuide = kiosk.locator('[data-notice-tone=info]').filter({ hasText: idleText })
-  const uncertainGuide = kiosk.locator('[data-notice-tone=warning]').filter({
-    hasText: '이미 저장됐을 수 있습니다.',
-  })
   const expectNoOverflow = async () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   }
@@ -1179,13 +1176,12 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
     await page.clock.fastForward(1)
     await expect(kiosk.getByLabel('4자리 중 0자리 입력됨', { exact: true })).toBeVisible()
     await enterMember()
-    await expect(kiosk.getByRole('heading', { name: '안내 데스크에 확인해주세요' })).toBeVisible()
-    const managerGuide = kiosk.locator('[data-notice-tone=warning]').filter({
-      hasText: '같은 이름의 회원이 있거나 후보가 많습니다.',
-    })
-    await expect(managerGuide).toContainText('안내 데스크에서 관리자에게 확인해주세요.')
-    await expect(managerGuide.locator('br')).toHaveCount(1)
-    await expectKioskCopy(managerGuide, 14, 'rgb(154, 52, 18)', 20 / 14)
+    const managerGuide = kiosk.locator('.kiosk-result')
+    await expect(managerGuide.getByRole('heading')).toHaveText(
+      '안내 데스크에서 회원 정보를 확인해 주세요.',
+    )
+    await expect(managerGuide.getByRole('button')).toHaveText('다시 입력')
+    await expect(managerGuide.locator('p')).toHaveCount(0)
     await expectNoOverflow()
     await kiosk.getByRole('button', { name: '다시 입력', exact: true }).click()
     lookup = {
@@ -1225,28 +1221,19 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
     })
     await saveButton.click()
     await expect.poll(() => saves.length).toBe(1)
-    await expect(kiosk.getByRole('button', { name: '저장 확인 중…', exact: true })).toBeDisabled()
-    await expectKioskCopy(kiosk.getByText('저장 여부를 확인해주세요.', { exact: true }), 16)
+    await expect(kiosk.getByRole('button', { name: '저장 중…', exact: true })).toBeDisabled()
     await saves[0].fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
-    const retry = kiosk.getByRole('button', { name: '같은 요청으로 다시 확인', exact: true })
+    const retry = kiosk.getByRole('button', { name: '출석 저장', exact: true })
     await expect(retry).toBeEnabled()
-    const failure = kiosk.getByRole('alert')
-    await expect(failure).toContainText('출석 저장 결과를 확인하지 못했습니다')
-    await expectKioskCopy(failure, 14, 'rgb(180, 35, 50)')
-    await expectKioskCopy(uncertainGuide, 14, 'rgb(154, 52, 18)', 20 / 14)
-    await expect(uncertainGuide.locator('br')).toHaveCount(1)
-    await expectVerticalGap(retry, restart, 12)
-    await expectVerticalGap(restart, uncertainGuide, 12)
-    await expect(
-      kiosk.getByRole('heading', { name: '출석이 저장되었습니다', exact: true }),
-    ).toHaveCount(0)
-    await expect(kiosk.getByRole('heading', { name: `${selection.displayName}님` })).toHaveCount(0)
+    await expect(kiosk.getByRole('alert')).toHaveCount(0)
+    await expectVerticalGap(retry, resetInput, 12)
+    await expect(kiosk.getByRole('heading', { name: `${selection.displayName}님` })).toBeVisible()
     await expectNoOverflow()
     await page.screenshot({
       path: testInfo.outputPath('mat-registered-kiosk-unconfirmed-mobile.png'),
       fullPage: true,
     })
-    await page.clock.fastForward(KIOSK_IDLE_MS)
+    await page.clock.fastForward(KIOSK_IDLE_MS - 1_000)
     await expect(retry).toBeEnabled()
     expect(saves).toHaveLength(1)
     await retry.click()
@@ -1263,7 +1250,7 @@ test('등록 키오스크 상태별 안내의 읽기 스타일·간격과 미확
       json: receipt,
       headers: { 'X-Bjj-Kiosk-Receipt-Format': 'full-name-v1' },
     })
-    const completed = kiosk.getByRole('heading', { name: '출석이 저장되었습니다', exact: true })
+    const completed = kiosk.getByRole('heading', { name: '출석이 저장되었습니다.', exact: true })
     await expect(completed).toBeVisible()
     const completionGuide = kiosk.locator('[data-notice-tone=info]').filter({
       hasText: '5초 후 처음 화면으로 돌아갑니다.',

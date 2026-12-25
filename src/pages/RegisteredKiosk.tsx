@@ -1,9 +1,9 @@
 import { InfoNotice } from '../components/InfoNotice'
 import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../domain/membershipProductTerms'
 import { Button } from '../components/ui/button'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { formatKoreanTime } from '../domain/dateTime'
-import { Check, Delete, RotateCcw } from 'lucide-react'
+import { Check, Clock12, Delete, RotateCcw } from 'lucide-react'
 import type { Branch } from '../config/branches'
 import {
   KIOSK_IDLE_MS,
@@ -12,93 +12,223 @@ import {
   type KioskSelection,
 } from '../domain/kioskLookup'
 import { lookupRegisteredKiosk, selectRegisteredKiosk } from '../services/kioskLookup'
-import { ApiUnavailableError } from '../services/apiRequest'
 import { AdminAuthError } from '../services/adminAuth'
 import { Badge } from '../components/ui/badge'
 import { statusLabels } from '../config/statusLabels'
 import { useKioskAttendance } from '../hooks/useKioskAttendance'
 import { useKioskSounds } from '../hooks/useKioskSounds'
 import { useKioskActionFocus } from '../hooks/useKioskActionFocus'
-import type { KioskAttendanceView } from '../services/kioskAttendance'
+import { KioskClosedError, type KioskAttendanceView } from '../services/kioskAttendance'
 import { KioskCandidateNames, KioskResultName } from './KioskCandidateNames'
+import {
+  isKioskAttendanceClosed,
+  nextKioskAttendanceBoundary,
+  seoulDateAt,
+} from '../domain/membership'
+import { KIOSK_CLOSED_MESSAGE, KIOSK_MEMBERSHIP_REJECTIONS } from '../domain/kioskAttendance'
+import { BrandMark } from '../components/BrandMark'
+import {
+  kioskClockNeedsDayCheck,
+  kioskClockNow,
+  type KioskClockSample,
+} from '../services/kioskClock'
+import { kioskSession } from '../services/kioskSession'
+import './RegisteredKiosk.css'
 
 const idleNotice = `${KIOSK_IDLE_MS / 1000}초간 입력이 없으면 처음 화면으로 돌아갑니다.`
 
+const DESK_LOOKUP = '안내 데스크에서 회원 정보를 확인해 주세요.'
+const DESK_ATTENDANCE = '안내 데스크에서 출석을 확인해 주세요.'
+const REENTER = '번호를 다시 입력해 주세요.'
+const REJECTION_LABELS: Readonly<Record<string, string>> = {
+  MEMBERSHIP_PAUSED: statusLabels.paused,
+  MEMBERSHIP_REFUNDED: statusLabels.refunded,
+  MEMBERSHIP_NOT_STARTED: statusLabels.upcoming,
+  MEMBERSHIP_WEEKLY_LIMIT: '주 출석 한도 도달',
+}
+
 function lookupHeading(lookup: KioskLookup) {
-  if (lookup.outcome === 'manager_required') return '안내 데스크에 확인해주세요'
+  if (lookup.outcome === 'manager_required') return DESK_LOOKUP
   if (lookup.outcome === 'not_found') return '회원을 찾을 수 없습니다'
   return '본인을 선택해주세요'
 }
 
 function attendanceHeading(receipt: KioskAttendanceView) {
-  if (receipt.replayed) return '이전 출석 저장 확인'
-  if (receipt.outcome === 'created') return '출석이 저장되었습니다'
-  return '이미 출석했습니다'
+  if (receipt.replayed || receipt.outcome === 'created') return '출석이 저장되었습니다.'
+  return '오늘 이미 출석했습니다.'
 }
-/** 저장 응답을 확인한 뒤에만 출석 완료를 표시하며 초기화·지점 전환에서 개인정보와 대기 요청을 지운다. */
+
+function isAttendanceSessionClosed(day: string, now: Date) {
+  return seoulDateAt(now) !== day || isKioskAttendanceClosed(now)
+}
+type RegisteredKioskProps = { branch: Branch; onUnauthorized: () => void }
+
+function KioskClosedNotice() {
+  return (
+    <section className="kiosk-closed" aria-label={KIOSK_CLOSED_MESSAGE} role="status">
+      <header className="kiosk-closed-brand">
+        <span>
+          <BrandMark size={32} /> MAT
+        </span>
+        <span>출석 · 회원권 확인</span>
+      </header>
+      <div className="kiosk-closed-card">
+        <div className="kiosk-closed-clock" aria-hidden="true">
+          <Clock12 />
+        </div>
+        <div className="kiosk-closed-copy">
+          <h1>
+            <strong>밤 12시부터</strong> 출석할 수 있습니다.
+          </h1>
+          <p>번호 입력 화면으로 자동으로 돌아갑니다.</p>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+/** 전환 때 진행 중인 조회·저장 화면을 마운트 해제한다. */
 export function RegisteredKiosk({
   branch,
+  clock,
   onUnauthorized,
-}: {
-  branch: Branch
-  onUnauthorized: () => void
+}: RegisteredKioskProps & { clock?: KioskClockSample }) {
+  const [sample, setSample] = useState(clock)
+  const [instant, setInstant] = useState(() => kioskClockNow(clock))
+  const dayCheck = useRef<string | undefined>(undefined)
+  const readClock = useCallback(() => kioskClockNow(sample), [sample])
+  const syncClock = (next: KioskClockSample) => {
+    setSample(next)
+    setInstant(kioskClockNow(next))
+  }
+  useEffect(() => {
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout>
+    function refresh() {
+      clearTimeout(timer)
+      const now = readClock()
+      setInstant(now)
+      timer = setTimeout(refresh, nextKioskAttendanceBoundary(now) - now.getTime())
+      if (!kioskClockNeedsDayCheck(sample)) return
+      const day = seoulDateAt(now)
+      if (dayCheck.current === day) return
+      dayCheck.current = day
+      void kioskSession(branch.id, undefined, controller.signal)
+        .then(({ clock: fresh }) => {
+          if (!fresh || controller.signal.aborted) return
+          if (seoulDateAt(kioskClockNow(fresh)) < seoulDateAt(readClock())) return
+          setSample(fresh)
+        })
+        .catch((failure: unknown) => {
+          if (controller.signal.aborted) return
+          if (failure instanceof AdminAuthError && failure.status === 401) onUnauthorized()
+        })
+    }
+    refresh()
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [branch.id, onUnauthorized, readClock, sample])
+  if (isKioskAttendanceClosed(instant)) return <KioskClosedNotice />
+  const day = seoulDateAt(instant)
+  return (
+    <KioskAttendanceSession
+      key={day}
+      branch={branch}
+      day={day}
+      readClock={readClock}
+      onClosed={syncClock}
+      onUnauthorized={onUnauthorized}
+    />
+  )
+}
+
+/** 저장 응답을 확인한 뒤에만 출석 완료를 표시한다. */
+function KioskAttendanceSession({
+  branch,
+  day,
+  readClock,
+  onClosed,
+  onUnauthorized,
+}: RegisteredKioskProps & {
+  day: string
+  readClock: () => Date
+  onClosed: (clock: KioskClockSample) => void
 }) {
   const [digits, setDigits] = useState('')
   const [lastDigit, setLastDigit] = useState<string | null>(null)
   const [lookup, setLookup] = useState<KioskLookup>()
   const [selection, setSelection] = useState<KioskSelection>()
-  const [error, setError] = useState('')
+  const [lookupFailed, setLookupFailed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [pendingCandidate, setPendingCandidate] = useState<number | null>(null)
   const [interaction, setInteraction] = useState(0)
-  const selectedToken = useRef<string | undefined>(undefined)
+  const selectedRequest = useRef<{ token: string; key: string } | undefined>(undefined)
   const { prepareSound, clearSound } = useKioskSounds()
-  const attendance = useKioskAttendance(branch.id, onUnauthorized, prepareSound)
-  const { receipt, exhausted, rejection, hasPending, clear: clearAttendance } = attendance
+  const attendance = useKioskAttendance(
+    branch.id,
+    onUnauthorized,
+    prepareSound,
+    readClock,
+    onClosed,
+  )
+  const { receipt, rejection, retrySubject, deskRequired, clear: clearAttendance } = attendance
+  const activeRequest = busy || attendance.busy
+  const mustReenter =
+    lookupFailed ||
+    rejection?.code === 'SELECTION_EXPIRED' ||
+    rejection?.code === 'ATTENDANCE_CHANGED' ||
+    (rejection && !rejection.subject && KIOSK_MEMBERSHIP_REJECTIONS.has(rejection.code))
   const pending = useRef<AbortController | undefined>(undefined)
   const stage = (() => {
-    if (hasPending) return '출석 저장 확인'
+    if (retrySubject) return '출석 저장'
     if (receipt) return attendanceHeading(receipt)
-    if (exhausted) return '출석 불가'
+    if (deskRequired) return DESK_ATTENDANCE
+    if (mustReenter) return REENTER
     if (rejection) return '출석 미저장'
     if (selection) return '회원권 조회 결과'
     if (lookup) return lookupHeading(lookup)
     return '출석 · 회원권 확인'
   })()
-  const nextAction = useKioskActionFocus<HTMLButtonElement>(
-    stage,
-    hasPending ? !attendance.busy : !busy,
-  )
+  const nextAction = useKioskActionFocus<HTMLButtonElement>(stage, !activeRequest)
   const clear = () => {
     clearSound()
     clearAttendance()
-    selectedToken.current = undefined
+    selectedRequest.current = undefined
     pending.current?.abort()
     pending.current = undefined
     setDigits('')
     setLastDigit(null)
     setLookup(undefined)
     setSelection(undefined)
-    setError('')
+    setLookupFailed(false)
     setBusy(false)
     setPendingCandidate(null)
     setInteraction(0)
   }
+  const idleStage = lookup?.outcome === 'manager_required' ? DESK_LOOKUP : ''
   useEffect(() => () => pending.current?.abort(), [])
   useEffect(() => {
-    if (hasPending || (interaction === 0 && !receipt && !exhausted && !rejection)) return
+    if (
+      attendance.busy ||
+      (interaction === 0 && !receipt && !rejection && !retrySubject && !deskRequired)
+    )
+      return
     const timer = setTimeout(
       () => {
         clearSound()
         pending.current?.abort()
         pending.current = undefined
-        selectedToken.current = undefined
+        selectedRequest.current = undefined
         clearAttendance()
         setDigits('')
         setLastDigit(null)
         setLookup(undefined)
         setSelection(undefined)
-        setError('')
+        setLookupFailed(false)
         setBusy(false)
         setPendingCandidate(null)
         setInteraction(0)
@@ -106,7 +236,17 @@ export function RegisteredKiosk({
       receipt ? KIOSK_RESULT_MS : KIOSK_IDLE_MS,
     )
     return () => clearTimeout(timer)
-  }, [interaction, receipt, exhausted, rejection, hasPending, clearAttendance, clearSound])
+  }, [
+    interaction,
+    receipt,
+    rejection,
+    retrySubject,
+    deskRequired,
+    attendance.busy,
+    clearAttendance,
+    clearSound,
+    idleStage,
+  ])
   useEffect(() => {
     const input = (event: KeyboardEvent) => {
       if (
@@ -115,10 +255,11 @@ export function RegisteredKiosk({
         event.altKey ||
         lookup ||
         selection ||
-        busy ||
-        hasPending ||
+        activeRequest ||
+        retrySubject ||
         receipt ||
-        exhausted ||
+        deskRequired ||
+        mustReenter ||
         rejection
       )
         return
@@ -139,27 +280,40 @@ export function RegisteredKiosk({
     }
     window.addEventListener('keydown', input)
     return () => window.removeEventListener('keydown', input)
-  }, [digits, lookup, selection, busy, hasPending, receipt, exhausted, rejection, clearSound])
+  }, [
+    digits,
+    lookup,
+    selection,
+    activeRequest,
+    retrySubject,
+    receipt,
+    deskRequired,
+    mustReenter,
+    rejection,
+    clearSound,
+  ])
   const run = async (token?: string, candidateIndex?: number) => {
-    if (busy) return
+    if (activeRequest || pending.current || isAttendanceSessionClosed(day, readClock())) return
     const playSound = prepareSound()
     const playSelectionSound = ({ status }: KioskSelection) => {
       if (status !== 'active') playSound?.('unavailable')
     }
     setInteraction((value) => value + 1)
-    pending.current?.abort()
     const controller = new AbortController()
     pending.current = controller
+    const isCurrent = () =>
+      !controller.signal.aborted && !isAttendanceSessionClosed(day, readClock())
     setBusy(true)
     setPendingCandidate(candidateIndex ?? null)
-    setError('')
+    setLookupFailed(false)
     clearAttendance()
     try {
       if (token) {
-        const result = await selectRegisteredKiosk(branch.id, token, controller.signal)
-        if (!controller.signal.aborted) {
+        const key = crypto.randomUUID()
+        const result = await selectRegisteredKiosk(branch.id, token, controller.signal, key)
+        if (isCurrent()) {
           setSelection(result)
-          selectedToken.current = token
+          selectedRequest.current = { token, key }
           setLookup(undefined)
           setDigits('')
           setLastDigit(null)
@@ -168,40 +322,54 @@ export function RegisteredKiosk({
         return
       }
       const result = await lookupRegisteredKiosk(branch.id, digits, controller.signal)
-      if (controller.signal.aborted) return
-      setDigits('')
-      setLastDigit(null)
+      if (!isCurrent()) return
       if (result.candidates.length !== 1) {
+        setDigits('')
+        setLastDigit(null)
         setLookup(result)
         return
       }
+      const key = crypto.randomUUID()
       const selected = await selectRegisteredKiosk(
         branch.id,
         result.candidates[0]!.selectionToken,
         controller.signal,
+        key,
       )
-      if (!controller.signal.aborted) {
+      if (isCurrent()) {
+        if (selected.status === 'active' && !isAttendanceSessionClosed(day, readClock())) {
+          await attendance.submit({
+            token: result.candidates[0]!.selectionToken,
+            subject: selected,
+            key,
+          })
+          if (isCurrent()) {
+            setDigits('')
+            setLastDigit(null)
+          }
+          return
+        }
         setSelection(selected)
-        selectedToken.current = result.candidates[0]!.selectionToken
-        setLookup(undefined)
+        setDigits('')
+        setLastDigit(null)
         playSelectionSound(selected)
       }
     } catch (failure) {
-      if (controller.signal.aborted) return
+      if (!isCurrent()) return
       setDigits('')
       setLastDigit(null)
       setLookup(undefined)
       setSelection(undefined)
-      selectedToken.current = undefined
+      selectedRequest.current = undefined
       if (failure instanceof AdminAuthError && failure.status === 401) {
         onUnauthorized()
         return
       }
-      setError(
-        failure instanceof AdminAuthError || failure instanceof ApiUnavailableError
-          ? failure.message
-          : '회원 응답을 확인하지 못했습니다. 다시 입력해주세요.',
-      )
+      if (failure instanceof KioskClosedError && failure.clock) {
+        onClosed(failure.clock)
+        return
+      }
+      setLookupFailed(true)
     } finally {
       if (pending.current === controller) {
         pending.current = undefined
@@ -210,55 +378,51 @@ export function RegisteredKiosk({
       }
     }
   }
+  const saveSelection = () => {
+    if (activeRequest || isAttendanceSessionClosed(day, readClock())) return
+    if (retrySubject) {
+      void attendance.submit()
+      return
+    }
+    const request = selectedRequest.current
+    if (!request || !selection) return
+    selectedRequest.current = undefined
+    void attendance.submit({ ...request, subject: selection })
+  }
+  function notice(message: string, action: string, detail?: string) {
+    return (
+      <div className="kiosk-result">
+        <h1>{message}</h1>
+        {detail && <p className="kiosk-instruction">{detail}</p>}
+        <div className="kiosk-actions">
+          <Button
+            ref={nextAction}
+            variant="outline"
+            className="button button-outline kiosk-next-action"
+            onClick={clear}
+          >
+            {action}
+          </Button>
+        </div>
+      </div>
+    )
+  }
+  const lookupButtonLabel = () => {
+    if (attendance.busy) return '저장 중…'
+    if (busy) return '확인 중…'
+    return '회원 확인'
+  }
+  const announcedStage = () => {
+    if (attendance.busy) return '저장 중…'
+    if (stage === '출석 · 회원권 확인' && digits.length > 0)
+      return `4자리 중 ${digits.length}자리 입력됨`
+    return stage
+  }
   function content() {
-    if (hasPending)
-      return (
-        <div className="kiosk-result">
-          <h1>출석 저장 확인</h1>
-          <p className="kiosk-instruction">저장 여부를 확인해주세요.</p>
-          {attendance.error && (
-            <p className="form-error" role="alert">
-              {attendance.error}
-            </p>
-          )}
-          <div className="kiosk-actions">
-            <Button
-              ref={nextAction}
-              className="button button-primary kiosk-next-action"
-              disabled={attendance.busy}
-              onClick={() => void attendance.submit()}
-            >
-              {attendance.busy ? '저장 확인 중…' : '같은 요청으로 다시 확인'}
-            </Button>
-            <Button variant="outline" className="button button-outline" onClick={clear}>
-              처음으로
-            </Button>
-          </div>
-          <InfoNotice className="kiosk-notice" tone="warning">
-            이미 저장됐을 수 있습니다.
-            <br /> 다시 입력하면 오늘의 최초 출석 기록을 확인합니다.
-          </InfoNotice>
-        </div>
-      )
-    if (rejection)
-      return (
-        <div className="kiosk-result">
-          <h1>출석 미저장</h1>
-          <InfoNotice className="kiosk-notice" role="alert" tone="error">
-            {rejection}
-            <br /> 관리자에게 확인해주세요.
-          </InfoNotice>
-          <div className="kiosk-actions">
-            <Button
-              ref={nextAction}
-              className="button button-primary kiosk-next-action"
-              onClick={clear}
-            >
-              처음으로
-            </Button>
-          </div>
-        </div>
-      )
+    if (deskRequired) return notice(DESK_ATTENDANCE, '처음으로', idleNotice)
+    if (mustReenter) return notice(REENTER, '다시 입력')
+    if (rejection && !rejection.subject)
+      return notice('출석은 저장되지 않았습니다.', '처음으로', '안내 데스크에서 확인해 주세요.')
     if (receipt)
       return (
         <div className="kiosk-result">
@@ -282,12 +446,6 @@ export function RegisteredKiosk({
                 : `주 ${receipt.weeklyAttendanceDays}일권`}
             </p>
           )}
-          {receipt.replayed && (
-            <InfoNotice className="kiosk-notice">
-              이전 출석의 저장을 확인했습니다.
-              <br /> 현재 이용 가능 여부를 승인한 결과는 아닙니다.
-            </InfoNotice>
-          )}
           <div className="kiosk-actions">
             <Button
               ref={nextAction}
@@ -300,46 +458,20 @@ export function RegisteredKiosk({
           <InfoNotice className="kiosk-notice">
             {KIOSK_RESULT_MS / 1000}초 후 처음 화면으로 돌아갑니다.
           </InfoNotice>
-          {receipt.replayed && (
-            <details className="kiosk-stage-details" open={!receipt.displayName}>
-              <summary>출석 세부 정보</summary>
-              <dl className="detail-list">
-                <div>
-                  <dt>출석 날짜</dt>
-                  <dd>{receipt.attendanceDate}</dd>
-                </div>
-                <div>
-                  <dt>회원권</dt>
-                  <dd>{receipt.productName ?? '등록된 상품 정보 없음'}</dd>
-                </div>
-                <div>
-                  <dt>시작일</dt>
-                  <dd>{receipt.startDate}</dd>
-                </div>
-                <div>
-                  <dt>마지막 이용일</dt>
-                  <dd>{receipt.endDate}</dd>
-                </div>
-                <div>
-                  <dt>
-                    {receipt.remainingSessions === undefined
-                      ? '저장 당시 남은 기간'
-                      : '차감 후 남은 횟수'}
-                  </dt>
-                  <dd>
-                    {receipt.remainingSessions === undefined
-                      ? `${receipt.remainingDays}일 · 종료일 포함`
-                      : `${receipt.remainingSessions}회`}
-                  </dd>
-                </div>
-              </dl>
-            </details>
-          )}
         </div>
       )
-    const membershipResult = selection ?? exhausted
+    const membershipResult = retrySubject ?? rejection?.subject ?? selection
     if (membershipResult) {
-      const canSave = selection?.status === 'active'
+      const canSave = !rejection && membershipResult.status === 'active'
+      const exhausted =
+        rejection?.code === 'MEMBERSHIP_SESSIONS_EXHAUSTED' ||
+        membershipResult.remainingSessions === 0
+      const label = (() => {
+        if (rejection) return REJECTION_LABELS[rejection.code]
+        if (membershipResult.status !== 'active' && membershipResult.status !== 'expired')
+          return statusLabels[membershipResult.status]
+        return undefined
+      })()
       return (
         <div className="kiosk-result">
           <h1 aria-label={membershipResult.displayName + '님'}>
@@ -347,49 +479,28 @@ export function RegisteredKiosk({
           </h1>
           <p className="kiosk-receipt-summary">
             {membershipResult.productName ?? '등록된 상품 정보 없음'}
-            {selection?.endDate && ` · ${selection.endDate}까지`}
+            {membershipResult.endDate && !exhausted && ` · ${membershipResult.endDate}까지`}
             {exhausted && ' · 남은 0회'}
           </p>
-          {selection && selection.status !== 'active' && selection.status !== 'expired' && (
-            <Badge className={`status-badge status-${selection.status}`}>
-              {statusLabels[selection.status]}
-            </Badge>
+          {label && (
+            <Badge className={`status-badge status-${membershipResult.status}`}>{label}</Badge>
           )}
           {!canSave && (
-            <InfoNotice
-              className="kiosk-notice"
-              tone="error"
-              role={exhausted ? 'alert' : undefined}
-            >
-              이 회원권으로 출석할 수 없습니다.
-              <br />
-              출석은 저장되지 않았습니다.
-              {exhausted && (
-                <>
-                  <br /> 관리자에게 확인해주세요.
-                </>
-              )}
-            </InfoNotice>
+            <div className="kiosk-notice" role="status">
+              <p>{rejection?.message ?? '이 회원권으로 출석할 수 없습니다.'}</p>
+              <p>출석은 저장되지 않았습니다.</p>
+              {exhausted && <p>관리자에게 확인해주세요.</p>}
+            </div>
           )}
           <div className="kiosk-actions">
-            {selection && canSave && (
+            {canSave && (
               <Button
                 ref={nextAction}
                 className="button button-primary kiosk-next-action kiosk-stage-primary"
-                onClick={() => {
-                  const token = selectedToken.current
-                  if (!token) return
-                  selectedToken.current = undefined
-                  setSelection(undefined)
-                  setLookup(undefined)
-                  setDigits('')
-                  setLastDigit(null)
-                  setInteraction((value) => value + 1)
-                  const { displayName, productName } = selection
-                  void attendance.submit({ token, subject: { displayName, productName } })
-                }}
+                disabled={activeRequest}
+                onClick={saveSelection}
               >
-                출석 저장
+                {attendance.busy ? '저장 중…' : '출석 저장'}
               </Button>
             )}
             <Button
@@ -405,16 +516,11 @@ export function RegisteredKiosk({
         </div>
       )
     }
+    if (lookup?.outcome === 'manager_required') return notice(DESK_LOOKUP, '다시 입력')
     if (lookup)
       return (
         <div className="kiosk-selection">
           <h1>{lookupHeading(lookup)}</h1>
-          {lookup.outcome === 'manager_required' && (
-            <InfoNotice className="kiosk-notice" tone="warning">
-              같은 이름의 회원이 있거나 후보가 많습니다.
-              <br /> 안내 데스크에서 관리자에게 확인해주세요.
-            </InfoNotice>
-          )}
           <KioskCandidateNames
             candidates={lookup.candidates.map(({ displayName, selectionToken }) => ({
               key: selectionToken,
@@ -457,7 +563,7 @@ export function RegisteredKiosk({
               variant="outline"
               data-last-digit={lastDigit === String(digit) || undefined}
               ref={digit === 1 ? nextAction : undefined}
-              disabled={busy || digits.length === 4}
+              disabled={activeRequest || digits.length === 4}
               aria-label={`숫자 ${digit}`}
               onClick={() => {
                 if (!digits) clearSound()
@@ -474,7 +580,7 @@ export function RegisteredKiosk({
             전체 삭제
           </Button>
           <Button
-            disabled={busy || digits.length === 4}
+            disabled={activeRequest || digits.length === 4}
             aria-label="숫자 0"
             variant="outline"
             data-last-digit={lastDigit === '0' || undefined}
@@ -490,7 +596,7 @@ export function RegisteredKiosk({
           <Button
             variant="outline"
             className="secondary-key keypad-backspace"
-            disabled={busy}
+            disabled={activeRequest}
             aria-label="마지막 숫자 지우기"
             onClick={() => {
               setLastDigit(null)
@@ -502,17 +608,12 @@ export function RegisteredKiosk({
             삭제
           </Button>
         </div>
-        {(error || attendance.error) && (
-          <p className="form-error" role="alert">
-            {error || attendance.error}
-          </p>
-        )}
         <Button
           className="button button-primary kiosk-submit"
-          disabled={busy || digits.length !== 4}
+          disabled={activeRequest || digits.length !== 4}
           onClick={() => void run()}
         >
-          {busy ? '확인 중…' : '회원 확인'}
+          {lookupButtonLabel()}
         </Button>
         <div className="kiosk-guidance">
           <InfoNotice className="kiosk-notice">{idleNotice}</InfoNotice>
@@ -523,7 +624,7 @@ export function RegisteredKiosk({
   return (
     <section aria-label="등록 기기 회원 조회">
       <p className="sr-only" role="status">
-        {digits.length > 0 ? `4자리 중 ${digits.length}자리 입력됨` : stage}
+        {announcedStage()}
       </p>
       {content()}
     </section>

@@ -71,6 +71,7 @@ export function KioskConnection({ branch }: { branch: Branch }) {
             <RegisteredKiosk
               key={`${identity.id}:${identity.version}`}
               branch={branch}
+              clock={identity.clock}
               onUnauthorized={() => {
                 setIdentity(undefined)
                 setCredential('')

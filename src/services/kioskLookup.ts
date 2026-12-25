@@ -1,12 +1,15 @@
 import { requestApi } from './apiRequest'
 import { parseKioskLookup, parseKioskSelection } from '../domain/kioskLookup'
 import { AdminAuthError } from './adminAuth'
+import { KioskClosedError } from './kioskAttendance'
 async function kioskRequest(
   path: string,
   branchId: string,
   body: unknown,
   signal?: AbortSignal,
+  attendanceKey?: string,
 ): Promise<unknown> {
+  const requestedAt = performance.now()
   const { response, body: result } = await requestApi(
     `/api/kiosk/${path}?branchId=${encodeURIComponent(branchId)}`,
     {
@@ -14,12 +17,24 @@ async function kioskRequest(
       credentials: 'same-origin',
       cache: 'no-store',
       signal,
-      headers: { 'Content-Type': 'application/json', 'X-Bjj-Request': '1' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Bjj-Request': '1',
+        ...(attendanceKey ? { 'Idempotency-Key': attendanceKey } : {}),
+      },
       body: JSON.stringify(body),
     },
   )
 
   if (!response.ok) {
+    if (
+      response.status === 409 &&
+      result !== null &&
+      typeof result === 'object' &&
+      'code' in result &&
+      result.code === 'KIOSK_ATTENDANCE_CLOSED'
+    )
+      throw new KioskClosedError(response, requestedAt)
     const message = (() => {
       if (response.status === 401)
         return '기기 연결이 해제됐거나 만료됐습니다. 관리자에게 확인해주세요.'
@@ -45,8 +60,9 @@ export async function selectRegisteredKiosk(
   branchId: string,
   selectionToken: string,
   signal?: AbortSignal,
+  attendanceKey?: string,
 ) {
   return parseKioskSelection(
-    await kioskRequest('member-selections', branchId, { selectionToken }, signal),
+    await kioskRequest('member-selections', branchId, { selectionToken }, signal, attendanceKey),
   )
 }

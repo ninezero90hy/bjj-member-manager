@@ -423,3 +423,40 @@ for (const operation of ['product', 'purchase'] as const) {
     await expect(page.getByText(/다시 처리하기 전에 저장 내역을 확인/)).toHaveCount(0)
   })
 }
+
+for (const afterMidnight of [false, true]) {
+  test(`#362 키오스크 점검 해제 ${afterMidnight ? '자정 후' : '23:55~24:00'}에는 한국 시간에 맞춰 복귀한다`, async ({
+    page,
+  }) => {
+    const setState = await serviceState(page, 'maintenance')
+    await page.clock.setSystemTime(
+      new Date(afterMidnight ? '2026-10-07T15:00:00Z' : '2026-10-07T14:56:00Z'),
+    )
+    await authenticated(page)
+    await page.route('**/api/kiosk/session?branchId=*', (route) =>
+      route.fulfill({
+        json: {
+          id: 'test-device',
+          branchId: '10thplanet-seongnam',
+          name: '가상 기기',
+          version: 2,
+          expiresAt: '2027-01-01T00:00:00Z',
+        },
+      }),
+    )
+    await page.goto('/kiosk/seongnam')
+    await expect(page.getByRole('heading', { name: headingPaused })).toBeVisible()
+    await setState('checking')
+    await expect(page.getByRole('heading', { name: headingChecking })).toBeVisible()
+    await setState('open')
+    if (afterMidnight) {
+      await expect(page.getByLabel('4자리 중 0자리 입력됨')).toBeVisible()
+      await expect(page.getByRole('button', { name: '회원 확인', exact: true })).toBeDisabled()
+      return
+    }
+    await expect(
+      page.getByRole('heading', { name: '밤 12시부터 출석할 수 있습니다.' }),
+    ).toBeVisible()
+    await expect(page.getByRole('button')).toHaveCount(0)
+  })
+}

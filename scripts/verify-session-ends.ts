@@ -39,6 +39,7 @@ const FIRST_DATE = '2026-10-01'
 const ORIGINAL_END = '2026-12-20'
 const END_DATE = '2026-12-13'
 const RESTART_DATE = '2026-12-14'
+const BEFORE_KIOSK_CUTOFF = '2026-12-13T14:54:59.000Z'
 const BEFORE_MIDNIGHT = '2026-12-13T14:59:59.999Z'
 const AT_MIDNIGHT = '2026-12-13T15:00:00.000Z'
 const PRIOR_DAY = '2026-12-12'
@@ -109,7 +110,7 @@ async function verifyAttendanceDuringBlockedPurchase(
     DOJO,
     { name: '횟수권 연장 경합 가상 태블릿' },
     'session-renewal-race-device',
-    BEFORE_MIDNIGHT,
+    BEFORE_KIOSK_CUTOFF,
   )
   const deviceCredential = randomCredential()
   await rotateDeviceCredential(
@@ -119,7 +120,7 @@ async function verifyAttendanceDuringBlockedPurchase(
     device.targetId,
     { version: 1, credential: deviceCredential },
     'session-renewal-race-credential',
-    BEFORE_MIDNIGHT,
+    BEFORE_KIOSK_CUTOFF,
   )
   const csrf = await sessionCsrf(actor.credential)
   const scenarios = [
@@ -142,7 +143,7 @@ async function verifyAttendanceDuringBlockedPurchase(
         note: '',
       },
       `${key}-register`,
-      BEFORE_MIDNIGHT,
+      BEFORE_KIOSK_CUTOFF,
     )
     const initialPurchase: PurchaseInput = {
       productId,
@@ -168,10 +169,10 @@ async function verifyAttendanceDuringBlockedPurchase(
       member.id,
       initialPurchase,
       `${key}-initial`,
-      BEFORE_MIDNIGHT,
+      BEFORE_KIOSK_CUTOFF,
     )
     const readCurrent = async () => {
-      const current = await queries.find(actor, DOJO, member.id, END_DATE, BEFORE_MIDNIGHT)
+      const current = await queries.find(actor, DOJO, member.id, END_DATE, BEFORE_KIOSK_CUTOFF)
       assert(current?.membership && current.currentPeriodVersion, scenario)
       return {
         membership: current.membership,
@@ -201,7 +202,7 @@ async function verifyAttendanceDuringBlockedPurchase(
       const lookup = await kioskLookupResponse(
         kioskRequest('member-lookups', { lastFour }),
         environment,
-        BEFORE_MIDNIGHT,
+        BEFORE_KIOSK_CUTOFF,
       )
       assert.equal(lookup.status, 200)
       const result = parseKioskLookup(await lookup.json())
@@ -210,7 +211,7 @@ async function verifyAttendanceDuringBlockedPurchase(
       const response = await kioskLookupResponse(
         kioskRequest('member-selections', { selectionToken }),
         { ...environment, TEST_TODAY: END_DATE },
-        BEFORE_MIDNIGHT,
+        BEFORE_KIOSK_CUTOFF,
       )
       assert.equal(response.status, 200)
       return { selectionToken, selected: parseKioskSelection(await response.json()) }
@@ -234,7 +235,7 @@ async function verifyAttendanceDuringBlockedPurchase(
             version: initial.memberVersion,
           },
           `${key}-edit`,
-          BEFORE_MIDNIGHT,
+          BEFORE_KIOSK_CUTOFF,
         )
       if (interveningChange === 'session-adjustment')
         await createMembershipSessionAdjustmentStore(database, 'request').adjust(
@@ -249,7 +250,7 @@ async function verifyAttendanceDuringBlockedPurchase(
             reason: '별도로 수정한 가상 잔여',
           },
           `${key}-adjust`,
-          BEFORE_MIDNIGHT,
+          BEFORE_KIOSK_CUTOFF,
         )
       const { memberVersion, periodId, periodVersion } = await readCurrent()
       const before = await readDatabaseSnapshot(database)
@@ -267,7 +268,7 @@ async function verifyAttendanceDuringBlockedPurchase(
               sessionPurchase: { startDate: EXTENSION_START, endDate: EXTENSION_END },
             },
             `${key}-extend`,
-            BEFORE_MIDNIGHT,
+            BEFORE_KIOSK_CUTOFF,
           ),
         (error: unknown) => isRecord(error) && error.code === 'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED',
       )
@@ -281,7 +282,7 @@ async function verifyAttendanceDuringBlockedPurchase(
         return kioskAttendanceResponse(
           kioskRequest('check-ins', { selectionToken: selection.selectionToken }),
           environment,
-          BEFORE_MIDNIGHT,
+          BEFORE_KIOSK_CUTOFF,
         )
       return adminAttendanceResponse(
         new Request(`${ORIGIN}/api/admin/dojos/${DOJO}/members/${member.id}/attendances`, {
@@ -298,7 +299,7 @@ async function verifyAttendanceDuringBlockedPurchase(
           body: JSON.stringify({ reason: '가상 연장 경합 출석' }),
         }),
         environment,
-        { now: () => new Date(BEFORE_MIDNIGHT) },
+        { now: () => new Date(BEFORE_KIOSK_CUTOFF) },
       )
     }
     const response = await attend(timing === 'at-write' ? interleaved.database : database)
@@ -335,7 +336,7 @@ async function verifyAttendanceDuringBlockedPurchase(
       totalSessions: 5,
       remainingSessions,
     })
-    const records = await history.read(actor, DOJO, member.id, 1, BEFORE_MIDNIGHT)
+    const records = await history.read(actor, DOJO, member.id, 1, BEFORE_KIOSK_CUTOFF)
     assert(records)
     assert.equal(records.purchases.length, 1)
     assert.equal(records.purchases[0].periodId, initial.periodId)
@@ -369,7 +370,7 @@ async function verifyEndRollback(database: D1Database, finish: () => Promise<Res
 /** 인증 API·격리 D1에서 종료 원인, 당일 조회·쓰기, 다음 날 재구매·차감을 확인한다. */
 export async function verifySessionEnds(database: D1Database, author: MemberActor) {
   const sessions = createAdminSessionStore(database)
-  const { credential } = await sessions.issue(author.adminId, BEFORE_MIDNIGHT)
+  const { credential } = await sessions.issue(author.adminId, BEFORE_KIOSK_CUTOFF)
   const priorSession = await sessions.issue(author.adminId, PRIOR_CHECK_IN)
   const priorActor = { ...author, credential: priorSession.credential }
   const priorCsrf = await sessionCsrf(priorActor.credential)
@@ -772,7 +773,7 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
         assert.deepEqual(beforeAudit.results, [{ attendanceId: earlier?.attendanceId }])
         for (const rejection of [
           await checkIn('monthly-week-limit'),
-          await checkInKiosk('monthly-kiosk-week-limit', END_DATE, BEFORE_MIDNIGHT),
+          await checkInKiosk('monthly-kiosk-week-limit', END_DATE, BEFORE_KIOSK_CUTOFF),
         ]) {
           assert.equal(rejection.status, 409)
           assert.match(await rejection.text(), /MEMBERSHIP_WEEKLY_LIMIT/)
@@ -792,7 +793,7 @@ export async function verifySessionEnds(database: D1Database, author: MemberActo
       const kioskDuplicate = await checkInKiosk(
         'monthly-kiosk-duplicate',
         END_DATE,
-        BEFORE_MIDNIGHT,
+        BEFORE_KIOSK_CUTOFF,
       )
       assert.equal(kioskDuplicate.status, 200)
       const kioskReceipt = parseKioskAttendance(await kioskDuplicate.json())
