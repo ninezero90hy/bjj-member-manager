@@ -1,7 +1,11 @@
-import { HAS_SCHEDULES, scheduleAt } from '../memberships/schedules.ts'
+import { HAS_SCHEDULES, scheduleAt, schedulePurchaseField } from '../memberships/schedules.ts'
 import type { D1Database } from '@cloudflare/workers-types'
-import { parseAdminDashboard, type ExpiringMember } from '../../src/domain/adminDashboard.ts'
-import { dashboardExpiryThrough } from '../../src/domain/membership.ts'
+import {
+  parseAdminDashboard,
+  type ExpiringMember,
+  type RecentlyExpiredMember,
+} from '../../src/domain/adminDashboard.ts'
+import { dashboardExpiryThrough, dashboardRecentExpiryRange } from '../../src/domain/membership.ts'
 import { AuthError, credentialHash } from '../auth/http.ts'
 import { CURRENT_PERIOD_SESSIONS_EXHAUSTED, MEMBER_SORT_COLUMNS } from '../members/queries.ts'
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from '../members/registration.ts'
@@ -17,8 +21,25 @@ const ACTIVE_MEMBERS = `SELECT m.id, m.name, p.end_date AS endDate, ${scheduleAt
     AND NOT EXISTS (SELECT 1 FROM membership_pauses pause
       WHERE pause.dojo_id=m.dojo_id AND pause.member_id=m.id AND pause.period_id=p.id
         AND pause.actual_start_date<=? AND pause.actual_end_date>=?)`
+// 소진 저장은 end_date를 당일로 변경한다. 구매는 시작일과 무관하게 현재 기간 연결을 바꾼다.
+const RECENT_EXPIRY = `SELECT m.id,m.name,p.end_date AS endDate,p.membership_type AS membershipType,
+  m.phone,m.phone_last4 AS phoneLast4,m.registered_date AS registeredDate,
+  ${schedulePurchaseField(
+    'p.end_date',
+    'product_name_snapshot',
+    `SELECT q.product_name_snapshot
+    FROM membership_purchases q WHERE q.dojo_id=p.dojo_id AND q.member_id=p.member_id
+      AND q.period_id=p.id ORDER BY q.purchased_at DESC,q.id DESC LIMIT 1`,
+  )} AS productName
+  FROM membership_periods p JOIN members m
+    ON m.current_period_id=p.id AND m.id=p.member_id AND m.dojo_id=p.dojo_id
+  WHERE p.dojo_id=? AND p.end_date BETWEEN ? AND ?
+    AND m.withdrawn_at IS NULL AND p.status='active' AND ${CURRENT_MEMBER_ACTOR}
+  ORDER BY p.end_date DESC,m.name,m.id`
+
 type DashboardRow =
   | ExpiringMember
+  | RecentlyExpiredMember
   | { allowed: number }
   | { attendanceCount: number; activeCount: number; expiringCount: number }
 
@@ -40,6 +61,7 @@ export async function readAdminDashboard(
   ]
   const activeBindings = [today, dojoId, today, today, today, today]
   const expiryThrough = dashboardExpiryThrough(today)
+  const { from, through } = dashboardRecentExpiryRange(today)
   const results = await session.batch<DashboardRow>([
     session.prepare(`SELECT ${CURRENT_MEMBER_ACTOR} AS allowed`).bind(...authority),
     session
@@ -65,6 +87,7 @@ export async function readAdminDashboard(
       ORDER BY active.endDate,active.name,active.id`,
       )
       .bind(...activeBindings, today, today, dojoId, expiryThrough, ...authority),
+    session.prepare(RECENT_EXPIRY).bind(dojoId, from, through, ...authority),
   ])
   if (results.some((result) => !result.success)) throw new Error('홈 조회가 실패했습니다.')
   const access = results[0].results[0]
@@ -80,6 +103,7 @@ export async function readAdminDashboard(
         expiryThrough,
         ...totals,
         members: results[2].results,
+        recentlyExpiredMembers: results[3].results,
       },
       dojoId,
     )

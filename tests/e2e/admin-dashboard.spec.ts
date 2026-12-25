@@ -352,17 +352,25 @@ test('지점 전환 후 늦게 온 이전 지점 응답은 현재 집계에 섞�
   })
   let delayed = false
   await page.route('**/api/admin/dojos/rouge-suwon/dashboard', async (route) => {
-    if (!delayed) return route.fulfill({ json: { ...allExpiryMembers, attendanceCount: 1 } })
+    if (!delayed)
+      return route.fulfill({
+        json: { ...allExpiryMembers, attendanceCount: 1, recentlyExpiredMembers },
+      })
     await waiting
-    await route.fulfill({ json: { ...empty, attendanceCount: 999 } }).catch(() => undefined)
+    await route
+      .fulfill({ json: { ...empty, attendanceCount: 999, recentlyExpiredMembers } })
+      .catch(() => undefined)
     completed?.()
   })
   await page.route('**/api/admin/dojos/rouge-gwangju/dashboard', async (route) => {
     await nextBranch
-    return route.fulfill({ json: { ...empty, branchId: 'rouge-gwangju', attendanceCount: 7 } })
+    return route.fulfill({
+      json: { ...empty, branchId: 'rouge-gwangju', attendanceCount: 7, recentlyExpiredMembers: [] },
+    })
   })
   await page.goto('/admin/suwon')
   await expect(page.getByLabel('오늘 출석 인원')).toContainText('1명')
+  await expect(page.getByRole('link', { name: '가상 개월 만료', exact: true })).toBeVisible()
   delayed = true
   const oldRequest = page.waitForRequest('**/api/admin/dojos/rouge-suwon/dashboard')
   await page.evaluate(() => {
@@ -386,6 +394,12 @@ test('지점 전환 후 늦게 온 이전 지점 응답은 현재 집계에 섞�
   await completion
   await expect(page.getByLabel('오늘 출석 인원')).toContainText('7명')
   await expect(page.getByText('999명')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '가상 개월 만료', exact: true })).toHaveCount(0)
+  await expect(
+    page
+      .getByRole('region', { name: '최근 만료', exact: true })
+      .getByText('최근 30일 내 만료된 회원이 없습니다'),
+  ).toBeVisible()
   await expect(page.getByRole('link', { name: '출석 기록', exact: true })).toHaveAttribute(
     'href',
     '/admin/gwangju/attendance',
@@ -487,4 +501,168 @@ test('구 응답에서 출석 데이터가 없으면 출석 없음으로 표시�
   ).toBeVisible()
   await expect(page.getByText('출석 기록 없음')).toHaveCount(0)
   await expect(page.locator('.dashboard-expiry-table tbody tr')).toHaveCount(21)
+})
+
+const recentlyExpiredMembers: NonNullable<AdminDashboard['recentlyExpiredMembers']> = [
+  {
+    id: 'recent-month',
+    name: '가상 개월 만료',
+    membershipType: 'months',
+    endDate: '2026-10-06',
+    productName: '1개월권 · 주 3일',
+    phone: '01000000361',
+    registeredDate: '2026-09-07',
+  },
+  {
+    id: 'recent-sessions',
+    name: '가상 마지막 횟수',
+    membershipType: 'sessions',
+    endDate: '2026-10-06',
+    productName: '5회 횟수권',
+    phone: '01000000362',
+    registeredDate: '2026-09-18',
+  },
+]
+
+for (const viewport of [
+  { width: 1600, height: 940 },
+  { width: 1480, height: 900 },
+  { width: 390, height: 844 },
+]) {
+  test(`#363 최근 만료 탭과 레이아웃 ${viewport.width}`, async ({ page }, testInfo) => {
+    await page.setViewportSize(viewport)
+    await session(page)
+    const upcomingName = '가상 아주 긴 만료 예정 회원'
+    const response: AdminDashboard = {
+      ...empty,
+      activeCount: 1,
+      expiringCount: 1,
+      members: [{ id: 'soon', name: upcomingName, endDate: today, registeredDate: today }],
+      recentlyExpiredMembers,
+    }
+    await page.route('**/dashboard', (route) => route.fulfill({ json: response }))
+    await page.route('**/api/admin/dojos/rouge-suwon/members/recent-sessions', (route) =>
+      route.fulfill({ status: 404, json: { code: 'MEMBER_NOT_FOUND' } }),
+    )
+    await page.goto('/admin/suwon')
+    const upcoming = page.getByRole('region', { name: '만료 예정 회원', exact: true })
+    const recent = page.getByRole('region', { name: '최근 만료', exact: true })
+    const months = recent.getByRole('tab', { name: '개월권', exact: true })
+    const sessions = recent.getByRole('tab', { name: '횟수권', exact: true })
+    await expect(upcoming.getByRole('tab')).toHaveCount(0)
+    await expect(upcoming.getByText('2026-10-07 ~ 2026-10-14')).toBeVisible()
+    await expect(recent.getByText('2026-09-07 ~ 2026-10-06 · 최근 30일')).toBeVisible()
+    await expect(months).toHaveAttribute('aria-selected', 'true')
+    await expect(recent.getByRole('link', { name: '가상 개월 만료' })).toHaveAttribute(
+      'href',
+      '/admin/suwon/members/recent-month',
+    )
+    await expect(recent.getByRole('link', { name: '가상 마지막 횟수' })).toHaveCount(0)
+    const leftBefore = await upcoming.innerText()
+    const bounds = await Promise.all([upcoming.boundingBox(), recent.boundingBox()])
+    const [left, right] = bounds
+    if (!left || !right) throw new Error('두 목록의 배치가 필요합니다.')
+    if (viewport.width >= 1480) {
+      expect(left.width).toBeCloseTo(right.width, 1)
+      expect(left.y).toBeCloseTo(right.y, 1)
+      expect(left.x + left.width).toBeLessThan(right.x)
+      const headers = await Promise.all(
+        [upcoming, recent].map((panel) =>
+          panel.getByRole('columnheader', { name: '회원', exact: true }).boundingBox(),
+        ),
+      )
+      expect(headers[0]?.y).toBe(headers[1]?.y)
+      await page.screenshot({ path: testInfo.outputPath('default-months.png'), fullPage: true })
+    }
+    if (viewport.width === 390) expect(left.y + left.height).toBeLessThan(right.y)
+    const widths = await page.evaluate(() => ({
+      scroll: document.documentElement.scrollWidth,
+      viewport: document.documentElement.clientWidth,
+    }))
+    expect(widths.scroll).toBe(widths.viewport)
+    await months.focus()
+    await months.press('ArrowRight')
+    await expect(sessions).toBeFocused()
+    await expect(sessions).toHaveAttribute('aria-selected', 'true')
+    const sessionLink = recent.getByRole('link', { name: '가상 마지막 횟수', exact: true })
+    await expect(sessionLink).toHaveAttribute('href', '/admin/suwon/members/recent-sessions')
+    await page.evaluate(() => document.fonts.ready)
+    for (const link of [
+      upcoming.getByRole('link', { name: upcomingName, exact: true }),
+      sessionLink,
+    ]) {
+      const name = link.locator('.person-name')
+      await expect(name).toBeVisible()
+      expect(
+        await name.evaluate(
+          (element) =>
+            element.scrollWidth <= element.clientWidth &&
+            element.scrollHeight <= element.clientHeight,
+        ),
+      ).toBe(true)
+    }
+    await expect(recent.getByText('1일 경과', { exact: true })).toBeVisible()
+    await expect(recent.getByText('2026-10-06', { exact: true })).toBeVisible()
+    await expect(recent.getByText('010-0000-0362', { exact: true })).toBeVisible()
+    expect(await upcoming.innerText()).toBe(leftBefore)
+    const labels = await recent
+      .locator('tbody tr td')
+      .evaluateAll((cells) => cells.map((cell) => cell.getAttribute('data-label')))
+    expect(labels).toEqual(['회원', '만료 후', '회원권', '마지막 이용일', '전화번호', '등록일'])
+    await sessions.press('Home')
+    await expect(months).toBeFocused()
+    await sessions.click()
+    await page.screenshot({ path: testInfo.outputPath('sessions.png'), fullPage: true })
+    if (viewport.width === 390) await sessionLink.click()
+    if (viewport.width !== 390) await sessionLink.press('Enter')
+    await expect(page).toHaveURL(/\/admin\/suwon\/members\/recent-sessions$/)
+  })
+}
+
+test('#363 세로 배치에서 만료 예정 목록을 내려 최근 만료에 도달한다', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await session(page)
+  await page.route('**/dashboard', (route) =>
+    route.fulfill({ json: { ...allExpiryMembers, recentlyExpiredMembers } }),
+  )
+  await page.goto('/admin/suwon')
+  const upcoming = page.getByRole('region', { name: '만료 예정 회원', exact: true })
+  const list = upcoming.locator('.dashboard-expiry-scroll')
+  await expect(list).toBeVisible()
+  await list.evaluate((element) => {
+    element.scrollTop = element.scrollHeight
+  })
+  expect(await list.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
+  await list.hover()
+  await page.mouse.wheel(0, 540)
+  await expect(page.getByRole('heading', { name: '최근 만료', exact: true })).toBeInViewport()
+})
+
+test('#363 비어 있는 개월권부터 열고 같은 지점 조회 실패와 구분한다', async ({ page }) => {
+  await session(page)
+  let offline = false
+  await page.route('**/dashboard', (route) => {
+    if (offline) return route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+    return route.fulfill({
+      json: {
+        ...empty,
+        recentlyExpiredMembers: recentlyExpiredMembers.filter(
+          (member) => member.membershipType === 'sessions',
+        ),
+      },
+    })
+  })
+  await page.goto('/admin/suwon')
+  const recent = page.getByRole('region', { name: '최근 만료', exact: true })
+  await expect(recent.getByRole('tab', { name: '개월권', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  await expect(recent.getByText('최근 30일 내 만료된 회원이 없습니다')).toBeVisible()
+  await recent.getByRole('tab', { name: '횟수권', exact: true }).click()
+  await expect(recent.getByRole('link', { name: '가상 마지막 횟수' })).toBeVisible()
+  offline = true
+  await page.reload()
+  await expect(page.getByRole('alert')).toHaveText('도장 현황을 불러오지 못했습니다.')
+  await expect(recent.getByText('최근 30일 내 만료된 회원이 없습니다')).toHaveCount(0)
 })

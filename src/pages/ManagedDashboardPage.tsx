@@ -1,16 +1,14 @@
-import { formatPhoneNumber } from '../domain/phone'
-import { TruncatedText } from '../components/TruncatedText'
 import { MemberSortControl } from '../components/MemberSortControl'
 import { useMemberSort } from '../hooks/useMemberSort'
 import { effectiveMemberSort, sortMembers } from '../domain/memberSort'
-import { BusinessStatusBadge } from '../components/ui/badge'
 import { Card } from '../components/ui/card'
+import { DashboardExpiryTable } from './DashboardExpiryTable'
+import { DashboardRecentExpiryPanel } from './DashboardRecentExpiryPanel'
 import { Link, useNavigation } from 'react-router'
 import { EmptyState, PageHeading } from '../components/shared'
 import { useBranch } from '../hooks/useBranch'
 import { useAdminDashboard } from '../hooks/useAdminDashboard'
 import { useDashboardAvailableHeight } from '../hooks/useDashboardAvailableHeight'
-import { daysUntil } from '../domain/membership'
 
 /** 인증 홈에서 출석·회원권 집계와 만료 예정 회원의 상세·연장 링크를 표시한다. */
 export function ManagedDashboardPage() {
@@ -68,81 +66,66 @@ export function ManagedDashboardPage() {
               </article>
             </Card>
           </div>
-          <Card asChild>
-            <section
-              ref={panelRef}
-              className="panel dashboard-expiry-panel"
-              aria-label="만료 예정 회원"
-              aria-busy={pending}
+          <div className="dashboard-expiry-layout">
+            <div
+              className="dashboard-expiry-lists"
+              data-recent={Boolean(result.recentlyExpiredMembers)}
             >
-              <div className="section-heading">
-                <h2>만료 예정 회원</h2>
-                <Link className="dashboard-member-list-link" to={`${adminPath}/members`}>
-                  회원 목록으로 이동 <span aria-hidden="true">→</span>
-                </Link>
-              </div>
-              <MemberSortControl
-                members={result.members}
-                sort={sort}
-                onChange={setSort}
-                expiryDefault
-              />
-              <div
-                className={`dashboard-expiry-scroll${result.members.length === 0 ? ' dashboard-expiry-empty' : ''}`}
-              >
-                {!result.members.length && (
-                  <EmptyState title="7일 이내 만료 예정 회원이 없습니다">
-                    전체 회원권 상태는 회원 목록에서 확인할 수 있습니다.
-                  </EmptyState>
-                )}
-                {result.members.length > 0 && (
-                  <table className="dashboard-expiry-table" aria-label="만료 예정 회원 목록">
-                    <thead>
-                      <tr>
-                        <th scope="col">회원</th>
-                        <th scope="col">남은 기간</th>
-                        <th scope="col">회원권</th>
-                        <th scope="col">종료일</th>
-                        <th scope="col">전화번호</th>
-                        <th scope="col">등록일</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {members.map((member) => (
-                        <tr key={member.id}>
-                          <td data-label="회원">
-                            <Link
-                              className="member-name-link"
-                              to={`${adminPath}/members/${encodeURIComponent(member.id)}`}
-                            >
-                              <TruncatedText className="person-name" text={member.name} />
-                            </Link>
-                          </td>
-                          <td data-label="남은 기간">
-                            {daysUntil(member.endDate, result.today) === 0 ? (
-                              <BusinessStatusBadge tone="warning">오늘 만료</BusinessStatusBadge>
-                            ) : (
-                              `D-${daysUntil(member.endDate, result.today)}`
-                            )}
-                          </td>
-                          <td data-label="회원권">
-                            <TruncatedText text={member.productName ?? '—'} />
-                          </td>
-                          <td data-label="종료일">{member.endDate}</td>
-                          <td data-label="전화번호">
-                            {member.phone
-                              ? formatPhoneNumber(member.phone)
-                              : (member.phoneLast4 ?? '—')}
-                          </td>
-                          <td data-label="등록일">{member.registeredDate ?? '—'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-              </div>
-            </section>
-          </Card>
+              <Card asChild>
+                <section
+                  ref={panelRef}
+                  className="panel dashboard-expiry-panel"
+                  aria-label="만료 예정 회원"
+                  aria-busy={pending}
+                >
+                  <div className="section-heading">
+                    <div>
+                      <h2>만료 예정 회원</h2>
+                      {result.recentlyExpiredMembers && (
+                        <p className="dashboard-expiry-range">
+                          {result.today} ~ {result.expiryThrough}
+                        </p>
+                      )}
+                    </div>
+                    <Link className="dashboard-member-list-link" to={`${adminPath}/members`}>
+                      회원 목록으로 이동 <span aria-hidden="true">→</span>
+                    </Link>
+                  </div>
+                  <MemberSortControl
+                    members={result.members}
+                    sort={sort}
+                    onChange={setSort}
+                    expiryDefault
+                  />
+                  <div
+                    className={`dashboard-expiry-scroll${result.members.length === 0 ? ' dashboard-expiry-empty' : ''}`}
+                  >
+                    {!result.members.length && (
+                      <EmptyState title="7일 이내 만료 예정 회원이 없습니다">
+                        전체 회원권 상태는 회원 목록에서 확인할 수 있습니다.
+                      </EmptyState>
+                    )}
+                    {result.members.length > 0 && (
+                      <DashboardExpiryTable
+                        members={members}
+                        today={result.today}
+                        adminPath={adminPath}
+                      />
+                    )}
+                  </div>
+                </section>
+              </Card>
+              {result.recentlyExpiredMembers && (
+                <DashboardRecentExpiryPanel
+                  key={branch.id}
+                  members={result.recentlyExpiredMembers}
+                  today={result.today}
+                  adminPath={adminPath}
+                  pending={pending}
+                />
+              )}
+            </div>
+          </div>
         </>
       )}
     </>
