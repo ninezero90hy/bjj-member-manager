@@ -8,6 +8,7 @@ const ENVELOPE_KEYS = [
   'activeCount',
   'expiringCount',
   'members',
+  'recentlyExpiredMembers',
 ]
 const MEMBER_KEYS = [
   'id',
@@ -20,6 +21,16 @@ const MEMBER_KEYS = [
   'updatedAt',
   'lastAttendanceDate',
   'attendanceCount',
+]
+const RECENT_MEMBER_KEYS = [
+  'id',
+  'name',
+  'endDate',
+  'phone',
+  'phoneLast4',
+  'registeredDate',
+  'productName',
+  'membershipType',
 ]
 export const DASHBOARD_SYNTHETIC_PHONES = ['01099119918', '01012340000', '01088883333']
 
@@ -48,15 +59,21 @@ function assertNoSyntheticPhone(value: unknown) {
 export function assertRawAdminDashboard(value: unknown) {
   const envelope = record(value)
   assert.deepEqual(Object.keys(envelope).sort(), [...ENVELOPE_KEYS].sort())
-  assert(Array.isArray(envelope.members))
-  for (const member of envelope.members) {
-    const { phone, ...display } = record(member)
-    assert.deepEqual(Object.keys(record(member)).sort(), [...MEMBER_KEYS].sort())
-    assert(typeof phone === 'string' && /^\d{4,}$/.test(phone))
-    assert.equal(phone.slice(-4), display.phoneLast4)
-    assertNoSyntheticPhone(display)
+  for (const [rows, keys] of [
+    [envelope.members, MEMBER_KEYS],
+    [envelope.recentlyExpiredMembers, RECENT_MEMBER_KEYS],
+  ] as const) {
+    assert(Array.isArray(rows))
+    for (const member of rows) {
+      const row = record(member)
+      const { phone, ...display } = row
+      assert.deepEqual(Object.keys(row).sort(), [...keys].sort())
+      assert(typeof phone === 'string' && /^\d{4,}$/.test(phone))
+      assert.equal(phone.slice(-4), display.phoneLast4)
+      assertNoSyntheticPhone(display)
+    }
   }
-  const { members: _members, ...summary } = envelope
+  const { members: _members, recentlyExpiredMembers: _recent, ...summary } = envelope
   assertNoSyntheticPhone(summary)
 }
 

@@ -1,4 +1,5 @@
 import { readDatabaseSnapshot } from './database/local-backup.ts'
+import { verifyDashboardRecentExpiry } from './verify-admin-dashboard-recent.ts'
 import { verifyDashboardDisplay } from './verify-admin-dashboard-display.ts'
 import {
   assertRawAdminDashboard,
@@ -82,6 +83,7 @@ async function verifyDashboardExactSizes(database: D1Database, actor: MemberActo
 export async function verifyAdminDashboardQueries(database: D1Database, actor: MemberActor) {
   await verifyDashboardDisplay(database, actor)
   await verifyDashboardExactSizes(database, actor)
+  await verifyDashboardRecentExpiry(database, actor)
   const read = () => readAdminDashboard(database, actor, DOJO, TODAY, ATTENDANCE_NOW)
   const before = await read()
   const fixtures: Awaited<ReturnType<typeof attendanceFixture>>[] = []
@@ -836,6 +838,13 @@ export async function verifyAdminDashboardHttp(database: D1Database, rootActor: 
   assert.equal(nextDay.today, '2026-10-08')
   assert.equal(lastDay.expiryThrough, '2026-10-14')
   assert.equal(nextDay.expiryThrough, '2026-10-15')
+  assert(!lastDay.recentlyExpiredMembers?.some(({ id }) => id === fixture.memberId))
+  assert(
+    nextDay.recentlyExpiredMembers?.some(
+      ({ id, endDate, membershipType }) =>
+        id === fixture.memberId && endDate === TODAY && membershipType === 'months',
+    ),
+  )
   const expectedLast = await createMemberQueryStore(database).find(
     midnightActor,
     DOJO,
