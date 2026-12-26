@@ -181,8 +181,10 @@
   }
 }
 
-.admin-shell > .topbar:not(.mobile-admin-header):has(.dashboard-expiry-settings-trigger) {
-  flex-wrap: nowrap;
+@media (min-width: 761px) {
+  .admin-shell > .topbar:not(.mobile-admin-header):has(.dashboard-expiry-settings-trigger) {
+    flex-wrap: nowrap;
+  }
 }
 
 .dashboard-expiry-settings-trigger[data-size='icon'] {
