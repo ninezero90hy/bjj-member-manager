@@ -15,6 +15,16 @@ import { useMembers } from '../hooks/useMembers'
 import { featureGroups } from '../config/features'
 import '../styles/admin-dashboard.css'
 
+const PREVIEW_EXPIRY_SUMMARY_ROWS = 3
+
+/** 가상 도장 현황의 짧은 만료 요약은 한 번에 보여준다. */
+function minimumPreviewExpiryListHeight(list: HTMLElement) {
+  const summaryRows = Array.from(list.children).slice(0, PREVIEW_EXPIRY_SUMMARY_ROWS)
+  return Math.ceil(
+    summaryRows.reduce((height, row) => height + row.getBoundingClientRect().height, 0),
+  )
+}
+
 export function DashboardPage() {
   const { mode } = useAdminAuth()
   const branch = useBranch()
@@ -26,7 +36,7 @@ function PreviewDashboardPage() {
   const branch = useBranch()
   const adminPath = `/admin/${branch.slug}`
   const { members, loading, error, today } = useMembers()
-  const listGroup = useAdminListBudget(!error)
+  const listGroup = useAdminListBudget(!error, minimumPreviewExpiryListHeight)
   const activeMembers = members.filter((member) => getMembershipStatus(member, today) === 'active')
   const expiringMembers = activeMembers.filter(
     (member) => member.membership && daysUntil(member.membership.endDate, today) <= 7,

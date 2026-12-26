@@ -38,7 +38,10 @@ function minimumListHeight(list: HTMLElement) {
 }
 
 /** 목록 묶음의 기존 제목·패딩·바닥글을 제외한 높이를 긴 목록에 배분한다. */
-export function useAdminListBudget(enabled: boolean) {
+export function useAdminListBudget(
+  enabled: boolean,
+  getMinimumHeight: (list: HTMLElement) => number = minimumListHeight,
+) {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const group = ref.current
@@ -71,7 +74,7 @@ export function useAdminListBudget(enabled: boolean) {
           listSpace,
       )
       if (parallel) {
-        const room = Math.max(availableHeight, MINIMUM_ADMIN_LIST_HEIGHT)
+        const room = Math.max(availableHeight, ...lists.map(getMinimumHeight))
         lists.forEach((list) => setListHeight(list, room))
         return
       }
@@ -80,7 +83,7 @@ export function useAdminListBudget(enabled: boolean) {
       const ordered = lists
         .map((list) => {
           const height = list.scrollHeight + list.offsetHeight - list.clientHeight
-          return { list, height, minimum: Math.min(height, minimumListHeight(list)) }
+          return { list, height, minimum: Math.min(height, getMinimumHeight(list)) }
         })
         .sort((a, b) => a.height - b.height)
       let remainingMinimum = ordered.reduce((sum, { minimum }) => sum + minimum, 0)
@@ -119,6 +122,6 @@ export function useAdminListBudget(enabled: boolean) {
       window.removeEventListener('resize', schedule)
       group.querySelectorAll<HTMLElement>(LIST_SELECTOR).forEach((list) => setListHeight(list))
     }
-  }, [enabled])
+  }, [enabled, getMinimumHeight])
   return ref
 }

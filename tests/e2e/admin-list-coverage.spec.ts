@@ -86,6 +86,14 @@ test('#366 가상 관리자 목록에서도 같은 스크롤 기준을 확인한
   const dashboard = page.locator('[data-admin-list="preview-dashboard"]')
   await expect(dashboard.getByRole('link')).toHaveCount(32)
   await verifyAdminListScroll(page, 'preview-dashboard', dashboard.getByRole('link').last(), 'list')
+  await page.setViewportSize({ width: 1280, height: 600 })
+  await verifyAdminListScroll(
+    page,
+    'preview-dashboard',
+    dashboard.getByRole('link').last(),
+    'page-and-list',
+  )
+  await page.setViewportSize({ width: 1920, height: 1600 })
   await page.goto('/admin/suwon/members')
   const members = page.locator('[data-admin-list="preview-members"] tbody tr')
   await expect(members).toHaveCount(32)
