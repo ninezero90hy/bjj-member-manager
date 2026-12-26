@@ -60,14 +60,17 @@ export function useAdminListBudget(
         return
       }
       const groupHeight = group.getBoundingClientRect()
-      const parallel =
-        getComputedStyle(group).getPropertyValue('--admin-lists-parallel').trim() === '1'
+      const groupStyle = getComputedStyle(group)
+      const parallel = groupStyle.getPropertyValue('--admin-lists-parallel').trim() === '1'
+      const referenceViewportHeight =
+        Number.parseFloat(groupStyle.getPropertyValue('--admin-list-reference-viewport-height')) ||
+        0
       const heights = lists.map((list) => list.getBoundingClientRect().height)
       const listSpace = parallel
         ? Math.max(...heights)
         : heights.reduce((sum, height) => sum + height, 0)
       const availableHeight = Math.floor(
-        window.innerHeight -
+        Math.max(window.innerHeight, referenceViewportHeight) -
           (groupHeight.bottom + window.scrollY) -
           bottomSpacing(group, main) -
           (footer?.getBoundingClientRect().height ?? 0) +

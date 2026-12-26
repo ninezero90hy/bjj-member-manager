@@ -149,6 +149,7 @@
 @container (min-width: 1160px) {
   .dashboard-expiry-lists[data-recent='true'] {
     --admin-lists-parallel: 1;
+    --admin-list-reference-viewport-height: 950px;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: auto auto minmax(0, 1fr);
     row-gap: 0;

@@ -671,7 +671,15 @@ test('#366 화면 높이에 따라 두 목록이 따로 스크롤되고 작은 �
   await page.reload()
   await verifyAdminListScroll(page, 'dashboard-upcoming', left.getByRole('link').last(), 'list')
   expect(await right.evaluate((element) => element.scrollTop)).toBe(0)
+  const listHeights = () =>
+    Promise.all([left, right].map((list) => list.evaluate((element) => element.clientHeight)))
+  const roomyListHeights = await listHeights()
+  const roomyPageHeight = await page.evaluate(() => document.documentElement.scrollHeight)
   await page.setViewportSize({ width: 1792, height: 600 })
+  await expect.poll(listHeights).toEqual(roomyListHeights)
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollHeight))
+    .toBe(roomyPageHeight)
   const lastUpcoming = left.getByRole('link').last()
   await verifyAdminListScroll(page, 'dashboard-upcoming', lastUpcoming, 'page-and-list')
   expect(await right.evaluate((element) => element.scrollTop)).toBe(0)
@@ -694,6 +702,7 @@ test('#366 화면 높이에 따라 두 목록이 따로 스크롤되고 작은 �
   await page.reload()
   await expect(right.getByRole('link')).toHaveCount(12)
   await expect.poll(pageHeight).toBe(shortWindowHeight)
+  await expect.poll(listHeights).toEqual(roomyListHeights)
   await verifyAdminListScroll(page, 'dashboard-recent', lastPast, 'page-and-list')
 
   await page.setViewportSize({ width: 390, height: 844 })
