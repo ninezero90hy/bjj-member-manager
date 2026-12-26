@@ -2371,7 +2371,7 @@ test('출석 모달의 5행 스크롤과 회원 목록 및 문서 스크롤을 �
   await expect
     .poll(() => detail.evaluate((element) => element.getBoundingClientRect().height))
     .toBe(collapsedHeight)
-  await expect.poll(measureBottomGap).toBeLessThanOrEqual(1)
+  await expect.poll(async () => (await measureLayout()).listHeight).toBe(beforeModal.listHeight)
   expect(page.url()).toBe(url)
   expect(apiRequests).toHaveLength(apiCount)
   await expect(choice).toHaveAttribute('aria-pressed', 'true')
