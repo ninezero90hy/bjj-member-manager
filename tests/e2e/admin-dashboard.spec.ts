@@ -1,4 +1,6 @@
 import { verifyAdminListScroll } from './admin-list-scroll.ts'
+import { mockSettingsLists } from './settings-fixtures.ts'
+import { addDays } from '../../src/domain/membership.ts'
 import { test, expect, type Page } from '@playwright/test'
 import type { AdminSession } from '../../src/domain/admin.ts'
 import type { AdminDashboard } from '../../src/domain/adminDashboard.ts'
@@ -23,7 +25,11 @@ const allExpiryMembers: AdminDashboard = {
     endDate: today,
   })),
 }
-async function session(page: Page, twoBranches = false) {
+async function session(
+  page: Page,
+  twoBranches = false,
+  role: AdminSession['admin']['role'] = 'branch_admin',
+) {
   await page.clock.install({ time: new Date('2026-10-07T00:00:00.000Z') })
   await page.route('**/api/admin/auth/config', (route) =>
     route.fulfill({
@@ -40,7 +46,7 @@ async function session(page: Page, twoBranches = false) {
       id: 'admin',
       name: '관리자',
       email: 'dashboard@example.test',
-      role: 'branch_admin',
+      role,
       version: 1,
     },
     dojos: [{ id: 'rouge-suwon', slug: 'suwon', name: '수원점' }],
@@ -755,4 +761,174 @@ test('#363 비어 있는 개월권부터 열고 같은 지점 조회 실패와 �
   await page.reload()
   await expect(page.getByRole('alert')).toHaveText('도장 현황을 불러오지 못했습니다.')
   await expect(recent.getByText('최근 30일 내 만료된 회원이 없습니다')).toHaveCount(0)
+})
+
+for (const viewport of [
+  { width: 1792, height: 950 },
+  { width: 761, height: 950 },
+  { width: 390, height: 844 },
+]) {
+  test(`#368 ${viewport.width}px에서 지점 기간을 선택하고 집계와 명단을 함께 갱신한다`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize(viewport)
+    await session(page, true)
+    await mockSettingsLists(page)
+    const settings = new Map<string, number>()
+    const changes: string[] = []
+    let rejectLookup = true
+    const date = '2026-12-26'
+    await page.route('**/api/admin/dojos/*/dashboard/expiry-settings', async (route) => {
+      const branchId = new URL(route.request().url()).pathname.split('/')[4]
+      if (route.request().method() === 'GET' && rejectLookup) {
+        await route.fulfill({ status: 503, json: { code: 'DATABASE_UNAVAILABLE' } })
+        return
+      }
+      if (route.request().method() === 'PUT') {
+        const update: unknown = route.request().postDataJSON()
+        if (
+          !update ||
+          typeof update !== 'object' ||
+          !('days' in update) ||
+          typeof update.days !== 'number'
+        )
+          throw new Error('만료 일수 fixture 오류')
+        settings.set(branchId, update.days)
+        changes.push(branchId)
+      }
+      await route.fulfill({ json: { branchId, days: settings.get(branchId) ?? 7 } })
+    })
+    await page.route('**/api/admin/dojos/*/dashboard', (route) => {
+      const branchId = new URL(route.request().url()).pathname.split('/')[4]
+      const expiryThrough = addDays(date, settings.get(branchId) ?? 7)
+      const members = [0, 7, 14, 15]
+        .map((offset) => ({
+          id: `synthetic-expiry-${offset}`,
+          name: `가상 만료 D${offset}`,
+          endDate: addDays(date, offset),
+        }))
+        .filter(({ endDate }) => endDate <= expiryThrough)
+      return route.fulfill({
+        json: {
+          ...empty,
+          branchId,
+          today: date,
+          expiryThrough,
+          members,
+          activeCount: 4,
+          expiringCount: members.length,
+        },
+      })
+    })
+    const trigger = page.getByRole('button', { name: '만료 예정 기간 설정', exact: true })
+    const dialog = page.getByRole('dialog', { name: '만료 예정 기간 설정', exact: true })
+    const days = dialog.getByLabel('만료 예정 기간', { exact: true })
+    const card = page.getByLabel('만료 예정 회원 수')
+    const list = page.getByRole('region', { name: '만료 예정 회원', exact: true })
+
+    await page.goto('/admin/suwon')
+    await expect(card).toContainText('7일 이내 만료')
+    await expect(card).toContainText('2명')
+    await expect(list.getByRole('link', { name: '가상 만료 D14', exact: true })).toHaveCount(0)
+    expect(
+      await trigger.evaluate((button) => {
+        const rect = button.getBoundingClientRect()
+        const icon = button.querySelector('svg')?.getBoundingClientRect()
+        const previous = button.previousElementSibling
+        const previousBounds = previous?.getBoundingClientRect()
+        const sameRow =
+          previousBounds &&
+          Math.abs(previousBounds.y + previousBounds.height / 2 - rect.y - rect.height / 2) < 1
+        const nearCenter =
+          icon &&
+          Math.abs(icon.x + icon.width / 2 - rect.x - rect.width / 2) < 1 &&
+          Math.abs(icon.y + icon.height / 2 - rect.y - rect.height / 2) < 1
+        return Boolean(
+          nearCenter &&
+          sameRow &&
+          !button.nextElementSibling &&
+          previous &&
+          (previous.textContent?.includes('로그아웃') ||
+            previous.getAttribute('aria-label') === '계정 메뉴 열기'),
+        )
+      }),
+    ).toBe(true)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+
+    await trigger.click()
+    await expect(dialog).toContainText('수원점 도장 현황에 적용됩니다.')
+    await expect(dialog.getByRole('alert')).toHaveText('만료 예정 기간을 불러오지 못했습니다.')
+    await expect(days).toBeDisabled()
+    await expect(dialog.getByRole('button', { name: '저장', exact: true })).toBeDisabled()
+    rejectLookup = false
+    await dialog.getByRole('button', { name: '다시 불러오기', exact: true }).click()
+    await expect(days).toHaveValue('7')
+    await expect(days.getByRole('option')).toHaveText(
+      Array.from({ length: 30 }, (_, index) => `${index + 1}일`),
+    )
+    await page.screenshot({ path: testInfo.outputPath('expiry-settings.png') })
+    await days.selectOption('14')
+    await dialog.getByRole('button', { name: '저장', exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(page).toHaveURL(/\/admin\/suwon$/)
+    await expect(card).toContainText('14일 이내 만료')
+    await expect(card).toContainText('3명')
+    await expect(card).toContainText('2026-12-26~2027-01-09')
+    await expect(list.getByRole('link', { name: '가상 만료 D14', exact: true })).toHaveCount(1)
+    await expect(list.getByRole('link', { name: '가상 만료 D15', exact: true })).toHaveCount(0)
+    await page.screenshot({ path: testInfo.outputPath('expiry-dashboard.png') })
+    await page.reload()
+    await expect(card).toContainText('14일 이내 만료')
+
+    await page.getByLabel('관리 지점', { exact: true }).selectOption('gwangju')
+    await expect(card).toContainText('7일 이내 만료')
+    await trigger.click()
+    await expect(dialog).toContainText('광주점 도장 현황에 적용됩니다.')
+    await expect(days).toHaveValue('7')
+    await days.selectOption('1')
+    await dialog.getByRole('button', { name: '취소', exact: true }).click()
+    await trigger.click()
+    await expect(days).toHaveValue('7')
+    await dialog.getByRole('button', { name: '취소', exact: true }).click()
+    expect(changes).toEqual(['rouge-suwon'])
+
+    await page.goto('/admin/gwangju/settings')
+    await trigger.click()
+    await expect(days).toHaveValue('7')
+    await days.selectOption('30')
+    await dialog.getByRole('button', { name: '저장', exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(page).toHaveURL(/\/admin\/gwangju\/settings$/)
+    await page.goto('/admin/gwangju')
+    await expect(card).toContainText('30일 이내 만료')
+    await page.getByLabel('관리 지점', { exact: true }).selectOption('suwon')
+    await expect(card).toContainText('14일 이내 만료')
+    expect(changes).toEqual(['rouge-suwon', 'rouge-gwangju'])
+  })
+}
+
+test('#368 휴대폰 관리자 계정에서도 선택한 지점의 설정을 연다', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await session(page, true, 'super_admin')
+  await page.route('**/api/admin/dojos/rouge-gwangju/dashboard', (route) =>
+    route.fulfill({ json: { ...empty, branchId: 'rouge-gwangju' } }),
+  )
+  await page.route('**/api/admin/admins', (route) =>
+    route.fulfill({ json: { admins: [], requests: [], dojos: [] } }),
+  )
+  await page.route('**/api/admin/dojos/rouge-gwangju/dashboard/expiry-settings', (route) =>
+    route.fulfill({ json: { branchId: 'rouge-gwangju', days: 14 } }),
+  )
+  await page.goto('/admin/gwangju')
+  await page.getByRole('button', { name: '관리자 메뉴 열기', exact: true }).click()
+  await page.getByRole('link', { name: '관리자 계정', exact: true }).click()
+  await expect(page).toHaveURL(/\/admin\/accounts$/)
+  await expect(page.getByRole('link', { name: '도장 관리로', exact: true })).toHaveAttribute(
+    'href',
+    '/admin/gwangju',
+  )
+  await page.getByRole('button', { name: '만료 예정 기간 설정', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '만료 예정 기간 설정', exact: true })
+  await expect(dialog).toContainText('광주점 도장 현황에 적용됩니다.')
+  await expect(dialog.getByLabel('만료 예정 기간', { exact: true })).toHaveValue('14')
 })

@@ -25,6 +25,7 @@ import { useCompactAdminHeader } from '../hooks/useCompactAdminHeader'
 import { SelectControl } from './SelectControl'
 import { BrandMark } from './BrandMark'
 import { AdminMobileHeader } from './AdminMobileHeader'
+import { DashboardExpirySettings } from './DashboardExpirySettings'
 import { PageSkeleton } from './PagePlaceholder'
 import { SessionLoadingPage } from './SessionLoadingPage'
 import { NotFoundPage } from '../pages/ProjectPages'
@@ -142,7 +143,7 @@ export function AdminLayout({
   pendingBranchSlug?: string
   children?: ReactNode
 } = {}) {
-  const { mode, session, logout } = useAdminAuth()
+  const { mode, epoch, session, logout } = useAdminAuth()
   const { branchSlug: routeBranchSlug } = useParams()
   const branchSlug = pendingBranchSlug ?? routeBranchSlug
   const navigate = useNavigate()
@@ -185,6 +186,9 @@ export function AdminLayout({
   const accessKey = session
     ? `${session.admin.id}:${session.admin.version}:${branch.id}`
     : branch.id
+  const expirySettings = !returning && session && (
+    <DashboardExpirySettings key={`${epoch}:${branch.id}`} branch={branch} />
+  )
   const visibleNavigation = navigation.filter(
     ({ to }) => mode === 'preview' || to !== '/admin/development',
   )
@@ -193,6 +197,7 @@ export function AdminLayout({
       {!returning && session?.admin.role === 'super_admin' && (
         <NavLink
           to="/admin/accounts"
+          state={{ branchSlug: branch.slug }}
           className="nav-link"
           data-return-protected
           data-return-account
@@ -233,6 +238,7 @@ export function AdminLayout({
             availableBranches={availableBranches}
             returning={returning}
             onSelectBranch={selectBranch}
+            settings={expirySettings}
           >
             {navigationLinks}
           </AdminMobileHeader>
@@ -281,6 +287,7 @@ export function AdminLayout({
                 <Button size="lg" variant="outline" onClick={() => void logout()}>
                   로그아웃
                 </Button>
+                {expirySettings}
               </div>
             )}
           </header>

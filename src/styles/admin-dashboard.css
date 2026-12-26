@@ -180,3 +180,23 @@
     font-size: 13px;
   }
 }
+
+.admin-shell > .topbar:not(.mobile-admin-header):has(.dashboard-expiry-settings-trigger) {
+  flex-wrap: nowrap;
+}
+
+.dashboard-expiry-settings-trigger[data-size='icon'] {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+
+.admin-action-dialog:has(.dashboard-expiry-settings-form) {
+  width: min(450px, calc(100vw - 32px));
+}
+
+.dashboard-expiry-settings-form {
+  display: grid;
+  gap: 8px;
+}

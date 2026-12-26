@@ -9,6 +9,7 @@ import { dashboardExpiryThrough, dashboardRecentExpiryRange } from '../../src/do
 import { AuthError, credentialHash } from '../auth/http.ts'
 import { CURRENT_PERIOD_SESSIONS_EXHAUSTED, MEMBER_SORT_COLUMNS } from '../members/queries.ts'
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from '../members/registration.ts'
+import { readDashboardExpiryDays } from './expiry-settings.ts'
 
 // 현재 기간·실제 휴회만 판정하며 membership.ts의 포함 경계를 따른다.
 const ACTIVE_MEMBERS = `SELECT m.id, m.name, p.end_date AS endDate, ${scheduleAt('observed.today', 'purchase_id')} AS purchaseId
@@ -60,7 +61,8 @@ export async function readAdminDashboard(
     now,
   ]
   const activeBindings = [today, dojoId, today, today, today, today]
-  const expiryThrough = dashboardExpiryThrough(today)
+  const expiryDays = await readDashboardExpiryDays(session, actor, dojoId, now)
+  const expiryThrough = dashboardExpiryThrough(today, expiryDays)
   const { from, through } = dashboardRecentExpiryRange(today)
   const results = await session.batch<DashboardRow>([
     session.prepare(`SELECT ${CURRENT_MEMBER_ACTOR} AS allowed`).bind(...authority),

@@ -9,6 +9,7 @@ import { EmptyState, PageHeading } from '../components/shared'
 import { useBranch } from '../hooks/useBranch'
 import { useAdminDashboard } from '../hooks/useAdminDashboard'
 import { useAdminListBudget } from '../hooks/useAdminListBudget'
+import { daysUntil } from '../domain/membership'
 
 /** 인증 홈에서 출석·회원권 집계와 만료 예정 회원의 상세·연장 링크를 표시한다. */
 export function ManagedDashboardPage() {
@@ -21,6 +22,7 @@ export function ManagedDashboardPage() {
   const effectiveSort = effectiveMemberSort(result?.members ?? [], sort, { expiryDefault: true })
   const members = sortMembers(result?.members ?? [], effectiveSort, result?.today ?? '')
   const adminPath = `/admin/${branch.slug}`
+  const expiryLabel = result ? `${daysUntil(result.expiryThrough, result.today)}일 이내 만료` : ''
   return (
     <>
       <PageHeading eyebrow="GYM OVERVIEW" title="도장 현황" />
@@ -55,7 +57,7 @@ export function ManagedDashboardPage() {
             </Card>
             <Card asChild>
               <article className="stat-card" aria-label="만료 예정 회원 수">
-                <div className="stat-label">7일 이내 만료</div>
+                <div className="stat-label">{expiryLabel}</div>
                 <strong>
                   {result.expiringCount}
                   <small>명</small>
@@ -103,7 +105,7 @@ export function ManagedDashboardPage() {
                     className={`dashboard-expiry-scroll${result.members.length === 0 ? ' dashboard-expiry-empty' : ''}`}
                   >
                     {!result.members.length && (
-                      <EmptyState title="7일 이내 만료 예정 회원이 없습니다">
+                      <EmptyState title={`${expiryLabel} 예정 회원이 없습니다`}>
                         전체 회원권 상태는 회원 목록에서 확인할 수 있습니다.
                       </EmptyState>
                     )}

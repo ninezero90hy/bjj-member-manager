@@ -20,6 +20,19 @@ describe('실제 홈 집계 계약', () => {
     expect(dashboardExpiryThrough('2028-02-25')).toBe('2028-03-03')
     expect(dashboardExpiryThrough('2026-12-28')).toBe('2027-01-04')
   })
+  it('14일 설정은 한국 연말의 오늘과 종료일을 포함한다', () => {
+    const result = {
+      ...fixture,
+      today: '2026-12-26',
+      expiryThrough: dashboardExpiryThrough('2026-12-26', 14),
+      members: [
+        { ...fixture.members[0], endDate: '2026-12-26' },
+        { ...fixture.members[1], endDate: '2027-01-09' },
+      ],
+    }
+    expect(result.expiryThrough).toBe('2027-01-09')
+    expect(parseAdminDashboard(result, fixture.branchId)).toEqual(result)
+  })
   it.each(['date=2026-10-07', 'page=0', 'page=1&page=2', 'page=10001', 'page=1.5'])(
     '클라이언트 날짜·잘못된 페이지 %s를 거절한다',
     (query) => {
@@ -31,7 +44,8 @@ describe('실제 홈 집계 계약', () => {
     { attendanceCount: -1 },
     { activeCount: 1 },
     { expiringCount: 3 },
-    { expiryThrough: '2026-10-13' },
+    { expiryThrough: '2026-10-07' },
+    { expiryThrough: '2026-11-07' },
     { members: [{ ...fixture.members[0], endDate: '2026-10-06' }, fixture.members[1]] },
     { members: [{ ...fixture.members[0], endDate: '2026-10-15' }, fixture.members[1]] },
     { members: [fixture.members[0], fixture.members[0]] },
