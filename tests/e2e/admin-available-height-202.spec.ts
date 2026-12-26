@@ -184,6 +184,7 @@ for (const viewport of [
     await list.focus()
     await list.press('End')
     const last = list.getByRole('link', { name: '높이회원 24', exact: true })
+    await expect(last).toBeInViewport()
     await last.focus()
     await verifyAdminListScroll(page, 'member-directory', last, 'list')
     expect(await list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)

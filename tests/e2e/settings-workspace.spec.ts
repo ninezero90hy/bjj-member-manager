@@ -925,8 +925,23 @@ test('전체 상품과 태블릿의 마지막 행까지 표시하고 관리할 �
     await touch.send('Emulation.setTouchEmulationEnabled', { enabled: false })
     await touch.detach()
   }
+  await page.setViewportSize({ width: 1280, height: 360 })
+  await expectNoHorizontalOverflow(page)
+  await verifyAdminListScroll(
+    page,
+    'settings-devices',
+    devicesTable.locator('tbody tr').last(),
+    'page-and-list',
+  )
+  await productsTab.click()
+  await verifyAdminListScroll(
+    page,
+    'settings-products',
+    productsTable.locator('tbody tr').last(),
+    'page-and-list',
+  )
+  await devicesTab.click()
   for (const viewport of [
-    { width: 1280, height: 360 },
     { width: 320, height: 844 },
     { width: 390, height: 844 },
   ]) {
