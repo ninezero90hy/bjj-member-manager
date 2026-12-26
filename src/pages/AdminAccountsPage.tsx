@@ -867,7 +867,7 @@ export function AdminAccountsPage() {
   )
   return (
     <DashboardExpirySettings
-      key={`${epoch}:${branch?.id}:${location.key}`}
+      scopeKey={`${epoch}:${branch?.id}:${location.key}`}
       branch={branch}
       available={showSettings}
     >

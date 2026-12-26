@@ -135,20 +135,26 @@ function DashboardExpiryDialog({
 export function DashboardExpirySettings({
   branch,
   available,
+  scopeKey,
   children,
 }: {
   branch: Branch | undefined
   available: boolean
+  scopeKey: string
   children: (trigger: ReactNode) => ReactNode
 }) {
   const { session } = useAdminAuth()
-  const [open, setOpen] = useState(false)
+  const [openScope, setOpenScope] = useState<string>()
   const opener = useRef<HTMLButtonElement>(null)
   const home = useMatch('/admin/:branchSlug')
   const { revalidate } = useRevalidator()
-  if (!branch || !session?.dojos.some((dojo) => dojo.id === branch.id)) return children(null)
+  if (openScope !== undefined && openScope !== scopeKey) setOpenScope(undefined)
+  const version =
+    branch && session?.dojos.some((dojo) => dojo.id === branch.id)
+      ? session.admin.version
+      : undefined
 
-  const trigger = available && (
+  const trigger = available && version !== undefined && (
     <Button
       ref={opener}
       size="icon"
@@ -158,7 +164,7 @@ export function DashboardExpirySettings({
       aria-label={TITLE}
       aria-haspopup="dialog"
       data-return-protected
-      onClick={() => setOpen(true)}
+      onClick={() => setOpenScope(scopeKey)}
     >
       <Settings size={20} aria-hidden="true" />
     </Button>
@@ -166,14 +172,15 @@ export function DashboardExpirySettings({
   return (
     <>
       {children(trigger)}
-      {open && (
+      {openScope === scopeKey && branch && version !== undefined && (
         <DashboardExpiryDialog
+          key={scopeKey}
           branch={branch}
-          version={session.admin.version}
+          version={version}
           openerRef={opener}
-          onClose={() => setOpen(false)}
+          onClose={() => setOpenScope(undefined)}
           onSaved={() => {
-            setOpen(false)
+            setOpenScope(undefined)
             if (home?.params.branchSlug === branch.slug) void revalidate()
           }}
         />
