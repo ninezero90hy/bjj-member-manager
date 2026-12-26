@@ -3,14 +3,14 @@
   text-underline-offset: 4px;
 }
 .dashboard-expiry-panel .dashboard-expiry-scroll {
-  height: var(--dashboard-list-height, auto);
   min-width: 0;
-  overflow-y: auto;
-  overscroll-behavior-y: contain;
 }
-.dashboard-expiry-panel .dashboard-expiry-empty {
+.dashboard-expiry-lists[data-recent='false'] .dashboard-expiry-scroll {
+  height: var(--admin-list-height, auto);
+}
+.dashboard-expiry-lists[data-recent] .dashboard-expiry-empty {
   height: auto;
-  min-height: var(--dashboard-list-height, 0px);
+  max-block-size: none;
   overflow: visible;
 }
 .dashboard-expiry-panel .dashboard-expiry-table {
@@ -65,6 +65,10 @@
   }
 }
 @media (max-width: 1100px) {
+  .dashboard-expiry-panel [data-admin-list-fit] {
+    --admin-list-row-layout: card;
+  }
+
   .dashboard-expiry-table thead {
     position: absolute;
     width: 1px;
@@ -95,14 +99,6 @@
     color: var(--ui-muted-foreground);
   }
 }
-@media (max-width: 760px) {
-  .dashboard-expiry-panel .dashboard-expiry-scroll {
-    height: auto;
-    min-height: 0;
-    overflow: visible;
-  }
-}
-
 .dashboard-expiry-layout {
   container-type: inline-size;
 }
@@ -150,18 +146,10 @@
   font-weight: 650;
   box-shadow: 0 1px 3px rgb(0 0 0 / 14%);
 }
-.dashboard-recent-expiry-list {
-  max-height: min(55dvh, 480px);
-  overflow-y: auto;
-  overscroll-behavior-y: contain;
-}
-@container (width < 1160px) {
-  .dashboard-expiry-lists[data-recent='true'] .dashboard-expiry-scroll {
-    overscroll-behavior-y: auto;
-  }
-}
 @container (min-width: 1160px) {
   .dashboard-expiry-lists[data-recent='true'] {
+    --admin-lists-parallel: 1;
+    --admin-list-reference-viewport-height: 950px;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: auto auto minmax(0, 1fr);
     row-gap: 0;
@@ -190,11 +178,5 @@
   .dashboard-expiry-lists[data-recent='true'] .dashboard-expiry-table :is(th, td) {
     padding-inline: 6px;
     font-size: 13px;
-  }
-}
-@media (max-width: 760px) {
-  .dashboard-recent-expiry-list {
-    max-height: none;
-    overflow: visible;
   }
 }

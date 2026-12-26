@@ -43,6 +43,8 @@ export function AttendanceEntries({
   return (
     <div
       className="table-scroll"
+      data-admin-list-fit
+      data-admin-list="member-attendance"
       role="region"
       aria-label={showMember ? '출석 기록 표' : '회원 기간 출석 기록 표'}
       tabIndex={0}

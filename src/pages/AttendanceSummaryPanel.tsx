@@ -1,3 +1,4 @@
+import { MINIMUM_ADMIN_LIST_HEIGHT } from '../hooks/useAdminListBudget'
 import { TruncatedText } from '../components/TruncatedText'
 import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../domain/membershipProductTerms'
 import { AdminStatusBadge } from '../components/shared'
@@ -335,14 +336,12 @@ export function AttendanceSummaryPanel({
           Number.parseFloat(style.marginBottom)
         ancestor = ancestor.parentElement
       }
-      const height = Math.max(
-        352,
+      const availableHeight =
         window.innerHeight -
-          (space.getBoundingClientRect().top + window.scrollY) -
-          footer.getBoundingClientRect().height -
-          bottomSpacing,
-      )
-      const next = `${height}px`
+        (space.getBoundingClientRect().top + window.scrollY) -
+        footer.getBoundingClientRect().height -
+        bottomSpacing
+      const next = `${Math.max(availableHeight, MINIMUM_ADMIN_LIST_HEIGHT)}px`
       if (space.style.getPropertyValue('--attendance-available-height') !== next)
         space.style.setProperty('--attendance-available-height', next)
     }
@@ -540,6 +539,7 @@ export function AttendanceSummaryPanel({
           <div
             ref={attachList}
             className="attendance-calendar-members"
+            data-admin-list="attendance-members"
             role="group"
             aria-label="회원별 출석 목록"
             onWheel={() => {

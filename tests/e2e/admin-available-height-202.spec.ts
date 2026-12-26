@@ -1,3 +1,4 @@
+import { verifyAdminListScroll } from './admin-list-scroll.ts'
 import {
   resolveAttendanceRange,
   parseAttendanceRangeSearch,
@@ -183,8 +184,9 @@ for (const viewport of [
     await list.focus()
     await list.press('End')
     const last = list.getByRole('link', { name: '높이회원 24', exact: true })
-    await last.focus()
     await expect(last).toBeInViewport()
+    await last.focus()
+    await verifyAdminListScroll(page, 'member-directory', last, 'list')
     expect(await list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
     expect(await page.evaluate(() => scrollY)).toBe(windowY)
     expect(
@@ -304,9 +306,8 @@ test('회원 짧음·빈결과·760↔761·320/390·낮은창·확대 흐름', a
     if (viewport.width > 760 && viewport.width <= 1024) expect(flow.lastPosition).toBe('sticky')
     if (viewport.width === 761) expect(flow.firstPosition).toBe('sticky')
     if (viewport.height === 450)
-      expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(
-        viewport.height,
-      )
+      await verifyAdminListScroll(page, 'member-directory', last, 'page-and-list')
+    if (viewport.width <= 760) await verifyAdminListScroll(page, 'member-directory', last, 'page')
     await testInfo.attach(`member-flow-${viewport.width}.json`, {
       body: JSON.stringify(flow),
       contentType: 'application/json',
@@ -647,11 +648,11 @@ for (const viewport of [
   { width: 1920, height: 929 },
   { width: 1280, height: 800 },
 ]) {
-  test(`출석 가용높이·352하한·44행·빈 결과 ${viewport.width}`, async ({ page }, testInfo) => {
+  test(`출석 가용높이·44px 행·빈 결과 ${viewport.width}`, async ({ page }, testInfo) => {
     await page.setViewportSize(viewport)
     const panel = await attendance(page)
     const list = panel.getByRole('group', { name: '회원별 출석 목록', exact: true })
-    const minimumListHeight = 44 + 8 * 44
+    const minimumListHeight = 88
     const budget = await list.evaluate((element, minimumHeight) => {
       const panel = element.closest('.panel')!
       const main = panel.closest('main')!
@@ -692,6 +693,7 @@ for (const viewport of [
       .toBeGreaterThan(wheelStart.top)
     expect(await page.evaluate(() => scrollY)).toBe(wheelStart.y)
     const last = panel.getByRole('button', { name: '가상회원 39 출석 기록 보기', exact: true })
+    await verifyAdminListScroll(page, 'attendance-members', last, 'list')
     await last.focus()
     await page.keyboard.press('Enter')
     await expect(last).toHaveAttribute('aria-pressed', 'true')
@@ -715,11 +717,9 @@ for (const viewport of [
     )
     await panel.getByLabel('이름', { exact: true }).fill('없는회원')
     await expect(panel.getByText('검색 결과가 없습니다.', { exact: true })).toBeVisible()
-    expect(
-      await panel
-        .locator('.attendance-calendar-space')
-        .evaluate((element) => element.getBoundingClientRect().height),
-    ).toBeGreaterThanOrEqual(352)
+    const emptyResult = panel.getByText('검색 결과가 없습니다.', { exact: true })
+    await emptyResult.scrollIntoViewIfNeeded()
+    await expect(emptyResult).toBeInViewport()
   })
 }
 

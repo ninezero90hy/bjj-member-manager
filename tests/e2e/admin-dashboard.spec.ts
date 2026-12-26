@@ -1,3 +1,4 @@
+import { verifyAdminListScroll } from './admin-list-scroll.ts'
 import { test, expect, type Page } from '@playwright/test'
 import type { AdminSession } from '../../src/domain/admin.ts'
 import type { AdminDashboard } from '../../src/domain/adminDashboard.ts'
@@ -619,23 +620,112 @@ for (const viewport of [
   })
 }
 
-test('#363 세로 배치에서 만료 예정 목록을 내려 최근 만료에 도달한다', async ({ page }) => {
-  await page.setViewportSize({ width: 1024, height: 768 })
+test('#366 화면 높이에 따라 두 목록이 따로 스크롤되고 작은 화면에서는 마지막 행에 닿는다', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1792, height: 950 })
   await session(page)
+  let upcoming = allExpiryMembers.members.slice(0, 2)
+  let recent = Array.from({ length: 24 }, (_, index) => ({
+    ...recentlyExpiredMembers[0],
+    id: `long-recent-${index}`,
+    name: `가상 최근 만료 ${index}`,
+    membershipType: 'months' as const,
+  }))
   await page.route('**/dashboard', (route) =>
-    route.fulfill({ json: { ...allExpiryMembers, recentlyExpiredMembers } }),
+    route.fulfill({
+      json: {
+        ...allExpiryMembers,
+        members: upcoming,
+        expiringCount: upcoming.length,
+        recentlyExpiredMembers: [...recent, recentlyExpiredMembers[1]],
+      },
+    }),
   )
   await page.goto('/admin/suwon')
-  const upcoming = page.getByRole('region', { name: '만료 예정 회원', exact: true })
-  const list = upcoming.locator('.dashboard-expiry-scroll')
-  await expect(list).toBeVisible()
-  await list.evaluate((element) => {
-    element.scrollTop = element.scrollHeight
-  })
-  expect(await list.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
-  await list.hover()
-  await page.mouse.wheel(0, 540)
-  await expect(page.getByRole('heading', { name: '최근 만료', exact: true })).toBeInViewport()
+  const past = page.getByRole('region', { name: '최근 만료', exact: true })
+  const left = page.locator('[data-admin-list="dashboard-upcoming"]')
+  const right = page.locator('[data-admin-list="dashboard-recent"]')
+  const title = page.getByRole('heading', { name: '도장 현황', exact: true })
+  const tabs = past.getByRole('tablist')
+  const lastPast = right.getByRole('link').last()
+  await expect(left.getByRole('link')).toHaveCount(2)
+  expect(await left.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0)
+  await expect(right.getByRole('link')).toHaveCount(24)
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight)).toBe(950)
+  const titleTop = (await title.boundingBox())?.y
+  const tabsTop = (await tabs.boundingBox())?.y
+  await right.hover()
+  await page.mouse.wheel(0, 300)
+  await expect.poll(() => right.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+  expect((await title.boundingBox())?.y).toBe(titleTop)
+  expect((await tabs.boundingBox())?.y).toBe(tabsTop)
+  expect(await left.evaluate((element) => element.scrollTop)).toBe(0)
+  await verifyAdminListScroll(page, 'dashboard-recent', lastPast, 'list')
+  await past.getByRole('tab', { name: '횟수권', exact: true }).click()
+  await expect(right.getByRole('link')).toHaveCount(1)
+  expect(await right.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0)
+  expect(await page.evaluate(() => scrollY)).toBe(0)
+
+  upcoming = allExpiryMembers.members
+  await page.reload()
+  await verifyAdminListScroll(page, 'dashboard-upcoming', left.getByRole('link').last(), 'list')
+  expect(await right.evaluate((element) => element.scrollTop)).toBe(0)
+  const listHeights = () =>
+    Promise.all([left, right].map((list) => list.evaluate((element) => element.clientHeight)))
+  const roomyListHeights = await listHeights()
+  const roomyPageHeight = await page.evaluate(() => document.documentElement.scrollHeight)
+  await page.setViewportSize({ width: 1792, height: 600 })
+  await expect.poll(listHeights).toEqual(roomyListHeights)
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollHeight))
+    .toBe(roomyPageHeight)
+  const lastUpcoming = left.getByRole('link').last()
+  await verifyAdminListScroll(page, 'dashboard-upcoming', lastUpcoming, 'page-and-list')
+  expect(await right.evaluate((element) => element.scrollTop)).toBe(0)
+  const leftScroll = await left.evaluate((element) => element.scrollTop)
+  await verifyAdminListScroll(page, 'dashboard-recent', lastPast, 'page-and-list')
+  expect(await left.evaluate((element) => element.scrollTop)).toBe(leftScroll)
+  const footer = page.locator('footer')
+  await expect(footer).toBeInViewport()
+  const outerScroll = await page.evaluate(() => scrollY)
+  const rightScroll = await right.evaluate((element) => element.scrollTop)
+  await right.hover()
+  await page.mouse.wheel(0, -240)
+  await expect.poll(() => right.evaluate((element) => element.scrollTop)).toBeLessThan(rightScroll)
+  expect(await page.evaluate(() => scrollY)).toBe(outerScroll)
+  expect(await left.evaluate((element) => element.scrollTop)).toBe(leftScroll)
+
+  const pageHeight = () => page.evaluate(() => document.documentElement.scrollHeight)
+  const shortWindowHeight = await pageHeight()
+  recent = recent.slice(0, 12)
+  await page.reload()
+  await expect(right.getByRole('link')).toHaveCount(12)
+  await expect.poll(pageHeight).toBe(shortWindowHeight)
+  await expect.poll(listHeights).toEqual(roomyListHeights)
+  await verifyAdminListScroll(page, 'dashboard-recent', lastPast, 'page-and-list')
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await verifyAdminListScroll(page, 'dashboard-upcoming', lastUpcoming, 'page')
+  await verifyAdminListScroll(page, 'dashboard-recent', lastPast, 'page')
+
+  await page.setViewportSize({ width: 1100, height: 450 })
+  const lastCard = right.locator('tbody tr').last()
+  await verifyAdminListScroll(page, 'dashboard-recent', lastCard, 'page-and-list')
+  await expect(lastCard).toBeInViewport({ ratio: 0.99 })
+  expect(await left.evaluate((element) => element.scrollTop)).toBe(0)
+  const cardListHeight = await pageHeight()
+
+  recent = recent.slice(0, 1)
+  upcoming = upcoming.slice(0, 1)
+  await page.reload()
+  for (const list of [left, right]) {
+    await expect(list.getByRole('link')).toHaveCount(1)
+    await expect
+      .poll(() => list.evaluate((element) => element.scrollHeight - element.clientHeight))
+      .toBe(0)
+  }
+  await expect.poll(pageHeight).toBeLessThanOrEqual(cardListHeight)
 })
 
 test('#363 비어 있는 개월권부터 열고 같은 지점 조회 실패와 구분한다', async ({ page }) => {

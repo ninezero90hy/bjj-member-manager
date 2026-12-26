@@ -90,27 +90,7 @@
   }
 }
 
-@media (min-width: 1100px) and (min-height: 740px) {
-  .admin-shell:has(.managed-member-detail) {
-    height: 100dvh;
-    min-height: 100dvh;
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  .admin-main:has(.managed-member-detail) {
-    min-height: 0;
-  }
-  .page-content:has(.managed-member-detail),
-  .page-content > :has(> .managed-member-detail),
-  .managed-member-detail,
-  .managed-member-detail .member-detail-workspace,
-  .managed-member-detail .member-detail-tabpanel:has(.member-membership-workspace):not([hidden]),
-  .member-detail-tabpanel .member-membership-workspace,
-  .member-detail-tabpanel .member-membership-workspace > .panel {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    min-height: 0;
-  }
+@media (min-width: 761px) and (min-height: 740px) {
   .page-content:has(.managed-member-detail) {
     padding-block: 12px 16px;
   }
@@ -166,12 +146,6 @@
   }
   .managed-member-detail .member-history-table > h3 {
     margin: 0 0 6px;
-  }
-  .managed-member-detail .member-detail-tabpanel:not([hidden], :has(.member-membership-workspace)),
-  .managed-member-detail .member-membership-workspace [role='tabpanel']:not([hidden]) {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
   }
 }
 
@@ -260,10 +234,6 @@
     grid-template-columns:
       minmax(max(180px, min(34rem, calc(100% - var(--attendance-detail-space)))), 0.7fr)
       minmax(0, 1.3fr);
-  }
-
-  .attendance-calendar-list-area {
-    min-height: max(396px, var(--attendance-available-height, 352px));
   }
 }
 @media (800px <= width < 1024px) {

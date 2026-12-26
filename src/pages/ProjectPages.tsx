@@ -1,3 +1,4 @@
+import { useAdminListBudget } from '../hooks/useAdminListBudget'
 import { InfoNotice } from '../components/InfoNotice'
 import { Card } from '../components/ui/card'
 import { Button } from '../components/ui/button'
@@ -49,6 +50,7 @@ export function SettingsPage() {
 
 function PreviewSettingsPage() {
   const { products: membershipProducts, metadata, loading, error } = useMembers()
+  const listGroup = useAdminListBudget(true)
   function renderProducts() {
     if (error)
       return (
@@ -64,7 +66,14 @@ function PreviewSettingsPage() {
         </EmptyState>
       )
     return (
-      <div className="table-scroll">
+      <div
+        className="table-scroll"
+        data-admin-list="preview-settings"
+        data-admin-list-fit
+        role="region"
+        aria-label="미리보기 상품 목록"
+        tabIndex={0}
+      >
         <Table>
           <thead>
             <tr>
@@ -88,7 +97,7 @@ function PreviewSettingsPage() {
   }
 
   return (
-    <>
+    <div ref={listGroup} className="admin-list-group">
       <PageHeading eyebrow="SETTINGS" title="기본 설정" />
       <Card asChild>
         <section className="panel">
@@ -138,7 +147,7 @@ function PreviewSettingsPage() {
           </EmptyState>
         </section>
       </Card>
-    </>
+    </div>
   )
 }
 

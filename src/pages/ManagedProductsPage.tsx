@@ -1,3 +1,4 @@
+import { useAdminListBudget } from '../hooks/useAdminListBudget'
 import { EmptyState } from '../components/shared'
 import { TruncatedText } from '../components/TruncatedText'
 import { AdminMutationFeedback } from '../components/AdminMutationFeedback'
@@ -373,7 +374,14 @@ function ProductCatalog() {
         <EmptyState title="등록된 상품이 없습니다.">상품 등록을 눌러주세요.</EmptyState>
       )}
       <div className="settings-list-table">
-        <div className="table-scroll" role="region" aria-label="회원권 상품 표 스크롤" tabIndex={0}>
+        <div
+          className="table-scroll"
+          data-admin-list="settings-products"
+          data-admin-list-fit
+          role="region"
+          aria-label="회원권 상품 표 스크롤"
+          tabIndex={0}
+        >
           <Table aria-label="회원권 상품 목록">
             <thead>
               <tr>
@@ -428,6 +436,7 @@ function ProductCatalog() {
 
 /** 탭은 표시만 바꾸고 두 목록의 조회·초안은 같은 권한 범위 안에서 유지한다. */
 function SettingsWorkspace() {
+  const listGroup = useAdminListBudget(true)
   const prefix = useId()
   const [selectedTab, setSelectedTab] = useState<SettingsTab>('products')
   const tabButtons = useRef(new Map<SettingsTab, HTMLButtonElement>())
@@ -448,7 +457,7 @@ function SettingsWorkspace() {
     tabButtons.current.get(tab.id)?.focus()
   }
   return (
-    <div className="settings-workspace">
+    <div ref={listGroup} className="admin-list-group settings-workspace">
       <PageHeading eyebrow="SETTINGS" title="기본 설정" />
       <TabsList className="settings-tabs" role="tablist" aria-label="기본 설정 보기">
         {settingsTabs.map((tab, index) => (

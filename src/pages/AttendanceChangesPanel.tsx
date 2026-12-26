@@ -99,7 +99,14 @@ export function AttendanceChangesPanel({
       )
     if (!state.result?.entries.length) return <p>저장된 출석 변경 이력이 없습니다.</p>
     return (
-      <div className="table-scroll" role="region" aria-label="출석 변경 이력 표" tabIndex={0}>
+      <div
+        className="table-scroll"
+        data-admin-list-fit
+        data-admin-list="member-attendance-changes"
+        role="region"
+        aria-label="출석 변경 이력 표"
+        tabIndex={0}
+      >
         <Table className="attendance-audit-table">
           <caption className="sr-only">출석 변경 이력</caption>
           <thead>

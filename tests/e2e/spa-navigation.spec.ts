@@ -398,7 +398,10 @@ test('접근 제한 화면은 보호 이동 중 제목과 안전한 포커스를
   }
 })
 
-test('계정에서 첫 지점으로 이동은 단일 확인과 포커스·스크롤을 유지한다', async ({ page }) => {
+test('낮은 창에서 계정에서 첫 지점으로 이동은 단일 확인과 포커스·스크롤을 유지한다', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 320 })
   const auth = await authentication(page)
   auth.state.session.admin.role = 'super_admin'
   const target = gate()

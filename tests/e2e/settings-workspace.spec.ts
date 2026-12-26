@@ -1,3 +1,4 @@
+import { verifyAdminListScroll } from './admin-list-scroll.ts'
 import { adminSaveRetryDialog } from './dialog-actions.ts'
 import { contrastRatio } from './colorContrast.js'
 import { deviceStates } from './device-fixtures.ts'
@@ -812,8 +813,12 @@ test('전체 상품과 태블릿의 마지막 행까지 표시하고 관리할 �
   const footer = page.getByRole('contentinfo')
   const bottom = (region: Locator) =>
     region.evaluate((element) => Math.round(element.getBoundingClientRect().bottom))
-  for (const width of [1280, 1440, 1920]) {
-    const height = width === 1440 ? 760 : 900
+  for (const { width, height } of [
+    { width: 820, height: 900 },
+    { width: 1280, height: 600 },
+    { width: 1440, height: 760 },
+    { width: 1920, height: 900 },
+  ]) {
     await page.setViewportSize({ width, height })
     await productsTab.click()
     const productBottom = await bottom(productPanel)
@@ -832,6 +837,20 @@ test('전체 상품과 태블릿의 마지막 행까지 표시하고 관리할 �
   const devicesTable = page.getByRole('table', { name: '출석 태블릿 목록' })
   await expect(devicesTable.locator('tbody tr')).toHaveCount(27)
   const deviceScroll = page.getByRole('region', { name: '출석 태블릿 표 스크롤' })
+  await verifyAdminListScroll(
+    page,
+    'settings-devices',
+    devicesTable.locator('tbody tr').last(),
+    'list',
+  )
+  await productsTab.click()
+  await verifyAdminListScroll(
+    page,
+    'settings-products',
+    productsTable.locator('tbody tr').last(),
+    'list',
+  )
+
   const touch = await page.context().newCDPSession(page)
   await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true })
   try {
@@ -906,13 +925,34 @@ test('전체 상품과 태블릿의 마지막 행까지 표시하고 관리할 �
     await touch.send('Emulation.setTouchEmulationEnabled', { enabled: false })
     await touch.detach()
   }
+  await page.setViewportSize({ width: 1280, height: 360 })
+  await expectNoHorizontalOverflow(page)
+  await verifyAdminListScroll(
+    page,
+    'settings-devices',
+    devicesTable.locator('tbody tr').last(),
+    'page-and-list',
+  )
+  await productsTab.click()
+  await verifyAdminListScroll(
+    page,
+    'settings-products',
+    productsTable.locator('tbody tr').last(),
+    'page-and-list',
+  )
+  await devicesTab.click()
   for (const viewport of [
-    { width: 1280, height: 480 },
     { width: 320, height: 844 },
     { width: 390, height: 844 },
   ]) {
     await page.setViewportSize(viewport)
     await expectNoHorizontalOverflow(page)
+    await verifyAdminListScroll(
+      page,
+      'settings-devices',
+      devicesTable.locator('tbody tr').last(),
+      'page',
+    )
     expect(await deviceScroll.evaluate((element) => element.scrollHeight)).toBeLessThanOrEqual(
       await deviceScroll.evaluate((element) => element.clientHeight),
     )

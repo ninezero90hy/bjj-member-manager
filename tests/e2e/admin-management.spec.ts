@@ -1,3 +1,4 @@
+import { verifyAdminListScroll } from './admin-list-scroll.ts'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import type { AdminSession } from '../../src/domain/admin.ts'
@@ -425,6 +426,17 @@ for (const { width, height } of [
     await page.route('**/api/admin/admins', (route) => route.fulfill({ json: directory }))
     await page.goto('/admin/accounts')
     const openers = page.getByRole('button', { name: '동명이인 승인 설정' })
+    const registered = page.getByRole('button', { name: '동명이인 권한 설정' })
+    const flow = width === 1280 ? 'list' : 'page'
+    await verifyAdminListScroll(page, 'account-requests', openers.last(), flow)
+    await verifyAdminListScroll(page, 'account-registered', registered.last(), flow)
+    if (width === 1280) {
+      await page.setViewportSize({ width, height: 320 })
+      await verifyAdminListScroll(page, 'account-requests', openers.last(), 'page-and-list')
+      await verifyAdminListScroll(page, 'account-registered', registered.last(), 'page-and-list')
+      await page.setViewportSize({ width, height })
+    }
+
     await openers.first().focus()
     await page.keyboard.press('Enter')
     const dialog = page.getByRole('dialog', { name: '관리자 승인' })
