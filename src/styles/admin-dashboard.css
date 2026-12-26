@@ -8,7 +8,9 @@
 .dashboard-expiry-lists[data-recent='false'] .dashboard-expiry-scroll {
   height: var(--admin-list-height, auto);
 }
-.dashboard-expiry-lists .dashboard-expiry-empty {
+.dashboard-expiry-lists[data-recent] .dashboard-expiry-empty {
+  height: auto;
+  max-block-size: none;
   overflow: visible;
 }
 .dashboard-expiry-panel .dashboard-expiry-table {

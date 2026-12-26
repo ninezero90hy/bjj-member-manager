@@ -1,3 +1,4 @@
+import { MINIMUM_ADMIN_LIST_HEIGHT } from '../hooks/useAdminListBudget'
 import { TruncatedText } from '../components/TruncatedText'
 import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../domain/membershipProductTerms'
 import { AdminStatusBadge } from '../components/shared'
@@ -340,7 +341,7 @@ export function AttendanceSummaryPanel({
         (space.getBoundingClientRect().top + window.scrollY) -
         footer.getBoundingClientRect().height -
         bottomSpacing
-      space.toggleAttribute('data-list-document-flow', height < 88)
+      space.toggleAttribute('data-list-document-flow', height < MINIMUM_ADMIN_LIST_HEIGHT)
       const next = `${height}px`
       if (space.style.getPropertyValue('--attendance-available-height') !== next)
         space.style.setProperty('--attendance-available-height', next)

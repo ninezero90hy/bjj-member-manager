@@ -1846,43 +1846,8 @@ body .settings-device-register:hover:not(:disabled) {
   outline-offset: -3px;
 }
 
-/* 상단 탐색과 작업 버튼은 그대로 두고 내용이 긴 표만 바닥글 위에서 스크롤한다. */
-@media (min-width: 761px) and (min-height: 650px) {
-  .admin-shell:has(.settings-workspace) {
-    height: 100dvh;
-    min-height: 100dvh;
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-
-  .admin-shell:has(.settings-workspace) .page-content,
-  .page-content > div:has(> .settings-workspace),
-  .settings-workspace,
-  .settings-workspace .settings-tabpanel:not([hidden]),
-  .settings-workspace .settings-list {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-height: 0;
-  }
-
-  .admin-shell:has(.settings-workspace) .footer,
-  .settings-workspace > :is(.page-heading, .settings-tabs),
-  .settings-workspace .settings-list > :not(.settings-list-table) {
-    flex-shrink: 0;
-  }
-
-  .settings-workspace .settings-list-table {
-    flex: 1;
-    min-height: 0;
-  }
-
-  .settings-workspace .settings-list-table > .table-scroll {
-    height: 100%;
-  }
-
-  .settings-workspace .settings-list .table-scroll {
-    overflow: auto;
-    overscroll-behavior-y: contain;
+@media (min-width: 761px) {
+  .settings-workspace [data-admin-list-fit] {
     scroll-padding-block: 44px 6px;
   }
 

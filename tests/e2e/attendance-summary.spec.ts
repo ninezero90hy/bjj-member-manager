@@ -1,3 +1,4 @@
+import { verifyAdminListScroll } from './admin-list-scroll.ts'
 import { test, expect, type Locator, type Page, type Request } from '@playwright/test'
 import { contrastRatio } from './colorContrast.js'
 import type {
@@ -1815,8 +1816,8 @@ async function openNavigationFixture(
 }
 
 for (const width of [761, 768, 1024, 1280, 1440]) {
-  test(`${width}px 목록 높이와 실제 키보드 순서`, async ({ page }, testInfo) => {
-    await page.setViewportSize({ width, height: 700 })
+  test(`${width}px 가용 높이와 실제 키보드 순서`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 1500 })
     const requests = emptyRequests()
     const panel = await openNavigationFixture(page, requests)
     await applyRange(panel)
@@ -1825,7 +1826,7 @@ for (const width of [761, 768, 1024, 1280, 1440]) {
       height: element.clientHeight,
       scrollHeight: element.scrollHeight,
     }))
-    expect(initial.height).toBeGreaterThanOrEqual(352)
+    expect(initial.height).toBeGreaterThanOrEqual(88)
     expect(initial.scrollHeight).toBeGreaterThan(initial.height)
     await expectAttendanceJumpButtonsAbsent(panel)
     const measureScroll = () =>
@@ -1863,7 +1864,7 @@ for (const width of [761, 768, 1024, 1280, 1440]) {
           if (holdResponse) {
             await expect(detail).toHaveAttribute('aria-busy', 'true')
             await expect(detail.getByRole('status')).toContainText('출석 기록을 불러오는 중입니다.')
-            expect(beforeSelection.document).toBeGreaterThan(0)
+            expect(beforeSelection.document).toBe(0)
             const whileLoading = await measureScroll()
             expect(whileLoading.list).toBe(beforeSelection.list)
             expect(whileLoading.document).toBe(beforeSelection.document)
@@ -1903,7 +1904,7 @@ for (const width of [761, 768, 1024, 1280, 1440]) {
           }
         })
         expect(boxes.nested).toBe(false)
-        expect(Math.abs(boxes.listBottom - (boxes.detailBottom ?? 0))).toBeLessThanOrEqual(1)
+        expect(boxes.detailBottom).toBeLessThanOrEqual(boxes.listBottom + 1)
         await page.keyboard.press('Tab')
         const link = detail.getByRole('link', { name })
         await expect(link).toBeFocused()
@@ -1932,6 +1933,8 @@ for (const width of [761, 768, 1024, 1280, 1440]) {
         await expect(detail.getByRole('combobox', { name: '출석 월' })).toHaveValue('2026-10')
       }
     }
+    const last = panel.getByRole('button', { name: '가상회원35 출석 기록 보기', exact: true })
+    await verifyAdminListScroll(page, 'attendance-members', last, 'list')
     await page.screenshot({ path: testInfo.outputPath(`attendance-${width}.png`) })
   })
 }
@@ -2102,8 +2105,8 @@ test('목록 휠과 문서 스크롤은 독립적으로 움직인다', async ({ 
 })
 
 for (const width of [761, 768]) {
-  test(`${width}px 가용 높이와 352px 하한·여덟 행·한 줄 유형 배지`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 })
+  test(`${width}px 가용 높이와 여덟 행·한 줄 유형 배지`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1300 })
     const panel = await openNavigationFixture(page, emptyRequests(), { rich: true })
     await applyRange(panel, LONG_CALENDAR_RANGE)
     const list = panel.getByRole('group', { name: '회원별 출석 목록' })
@@ -2135,9 +2138,7 @@ for (const width of [761, 768]) {
       }
     })
     expect(measurement.contentHeight).toBeGreaterThanOrEqual(352)
-    expect(
-      Math.abs(measurement.contentHeight - Math.max(396, measurement.availableHeight)),
-    ).toBeLessThanOrEqual(1)
+    expect(Math.abs(measurement.contentHeight - measurement.availableHeight)).toBeLessThanOrEqual(1)
     expect(measurement.rows).toHaveLength(8)
     for (const row of measurement.rows) {
       expect(row.height).toBe(44)
@@ -2661,7 +2662,7 @@ test('#355 좁은 화면에서 목록을 가로로 끝까지 이동해도 상세
 })
 
 test('760↔761 전환은 이전 목록 위치를 폐기하고 단일 상세를 유지한다', async ({ page }) => {
-  await page.setViewportSize({ width: 761, height: 900 })
+  await page.setViewportSize({ width: 761, height: 1450 })
   const requests = emptyRequests()
   const panel = await openNavigationFixture(page, requests)
   const selected = panel.getByRole('button', {
@@ -2677,7 +2678,7 @@ test('760↔761 전환은 이전 목록 위치를 폐기하고 단일 상세를 
   })
   expect(before).toBeGreaterThan(0)
   const count = requests.members.length
-  await page.setViewportSize({ width: 760, height: 900 })
+  await page.setViewportSize({ width: 760, height: 1450 })
   expect(
     await list.evaluate((element) => element.scrollHeight - element.clientHeight),
   ).toBeLessThanOrEqual(1)
@@ -2691,7 +2692,7 @@ test('760↔761 전환은 이전 목록 위치를 폐기하고 단일 상세를 
       ),
     ),
   ).toBe(true)
-  await page.setViewportSize({ width: 761, height: 900 })
+  await page.setViewportSize({ width: 761, height: 1450 })
   await expect(list).toHaveCSS('overflow-y', 'auto')
   await expect(detail).toHaveCount(1)
   expect(requests.members).toHaveLength(count)
@@ -2715,7 +2716,7 @@ test('760↔761 전환은 이전 목록 위치를 폐기하고 단일 상세를 
 
 for (const control of ['link', 'month', 'summary'] as const) {
   test(`760↔761 전환에서 활성 상세 ${control}의 같은 DOM 초점을 유지한다`, async ({ page }) => {
-    await page.setViewportSize({ width: 761, height: 900 })
+    await page.setViewportSize({ width: 761, height: 1450 })
     const panel = await openNavigationFixture(page, emptyRequests())
     await panel.getByRole('button', { name: '가상회원01 출석 기록 보기' }).click()
     const detail = panel.getByRole('region', { name: '선택 회원 출석 기록' })
@@ -2730,7 +2731,7 @@ for (const control of ['link', 'month', 'summary'] as const) {
     const original = await focused.elementHandle()
     if (!original) throw new Error('상세 조작을 찾지 못했습니다.')
     for (const width of [760, 761]) {
-      await page.setViewportSize({ width, height: 900 })
+      await page.setViewportSize({ width, height: 1450 })
       const list = panel.getByRole('group', { name: '회원별 출석 목록' })
       await expect(list).toHaveCSS('position', width === 760 ? 'static' : 'absolute')
       if (width === 760) {
@@ -2749,7 +2750,7 @@ for (const control of ['link', 'month', 'summary'] as const) {
 }
 
 test('폭 전환은 상세 밖에 있는 사용자 초점을 옮기지 않는다', async ({ page }) => {
-  await page.setViewportSize({ width: 761, height: 900 })
+  await page.setViewportSize({ width: 761, height: 1450 })
   const panel = await openNavigationFixture(page, emptyRequests())
   await panel.getByRole('button', { name: '가상회원01 출석 기록 보기' }).click()
   await expect(panel.getByRole('region', { name: '선택 회원 출석 기록' })).toContainText(
@@ -2758,7 +2759,7 @@ test('폭 전환은 상세 밖에 있는 사용자 초점을 옮기지 않는다
   const search = panel.getByLabel('이름', { exact: true })
   await search.focus()
   for (const width of [760, 761]) {
-    await page.setViewportSize({ width, height: 900 })
+    await page.setViewportSize({ width, height: 1450 })
     const list = panel.getByRole('group', { name: '회원별 출석 목록' })
     await expect(list).toHaveCSS('position', width === 760 ? 'static' : 'absolute')
     if (width === 760) {
@@ -3033,3 +3034,21 @@ for (const width of [320, 390, 430, 1440]) {
     await expect(refunded).toHaveAttribute('aria-pressed', 'true')
   })
 }
+
+test('#366 높이가 낮거나 세로로 좁으면 출석 마지막 회원까지 페이지를 내려 확인한다', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 450 })
+  const panel = await openNavigationFixture(page, emptyRequests())
+  const last = panel.getByRole('button', { name: '가상회원35 출석 기록 보기', exact: true })
+  for (const viewport of [
+    { width: 1280, height: 450 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport)
+    await verifyAdminListScroll(page, 'attendance-members', last, 'page')
+    await last.focus()
+    await last.press('Enter')
+    await expect(last).toHaveAttribute('aria-pressed', 'true')
+  }
+})

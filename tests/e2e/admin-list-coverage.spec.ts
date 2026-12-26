@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs'
+import type { BranchPreviewData } from '../../src/domain/types.ts'
 import { expect, test } from '@playwright/test'
 import { verifyAdminListScroll } from './admin-list-scroll.ts'
 
@@ -31,7 +32,7 @@ test('#366 가상 관리자 목록에서도 같은 스크롤 기준을 확인한
   await page.setViewportSize({ width: 1920, height: 1600 })
   const today = '2026-10-07'
   await page.clock.install({ time: new Date(today + 'T00:00:00Z') })
-  const domain = {
+  const domain: BranchPreviewData = {
     branchId: 'rouge-suwon',
     metadata: {
       source: 'd1',

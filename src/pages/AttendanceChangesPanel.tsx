@@ -101,6 +101,7 @@ export function AttendanceChangesPanel({
     return (
       <div
         className="table-scroll"
+        data-admin-list-fit
         data-admin-list="member-attendance-changes"
         role="region"
         aria-label="출석 변경 이력 표"

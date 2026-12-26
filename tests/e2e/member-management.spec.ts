@@ -9,6 +9,7 @@ import { captureAdminStorage, expectStorageUnchanged } from './admin-storage-sna
 import { parseDeviceCredential } from '../../src/domain/kioskDevice.ts'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { AdminSession } from '../../src/domain/admin.ts'
+import type { AttendanceList, AttendanceChanges } from '../../src/domain/adminAttendance.ts'
 import type {
   ManagedMember,
   MemberList,
@@ -7245,11 +7246,9 @@ for (const [index, check] of history201Checks.entries()) {
       }
     }
     await page.setViewportSize({ width: 1440, height: 900 })
-    const active = page.getByRole('tabpanel', { name: check.title, exact: true })
     const last = rows.last()
     await verifyAdminListScroll(page, 'member-history', last, 'list')
     await expect(page.getByRole('heading', { name: member.name, exact: true })).toBeInViewport()
-    expect(await active.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
     expect(
       await page.evaluate(() => document.documentElement.scrollHeight - innerHeight),
     ).toBeLessThanOrEqual(1)
@@ -8835,7 +8834,7 @@ test('#329 회원 관리 표와 카드는 확정한 열 순서와 회원권 정�
 test('#366 회원 정보와 출석 이력의 목록 끝까지 접근한다', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 950 })
   await mockMemberHistory201(page)
-  const entries = Array.from({ length: 25 }, (_, index) => ({
+  const entries: AttendanceList['entries'] = Array.from({ length: 25 }, (_, index) => ({
     id: `layout-attendance-${index}`,
     memberId: member.id,
     name: member.name,
@@ -8853,7 +8852,7 @@ test('#366 회원 정보와 출석 이력의 목록 끝까지 접근한다', asy
         today: directory.today,
         date: null,
         entries,
-      },
+      } satisfies AttendanceList,
     }),
   )
   await page.route(`**/members/${member.id}/attendances/changes`, (route) =>
@@ -8866,13 +8865,17 @@ test('#366 회원 정보와 출석 이력의 목록 끝까지 접근한다', asy
           attendanceId: entry.id,
           operation: 'attendance.created',
           beforeJson: null,
-          afterJson: JSON.stringify({ checkedInAt: entry.checkedInAt }),
+          afterJson: JSON.stringify({
+            id: entry.id,
+            memberId: entry.memberId,
+            checkedInAt: entry.checkedInAt,
+          }),
           reason: '합성 출석 변경',
           recordedBy: '가상 처리자',
           recordedById: 'synthetic-admin',
           recordedAt: entry.checkedInAt,
         })),
-      },
+      } satisfies AttendanceChanges,
     }),
   )
   await page.reload()

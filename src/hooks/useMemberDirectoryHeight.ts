@@ -1,6 +1,6 @@
 import { useLayoutEffect, type RefObject } from 'react'
 
-const MINIMUM_MEMBER_RESULTS_HEIGHT = 88
+import { MINIMUM_ADMIN_LIST_HEIGHT } from './useAdminListBudget'
 
 /** 검색·상품·상태 툴바 아래부터 기존 하단 여백까지 회원 결과 공간을 확보한다. */
 export function useMemberDirectoryHeight(regionRef: RefObject<HTMLDivElement | null>) {
@@ -27,7 +27,7 @@ export function useMemberDirectoryHeight(regionRef: RefObject<HTMLDivElement | n
         (region.getBoundingClientRect().top + window.scrollY) -
         footer.getBoundingClientRect().height -
         after
-      if (height < MINIMUM_MEMBER_RESULTS_HEIGHT) {
+      if (height < MINIMUM_ADMIN_LIST_HEIGHT) {
         region.style.removeProperty('--member-results-height')
         return
       }

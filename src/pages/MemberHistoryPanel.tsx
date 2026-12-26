@@ -403,7 +403,7 @@ function HistoryTable<Row extends { id: string }>({
       <div
         className="table-scroll"
         data-admin-list="member-history"
-        data-admin-list-fit={managed ? undefined : true}
+        data-admin-list-fit
         role="region"
         aria-label={title + ' 표 스크롤'}
         tabIndex={0}

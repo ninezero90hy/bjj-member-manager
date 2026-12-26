@@ -49,6 +49,7 @@ import { MemberDetailWorkspace, type MemberDetailTab } from './MemberDetailWorks
 import type { HistoryTab } from './MemberHistoryPanel'
 import { PagePlaceholder } from '../components/PagePlaceholder'
 import { AttendanceProductFilter } from './AttendanceProductFilter'
+import { useAdminListBudget } from '../hooks/useAdminListBudget'
 import { useMemberDirectoryHeight } from '../hooks/useMemberDirectoryHeight'
 
 const DIRECTORY_COLUMNS: {
@@ -570,12 +571,13 @@ function ScopedManagedMemberDetailPage() {
   const detailScope = `${branch.id}:${memberId ?? ''}`
   const [selectedView, setSelectedView] = useState<{ scope: string; tab: MemberDetailTab }>()
   const { loading, error, result } = useManagedMembers(branch.id, DEFAULT_SEARCH, memberId)
+  const listGroup = useAdminListBudget(Boolean(result && 'member' in result) && !loading && !error)
   if (error) return <p role="alert">{error}</p>
   if (loading || !result || !('member' in result))
     return <PagePlaceholder label="회원 정보를 불러오는 중입니다." />
   const member = result.member
   return (
-    <div className="managed-member-detail">
+    <div ref={listGroup} className="admin-list-group managed-member-detail">
       <Link
         className="back-link"
         to={{

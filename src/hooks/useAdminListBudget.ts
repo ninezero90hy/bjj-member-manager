@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 
-const MINIMUM_LIST_HEIGHT = 88
+// 44px 표 머리글과 첫 행을 함께 볼 수 있는 높이다.
+export const MINIMUM_ADMIN_LIST_HEIGHT = 88
 const LIST_HEIGHT = '--admin-list-height'
 const LIST_SELECTOR = '[data-admin-list-fit]'
 
@@ -35,9 +36,10 @@ export function useAdminListBudget(enabled: boolean) {
     const footer = main.parentElement?.querySelector(':scope > .footer')
     const compact = window.matchMedia('(max-width: 760px)')
 
-    function fit() {
-      if (!group || !main) return
-      const lists = Array.from(group.querySelectorAll<HTMLElement>(LIST_SELECTOR))
+    const fit = () => {
+      const lists = Array.from(group.querySelectorAll<HTMLElement>(LIST_SELECTOR)).filter(
+        (list) => list.getClientRects().length > 0,
+      )
       if (!lists.length) return
       const groupHeight = group.getBoundingClientRect()
       const parallel =
@@ -54,7 +56,7 @@ export function useAdminListBudget(enabled: boolean) {
           listSpace,
       )
       const tracks = parallel ? 1 : lists.length
-      if (compact.matches || room < MINIMUM_LIST_HEIGHT * tracks) {
+      if (compact.matches || room < MINIMUM_ADMIN_LIST_HEIGHT * tracks) {
         lists.forEach((list) => setListHeight(list))
         return
       }
@@ -84,7 +86,7 @@ export function useAdminListBudget(enabled: boolean) {
       frame = window.requestAnimationFrame(fit)
     }
     const resize = new ResizeObserver(schedule)
-    const mutations = new MutationObserver(schedule)
+    const mutations = new MutationObserver(fit)
     for (const element of [
       main,
       group,
@@ -93,7 +95,7 @@ export function useAdminListBudget(enabled: boolean) {
     ]) {
       if (element) resize.observe(element)
     }
-    mutations.observe(main, { childList: true, subtree: true })
+    mutations.observe(main, { childList: true, subtree: true, attributeFilter: ['hidden'] })
     window.addEventListener('resize', schedule)
     fit()
     return () => {

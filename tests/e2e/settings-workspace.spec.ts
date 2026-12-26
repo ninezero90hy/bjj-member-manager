@@ -813,8 +813,12 @@ test('전체 상품과 태블릿의 마지막 행까지 표시하고 관리할 �
   const footer = page.getByRole('contentinfo')
   const bottom = (region: Locator) =>
     region.evaluate((element) => Math.round(element.getBoundingClientRect().bottom))
-  for (const width of [1280, 1440, 1920]) {
-    const height = width === 1440 ? 760 : 900
+  for (const { width, height } of [
+    { width: 820, height: 900 },
+    { width: 1280, height: 600 },
+    { width: 1440, height: 760 },
+    { width: 1920, height: 900 },
+  ]) {
     await page.setViewportSize({ width, height })
     await productsTab.click()
     const productBottom = await bottom(productPanel)
@@ -922,7 +926,7 @@ test('전체 상품과 태블릿의 마지막 행까지 표시하고 관리할 �
     await touch.detach()
   }
   for (const viewport of [
-    { width: 1280, height: 480 },
+    { width: 1280, height: 360 },
     { width: 320, height: 844 },
     { width: 390, height: 844 },
   ]) {
