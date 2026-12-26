@@ -90,7 +90,7 @@
   }
 }
 
-@media (min-width: 1100px) and (min-height: 740px) {
+@media (min-width: 761px) and (min-height: 740px) {
   .admin-shell:has(.managed-member-detail) {
     height: 100dvh;
     min-height: 100dvh;
@@ -172,6 +172,7 @@
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
+    overscroll-behavior-y: contain;
   }
 }
 
@@ -260,10 +261,6 @@
     grid-template-columns:
       minmax(max(180px, min(34rem, calc(100% - var(--attendance-detail-space)))), 0.7fr)
       minmax(0, 1.3fr);
-  }
-
-  .attendance-calendar-list-area {
-    min-height: max(396px, var(--attendance-available-height, 352px));
   }
 }
 @media (800px <= width < 1024px) {

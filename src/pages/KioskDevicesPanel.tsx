@@ -370,6 +370,7 @@ export function KioskDevicesPanel() {
       )}
       <div
         className="table-scroll settings-list-table"
+        data-admin-list="settings-devices"
         role="region"
         aria-label="출석 태블릿 표 스크롤"
         tabIndex={0}

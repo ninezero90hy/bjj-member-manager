@@ -89,7 +89,12 @@ export function DashboardRecentExpiryPanel({ members, today, adminPath, pending 
           {visibleMembers.length === 0 ? (
             <EmptyState title="최근 30일 내 만료된 회원이 없습니다" />
           ) : (
-            <div key={selected} className="dashboard-recent-expiry-list">
+            <div
+              key={selected}
+              className="dashboard-recent-expiry-list"
+              data-admin-list="dashboard-recent"
+              data-admin-list-fit
+            >
               <DashboardExpiryTable
                 members={visibleMembers}
                 today={today}

@@ -1,4 +1,5 @@
 import { BusinessStatusBadge } from '../components/ui/badge'
+import { useAdminListBudget } from '../hooks/useAdminListBudget'
 import { MemberSortControl } from '../components/MemberSortControl'
 import { useMemberSort } from '../hooks/useMemberSort'
 import { effectiveMemberSort, sortEndDate, sortMembers } from '../domain/memberSort'
@@ -25,6 +26,7 @@ function PreviewDashboardPage() {
   const branch = useBranch()
   const adminPath = `/admin/${branch.slug}`
   const { members, loading, error, today } = useMembers()
+  const listGroup = useAdminListBudget(!error)
   const activeMembers = members.filter((member) => getMembershipStatus(member, today) === 'active')
   const expiringMembers = activeMembers.filter(
     (member) => member.membership && daysUntil(member.membership.endDate, today) <= 7,
@@ -40,7 +42,11 @@ function PreviewDashboardPage() {
     if (loading) return <p className="muted">회원 정보를 불러오는 중입니다.</p>
     if (expiringMembers.length)
       return (
-        <div className="member-summary-list">
+        <div
+          className="member-summary-list"
+          data-admin-list="preview-dashboard"
+          data-admin-list-fit
+        >
           {sorted.map((member) => (
             <Link
               key={member.id}
@@ -80,7 +86,7 @@ function PreviewDashboardPage() {
     )
   }
   return (
-    <>
+    <div ref={listGroup} className="admin-list-group">
       <PageHeading eyebrow="GYM OVERVIEW" title="도장 현황" />
       <div className="stats-grid">
         <Card asChild>
@@ -153,6 +159,6 @@ function PreviewDashboardPage() {
         <StatusBadge status="active" />
         현재 회원권의 날짜와 휴회 여부로 상태를 계산합니다.
       </p>
-    </>
+    </div>
   )
 }

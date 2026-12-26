@@ -41,6 +41,21 @@
   box-shadow: inset 3px 0 var(--ui-primary);
 }
 
+.admin-list-group {
+  display: flow-root;
+}
+
+[data-admin-list-fit] {
+  max-block-size: var(--admin-list-height, none);
+}
+
+@media (min-width: 761px) {
+  [data-admin-list-fit] {
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+}
+
 .admin-main .page-content {
   padding-block: 28px 36px;
 }

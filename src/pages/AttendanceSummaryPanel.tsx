@@ -335,13 +335,12 @@ export function AttendanceSummaryPanel({
           Number.parseFloat(style.marginBottom)
         ancestor = ancestor.parentElement
       }
-      const height = Math.max(
-        352,
+      const height =
         window.innerHeight -
-          (space.getBoundingClientRect().top + window.scrollY) -
-          footer.getBoundingClientRect().height -
-          bottomSpacing,
-      )
+        (space.getBoundingClientRect().top + window.scrollY) -
+        footer.getBoundingClientRect().height -
+        bottomSpacing
+      space.toggleAttribute('data-list-document-flow', height < 88)
       const next = `${height}px`
       if (space.style.getPropertyValue('--attendance-available-height') !== next)
         space.style.setProperty('--attendance-available-height', next)
@@ -361,6 +360,7 @@ export function AttendanceSummaryPanel({
       window.cancelAnimationFrame(resizeFrame)
       window.removeEventListener('resize', update)
       space.style.removeProperty('--attendance-available-height')
+      space.removeAttribute('data-list-document-flow')
     }
   }, [desktop, enabled, result, spaceRef])
 
@@ -540,6 +540,7 @@ export function AttendanceSummaryPanel({
           <div
             ref={attachList}
             className="attendance-calendar-members"
+            data-admin-list="attendance-members"
             role="group"
             aria-label="회원별 출석 목록"
             onWheel={() => {

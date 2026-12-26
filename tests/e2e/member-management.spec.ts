@@ -1,3 +1,4 @@
+import { verifyAdminListScroll } from './admin-list-scroll.ts'
 import { expectMemberPhone, fillMemberPhone, memberPhoneMiddle } from './member-phone-field.ts'
 import { expectMissingReason, expectRequiredReason } from './required-reason.ts'
 import { observeKioskSounds } from './kiosk-sound-fixture.ts'
@@ -7246,8 +7247,7 @@ for (const [index, check] of history201Checks.entries()) {
     await page.setViewportSize({ width: 1440, height: 900 })
     const active = page.getByRole('tabpanel', { name: check.title, exact: true })
     const last = rows.last()
-    await last.scrollIntoViewIfNeeded()
-    await expect(last).toBeInViewport()
+    await verifyAdminListScroll(page, 'member-history', last, 'list')
     await expect(page.getByRole('heading', { name: member.name, exact: true })).toBeInViewport()
     expect(await active.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
     expect(
@@ -8830,4 +8830,71 @@ test('#329 회원 관리 표와 카드는 확정한 열 순서와 회원권 정�
   await expect(name).toHaveCSS('outline-style', 'solid')
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(new RegExp('/members/' + sessions.id + '$'))
+})
+
+test('#366 회원 정보와 출석 이력의 목록 끝까지 접근한다', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 950 })
+  await mockMemberHistory201(page)
+  const entries = Array.from({ length: 25 }, (_, index) => ({
+    id: `layout-attendance-${index}`,
+    memberId: member.id,
+    name: member.name,
+    attendanceDate: history201PeriodDate(String(index)),
+    checkedInAt: `${history201PeriodDate(String(index))}T09:00:00.000Z`,
+    source: 'admin',
+    reason: '합성 출석',
+    version: 1,
+  }))
+  await page.route(`**/members/${member.id}/attendances`, (route) =>
+    route.fulfill({
+      json: {
+        branchId: member.branchId,
+        memberId: member.id,
+        today: directory.today,
+        date: null,
+        entries,
+      },
+    }),
+  )
+  await page.route(`**/members/${member.id}/attendances/changes`, (route) =>
+    route.fulfill({
+      json: {
+        branchId: member.branchId,
+        memberId: member.id,
+        entries: entries.map((entry) => ({
+          id: `change-${entry.id}`,
+          attendanceId: entry.id,
+          operation: 'attendance.created',
+          beforeJson: null,
+          afterJson: JSON.stringify({ checkedInAt: entry.checkedInAt }),
+          reason: '합성 출석 변경',
+          recordedBy: '가상 처리자',
+          recordedById: 'synthetic-admin',
+          recordedAt: entry.checkedInAt,
+        })),
+      },
+    }),
+  )
+  await page.reload()
+  const info = page.getByRole('tab', { name: '회원 정보', exact: true })
+  const attendance = page.getByRole('tab', { name: '출석', exact: true })
+  const changes = page.getByRole('tab', { name: '출석 변경 이력', exact: true })
+  const entryRows = page.getByRole('table', { name: '출석 기록', exact: true }).locator('tbody tr')
+  const changeRows = page
+    .getByRole('table', { name: '출석 변경 이력', exact: true })
+    .locator('tbody tr')
+  await info.click()
+  const infoRows = page
+    .getByRole('table', { name: '회원 정보 변경 내역', exact: true })
+    .locator('tbody')
+  await expect(infoRows).toHaveCount(201)
+  await verifyAdminListScroll(page, 'member-changes', infoRows.last(), 'list')
+  await attendance.click()
+  await expect(entryRows).toHaveCount(25)
+  await verifyAdminListScroll(page, 'member-attendance', entryRows.last(), 'list')
+  await changes.click()
+  await expect(changeRows).toHaveCount(25)
+  await verifyAdminListScroll(page, 'member-attendance-changes', changeRows.last(), 'list')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await verifyAdminListScroll(page, 'member-attendance-changes', changeRows.last(), 'page')
 })

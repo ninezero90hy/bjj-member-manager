@@ -1,3 +1,4 @@
+import { verifyAdminListScroll } from './admin-list-scroll.ts'
 import { adminSaveRetryDialog } from './dialog-actions.ts'
 import { contrastRatio } from './colorContrast.js'
 import { deviceStates } from './device-fixtures.ts'
@@ -832,6 +833,20 @@ test('전체 상품과 태블릿의 마지막 행까지 표시하고 관리할 �
   const devicesTable = page.getByRole('table', { name: '출석 태블릿 목록' })
   await expect(devicesTable.locator('tbody tr')).toHaveCount(27)
   const deviceScroll = page.getByRole('region', { name: '출석 태블릿 표 스크롤' })
+  await verifyAdminListScroll(
+    page,
+    'settings-devices',
+    devicesTable.locator('tbody tr').last(),
+    'list',
+  )
+  await productsTab.click()
+  await verifyAdminListScroll(
+    page,
+    'settings-products',
+    productsTable.locator('tbody tr').last(),
+    'list',
+  )
+
   const touch = await page.context().newCDPSession(page)
   await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true })
   try {
@@ -913,6 +928,12 @@ test('전체 상품과 태블릿의 마지막 행까지 표시하고 관리할 �
   ]) {
     await page.setViewportSize(viewport)
     await expectNoHorizontalOverflow(page)
+    await verifyAdminListScroll(
+      page,
+      'settings-devices',
+      devicesTable.locator('tbody tr').last(),
+      'page',
+    )
     expect(await deviceScroll.evaluate((element) => element.scrollHeight)).toBeLessThanOrEqual(
       await deviceScroll.evaluate((element) => element.clientHeight),
     )

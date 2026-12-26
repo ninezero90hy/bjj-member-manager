@@ -430,6 +430,7 @@ export function ManagedMembersPage() {
     return (
       <div
         className="table-scroll member-directory-scroll"
+        data-admin-list="member-directory"
         role="region"
         aria-label="회원 목록 표"
         tabIndex={0}

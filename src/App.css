@@ -1847,7 +1847,7 @@ body .settings-device-register:hover:not(:disabled) {
 }
 
 /* 상단 탐색과 작업 버튼은 그대로 두고 내용이 긴 표만 바닥글 위에서 스크롤한다. */
-@media (min-width: 1025px) and (min-height: 650px) {
+@media (min-width: 761px) and (min-height: 650px) {
   .admin-shell:has(.settings-workspace) {
     height: 100dvh;
     min-height: 100dvh;

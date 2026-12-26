@@ -47,6 +47,7 @@ function MemberChangeTable({ entries }: { entries: MemberChange[] }) {
   return (
     <div
       className="table-scroll member-change-table-scroll"
+      data-admin-list="member-changes"
       role="region"
       aria-label="회원 정보 변경 내역 표"
       tabIndex={0}

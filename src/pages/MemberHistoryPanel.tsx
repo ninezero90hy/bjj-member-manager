@@ -400,7 +400,14 @@ function HistoryTable<Row extends { id: string }>({
       <h3 ref={headingRef} tabIndex={headingRef ? -1 : undefined}>
         {title}
       </h3>
-      <div className="table-scroll" role="region" aria-label={title + ' 표 스크롤'} tabIndex={0}>
+      <div
+        className="table-scroll"
+        data-admin-list="member-history"
+        data-admin-list-fit={managed ? undefined : true}
+        role="region"
+        aria-label={title + ' 표 스크롤'}
+        tabIndex={0}
+      >
         <Table>
           <caption className="sr-only">{title}</caption>
           <thead>

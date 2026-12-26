@@ -8,14 +8,14 @@ import { Link, useNavigation } from 'react-router'
 import { EmptyState, PageHeading } from '../components/shared'
 import { useBranch } from '../hooks/useBranch'
 import { useAdminDashboard } from '../hooks/useAdminDashboard'
-import { useDashboardAvailableHeight } from '../hooks/useDashboardAvailableHeight'
+import { useAdminListBudget } from '../hooks/useAdminListBudget'
 
 /** 인증 홈에서 출석·회원권 집계와 만료 예정 회원의 상세·연장 링크를 표시한다. */
 export function ManagedDashboardPage() {
   const branch = useBranch()
   const navigation = useNavigation()
   const { result, loading, error } = useAdminDashboard(branch.id)
-  const panelRef = useDashboardAvailableHeight(Boolean(result))
+  const listGroup = useAdminListBudget(Boolean(result))
   const pending = navigation.state !== 'idle'
   const { sort, setSort } = useMemberSort()
   const effectiveSort = effectiveMemberSort(result?.members ?? [], sort, { expiryDefault: true })
@@ -68,12 +68,12 @@ export function ManagedDashboardPage() {
           </div>
           <div className="dashboard-expiry-layout">
             <div
-              className="dashboard-expiry-lists"
+              ref={listGroup}
+              className="admin-list-group dashboard-expiry-lists"
               data-recent={Boolean(result.recentlyExpiredMembers)}
             >
               <Card asChild>
                 <section
-                  ref={panelRef}
                   className="panel dashboard-expiry-panel"
                   aria-label="만료 예정 회원"
                   aria-busy={pending}
@@ -98,6 +98,8 @@ export function ManagedDashboardPage() {
                     expiryDefault
                   />
                   <div
+                    data-admin-list="dashboard-upcoming"
+                    data-admin-list-fit
                     className={`dashboard-expiry-scroll${result.members.length === 0 ? ' dashboard-expiry-empty' : ''}`}
                   >
                     {!result.members.length && (

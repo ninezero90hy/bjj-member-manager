@@ -22,13 +22,15 @@ export function useMemberDirectoryHeight(regionRef: RefObject<HTMLDivElement | n
         Number.parseFloat(style.marginBottom) +
         Number.parseFloat(getComputedStyle(main).paddingBottom)
       // 낮은 창에서도 표 머리글과 한 행에 접근할 최소 공간은 문서 흐름에 남긴다.
-      const height = Math.max(
-        MINIMUM_MEMBER_RESULTS_HEIGHT,
+      const height =
         window.innerHeight -
-          (region.getBoundingClientRect().top + window.scrollY) -
-          footer.getBoundingClientRect().height -
-          after,
-      )
+        (region.getBoundingClientRect().top + window.scrollY) -
+        footer.getBoundingClientRect().height -
+        after
+      if (height < MINIMUM_MEMBER_RESULTS_HEIGHT) {
+        region.style.removeProperty('--member-results-height')
+        return
+      }
       const next = `${height}px`
       if (region.style.getPropertyValue('--member-results-height') !== next)
         region.style.setProperty('--member-results-height', next)

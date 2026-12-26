@@ -1,3 +1,4 @@
+import { useAdminListBudget } from '../hooks/useAdminListBudget'
 import { InfoNotice } from '../components/InfoNotice'
 import { MemberSortControl } from '../components/MemberSortControl'
 import { useMemberSort } from '../hooks/useMemberSort'
@@ -49,6 +50,7 @@ function PreviewMembersPage() {
   const location = useLocation()
   const adminPath = `/admin/${branch.slug}`
   const { members, loading, error, today } = useMembers()
+  const listGroup = useAdminListBudget(true)
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<MembershipStatus | 'all'>('all')
   const normalizedQuery = query.trim().replace(/-/g, '').toLowerCase()
@@ -84,6 +86,8 @@ function PreviewMembersPage() {
     return (
       <div
         className="table-scroll member-directory-scroll"
+        data-admin-list="preview-members"
+        data-admin-list-fit
         role="region"
         aria-label="회원 목록 표"
         tabIndex={0}
@@ -156,7 +160,7 @@ function PreviewMembersPage() {
   }
 
   return (
-    <div className="member-directory">
+    <div ref={listGroup} className="admin-list-group member-directory">
       <PageHeading
         eyebrow="MEMBERS"
         title="회원 관리"
@@ -224,6 +228,7 @@ function PreviewMemberDetailPage() {
   const { memberId } = useParams()
   const { members, products, loading, error, today } = useMembers()
   const member = members.find((item) => item.id === memberId)
+  const listGroup = useAdminListBudget(Boolean(member) && !loading && !error)
   if (loading) return <p role="status">회원 정보를 불러오는 중입니다.</p>
   if (error) return <p role="alert">{error}</p>
   if (!member)
@@ -234,7 +239,7 @@ function PreviewMemberDetailPage() {
     )
   const status = getMembershipStatus(member, today)
   return (
-    <>
+    <div ref={listGroup} className="admin-list-group">
       <Link className="back-link" to={list}>
         <ArrowLeft size={16} aria-hidden="true" />
         회원 목록
@@ -305,7 +310,7 @@ function PreviewMemberDetailPage() {
         memberId={member.id}
         currentPeriodId={member.membership?.id}
       />
-    </>
+    </div>
   )
 }
 
@@ -320,7 +325,7 @@ function MembershipProductsPreview({
         <h2>회원권 상품</h2>
         <span className="preview-tag">가상 상품</span>
       </div>
-      <dl className="detail-list">
+      <dl className="detail-list" data-admin-list="preview-member-products" data-admin-list-fit>
         {membershipProducts.map((product) => (
           <div key={product.id}>
             <dt>{product.name}</dt>
