@@ -20,6 +20,7 @@ import { readAdminAttendance } from '../workers/attendance/admin-queries.ts'
 import { createAdminAccountStore } from '../workers/auth/accounts.ts'
 import { createAdminManagementStore } from '../workers/auth/management.ts'
 import { createAdminSessionStore } from '../workers/auth/sessions.ts'
+import { sessionCsrf } from '../workers/auth/access.ts'
 import { adminDashboardResponse } from '../workers/dashboard/router.ts'
 import { parseAdminDashboard } from '../src/domain/adminDashboard.ts'
 import assert from 'node:assert/strict'
@@ -674,6 +675,106 @@ export async function verifyAdminDashboardMutations(database: D1Database, actor:
   )
 }
 
+async function verifyExpirySettings(database: D1Database, actor: MemberActor, other: MemberActor) {
+  const origin = 'http://localhost:5173'
+  const environment = {
+    APP_ENV: 'test',
+    AUTH_ENABLED: 'true',
+    AUTH_ORIGIN: origin,
+    GOOGLE_CLIENT_ID: 'synthetic-local-client',
+    TEST_TODAY: '2026-12-26',
+    DB: database,
+  }
+  const csrf = await sessionCsrf(actor.credential)
+  const path = (branchId: string) => `/api/admin/dojos/${branchId}/dashboard`
+  const request = (
+    resource: string,
+    current: MemberActor,
+    input?: { days: unknown; key: string; csrf?: string },
+  ) =>
+    adminDashboardResponse(
+      new Request(origin + resource, {
+        method: input ? 'PUT' : 'GET',
+        headers: {
+          Origin: origin,
+          Cookie: `bjj_admin=${current.credential}`,
+          'X-Bjj-Request': '1',
+          'X-Bjj-Admin-Version': String(current.version),
+          ...(input && {
+            'Content-Type': 'application/json',
+            'Idempotency-Key': input.key,
+            'X-CSRF-Token': input.csrf ?? csrf,
+          }),
+        },
+        body: input ? JSON.stringify({ days: input.days }) : undefined,
+      }),
+      environment,
+      { now: () => new Date(ATTENDANCE_NOW) },
+    )
+  const settings = `${path(DOJO)}/expiry-settings`
+  const foreign = `${path('rouge-gwangju')}/expiry-settings`
+  const save = (days: unknown, key = crypto.randomUUID()) => request(settings, actor, { days, key })
+  assert.deepEqual(await (await request(settings, actor)).json(), { branchId: DOJO, days: 7 })
+  assert.equal((await request(foreign, actor, { days: 30, key: crypto.randomUUID() })).status, 403)
+  assert.equal(
+    (await request(settings, actor, { days: 14, key: crypto.randomUUID(), csrf: '' })).status,
+    403,
+  )
+  for (const invalid of [undefined, null, 0, 31, 1.5, '14'])
+    assert.equal((await save(invalid)).status, 400)
+
+  await assert.rejects(
+    database.prepare('UPDATE dojos SET dashboard_expiry_days = 1.5 WHERE id = ?').bind(DOJO).run(),
+    /CHECK constraint failed|SQLITE_CONSTRAINT_DATATYPE/,
+  )
+  assert.deepEqual(await (await request(settings, actor)).json(), { branchId: DOJO, days: 7 })
+
+  const fixtureIds = new Map<string, string>()
+  for (const end of ['2026-12-26', '2027-01-02', '2027-01-09', '2027-01-10']) {
+    const fixture = await attendanceFixture(database, actor)
+    await database
+      .prepare('UPDATE membership_periods SET start_date=?, end_date=? WHERE id=?')
+      .bind(environment.TEST_TODAY, end, fixture.periodId)
+      .run()
+    fixtureIds.set(end, fixture.memberId)
+  }
+  async function dashboard(current: MemberActor, through: string, count: number) {
+    const response = await request(path(DOJO), current)
+    assert.equal(response.status, 200)
+    const result = parseAdminDashboard(await response.json(), DOJO)
+    assert.equal(result.expiryThrough, through)
+    assert.equal(result.expiringCount, result.members.length)
+    assert.deepEqual(
+      result.members.map(({ id }) => id).filter((id) => [...fixtureIds.values()].includes(id)),
+      [...fixtureIds.values()].slice(0, count),
+    )
+  }
+  await dashboard(actor, '2027-01-02', 2)
+  const key = crypto.randomUUID()
+  assert.deepEqual(await (await save(14, key)).json(), { branchId: DOJO, days: 14 })
+  await dashboard(other, '2027-01-09', 3)
+  assert.deepEqual(await (await request(settings, other)).json(), { branchId: DOJO, days: 14 })
+  assert.deepEqual(await (await request(foreign, other)).json(), {
+    branchId: 'rouge-gwangju',
+    days: 7,
+  })
+  assert.equal((await save(30)).status, 200)
+  await dashboard(actor, '2027-01-25', 4)
+  assert.equal((await save(1)).status, 200)
+  assert.equal((await save(14, key)).status, 200)
+  await dashboard(actor, '2026-12-27', 1)
+  assert.equal((await save(7)).status, 200)
+  for (const memberId of fixtureIds.values()) {
+    await database
+      .prepare('UPDATE members SET withdrawn_at=? WHERE id=?')
+      .bind(ATTENDANCE_NOW, memberId)
+      .run()
+  }
+  console.log(
+    '지점별 만료 기간 API·D1 기본값, 권한·CSRF, 지점 격리, 14일 집계 경계와 멱등 재전송 통과.',
+  )
+}
+
 /** 현재 권한·서버 한국 자정·미리보기 차단·DB 실패와 HTTP 입력 계약을 확인한다. */
 export async function verifyAdminDashboardHttp(database: D1Database, rootActor: MemberActor) {
   const origin = 'http://localhost:5173'
@@ -784,6 +885,7 @@ export async function verifyAdminDashboardHttp(database: D1Database, rootActor: 
     ).status,
     503,
   )
+  await verifyExpirySettings(database, actor, rootActor)
   await database
     .prepare('DELETE FROM admin_dojo_permissions WHERE admin_id=? AND dojo_id=?')
     .bind(actor.adminId, DOJO)

@@ -7,9 +7,19 @@ import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { Link, useLoaderData, useLocation, useNavigation, useRevalidator } from 'react-router'
+import {
+  Link,
+  useLoaderData,
+  useLocation,
+  useNavigate,
+  useNavigation,
+  useRevalidator,
+} from 'react-router'
 import { SelectControl } from '../components/SelectControl'
 import { AdminActionDialog } from '../components/AdminActionDialog'
+import { AdminMobileHeader } from '../components/AdminMobileHeader'
+import { DashboardExpirySettings } from '../components/DashboardExpirySettings'
+import { useCompactAdminHeader } from '../hooks/useCompactAdminHeader'
 import { AdminSaveConflictDialog } from '../components/AdminSaveConflictDialog'
 import type { AdminSaveConflict } from '../domain/adminSaveConflict'
 import { PageSkeleton } from '../components/PagePlaceholder'
@@ -775,6 +785,13 @@ export function AdminAccountsPage() {
   const title = useRef<HTMLHeadingElement>(null)
   const accessTitle = useRef<HTMLHeadingElement>(null)
   const moving = isAdminNavigation(navigation)
+  const compactHeader = useCompactAdminHeader()
+  const navigate = useNavigate()
+  const state: unknown = location.state
+  const branchSlug =
+    state && typeof state === 'object' && 'branchSlug' in state ? state.branchSlug : undefined
+  const branch = session?.dojos.find((dojo) => dojo.slug === branchSlug) ?? session?.dojos[0]
+  const showSettings = !verificationRequired && !moving && session?.admin.role === 'super_admin'
   useLayoutEffect(() => {
     if (!isAccessNoticeDestination(location.state)) return
     if (document.activeElement === document.body) title.current?.focus({ preventScroll: true })
@@ -788,48 +805,73 @@ export function AdminAccountsPage() {
     )
       accessTitle.current?.focus({ preventScroll: true })
   }, [moving, session])
-  return (
-    <main className="account-page">
-      <header className="account-page-header">
-        <div>
-          <p className="eyebrow">ADMINISTRATOR ACCESS</p>
-          <h1 ref={title} tabIndex={-1}>
-            관리자 계정 관리
-          </h1>
-        </div>
-        {!verificationRequired && (
-          <div className="account-page-links">
-            <Button asChild size="lg" variant="outline">
-              <Link to={session?.dojos[0] ? `/admin/${session.dojos[0].slug}` : '/admin'}>
-                도장 관리로
-              </Link>
-            </Button>
-            {session && !moving && (
-              <Button size="lg" variant="outline" onClick={() => void logout()}>
-                로그아웃
-              </Button>
-            )}
+  const accountMobileHeader = compactHeader && showSettings && branch && session
+  const content = (expirySettings: ReactNode) => (
+    <>
+      {accountMobileHeader && (
+        <AdminMobileHeader
+          key={location.key}
+          branch={branch}
+          availableBranches={session.dojos}
+          returning={false}
+          onSelectBranch={(slug) => void navigate(`/admin/${slug}`)}
+          settings={expirySettings}
+        >
+          <Link className="nav-link" to={`/admin/${branch.slug}`}>
+            도장 현황
+          </Link>
+        </AdminMobileHeader>
+      )}
+      <main className="account-page">
+        <header className="account-page-header">
+          <div>
+            <p className="eyebrow">ADMINISTRATOR ACCESS</p>
+            <h1 ref={title} tabIndex={-1}>
+              관리자 계정 관리
+            </h1>
           </div>
+          {!verificationRequired && (
+            <div className="account-page-links">
+              <Button asChild size="lg" variant="outline">
+                <Link to={branch ? `/admin/${branch.slug}` : '/admin'}>도장 관리로</Link>
+              </Button>
+              {session && !moving && !accountMobileHeader && (
+                <Button size="lg" variant="outline" onClick={() => void logout()}>
+                  로그아웃
+                </Button>
+              )}
+              {!compactHeader && expirySettings}
+            </div>
+          )}
+        </header>
+        {moving && <PageSkeleton />}
+        {!moving && session?.admin.role === 'super_admin' && (
+          <AdminDirectoryPanel
+            key={epoch}
+            session={session}
+            onSelfUncertain={() => setVerificationEpoch(epoch)}
+          />
         )}
-      </header>
-      {moving && <PageSkeleton />}
-      {!moving && session?.admin.role === 'super_admin' && (
-        <AdminDirectoryPanel
-          key={epoch}
-          session={session}
-          onSelfUncertain={() => setVerificationEpoch(epoch)}
-        />
-      )}
-      {!moving && session?.admin.role !== 'super_admin' && (
-        <Card asChild>
-          <section className="panel">
-            <h2 ref={accessTitle} tabIndex={-1}>
-              총관리자 권한이 필요합니다
-            </h2>
-            <InfoNotice>관리자 등록과 지점 배정은 총관리자가 처리합니다.</InfoNotice>
-          </section>
-        </Card>
-      )}
-    </main>
+        {!moving && session?.admin.role !== 'super_admin' && (
+          <Card asChild>
+            <section className="panel">
+              <h2 ref={accessTitle} tabIndex={-1}>
+                총관리자 권한이 필요합니다
+              </h2>
+              <InfoNotice>관리자 등록과 지점 배정은 총관리자가 처리합니다.</InfoNotice>
+            </section>
+          </Card>
+        )}
+      </main>
+    </>
+  )
+  return (
+    <DashboardExpirySettings
+      scopeKey={`${epoch}:${branch?.id}:${location.key}`}
+      branch={branch}
+      available={showSettings}
+    >
+      {content}
+    </DashboardExpirySettings>
   )
 }

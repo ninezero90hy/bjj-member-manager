@@ -88,6 +88,17 @@ test('320·360·390·430px 헤더는 한 줄이며 지점·탐색·계정 조작
   page,
 }, info) => {
   await prepareAdmin(page)
+  await page.addStyleTag({
+    content: 'html { overflow-y: scroll; } html::-webkit-scrollbar { width: 15px; }',
+  })
+  const missingGutter = await page.evaluate(() =>
+    Math.max(0, 15 - (innerWidth - document.documentElement.clientWidth)),
+  )
+  if (missingGutter) {
+    await page.addStyleTag({
+      content: `.mobile-header-slot { padding-right: ${missingGutter}px; }`,
+    })
+  }
   for (const width of [320, 360, 390, 430]) {
     await page.setViewportSize({ width, height: 844 })
     const brand = page.getByRole('link', { name: 'MAT', exact: true })
@@ -100,6 +111,7 @@ test('320·360·390·430px 헤더는 한 줄이며 지점·탐색·계정 조작
       brand,
       page.getByRole('combobox', { name: '관리 지점', exact: true }),
       page.getByRole('button', { name: '계정 메뉴 열기', exact: true }),
+      page.getByRole('button', { name: '만료 예정 기간 설정', exact: true }),
     ])
     await expect(
       page.getByRole('combobox', { name: '관리 지점', exact: true }).getByRole('option'),

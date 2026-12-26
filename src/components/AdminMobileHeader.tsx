@@ -16,12 +16,14 @@ export function AdminMobileHeader({
   availableBranches,
   returning,
   onSelectBranch,
+  settings,
   children,
 }: {
   branch: Branch
   availableBranches: readonly Branch[]
   returning: boolean
   onSelectBranch: (slug: string) => void
+  settings?: ReactNode
   children: ReactNode
 }) {
   const { epoch, session, logout } = useAdminAuth()
@@ -121,6 +123,7 @@ export function AdminMobileHeader({
             {menu === 'account' ? <X aria-hidden="true" /> : <UserRound aria-hidden="true" />}
           </Button>
         )}
+        {!open && settings}
       </header>
     )
   }

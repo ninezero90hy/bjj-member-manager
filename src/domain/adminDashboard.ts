@@ -1,12 +1,21 @@
 import { parseSortFields, type SortFields } from './memberSort.ts'
-import {
-  addDays,
-  daysUntil,
-  dashboardExpiryThrough,
-  dashboardRecentExpiryRange,
-} from './membership.ts'
+import { addDays, daysUntil, dashboardRecentExpiryRange } from './membership.ts'
 
 const MAX_DASHBOARD_PAGE = 10000
+export const MIN_DASHBOARD_EXPIRY_DAYS = 1
+export const MAX_DASHBOARD_EXPIRY_DAYS = 30
+
+/** 지점 설정과 홈 응답에 같은 만료 예정 기간 경계를 적용한다. */
+export function parseDashboardExpiryDays(value: unknown): number {
+  if (
+    typeof value !== 'number' ||
+    !Number.isInteger(value) ||
+    value < MIN_DASHBOARD_EXPIRY_DAYS ||
+    value > MAX_DASHBOARD_EXPIRY_DAYS
+  )
+    throw new RangeError('만료 예정 기간은 1일부터 30일까지 선택해주세요.')
+  return value
+}
 type DashboardMember = {
   id: string
   name: string
@@ -106,9 +115,9 @@ export function parseAdminDashboard(value: unknown, branchId: string): AdminDash
   const attendanceCount = count(result.attendanceCount),
     activeCount = count(result.activeCount),
     expiringCount = count(result.expiringCount)
+  parseDashboardExpiryDays(daysUntil(expiryThrough, today))
   if (
     result.branchId !== branchId ||
-    expiryThrough !== dashboardExpiryThrough(today) ||
     expiringCount > activeCount ||
     !Array.isArray(result.members) ||
     ['pagination', 'page', 'pageSize', 'hasMore'].some((key) => key in result)

@@ -610,11 +610,14 @@ export function planPauseResolution(
   }
 }
 
-const DASHBOARD_EXPIRY_WARNING_DAYS = 7
+export const DEFAULT_DASHBOARD_EXPIRY_DAYS = 7
 const DASHBOARD_RECENT_EXPIRY_DAYS = 30
-/** 오늘과 7일 뒤를 모두 포함하는 홈의 만료 예정 범위 끝을 구한다. */
-export function dashboardExpiryThrough(today: string): string {
-  return addDays(today, DASHBOARD_EXPIRY_WARNING_DAYS)
+/** 현재 지점의 설정 일수만큼 더한 마지막 만료일을 구한다. */
+export function dashboardExpiryThrough(
+  today: string,
+  days = DEFAULT_DASHBOARD_EXPIRY_DAYS,
+): string {
+  return addDays(today, days)
 }
 
 /** 어제까지 최근 30일에 해당하는 홈의 두 날짜 경계를 구한다. */

@@ -51,6 +51,7 @@ async function nonfinancialSnapshot(database: D1Database) {
     const projection = columns.results
       .filter(
         (column) =>
+          !(name === 'dojos' && column.name === 'dashboard_expiry_days') &&
           !(
             name === 'attendances' &&
             [
@@ -279,6 +280,10 @@ export async function verifyLegacyMoneyBackup(rehearsalRoot: string) {
         .first<{ total: number }>()
       assert.equal(rows?.total, 0, table)
     }
+    const unexpectedExpiryDefaults = await database
+      .prepare('SELECT count(*) AS total FROM dojos WHERE dashboard_expiry_days IS NOT 7')
+      .first<{ total: number }>()
+    assert.equal(unexpectedExpiryDefaults?.total, 0)
     assert.deepEqual(await nonfinancialSnapshot(database), before.nonfinancial)
     for (const table of ['membership_products', 'membership_periods', 'membership_purchases']) {
       const converted = await database
@@ -303,6 +308,7 @@ export async function verifyLegacyMoneyBackup(rehearsalRoot: string) {
     await verifyMoneyRemoval(database)
     const operationId = 'acb21afb-9741-4953-b281-4f9964c391ea'
     await database.batch([
+      database.prepare("UPDATE dojos SET dashboard_expiry_days = 14 WHERE id = 'rouge-suwon'"),
       database
         .prepare(
           `UPDATE production_maintenance SET phase = 'failed', operation_id = ?,
@@ -328,6 +334,10 @@ export async function verifyLegacyMoneyBackup(rehearsalRoot: string) {
   await runLocalBackupCommand(restored, ['migrations', 'apply', 'DB'])
   await withLocalBackupDatabase(restored, async (database) => {
     assert.deepEqual(await readDatabaseSnapshot(database), mixed.snapshot)
+    const expiryDays = await database
+      .prepare("SELECT dashboard_expiry_days FROM dojos WHERE id = 'rouge-suwon'")
+      .first('dashboard_expiry_days')
+    assert.equal(expiryDays, 14)
     await verifyMoneyRemoval(database)
     assert.equal(await readBackupBusinessViews(database, mixed.business.actor), mixed.views)
     await verifyRestoredBusiness(database, mixed.business)
