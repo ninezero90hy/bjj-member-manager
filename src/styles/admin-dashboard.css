@@ -192,6 +192,28 @@
   padding: 0;
 }
 
+@media (max-width: 360px) {
+  .topbar.mobile-admin-header:has(> .dashboard-expiry-settings-trigger) {
+    padding-inline: 8px;
+    gap: 4px;
+  }
+
+  .topbar.mobile-admin-header:has(> .dashboard-expiry-settings-trigger) .brand {
+    font-size: 19px;
+  }
+
+  body .mobile-admin-header:has(> .dashboard-expiry-settings-trigger) .select-control select {
+    min-width: 0;
+    padding-inline: 6px 24px;
+  }
+
+  .mobile-admin-header:has(> .dashboard-expiry-settings-trigger) .select-control > svg {
+    right: 6px;
+    width: 14px;
+    height: 14px;
+  }
+}
+
 .admin-action-dialog:has(.dashboard-expiry-settings-form) {
   width: min(450px, calc(100vw - 32px));
 }
