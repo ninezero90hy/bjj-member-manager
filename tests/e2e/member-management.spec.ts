@@ -8898,6 +8898,8 @@ test('#366 회원 정보와 출석 이력의 목록 끝까지 접근한다', asy
   await changes.click()
   await expect(changeRows).toHaveCount(25)
   await verifyAdminListScroll(page, 'member-attendance-changes', changeRows.last(), 'list')
+  await page.setViewportSize({ width: 1440, height: 450 })
+  await verifyAdminListScroll(page, 'member-attendance-changes', changeRows.last(), 'page-and-list')
   await page.setViewportSize({ width: 390, height: 844 })
   await verifyAdminListScroll(page, 'member-attendance-changes', changeRows.last(), 'page')
 })

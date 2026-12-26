@@ -336,13 +336,12 @@ export function AttendanceSummaryPanel({
           Number.parseFloat(style.marginBottom)
         ancestor = ancestor.parentElement
       }
-      const height =
+      const availableHeight =
         window.innerHeight -
         (space.getBoundingClientRect().top + window.scrollY) -
         footer.getBoundingClientRect().height -
         bottomSpacing
-      space.toggleAttribute('data-list-document-flow', height < MINIMUM_ADMIN_LIST_HEIGHT)
-      const next = `${height}px`
+      const next = `${Math.max(availableHeight, MINIMUM_ADMIN_LIST_HEIGHT)}px`
       if (space.style.getPropertyValue('--attendance-available-height') !== next)
         space.style.setProperty('--attendance-available-height', next)
     }
@@ -361,7 +360,6 @@ export function AttendanceSummaryPanel({
       window.cancelAnimationFrame(resizeFrame)
       window.removeEventListener('resize', update)
       space.style.removeProperty('--attendance-available-height')
-      space.removeAttribute('data-list-document-flow')
     }
   }, [desktop, enabled, result, spaceRef])
 

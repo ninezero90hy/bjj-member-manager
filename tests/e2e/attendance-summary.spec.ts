@@ -3037,20 +3037,17 @@ for (const width of [320, 390, 430, 1440]) {
   })
 }
 
-test('#366 높이가 낮거나 세로로 좁으면 출석 마지막 회원까지 페이지를 내려 확인한다', async ({
+test('#366 낮은 데스크톱의 목록 내부와 휴대폰의 페이지에서 마지막 출석 회원에 접근한다', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 450 })
   const panel = await openNavigationFixture(page, emptyRequests())
   const last = panel.getByRole('button', { name: '가상회원35 출석 기록 보기', exact: true })
-  for (const viewport of [
-    { width: 1280, height: 450 },
-    { width: 390, height: 844 },
-  ]) {
-    await page.setViewportSize(viewport)
-    await verifyAdminListScroll(page, 'attendance-members', last, 'page')
-    await last.focus()
-    await last.press('Enter')
-    await expect(last).toHaveAttribute('aria-pressed', 'true')
-  }
+  await verifyAdminListScroll(page, 'attendance-members', last, 'page-and-list')
+  await last.press('Enter')
+  await expect(last).toHaveAttribute('aria-pressed', 'true')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await verifyAdminListScroll(page, 'attendance-members', last, 'page')
+  await last.press('Enter')
+  await expect(last).toHaveAttribute('aria-pressed', 'true')
 })

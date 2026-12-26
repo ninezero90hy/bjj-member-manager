@@ -5,7 +5,7 @@ export async function verifyAdminListScroll(
   page: Page,
   id: string,
   lastRow: Locator,
-  flow: 'list' | 'page',
+  flow: 'list' | 'page' | 'page-and-list',
 ) {
   const list = page.locator(`[data-admin-list="${id}"]:visible`)
   await expect(list).toHaveCount(1)
@@ -64,6 +64,13 @@ export async function verifyAdminListScroll(
         return Math.max(layout.rootOverflow, ...layout.outerOverflow)
       })
       .toBeLessThanOrEqual(1)
+  }
+
+  if (flow === 'page-and-list') {
+    await expect.poll(async () => (await state()).rootOverflow).toBeGreaterThan(0)
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await expect.poll(async () => (await state()).pageY).toBeGreaterThan(0)
+    await list.scrollIntoViewIfNeeded()
   }
 
   const before = await state()

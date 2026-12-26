@@ -432,7 +432,8 @@ for (const { width, height } of [
     await verifyAdminListScroll(page, 'account-registered', registered.last(), flow)
     if (width === 1280) {
       await page.setViewportSize({ width, height: 320 })
-      await verifyAdminListScroll(page, 'account-registered', registered.last(), 'page')
+      await verifyAdminListScroll(page, 'account-requests', openers.last(), 'page-and-list')
+      await verifyAdminListScroll(page, 'account-registered', registered.last(), 'page-and-list')
       await page.setViewportSize({ width, height })
     }
 

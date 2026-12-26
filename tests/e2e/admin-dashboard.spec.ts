@@ -626,7 +626,7 @@ test('#366 화면 높이에 따라 두 목록이 따로 스크롤되고 작은 �
   await page.setViewportSize({ width: 1792, height: 950 })
   await session(page)
   let upcoming = allExpiryMembers.members.slice(0, 2)
-  const recent = Array.from({ length: 24 }, (_, index) => ({
+  let recent = Array.from({ length: 24 }, (_, index) => ({
     ...recentlyExpiredMembers[0],
     id: `long-recent-${index}`,
     name: `가상 최근 만료 ${index}`,
@@ -671,14 +671,34 @@ test('#366 화면 높이에 따라 두 목록이 따로 스크롤되고 작은 �
   await page.reload()
   await verifyAdminListScroll(page, 'dashboard-upcoming', left.getByRole('link').last(), 'list')
   expect(await right.evaluate((element) => element.scrollTop)).toBe(0)
-  for (const viewport of [
-    { width: 1792, height: 480 },
-    { width: 390, height: 844 },
-  ]) {
-    await page.setViewportSize(viewport)
-    await verifyAdminListScroll(page, 'dashboard-upcoming', left.getByRole('link').last(), 'page')
-    await verifyAdminListScroll(page, 'dashboard-recent', lastPast, 'page')
-  }
+  await page.setViewportSize({ width: 1792, height: 600 })
+  const lastUpcoming = left.getByRole('link').last()
+  await verifyAdminListScroll(page, 'dashboard-upcoming', lastUpcoming, 'page-and-list')
+  expect(await right.evaluate((element) => element.scrollTop)).toBe(0)
+  const leftScroll = await left.evaluate((element) => element.scrollTop)
+  await verifyAdminListScroll(page, 'dashboard-recent', lastPast, 'page-and-list')
+  expect(await left.evaluate((element) => element.scrollTop)).toBe(leftScroll)
+  const footer = page.locator('footer')
+  await expect(footer).toBeInViewport()
+  const outerScroll = await page.evaluate(() => scrollY)
+  const rightScroll = await right.evaluate((element) => element.scrollTop)
+  await right.hover()
+  await page.mouse.wheel(0, -240)
+  await expect.poll(() => right.evaluate((element) => element.scrollTop)).toBeLessThan(rightScroll)
+  expect(await page.evaluate(() => scrollY)).toBe(outerScroll)
+  expect(await left.evaluate((element) => element.scrollTop)).toBe(leftScroll)
+
+  const pageHeight = () => page.evaluate(() => document.documentElement.scrollHeight)
+  const shortWindowHeight = await pageHeight()
+  recent = recent.slice(0, 12)
+  await page.reload()
+  await expect(right.getByRole('link')).toHaveCount(12)
+  await expect.poll(pageHeight).toBe(shortWindowHeight)
+  await verifyAdminListScroll(page, 'dashboard-recent', lastPast, 'page-and-list')
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await verifyAdminListScroll(page, 'dashboard-upcoming', lastUpcoming, 'page')
+  await verifyAdminListScroll(page, 'dashboard-recent', lastPast, 'page')
 })
 
 test('#363 비어 있는 개월권부터 열고 같은 지점 조회 실패와 구분한다', async ({ page }) => {

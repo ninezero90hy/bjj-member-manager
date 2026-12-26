@@ -48,19 +48,19 @@ export function useAdminListBudget(enabled: boolean) {
       const listSpace = parallel
         ? Math.max(...heights)
         : heights.reduce((sum, height) => sum + height, 0)
-      const room = Math.floor(
+      const availableHeight = Math.floor(
         window.innerHeight -
           (groupHeight.bottom + window.scrollY) -
           bottomSpacing(group, main) -
           (footer?.getBoundingClientRect().height ?? 0) +
           listSpace,
       )
-      const tracks = parallel ? 1 : lists.length
-      if (compact.matches || room < MINIMUM_ADMIN_LIST_HEIGHT * tracks) {
+      if (compact.matches) {
         lists.forEach((list) => setListHeight(list))
         return
       }
       if (parallel) {
+        const room = Math.max(availableHeight, MINIMUM_ADMIN_LIST_HEIGHT)
         lists.forEach((list) => setListHeight(list, room))
         return
       }
@@ -72,7 +72,11 @@ export function useAdminListBudget(enabled: boolean) {
           height: list.scrollHeight + list.offsetHeight - list.clientHeight,
         }))
         .sort((a, b) => a.height - b.height)
-      let remaining = room
+      const minimumHeight = ordered.reduce(
+        (sum, { height }) => sum + Math.min(height, MINIMUM_ADMIN_LIST_HEIGHT),
+        0,
+      )
+      let remaining = Math.max(availableHeight, minimumHeight)
       ordered.forEach(({ list, height }, index) => {
         const share = Math.floor(remaining / (ordered.length - index))
         setListHeight(list, share)

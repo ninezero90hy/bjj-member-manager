@@ -304,8 +304,9 @@ test('회원 짧음·빈결과·760↔761·320/390·낮은창·확대 흐름', a
     }
     if (viewport.width > 760 && viewport.width <= 1024) expect(flow.lastPosition).toBe('sticky')
     if (viewport.width === 761) expect(flow.firstPosition).toBe('sticky')
-    if (viewport.height === 450 || viewport.width <= 760)
-      await verifyAdminListScroll(page, 'member-directory', last, 'page')
+    if (viewport.height === 450)
+      await verifyAdminListScroll(page, 'member-directory', last, 'page-and-list')
+    if (viewport.width <= 760) await verifyAdminListScroll(page, 'member-directory', last, 'page')
     await testInfo.attach(`member-flow-${viewport.width}.json`, {
       body: JSON.stringify(flow),
       contentType: 'application/json',
