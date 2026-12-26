@@ -26,6 +26,17 @@ function setListHeight(list: HTMLElement, height?: number) {
   if (list.style.getPropertyValue(LIST_HEIGHT) !== value) list.style.setProperty(LIST_HEIGHT, value)
 }
 
+function minimumListHeight(list: HTMLElement) {
+  if (getComputedStyle(list).getPropertyValue('--admin-list-row-layout').trim() !== 'card')
+    return MINIMUM_ADMIN_LIST_HEIGHT
+
+  // 카드가 여러 줄이면 이름부터 마지막 항목까지 한 카드가 모두 보여야 한다.
+  return Array.from(list.querySelectorAll('tbody tr')).reduce(
+    (height, row) => Math.max(height, Math.ceil(row.getBoundingClientRect().height)),
+    MINIMUM_ADMIN_LIST_HEIGHT,
+  )
+}
+
 /** 목록 묶음의 기존 제목·패딩·바닥글을 제외한 높이를 긴 목록에 배분한다. */
 export function useAdminListBudget(enabled: boolean) {
   const ref = useRef<HTMLDivElement>(null)
@@ -41,6 +52,10 @@ export function useAdminListBudget(enabled: boolean) {
         (list) => list.getClientRects().length > 0,
       )
       if (!lists.length) return
+      if (compact.matches) {
+        lists.forEach((list) => setListHeight(list))
+        return
+      }
       const groupHeight = group.getBoundingClientRect()
       const parallel =
         getComputedStyle(group).getPropertyValue('--admin-lists-parallel').trim() === '1'
@@ -55,10 +70,6 @@ export function useAdminListBudget(enabled: boolean) {
           (footer?.getBoundingClientRect().height ?? 0) +
           listSpace,
       )
-      if (compact.matches) {
-        lists.forEach((list) => setListHeight(list))
-        return
-      }
       if (parallel) {
         const room = Math.max(availableHeight, MINIMUM_ADMIN_LIST_HEIGHT)
         lists.forEach((list) => setListHeight(list, room))
@@ -67,20 +78,19 @@ export function useAdminListBudget(enabled: boolean) {
 
       // 짧은 목록에 빈 높이를 배정하지 않고 남는 공간을 다른 목록에서 사용한다.
       const ordered = lists
-        .map((list) => ({
-          list,
-          height: list.scrollHeight + list.offsetHeight - list.clientHeight,
-        }))
+        .map((list) => {
+          const height = list.scrollHeight + list.offsetHeight - list.clientHeight
+          return { list, height, minimum: Math.min(height, minimumListHeight(list)) }
+        })
         .sort((a, b) => a.height - b.height)
-      const minimumHeight = ordered.reduce(
-        (sum, { height }) => sum + Math.min(height, MINIMUM_ADMIN_LIST_HEIGHT),
-        0,
-      )
-      let remaining = Math.max(availableHeight, minimumHeight)
-      ordered.forEach(({ list, height }, index) => {
+      let remainingMinimum = ordered.reduce((sum, { minimum }) => sum + minimum, 0)
+      let remaining = Math.max(availableHeight, remainingMinimum)
+      ordered.forEach(({ list, height, minimum }, index) => {
+        remainingMinimum -= minimum
         const share = Math.floor(remaining / (ordered.length - index))
-        setListHeight(list, share)
-        remaining -= Math.min(share, height)
+        const allocation = Math.max(minimum, Math.min(share, remaining - remainingMinimum))
+        setListHeight(list, allocation)
+        remaining -= Math.min(allocation, height)
       })
     }
 

@@ -699,6 +699,24 @@ test('#366 화면 높이에 따라 두 목록이 따로 스크롤되고 작은 �
   await page.setViewportSize({ width: 390, height: 844 })
   await verifyAdminListScroll(page, 'dashboard-upcoming', lastUpcoming, 'page')
   await verifyAdminListScroll(page, 'dashboard-recent', lastPast, 'page')
+
+  await page.setViewportSize({ width: 1100, height: 450 })
+  const lastCard = right.locator('tbody tr').last()
+  await verifyAdminListScroll(page, 'dashboard-recent', lastCard, 'page-and-list')
+  await expect(lastCard).toBeInViewport({ ratio: 0.99 })
+  expect(await left.evaluate((element) => element.scrollTop)).toBe(0)
+  const cardListHeight = await pageHeight()
+
+  recent = recent.slice(0, 1)
+  upcoming = upcoming.slice(0, 1)
+  await page.reload()
+  for (const list of [left, right]) {
+    await expect(list.getByRole('link')).toHaveCount(1)
+    await expect
+      .poll(() => list.evaluate((element) => element.scrollHeight - element.clientHeight))
+      .toBe(0)
+  }
+  await expect.poll(pageHeight).toBeLessThanOrEqual(cardListHeight)
 })
 
 test('#363 비어 있는 개월권부터 열고 같은 지점 조회 실패와 구분한다', async ({ page }) => {

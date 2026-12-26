@@ -65,6 +65,10 @@
   }
 }
 @media (max-width: 1100px) {
+  .dashboard-expiry-panel [data-admin-list-fit] {
+    --admin-list-row-layout: card;
+  }
+
   .dashboard-expiry-table thead {
     position: absolute;
     width: 1px;
