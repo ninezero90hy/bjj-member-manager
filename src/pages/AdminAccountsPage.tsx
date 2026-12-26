@@ -792,9 +792,6 @@ export function AdminAccountsPage() {
     state && typeof state === 'object' && 'branchSlug' in state ? state.branchSlug : undefined
   const branch = session?.dojos.find((dojo) => dojo.slug === branchSlug) ?? session?.dojos[0]
   const showSettings = !verificationRequired && !moving && session?.admin.role === 'super_admin'
-  const expirySettings = showSettings && branch && (
-    <DashboardExpirySettings key={`${epoch}:${branch.id}`} branch={branch} />
-  )
   useLayoutEffect(() => {
     if (!isAccessNoticeDestination(location.state)) return
     if (document.activeElement === document.body) title.current?.focus({ preventScroll: true })
@@ -809,7 +806,7 @@ export function AdminAccountsPage() {
       accessTitle.current?.focus({ preventScroll: true })
   }, [moving, session])
   const accountMobileHeader = compactHeader && showSettings && branch && session
-  return (
+  const content = (expirySettings: ReactNode) => (
     <>
       {accountMobileHeader && (
         <AdminMobileHeader
@@ -867,5 +864,14 @@ export function AdminAccountsPage() {
         )}
       </main>
     </>
+  )
+  return (
+    <DashboardExpirySettings
+      key={`${epoch}:${branch?.id}:${location.key}`}
+      branch={branch}
+      available={showSettings}
+    >
+      {content}
+    </DashboardExpirySettings>
   )
 }

@@ -1,5 +1,5 @@
 import { Settings } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useMatch, useRevalidator } from 'react-router'
 import type { Branch } from '../config/branches'
 import { MAX_DASHBOARD_EXPIRY_DAYS, MIN_DASHBOARD_EXPIRY_DAYS } from '../domain/adminDashboard'
@@ -131,30 +131,41 @@ function DashboardExpiryDialog({
   )
 }
 
-/** 선택한 지점의 기본 설정만 열고, 홈에서 저장한 경우에만 현재 화면을 다시 조회한다. */
-export function DashboardExpirySettings({ branch }: { branch: Branch }) {
+/** 헤더가 전환되어도 설정 창과 같은 요청을 유지하고, 홈에서 저장하면 집계를 다시 조회한다. */
+export function DashboardExpirySettings({
+  branch,
+  available,
+  children,
+}: {
+  branch: Branch | undefined
+  available: boolean
+  children: (trigger: ReactNode) => ReactNode
+}) {
   const { session } = useAdminAuth()
   const [open, setOpen] = useState(false)
   const opener = useRef<HTMLButtonElement>(null)
   const home = useMatch('/admin/:branchSlug')
   const { revalidate } = useRevalidator()
-  if (!session?.dojos.some((dojo) => dojo.id === branch.id)) return null
+  if (!branch || !session?.dojos.some((dojo) => dojo.id === branch.id)) return children(null)
 
+  const trigger = available && (
+    <Button
+      ref={opener}
+      size="icon"
+      variant="outline"
+      type="button"
+      className="mobile-header-icon dashboard-expiry-settings-trigger"
+      aria-label={TITLE}
+      aria-haspopup="dialog"
+      data-return-protected
+      onClick={() => setOpen(true)}
+    >
+      <Settings size={20} aria-hidden="true" />
+    </Button>
+  )
   return (
     <>
-      <Button
-        ref={opener}
-        size="icon"
-        variant="outline"
-        type="button"
-        className="mobile-header-icon dashboard-expiry-settings-trigger"
-        aria-label={TITLE}
-        aria-haspopup="dialog"
-        data-return-protected
-        onClick={() => setOpen(true)}
-      >
-        <Settings size={20} aria-hidden="true" />
-      </Button>
+      {children(trigger)}
       {open && (
         <DashboardExpiryDialog
           branch={branch}

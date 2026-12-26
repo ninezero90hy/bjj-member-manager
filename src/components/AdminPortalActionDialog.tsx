@@ -63,7 +63,7 @@ export function AdminPortalActionDialog({
       savedNotice.focus()
       return
     }
-    const element = opener.current
+    const element = openerRef?.current ?? opener.current
     if (
       element?.isConnected &&
       element.getClientRects().length &&

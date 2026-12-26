@@ -723,6 +723,11 @@ async function verifyExpirySettings(database: D1Database, actor: MemberActor, ot
   for (const invalid of [undefined, null, 0, 31, 1.5, '14'])
     assert.equal((await save(invalid)).status, 400)
 
+  await assert.rejects(
+    database.prepare('UPDATE dojos SET dashboard_expiry_days = 1.5 WHERE id = ?').bind(DOJO).run(),
+    /CHECK constraint failed/,
+  )
+
   const fixtureIds = new Map<string, string>()
   for (const end of ['2026-12-26', '2027-01-02', '2027-01-09', '2027-01-10']) {
     const fixture = await attendanceFixture(database, actor)

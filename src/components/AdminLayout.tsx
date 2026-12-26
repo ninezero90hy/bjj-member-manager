@@ -186,9 +186,6 @@ export function AdminLayout({
   const accessKey = session
     ? `${session.admin.id}:${session.admin.version}:${branch.id}`
     : branch.id
-  const expirySettings = !returning && session && (
-    <DashboardExpirySettings key={`${epoch}:${branch.id}`} branch={branch} />
-  )
   const visibleNavigation = navigation.filter(
     ({ to }) => mode === 'preview' || to !== '/admin/development',
   )
@@ -228,7 +225,7 @@ export function AdminLayout({
       ))}
     </>
   )
-  return (
+  const shell = (expirySettings: ReactNode) => (
     <BranchContext.Provider value={branch}>
       <div className="admin-shell">
         {compactHeader && (
@@ -316,5 +313,14 @@ export function AdminLayout({
         </div>
       </div>
     </BranchContext.Provider>
+  )
+  return (
+    <DashboardExpirySettings
+      key={`${epoch}:${branch.id}:${location.key}`}
+      branch={branch}
+      available={!returning && Boolean(session)}
+    >
+      {shell}
+    </DashboardExpirySettings>
   )
 }

@@ -907,6 +907,66 @@ for (const viewport of [
   })
 }
 
+test('#368 저장 응답 대기 중 화면 폭을 바꿔도 같은 요청으로 재확인한다', async ({ page }) => {
+  await page.setViewportSize({ width: 761, height: 950 })
+  await session(page, true)
+  const branchId = 'rouge-suwon'
+  const today = '2026-12-26'
+  const attempts: { key: string | null; body: string | null }[] = []
+  let releaseSave = () => {}
+  const pendingSave = new Promise<void>((resolve) => {
+    releaseSave = resolve
+  })
+  let savedDays = 7
+  await page.route('**/api/admin/dojos/rouge-suwon/dashboard/expiry-settings', async (route) => {
+    const request = route.request()
+    if (request.method() !== 'PUT') {
+      await route.fulfill({ json: { branchId, days: savedDays } })
+      return
+    }
+    attempts.push({ key: await request.headerValue('Idempotency-Key'), body: request.postData() })
+    savedDays = 14
+    if (attempts.length === 1) {
+      await pendingSave
+      await route.abort('failed')
+      return
+    }
+    await route.fulfill({ json: { branchId, days: savedDays } })
+  })
+  await page.route('**/api/admin/dojos/rouge-suwon/dashboard', (route) =>
+    route.fulfill({
+      json: { ...empty, branchId, today, expiryThrough: addDays(today, savedDays) },
+    }),
+  )
+  const trigger = page.getByRole('button', { name: '만료 예정 기간 설정', exact: true })
+  const dialog = page.getByRole('dialog', { name: '만료 예정 기간 설정', exact: true })
+  const days = dialog.getByLabel('만료 예정 기간', { exact: true })
+  await page.goto('/admin/suwon')
+  await expect(page.getByLabel('만료 예정 회원 수')).toContainText('7일 이내 만료')
+  await trigger.click()
+  await expect(days).toHaveValue('7')
+  await days.selectOption('14')
+  await dialog.getByRole('button', { name: '저장', exact: true }).click()
+  await expect.poll(() => attempts.length).toBe(1)
+  try {
+    await page.setViewportSize({ width: 760, height: 844 })
+    await expect(dialog.getByRole('button', { name: '저장 중…', exact: true })).toBeDisabled()
+  } finally {
+    releaseSave()
+  }
+  const retry = page.getByRole('alertdialog', { name: '저장 결과를 확인하지 못했습니다' })
+  await expect(retry).toBeVisible()
+  await page.setViewportSize({ width: 761, height: 950 })
+  await expect(retry).toBeVisible()
+  await retry.getByRole('button', { name: '같은 요청 다시 보내기' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByLabel('만료 예정 회원 수')).toContainText('14일 이내 만료')
+  await expect(trigger).toBeFocused()
+  expect(attempts).toHaveLength(2)
+  expect(attempts[0].key).toBeTruthy()
+  expect(attempts[1]).toEqual(attempts[0])
+})
+
 test('#368 휴대폰 관리자 계정에서도 선택한 지점의 설정을 연다', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await session(page, true, 'super_admin')
@@ -920,6 +980,7 @@ test('#368 휴대폰 관리자 계정에서도 선택한 지점의 설정을 연
     route.fulfill({ json: { branchId: 'rouge-gwangju', days: 14 } }),
   )
   await page.goto('/admin/gwangju')
+  await expect(page.getByLabel('만료 예정 회원 수')).toContainText('7일 이내 만료')
   await page.getByRole('button', { name: '관리자 메뉴 열기', exact: true }).click()
   await page.getByRole('link', { name: '관리자 계정', exact: true }).click()
   await expect(page).toHaveURL(/\/admin\/accounts$/)
