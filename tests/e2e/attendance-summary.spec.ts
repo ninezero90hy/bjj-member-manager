@@ -2232,17 +2232,19 @@ test('출석 모달의 5행 스크롤과 회원 목록 및 문서 스크롤을 �
   const summaryTotal = detail.locator('.attendance-calendar-total')
   const collapsedHeight = await detail.evaluate((element) => element.getBoundingClientRect().height)
   const list = panel.getByRole('group', { name: '회원별 출석 목록' })
-  const measureBottomGap = () =>
+  const measureLayout = () =>
     list.evaluate((element) => {
-      const listBox = element.getBoundingClientRect()
-      const detailBox = element
+      const detail = element
         .closest('.attendance-calendar-workspace')
         ?.querySelector('.attendance-calendar-selection')
-        ?.getBoundingClientRect()
-      if (!detailBox) throw new Error('선택 회원의 상세 영역을 찾지 못했습니다.')
-      const expectedBottom = Math.max(listBox.top + 352, detailBox.bottom)
-      return Math.abs(listBox.bottom - expectedBottom)
+      if (!detail) throw new Error('선택 회원의 상세 영역을 찾지 못했습니다.')
+      return {
+        listHeight: element.clientHeight,
+        listY: element.scrollTop,
+        detailHeight: detail.getBoundingClientRect().height,
+      }
     })
+  const beforeModal = await measureLayout()
   await expect(choice.locator('.truncated-text').first()).toHaveCSS('font-size', '14px')
   await expect(choice.locator('.attendance-calendar-member-count')).toHaveCSS('line-height', '20px')
   await expect(panel.getByText('현재 회원권 유형', { exact: true })).toHaveCSS('font-size', '13px')
@@ -2314,7 +2316,7 @@ test('출석 모달의 5행 스크롤과 회원 목록 및 문서 스크롤을 �
   await expect(dialog).toBeHidden()
   await expect(toggle).toBeFocused()
   await expectAttendanceJumpButtonsAbsent(panel)
-  await expect.poll(measureBottomGap).toBeLessThanOrEqual(1)
+  await expect.poll(measureLayout).toEqual(beforeModal)
   expect(await list.evaluate((element) => element.scrollHeight)).toBeGreaterThan(
     await list.evaluate((element) => element.clientHeight),
   )
