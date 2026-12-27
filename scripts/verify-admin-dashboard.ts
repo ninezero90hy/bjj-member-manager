@@ -294,6 +294,7 @@ export async function verifyAdminDashboardMutations(database: D1Database, actor:
     ATTENDANCE_NOW,
   )
   assert.equal(corrected.entries[0].checkedInAt, '2026-10-06T23:59:00.000Z')
+  assert.equal(corrected.entries[0].refundedMembership, undefined)
   const adjust = async (
     startDate: string | undefined,
     endDate: string,
@@ -517,7 +518,7 @@ export async function verifyAdminDashboardMutations(database: D1Database, actor:
         ATTENDANCE_NOW,
       )
     ).entries,
-    corrected.entries,
+    corrected.entries.map((entry) => ({ ...entry, refundedMembership: true })),
   )
   assert.deepEqual(
     await attendance.checkIn(
