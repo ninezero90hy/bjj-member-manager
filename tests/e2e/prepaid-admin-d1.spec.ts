@@ -187,6 +187,16 @@ async function verifyCounts(
   expect(counts).toEqual({ periods: total, purchases: total, payments: total, pauses })
 }
 
+const statusAfterSave: Record<Action, string> = {
+  [reserve]: '이용 중',
+  [refund]: '이용 중',
+  [pause]: '이용 중',
+  [pauseNow]: '휴회',
+  [adjust]: '이용 중',
+  [currentRefund]: '환불 · 이용 중지',
+  [withdraw]: '탈퇴',
+}
+
 const scenarios: [Action, Action][] = [
   [reserve, reserve],
   [refund, refund],
@@ -278,21 +288,33 @@ for (const [first, second] of scenarios) {
         expect(memberNow.status).toBe('active')
       }
       await loser.reload()
+      const summary = loser.getByRole('region', { name: '회원 요약', exact: true })
       await expect(
-        loser.getByText('합성 예약 검증 ' + member.lastFour, { exact: true }).first(),
+        summary.getByRole('heading', { name: '합성 예약 검증 ' + member.lastFour, exact: true }),
       ).toBeVisible()
+      await expect(summary.getByText(statusAfterSave[first], { exact: true })).toBeVisible()
+      if (first === currentRefund)
+        await expect(
+          summary.getByRole('button', { name: '새 회원권 등록', exact: true }),
+        ).toBeEnabled()
+      if (first === withdraw)
+        await expect(
+          summary.getByRole('button', { name: /회원권 (예약 구매|등록|추가 구매)/ }),
+        ).toHaveCount(0)
+      if (first === pause || first === pauseNow)
+        await expect(summary.getByRole('button', { name: reserve, exact: true })).toBeDisabled()
       await expect(loser.getByRole('heading', { name: '예약 회원권', exact: true })).toHaveCount(
         reserved ? 1 : 0,
       )
       if (reserved) {
         await expect(loser.getByRole('button', { name: reserve, exact: true })).toBeDisabled()
-        await expect(loser.getByText('2027-05-31', { exact: true }).first()).toBeVisible()
+        await expect(summary.getByText('2027-05-31', { exact: true })).toBeVisible()
       }
       if (first === refund)
         await expect(loser.getByRole('button', { name: reserve, exact: true })).toBeEnabled()
       if (first === pause || first === pauseNow || first === adjust)
         await expect(
-          loser.getByText(first === adjust ? '2027-03-02' : '2027-03-01', { exact: true }).first(),
+          summary.getByText(first === adjust ? '2027-03-02' : '2027-03-01', { exact: true }),
         ).toBeVisible()
       await capture(loser, info, 'reloaded')
       console.log(
