@@ -40,8 +40,8 @@ export async function responseBody(response: Response, status = 200, code?: stri
   return body
 }
 
-type Customer = { id: string; lastFour: string }
-type Product = { id: string; version: number }
+export type Customer = { id: string; lastFour: string }
+export type Product = { id: string; version: number }
 
 export async function prepaidFixture(database: D1Database) {
   const environment = {
@@ -412,7 +412,23 @@ export async function prepaidFixture(database: D1Database) {
   }
 }
 
-export async function openIsolatedPrepaidFixture() {
+export type PrepaidFixture = Awaited<ReturnType<typeof prepaidFixture>>
+
+const migrations = new URL('../../migrations/', import.meta.url)
+const reservationMigration = '0023_prepaid_monthly_membership.sql'
+
+async function applyMigration(database: D1Database, name: string) {
+  const sql = await readFile(new URL(name, migrations), 'utf8')
+  await database.batch(unstable_splitSqlQuery(sql).map((statement) => database.prepare(statement)))
+}
+
+/** 합성 기존 계약을 준비한 0022 테스트 DB에 예약 스키마만 적용한다. */
+export function applyReservationMigration(database: D1Database) {
+  return applyMigration(database, reservationMigration)
+}
+
+/** 이관 검증만 예약 도입 직전에서 멈추고, 일반 회귀 검사는 최신 스키마를 사용한다. */
+export async function openIsolatedPrepaidFixture(schema: 'latest' | '0022' = 'latest') {
   const platform = await getPlatformProxy<{ DB: D1Database }>({
     configPath: 'wrangler.jsonc',
     environment: 'test',
@@ -422,12 +438,11 @@ export async function openIsolatedPrepaidFixture() {
   })
   try {
     const database = platform.env.DB
-    const directory = new URL('../../migrations/', import.meta.url)
-    for (const name of (await readdir(directory)).filter((file) => file.endsWith('.sql')).sort()) {
-      const sql = await readFile(new URL(name, directory), 'utf8')
-      await database.batch(
-        unstable_splitSqlQuery(sql).map((statement) => database.prepare(statement)),
-      )
+    const files = (await readdir(migrations)).filter((file) => file.endsWith('.sql')).sort()
+    assert(files.includes(reservationMigration))
+    for (const name of files) {
+      if (schema === '0022' && name === reservationMigration) break
+      await applyMigration(database, name)
     }
     return { fixture: await prepaidFixture(database), dispose: platform.dispose }
   } catch (error) {

@@ -19,13 +19,13 @@ import {
   NEXT_START,
   OTHER_DOJO,
   openIsolatedPrepaidFixture,
-  prepaidFixture,
+  type PrepaidFixture as Fixture,
+  type Product,
+  type Customer,
   responseBody,
 } from './membership-regression/prepaid-fixture.ts'
-
-type Fixture = Awaited<ReturnType<typeof prepaidFixture>>
-type Product = Awaited<ReturnType<Fixture['product']>>
-type Customer = Awaited<ReturnType<Fixture['addMember']>>
+import { verifyPrepaidMemberStates } from './membership-regression/prepaid-member-states.ts'
+import { verifyPrepaidImports } from './membership-regression/prepaid-imports.ts'
 
 async function verifyWeeklyTransitions(fixture: Fixture, products: Product[]) {
   const { database, addMember, buy, manual, kiosk, device, purchaseRows, assertAttendance } =
@@ -1283,6 +1283,7 @@ async function verifyAtomicRecovery(fixture: Fixture, seven: Product, three: Pro
   )
 }
 
+await verifyPrepaidImports()
 const { fixture, dispose } = await openIsolatedPrepaidFixture()
 try {
   const products = await Promise.all([1, 2, 3, 4, 5, 6, 7].map((days) => fixture.product(days)))
@@ -1294,6 +1295,7 @@ try {
   const raceOffer = await fixture.product(3, 3)
   await verifyRestrictionsAndRaces(fixture, products[6], raceOffer)
   await verifyAtomicRecovery(fixture, products[6], raceOffer)
+  await verifyPrepaidMemberStates(fixture)
   await verifyWeeklyTransitions(fixture, products)
 } finally {
   await dispose()
