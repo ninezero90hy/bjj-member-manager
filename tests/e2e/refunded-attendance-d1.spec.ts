@@ -6,8 +6,10 @@ import {
   parseAttendanceList,
   parseAttendanceMemberRange,
   parseAttendanceMembers,
+  parseAttendanceRange,
   parseAttendanceSummary,
 } from '../../src/domain/adminAttendance.ts'
+import { sortMembers } from '../../src/domain/memberSort.ts'
 import {
   expectAttendanceResponse,
   REFUND_TEST_BRANCH as branch,
@@ -125,6 +127,15 @@ test('#371 환불 후 조회·상품 필터·원본 보존·정정 기록을 격
       range,
     )
     expect(summary.totalAttendances).toBe(4)
+    const full = parseAttendanceRange(
+      await expectAttendanceResponse(await fixture.request(`/attendances?${query}`, day)),
+      branch,
+      range,
+    )
+    expect(full.entries.map(({ id }) => id)).toEqual([newId, ...oldIds.toReversed()])
+    expect(full.entries.every(({ refundedMembership }) => refundedMembership === undefined)).toBe(
+      true,
+    )
 
     const rejected = await expectAttendanceResponse(
       await fixture.request(
@@ -171,14 +182,6 @@ test('#371 상품 재구매·자연 만료·미연결 복원 자료에 환불 �
       (await roster(fixture, { productIds: sessions }, beforeRefund[2])).members,
     ).toMatchObject([{ memberId: member, count: 3, lastAttendanceDate: '2027-02-03' }])
     const untouched = await fixture.rows(member)
-    await fixture.refund(member, refundDay)
-    expect(await fixture.rows(member)).toEqual(untouched)
-    expect((await roster(fixture, { productIds: sessions })).members).toMatchObject([
-      { memberId: member, count: 2, lastAttendanceDate: '2027-02-02' },
-    ])
-    expect((await roster(fixture, { productIds: month })).members).toEqual([])
-    expect((await period(fixture, member)).entries.map(({ id }) => id)).toEqual([validId, oldId])
-
     const future = 'future-cancelled-period'
     await fixture.database.batch([
       fixture.database
@@ -211,8 +214,23 @@ test('#371 상품 재구매·자연 만료·미연결 복원 자료에 환불 �
           '2027-02-04T03:00:00.000Z',
         ),
     ])
-    expect((await period(fixture, member)).entries.map(({ id }) => id)).toEqual([validId, oldId])
+    expect((await period(fixture, member)).entries.map(({ id }) => id)).toEqual([
+      latestId,
+      validId,
+      oldId,
+    ])
+    expect((await roster(fixture, { productIds: month })).members).toMatchObject([
+      { memberId: member, count: 3, status: 'active' },
+    ])
     expect(await fixture.rows(member)).toEqual(untouched)
+
+    await fixture.refund(member, refundDay)
+    expect(await fixture.rows(member)).toEqual(untouched)
+    expect((await roster(fixture, { productIds: sessions })).members).toMatchObject([
+      { memberId: member, count: 2, lastAttendanceDate: '2027-02-02' },
+    ])
+    expect((await roster(fixture, { productIds: month })).members).toEqual([])
+    expect((await period(fixture, member)).entries.map(({ id }) => id)).toEqual([validId, oldId])
 
     // 이전 권에 환불이 있는 과거 상태와 이용기간 연결이 없었던 출석을 따로 재현한다.
     await fixture.database.batch([
@@ -326,6 +344,7 @@ async function connectAdmin(
   context: BrowserContext,
   origin: string,
   fixture: RefundAttendanceFixture,
+  beforeDispatch?: (url: URL) => Promise<void>,
 ) {
   await context.addCookies([
     { name: 'bjj_admin', value: fixture.actor.credential, url: origin, httpOnly: true },
@@ -334,6 +353,7 @@ async function connectAdmin(
     const outgoing = route.request()
     const url = new URL(outgoing.url())
     expect(url.origin).toBe(origin)
+    await beforeDispatch?.(url)
     const response = await fixture.dispatch(
       new Request(url, {
         method: outgoing.method(),
@@ -392,12 +412,23 @@ for (const width of [1440, 390]) {
         await expect(table.getByRole('button', { name: date + ' 출석 시각 정정' })).toBeDisabled()
       }
       await expect(table.getByRole('button', { name: day + ' 출석 시각 정정' })).toBeEnabled()
+      const refundTag = table
+        .getByRole('row')
+        .filter({ hasText: beforeRefund[2] })
+        .getByText('환불된 회원권', { exact: true })
+      await refundTag.scrollIntoViewIfNeeded()
+      await expect(refundTag).toBeInViewport()
       await page.screenshot({ path: info.outputPath('member-history.png') })
       await page.goto(`/admin/${branch}/attendance`)
       await page.getByRole('combobox', { name: '조회 기간', exact: true }).selectOption('1m')
       await page.getByRole('button', { name: name + ' 출석 기록 보기', exact: true }).click()
       const details = page.getByRole('region', { name: '선택 회원 출석 기록' })
       await expect(details).toContainText('기간 전체 총 1회')
+      await expect(details.getByRole('cell', { name: day + ', 출석', exact: true })).toBeVisible()
+      for (const date of beforeRefund)
+        await expect(
+          details.getByRole('cell', { name: date + ', 출석 없음', exact: true }),
+        ).toBeVisible()
       await details.getByRole('button', { name: '상세 기록 보기' }).click()
       const records = page.getByRole('dialog', { name: '상세 출석 기록' })
       await expect(records.getByRole('row')).toHaveCount(2)
@@ -422,15 +453,12 @@ test('#371 목록을 연 뒤 환불되면 과거 목록과 선택 상세를 같�
     await fixture.attend(member, beforeRefund[0])
     await page.clock.setFixedTime(new Date(day + 'T03:00:00.000Z'))
     expect(baseURL).toBeTruthy()
-    await connectAdmin(context, String(baseURL), fixture)
-    await page.route(
-      (url) => url.pathname.endsWith(`${memberPath(member)}/range`),
-      async (route) => {
-        await fixture.refund(member, refundDay)
-        await route.fallback()
-      },
-      { times: 1 },
-    )
+    let committed: Promise<void> | undefined
+    await connectAdmin(context, String(baseURL), fixture, async (url) => {
+      if (!url.pathname.endsWith(`${memberPath(member)}/range`)) return
+      committed ??= fixture.refund(member, refundDay)
+      await committed
+    })
     await page.goto(`/admin/${branch}/attendance`)
     await page.getByRole('combobox', { name: '조회 기간', exact: true }).selectOption('1m')
     const chooser = page.getByRole('button', { name: name + ' 출석 기록 보기' })
@@ -438,6 +466,62 @@ test('#371 목록을 연 뒤 환불되면 과거 목록과 선택 상세를 같�
     await expect(chooser).toHaveCount(0)
     await expect(page.getByText('검색 결과가 없습니다.', { exact: true })).toBeVisible()
     await expect(page.getByRole('region', { name: '선택 회원 출석 기록' })).toHaveCount(0)
+    expect(committed).toBeDefined()
     expect(await fixture.rows(member)).toHaveLength(1)
+  })
+})
+
+test('#371 환불 후 다른 두 상품의 출석을 합산하고 최근일·횟수 순서를 갱신한다', async () => {
+  await withRefundAttendanceFixture(async (fixture) => {
+    const member = await fixture.addMember('가상 여러 상품 이용')
+    const peer = await fixture.addMember('가상 정렬 비교')
+    const first = await fixture.product('가상 상품 A')
+    const second = await fixture.product('가상 상품 B', 'sessions')
+    const third = await fixture.product('가상 상품 C')
+    await fixture.buy(member, first, '2027-02-01')
+    await fixture.attend(member, '2027-02-01')
+    await fixture.refund(member, '2027-02-02')
+    await fixture.buy(member, second, '2027-02-03', '2027-02-03')
+    const secondId = await fixture.attend(member, '2027-02-03')
+    await fixture.buy(member, third, '2027-02-04')
+    const thirdIds = [
+      await fixture.attend(member, '2027-02-05'),
+      await fixture.attend(member, '2027-02-04'),
+    ]
+    await fixture.buy(peer, third, '2027-02-02')
+    await fixture.attend(peer, '2027-02-02')
+    await fixture.attend(peer, '2027-02-04')
+    expect((await roster(fixture, { productIds: first })).members).toEqual([])
+    expect((await roster(fixture, { productIds: second })).members).toMatchObject([
+      { memberId: member, count: 3, lastAttendanceDate: '2027-02-05' },
+    ])
+    expect((await period(fixture, member)).entries.map(({ id }) => id)).toEqual([
+      ...thirdIds,
+      secondId,
+    ])
+    const ranks = async (today: string) => {
+      const result = await roster(fixture, undefined, today)
+      const sortable = result.members.map((entry) => ({
+        ...entry,
+        id: entry.memberId,
+        attendanceCount: entry.count,
+      }))
+      return (['count', 'recent'] as const).map((sort) =>
+        sortMembers(sortable, sort, today).map(({ id }) => id),
+      )
+    }
+    expect(await ranks(day)).toEqual([
+      [member, peer],
+      [member, peer],
+    ])
+    await fixture.refund(member, '2027-02-06')
+    expect(await ranks('2027-02-06')).toEqual([
+      [peer, member],
+      [peer, member],
+    ])
+    expect((await roster(fixture, undefined, '2027-02-06')).members).toMatchObject([
+      { memberId: peer, count: 2, lastAttendanceDate: '2027-02-04' },
+      { memberId: member, count: 1, lastAttendanceDate: '2027-02-03' },
+    ])
   })
 })
