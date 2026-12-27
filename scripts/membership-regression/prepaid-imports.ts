@@ -12,6 +12,7 @@ import {
 } from './prepaid-fixture.ts'
 
 const paidOn = '2027-02-20'
+const scheduleStart = '2027-02-02'
 const importedName = '합성 이관 개월권'
 // 구매 원본은 모두 2월 28일 종료다. 전환 기준은 실제 기간이며 기대 날짜는 직접 고정한다.
 const periods = [
@@ -86,7 +87,7 @@ async function importMember(fixture: PrepaidFixture, product: Product, period: P
           member.id,
           periodId,
           purchaseId,
-          INITIAL_DAY,
+          scheduleStart,
           period.end,
           period.end,
         ),
@@ -176,9 +177,12 @@ async function readImportedAttendance(fixture: PrepaidFixture, record: ImportedM
     a.contract_period_id AS periodId,a.contract_product_id AS productId,
     json_extract(a.contract_receipt_json,'$.startDate') AS startDate,
     json_extract(a.contract_receipt_json,'$.endDate') AS endDate,
-    json_extract(a.contract_receipt_json,'$.productName') AS productName,q.id AS purchaseId
+    json_extract(a.contract_receipt_json,'$.productName') AS productName,q.id AS purchaseId,
+    s.purchase_id AS scheduledPurchaseId
     FROM attendances a JOIN membership_purchases q ON q.dojo_id=a.dojo_id AND q.member_id=a.member_id
       AND q.period_id=a.contract_period_id AND q.product_id=a.contract_product_id
+    LEFT JOIN membership_schedules s ON s.dojo_id=a.dojo_id AND s.member_id=a.member_id
+      AND s.period_id=a.contract_period_id AND a.attendance_date BETWEEN s.start_date AND s.end_date
     WHERE a.dojo_id=? AND a.member_id=? AND a.attendance_date=?`,
       )
       .bind(fixture.branch, record.member.id, record.period.end)
@@ -209,7 +213,8 @@ async function verifyTransition(fixture: PrepaidFixture, record: ImportedMember,
       deviceId: device.id,
       periodId,
       productId,
-      startDate: INITIAL_DAY,
+      startDate: period.kind === '일정 있음' ? scheduleStart : INITIAL_DAY,
+      scheduledPurchaseId: period.kind === '일정 있음' ? purchaseId : null,
       endDate: period.end,
       productName: importedName,
       purchaseId,
