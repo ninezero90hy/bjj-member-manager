@@ -6,7 +6,10 @@ import { Table } from '../components/ui/table'
 import { Link } from 'react-router'
 import { useBranch } from '../hooks/useBranch'
 import { formatKoreanTime } from '../domain/dateTime'
-import type { AttendanceEntry } from '../domain/adminAttendance'
+import {
+  REFUNDED_ATTENDANCE_CORRECTION_MESSAGE,
+  type AttendanceEntry,
+} from '../domain/adminAttendance'
 
 function termType(contract: AttendanceEntry['contract']) {
   if (!contract) return '—'
@@ -58,9 +61,10 @@ export function AttendanceEntries({
             <th>출석 시각</th>
             <th>정정 여부</th>
             <th>등록 경로</th>
+            {showTerms && <th>당시 회원권</th>}
+            <th>환불 여부</th>
             {showTerms && (
               <>
-                <th>당시 회원권</th>
                 <th>남은 횟수</th>
                 <th>이번 주 출석</th>
                 <th>주 출석 한도</th>
@@ -99,9 +103,16 @@ export function AttendanceEntries({
                 )}
               </td>
               <td>{entry.source === 'admin' ? '관리자' : '태블릿'}</td>
+              {showTerms && <td>{termType(entry.contract)}</td>}
+              <td>
+                {entry.refundedMembership ? (
+                  <BusinessStatusBadge>환불된 회원권</BusinessStatusBadge>
+                ) : (
+                  '—'
+                )}
+              </td>
               {showTerms && (
                 <>
-                  <td>{termType(entry.contract)}</td>
                   <td>
                     {entry.contract?.type === 'sessions'
                       ? entry.contract.remainingSessions + '회'
@@ -124,6 +135,10 @@ export function AttendanceEntries({
                     size="lg"
                     type="button"
                     variant="outline"
+                    disabled={entry.refundedMembership}
+                    title={
+                      entry.refundedMembership ? REFUNDED_ATTENDANCE_CORRECTION_MESSAGE : undefined
+                    }
                     aria-label={`${entry.attendanceDate} 출석 시각 정정`}
                     onClick={(event) => onCorrect(entry, event.currentTarget)}
                   >
