@@ -5,6 +5,8 @@ import { Input } from '../components/ui/input'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import {
   ATTENDANCE_MEMBER_WITHDRAWN,
+  ATTENDANCE_MEMBERSHIP_REFUNDED,
+  REFUNDED_ATTENDANCE_CORRECTION_MESSAGE,
   attendanceTimeInput,
   attendanceCorrectionInstant,
 } from '../domain/adminAttendance'
@@ -36,11 +38,12 @@ export function AdminAttendanceMutation({
   const [reason, setReason] = useState('')
   const [time, setTime] = useState(attendanceTimeInput(entry.checkedInAt))
   const [withdrawn, setWithdrawn] = useState(false)
+  const [refunded, setRefunded] = useState(false)
   const [receipt, setReceipt] = useState<AttendanceReceipt>()
   const mutation = useAttendanceAdminMutation(branchId, memberId, entry)
   function closeDialog() {
     onClose()
-    if (mutation.refreshRequired) onSaved()
+    if (mutation.refreshRequired || refunded) onSaved()
   }
   function resultMessage() {
     if (!receipt) return null
@@ -80,7 +83,7 @@ export function AdminAttendanceMutation({
         className="registration-form"
         onSubmit={(event) => {
           event.preventDefault()
-          if (mutation.locked) return
+          if (mutation.locked || refunded) return
           if (!reason.trim()) return
           const input = {
             version: entry.version,
@@ -105,6 +108,15 @@ export function AdminAttendanceMutation({
                 if (
                   !signal.aborted &&
                   error instanceof AdminAuthError &&
+                  error.code === ATTENDANCE_MEMBERSHIP_REFUNDED &&
+                  error.status === 409
+                ) {
+                  setRefunded(true)
+                  return handledAdminMutationRejection
+                }
+                if (
+                  !signal.aborted &&
+                  error instanceof AdminAuthError &&
                   error.code === ATTENDANCE_MEMBER_WITHDRAWN &&
                   (error.status === 404 || error.status === 409)
                 ) {
@@ -119,7 +131,10 @@ export function AdminAttendanceMutation({
             })
         }}
       >
-        <fieldset disabled={mutation.locked || Boolean(receipt)} className="registration-fields">
+        <fieldset
+          disabled={mutation.locked || Boolean(receipt) || refunded}
+          className="registration-fields"
+        >
           <label>
             정정할 한국 시각
             <Input
@@ -140,6 +155,7 @@ export function AdminAttendanceMutation({
             onSaved()
           }}
         />
+        {refunded && <p role="alert">{REFUNDED_ATTENDANCE_CORRECTION_MESSAGE}</p>}
         {withdrawn && <AdminSaveConflictDialog conflict="withdrawn" onConfirm={onWithdrawn} />}
         {resultMessage()}
         <div className="admin-action-footer">
@@ -161,6 +177,7 @@ export function AdminAttendanceMutation({
             disabled={
               mutation.busy ||
               mutation.refreshRequired ||
+              refunded ||
               Boolean(receipt) ||
               mutation.locked ||
               !reason.trim()
