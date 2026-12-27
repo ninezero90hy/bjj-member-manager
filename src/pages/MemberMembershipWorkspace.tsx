@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Button } from '../components/ui/button'
 import { InfoNotice } from '../components/InfoNotice'
 import { hasExhaustedMembershipSessions, membershipPurchaseIsPaused } from '../domain/membership'
 import type { ManagedMember } from '../domain/memberManagement'
@@ -24,7 +25,7 @@ export function MemberSummaryHeading({
   identity: ReactNode
   editAction: ReactNode
 }) {
-  const scope = `${member.branchId}:${member.id}:${member.version}:${member.currentPeriodVersion}`
+  const scope = `${member.branchId}:${member.id}:${member.version}:${member.membership?.id}:${member.currentPeriodVersion}`
   const hasCurrentPeriod =
     member.membership &&
     member.currentPeriodVersion !== undefined &&
@@ -44,6 +45,13 @@ export function MemberSummaryHeading({
     : undefined
   const nextSchedule = member.membership?.schedules?.find((schedule) => schedule.startDate > today)
   const isSessions = member.membership?.terms?.type === 'sessions'
+  const reservationPending = member.reservation?.type === 'membership'
+  const canRegisterPause = !restricted && !isSessions && member.status === 'active'
+  const canAdjust =
+    !restricted &&
+    (member.status === 'active' || nextSchedule?.isAdvance || nextSchedule?.canCorrectStart)
+  const canRefund = hasCurrentPeriod && member.status !== 'refunded'
+
   return (
     <div className="member-summary-heading" data-reserved-pause={reservedPause ? '' : undefined}>
       {identity}
@@ -53,7 +61,7 @@ export function MemberSummaryHeading({
         </InfoNotice>
       )}
       <div className="member-summary-actions">
-        {member.status !== 'withdrawn' && !paused && (
+        {member.status !== 'withdrawn' && (
           <MembershipPurchasePanel
             member={member}
             today={today}
@@ -62,31 +70,23 @@ export function MemberSummaryHeading({
           />
         )}
         {editAction}
-        {hasCurrentPeriod &&
-          restricted &&
-          member.status !== 'withdrawn' &&
-          member.status !== 'refunded' && (
-            <MembershipRefundPanel
-              key={`refund:${scope}`}
-              member={member}
-              today={today}
-              onSaved={onSaved}
-            />
-          )}
-        {hasCurrentPeriod && !restricted && (
+        {hasCurrentPeriod && member.status !== 'withdrawn' && (
           <MemberOtherActions key={`${member.branchId}:${member.id}`}>
             {pauseRestriction && <InfoNotice>예약 휴회로 일부 처리가 제한됩니다.</InfoNotice>}
-            {!isSessions && member.status === 'active' && (
+            {reservationPending && <InfoNotice>예약 회원권을 먼저 환불해주세요.</InfoNotice>}
+            {canRegisterPause && !reservationPending ? (
               <MembershipPausePanel
                 key={`pause:${scope}`}
                 member={member}
                 today={today}
                 onSaved={onSaved}
               />
+            ) : (
+              <Button size="lg" variant="outline" disabled>
+                휴회 등록
+              </Button>
             )}
-            {(member.status === 'active' ||
-              nextSchedule?.isAdvance ||
-              nextSchedule?.canCorrectStart) && (
+            {canAdjust && !reservationPending ? (
               <MembershipAdjustmentPanel
                 key={`adjustment:${member.branchId}:${member.id}`}
                 member={member}
@@ -94,19 +94,38 @@ export function MemberSummaryHeading({
                 pauseRestriction={pauseRestriction}
                 onSaved={onSaved}
               />
+            ) : (
+              <Button size="lg" variant="outline" disabled>
+                이용기간 변경
+              </Button>
+            )}
+            {canRefund && !reservationPending ? (
+              <MembershipRefundPanel
+                key={`refund:${scope}`}
+                member={member}
+                today={today}
+                onSaved={onSaved}
+              />
+            ) : (
+              <Button size="lg" variant="outline" disabled>
+                환불 처리
+              </Button>
             )}
             <MembershipRefundPanel
-              key={`refund:${scope}`}
+              key={`reserved-refund:${scope}`}
               member={member}
               today={today}
               onSaved={onSaved}
+              reserved
             />
-            <MembershipSessionAdjustmentPanel
-              key={`sessions:${scope}`}
-              member={member}
-              pauseRestriction={pauseRestriction}
-              onSaved={onSaved}
-            />
+            {!restricted && (
+              <MembershipSessionAdjustmentPanel
+                key={`sessions:${scope}`}
+                member={member}
+                pauseRestriction={pauseRestriction}
+                onSaved={onSaved}
+              />
+            )}
           </MemberOtherActions>
         )}
       </div>

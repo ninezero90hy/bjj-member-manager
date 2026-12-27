@@ -275,6 +275,25 @@ export function MemberDetailWorkspace({
             </dl>
           </div>
         )}
+        {member.reservation?.type === 'membership' && (
+          <div className="member-current-period">
+            <h2>예약 회원권</h2>
+            <dl className="detail-list member-period-grid">
+              <div>
+                <dt>시작일</dt>
+                <dd>{member.reservation.startDate}</dd>
+              </div>
+              <div>
+                <dt>마지막 이용일</dt>
+                <dd>{member.reservation.endDate}</dd>
+              </div>
+              <div>
+                <dt>회원권 상품</dt>
+                <dd>{member.reservation.productName}</dd>
+              </div>
+            </dl>
+          </div>
+        )}
       </Card>
       {attendanceAction && (
         <AdminAttendanceMutation

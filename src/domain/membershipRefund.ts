@@ -40,3 +40,18 @@ export function parseMembershipRefund(value: unknown): MembershipRefund {
     reason: value.reason.trim(),
   }
 }
+
+export type ReservedMembershipRefund = MembershipRefund & { uncollected: boolean }
+
+export function parseReservedMembershipRefund(value: unknown): ReservedMembershipRefund {
+  if (
+    value === null ||
+    typeof value !== 'object' ||
+    Array.isArray(value) ||
+    !('uncollected' in value) ||
+    typeof value.uncollected !== 'boolean'
+  )
+    throw new RangeError('예약 회원권 수납 여부를 확인해주세요.')
+  const { uncollected, ...refund } = value
+  return { ...parseMembershipRefund(refund), uncollected }
+}

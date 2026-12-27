@@ -7,6 +7,7 @@ import { addDays } from '../domain/membership'
 import {
   getMemberState,
   parseMemberRegistration,
+  parseMemberReservation,
   type ManagedMember,
   type MemberList,
   type MemberRegistration,
@@ -76,6 +77,9 @@ function registeredMember(value: unknown, branchId: string): RegisteredMember {
     ...parsed,
     registeredDate: date(member.registeredDate),
     version: member.version,
+    ...(member.reservation !== undefined
+      ? { reservation: parseMemberReservation(member.reservation) }
+      : {}),
     ...(member.currentPeriodVersion !== undefined
       ? {
           currentPeriodVersion:

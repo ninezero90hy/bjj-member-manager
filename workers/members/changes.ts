@@ -1,3 +1,6 @@
+import { seoulDateAt } from '../../src/domain/membership.ts'
+import { type TestReservationClock } from '../memberships/current.ts'
+import { hasPendingReservation } from '../memberships/prepaid.ts'
 import { INVALID_MEMBER_PHONE, parseMobilePhoneParts } from '../../src/domain/phone.ts'
 import type { D1Database } from '@cloudflare/workers-types'
 import {
@@ -34,7 +37,7 @@ const PEERS_WITH_PHONE = `${NON_WITHDRAWN_PHONE_MEMBERS} AND id <> ?`
 type EditIdentity = { sameIdentity: boolean; knownNames: string[] }
 
 /** 수정·탈퇴의 이전 값과 처리자를 보존하며 회원 ID·현재 기간 포인터·기존 업무 이력은 유지한다. */
-export function createMemberChangeStore(database: D1Database) {
+export function createMemberChangeStore(database: D1Database, clock?: TestReservationClock) {
   async function change(
     actor: MemberActor,
     dojoId: string,
@@ -46,6 +49,10 @@ export function createMemberChangeStore(database: D1Database) {
   ) {
     const edit = 'name' in input ? input : undefined
     const operation = edit ? 'member_edit' : 'member_withdraw'
+    const reviewDay = clock ? '?' : "date('now', '+9 hours')"
+    const dayBindings = clock
+      ? [clock === 'request' ? seoulDateAt(new Date(now)) : clock.today]
+      : []
     const memberBindings = [dojoId, memberId, input.version]
     const memberCondition =
       edit && !parseMobilePhoneParts(edit.phone)
@@ -68,8 +75,8 @@ export function createMemberChangeStore(database: D1Database) {
             ],
           }
         : {
-            sql: `EXISTS (SELECT 1 FROM members WHERE ${memberCondition.sql})`,
-            bindings: memberCondition.bindings,
+            sql: `EXISTS (SELECT 1 FROM members m WHERE ${memberCondition.sql} ${edit ? '' : `AND NOT ${hasPendingReservation(reviewDay)}`})`,
+            bindings: [...memberCondition.bindings, ...(edit ? [] : dayBindings)],
           }
     return commitBusinessMutation(
       database,

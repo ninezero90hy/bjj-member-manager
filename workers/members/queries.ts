@@ -1,3 +1,4 @@
+import { effectivePeriodId, hasPendingReservation } from '../memberships/prepaid.ts'
 import { WEEK_COUNT } from '../attendance/contract.ts'
 import { CORRECTABLE_MONTHLY_START } from '../memberships/monthly-date-boundary.ts'
 import type { D1Database } from '@cloudflare/workers-types'
@@ -5,6 +6,7 @@ import { parseMembershipContractTerms } from '../../src/domain/membershipProduct
 import { addDays, membershipAttendanceWeek } from '../../src/domain/membership.ts'
 import {
   getMemberState,
+  parseMemberReservation,
   type ManagedMember,
   type MemberList,
   type MemberListSearch,
@@ -26,6 +28,7 @@ type MemberRow = Omit<RegisteredMember, 'membership'> & {
   periodVersion: number | null
   periodId: string | null
   productName: string | null
+  reservationJson: string | null
   startDate: string | null
   endDate: string | null
   periodType: 'months' | 'sessions' | null
@@ -55,6 +58,19 @@ const CURRENT_MEMBER_COLUMNS = `m.id, m.dojo_id AS branchId, m.name, m.phone,
   CASE WHEN p.membership_type = 'sessions' THEN ${CURRENT_PERIOD_SESSION_TOTAL} END AS totalSessions,
   ${schedulePurchaseField('observed.today', 'product_name_snapshot', `SELECT product_name_snapshot ${CURRENT_PURCHASE}`)} AS productName,
   ${HAS_SCHEDULES} AS hasSchedules,
+  CASE WHEN ${hasPendingReservation('observed.today')} THEN
+    (SELECT json_object('type','membership','periodId',reserved.id,'periodVersion',reserved.version,
+      'productName',purchase.product_name_snapshot,'startDate',reserved.start_date,'endDate',reserved.end_date)
+    FROM membership_periods reserved JOIN membership_schedules schedule
+      ON schedule.dojo_id=reserved.dojo_id AND schedule.member_id=reserved.member_id AND schedule.period_id=reserved.id
+    JOIN membership_purchases purchase ON purchase.id=schedule.purchase_id
+    WHERE reserved.dojo_id=m.dojo_id AND reserved.member_id=m.id AND reserved.id=m.reserved_period_id)
+  WHEN m.withdrawn_at IS NULL AND p.status='active' THEN
+    (SELECT json_object('type','pause','startDate',upcoming.actual_start_date,'endDate',upcoming.actual_end_date)
+    FROM membership_pauses upcoming WHERE upcoming.dojo_id=p.dojo_id AND upcoming.member_id=p.member_id
+      AND upcoming.period_id=p.id AND upcoming.status='registered' AND upcoming.actual_start_date>observed.today
+    ORDER BY upcoming.actual_start_date,upcoming.id LIMIT 1)
+  END AS reservationJson,
   (SELECT json_group_array(json_object('id',s.id,'productName',q.product_name_snapshot,
       'durationMonths',q.duration_months_snapshot,'startDate',s.start_date,'endDate',s.end_date,
       'canCorrectStart',s.is_advance=0 AND s.purchase_id IS NOT NULL AND (${CORRECTABLE_MONTHLY_START}),
@@ -70,8 +86,8 @@ export const MEMBER_SORT_COLUMNS = `m.updated_at AS updatedAt,
   (SELECT COUNT(*) FROM attendances a
     WHERE a.dojo_id=m.dojo_id AND a.member_id=m.id
       AND a.attendance_date BETWEEN date(?, '-29 days') AND ?) AS attendanceCount`
-const CURRENT_MEMBER_JOIN = `LEFT JOIN membership_periods p
-  ON p.id = m.current_period_id AND p.dojo_id = m.dojo_id AND p.member_id = m.id`
+const CURRENT_MEMBER_JOIN = `CROSS JOIN (SELECT ? AS today) observed LEFT JOIN membership_periods p
+  ON p.id = ${effectivePeriodId('observed.today')} AND p.dojo_id = m.dojo_id AND p.member_id = m.id`
 export const CURRENT_PERIOD_SESSIONS_EXHAUSTED =
   "(p.membership_type = 'sessions' AND p.remaining_sessions = 0)"
 // membership.ts와 같은 포함 경계이며 이력 재생 없이 현재 기간만 검색한다.
@@ -108,6 +124,7 @@ function pausesFromJson(value: string): CurrentMembership['pauses'] {
 function memberFromRow(row: MemberRow, today: string): ManagedMember {
   const {
     periodVersion,
+    reservationJson,
     periodId,
     productName,
     startDate,
@@ -177,7 +194,13 @@ function memberFromRow(row: MemberRow, today: string): ManagedMember {
       totalSessions,
     }),
   }
-  const registered = { ...member, membership, currentPeriodVersion: periodVersion }
+  const reservation: unknown = reservationJson ? JSON.parse(reservationJson) : undefined
+  const registered = {
+    ...member,
+    membership,
+    currentPeriodVersion: periodVersion,
+    ...(reservation ? { reservation: parseMemberReservation(reservation) } : {}),
+  }
   return { ...registered, status: getMemberState(registered, today) }
 }
 
@@ -215,7 +238,7 @@ export function createMemberQueryStore(database: D1Database) {
                WHERE refund.dojo_id=p.dojo_id AND refund.member_id=p.member_id AND refund.period_id=p.id)
             END AS refundEndedOn,
             CASE WHEN p.membership_type = 'months' THEN ${WEEK_COUNT} END AS attendedWeekDays
-          FROM members m ${CURRENT_MEMBER_JOIN} CROSS JOIN (SELECT ? AS today) observed
+          FROM members m ${CURRENT_MEMBER_JOIN}
           WHERE m.dojo_id = ? AND m.id = ? AND ${CURRENT_MEMBER_ACTOR} LIMIT 1`,
           )
           .bind(week.startDate, week.endDate, today, dojoId, memberId, ...authority),
@@ -267,7 +290,7 @@ export function createMemberQueryStore(database: D1Database) {
         statements.push(
           session
             .prepare(
-              `SELECT ${CURRENT_MEMBER_COLUMNS}, ${MEMBER_SORT_COLUMNS} FROM members m ${CURRENT_MEMBER_JOIN} CROSS JOIN (SELECT ? AS today) observed
+              `SELECT ${CURRENT_MEMBER_COLUMNS}, ${MEMBER_SORT_COLUMNS} FROM members m ${CURRENT_MEMBER_JOIN}
           WHERE m.dojo_id = ? AND ${CURRENT_MEMBER_ACTOR}
             AND (m.name LIKE ? ESCAPE '\\' OR m.phone LIKE ? ESCAPE '\\')
             AND (? = 'all' OR (${CURRENT_MEMBER_STATUS}) = ?)

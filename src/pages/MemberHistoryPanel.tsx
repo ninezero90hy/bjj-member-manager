@@ -298,7 +298,10 @@ const pauseColumns: HistoryColumn<MembershipPauseHistory>[] = [
   { heading: '사유', value: (pause) => pause.reason.trim() || '—', wrap: true },
 ]
 const refundColumns: HistoryColumn<MembershipRefundHistory>[] = [
-  { heading: '환불일', value: (refund) => refund.refundDate },
+  {
+    heading: '환불일',
+    value: (refund) => (refund.reservationPayment === 'uncollected' ? '—' : refund.refundDate),
+  },
   { heading: '실제 이용 종료일', value: (refund) => refund.endedOn ?? '—' },
   { heading: '사유', value: (refund) => refund.reason.trim() || '—', wrap: true },
 ]
@@ -534,6 +537,11 @@ function PurchaseHistory({
 
   function purchaseStatus(purchase: MembershipPurchaseHistory) {
     if (purchase.cancellation) return <BusinessStatusBadge>취소됨</BusinessStatusBadge>
+    if (
+      member?.reservation?.type === 'membership' &&
+      member.reservation.periodId === purchase.periodId
+    )
+      return <BusinessStatusBadge tone="info">예약 회원권</BusinessStatusBadge>
     if (member?.membership?.id === purchase.periodId && member.status !== 'withdrawn') {
       const schedules = member.membership.schedules
       if (schedules && today && member.status !== 'refunded') {
@@ -985,12 +993,40 @@ function HistoryRecords({
       .filter((purchase) => purchase.cancellation)
       .map((purchase) => purchase.periodId),
   )
+  const refundHistoryColumns: HistoryColumn<MembershipRefundHistory>[] = history.refunds.some(
+    (refund) => refund.reservationPayment,
+  )
+    ? [
+        {
+          heading: '처리 구분',
+          value: (refund) => {
+            if (refund.reservationPayment === 'uncollected') return '미수납 오등록'
+            if (refund.reservationPayment === 'collected') return '예약 회원권 환불'
+            return '현재 회원권 환불'
+          },
+        },
+        {
+          heading: '대상 이용기간',
+          value: (refund) => {
+            const period = periodsById.get(refund.periodId)
+            return period ? formatPeriod(period.startDate, period.endDate) : '—'
+          },
+        },
+        ...refundColumns,
+      ]
+    : refundColumns
+  const reservedPeriodId =
+    managedMember?.reservation?.type === 'membership'
+      ? managedMember.reservation.periodId
+      : undefined
   const periodColumns: HistoryColumn<MembershipPeriodHistory>[] = [
     {
       heading: '구분',
       value: (period) => {
         if (cancelledPeriodIds.has(period.id))
           return <BusinessStatusBadge>구매가 취소된 기간</BusinessStatusBadge>
+        if (period.id === reservedPeriodId)
+          return <BusinessStatusBadge tone="info">예약 회원권</BusinessStatusBadge>
         if (period.id === currentPeriodId)
           return <BusinessStatusBadge tone="info">현재 관리 기간</BusinessStatusBadge>
         return <BusinessStatusBadge>이전 관리 기간</BusinessStatusBadge>
@@ -1089,6 +1125,14 @@ function HistoryRecords({
     authenticated,
     sessionEnds.length ? '처리 주체' : '처리 관리자',
   )
+  const purchasesById = new Map(history.purchases.map((purchase) => [purchase.id, purchase]))
+  const periodsById = new Map(history.periods.map((period) => [period.id, period]))
+  const paymentPeriods = new Set(
+    history.payments.flatMap((payment) => {
+      const purchase = payment.purchaseId ? purchasesById.get(payment.purchaseId) : undefined
+      return purchase ? [purchase.periodId] : []
+    }),
+  )
   return (
     <>
       <HistoryGroup
@@ -1124,6 +1168,45 @@ function HistoryRecords({
                         value: (payment) => payment.actualPaidDate ?? '미확인',
                       },
                       paymentMethodColumn,
+                      ...(paymentPeriods.size > 1
+                        ? [
+                            {
+                              heading: '회원권',
+                              wrap: true,
+                              value: (payment: PaymentHistory) => {
+                                const purchase = payment.purchaseId
+                                  ? purchasesById.get(payment.purchaseId)
+                                  : undefined
+                                if (!purchase) return '—'
+                                return (
+                                  <>
+                                    {purchase.productName}
+                                    <div>
+                                      {formatPeriod(
+                                        purchase.calculatedStartDate,
+                                        purchase.calculatedEndDate,
+                                      )}
+                                    </div>
+                                    {purchase.periodId === reservedPeriodId && (
+                                      <BusinessStatusBadge tone="info">
+                                        예약 회원권
+                                      </BusinessStatusBadge>
+                                    )}
+                                    {periodsById.get(purchase.periodId)?.status === 'refunded' && (
+                                      <AdminStatusBadge status="refunded" />
+                                    )}
+                                    {purchase.periodId === currentPeriodId &&
+                                      periodsById.get(purchase.periodId)?.status !== 'refunded' && (
+                                        <BusinessStatusBadge tone="info">
+                                          현재 관리 기간
+                                        </BusinessStatusBadge>
+                                      )}
+                                  </>
+                                )
+                              },
+                            },
+                          ]
+                        : []),
                       ...(history.payments.some((payment) => payment.cancelled)
                         ? [
                             {
@@ -1182,7 +1265,7 @@ function HistoryRecords({
         <HistoryTable
           title="환불 이력"
           rows={history.refunds}
-          columns={withRecording(refundColumns, authenticated)}
+          columns={withRecording(refundHistoryColumns, authenticated)}
         />
       </HistoryGroup>
       <HistoryGroup

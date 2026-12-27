@@ -497,6 +497,33 @@ export async function verifyMembershipSchedules(
     await legacyAdvance(orderedMember, offered[0].targetId, '2026-11-20')
     await assertCode(await attend(orderedMember, '2026-10-13', true), 200)
     const ordered = await getRows(orderedMember)
+    const gap = '2026-11-01'
+    const inGap = await reader.find(actor, BRANCH, orderedMember, gap, nowAt(gap))
+    assert.equal(inGap?.status, 'upcoming')
+    await expectUnchanged(
+      database,
+      '#370 이관 일정 사이 공백에서 예약 구매 차단',
+      async () => {
+        await assertCode(
+          await buy(orderedMember, offered[0].targetId, gap, { reserveNext: true }),
+          409,
+          'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED',
+        )
+      },
+      { memberId: orderedMember, requester: { adminId: actor.adminId } },
+    )
+    await expectUnchanged(
+      database,
+      '#370 현재 일정 뒤 기존 예약 일정과 겹치면 신규 예약 거절',
+      async () => {
+        await assertCode(
+          await buy(orderedMember, offered[1].targetId, FIRST_DAY, { reserveNext: true }),
+          409,
+          'MEMBERSHIP_PURCHASE_START_OVERLAP',
+        )
+      },
+      { memberId: orderedMember, requester: { adminId: actor.adminId } },
+    )
     const laterAdvance = ordered[2]
     // 이관된 일정과 원구매 정렬이 다른 자료도 날짜가 실제 앞뒤를 결정한다.
     await database

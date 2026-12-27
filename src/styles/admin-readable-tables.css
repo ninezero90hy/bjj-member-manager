@@ -55,7 +55,7 @@
 }
 
 .managed-member-directory .admin-directory-table {
-  min-width: 68rem;
+  min-width: 74rem;
   table-layout: fixed;
 }
 
@@ -321,7 +321,7 @@
   width: 6.5rem;
 }
 
-.managed-member-directory .admin-directory-table .directory-status {
+.managed-member-directory .admin-directory-table :is(.directory-status, .directory-reservation) {
   width: 8rem;
 }
 
@@ -355,4 +355,23 @@
 
 .attendance-calendar-selection .member-name-link > .truncated-text {
   font-weight: 600;
+}
+
+.member-reservation-trigger {
+  appearance: none;
+  border: 0;
+  border-radius: var(--ui-radius);
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.member-reservation-product,
+.member-reservation-dates {
+  display: block;
+}
+
+.member-reservation-dates {
+  white-space: nowrap;
 }

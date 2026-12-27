@@ -16,7 +16,53 @@ export type MemberRegistration = {
   note: string
 }
 
+type ReservationDates = { startDate: string; endDate: string }
+
+export type MemberReservation = ReservationDates &
+  (
+    | { type: 'membership'; periodId: string; periodVersion: number; productName: string }
+    | { type: 'pause' }
+  )
+
+export function parseMemberReservation(value: unknown): MemberReservation {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    !('startDate' in value) ||
+    typeof value.startDate !== 'string' ||
+    !('endDate' in value) ||
+    typeof value.endDate !== 'string' ||
+    !('type' in value)
+  )
+    throw new RangeError('회원 예약 정보를 확인해주세요.')
+  const startDate = addDays(value.startDate, 0)
+  const endDate = addDays(value.endDate, 0)
+  if (startDate > endDate) throw new RangeError('회원 예약 기간을 확인해주세요.')
+  if (value.type === 'pause') return { type: 'pause', startDate, endDate }
+  if (
+    value.type !== 'membership' ||
+    !('periodId' in value) ||
+    typeof value.periodId !== 'string' ||
+    !('periodVersion' in value) ||
+    typeof value.periodVersion !== 'number' ||
+    !Number.isSafeInteger(value.periodVersion) ||
+    value.periodVersion < 1 ||
+    !('productName' in value) ||
+    typeof value.productName !== 'string'
+  )
+    throw new RangeError('예약 회원권을 확인해주세요.')
+  return {
+    type: 'membership',
+    startDate,
+    endDate,
+    periodId: value.periodId,
+    periodVersion: value.periodVersion,
+    productName: value.productName,
+  }
+}
+
 export type RegisteredMember = Member & {
+  reservation?: MemberReservation
   currentPeriodVersion?: number | null
   registeredDate: string
   withdrawnAt: string | null

@@ -1,3 +1,4 @@
+import { effectivePeriodId } from '../memberships/prepaid.ts'
 import { PAYMENT_DATE_HEAD, PAYMENT_NOT_CANCELLED } from '../memberships/payment-dates.ts'
 import {
   COMPENSATION_CANDIDATE_JSON,
@@ -285,7 +286,8 @@ export function createMemberHistoryStore(database: D1Database) {
         ),
         statement(
           'refund',
-          `h.id, h.period_id AS periodId, h.refund_date AS refundDate, ${refundEffectiveDateSql('h')} AS endedOn, h.reason, ${RECORDING_COLUMNS}`,
+          `h.id, h.period_id AS periodId, h.refund_date AS refundDate, CASE WHEN h.reservation_payment IS NULL THEN ${refundEffectiveDateSql('h')} END AS endedOn,
+          h.reservation_payment AS reservationPayment, h.reason, ${RECORDING_COLUMNS}`,
           'membership_refunds',
           'h.created_at',
         ),
@@ -326,11 +328,11 @@ export function createMemberHistoryStore(database: D1Database) {
         session
           .prepare(
             `SELECT 'correctionCandidate' AS rowType, ${COMPENSATION_CANDIDATE_JSON} AS candidate
-          FROM members m JOIN membership_periods p ON p.dojo_id=m.dojo_id AND p.member_id=m.id AND p.id=m.current_period_id
+          FROM members m JOIN membership_periods p ON p.dojo_id=m.dojo_id AND p.member_id=m.id AND p.id=${effectivePeriodId('?')}
           WHERE m.dojo_id=? AND m.id=? AND m.withdrawn_at IS NULL AND ${MEMBERSHIP_GENERAL_EDITABLE}
             AND ${NO_OPEN_PAUSE} AND ${CURRENT_MEMBER_ACTOR}`,
           )
-          .bind(dojoId, memberId, date, date, date, date, ...authority),
+          .bind(date, dojoId, memberId, date, date, date, date, ...authority),
         statement(
           'sessionEnd',
           `h.id, h.period_id AS periodId, h.source, h.attendance_id AS attendanceId,
@@ -455,7 +457,11 @@ export function createMemberHistoryStore(database: D1Database) {
           })),
         refunds: rows
           .filter((row) => row.rowType === 'refund')
-          .map(({ rowType: _type, ...entry }) => entry),
+          .map(({ rowType: _type, reservationPayment, endedOn, ...entry }) => ({
+            ...entry,
+            ...(reservationPayment ? { reservationPayment } : {}),
+            ...(endedOn ? { endedOn } : {}),
+          })),
         pauses: rows
           .filter((row) => row.rowType === 'pause')
           .map(({ rowType: _type, refundResolution, schedulesJson, ...entry }) => ({

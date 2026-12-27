@@ -107,6 +107,7 @@ export function sortEndDate(
       endDate: string
     } & MembershipSessionBalance
     withdrawnAt?: string | null
+    reservation?: { type: string; endDate: string }
   },
   today: string | undefined,
 ): string | undefined {
@@ -114,7 +115,7 @@ export function sortEndDate(
   if (!membership || !today || withdrawnAt || membership.status === 'refunded') return undefined
   if (membership.startDate > today || membership.endDate < today) return undefined
   if (hasExhaustedMembershipSessions(membership)) return undefined
-  return membership.endDate
+  return member.reservation?.type === 'membership' ? member.reservation.endDate : membership.endDate
 }
 
 /** 원본 목록을 보존하고 화면의 지정 기준과 이름·ID 동률 순서로 정렬한다. */

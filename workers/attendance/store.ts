@@ -122,6 +122,7 @@ export async function persistAttendance(
         hash,
         now,
         new Date(Date.parse(now) + RESULT_LIFETIME_MS).toISOString(),
+        today,
         ...selectionBindings(identity, tokenHash, now, selectionTime, issuedDay),
         eligible.memberId,
         eligible.periodId,

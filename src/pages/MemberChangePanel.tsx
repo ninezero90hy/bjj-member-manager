@@ -36,6 +36,7 @@ export function MemberChangePanel({
   const [phoneError, setPhoneError] = useState<string>()
   const [withdrawalConfirmed, setWithdrawalConfirmed] = useState(false)
   const mutation = useMemberAdminMutation(member, false)
+  const reservationPending = member.reservation?.type === 'membership'
   if (member.withdrawnAt !== null)
     return (
       <Card asChild>
@@ -57,7 +58,7 @@ export function MemberChangePanel({
 
   function save(withdrawal: boolean) {
     if (mutation.locked) return
-    if (withdrawal && !withdrawalConfirmed) return
+    if (withdrawal && (!withdrawalConfirmed || reservationPending)) return
     const number = withdrawal ? undefined : phone.validate()
     if (!withdrawal && number === undefined) return
     const payload = withdrawal ? { version: member.version } : { ...input, phone: number }
@@ -177,13 +178,15 @@ export function MemberChangePanel({
         <section className="form-subsection" aria-label="회원 탈퇴" data-maintenance-edit-scope>
           <h3>회원 탈퇴</h3>
           <InfoNotice>
-            탈퇴 후 새 출석 대상에서 제외하며 회원권·결제·출석·변경 이력은 삭제하지 않습니다.
+            {reservationPending
+              ? '탈퇴하려면 예약 회원권을 먼저 환불해주세요.'
+              : '탈퇴 후 새 출석 대상에서 제외하며 회원권·결제·출석·변경 이력은 삭제하지 않습니다.'}
           </InfoNotice>
           <label className="tw:text-sm">
             <input
               type="checkbox"
               checked={withdrawalConfirmed}
-              disabled={mutation.locked}
+              disabled={mutation.locked || reservationPending}
               onChange={(event) => setWithdrawalConfirmed(event.target.checked)}
             />
             탈퇴할 회원과 이력 보존을 확인했습니다
@@ -194,7 +197,11 @@ export function MemberChangePanel({
               type="button"
               variant="outline"
               disabled={
-                !withdrawalConfirmed || mutation.busy || mutation.locked || mutation.refreshRequired
+                reservationPending ||
+                !withdrawalConfirmed ||
+                mutation.busy ||
+                mutation.locked ||
+                mutation.refreshRequired
               }
               onClick={() => save(true)}
             >

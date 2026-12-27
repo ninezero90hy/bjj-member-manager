@@ -1,6 +1,7 @@
 import type { D1Database } from '@cloudflare/workers-types'
 import { seoulDateAt } from '../../src/domain/membership.ts'
 import { AuthError, credentialHash } from '../auth/http.ts'
+import { effectivePeriodId, hasPendingReservation } from './prepaid.ts'
 import { CURRENT_MEMBER_ACTOR, type MemberActor } from '../members/registration.ts'
 
 export const MEMBERSHIP_PERIOD_DATES_EDITABLE = `(p.membership_type = 'months'
@@ -40,6 +41,7 @@ type MembershipMutationSnapshot =
       memberVersion: number
       generalEditable: boolean
       hasOpenPause: boolean
+      pendingReservation: boolean
       returnEligible: boolean
       period: CurrentMutationPeriod
     }
@@ -56,6 +58,7 @@ type SnapshotRow = {
   status?: 'active' | 'refunded' | null
   generalEditable?: number
   hasOpenPause?: number
+  pendingReservation?: number
   periodType?: 'months' | 'sessions' | null
   returnEligible?: number
 }
@@ -67,6 +70,7 @@ export async function readMembershipForMutation(
   memberId: string,
   key: string,
   now: string,
+  reservedTarget = false,
 ): Promise<MembershipMutationSnapshot> {
   const session = database.withSession('first-primary')
   const today = seoulDateAt(new Date(now))
@@ -90,12 +94,13 @@ export async function readMembershipForMutation(
       p.start_date AS startDate, p.end_date AS endDate, p.status, p.membership_type AS periodType,
       CASE WHEN ${MEMBERSHIP_GENERAL_EDITABLE} THEN 1 ELSE 0 END AS generalEditable,
       NOT (${NO_OPEN_PAUSE}) AS hasOpenPause,
+      ${hasPendingReservation('?')} AS pendingReservation,
       CASE WHEN ${MEMBERSHIP_RETURN_ELIGIBLE} THEN 1 ELSE 0 END AS returnEligible
       FROM members m LEFT JOIN membership_periods p
-      ON p.dojo_id = m.dojo_id AND p.member_id = m.id AND p.id = m.current_period_id
+      ON p.dojo_id = m.dojo_id AND p.member_id = m.id AND p.id = ${reservedTarget ? 'CASE WHEN ' + hasPendingReservation('?') + ' THEN m.reserved_period_id END' : effectivePeriodId('?')}
       WHERE m.dojo_id = ? AND m.id = ? AND ${CURRENT_MEMBER_ACTOR}`,
       )
-      .bind(today, today, today, today, today, dojoId, memberId, ...authority),
+      .bind(today, today, today, today, today, today, today, dojoId, memberId, ...authority),
   ])
   if (results.some((result) => !result.success)) throw new Error('현재 이용기간을 읽지 못했습니다.')
   if (results[0].results[0]?.allowed !== 1)
@@ -122,6 +127,7 @@ export async function readMembershipForMutation(
     memberVersion: member.memberVersion,
     generalEditable: member.generalEditable === 1,
     hasOpenPause: member.hasOpenPause === 1,
+    pendingReservation: member.pendingReservation === 1,
     returnEligible: member.returnEligible === 1,
     period: {
       id: member.periodId,

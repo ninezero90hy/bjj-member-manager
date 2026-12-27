@@ -32,6 +32,7 @@ import {
   minimumPurchaseEndDate,
   planMembershipPurchase,
   planMonthlyPurchaseDates,
+  planPrepaidMonthlyMembership,
   sessionPurchaseBlockReason,
   sessionPurchaseEndDateError,
 } from '../domain/membership'
@@ -47,10 +48,18 @@ import {
 type ProductList = Awaited<ReturnType<typeof productManagement.list>>
 const paymentLabels = { cash: '현금', card: '카드', bank_transfer: '계좌이체', other: '기타' }
 
+function canRequestReservation(member: ManagedMember) {
+  return (
+    member.membership?.terms?.type === 'months' &&
+    (member.status === 'active' || member.status === 'paused')
+  )
+}
+
 function purchasePresentation(member: ManagedMember) {
   if (!member.membership) return { title: '회원권 등록', variant: 'initial' }
   if (member.status === 'expired' || member.status === 'refunded')
     return { title: '새 회원권 등록', variant: 'renewal' }
+  if (canRequestReservation(member)) return { title: '회원권 예약 구매', variant: 'reservation' }
   return { title: '회원권 추가 구매', variant: 'additional' }
 }
 
@@ -174,24 +183,42 @@ function PurchaseForm({
   const membership = member.membership
   const currentCanExtend = membershipPurchaseExtendsPeriod(membership, today)
   const paused = membershipPurchaseIsPaused(membership, today)
+  const reserveNext = canRequestReservation(initialMember)
+  const reservationPending = member.reservation?.type === 'membership'
   const membershipRestriction =
     sessionPurchaseBlockReason(membership, today) ??
-    (currentCanExtend
-      ? '등록된 회원권의 이용이 종료된 뒤 새 회원권을 구매할 수 있습니다.'
+    (reservationPending ? '이미 예약된 회원권이 있습니다.' : undefined) ??
+    ((!reserveNext && currentCanExtend) || (reserveNext && !canRequestReservation(member))
+      ? '최신 이용 상태에서 구매 가능한 회원권을 확인해주세요.'
       : undefined)
   const availableProducts =
     membershipRestriction || paused
       ? []
-      : (result?.products.filter((product) => product.isActive) ?? [])
+      : (result?.products.filter(
+          (product) => product.isActive && (!reserveNext || product.type === 'months'),
+        ) ?? [])
   const selected = availableProducts.find(
     (product) => product.id === selection.id && product.version === selection.productVersion,
   )
   const purchaseBase = membershipPurchaseBaseForProduct(membership, selected?.type, today)
   const minimumStart = minimumMembershipPurchaseStart(purchaseBase)
   const showStartDate = !!selected
-  const startDate = selection.startDate
+  const reservationDates = (() => {
+    if (!reserveNext || !membership || selected?.type !== 'months') return undefined
+    try {
+      return planPrepaidMonthlyMembership(
+        membership.schedules?.find((period) => period.startDate <= today && today <= period.endDate)
+          ?.endDate ?? membership.endDate,
+        selected.durationMonths,
+      )
+    } catch {
+      return undefined
+    }
+  })()
+  const startDate = reservationDates?.startDate ?? selection.startDate
   const hasStartOverlap =
     showStartDate &&
+    !reserveNext &&
     (conflict?.startOverlaps || membershipPurchaseStartOverlaps(purchaseBase, startDate ?? ''))
   const sessionEndDateError = sessionPurchaseEndDateError(startDate, selection.endDate, today)
   const sessionMinimumStart = selected?.type === 'sessions' ? minimumStart : undefined
@@ -224,7 +251,8 @@ function PurchaseForm({
       : undefined
   const mutation = useMembershipPurchaseMutation(member.branchId, member.id, applyConflict)
   function purchasePlan(): (MembershipPurchasePlan & { defaultEndDate?: string }) | undefined {
-    if (!selected || blockReason || hasStartOverlap) return undefined
+    if (!selected || blockReason || hasStartOverlap || (reserveNext && !reservationDates))
+      return undefined
     if (selected.type === 'sessions' && initialRemaining === null) return undefined
     try {
       if (selected.type === 'months') {
@@ -232,7 +260,7 @@ function PurchaseForm({
           startDate,
           selected.durationMonths,
           today,
-          selection.monthlyEndDate,
+          reservationDates?.endDate ?? selection.monthlyEndDate,
         )
         return {
           ...dates,
@@ -258,7 +286,7 @@ function PurchaseForm({
       automaticEndDate = ''
     }
   }
-  const monthlyEndValue = selection.monthlyEndDate ?? automaticEndDate
+  const monthlyEndValue = reservationDates?.endDate ?? selection.monthlyEndDate ?? automaticEndDate
   const minimumEndDate = minimumPurchaseEndDate(startDate, today)
   const invalidMonthlyEnd =
     selected?.type === 'months' && Boolean(monthlyEndValue && monthlyEndValue < minimumEndDate)
@@ -370,7 +398,7 @@ function PurchaseForm({
     '초기 남은 횟수': selection.initialRemainingSessions,
     '초기 남은 횟수 변경 사유': selection.initialRemainingReason,
   }
-  const { title, variant } = purchasePresentation(member)
+  const { title, variant } = purchasePresentation(initialMember)
   return (
     <AdminActionDialog
       open={open}
@@ -419,7 +447,8 @@ function PurchaseForm({
               expectedToday: today,
               termsConfirmed: true,
               ...(sessionPurchase ? { sessionPurchase } : {}),
-              ...(selected.type === 'months'
+              ...(reserveNext ? { reserveNext: true } : {}),
+              ...(selected.type === 'months' && !reserveNext
                 ? {
                     startDate,
                     ...(monthlyEndReasonRequired
@@ -559,6 +588,7 @@ function PurchaseForm({
                     required
                     min={minimumStart}
                     value={startDate ?? ''}
+                    readOnly={reserveNext}
                     aria-invalid={Boolean(hasStartOverlap)}
                     aria-describedby={startDescription}
                     onChange={(event) => {
@@ -601,6 +631,7 @@ function PurchaseForm({
                       required
                       min={minimumEndDate}
                       value={monthlyEndValue}
+                      readOnly={reserveNext}
                       aria-invalid={invalidMonthlyEnd}
                       aria-describedby={
                         invalidMonthlyEnd ? 'purchase-monthly-end-error' : undefined
@@ -725,10 +756,12 @@ function PurchaseForm({
                       <dd>{sessionPurchase.initialRemainingSessions}회</dd>
                     </div>
                   )}
-                  <div className="purchase-period-result">
-                    <dt>저장 후 전체 이용기간</dt>
-                    <dd>{purchaseSummary.savedPeriod}</dd>
-                  </div>
+                  {!reserveNext && (
+                    <div className="purchase-period-result">
+                      <dt>저장 후 전체 이용기간</dt>
+                      <dd>{purchaseSummary.savedPeriod}</dd>
+                    </div>
+                  )}
                 </dl>
               </div>
             )}
@@ -885,7 +918,9 @@ export function MembershipPurchasePanel({
   const sessionRestriction = sessionPurchaseBlockReason(member.membership, today)
   const purchaseRestriction =
     sessionRestriction ??
-    (membershipPurchaseExtendsPeriod(member.membership, today)
+    (member.reservation?.type === 'membership' ? '이미 예약된 회원권이 있습니다.' : undefined) ??
+    (member.status === 'paused' ? '휴회 중에는 회원권을 예약 구매할 수 없습니다.' : undefined) ??
+    (!canRequestReservation(member) && membershipPurchaseExtendsPeriod(member.membership, today)
       ? '등록된 회원권의 이용이 종료된 뒤 새 회원권을 구매할 수 있습니다.'
       : undefined)
   const purchaseNotice = pauseRestriction ? undefined : purchaseRestriction
@@ -910,6 +945,7 @@ export function MembershipPurchasePanel({
         data-summary-purchase={variant}
         disabled={!!pauseRestriction || !!purchaseRestriction}
         aria-describedby={purchaseNotice ? noticeId : undefined}
+        aria-description={pauseRestriction}
         onClick={() => setOpened(true)}
       >
         {title}
@@ -919,7 +955,7 @@ export function MembershipPurchasePanel({
           {purchaseNotice}
         </InfoNotice>
       )}
-      {opened && !purchaseRestriction && (
+      {opened && !purchaseRestriction && !pauseRestriction && (
         <PurchaseForm
           key={member.version}
           member={member}

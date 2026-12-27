@@ -10,7 +10,10 @@ import { parseMembershipPauseResolution } from '../../src/domain/membershipPause
 import { createMembershipPauseResolutionStore } from '../memberships/pause-resolutions.ts'
 import { parseMembershipPause } from '../../src/domain/membershipPause.ts'
 import { createMembershipPauseStore } from '../memberships/pauses.ts'
-import { parseMembershipRefund } from '../../src/domain/membershipRefund.ts'
+import {
+  parseMembershipRefund,
+  parseReservedMembershipRefund,
+} from '../../src/domain/membershipRefund.ts'
 import { createMembershipRefundStore } from '../memberships/refunds.ts'
 import { parseMembershipCompensation } from '../../src/domain/membershipCompensation.ts'
 import { parseMembershipAdjustment } from '../../src/domain/membershipAdjustment.ts'
@@ -61,7 +64,7 @@ export async function memberManagementResponse(
   try {
     const url = new URL(request.url)
     const match =
-      /^\/api\/admin\/dojos\/([A-Za-z0-9_-]{1,100})\/members(?:\/([A-Za-z0-9_-]{1,100})(?:\/(history|withdraw|changes|purchases|payments|membership-period|membership-schedule|compensations|compensation-corrections|refunds|pauses|session-adjustments)(?:\/([A-Za-z0-9_-]{1,100})\/(cancel|return|date))?)?)?$/.exec(
+      /^\/api\/admin\/dojos\/([A-Za-z0-9_-]{1,100})\/members(?:\/([A-Za-z0-9_-]{1,100})(?:\/(history|withdraw|changes|purchases|payments|membership-period|membership-schedule|compensations|compensation-corrections|refunds|reservation-refunds|pauses|session-adjustments)(?:\/([A-Za-z0-9_-]{1,100})\/(cancel|return|date))?)?)?$/.exec(
         url.pathname,
       )
     if (!match) return authJson({ code: 'NOT_FOUND', message: '경로를 찾을 수 없습니다.' }, 404)
@@ -89,6 +92,7 @@ export async function memberManagementResponse(
       match[3] === 'compensations' ||
       match[3] === 'compensation-corrections' ||
       match[3] === 'refunds' ||
+      match[3] === 'reservation-refunds' ||
       match[3] === 'pauses'
     const methods = cancellationPurchaseId
       ? ['GET', 'POST']
@@ -202,7 +206,7 @@ export async function memberManagementResponse(
       const today =
         environment.APP_ENV === 'test' && environment.TEST_TODAY
           ? addDays(environment.TEST_TODAY, 0)
-          : todayInSeoul()
+          : todayInSeoul(new Date(now))
       if (memberId) {
         const member = await queries.find(actor, branchId, memberId, today, now)
         if (!member) throw new AuthError('MEMBER_NOT_FOUND', '회원을 찾을 수 없습니다.', 404)
@@ -248,6 +252,18 @@ export async function memberManagementResponse(
             parseMembershipPause(await readAuthBody(request)),
             request.headers.get('Idempotency-Key') ?? '',
             now,
+          ),
+        )
+      if (match[3] === 'reservation-refunds')
+        return authJson(
+          await createMembershipRefundStore(environment.DB, reservationClock).refund(
+            actor,
+            branchId,
+            memberId,
+            parseReservedMembershipRefund(await readCurrentBusinessInput(request)),
+            request.headers.get('Idempotency-Key') ?? '',
+            now,
+            true,
           ),
         )
       if (match[3] === 'refunds')
@@ -334,7 +350,7 @@ export async function memberManagementResponse(
             now,
           ),
         )
-      const changes = createMemberChangeStore(environment.DB)
+      const changes = createMemberChangeStore(environment.DB, reservationClock)
       const body = await readAuthBody(request)
       const key = request.headers.get('Idempotency-Key') ?? ''
       if (withdrawalRequest)

@@ -1,3 +1,4 @@
+import { effectivePeriodId } from './prepaid.ts'
 import type { D1Database } from '@cloudflare/workers-types'
 import type {
   PurchaseCancellation,
@@ -53,18 +54,18 @@ type CancellationReadRow = Partial<CancellationCandidate> & {
 }
 
 const CANCELLATION_CANDIDATE = `WITH candidate AS (
-  SELECT ? AS today, b.id AS purchaseId, b.dojo_id AS dojoId, b.member_id AS memberId, b.period_id AS periodId,
+  SELECT observed.today, b.id AS purchaseId, b.dojo_id AS dojoId, b.member_id AS memberId, b.period_id AS periodId,
     b.created_at AS boughtAt, b.purchase_date_unknown AS unknownDate,
     b.calculated_start_date AS boughtStart, b.calculated_end_date AS boughtEnd,
     b.initial_remaining_sessions AS initialSessions, p.membership_type AS periodType,
     p.version AS periodVersion, p.status AS periodStatus, p.start_date AS startDate,
     p.end_date AS endDate, p.remaining_sessions AS remainingSessions,
-    m.version AS memberVersion, m.current_period_id AS currentPeriodId, m.withdrawn_at AS withdrawnAt,
+    m.version AS memberVersion, ${effectivePeriodId('observed.today')} AS currentPeriodId, m.withdrawn_at AS withdrawnAt,
     (SELECT min(id) FROM payments pay WHERE pay.dojo_id=b.dojo_id AND pay.member_id=b.member_id
       AND pay.period_id=b.period_id AND pay.purchase_id=b.id) AS paymentId,
     (SELECT count(*) FROM payments pay WHERE pay.dojo_id=b.dojo_id AND pay.member_id=b.member_id
       AND pay.period_id=b.period_id AND pay.purchase_id=b.id) AS paymentCount
-  FROM membership_purchases b
+  FROM (SELECT ? AS today) observed CROSS JOIN membership_purchases b
   JOIN members m ON m.id=b.member_id AND m.dojo_id=b.dojo_id
   JOIN membership_periods p ON p.id=b.period_id AND p.dojo_id=b.dojo_id AND p.member_id=b.member_id
   WHERE b.dojo_id=? AND b.member_id=? AND b.id=?

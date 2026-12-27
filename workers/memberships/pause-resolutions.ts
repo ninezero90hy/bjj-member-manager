@@ -1,3 +1,4 @@
+import { effectivePeriodId } from './prepaid.ts'
 import { readSchedules, scheduleChanges, shiftSchedule } from './schedules.ts'
 import { addDays } from '../../src/domain/membership.ts'
 import type { D1Database } from '@cloudflare/workers-types'
@@ -171,7 +172,7 @@ export function createMembershipPauseResolutionStore(
             payload,
             receipt,
             {
-              sql: `EXISTS(SELECT 1 FROM members m JOIN membership_periods p ON p.dojo_id=m.dojo_id AND p.member_id=m.id AND p.id=m.current_period_id JOIN membership_pauses h ON h.dojo_id=p.dojo_id AND h.member_id=p.member_id AND h.period_id=p.id
+              sql: `EXISTS(SELECT 1 FROM members m JOIN membership_periods p ON p.dojo_id=m.dojo_id AND p.member_id=m.id AND p.id=${effectivePeriodId('?')} JOIN membership_pauses h ON h.dojo_id=p.dojo_id AND h.member_id=p.member_id AND h.period_id=p.id
      WHERE m.dojo_id=? AND m.id=? AND m.version=? AND m.withdrawn_at IS NULL AND p.id=? AND p.version=? AND p.status=? AND h.id=? AND h.status='registered' AND h.recovered_days=0 AND h.actual_start_date=h.requested_start_date AND h.actual_end_date=h.requested_end_date
      AND ${action === 'return' ? MEMBERSHIP_RETURN_ELIGIBLE : MEMBERSHIP_GENERAL_EDITABLE}
      AND h.requested_start_date=? AND h.requested_end_date=? AND h.granted_days=?
@@ -181,6 +182,7 @@ export function createMembershipPauseResolutionStore(
      AND h.registered_purchase_count IS NOT NULL AND h.registered_purchase_count=(SELECT count(*) FROM membership_purchases purchase WHERE purchase.dojo_id=p.dojo_id AND purchase.member_id=p.member_id AND purchase.period_id=p.id))`,
               ...reservationDay(today, clock),
               bindings: [
+                today,
                 dojoId,
                 memberId,
                 validated.memberVersion,

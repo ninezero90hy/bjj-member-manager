@@ -1,3 +1,4 @@
+import { effectivePeriodId } from './prepaid.ts'
 import type { D1Database } from '@cloudflare/workers-types'
 import { AuthError, credentialHash } from '../auth/http.ts'
 import { mutationDayCondition } from '../business/mutation.ts'
@@ -64,13 +65,14 @@ export async function explainBoundaryConflict(
     .prepare(
       `SELECT
     (SELECT a.attendance_date FROM attendances a WHERE a.dojo_id=p.dojo_id AND a.member_id=p.member_id AND a.contract_period_id=p.id AND (a.attendance_date < ? OR a.attendance_date > ?) ORDER BY a.attendance_date LIMIT 1) AS attendanceDate
-    FROM members m JOIN membership_periods p ON p.dojo_id=m.dojo_id AND p.member_id=m.id AND p.id=m.current_period_id
+    FROM members m JOIN membership_periods p ON p.dojo_id=m.dojo_id AND p.member_id=m.id AND p.id=${effectivePeriodId('?')}
     WHERE m.dojo_id=? AND m.id=? AND m.version=? AND m.withdrawn_at IS NULL AND p.id=? AND p.version=?
       AND ${CURRENT_MEMBER_ACTOR} AND ${dateCondition.sql}`,
     )
     .bind(
       startDate,
       endDate,
+      today,
       dojoId,
       memberId,
       memberVersion,
@@ -122,13 +124,14 @@ export async function explainOpenPauseConflict(
     .withSession('first-primary')
     .prepare(
       `SELECT h.actual_start_date AS startDate, h.actual_end_date AS endDate
-    FROM members m JOIN membership_periods p ON p.dojo_id=m.dojo_id AND p.member_id=m.id AND p.id=m.current_period_id
+    FROM members m JOIN membership_periods p ON p.dojo_id=m.dojo_id AND p.member_id=m.id AND p.id=${effectivePeriodId('?')}
     JOIN membership_pauses h ON h.dojo_id=p.dojo_id AND h.member_id=p.member_id AND h.period_id=p.id
     WHERE m.dojo_id=? AND m.id=? AND m.version=? AND m.withdrawn_at IS NULL AND p.id=? AND p.version=?
       AND h.status='registered' AND h.actual_end_date >= ? AND ${CURRENT_MEMBER_ACTOR} AND ${dateCondition.sql}
     ORDER BY h.actual_start_date LIMIT 1`,
     )
     .bind(
+      today,
       dojoId,
       memberId,
       memberVersion,

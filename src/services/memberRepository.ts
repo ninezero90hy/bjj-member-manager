@@ -308,11 +308,19 @@ function parsePayment(value: unknown): PaymentHistory {
 
 function parseRefund(value: unknown): MembershipRefundHistory {
   const refund = record(value)
-  if ('amount' in refund) throw new Error(INVALID_RESPONSE)
+  const reservationPayment = refund.reservationPayment
+  if (
+    'amount' in refund ||
+    (reservationPayment !== undefined &&
+      reservationPayment !== 'collected' &&
+      reservationPayment !== 'uncollected')
+  )
+    throw new Error(INVALID_RESPONSE)
   return {
     id: text(refund.id),
     periodId: text(refund.periodId),
     refundDate: localDate(refund.refundDate),
+    ...(reservationPayment ? { reservationPayment } : {}),
     ...(refund.endedOn === null || refund.endedOn === undefined
       ? {}
       : { endedOn: localDate(refund.endedOn) }),

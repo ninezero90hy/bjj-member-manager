@@ -42,7 +42,8 @@ const approvedRows: CleanupInventory['rows'] = {
   members: [
     {
       id: 'test-member',
-      rowHash: 'c2f903de7ecf34cdb26a5c75e41158fe523674028b5a4116d21e1f0391580f05',
+      // 예약 기간 ID와 전환 날짜가 모두 null인 합성 회원 원본이다.
+      rowHash: '5678508b8e79164f20d70a0efdeb9a7bd15d588a1782ebf7491b0e5de4d07203',
     },
   ],
   membership_products: [

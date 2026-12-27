@@ -1,6 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { URL } from 'node:url'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { getPlatformProxy, unstable_splitSqlQuery } from 'wrangler'
 import { todayInSeoul } from '../src/domain/membership.ts'
 import { parseKioskLookup } from '../src/domain/kioskLookup.ts'
@@ -33,6 +33,8 @@ it('drains admitted purchase and check-in on D1 and leaves their final receipts 
       )
     }
 
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-10-07T03:00:00.000Z'))
     const now = new Date().toISOString()
     const today = todayInSeoul()
     const branchId = 'maintenance-fixture-gym'
@@ -164,7 +166,9 @@ it('drains admitted purchase and check-in on D1 and leaves their final receipts 
         }),
       },
     )
-    await holdWhileClosing(purchase, () => memberManagementResponse(purchase, environment))
+    await holdWhileClosing(purchase, () =>
+      memberManagementResponse(purchase, environment, { now: () => new Date(now) }),
+    )
     expect(await database.prepare('SELECT COUNT(*) AS total FROM payments').first('total')).toBe(1)
     await reopen()
 
@@ -208,11 +212,12 @@ it('drains admitted purchase and check-in on D1 and leaves their final receipts 
     const attendance = kioskRequest('check-ins', {
       selectionToken: located.candidates[0].selectionToken,
     })
-    await holdWhileClosing(attendance, () => kioskAttendanceResponse(attendance, environment))
+    await holdWhileClosing(attendance, () => kioskAttendanceResponse(attendance, environment, now))
     expect(await database.prepare('SELECT COUNT(*) AS total FROM attendances').first('total')).toBe(
       1,
     )
   } finally {
+    vi.useRealTimers()
     await platform.dispose()
   }
 }, 20_000)

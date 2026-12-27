@@ -1,3 +1,4 @@
+import { effectivePeriodId, hasPendingReservation, requireNoPendingReservation } from './prepaid.ts'
 import type { D1Database } from '@cloudflare/workers-types'
 import { calculateMembershipEndDate, daysUntil, seoulDateAt } from '../../src/domain/membership.ts'
 import {
@@ -90,6 +91,7 @@ export function createMembershipAdjustmentStore(
         if (snapshot.replay) return replay()
         if (retired)
           throw new AuthError('CONFLICT', '회원 상세에서 이용기간 변경을 다시 열어주세요.', 409)
+        requireNoPendingReservation(snapshot.pendingReservation)
         const period = snapshot.period
         if (
           snapshot.memberVersion !== memberVersion ||
@@ -202,7 +204,7 @@ export function createMembershipAdjustmentStore(
           .prepare(
             `SELECT ${ADJUSTMENT_OUTSIDE_OTHER_PERIODS} AS allowed, (${OUTSIDE_ATTENDANCE}) AS attendanceDate, ${correctionSelect}
             FROM members m JOIN membership_periods p
-              ON p.dojo_id=m.dojo_id AND p.member_id=m.id AND p.id=m.current_period_id
+              ON p.dojo_id=m.dojo_id AND p.member_id=m.id AND p.id=${effectivePeriodId('?')}
             WHERE m.dojo_id=? AND m.id=? AND m.version=? AND m.withdrawn_at IS NULL
               AND p.id=? AND p.version=? AND ${CURRENT_MEMBER_ACTOR} AND ${dateCondition.sql}`,
           )
@@ -210,6 +212,7 @@ export function createMembershipAdjustmentStore(
             ...overlapBindings,
             ...attendanceBindings,
             ...(correctStart ? historyBindings : []),
+            today,
             dojoId,
             memberId,
             memberVersion,
@@ -270,18 +273,20 @@ export function createMembershipAdjustmentStore(
           {
             ...reservationDay(today, clock),
             sql: `EXISTS (SELECT 1 FROM members m JOIN membership_periods p
-              ON p.dojo_id=m.dojo_id AND p.member_id=m.id AND p.id=m.current_period_id
+              ON p.dojo_id=m.dojo_id AND p.member_id=m.id AND p.id=${effectivePeriodId('?')}
               WHERE m.dojo_id=? AND m.id=? AND m.version=? AND m.withdrawn_at IS NULL
                 AND p.id=? AND p.version=? AND p.status='active' AND p.end_date>=?
-                AND ${MEMBERSHIP_PERIOD_DATES_EDITABLE} AND ${NO_OPEN_PAUSE}
+                AND ${MEMBERSHIP_PERIOD_DATES_EDITABLE} AND ${NO_OPEN_PAUSE} AND NOT ${hasPendingReservation('?')}
                 AND NOT EXISTS (${OUTSIDE_ATTENDANCE}) AND ${ADJUSTMENT_OUTSIDE_OTHER_PERIODS} ${orderCondition.sql}
                 ${correctStart ? `AND (${CORRECTABLE_MONTHLY_START}) AND (${monthlyHistory})` : ''})`,
             bindings: [
+              today,
               dojoId,
               memberId,
               memberVersion,
               periodId,
               periodVersion,
+              today,
               today,
               today,
               ...attendanceBindings,

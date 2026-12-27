@@ -1,20 +1,27 @@
 import { requestApi } from './apiRequest'
-import { parseMembershipRefund, type MembershipRefund } from '../domain/membershipRefund'
+import {
+  parseMembershipRefund,
+  parseReservedMembershipRefund,
+  type MembershipRefund,
+  type ReservedMembershipRefund,
+} from '../domain/membershipRefund'
 import { AdminAuthError } from './adminAuth'
 
 /** 실제 환불 기록도 같은 확정 버전·불명확한 응답 처리 계약으로 확인한다. */
 export async function saveMembershipRefund(
   branchId: string,
   memberId: string,
-  input: MembershipRefund,
+  input: MembershipRefund | ReservedMembershipRefund,
   key: string,
   csrfToken: string,
   adminVersion: number,
   signal?: AbortSignal,
 ) {
-  const validated = parseMembershipRefund(input)
+  const reserved = 'uncollected' in input
+  const validated = reserved ? parseReservedMembershipRefund(input) : parseMembershipRefund(input)
+  const path = reserved ? 'reservation-refunds' : 'refunds'
   const { response, body } = await requestApi(
-    `/api/admin/dojos/${encodeURIComponent(branchId)}/members/${encodeURIComponent(memberId)}/refunds`,
+    `/api/admin/dojos/${encodeURIComponent(branchId)}/members/${encodeURIComponent(memberId)}/${path}`,
     {
       method: 'POST',
       signal,

@@ -1,3 +1,4 @@
+import { effectivePeriodId, hasPendingReservation } from '../memberships/prepaid.ts'
 import { HAS_SCHEDULES, scheduleAt, schedulePurchaseField } from '../memberships/schedules.ts'
 import type { D1Database } from '@cloudflare/workers-types'
 import {
@@ -12,10 +13,10 @@ import { CURRENT_MEMBER_ACTOR, type MemberActor } from '../members/registration.
 import { readDashboardExpiryDays } from './expiry-settings.ts'
 
 // 현재 기간·실제 휴회만 판정하며 membership.ts의 포함 경계를 따른다.
-const ACTIVE_MEMBERS = `SELECT m.id, m.name, p.end_date AS endDate, ${scheduleAt('observed.today', 'purchase_id')} AS purchaseId
-  FROM members m JOIN membership_periods p
-    ON p.id=m.current_period_id AND p.member_id=m.id AND p.dojo_id=m.dojo_id
-  CROSS JOIN (SELECT ? AS today) observed
+const ACTIVE_MEMBERS = `SELECT m.id, m.name, p.id AS periodId, p.end_date AS endDate,
+  ${hasPendingReservation('observed.today')} AS pendingReservation, ${scheduleAt('observed.today', 'purchase_id')} AS purchaseId
+  FROM members m CROSS JOIN (SELECT ? AS today) observed JOIN membership_periods p
+    ON p.id=${effectivePeriodId('observed.today')} AND p.member_id=m.id AND p.dojo_id=m.dojo_id
   WHERE m.dojo_id=? AND m.withdrawn_at IS NULL AND p.status='active'
     AND p.start_date<=? AND p.end_date>=? AND NOT ${CURRENT_PERIOD_SESSIONS_EXHAUSTED}
     AND (NOT ${HAS_SCHEDULES} OR ${scheduleAt('observed.today', 'id')} IS NOT NULL)
@@ -33,7 +34,7 @@ const RECENT_EXPIRY = `SELECT m.id,m.name,p.end_date AS endDate,p.membership_typ
       AND q.period_id=p.id ORDER BY q.purchased_at DESC,q.id DESC LIMIT 1`,
   )} AS productName
   FROM membership_periods p JOIN members m
-    ON m.current_period_id=p.id AND m.id=p.member_id AND m.dojo_id=p.dojo_id
+    ON ${effectivePeriodId('?')}=p.id AND m.id=p.member_id AND m.dojo_id=p.dojo_id
   WHERE p.dojo_id=? AND p.end_date BETWEEN ? AND ?
     AND m.withdrawn_at IS NULL AND p.status='active' AND ${CURRENT_MEMBER_ACTOR}
   ORDER BY p.end_date DESC,m.name,m.id`
@@ -71,7 +72,7 @@ export async function readAdminDashboard(
         `WITH active AS (${ACTIVE_MEMBERS}) SELECT
       (SELECT COUNT(*) FROM attendances WHERE dojo_id=? AND attendance_date=?) AS attendanceCount,
       (SELECT COUNT(*) FROM active) AS activeCount,
-      (SELECT COUNT(*) FROM active WHERE endDate<=?) AS expiringCount
+      (SELECT COUNT(*) FROM active WHERE endDate<=? AND NOT pendingReservation) AS expiringCount
       WHERE ${CURRENT_MEMBER_ACTOR}`,
       )
       .bind(...activeBindings, dojoId, today, expiryThrough, ...authority),
@@ -82,14 +83,14 @@ export async function readAdminDashboard(
         coalesce((SELECT q.product_name_snapshot FROM membership_purchases q WHERE q.id=active.purchaseId),
         (SELECT purchase.product_name_snapshot FROM membership_purchases purchase
           WHERE purchase.dojo_id=m.dojo_id AND purchase.member_id=m.id
-            AND purchase.period_id=m.current_period_id
+            AND purchase.period_id=active.periodId
           ORDER BY purchase.purchased_at DESC,purchase.id DESC LIMIT 1)) AS productName
       FROM active JOIN members m ON m.id=active.id AND m.dojo_id=?
-      WHERE active.endDate<=? AND ${CURRENT_MEMBER_ACTOR}
+      WHERE active.endDate<=? AND NOT active.pendingReservation AND ${CURRENT_MEMBER_ACTOR}
       ORDER BY active.endDate,active.name,active.id`,
       )
       .bind(...activeBindings, today, today, dojoId, expiryThrough, ...authority),
-    session.prepare(RECENT_EXPIRY).bind(dojoId, from, through, ...authority),
+    session.prepare(RECENT_EXPIRY).bind(today, dojoId, from, through, ...authority),
   ])
   if (results.some((result) => !result.success)) throw new Error('홈 조회가 실패했습니다.')
   const access = results[0].results[0]
