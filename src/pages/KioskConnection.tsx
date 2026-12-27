@@ -8,6 +8,7 @@ import { RegisteredKiosk } from './RegisteredKiosk'
 import { useEffect, useRef, useState } from 'react'
 import { kioskSession, type KioskIdentity } from '../services/kioskSession'
 import { useKioskActionFocus } from '../hooks/useKioskActionFocus'
+import { useKioskCardScale } from '../hooks/useKioskCardScale'
 import type { Branch } from '../config/branches'
 
 const CONNECTION_CODE_GUIDE = '관리자가 발급한 이 지점의 연결 코드를 입력해주세요.'
@@ -16,6 +17,7 @@ const CONNECTION_CODE_GUIDE = '관리자가 발급한 이 지점의 연결 코�
 export function KioskConnection({ branch }: { branch: Branch }) {
   const [credential, setCredential] = useState('')
   const [identity, setIdentity] = useState<KioskIdentity>()
+  const cardRef = useKioskCardScale(Boolean(identity))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const pending = useRef<AbortController | undefined>(undefined)
@@ -46,9 +48,13 @@ export function KioskConnection({ branch }: { branch: Branch }) {
   const needsConnectionCode = error === CONNECTION_CODE_GUIDE
 
   return (
-    <main className="kiosk-page" data-kiosk-surface="true">
+    <main
+      className="kiosk-page"
+      data-kiosk-surface="true"
+      data-kiosk-connected={identity ? true : undefined}
+    >
       <Card asChild>
-        <section className="kiosk-card">
+        <section className="kiosk-card" ref={cardRef}>
           {!identity && (
             <>
               <h1>{branch.name} 태블릿 연결</h1>

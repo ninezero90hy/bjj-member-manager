@@ -3164,6 +3164,12 @@ body .select-control select[aria-invalid='true'] {
   --kiosk-tint: #f2f7ff;
   background: #f7f7f8;
 }
+@media (orientation: portrait) and (pointer: coarse) and (hover: none) {
+  .kiosk-page[data-kiosk-connected='true'] {
+    --kiosk-screen-gutter: 8px;
+    padding-block: var(--kiosk-screen-gutter);
+  }
+}
 .kiosk-page .kiosk-card[data-slot='card'] {
   background: var(--ui-card);
   color: var(--ui-foreground);
