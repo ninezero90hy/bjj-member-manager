@@ -9234,6 +9234,7 @@ test('#370 같은 실제 결제일의 현재권·환불한 예약권·재예약�
     actualPaidDate: today,
     note: '',
   }))
+  let visiblePayments = payments
   await page.route(`**/members/${member.id}/history`, (route) =>
     route.fulfill({
       json: {
@@ -9241,7 +9242,7 @@ test('#370 같은 실제 결제일의 현재권·환불한 예약권·재예약�
         memberId: member.id,
         periods,
         purchases,
-        payments,
+        payments: visiblePayments,
         refunds: [
           {
             ...recording,
@@ -9300,4 +9301,19 @@ test('#370 같은 실제 결제일의 현재권·환불한 예약권·재예약�
   await expect(collected.getByRole('cell').nth(2)).toHaveText(today)
   await expect(collected.getByRole('cell').nth(3)).toHaveText('—')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(768)
+
+  visiblePayments = payments.slice(0, 1)
+  await page.reload()
+  await openMembershipHistory(page, '결제 이력')
+  await expect(paymentsTable.getByRole('row')).toHaveCount(2)
+  await expect(rebooked).toContainText('예약 회원권')
+  await expect(rebooked).toContainText('2027-03-01 ~ 2027-03-31')
+
+  visiblePayments = payments.slice(1, 2)
+  await page.reload()
+  await openMembershipHistory(page, '결제 이력')
+  await expect(paymentsTable.getByRole('row')).toHaveCount(2)
+  await expect(
+    paymentsTable.getByRole('row').filter({ hasText: '가상 환불 예약권' }),
+  ).toContainText('환불 · 이용 중지')
 })

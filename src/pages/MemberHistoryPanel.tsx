@@ -1133,6 +1133,12 @@ function HistoryRecords({
       return purchase ? [purchase.periodId] : []
     }),
   )
+  const showPaymentMembership =
+    paymentPeriods.size > 1 ||
+    (reservedPeriodId !== undefined && paymentPeriods.has(reservedPeriodId)) ||
+    history.refunds.some(
+      (refund) => refund.reservationPayment && paymentPeriods.has(refund.periodId),
+    )
   return (
     <>
       <HistoryGroup
@@ -1168,7 +1174,7 @@ function HistoryRecords({
                         value: (payment) => payment.actualPaidDate ?? '미확인',
                       },
                       paymentMethodColumn,
-                      ...(paymentPeriods.size > 1
+                      ...(showPaymentMembership
                         ? [
                             {
                               heading: '회원권',
