@@ -122,7 +122,7 @@ async function prepare(page: Page, action: Action, productId: string) {
     await dialog.getByRole('checkbox').check()
   if (action === refund || action === currentRefund) {
     await dialog.getByLabel('환불 사유').fill('가상 지급 완료')
-    if (action === refund) await dialog.getByLabel('실제 환불일 (선택)').fill(today)
+    if (action === refund) await expect(dialog.getByLabel('실제 환불일')).toHaveValue(today)
     await dialog.getByRole('checkbox', { name: /지급 또는 카드 취소/ }).check()
   }
   await expect(dialog.getByRole('button', { name: '저장', exact: true })).toBeEnabled()
@@ -406,7 +406,7 @@ test('#370 두 창 · 환불 후 동일 상품을 다시 예약해도 이전 창
   }
 })
 
-test('#370 예약 환불은 지급 여부와 관계없이 같은 처리 구분으로 표시한다', async ({
+test('#370 예약 환불은 오늘과 수정한 날짜를 모두 실제 환불일로 기록한다', async ({
   page,
   context,
   baseURL,
@@ -426,16 +426,17 @@ test('#370 예약 환불은 지급 여부와 관계없이 같은 처리 구분�
     await page.goto('/admin/local-test/members/' + member.id)
 
     const dialog = page.getByRole('dialog', { name: refund, exact: true })
-    const date = dialog.getByLabel('실제 환불일 (선택)', { exact: true })
+    const date = dialog.getByLabel('실제 환불일', { exact: true })
     const reason = dialog.getByLabel('환불 사유')
     const confirmation = dialog.getByRole('checkbox', { name: /지급 또는 카드 취소/ })
     const saveButton = dialog.getByRole('button', { name: '저장', exact: true })
     const paidReason = '가상 카드 취소 완료'
-    const unpaidReason = '가상 관리자 오등록'
+    const todayReason = '가상 당일 환불 완료'
     await page.getByText('다른 처리', { exact: true }).click()
     await page.getByRole('button', { name: refund, exact: true }).click()
-    await expect(dialog.getByRole('checkbox')).toHaveCount(0)
-    await expect(date).toHaveValue('')
+    await expect(date).toHaveValue(today)
+    await expect(confirmation).not.toBeChecked()
+    await dialog.screenshot({ path: info.outputPath('reservation-refund-default-date.png') })
     await reason.fill(paidReason)
     await date.fill(paidRefundDate)
     await expect(saveButton).toBeDisabled()
@@ -451,10 +452,14 @@ test('#370 예약 환불은 지급 여부와 관계없이 같은 처리 구분�
     const before = await fixture.purchaseRows(member)
     await page.getByText('다른 처리', { exact: true }).click()
     await page.getByRole('button', { name: refund, exact: true }).click()
-    await expect(date).toHaveValue('')
-    await expect(dialog.getByRole('checkbox')).toHaveCount(0)
-    await reason.fill(unpaidReason)
-    await dialog.screenshot({ path: info.outputPath('reservation-refund-reason-only.png') })
+    await expect(date).toHaveValue(today)
+    await reason.fill(todayReason)
+    await date.fill('')
+    await confirmation.check()
+    await expect(saveButton).toBeDisabled()
+    await date.fill(today)
+    await expect(confirmation).not.toBeChecked()
+    await confirmation.check()
     expect((await save(page, refund)).status()).toBe(200)
     await expect(dialog).toHaveCount(0)
     expect(await fixture.purchaseRows(member)).toEqual(before)
@@ -462,7 +467,7 @@ test('#370 예약 환불은 지급 여부와 관계없이 같은 처리 구분�
 
     const rows = await fixture.database
       .prepare(
-        'SELECT period_id, reservation_payment, refund_date, reason FROM membership_refunds WHERE member_id=? ORDER BY reservation_payment',
+        'SELECT period_id, reservation_payment, refund_date, reason FROM membership_refunds WHERE member_id=? ORDER BY refund_date',
       )
       .bind(member.id)
       .all()
@@ -475,9 +480,9 @@ test('#370 예약 환불은 지급 여부와 관계없이 같은 처리 구분�
       },
       {
         period_id: before[2].periodId,
-        reservation_payment: 'uncollected',
+        reservation_payment: 'collected',
         refund_date: today,
-        reason: unpaidReason,
+        reason: todayReason,
       },
     ])
 
@@ -486,7 +491,7 @@ test('#370 예약 환불은 지급 여부와 관계없이 같은 처리 구분�
     const table = history.getByRole('table', { name: '환불 이력', exact: true })
     for (const [entryReason, expectedDate] of [
       [paidReason, paidRefundDate],
-      [unpaidReason, '—'],
+      [todayReason, today],
     ]) {
       const row = table.getByRole('row').filter({ hasText: entryReason })
       await expect(row.getByRole('cell').nth(0)).toHaveText(refund)

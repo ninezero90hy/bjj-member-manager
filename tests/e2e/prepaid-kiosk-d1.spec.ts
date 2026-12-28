@@ -198,7 +198,7 @@ test('#370 등록 키오스크 저장에서 확인한 출석 ID의 격리 D1 이
         rebooked,
         '/reservation-refunds',
         refundDay,
-        await refundBody(rebooked, refundDay, true),
+        await refundBody(rebooked, refundDay),
       ),
     )
     await database

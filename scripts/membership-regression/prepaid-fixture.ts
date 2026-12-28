@@ -203,12 +203,12 @@ export async function prepaidFixture(database: D1Database) {
     )
   }
 
-  async function refundBody(customer: Customer, day: string, uncollected = false) {
+  async function refundBody(customer: Customer, day: string) {
     return {
       ...(await versions(customer, day, true)),
       refundDate: day,
-      reason: uncollected ? '관리자 오등록' : '지급 완료',
-      uncollected,
+      reason: '지급 완료',
+      uncollected: false,
     }
   }
 

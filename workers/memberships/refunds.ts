@@ -31,9 +31,7 @@ export function createMembershipRefundStore(database: D1Database, clock?: TestRe
         : parseMembershipRefund(input)
       const operation = reserved ? 'membership_reserved_refund' : 'membership_refund'
       const today = seoulDateAt(new Date(now))
-      const uncollected = 'uncollected' in validated && validated.uncollected === true
-      const paymentMode = uncollected ? 'uncollected' : 'collected'
-      const reservationPayment = reserved ? paymentMode : null
+      const reservationPayment = reserved ? 'collected' : null
       const receipt = { branchId: dojoId, targetId: memberId, version: validated.memberVersion + 1 }
       const snapshot = await readMembershipForMutation(
         database,
@@ -87,8 +85,7 @@ export function createMembershipRefundStore(database: D1Database, clock?: TestRe
           validated.refundDate,
         )
         .first()
-      if (!uncollected && invalidSequence)
-        throw new AuthError('PAYMENT_AFTER_REFUND', PAYMENT_REFUND_DATE_MESSAGE)
+      if (invalidSequence) throw new AuthError('PAYMENT_AFTER_REFUND', PAYMENT_REFUND_DATE_MESSAGE)
       const refundId = crypto.randomUUID()
       const testClock = clock
         ? { now, today: clock === 'request' ? seoulDateAt(new Date(now)) : clock.today }
@@ -108,8 +105,8 @@ export function createMembershipRefundStore(database: D1Database, clock?: TestRe
           WHERE m.dojo_id = ? AND m.id = ? AND m.version = ? AND m.withdrawn_at IS NULL AND p.id = ? AND p.version = ? AND p.status = 'active'
           AND ${reserved ? '' : 'NOT '} ${hasPendingReservation('?')}
           AND NOT EXISTS (SELECT 1 FROM membership_refunds refund WHERE refund.dojo_id = p.dojo_id AND refund.period_id = p.id)
-          AND (? = 1 OR NOT EXISTS (SELECT 1 FROM payments h WHERE h.dojo_id=p.dojo_id AND h.member_id=p.member_id
-            AND h.period_id=p.id AND ${CURRENT_ACTUAL_PAYMENT_DATE}>?)))`,
+          AND NOT EXISTS (SELECT 1 FROM payments h WHERE h.dojo_id=p.dojo_id AND h.member_id=p.member_id
+            AND h.period_id=p.id AND ${CURRENT_ACTUAL_PAYMENT_DATE}>?))`,
           bindings: [
             ...(reserved ? [] : [today]),
             dojoId,
@@ -118,7 +115,6 @@ export function createMembershipRefundStore(database: D1Database, clock?: TestRe
             period.id,
             period.version,
             today,
-            Number(uncollected),
             validated.refundDate,
           ],
         },
@@ -167,8 +163,7 @@ export function createMembershipRefundStore(database: D1Database, clock?: TestRe
           json_object('startDate', start_date, 'endDate', end_date, 'status', status, 'version', version),
           json_object('startDate', start_date, 'endDate', end_date, 'status', 'refunded', 'version', version + 1, 'refundId', ?, 'refundDate', ?,
             'effectiveToday', COALESCE(?,date('now','+9 hours')),
-            'effectiveAt', COALESCE(?,strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-            'uncollected', CASE WHEN ? THEN json('true') ELSE NULL END), ?, ?
+            'effectiveAt', COALESCE(?,strftime('%Y-%m-%dT%H:%M:%fZ','now'))), ?, ?
           FROM membership_periods WHERE dojo_id = ? AND member_id = ? AND id = ? AND version = ? AND ${OWN_MUTATION}`,
             )
             .bind(
@@ -179,7 +174,6 @@ export function createMembershipRefundStore(database: D1Database, clock?: TestRe
               validated.refundDate,
               testClock?.today ?? null,
               testClock?.now ?? null,
-              Number(uncollected),
               validated.reason,
               now,
               dojoId,

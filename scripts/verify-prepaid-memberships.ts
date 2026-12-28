@@ -266,7 +266,7 @@ async function verifyKioskPurchaseLinks(fixture: Fixture, seven: Product, three:
   const rebooked = await addMember()
   await buy(rebooked, seven, INITIAL_DAY)
   await buy(rebooked, three, paid, { reserveNext: true })
-  const priorReservation = await refundBody(rebooked, refundDay, true)
+  const priorReservation = await refundBody(rebooked, refundDay)
   const rebookKey = crypto.randomUUID()
   const originalRefund = await responseBody(
     await send(rebooked, '/reservation-refunds', refundDay, priorReservation, { key: rebookKey }),
@@ -284,7 +284,7 @@ async function verifyKioskPurchaseLinks(fixture: Fixture, seven: Product, three:
     [replacement.startDate, replacement.endDate],
     [oldReservation.startDate, oldReservation.endDate],
   )
-  const unpaidHistory = await createMemberHistoryStore(database).read(
+  const refundHistory = await createMemberHistoryStore(database).read(
     fixture.actor,
     fixture.branch,
     rebooked.id,
@@ -292,12 +292,12 @@ async function verifyKioskPurchaseLinks(fixture: Fixture, seven: Product, three:
     atNoon(refundDay),
   )
   assert.deepEqual(
-    unpaidHistory?.refunds.map(({ periodId, reservationPayment, endedOn }) => ({
+    refundHistory?.refunds.map(({ periodId, reservationPayment, endedOn }) => ({
       periodId,
       reservationPayment,
       endedOn,
     })),
-    [{ periodId: oldReservation.periodId, reservationPayment: 'uncollected', endedOn: undefined }],
+    [{ periodId: oldReservation.periodId, reservationPayment: 'collected', endedOn: undefined }],
   )
   assert.deepEqual(
     await responseBody(
@@ -539,6 +539,15 @@ async function verifyEligibilityAndReads(fixture: Fixture, seven: Product, three
   assert.deepEqual(await filter(three.id, day), [])
   const pendingVersions = await versions(current, day)
   const pendingRefund = await refundBody(current, day)
+  await expectUnchanged(database, '예약 환불일 누락 및 미수납 요청 차단', async () => {
+    for (const invalidRefund of [
+      { ...pendingRefund, refundDate: undefined },
+      { ...pendingRefund, refundDate: '' },
+      { ...pendingRefund, uncollected: true },
+    ]) {
+      await responseBody(await send(current, '/reservation-refunds', day, invalidRefund), 400)
+    }
+  })
   const retained = { memberId: current.id, requester: { adminId: actor.adminId } }
   await expectUnchanged(
     database,
@@ -1227,7 +1236,7 @@ async function verifyAtomicRecovery(fixture: Fixture, seven: Product, three: Pro
   )
   const [first, reserved] = await purchaseRows(member)
   assert(reserved)
-  const refund = await refundBody(member, day, true)
+  const refund = await refundBody(member, day)
   await failEachStage('/reservation-refunds', refund, [
     ...common,
     ['INSERT', 'membership_refunds'],
@@ -1247,12 +1256,12 @@ async function verifyAtomicRecovery(fixture: Fixture, seven: Product, three: Pro
   assert.equal(
     await database
       .prepare(
-        `SELECT json_extract(after_json, '$.uncollected') FROM audit_logs
+        `SELECT json_extract(after_json, '$.refundDate') FROM audit_logs
     WHERE target_id=? AND operation='membership_reserved_refund'`,
       )
       .bind(reserved.periodId)
-      .first("json_extract(after_json, '$.uncollected')"),
-    1,
+      .first("json_extract(after_json, '$.refundDate')"),
+    day,
   )
   await responseBody(await send(member, '/reservation-refunds', day, refund), 409)
   await buy(member, three, day, { reserveNext: true })

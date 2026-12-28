@@ -286,7 +286,7 @@ interface ApiError {
 | `POST /api/admin/dojos/:dojoId/members/:id/withdraw`                     | 회원 탈퇴 기록                                   | 관리자      |
 | `GET /api/admin/dojos/:dojoId/members/:id/history`                       | 이용기간·구매·결제·이력                          | 관리자      |
 | `POST /api/admin/dojos/:dojoId/members/:id/purchases`                    | 회원권 구매·다음 개월권 예약                     | 관리자      |
-| `POST /api/admin/dojos/:dojoId/members/:id/reservation-refunds`          | 시작 전 예약 회원권 환불·미수납 오등록 기록      | 관리자      |
+| `POST /api/admin/dojos/:dojoId/members/:id/reservation-refunds`          | 시작 전 예약 회원권 환불 기록                    | 관리자      |
 | `GET /api/admin/dojos/:dojoId/members/:id/purchases/:purchaseId/cancel`  | 구매 기록 취소 가능 여부와 사유 조회             | 관리자      |
 | `POST /api/admin/dojos/:dojoId/members/:id/purchases/:purchaseId/cancel` | 미사용 첫 구매의 기록 취소, 원본 및 감사 보존    | 관리자      |
 | `POST /api/admin/dojos/:dojoId/members/:id/pauses`                       | 휴회·마지막 이용일 조정                          | 관리자      |

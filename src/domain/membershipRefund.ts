@@ -41,7 +41,7 @@ export function parseMembershipRefund(value: unknown): MembershipRefund {
   }
 }
 
-export type ReservedMembershipRefund = MembershipRefund & { uncollected: boolean }
+export type ReservedMembershipRefund = MembershipRefund & { uncollected: false }
 
 export function parseReservedMembershipRefund(value: unknown): ReservedMembershipRefund {
   if (
@@ -49,9 +49,9 @@ export function parseReservedMembershipRefund(value: unknown): ReservedMembershi
     typeof value !== 'object' ||
     Array.isArray(value) ||
     !('uncollected' in value) ||
-    typeof value.uncollected !== 'boolean'
+    value.uncollected !== false
   )
-    throw new RangeError('예약 회원권 수납 여부를 확인해주세요.')
+    throw new RangeError('결제한 예약 회원권의 실제 환불 정보를 확인해주세요.')
   const { uncollected, ...refund } = value
   return { ...parseMembershipRefund(refund), uncollected }
 }

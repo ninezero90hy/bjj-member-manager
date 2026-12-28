@@ -8940,7 +8940,7 @@ test('#366 회원 정보와 출석 이력의 목록 끝까지 접근한다', asy
 })
 
 for (const width of [1280, 390]) {
-  test(`#370 예약 구매·다른 처리 제한·오등록 환불을 한 회원에서 확인한다 (${width}px)`, async ({
+  test(`#370 예약 구매·다른 처리 제한·필수 환불일을 한 회원에서 확인한다 (${width}px)`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 860 })
@@ -9039,22 +9039,32 @@ for (const width of [1280, 390]) {
     await summary.getByRole('button', { name: '예약 회원권 환불', exact: true }).click()
     const refund = page.getByRole('dialog', { name: '예약 회원권 환불' })
     await expect(refund.getByText('2027-03-01 ~ 2027-03-31')).toBeVisible()
-    const refundDate = refund.getByLabel('실제 환불일 (선택)', { exact: true })
+    const refundDate = refund.getByLabel('실제 환불일', { exact: true })
     const payoutConfirmation = refund.getByRole('checkbox', { name: /지급 또는 카드 취소/ })
     const saveRefund = refund.getByRole('button', { name: '저장', exact: true })
-    await expect(refund.getByRole('checkbox')).toHaveCount(0)
-    await expect(refundDate).toHaveValue('')
+    await expect(refundDate).toHaveValue(today)
+    await expect(refund.getByRole('checkbox')).toHaveCount(1)
+    await expect(payoutConfirmation).not.toBeChecked()
     await expect(saveRefund).toBeDisabled()
-    await refund.getByLabel('환불 사유').fill('관리자 오등록')
-    await expect(saveRefund).toBeEnabled()
-    await refundDate.fill(today)
-    await expect(payoutConfirmation).toBeVisible()
+    await refundDate.fill('')
+    await refund.getByLabel('환불 사유').fill('저장하지 않은 사유')
+    await refund.getByRole('button', { name: '취소', exact: true }).click()
+    await openMembershipActions(page)
+    await summary.getByRole('button', { name: '예약 회원권 환불', exact: true }).click()
+    await expect(refundDate).toHaveValue(today)
+    await expect(refund.getByLabel('환불 사유')).toHaveValue('')
+    await refund.getByLabel('환불 사유').fill('가상 지급 완료')
     await expect(saveRefund).toBeDisabled()
     await payoutConfirmation.check()
     await expect(saveRefund).toBeEnabled()
     await refundDate.fill('')
-    await expect(refund.getByRole('checkbox')).toHaveCount(0)
-    await expect(saveRefund).toBeEnabled()
+    await expect(refundDate).toHaveValue('')
+    await expect(payoutConfirmation).not.toBeChecked()
+    await payoutConfirmation.check()
+    await expect(saveRefund).toBeDisabled()
+    await refundDate.fill(today)
+    await expect(payoutConfirmation).not.toBeChecked()
+    await payoutConfirmation.check()
     await saveRefund.click()
     await expect(refund).toHaveCount(0)
     await expect(next).toHaveCount(0)
@@ -9066,8 +9076,8 @@ for (const width of [1280, 390]) {
         periodId: 'prepaid-b',
         periodVersion: 1,
         refundDate: today,
-        reason: '관리자 오등록',
-        uncollected: true,
+        reason: '가상 지급 완료',
+        uncollected: false,
       },
     ])
     await openMembershipActions(page)
