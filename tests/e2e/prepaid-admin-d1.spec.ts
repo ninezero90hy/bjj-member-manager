@@ -419,7 +419,9 @@ test('#370 예약 환불은 지급 여부와 관계없이 같은 처리 구분�
     const member = await fixture.addMember()
     const next = await fixture.product(3, 3)
     await fixture.buy(member, await fixture.product(7), INITIAL_DAY)
-    await fixture.buy(member, next, today, { reserveNext: true })
+    const paidRefundDate = '2027-02-24'
+    await fixture.buy(member, next, paidRefundDate, { reserveNext: true })
+    await page.setViewportSize({ width: 1440, height: 900 })
     await page.clock.setFixedTime(new Date(now))
     await page.goto('/admin/local-test/members/' + member.id)
 
@@ -435,7 +437,7 @@ test('#370 예약 환불은 지급 여부와 관계없이 같은 처리 구분�
     await expect(dialog.getByRole('checkbox')).toHaveCount(0)
     await expect(date).toHaveValue('')
     await reason.fill(paidReason)
-    await date.fill(today)
+    await date.fill(paidRefundDate)
     await expect(saveButton).toBeDisabled()
     await confirmation.check()
     await expect(saveButton).toBeEnabled()
@@ -460,20 +462,30 @@ test('#370 예약 환불은 지급 여부와 관계없이 같은 처리 구분�
 
     const rows = await fixture.database
       .prepare(
-        'SELECT period_id, reservation_payment, reason FROM membership_refunds WHERE member_id=? ORDER BY reservation_payment',
+        'SELECT period_id, reservation_payment, refund_date, reason FROM membership_refunds WHERE member_id=? ORDER BY reservation_payment',
       )
       .bind(member.id)
       .all()
     expect(rows.results).toEqual([
-      { period_id: before[1].periodId, reservation_payment: 'collected', reason: paidReason },
-      { period_id: before[2].periodId, reservation_payment: 'uncollected', reason: unpaidReason },
+      {
+        period_id: before[1].periodId,
+        reservation_payment: 'collected',
+        refund_date: paidRefundDate,
+        reason: paidReason,
+      },
+      {
+        period_id: before[2].periodId,
+        reservation_payment: 'uncollected',
+        refund_date: today,
+        reason: unpaidReason,
+      },
     ])
 
     const history = page.getByRole('region', { name: '회원권 이력', exact: true })
     await history.getByRole('tab', { name: '환불 이력', exact: true }).click()
     const table = history.getByRole('table', { name: '환불 이력', exact: true })
     for (const [entryReason, expectedDate] of [
-      [paidReason, today],
+      [paidReason, paidRefundDate],
       [unpaidReason, '—'],
     ]) {
       const row = table.getByRole('row').filter({ hasText: entryReason })
