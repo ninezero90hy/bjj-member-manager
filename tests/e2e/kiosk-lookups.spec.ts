@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from '@playwright/test'
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test'
 import { contrastRatio } from './colorContrast.js'
 import { expectKioskRing } from './kiosk-focus.js'
 import type { KioskLookup, KioskSelection } from '../../src/domain/kioskLookup.ts'
@@ -1341,6 +1341,208 @@ test('가상 미리보기는 회원권 이용 불가를 표시해도 오디오�
   await expect(page.locator('.digit-slots')).toHaveAttribute('aria-label', '4자리 중 0자리 입력됨')
 })
 
+async function expectKioskContentInViewport(container: Locator) {
+  await expect(container).toBeInViewport({ ratio: 0.999 })
+  for (const control of await container.getByRole('button').all()) {
+    await expect(control).toBeInViewport({ ratio: 0.999 })
+  }
+  const dimensions = await container.evaluate(() => ({
+    width: document.documentElement.scrollWidth,
+    height: document.documentElement.scrollHeight,
+    viewportWidth: window.innerWidth,
+    viewportHeight: window.innerHeight,
+  }))
+  expect(dimensions.width).toBe(dimensions.viewportWidth)
+  expect(dimensions.height).toBe(dimensions.viewportHeight)
+}
+
+test.describe('#374 키오스크 카드 비율', () => {
+  test.describe('세로 터치 화면', () => {
+    test.use({ hasTouch: true, isMobile: true })
+
+    for (const viewport of [
+      { width: 800, height: 1200 },
+      { width: 390, height: 844 },
+    ]) {
+      test(`${viewport.width}px에서 카드와 내부 요소가 같은 비율로 확대된다`, async ({
+        page,
+      }, testInfo) => {
+        await page.setViewportSize(viewport)
+        await connectedKiosk(page)
+        await page.goto('/kiosk/suwon')
+        const card = page.locator('.kiosk-card')
+        await expect(page.getByRole('heading', { name: '출석 · 회원권 확인' })).toBeVisible()
+        await page.evaluate(() => document.fonts.ready)
+
+        const readGeometry = () =>
+          card.evaluate((element) => {
+            const cardBounds = element.getBoundingClientRect()
+            const cardWidth = Number.parseFloat(getComputedStyle(element).width)
+            const cardHeight = Number.parseFloat(getComputedStyle(element).height)
+            const components = Array.from(
+              element.querySelectorAll(
+                'h1, .digit-slots, .keypad, .keypad button, .kiosk-submit, .kiosk-guidance',
+              ),
+              (part) => {
+                const bounds = part.getBoundingClientRect()
+                const layout = getComputedStyle(part)
+                return {
+                  horizontalScale: bounds.width / Number.parseFloat(layout.width),
+                  verticalScale: bounds.height / Number.parseFloat(layout.height),
+                }
+              },
+            )
+            const viewportHeight = window.visualViewport?.height ?? window.innerHeight
+            return {
+              cardHeight,
+              horizontalScale: cardBounds.width / cardWidth,
+              verticalScale: cardBounds.height / cardHeight,
+              maximumScale: Math.min(
+                (window.innerWidth - 16) / cardWidth,
+                (viewportHeight - 16) / cardHeight,
+              ),
+              minimumEdge: Math.min(
+                cardBounds.left,
+                cardBounds.top,
+                window.innerWidth - cardBounds.right,
+                viewportHeight - cardBounds.bottom,
+              ),
+              components,
+            }
+          })
+        await expect.poll(async () => (await readGeometry()).horizontalScale).toBeGreaterThan(1)
+        const geometry = await readGeometry()
+        expect(geometry.minimumEdge).toBeGreaterThanOrEqual(7)
+        expect(geometry.horizontalScale).toBeCloseTo(geometry.maximumScale, 2)
+        expect(geometry.verticalScale).toBeCloseTo(geometry.horizontalScale, 2)
+        for (const part of geometry.components) {
+          expect(part.horizontalScale).toBeCloseTo(geometry.horizontalScale, 2)
+          expect(part.verticalScale).toBeCloseTo(geometry.horizontalScale, 2)
+        }
+        expect(
+          await page.evaluate(() => [
+            document.documentElement.scrollWidth,
+            document.documentElement.scrollHeight,
+          ]),
+        ).toEqual([viewport.width, viewport.height])
+        await page.screenshot({ path: testInfo.outputPath('portrait.png') })
+
+        const key = page.getByRole('button', { name: '숫자 1', exact: true })
+        await key.tap()
+        const digits = page.locator('.digit-slots')
+        await expect(digits).toHaveAttribute('aria-label', '4자리 중 1자리 입력됨')
+        if (viewport.width !== 390) return
+
+        // 카드보다 24px 높은 화면에서는 확대와 문서의 여백 기준이 일치해야 한다.
+        await page.setViewportSize({
+          width: viewport.width,
+          height: Math.ceil(geometry.cardHeight) + 24,
+        })
+        await expect.poll(async () => (await readGeometry()).horizontalScale).toBeGreaterThan(1)
+        await expectKioskContentInViewport(card)
+
+        await page.setViewportSize({ width: viewport.width, height: 560 })
+        await expect(digits).toHaveAttribute('aria-label', '4자리 중 1자리 입력됨')
+        await expect.poll(async () => (await readGeometry()).horizontalScale).toBeCloseTo(1, 2)
+        const guidance = card.locator('.kiosk-guidance')
+        await guidance.scrollIntoViewIfNeeded()
+        await expect(guidance).toBeInViewport()
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width)
+        await page.setViewportSize(viewport)
+        await expectKioskContentInViewport(card)
+        await expect(digits).toHaveAttribute('aria-label', '4자리 중 1자리 입력됨')
+      })
+
+      test(`${viewport.width}px에서 후보·저장·재확인·출석 제한·점검 화면이 모두 보인다`, async ({
+        page,
+      }, testInfo) => {
+        await page.setViewportSize(viewport)
+        await connectedKiosk(page)
+        await page.clock.pauseAt(new Date('2026-10-07T14:54:50Z'))
+        const releaseClock = await holdKioskClockResponse(page, '2026-10-07T14:54:50.000Z')
+        let serviceState = 'open'
+        await page.route('**/api/runtime/maintenance', (route) =>
+          route.fulfill({ json: { state: serviceState } }),
+        )
+        const lookup: KioskLookup = {
+          outcome: 'choose',
+          candidates: [
+            { displayName: RESULT.displayName, selectionToken: TOKEN_A },
+            { displayName: '가상가족', selectionToken: TOKEN_B },
+          ],
+        }
+        await page.route('**/api/kiosk/member-lookups?branchId=*', (route) =>
+          route.fulfill({ json: lookup }),
+        )
+        await page.route('**/api/kiosk/member-selections?branchId=*', (route) =>
+          route.fulfill({ json: RESULT }),
+        )
+        const requests: Route[] = []
+        await page.route('**/api/kiosk/check-ins?branchId=*', (route) => {
+          requests.push(route)
+        })
+        await page.goto('/kiosk/suwon')
+        await releaseClock.deliver(100)
+        const card = page.locator('.kiosk-card')
+        const capture = async (name: string) => {
+          await expectKioskContentInViewport(card)
+          await page.screenshot({ path: testInfo.outputPath(name + '.png') })
+        }
+        await enterDigits(page, '1001')
+        const candidate = page.getByRole('button', { name: RESULT.displayName + ' 선택' })
+        await expect(candidate).toBeVisible()
+        await capture('candidates')
+        await candidate.tap()
+
+        const save = page.getByRole('button', { name: '출석 저장', exact: true })
+        await save.tap()
+        await expect.poll(() => requests.length).toBe(1)
+        await expect(page.getByRole('button', { name: '저장 중…' })).toBeDisabled()
+        await capture('saving')
+        await requests[0]!.abort('failed')
+        await expect(save).toBeEnabled()
+        await capture('retry')
+        await save.tap()
+        await expect.poll(() => requests.length).toBe(2)
+        await requests[1]!.fulfill({ json: SAVED, headers: FULL_NAME_HEADER })
+        await expect(page.getByRole('heading', { name: '출석이 저장되었습니다.' })).toBeVisible()
+        await capture('receipt')
+
+        await page.clock.fastForward(10_000)
+        await expect(
+          page.getByRole('heading', { name: '밤 12시부터 출석할 수 있습니다.' }),
+        ).toBeVisible()
+        await capture('cutoff')
+
+        serviceState = 'maintenance'
+        await page.clock.fastForward(15_000)
+        await expect(page.getByRole('heading', { name: '서비스 점검 중입니다.' })).toBeVisible()
+        await expectKioskContentInViewport(page.locator('.service-interruption-panel'))
+        await page.screenshot({ path: testInfo.outputPath('maintenance.png') })
+      })
+    }
+  })
+
+  test('데스크톱의 큰 창과 좁은 세로 창에서 기존 카드 크기를 유지한다', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await connectedKiosk(page)
+    await page.goto('/kiosk/suwon')
+    await expect(page.getByRole('heading', { name: '출석 · 회원권 확인' })).toBeVisible()
+    const card = page.locator('.kiosk-card')
+    for (const width of [1440, 820]) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect(card).toHaveCSS('transform', 'none')
+      const bounds = await card.boundingBox()
+      expect(bounds?.width).toBe(500)
+      expect(bounds?.x).toBe((width - 500) / 2)
+    }
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.screenshot({ path: testInfo.outputPath('desktop.png') })
+  })
+})
+
 test.describe('태블릿 터치 에뮬레이션', () => {
   test.use({ hasTouch: true })
   for (const viewport of [
@@ -1823,11 +2025,13 @@ test.describe('키오스크 이름 표시', () => {
           const action = element.lastElementChild!
           const nameBounds = name.getBoundingClientRect()
           const buttonBounds = element.getBoundingClientRect()
+          const nameStyle = getComputedStyle(name)
           return {
             withinButton:
               nameBounds.top >= buttonBounds.top && nameBounds.bottom <= buttonBounds.bottom,
             overlapsAction: nameBounds.right > action.getBoundingClientRect().left,
-            oneLine: nameBounds.height <= Number.parseFloat(getComputedStyle(name).lineHeight) + 1,
+            oneLine:
+              Number.parseFloat(nameStyle.height) <= Number.parseFloat(nameStyle.lineHeight) + 1,
             touchHeight: buttonBounds.height >= 48,
           }
         })

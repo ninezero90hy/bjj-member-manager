@@ -1,4 +1,5 @@
 import { effectivePeriodId } from '../memberships/prepaid.ts'
+import { hasAttendanceRefund } from './refunded-membership.ts'
 import { scheduleWeeklyDays } from '../memberships/schedules.ts'
 import { ATTENDANCE_PRODUCT_FILTER_ERROR } from '../../src/domain/attendanceMembers.ts'
 import { MEMBER_STATES, type MemberState } from '../../src/domain/memberManagement.ts'
@@ -37,6 +38,7 @@ const ATTENDANCE_ENTRY_COLUMNS = `a.id,a.member_id AS memberId,m.name,a.attendan
   a.weekly_attendance_days AS weeklyAttendanceDays,a.attended_week_days AS attendedWeekDays,
   a.remaining_sessions_after AS remainingSessions`
 type AttendanceEntryRow = Omit<AttendanceEntry, 'contract'> & {
+  refunded?: number
   contractType: 'months' | 'sessions' | null
   weeklyAttendanceDays: number | null
   attendedWeekDays: number | null
@@ -44,7 +46,15 @@ type AttendanceEntryRow = Omit<AttendanceEntry, 'contract'> & {
 }
 
 function attendanceEntry(row: AttendanceEntryRow): AttendanceEntry {
-  const { contractType, weeklyAttendanceDays, attendedWeekDays, remainingSessions, ...entry } = row
+  const {
+    contractType,
+    weeklyAttendanceDays,
+    attendedWeekDays,
+    remainingSessions,
+    refunded,
+    ...record
+  } = row
+  const entry = { ...record, ...(refunded === 1 ? { refundedMembership: true } : {}) }
   if (contractType === null) return entry
   if (contractType === 'months' && weeklyAttendanceDays !== null && attendedWeekDays !== null)
     return { ...entry, contract: { type: contractType, weeklyAttendanceDays, attendedWeekDays } }
@@ -103,6 +113,7 @@ export async function readAdminAttendanceMembers(
               SELECT 1 FROM attendances matched
               WHERE matched.dojo_id=selected.dojo_id AND matched.member_id=selected.id
                 AND matched.attendance_date BETWEEN ? AND ?
+                AND NOT ${hasAttendanceRefund('matched')}
                 AND matched.contract_product_id IN (SELECT value FROM json_each(?))
             )
           ) THEN 1 ELSE 0 END AS matchesProduct
@@ -114,6 +125,7 @@ export async function readAdminAttendanceMembers(
           m.matchesName,m.matchesProduct
         FROM candidates m LEFT JOIN attendances a
           ON a.dojo_id=m.dojo_id AND a.member_id=m.id AND a.attendance_date>=? AND a.attendance_date<=?
+          AND NOT ${hasAttendanceRefund('a')}
         WHERE (m.matchesName=1 AND m.matchesProduct=1 AND (?=1 OR m.status<>'expired')) OR m.id=?
         GROUP BY m.id,m.name,m.phone_last4,m.withdrawn_at,m.status
         HAVING COUNT(a.id)>0 OR (m.id=? AND m.withdrawn_at IS NULL)
@@ -241,7 +253,7 @@ export async function readAdminAttendanceSummary(
   }
 }
 
-/** 현재 권한과 회원 존재를 같은 primary batch에서 확인하고 해당 기간 기록 전체를 읽는다. */
+/** 현재 권한과 회원 존재를 확인하고 출석 기록 화면에 필요한 환불 제외 내역을 읽는다. */
 export async function readAdminAttendanceMemberRange(
   database: D1Database,
   actor: MemberActor,
@@ -278,6 +290,7 @@ export async function readAdminAttendanceMemberRange(
       LEFT JOIN admins creator ON creator.id=a.created_by_admin_id
       LEFT JOIN kiosk_devices device ON device.dojo_id=a.dojo_id AND device.id=a.kiosk_device_id
       WHERE a.dojo_id=? AND a.member_id=? AND a.attendance_date>=? AND a.attendance_date<=? AND ${CURRENT_MEMBER_ACTOR}
+        AND NOT ${hasAttendanceRefund('a')}
       ORDER BY a.attendance_date DESC,a.checked_in_at DESC,a.id DESC`,
       )
       .bind(dojoId, memberId, range.startDate, range.endDate, ...authority),
@@ -367,7 +380,7 @@ export async function readAdminAttendance(
       .bind(...authority, memberId, dojoId, memberId),
     session
       .prepare(
-        `SELECT ${ATTENDANCE_ENTRY_COLUMNS}
+        `SELECT ${ATTENDANCE_ENTRY_COLUMNS}${memberId === null ? '' : ', ' + hasAttendanceRefund('a') + ' AS refunded'}
       FROM attendances a JOIN members m ON m.dojo_id=a.dojo_id AND m.id=a.member_id
       WHERE a.dojo_id=? AND (? IS NULL OR a.member_id=?) AND (? IS NULL OR a.attendance_date=?) AND ${CURRENT_MEMBER_ACTOR}
       ORDER BY a.attendance_date DESC,a.checked_in_at DESC,a.id DESC`,

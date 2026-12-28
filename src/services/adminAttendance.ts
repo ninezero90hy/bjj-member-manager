@@ -69,7 +69,7 @@ export async function loadAttendanceSummary(
   return parseAttendanceSummary(body, branchId, selection)
 }
 
-/** 회원별 상세는 선택한 회원과 적용 기간이 일치하는 전체 기록만 반환한다. */
+/** 출석 기록의 회원별 상세는 적용 기간 중 환불되지 않은 회원권의 출석을 반환한다. */
 export async function loadMemberAttendanceRange(
   branchId: string,
   memberId: string,

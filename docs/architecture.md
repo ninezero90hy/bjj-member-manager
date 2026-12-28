@@ -297,7 +297,7 @@ interface ApiError {
 | `GET /api/admin/dojos/:dojoId/attendances?period=1m`                     | 기간별 전체 출석 · 직접 startDate/endDate도 허용 | 관리자      |
 | `GET /api/admin/dojos/:dojoId/attendances/summary?period=1m`             | 기간의 회원별 횟수·마지막 출석·총 횟수           | 관리자      |
 | `GET /api/admin/dojos/:dojoId/attendances/members?period=1m`             | 이름·현재 만료 조건과 기간별 회원 출석 횟수      | 관리자      |
-| `GET /api/admin/dojos/:dojoId/members/:id/attendances/range?period=1m`   | 선택 회원의 같은 기간 전체 출석                  | 관리자      |
+| `GET /api/admin/dojos/:dojoId/members/:id/attendances/range?period=1m`   | 선택 회원의 기간 내 환불되지 않은 출석           | 관리자      |
 | `GET /api/admin/dojos/:dojoId/members/:id/attendances`                   | 회원별 출석                                      | 관리자      |
 | `POST /api/admin/dojos/:dojoId/members/:id/attendances`                  | 사유를 남기는 수동 출석                          | 관리자      |
 | `PATCH /api/admin/dojos/:dojoId/members/:id/attendances/:attendanceId`   | 사유를 남기는 정정                               | 관리자      |

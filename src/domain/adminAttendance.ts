@@ -27,6 +27,7 @@ export type AttendanceEntry = {
   version: number
   contract?: AttendanceContractSnapshot
   details?: AttendanceEntryDetails
+  refundedMembership?: boolean
 }
 export type AttendanceList = {
   branchId: string
@@ -60,6 +61,9 @@ export type AttendanceSummary = {
   totalAttendances: number
 }
 export const ATTENDANCE_MEMBER_WITHDRAWN = 'ATTENDANCE_MEMBER_WITHDRAWN'
+export const ATTENDANCE_MEMBERSHIP_REFUNDED = 'ATTENDANCE_MEMBERSHIP_REFUNDED'
+export const REFUNDED_ATTENDANCE_CORRECTION_MESSAGE =
+  '환불된 회원권의 출석 시각은 정정할 수 없습니다.'
 export type AttendanceMembers = {
   branchId: string
   today: string
@@ -223,6 +227,8 @@ function parseAttendanceEntryDetails(value: unknown): AttendanceEntryDetails {
 
 function parseAttendanceEntry(value: unknown): AttendanceEntry {
   const row = record(value)
+  if (row.refundedMembership !== undefined && typeof row.refundedMembership !== 'boolean')
+    throw new RangeError('출석에 사용한 회원권의 환불 여부를 확인해주세요.')
   if (typeof row.version !== 'number' || !Number.isSafeInteger(row.version) || row.version < 1)
     throw new RangeError('출석 버전을 확인해주세요.')
   if (!text(row.id).trim() || !text(row.memberId).trim() || !text(row.name).trim())
@@ -250,6 +256,7 @@ function parseAttendanceEntry(value: unknown): AttendanceEntry {
     source: row.source,
     reason: text(row.reason),
     version: row.version,
+    ...(row.refundedMembership === undefined ? {} : { refundedMembership: row.refundedMembership }),
     ...(row.details === undefined ? {} : { details: parseAttendanceEntryDetails(row.details) }),
     ...(row.contract === undefined ? {} : { contract: parseAttendanceSnapshot(row.contract) }),
   }

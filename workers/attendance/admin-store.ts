@@ -1,4 +1,5 @@
 import { effectivePeriodId } from '../memberships/prepaid.ts'
+import { hasAttendanceRefund } from './refunded-membership.ts'
 import { mutationDayCondition } from '../business/mutation.ts'
 import {
   ATTENDANCE_CONTRACT_ALLOWED,
@@ -12,6 +13,8 @@ import {
 import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types'
 import {
   ATTENDANCE_MEMBER_WITHDRAWN,
+  ATTENDANCE_MEMBERSHIP_REFUNDED,
+  REFUNDED_ATTENDANCE_CORRECTION_MESSAGE,
   parseManualAttendance,
   parseAttendanceCorrection,
   parseAttendanceReceipt,
@@ -414,7 +417,7 @@ export function createAdminAttendanceStore(
       const current = await database
         .withSession('first-primary')
         .prepare(
-          `SELECT a.id,a.member_id AS memberId,a.attendance_date AS attendanceDate,a.checked_in_at AS checkedInAt,a.source,a.reason,a.version,m.withdrawn_at AS withdrawnAt FROM attendances a JOIN members m ON m.dojo_id=a.dojo_id AND m.id=a.member_id WHERE a.dojo_id=? AND a.member_id=? AND a.id=? AND ${CURRENT_MEMBER_ACTOR}`,
+          `SELECT a.id,a.member_id AS memberId,a.attendance_date AS attendanceDate,a.checked_in_at AS checkedInAt,a.source,a.reason,a.version,m.withdrawn_at AS withdrawnAt,${hasAttendanceRefund('a')} AS refunded FROM attendances a JOIN members m ON m.dojo_id=a.dojo_id AND m.id=a.member_id WHERE a.dojo_id=? AND a.member_id=? AND a.id=? AND ${CURRENT_MEMBER_ACTOR}`,
         )
         .bind(
           dojoId,
@@ -426,9 +429,9 @@ export function createAdminAttendanceStore(
           await credentialHash(actor.credential),
           now,
         )
-        .first<AttendanceSnapshot & { withdrawnAt: string | null }>()
+        .first<AttendanceSnapshot & { withdrawnAt: string | null; refunded: number }>()
       if (!current) throw new AuthError('NOT_FOUND', '출석 기록을 찾을 수 없습니다.', 404)
-      const { withdrawnAt, ...before } = current
+      const { withdrawnAt, refunded, ...before } = current
       if (withdrawnAt) {
         const latest = await replayResult(database, actor, dojoId, key, hash, now)
         if (latest) return latest
@@ -436,6 +439,15 @@ export function createAdminAttendanceStore(
           ATTENDANCE_MEMBER_WITHDRAWN,
           '탈퇴한 회원은 출석 시각을 정정할 수 없습니다.',
           404,
+        )
+      }
+      if (refunded === 1) {
+        const latest = await replayResult(database, actor, dojoId, key, hash, now)
+        if (latest) return latest
+        throw new AuthError(
+          ATTENDANCE_MEMBERSHIP_REFUNDED,
+          REFUNDED_ATTENDANCE_CORRECTION_MESSAGE,
+          409,
         )
       }
       if (
@@ -455,7 +467,7 @@ export function createAdminAttendanceStore(
         before.attendanceDate,
         now,
         {
-          sql: 'EXISTS(SELECT 1 FROM attendances a JOIN members m ON m.dojo_id=a.dojo_id AND m.id=a.member_id WHERE a.dojo_id=? AND a.member_id=? AND a.id=? AND a.version=? AND m.withdrawn_at IS NULL)',
+          sql: `EXISTS(SELECT 1 FROM attendances a JOIN members m ON m.dojo_id=a.dojo_id AND m.id=a.member_id WHERE a.dojo_id=? AND a.member_id=? AND a.id=? AND a.version=? AND m.withdrawn_at IS NULL AND NOT ${hasAttendanceRefund('a')})`,
           bindings: [dojoId, memberId, attendanceId, validated.version],
         },
         { before, input: validated },
