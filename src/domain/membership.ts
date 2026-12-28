@@ -645,3 +645,9 @@ export function planMonthlyPurchaseDates(
     daysDelta: daysUntil(calculatedEndDate, startDate) + 1,
   }
 }
+
+/** 현재권 마지막 날 다음 날부터 구매한 개월 수만큼 이용한다. */
+export function planPrepaidMonthlyMembership(currentEndDate: string, durationMonths: number) {
+  const startDate = addDays(currentEndDate, 1)
+  return { startDate, endDate: calculateMembershipEndDate(startDate, durationMonths) }
+}

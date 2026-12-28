@@ -8,6 +8,7 @@ import { Input } from '../components/ui/input'
 import { useRef, useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
+import { seoulDateAt } from '../domain/membership'
 import { AdminStatusBadge } from '../components/shared'
 import { InfoNotice } from '../components/InfoNotice'
 import { useMemberAdminMutation } from '../hooks/useMemberAdminMutation'
@@ -16,10 +17,12 @@ export function MembershipRefundPanel({
   member,
   today,
   onSaved,
+  reserved = false,
 }: {
   member: ManagedMember
   today: string
   onSaved: () => void
+  reserved?: boolean
 }) {
   const reasonField = useRef<RequiredReasonFieldHandle>(null)
   const [opened, setOpened] = useState(false)
@@ -29,7 +32,12 @@ export function MembershipRefundPanel({
     confirmed: false,
   })
   const mutation = useMemberAdminMutation(member)
-  const valid = input.confirmed && Boolean(input.reason.trim())
+  const valid = Boolean(input.refundDate && input.reason.trim()) && input.confirmed
+  const reservation = member.reservation?.type === 'membership' ? member.reservation : undefined
+  const target = reserved ? reservation : member.membership
+  const periodId = reserved ? reservation?.periodId : member.membership?.id
+  const periodVersion = reserved ? reservation?.periodVersion : member.currentPeriodVersion
+  const title = reserved ? '예약 회원권 환불' : '환불 처리'
   function closeDialog() {
     mutation.resetSettled()
     setInput({ refundDate: today, reason: '', confirmed: false })
@@ -43,46 +51,53 @@ export function MembershipRefundPanel({
     closeDialog()
     onSaved()
   }
-  if (
-    !member.membership ||
-    member.currentPeriodVersion === undefined ||
-    member.currentPeriodVersion === null
-  )
-    return null
-  if (member.membership.status === 'refunded')
+  if (!target || !periodId || !periodVersion)
     return (
-      <InfoNotice tone="warning">
-        이 기간은 이미 환불로 이용 중지됐습니다.
-        <br /> 기존 환불 기록은 이력에서 확인해주세요.
-      </InfoNotice>
+      <Button size="lg" variant="outline" disabled>
+        {title}
+      </Button>
     )
   return (
     <>
-      <Button size="lg" variant="outline" onClick={() => setOpened(true)}>
-        환불 처리
+      <Button
+        size="lg"
+        variant="outline"
+        onClick={() => {
+          setInput({ ...input, refundDate: reserved ? seoulDateAt(new Date()) : today })
+          setOpened(true)
+        }}
+      >
+        {title}
       </Button>
       <AdminActionDialog
         open={opened}
-        title="환불 처리"
+        title={title}
         closeDisabled={mutation.locked || mutation.busy}
         saveUnconfirmed={mutation.saveUnconfirmed}
         onClose={dismissDialog}
       >
-        <section aria-label="환불 처리">
+        <section aria-label={title}>
           {opened && (
             <dl className="detail-list admin-dialog-details">
               <div>
-                <dt>현재 이용기간</dt>
+                <dt>{reserved ? '예약 이용기간' : '현재 이용기간'}</dt>
                 <dd>
-                  {member.membership.startDate} ~ {member.membership.endDate}
+                  {target.startDate} ~ {target.endDate}
                 </dd>
               </div>
-              <div>
-                <dt>현재 상태</dt>
-                <dd>
-                  <AdminStatusBadge status={member.status} />
-                </dd>
-              </div>
+              {reserved ? (
+                <div>
+                  <dt>예약 상품</dt>
+                  <dd>{target.productName}</dd>
+                </div>
+              ) : (
+                <div>
+                  <dt>현재 상태</dt>
+                  <dd>
+                    <AdminStatusBadge status={member.status} />
+                  </dd>
+                </div>
+              )}
               <div>
                 <dt>변경 후</dt>
                 <dd>
@@ -96,17 +111,11 @@ export function MembershipRefundPanel({
             onSubmit={(event) => {
               event.preventDefault()
               if (mutation.locked) return
-              if (
-                !valid ||
-                !member.membership ||
-                member.currentPeriodVersion === undefined ||
-                member.currentPeriodVersion === null
-              )
-                return
+              if (!valid) return
               const refund = {
                 memberVersion: member.version,
-                periodId: member.membership.id,
-                periodVersion: member.currentPeriodVersion,
+                periodId,
+                periodVersion,
                 refundDate: input.refundDate,
                 reason: input.reason,
               }
@@ -115,7 +124,7 @@ export function MembershipRefundPanel({
                   saveMembershipRefund(
                     member.branchId,
                     member.id,
-                    refund,
+                    reserved ? { ...refund, uncollected: false } : refund,
                     key,
                     csrf,
                     version,
@@ -139,6 +148,12 @@ export function MembershipRefundPanel({
                   }
                 />
               </label>
+              {reserved && (
+                <InfoNotice>
+                  실제 환불일은 오늘이 기본값입니다. 환불하거나 카드 취소한 날이 다르면 날짜를 바꿔
+                  주세요.
+                </InfoNotice>
+              )}
               {opened && (
                 <RequiredReasonField
                   ref={reasonField}

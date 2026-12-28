@@ -115,6 +115,7 @@ export type MembershipRefundHistory = {
   id: string
   periodId: string
   refundDate: string
+  reservationPayment?: 'collected' | 'uncollected'
   endedOn?: string
   reason: string
 } & Partial<HistoryRecording>

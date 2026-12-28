@@ -56,6 +56,8 @@ npx wrangler deploy "${TARGET_OPTIONS[@]}" --no-autoconfig
 2. 장애 판정과 실행 승인을 받는다. 호환성을 확인할 수 없거나 0010 이전 Worker처럼 호환되지 않으면 중단하고 안전한 수정본 또는 복구 판단으로 인계한다. 0010 적용 후 호환되지 않는 구 Worker나 과거 DB로 자동 롤백하지 않는다.
 3. 배포 전과 동일하게 승인된 config, 해당하는 이름 있는 환경과 필요한 env-file을 확인한 뒤 아래 명령으로 확인된 버전을 선택하고 배포·트래픽·자산·HTTP 계약을 다시 확인한다. [Cloudflare 롤백](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)은 새 deployment로 선택 version에 트래픽을 보내며 연결된 D1을 되돌리지 않는다. 기존 페이지의 자산 불일치 가능성도 확인한다.
 
+0023의 예약 슬롯에 이용권이 저장된 뒤에는 슬롯을 해석하지 못하는 구 Worker 버전으로 단독 롤백하지 않는다. 구 버전은 예약 시작일부터 새 기간 대신 기존 만료권을 조회·저장 대상으로 삼을 수 있다. 같은 스키마를 읽고 한국 날짜 전환·예약 환불·출석 연결을 보존하는 호환 버전이나 수정 배포를 격리 D1에서 검증한다. 이미 저장된 예약·구매·결제·환불·출석을 대조하고 배포 및 복구 결정에 영향을 기록한다.
+
 ```bash
 (
 : "${OPERATING_CONFIG:?승인된 운영 config 경로 필요}"

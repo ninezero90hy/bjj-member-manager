@@ -161,7 +161,7 @@ Google CPU의 최신 실제 회차는 [CPU 개선·전체 대조](google-auth-cp
 
 ## GitHub CI와 실패 증거
 
-[check.yml](../.github/workflows/check.yml)의 워크플로 이름은 `Code checks`, 필수 최종 검사 이름은 `check`다. `pull_request`와 `main` push에서 `validation`이 `npm ci` → `npm run check`(변경 문서 링크 검사 포함), 독립적인 두 병렬 job `e2e (1/2)`와 `e2e (2/2)`가 각각 버전·digest를 고정한 공식 Playwright Linux 이미지에서 `npm ci` → `npm run test:e2e -- --fail-on-flaky-tests --shard=N/2`를 실행한다. 이미지는 headless Chromium과 OS 의존성을 포함한다. lockfile의 Playwright 버전을 갱신할 때 두 shard의 이미지 버전과 digest도 함께 갱신한다. `N`은 1 또는 2다. 한 shard가 실패해도 나머지 shard는 계속 실행한다. job 제한은 validation 20분, E2E 각 shard와 최종 check 15분이다. 테스트별 timeout·대상·workers·재시도는 유지한다. 원격 Cloudflare 검증은 이 CI에 포함되지 않는다.
+[check.yml](../.github/workflows/check.yml)의 워크플로 이름은 `Code checks`, 필수 최종 검사 이름은 `check`다. `pull_request`와 `main` push에서 `validation`이 `npm ci` → `npm run check`(변경 문서 링크 검사 포함), 독립적인 두 병렬 job `e2e (1/2)`와 `e2e (2/2)`가 각각 버전·digest를 고정한 공식 Playwright Linux 이미지에서 `npm ci` → `npm run test:e2e -- --fail-on-flaky-tests --shard=N/2`를 실행한다. 이미지는 headless Chromium과 OS 의존성을 포함한다. lockfile의 Playwright 버전을 갱신할 때 두 shard의 이미지 버전과 digest도 함께 갱신한다. `N`은 1 또는 2다. 한 shard가 실패해도 나머지 shard는 계속 실행한다. job 제한은 validation 40분, E2E 각 shard와 최종 check 15분이다. 테스트별 timeout·대상·workers·재시도는 유지한다. 원격 Cloudflare 검증은 이 CI에 포함되지 않는다.
 
 종합 `check`는 `needs`로 `validation`과 두 E2E job을 기다리고 `always()`로 실행한다. [결과 집계 도구](../scripts/verify-ci-results.ts)는 세 job의 `needs.<job>.result`를 각각 받아 모두 `success`일 때 통과한다. 실패·취소·skip·누락은 실패 처리한다. [집계 테스트](../scripts/verify-ci-results.test.ts)에서 각 상태의 종료 코드를 확인한다. 도구는 외부 명령·API를 실행하지 않는다. workflow 전체가 취소되면 종합 검사가 실행되지 않을 수도 있으며 성공으로 해석하지 않는다.
 
@@ -336,3 +336,20 @@ npm run test:auth:runtime
 공통 지점 화면의 보호 이동은 인증과 대상 조회 대기 중 기존 URL·일반 메뉴를 유지하고 제목 한 줄과 업무 본문 세 줄을 장식 자리표시로 표시한다. 이전·대상 제목과 보호 자료는 업무 DOM에 남기지 않는다. 위 #112 기록의 이전 제목 유지 설명은 당시 검증 이력이며 이 범위의 현재 계약은 #114를 따른다. 계정 관리와 접근 안내의 기존 제목·포커스는 유지한다.
 
 `tests/e2e/spa-navigation.spec.ts`는 합성 출석 자료에서 회원 관리로 이동하며 `/me`와 대상 GET을 각각 보류한다. 두 구간의 DOM·접근성 트리, 제목·본문 자리표시, 메뉴와 포커스·요청 순서, 도착 화면을 PC 클릭·Enter와 320/390px 터치로 확인한다. 실제 브라우저 결과와 수정본 GitHub CI·실기기·스크린리더 검증은 각각 구분한다.
+
+## 개월권 예약 검증 — #370
+
+`npm run check`로 날짜·격리 D1을 검사하고 `npm run test:e2e`로 브라우저를 확인한다. 합성 회원·상품, 고정 한국 날짜와 매번 초기화하는 로컬 D1을 사용한다. 검증 작업의 실행 제한은 격리 D1 주간 조합 175건을 두 입력 순서로 실행하는 시간을 반영해 40분으로 둔다.
+
+| 검사                                   | 기대 결과                                                                                                                                                                                         |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/domain/prepaidMembership.test.ts` | 2024~2032년의 날짜 3,288일과 상품 1~12개월 조합 39,456건, 한국 자정 직전·직후 6,576건, 만료 예정 조회 상한 13,152건과 최근 만료 범위 3,288건을 독립 UTC 달력 기대값과 대조                        |
+| `npm run test:membership-reservations` | 주 1~7일 두 계약과 월~수 출석 조합 175건을 키오스크 먼저와 관리자 먼저 각각 검사. 목요일 순서별 허용 141·차단 34건, 허용된 날 하루 한 건과 새 상품 주간 약정, 다음 월요일 한도 초기화             |
+| 회원 상태별 예약 38건                  | `prepaid-member-states.ts`에서 19가지 상태 × 두 상품의 허용 1건과 차단 37건에 대해 응답·저장 내역 대조. 횟수권 신규 휴회 차단과 과거 휴회 자료 구분                                               |
+| 가상 이관 12건                         | `prepaid-imports.ts`에서 0022 → 0023 원본 보존 및 마지막 날·자정 출석 기간 ID 대조. 기본·단축·연장·별도 일정 × 예약 없음·정상 전환·예약 환불. 일정 시작일과 출석 영수증, 구매 ID도 확인           |
+| 같은 격리 D1 검사                      | 예약 구매·환불 단계별 전체 롤백, 두 요청 경합·응답 유실·이전 키 결과 재확인·재예약, 자정·23:55 경계와 관리자 출석, 휴회 유형·해결 순서, 판매 중지·기간 정정·검색/만료 카운트 및 두 지점 권한      |
+| 관리자 두 창 13건                      | `prepaid-admin-d1.spec.ts`로 예약·환불 동시 제출 2건, 휴회 예약·당일 휴회·기간 변경·현재권 환불·탈퇴 양방향 10건과 동일 상품 재예약 뒤 이전 창 환불 1건의 충돌 안내, 새로고침 결과와 격리 D1 대조 |
+| `tests/e2e/prepaid-kiosk-d1.spec.ts`   | 등록 키오스크 화면에서 시작 전 A, 시작 후 B(다른 상품 및 동일 상품), 환불 후 A·원래 시작일 차단, 동일 상품 재예약 C를 실제 로컬 D1의 출석 ID·기기·기간·구매 ID와 대조                             |
+| `tests/e2e/member-management.spec.ts`  | 관리자 PC·휴대폰 예약 표시, 작업 제한·오등록 환불과 이력의 수납 구분, 목록의 마우스·키보드·터치 태그와 높이·정렬 검증                                                                             |
+
+출석에 연결된 기간·상품·약정과 해당 날짜의 일정 구매 ID는 `assertAttendance`에서 직접 조회한다. 실제 Google 인증·실기기·운영 D1과 수정본 GitHub CI는 각각 검증 근거를 구분한다.

@@ -1,3 +1,4 @@
+import { MemberReservationBadge } from './MemberReservationBadge'
 import { QueryFailureNotice } from '../components/QueryFailureNotice'
 import { BusinessStatusBadge } from '../components/ui/badge'
 import { useMemberPhoneField } from '../hooks/useMemberPhoneField'
@@ -61,6 +62,12 @@ const DIRECTORY_COLUMNS: {
     label: '상태',
     className: 'directory-status',
     render: (member) => <AdminStatusBadge status={member.status} />,
+  },
+  {
+    label: '예약',
+    className: 'directory-reservation',
+    render: ({ reservation }) =>
+      reservation ? <MemberReservationBadge reservation={reservation} /> : '—',
   },
   {
     label: '회원권 유형',

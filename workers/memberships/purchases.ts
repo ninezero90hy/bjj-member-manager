@@ -14,6 +14,7 @@ import {
   type MembershipPurchasePeriod,
   planMembershipPurchase,
   planMonthlyPurchaseDates,
+  planPrepaidMonthlyMembership,
   defaultMembershipPurchaseStart,
   seoulDateAt,
 } from '../../src/domain/membership.ts'
@@ -29,8 +30,14 @@ import { CURRENT_MEMBER_ACTOR, type MemberActor } from '../members/registration.
 import { commitBusinessMutation, OWN_MUTATION } from '../business/mutation.ts'
 import { isCancelledPurchasePeriod } from './cancelled-period.ts'
 import { monthlyHistoryClear } from './monthly-date-boundary.ts'
+import { effectivePeriodId, hasPendingReservation, requireNoPendingReservation } from './prepaid.ts'
+import { HAS_SCHEDULES, scheduleAt } from './schedules.ts'
 
 const PURCHASE_OPERATION = 'membership_purchase'
+const PURCHASE_DAY = 'observed.today'
+const CURRENT_MONTHLY_ACCESS = `(p.membership_type='months' AND p.status='active'
+  AND ${PURCHASE_DAY} BETWEEN p.start_date AND p.end_date
+  AND (NOT ${HAS_SCHEDULES} OR ${scheduleAt(PURCHASE_DAY, 'id')} IS NOT NULL))`
 // 과거 기간과 출석은 현재 기간의 버전 변경 없이도 달라질 수 있으므로 조회와 예약에 같은 조건을 쓴다.
 const PURCHASE_HISTORY_CLEAR = `NOT EXISTS (
   SELECT 1 FROM membership_periods previous
@@ -60,6 +67,9 @@ type PurchaseRow = {
   remainingSessions?: number | null
   sessionsEndedOn?: string | null
   paused?: number
+  pending?: number
+  canReserve?: number
+  currentScheduleEnd?: string | null
   attendanceFloor?: string | null
   productId?: string
   productName?: string
@@ -108,8 +118,11 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
           p.id AS periodId, p.version AS periodVersion, p.start_date AS startDate, p.end_date AS endDate, p.status,
           p.membership_type AS periodType, p.weekly_attendance_floor AS attendanceFloor,
           p.remaining_sessions AS remainingSessions, p.sessions_ended_on AS sessionsEndedOn,
-          (p.status = 'active' AND p.sessions_ended_on IS NULL AND p.end_date >= ? AND NOT (${NO_OPEN_PAUSE})) AS paused
-          FROM members m LEFT JOIN membership_periods p ON p.dojo_id = m.dojo_id AND p.member_id = m.id AND p.id = m.current_period_id
+          (p.status = 'active' AND p.sessions_ended_on IS NULL AND p.end_date >= ${PURCHASE_DAY} AND NOT (${NO_OPEN_PAUSE})) AS paused,
+          ${hasPendingReservation(PURCHASE_DAY)} AS pending, ${CURRENT_MONTHLY_ACCESS} AS canReserve,
+          coalesce(${scheduleAt(PURCHASE_DAY, 'end_date')},p.end_date) AS currentScheduleEnd
+          FROM members m CROSS JOIN (SELECT ? AS today) observed
+          LEFT JOIN membership_periods p ON p.dojo_id = m.dojo_id AND p.member_id = m.id AND p.id = ${effectivePeriodId(PURCHASE_DAY)}
           WHERE m.dojo_id = ? AND m.id = ? AND ${CURRENT_MEMBER_ACTOR}`,
           )
           .bind(today, today, dojoId, memberId, ...authority),
@@ -195,13 +208,27 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
           '휴회가 예약돼 있거나 진행 중이면 회원권을 추가 구매할 수 없습니다.',
           409,
         )
-      if (period?.status === 'active' && period.endDate >= today && !period.sessionsEndedOn)
+      requireNoPendingReservation(member.pending === 1)
+      const reserveNext = validated.reserveNext === true
+      if (reserveNext && (member.canReserve !== 1 || terms.type !== 'months'))
+        throw new AuthError(
+          'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED',
+          '이용 중인 개월권에 다음 개월권만 예약할 수 있습니다.',
+          409,
+        )
+      if (
+        !reserveNext &&
+        period?.status === 'active' &&
+        period.endDate >= today &&
+        !period.sessionsEndedOn
+      )
         throw new AuthError(
           'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED',
           '등록된 회원권의 이용이 종료된 뒤 새 회원권을 구매할 수 있습니다.',
           409,
         )
-      if (!validated.actualPaidDate || validated.actualPaidDate > today)
+      const actualPaidDate = validated.actualPaidDate ?? (reserveNext ? today : undefined)
+      if (!actualPaidDate || actualPaidDate > today)
         throw new AuthError('INVALID_INPUT', '실제 결제일을 확인해주세요.')
       const purchaseBase = membershipPurchaseBaseForProduct(period, terms.type, today)
       const sessionPurchase = validated.sessionPurchase
@@ -220,11 +247,23 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
       )
         throw new AuthError('INVALID_INPUT', '초기 남은 횟수와 변경 사유를 확인해주세요.')
       const durationMonths = terms.type === 'months' ? terms.durationMonths : null
-      const startDate = validated.startDate ?? defaultMembershipPurchaseStart(purchaseBase, today)
+      const reservationDates =
+        reserveNext && member.currentScheduleEnd && durationMonths !== null
+          ? planPrepaidMonthlyMembership(member.currentScheduleEnd, durationMonths)
+          : undefined
+      const startDate =
+        reservationDates?.startDate ??
+        validated.startDate ??
+        defaultMembershipPurchaseStart(purchaseBase, today)
       const monthlyDates =
         durationMonths === null
           ? undefined
-          : planMonthlyPurchaseDates(startDate, durationMonths, today, validated.endDate)
+          : planMonthlyPurchaseDates(
+              startDate,
+              durationMonths,
+              today,
+              reservationDates?.endDate ?? validated.endDate,
+            )
       const endDateReason =
         monthlyDates && monthlyDates.calculatedEndDate !== monthlyDates.defaultEndDate
           ? validated.endDateReason
@@ -341,13 +380,20 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
           : createPurchaseSalesTerms({ durationMonths, salesTerms: product.salesTerms })
       const condition = {
         ...reservationDay(today, clock),
-        sql: `EXISTS (SELECT 1 FROM members m LEFT JOIN membership_periods p ON p.dojo_id = m.dojo_id AND p.member_id = m.id AND p.id = m.current_period_id
+        sql: `EXISTS (SELECT 1 FROM members m CROSS JOIN (SELECT ? AS today) observed
+          LEFT JOIN membership_periods p ON p.dojo_id = m.dojo_id AND p.member_id = m.id AND p.id = ${effectivePeriodId(PURCHASE_DAY)}
           JOIN membership_products product ON product.dojo_id = m.dojo_id AND product.id = ?
           WHERE m.dojo_id = ? AND m.id = ? AND m.version = ? AND m.withdrawn_at IS NULL
-            AND m.current_period_id IS ? AND p.version IS ? AND product.version = ? AND product.is_active = 1
-            AND NOT (p.status IS 'active' AND p.sessions_ended_on IS NULL AND p.end_date >= ?)
+            AND p.id IS ? AND p.version IS ? AND product.version = ? AND product.is_active = 1
+            AND NOT  ${hasPendingReservation(PURCHASE_DAY)}
+            AND ${
+              reserveNext
+                ? `${CURRENT_MONTHLY_ACCESS} AND ${NO_OPEN_PAUSE}`
+                : `NOT (p.status IS 'active' AND p.sessions_ended_on IS NULL AND p.end_date >= ${PURCHASE_DAY})`
+            }
             AND ${historyCondition})`,
         bindings: [
+          today,
           validated.productId,
           dojoId,
           memberId,
@@ -355,7 +401,7 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
           validated.periodId,
           validated.periodVersion,
           validated.productVersion,
-          today,
+          ...(reserveNext ? [today] : []),
           ...historyBindings,
         ],
       }
@@ -393,9 +439,18 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
             periodStatement,
             database
               .prepare(
-                `UPDATE members SET current_period_id = ?, version = version + 1, updated_at = ? WHERE dojo_id = ? AND id = ? AND version = ? AND ${OWN_MUTATION}`,
+                `UPDATE members SET current_period_id = ?, reserved_period_id = ?, reserved_start_date = ?, version = version + 1, updated_at = ? WHERE dojo_id = ? AND id = ? AND version = ? AND ${OWN_MUTATION}`,
               )
-              .bind(periodId, now, dojoId, memberId, validated.memberVersion, operationId),
+              .bind(
+                reserveNext ? validated.periodId : periodId,
+                reserveNext ? periodId : null,
+                reservationDates?.startDate ?? null,
+                now,
+                dojoId,
+                memberId,
+                validated.memberVersion,
+                operationId,
+              ),
             database
               .prepare(
                 `INSERT INTO membership_purchases (id, dojo_id, member_id, period_id, product_id, product_name_snapshot, duration_months_snapshot,
@@ -441,7 +496,7 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
                 validated.note,
                 actor.adminId,
                 now,
-                validated.actualPaidDate ?? null,
+                actualPaidDate,
                 operationId,
               ),
             ...(terms.type === 'months'
@@ -486,7 +541,7 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
                 null,
                 durationMonths,
                 plan.daysDelta,
-                endDateReason ?? '새 이용기간 등록',
+                endDateReason ?? (reserveNext ? '예약 회원권 등록' : '새 이용기간 등록'),
                 actor.adminId,
                 now,
                 operationId,
@@ -516,6 +571,7 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
                   periodId,
                   purchaseId,
                   paymentId,
+                  ...(reserveNext ? { reservedStartDate: plan.periodStartDate } : {}),
                   ...plan,
                   membershipType: terms.type,
                   weeklyAttendanceDays,
@@ -525,6 +581,42 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
                   memberVersion: receipt.version,
                 }),
                 now,
+                operationId,
+              ),
+            database
+              .prepare(
+                `UPDATE idempotency_requests SET response_status=CASE WHEN
+                  EXISTS (SELECT 1 FROM membership_periods WHERE id=? AND dojo_id=? AND member_id=?)
+                  AND EXISTS (SELECT 1 FROM membership_purchases WHERE id=? AND period_id=?)
+                  AND EXISTS (SELECT 1 FROM payments WHERE id=? AND purchase_id=?)
+                  AND (?='sessions' OR EXISTS (SELECT 1 FROM membership_schedules WHERE purchase_id=? AND period_id=?))
+                  AND EXISTS (SELECT 1 FROM membership_period_changes WHERE id=? AND purchase_id=?)
+                  AND EXISTS (SELECT 1 FROM audit_logs WHERE id=? AND target_id=?)
+                  AND EXISTS (SELECT 1 FROM members WHERE dojo_id=? AND id=? AND version=?
+                    AND current_period_id=? AND reserved_period_id IS ? AND reserved_start_date IS ?)
+                  THEN response_status END WHERE id=?`,
+              )
+              .bind(
+                periodId,
+                dojoId,
+                memberId,
+                purchaseId,
+                periodId,
+                paymentId,
+                purchaseId,
+                terms.type,
+                purchaseId,
+                periodId,
+                changeId,
+                purchaseId,
+                operationId,
+                periodId,
+                dojoId,
+                memberId,
+                receipt.version,
+                reserveNext ? validated.periodId : periodId,
+                reserveNext ? periodId : null,
+                reservationDates?.startDate ?? null,
                 operationId,
               ),
           ]

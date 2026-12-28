@@ -1,3 +1,4 @@
+import { effectivePeriodId } from '../memberships/prepaid.ts'
 import type { KioskSelection } from '../../src/domain/kioskLookup.ts'
 import {
   ATTENDANCE_INTENT_LIFETIME_MS,
@@ -28,7 +29,7 @@ const MEMBERSHIP_ONLY_CHANGE = `(m.version=token.member_version+1 AND EXISTS(
  )
 ))`
 
-function selectionQuery(dateJoin: string, classifyMembershipChange = false) {
+function selectionQuery(classifyMembershipChange = false) {
   const exactVersion = 'token.member_version=m.version'
   const issuedAtOffset = '-' + ATTENDANCE_INTENT_LIFETIME_MS / 1000 + ' seconds'
   const memberVersion = classifyMembershipChange
@@ -40,8 +41,8 @@ function selectionQuery(dateJoin: string, classifyMembershipChange = false) {
 
   return `FROM kiosk_selection_tokens token
  JOIN members m ON m.id=token.member_id AND m.dojo_id=token.dojo_id
- LEFT JOIN membership_periods p ON p.id=m.current_period_id AND p.dojo_id=m.dojo_id AND p.member_id=m.id
- ${dateJoin}
+ CROSS JOIN (SELECT ? AS today) observed
+ LEFT JOIN membership_periods p ON p.id=${effectivePeriodId('observed.today')} AND p.dojo_id=m.dojo_id AND p.member_id=m.id
  WHERE token.token_hash=? AND token.device_id=? AND token.dojo_id=? AND token.device_version=?
  AND token.expires_at>? AND ${memberVersion} AND m.withdrawn_at IS NULL
  AND (? IS NULL OR date(token.expires_at, '${issuedAtOffset}', '+9 hours')=?)
@@ -49,7 +50,7 @@ function selectionQuery(dateJoin: string, classifyMembershipChange = false) {
    AND NOT EXISTS(SELECT 1 FROM kiosk_selection_tokens peer WHERE peer.device_id=token.device_id AND peer.lookup_id=replace(token.lookup_id,'${ATTENDANCE_LOOKUP_SUFFIX}','') AND peer.member_id=other.id AND ${peerVersion}))
  AND ${CURRENT_DEVICE}`
 }
-export const CURRENT_SELECTION = selectionQuery('')
+export const CURRENT_SELECTION = selectionQuery()
 export const NO_CURRENT_PAUSE = `NOT EXISTS(SELECT 1 FROM membership_pauses pause
  WHERE pause.dojo_id=m.dojo_id AND pause.member_id=m.id AND pause.period_id=p.id
  AND pause.status<>'cancelled' AND pause.actual_start_date<=? AND pause.actual_end_date>=?)`
@@ -168,7 +169,7 @@ export async function requireAttendanceEligibility(
     )} AS productName,
     (SELECT json_group_array(json_object('startDate',actual_start_date,'endDate',actual_end_date)) FROM membership_pauses pause
       WHERE pause.dojo_id=m.dojo_id AND pause.member_id=m.id AND pause.period_id=p.id AND pause.status<>'cancelled' AND actual_start_date IS NOT NULL AND actual_end_date IS NOT NULL) AS pausesJson
-    ${selectionQuery('CROSS JOIN (SELECT ? AS today) observed', true)}`,
+    ${selectionQuery(true)}`,
     )
     .bind(today, ...selectionBindings(identity, tokenHash, now, selectionTime, issuedDay))
     .first<EligibilityRow>()

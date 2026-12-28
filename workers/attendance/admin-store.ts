@@ -1,3 +1,4 @@
+import { effectivePeriodId } from '../memberships/prepaid.ts'
 import { hasAttendanceRefund } from './refunded-membership.ts'
 import { mutationDayCondition } from '../business/mutation.ts'
 import {
@@ -36,7 +37,7 @@ const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{16,100}$/
 const RESULT_LIFETIME_MS = 24 * 60 * 60 * 1000
 const OWN_ATTENDANCE = 'EXISTS(SELECT 1 FROM idempotency_requests WHERE id=?)'
 /** 수동 출석 예약 직전 현재 회원·기간 버전과 실제 이용 가능한 날짜를 다시 검사한다. */
-export const CURRENT_ADMIN_ATTENDANCE_MEMBER = `EXISTS(SELECT 1 FROM members m JOIN membership_periods p ON p.id=m.current_period_id AND p.dojo_id=m.dojo_id AND p.member_id=m.id
+export const CURRENT_ADMIN_ATTENDANCE_MEMBER = `EXISTS(SELECT 1 FROM members m JOIN membership_periods p ON p.id=${effectivePeriodId('?')} AND p.dojo_id=m.dojo_id AND p.member_id=m.id
  WHERE m.dojo_id=? AND m.id=? AND m.withdrawn_at IS NULL AND p.id=? AND ${ATTENDANCE_VERSION_ALLOWED} AND p.status='active' AND p.start_date<=? AND p.end_date>=?
  AND p.sessions_ended_on IS NULL AND ${NO_CURRENT_PAUSE} AND ${ATTENDANCE_CONTRACT_ALLOWED})`
 
@@ -54,6 +55,7 @@ export function adminAttendanceMemberCondition(
   return {
     sql: `${CURRENT_ADMIN_ATTENDANCE_MEMBER} AND ${dateCondition.sql}`,
     bindings: [
+      today,
       dojoId,
       memberId,
       periodId,
@@ -187,8 +189,9 @@ export async function persistAdminAttendance(
         .prepare(
           `INSERT INTO attendances(id,dojo_id,member_id,attendance_date,checked_in_at,source,created_by_admin_id,reason,created_at,${ATTENDANCE_CONTRACT_COLUMNS})
       SELECT ?,?,?,?,?,'admin',?,?,?,${ATTENDANCE_CONTRACT_VALUES}
-      FROM members m JOIN membership_periods p ON p.id = m.current_period_id AND p.dojo_id = m.dojo_id AND p.member_id = m.id
-      CROSS JOIN (SELECT ? AS attendanceDay) observed ${ATTENDANCE_CONTRACT_PRODUCT}
+      FROM members m CROSS JOIN (SELECT ? AS attendanceDay) observed
+      JOIN membership_periods p ON p.id=${effectivePeriodId('observed.attendanceDay')} AND p.dojo_id=m.dojo_id AND p.member_id=m.id
+      ${ATTENDANCE_CONTRACT_PRODUCT}
       WHERE m.dojo_id = ? AND m.id = ? AND NOT ${SAME_DAY_ATTENDANCE} AND ${OWN_ATTENDANCE}
       ON CONFLICT(dojo_id,member_id,attendance_date) DO NOTHING`,
         )

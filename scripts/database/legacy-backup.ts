@@ -53,6 +53,11 @@ async function nonfinancialSnapshot(database: D1Database) {
         (column) =>
           !(name === 'dojos' && column.name === 'dashboard_expiry_days') &&
           !(
+            name === 'members' &&
+            ['reserved_period_id', 'reserved_start_date'].includes(column.name)
+          ) &&
+          !(name === 'membership_refunds' && column.name === 'reservation_payment') &&
+          !(
             name === 'attendances' &&
             [
               'contract_period_id',
@@ -284,6 +289,16 @@ export async function verifyLegacyMoneyBackup(rehearsalRoot: string) {
       .prepare('SELECT count(*) AS total FROM dojos WHERE dashboard_expiry_days IS NOT 7')
       .first<{ total: number }>()
     assert.equal(unexpectedExpiryDefaults?.total, 0)
+    const reservationDefaults = await database.batch<{ total: number }>([
+      database.prepare(`SELECT count(*) AS total FROM members
+        WHERE reserved_period_id IS NOT NULL OR reserved_start_date IS NOT NULL`),
+      database.prepare(`SELECT count(*) AS total FROM membership_refunds
+        WHERE reservation_payment IS NOT NULL`),
+    ])
+    assert.deepEqual(
+      reservationDefaults.map(({ results }) => results[0]?.total),
+      [0, 0],
+    )
     assert.deepEqual(await nonfinancialSnapshot(database), before.nonfinancial)
     for (const table of ['membership_products', 'membership_periods', 'membership_purchases']) {
       const converted = await database

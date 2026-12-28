@@ -1,3 +1,4 @@
+import { effectivePeriodId } from '../memberships/prepaid.ts'
 import { hasAttendanceRefund } from './refunded-membership.ts'
 import { scheduleWeeklyDays } from '../memberships/schedules.ts'
 import { ATTENDANCE_PRODUCT_FILTER_ERROR } from '../../src/domain/attendanceMembers.ts'
@@ -104,7 +105,7 @@ export async function readAdminAttendanceMembers(
             p.membership_type AS contractType, (SELECT ${scheduleWeeklyDays('observed.today')} FROM (SELECT ? AS today) observed) AS weeklyAttendanceDays,
             p.remaining_sessions AS remainingSessions
           FROM members m LEFT JOIN membership_periods p
-            ON p.id=m.current_period_id AND p.dojo_id=m.dojo_id AND p.member_id=m.id
+            ON p.id=${effectivePeriodId('?')} AND p.dojo_id=m.dojo_id AND p.member_id=m.id
           WHERE m.dojo_id=? AND (m.name LIKE ? ESCAPE '\\' OR m.id=?) AND ${CURRENT_MEMBER_ACTOR}
         ), candidates AS (
           SELECT selected.*, CASE WHEN ? = '[]' OR (
@@ -132,6 +133,7 @@ export async function readAdminAttendanceMembers(
       )
       .bind(
         literalSearch(q),
+        today,
         today,
         today,
         today,

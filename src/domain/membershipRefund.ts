@@ -40,3 +40,18 @@ export function parseMembershipRefund(value: unknown): MembershipRefund {
     reason: value.reason.trim(),
   }
 }
+
+export type ReservedMembershipRefund = MembershipRefund & { uncollected: false }
+
+export function parseReservedMembershipRefund(value: unknown): ReservedMembershipRefund {
+  if (
+    value === null ||
+    typeof value !== 'object' ||
+    Array.isArray(value) ||
+    !('uncollected' in value) ||
+    value.uncollected !== false
+  )
+    throw new RangeError('결제한 예약 회원권의 실제 환불 정보를 확인해주세요.')
+  const { uncollected, ...refund } = value
+  return { ...parseMembershipRefund(refund), uncollected }
+}

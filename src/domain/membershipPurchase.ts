@@ -23,6 +23,7 @@ export type PurchaseInput = {
   note: string
   expectedToday: string
   termsConfirmed: true
+  reserveNext?: true
   startDate?: string
   endDate?: string
   endDateReason?: string
@@ -41,6 +42,7 @@ const PURCHASE_FIELDS = [
   'note',
   'expectedToday',
   'termsConfirmed',
+  'reserveNext',
   'startDate',
   'endDate',
   'endDateReason',
@@ -108,7 +110,12 @@ export function parsePurchaseInput(value: unknown): PurchaseInput {
     !('expectedToday' in value) ||
     typeof value.expectedToday !== 'string' ||
     !('termsConfirmed' in value) ||
-    value.termsConfirmed !== true
+    value.termsConfirmed !== true ||
+    ('reserveNext' in value &&
+      (value.reserveNext !== true ||
+        'startDate' in value ||
+        'endDate' in value ||
+        'sessionPurchase' in value))
   )
     throw new RangeError('구매 상품·버전·결제·계약 확인 입력을 확인해주세요.')
   const method = PAYMENT_METHODS.find((candidate) => candidate === value.method)
@@ -140,6 +147,7 @@ export function parsePurchaseInput(value: unknown): PurchaseInput {
     note: value.note.trim(),
     expectedToday: addDays(value.expectedToday, 0),
     termsConfirmed: true,
+    ...('reserveNext' in value ? { reserveNext: true } : {}),
     ...(actualPaidDate === undefined ? {} : { actualPaidDate: addDays(actualPaidDate, 0) }),
     ...(endDate === undefined ? {} : { endDate: addDays(endDate, 0) }),
     ...(endDateReason === undefined ? {} : { endDateReason: endDateReason.trim() }),
