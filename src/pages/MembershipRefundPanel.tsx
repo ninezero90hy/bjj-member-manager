@@ -25,14 +25,15 @@ export function MembershipRefundPanel({
 }) {
   const reasonField = useRef<RequiredReasonFieldHandle>(null)
   const [opened, setOpened] = useState(false)
+  const initialRefundDate = reserved ? '' : today
   const [input, setInput] = useState({
-    refundDate: today,
+    refundDate: initialRefundDate,
     reason: '',
     confirmed: false,
-    uncollected: false,
   })
   const mutation = useMemberAdminMutation(member)
-  const valid = (input.confirmed || input.uncollected) && Boolean(input.reason.trim())
+  const recordsPayout = !reserved || Boolean(input.refundDate)
+  const valid = Boolean(input.reason.trim()) && (!recordsPayout || input.confirmed)
   const reservation = member.reservation?.type === 'membership' ? member.reservation : undefined
   const target = reserved ? reservation : member.membership
   const periodId = reserved ? reservation?.periodId : member.membership?.id
@@ -40,7 +41,7 @@ export function MembershipRefundPanel({
   const title = reserved ? '예약 회원권 환불' : '환불 처리'
   function closeDialog() {
     mutation.resetSettled()
-    setInput({ refundDate: today, reason: '', confirmed: false, uncollected: false })
+    setInput({ refundDate: initialRefundDate, reason: '', confirmed: false })
     setOpened(false)
   }
   function dismissDialog() {
@@ -109,9 +110,9 @@ export function MembershipRefundPanel({
                 memberVersion: member.version,
                 periodId,
                 periodVersion,
-                refundDate: input.refundDate,
+                refundDate: recordsPayout ? input.refundDate : today,
                 reason: input.reason,
-                ...(reserved ? { uncollected: input.uncollected } : {}),
+                ...(reserved ? { uncollected: !recordsPayout } : {}),
               }
               void mutation
                 .submit((key, csrf, version, signal) =>
@@ -131,35 +132,22 @@ export function MembershipRefundPanel({
             }}
           >
             <fieldset className="registration-fields" disabled={mutation.locked}>
+              <label>
+                {reserved ? '실제 환불일 (선택)' : '실제 환불일'}
+                <Input
+                  type="date"
+                  required={!reserved}
+                  value={input.refundDate}
+                  onChange={(event) =>
+                    setInput({ ...input, refundDate: event.target.value, confirmed: false })
+                  }
+                />
+              </label>
               {reserved && (
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={input.uncollected}
-                    onChange={(event) => {
-                      setInput({
-                        ...input,
-                        uncollected: event.target.checked,
-                        confirmed: false,
-                        refundDate: today,
-                      })
-                    }}
-                  />
-                  수납하지 않은 관리자 오등록
-                </label>
-              )}
-              {!input.uncollected && (
-                <label>
-                  실제 환불일
-                  <Input
-                    type="date"
-                    required
-                    value={input.refundDate}
-                    onChange={(event) =>
-                      setInput({ ...input, refundDate: event.target.value, confirmed: false })
-                    }
-                  />
-                </label>
+                <InfoNotice>
+                  환불금을 지급했거나 카드 취소를 완료한 경우 실제 환불일을 입력해 주세요. 돈을 받지
+                  않고 잘못 등록한 경우에는 날짜를 비워 주세요.
+                </InfoNotice>
               )}
               {opened && (
                 <RequiredReasonField
@@ -169,7 +157,7 @@ export function MembershipRefundPanel({
                   onChange={(reason) => setInput({ ...input, reason, confirmed: false })}
                 />
               )}
-              {!input.uncollected && (
+              {recordsPayout && (
                 <>
                   <InfoNotice>
                     이미 환불금을 지급했거나 카드 취소한 결과를 기록합니다. 이 화면은 환불금을

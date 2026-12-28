@@ -1000,8 +1000,7 @@ function HistoryRecords({
         {
           heading: '처리 구분',
           value: (refund) => {
-            if (refund.reservationPayment === 'uncollected') return '미수납 오등록'
-            if (refund.reservationPayment === 'collected') return '예약 회원권 환불'
+            if (refund.reservationPayment) return '예약 회원권 환불'
             return '현재 회원권 환불'
           },
         },

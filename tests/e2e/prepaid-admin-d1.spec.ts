@@ -122,6 +122,7 @@ async function prepare(page: Page, action: Action, productId: string) {
     await dialog.getByRole('checkbox').check()
   if (action === refund || action === currentRefund) {
     await dialog.getByLabel('환불 사유').fill('가상 지급 완료')
+    if (action === refund) await dialog.getByLabel('실제 환불일 (선택)').fill(today)
     await dialog.getByRole('checkbox', { name: /지급 또는 카드 취소/ }).check()
   }
   await expect(dialog.getByRole('button', { name: '저장', exact: true })).toBeEnabled()
@@ -400,6 +401,86 @@ test('#370 두 창 · 환불 후 동일 상품을 다시 예약해도 이전 창
       rebooked.periodId,
       message.replaceAll('\n', ' '),
     )
+  } finally {
+    await dispose()
+  }
+})
+
+test('#370 예약 환불은 지급 여부와 관계없이 같은 처리 구분으로 표시한다', async ({
+  page,
+  context,
+  baseURL,
+}, info) => {
+  test.setTimeout(60000)
+  if (!baseURL) throw new Error('로컬 주소가 없습니다.')
+  const { fixture, dispose } = await openIsolatedPrepaidFixture()
+  try {
+    await connectAdmin(context, baseURL, fixture)
+    const member = await fixture.addMember()
+    const next = await fixture.product(3, 3)
+    await fixture.buy(member, await fixture.product(7), INITIAL_DAY)
+    await fixture.buy(member, next, today, { reserveNext: true })
+    await page.clock.setFixedTime(new Date(now))
+    await page.goto('/admin/local-test/members/' + member.id)
+
+    const dialog = page.getByRole('dialog', { name: refund, exact: true })
+    const date = dialog.getByLabel('실제 환불일 (선택)', { exact: true })
+    const reason = dialog.getByLabel('환불 사유')
+    const confirmation = dialog.getByRole('checkbox', { name: /지급 또는 카드 취소/ })
+    const saveButton = dialog.getByRole('button', { name: '저장', exact: true })
+    const paidReason = '가상 카드 취소 완료'
+    const unpaidReason = '가상 관리자 오등록'
+    await page.getByText('다른 처리', { exact: true }).click()
+    await page.getByRole('button', { name: refund, exact: true }).click()
+    await expect(dialog.getByRole('checkbox')).toHaveCount(0)
+    await expect(date).toHaveValue('')
+    await reason.fill(paidReason)
+    await date.fill(today)
+    await expect(saveButton).toBeDisabled()
+    await confirmation.check()
+    await expect(saveButton).toBeEnabled()
+    await dialog.screenshot({ path: info.outputPath('reservation-refund-with-payment.png') })
+    expect((await save(page, refund)).status()).toBe(200)
+    await expect(dialog).toHaveCount(0)
+
+    await prepare(page, reserve, next.id)
+    expect((await save(page, reserve)).status()).toBe(200)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    const before = await fixture.purchaseRows(member)
+    await page.getByText('다른 처리', { exact: true }).click()
+    await page.getByRole('button', { name: refund, exact: true }).click()
+    await expect(date).toHaveValue('')
+    await expect(dialog.getByRole('checkbox')).toHaveCount(0)
+    await reason.fill(unpaidReason)
+    await dialog.screenshot({ path: info.outputPath('reservation-refund-reason-only.png') })
+    expect((await save(page, refund)).status()).toBe(200)
+    await expect(dialog).toHaveCount(0)
+    expect(await fixture.purchaseRows(member)).toEqual(before)
+    expect((await fixture.profile(member, today)).membership?.id).toBe(before[0].periodId)
+
+    const rows = await fixture.database
+      .prepare(
+        'SELECT period_id, reservation_payment, reason FROM membership_refunds WHERE member_id=? ORDER BY reservation_payment',
+      )
+      .bind(member.id)
+      .all()
+    expect(rows.results).toEqual([
+      { period_id: before[1].periodId, reservation_payment: 'collected', reason: paidReason },
+      { period_id: before[2].periodId, reservation_payment: 'uncollected', reason: unpaidReason },
+    ])
+
+    const history = page.getByRole('region', { name: '회원권 이력', exact: true })
+    await history.getByRole('tab', { name: '환불 이력', exact: true }).click()
+    const table = history.getByRole('table', { name: '환불 이력', exact: true })
+    for (const [entryReason, expectedDate] of [
+      [paidReason, today],
+      [unpaidReason, '—'],
+    ]) {
+      const row = table.getByRole('row').filter({ hasText: entryReason })
+      await expect(row.getByRole('cell').nth(0)).toHaveText(refund)
+      await expect(row.getByRole('cell').nth(2)).toHaveText(expectedDate)
+    }
+    await table.screenshot({ path: info.outputPath('reservation-refund-history.png') })
   } finally {
     await dispose()
   }
