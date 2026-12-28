@@ -36,6 +36,7 @@ async function connectAdmin(
   origin: string,
   fixture: PrepaidFixture,
   simultaneous = false,
+  requestTime = () => now,
 ) {
   const { database, actor, branch } = fixture
   await database.batch([
@@ -52,12 +53,11 @@ async function connectAdmin(
   const env = {
     DB: database,
     APP_ENV: 'test',
-    TEST_TODAY: today,
     AUTH_ENABLED: 'true',
     GOOGLE_CLIENT_ID: 'isolated-prepaid-fixture',
     AUTH_ORIGIN: origin,
   }
-  const clock = { now: () => new Date(now) }
+  const clock = { now: () => new Date(requestTime()) }
   const waiting: Array<() => void> = []
   await context.route('**/api/admin/**', async (route) => {
     const outgoing = route.request()
@@ -406,7 +406,7 @@ test('#370 두 창 · 환불 후 동일 상품을 다시 예약해도 이전 창
   }
 })
 
-test('#370 예약 환불은 오늘과 수정한 날짜를 모두 실제 환불일로 기록한다', async ({
+test('#370 예약 환불은 수정한 날짜와 자정을 넘긴 날을 실제 환불일로 기록한다', async ({
   page,
   context,
   baseURL,
@@ -415,7 +415,8 @@ test('#370 예약 환불은 오늘과 수정한 날짜를 모두 실제 환불�
   if (!baseURL) throw new Error('로컬 주소가 없습니다.')
   const { fixture, dispose } = await openIsolatedPrepaidFixture()
   try {
-    await connectAdmin(context, baseURL, fixture)
+    let instant = now
+    await connectAdmin(context, baseURL, fixture, false, () => instant)
     const member = await fixture.addMember()
     const next = await fixture.product(3, 3)
     await fixture.buy(member, await fixture.product(7), INITIAL_DAY)
@@ -450,14 +451,18 @@ test('#370 예약 환불은 오늘과 수정한 날짜를 모두 실제 환불�
     expect((await save(page, reserve)).status()).toBe(200)
     await expect(page.getByRole('dialog')).toHaveCount(0)
     const before = await fixture.purchaseRows(member)
+    await expect(page.getByRole('heading', { name: '예약 회원권', exact: true })).toBeVisible()
+    const nextDay = '2027-02-26'
+    instant = '2027-02-25T15:00:00.000Z'
+    await page.clock.setFixedTime(new Date(instant))
     await page.getByText('다른 처리', { exact: true }).click()
     await page.getByRole('button', { name: refund, exact: true }).click()
-    await expect(date).toHaveValue(today)
+    await expect(date).toHaveValue(nextDay)
     await reason.fill(todayReason)
     await date.fill('')
     await confirmation.check()
     await expect(saveButton).toBeDisabled()
-    await date.fill(today)
+    await date.fill(nextDay)
     await expect(confirmation).not.toBeChecked()
     await confirmation.check()
     expect((await save(page, refund)).status()).toBe(200)
@@ -481,7 +486,7 @@ test('#370 예약 환불은 오늘과 수정한 날짜를 모두 실제 환불�
       {
         period_id: before[2].periodId,
         reservation_payment: 'collected',
-        refund_date: today,
+        refund_date: nextDay,
         reason: todayReason,
       },
     ])
@@ -491,7 +496,7 @@ test('#370 예약 환불은 오늘과 수정한 날짜를 모두 실제 환불�
     const table = history.getByRole('table', { name: '환불 이력', exact: true })
     for (const [entryReason, expectedDate] of [
       [paidReason, paidRefundDate],
-      [todayReason, today],
+      [todayReason, nextDay],
     ]) {
       const row = table.getByRole('row').filter({ hasText: entryReason })
       await expect(row.getByRole('cell').nth(0)).toHaveText(refund)

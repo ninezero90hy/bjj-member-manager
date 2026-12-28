@@ -8945,6 +8945,7 @@ for (const width of [1280, 390]) {
   }) => {
     await page.setViewportSize({ width, height: 860 })
     const today = '2027-02-25'
+    await page.clock.setFixedTime(new Date(today + 'T03:00:00.000Z'))
     const active = previousPurchasePeriod('months', '2027-02-28', '2027-02-01')
     let current: ManagedMember = {
       ...member,

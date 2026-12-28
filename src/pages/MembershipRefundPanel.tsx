@@ -8,6 +8,7 @@ import { Input } from '../components/ui/input'
 import { useRef, useState } from 'react'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import type { ManagedMember } from '../domain/memberManagement'
+import { seoulDateAt } from '../domain/membership'
 import { AdminStatusBadge } from '../components/shared'
 import { InfoNotice } from '../components/InfoNotice'
 import { useMemberAdminMutation } from '../hooks/useMemberAdminMutation'
@@ -62,7 +63,7 @@ export function MembershipRefundPanel({
         size="lg"
         variant="outline"
         onClick={() => {
-          setInput({ ...input, refundDate: today })
+          setInput({ ...input, refundDate: reserved ? seoulDateAt(new Date()) : today })
           setOpened(true)
         }}
       >

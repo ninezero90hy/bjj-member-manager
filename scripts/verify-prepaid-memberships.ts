@@ -547,6 +547,11 @@ async function verifyEligibilityAndReads(fixture: Fixture, seven: Product, three
     ]) {
       await responseBody(await send(current, '/reservation-refunds', day, invalidRefund), 400)
     }
+    const beforePayment = await send(current, '/reservation-refunds', day, {
+      ...pendingRefund,
+      refundDate: addDays(day, -1),
+    })
+    assert.equal((await responseBody(beforePayment, 400)).code, 'PAYMENT_AFTER_REFUND')
   })
   const retained = { memberId: current.id, requester: { adminId: actor.adminId } }
   await expectUnchanged(
