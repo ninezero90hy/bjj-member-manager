@@ -118,7 +118,12 @@ export function MemberSummaryHeading({
               onSaved={onSaved}
               reserved
             />
-            {!restricted && (
+            {reservationPending && isSessions && (
+              <Button size="lg" variant="outline" disabled>
+                남은 횟수 변경
+              </Button>
+            )}
+            {!restricted && !reservationPending && (
               <MembershipSessionAdjustmentPanel
                 key={`sessions:${scope}`}
                 member={member}

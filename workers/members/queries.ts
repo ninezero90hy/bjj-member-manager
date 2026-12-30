@@ -60,11 +60,13 @@ const CURRENT_MEMBER_COLUMNS = `m.id, m.dojo_id AS branchId, m.name, m.phone,
   ${HAS_SCHEDULES} AS hasSchedules,
   CASE WHEN ${hasPendingReservation('observed.today')} THEN
     (SELECT json_object('type','membership','periodId',reserved.id,'periodVersion',reserved.version,
-      'productName',purchase.product_name_snapshot,'startDate',reserved.start_date,'endDate',reserved.end_date)
-    FROM membership_periods reserved JOIN membership_schedules schedule
-      ON schedule.dojo_id=reserved.dojo_id AND schedule.member_id=reserved.member_id AND schedule.period_id=reserved.id
-    JOIN membership_purchases purchase ON purchase.id=schedule.purchase_id
-    WHERE reserved.dojo_id=m.dojo_id AND reserved.member_id=m.id AND reserved.id=m.reserved_period_id)
+      'productName',purchase.product_name_snapshot,'startDate',reserved.start_date,'endDate',reserved.end_date,
+      'estimatedStart', CASE WHEN p.membership_type='sessions' AND p.sessions_ended_on IS NULL THEN 1 ELSE 0 END,
+      'fixedEnd', CASE WHEN json_extract(purchase.sales_terms_snapshot_json,'$.reservationTerm.mode')='fixed' THEN 1 ELSE 0 END)
+    FROM membership_periods reserved JOIN membership_purchases purchase
+      ON purchase.dojo_id=reserved.dojo_id AND purchase.member_id=reserved.member_id AND purchase.period_id=reserved.id
+    WHERE reserved.dojo_id=m.dojo_id AND reserved.member_id=m.id AND reserved.id=m.reserved_period_id
+    ORDER BY purchase.purchased_at,purchase.id LIMIT 1)
   WHEN m.withdrawn_at IS NULL AND p.status='active' THEN
     (SELECT json_object('type','pause','startDate',upcoming.actual_start_date,'endDate',upcoming.actual_end_date)
     FROM membership_pauses upcoming WHERE upcoming.dojo_id=p.dojo_id AND upcoming.member_id=p.member_id

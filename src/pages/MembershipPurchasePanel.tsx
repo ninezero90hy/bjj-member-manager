@@ -7,6 +7,7 @@ import { Button } from '../components/ui/button'
 import { Input, NoteInput } from '../components/ui/input'
 import { useSearchParams } from 'react-router'
 import { useEffect, useId, useRef, useState } from 'react'
+import { ReservationStart, SessionReservationFields } from './SessionReservationFields'
 import { SelectControl } from '../components/SelectControl'
 import { AdminActionDialog } from '../components/AdminActionDialog'
 import { AdminSaveRetryDialog } from '../components/AdminSaveRetryDialog'
@@ -15,6 +16,9 @@ import type { ManagedMember } from '../domain/memberManagement'
 import { InfoNotice } from '../components/InfoNotice'
 import {
   PAYMENT_METHODS,
+  parseSessionReservationTerm,
+  planSessionReservation,
+  type SessionReservationTerm,
   SESSION_MEMBERSHIP_CONTRACT_NOTICE,
   type PurchaseInput,
 } from '../domain/membershipPurchase'
@@ -30,6 +34,7 @@ import {
   membershipPurchaseStartOverlaps,
   minimumMembershipPurchaseStart,
   minimumPurchaseEndDate,
+  nextMembershipPurchaseStart,
   planMembershipPurchase,
   planMonthlyPurchaseDates,
   planPrepaidMonthlyMembership,
@@ -49,14 +54,23 @@ type ProductList = Awaited<ReturnType<typeof productManagement.list>>
 const paymentLabels = { cash: '현금', card: '카드', bank_transfer: '계좌이체', other: '기타' }
 
 function canRequestReservation(member: ManagedMember) {
+  const type = member.membership?.terms?.type
+  if (member.status === 'paused') return type === 'months'
+  return member.status === 'active' && (type === 'months' || type === 'sessions')
+}
+
+function hasPendingPurchase(member: ManagedMember, today: string) {
+  if (member.reservation?.type === 'membership') return true
   return (
-    member.membership?.terms?.type === 'months' &&
-    (member.status === 'active' || member.status === 'paused')
+    canRequestReservation(member) &&
+    member.membership?.schedules?.some((schedule) => schedule.startDate > today) === true
   )
 }
 
 function purchasePresentation(member: ManagedMember) {
   if (!member.membership) return { title: '회원권 등록', variant: 'initial' }
+  if (member.reservation?.type === 'membership')
+    return { title: '회원권 예약 구매', variant: 'reservation' }
   if (member.status === 'expired' || member.status === 'refunded')
     return { title: '새 회원권 등록', variant: 'renewal' }
   if (canRequestReservation(member)) return { title: '회원권 예약 구매', variant: 'reservation' }
@@ -172,6 +186,8 @@ function PurchaseForm({
     confirmed: false,
     startDate: today,
     endDate: '',
+    reservationMode: undefined as SessionReservationTerm['mode'] | undefined,
+    reservationValue: '',
     initialRemainingSessions: undefined as number | null | undefined,
     initialRemainingReason: '',
   })
@@ -184,9 +200,9 @@ function PurchaseForm({
   const currentCanExtend = membershipPurchaseExtendsPeriod(membership, today)
   const paused = membershipPurchaseIsPaused(membership, today)
   const reserveNext = canRequestReservation(initialMember)
-  const reservationPending = member.reservation?.type === 'membership'
+  const reservationPending = hasPendingPurchase(member, today)
   const membershipRestriction =
-    sessionPurchaseBlockReason(membership, today) ??
+    (reserveNext ? undefined : sessionPurchaseBlockReason(membership, today)) ??
     (reservationPending ? '이미 예약된 회원권이 있습니다.' : undefined) ??
     ((!reserveNext && currentCanExtend) || (reserveNext && !canRequestReservation(member))
       ? '최신 이용 상태에서 구매 가능한 회원권을 확인해주세요.'
@@ -194,28 +210,40 @@ function PurchaseForm({
   const availableProducts =
     membershipRestriction || paused
       ? []
-      : (result?.products.filter(
-          (product) => product.isActive && (!reserveNext || product.type === 'months'),
-        ) ?? [])
+      : (result?.products.filter((product) => product.isActive) ?? [])
   const selected = availableProducts.find(
     (product) => product.id === selection.id && product.version === selection.productVersion,
   )
   const purchaseBase = membershipPurchaseBaseForProduct(membership, selected?.type, today)
   const minimumStart = minimumMembershipPurchaseStart(purchaseBase)
   const showStartDate = !!selected
-  const reservationDates = (() => {
-    if (!reserveNext || !membership || selected?.type !== 'months') return undefined
+  const estimatedStart = reserveNext && membership?.terms?.type === 'sessions'
+  const reservationStart =
+    reserveNext && membership ? nextMembershipPurchaseStart(membership.endDate) : undefined
+  const sessionReservation = (() => {
+    if (!reservationStart || selected?.type !== 'sessions' || !selection.reservationMode)
+      return undefined
     try {
-      return planPrepaidMonthlyMembership(
-        membership.schedules?.find((period) => period.startDate <= today && today <= period.endDate)
-          ?.endDate ?? membership.endDate,
-        selected.durationMonths,
+      return parseSessionReservationTerm(
+        selection.reservationMode === 'fixed'
+          ? { mode: 'fixed', endDate: selection.reservationValue }
+          : { mode: selection.reservationMode, value: Number(selection.reservationValue) },
       )
     } catch {
       return undefined
     }
   })()
-  const startDate = reservationDates?.startDate ?? selection.startDate
+  const reservationDates = (() => {
+    if (!reserveNext || !membership || !selected) return undefined
+    try {
+      if (selected.type === 'months')
+        return planPrepaidMonthlyMembership(membership.endDate, selected.durationMonths)
+      if (sessionReservation) return planSessionReservation(membership.endDate, sessionReservation)
+    } catch {
+      return undefined
+    }
+  })()
+  const startDate = reservationStart ?? selection.startDate
   const hasStartOverlap =
     showStartDate &&
     !reserveNext &&
@@ -241,7 +269,7 @@ function PurchaseForm({
   const initialRemaining =
     selection.initialRemainingSessions === 0 ? null : selection.initialRemainingSessions
   const sessionPurchase =
-    selected?.type === 'sessions'
+    selected?.type === 'sessions' && !reserveNext
       ? {
           startDate: startDate ?? '',
           endDate: selection.endDate,
@@ -270,6 +298,15 @@ function PurchaseForm({
           periodEndDate: dates.calculatedEndDate,
         }
       }
+      if (reservationDates)
+        return {
+          extending: false,
+          calculatedStartDate: reservationDates.startDate,
+          calculatedEndDate: reservationDates.endDate,
+          periodStartDate: reservationDates.startDate,
+          periodEndDate: reservationDates.endDate,
+          daysDelta: 0,
+        }
       if (sessionPurchase) return planMembershipPurchase(purchaseBase, sessionPurchase, today)
     } catch {
       return undefined
@@ -326,7 +363,9 @@ function PurchaseForm({
     selection.actualPaidDate <= today &&
     (!monthlyEndReasonRequired || !!selection.endDateReason.trim()) &&
     (selected?.type !== 'sessions' ||
-      (sessionPurchase && sessionPurchase.initialRemainingSessions <= selected.totalSessions)) &&
+      (reserveNext
+        ? !!sessionReservation
+        : sessionPurchase && sessionPurchase.initialRemainingSessions <= selected.totalSessions)) &&
     (!initialReasonRequired || !!selection.initialRemainingReason.trim())
   useEffect(() => {
     if (!session) return
@@ -447,6 +486,7 @@ function PurchaseForm({
               expectedToday: today,
               termsConfirmed: true,
               ...(sessionPurchase ? { sessionPurchase } : {}),
+              ...(sessionReservation ? { sessionReservation } : {}),
               ...(reserveNext ? { reserveNext: true } : {}),
               ...(selected.type === 'months' && !reserveNext
                 ? {
@@ -494,6 +534,8 @@ function PurchaseForm({
                       confirmed: false,
                       startDate: defaultMembershipPurchaseStart(productBase, today),
                       endDate: '',
+                      reservationMode: undefined,
+                      reservationValue: '',
                       monthlyEndDate: undefined,
                       endDateReason: '',
                       initialRemainingSessions: undefined,
@@ -579,49 +621,70 @@ function PurchaseForm({
                 </div>
               </dl>
             )}
-            {showStartDate && (
-              <div>
-                <label>
-                  시작일
-                  <Input
-                    type="date"
-                    required
-                    min={minimumStart}
-                    value={startDate ?? ''}
-                    readOnly={reserveNext}
-                    aria-invalid={Boolean(hasStartOverlap)}
-                    aria-describedby={startDescription}
-                    onChange={(event) => {
-                      if (conflict?.startOverlaps)
-                        setConflict({ ...conflict, startOverlaps: false })
-                      setSelection({
-                        ...selection,
-                        startDate: event.target.value,
-                        monthlyEndDate: undefined,
-                        endDateReason: '',
-                        confirmed: false,
-                      })
-                    }}
-                  />
-                </label>
-                {hasStartOverlap && (
-                  <p
-                    id="purchase-start-overlap"
-                    className="form-error tw:flex tw:items-center tw:gap-1"
-                    role="alert"
-                  >
-                    <TriangleAlert size={14} aria-hidden="true" />
-                    {MEMBERSHIP_PURCHASE_START_OVERLAP}
-                  </p>
-                )}
-                {!hasStartOverlap && sessionMinimumStart && (
-                  <InfoNotice id="purchase-session-minimum-start" className="field-hint">
-                    {sessionMinimumStart}부터 선택할 수 있습니다.
-                  </InfoNotice>
-                )}
-              </div>
+            {reservationStart && selected?.type === 'sessions' && (
+              <SessionReservationFields
+                key={selected.id}
+                start={reservationStart}
+                estimated={estimatedStart}
+                mode={selection.reservationMode}
+                value={selection.reservationValue}
+                onChange={(reservationMode, reservationValue) =>
+                  setSelection({
+                    ...selection,
+                    reservationMode,
+                    reservationValue,
+                    confirmed: false,
+                  })
+                }
+              />
             )}
-            {selected?.type === 'months' && (
+            {reservationStart && selected?.type !== 'sessions' && estimatedStart && (
+              <ReservationStart start={reservationStart} estimated={estimatedStart} />
+            )}
+            {showStartDate &&
+              (!reserveNext || (selected?.type === 'months' && !estimatedStart)) && (
+                <div>
+                  <label>
+                    시작일
+                    <Input
+                      type="date"
+                      required
+                      min={minimumStart}
+                      value={startDate ?? ''}
+                      readOnly={reserveNext}
+                      aria-invalid={Boolean(hasStartOverlap)}
+                      aria-describedby={startDescription}
+                      onChange={(event) => {
+                        if (conflict?.startOverlaps)
+                          setConflict({ ...conflict, startOverlaps: false })
+                        setSelection({
+                          ...selection,
+                          startDate: event.target.value,
+                          monthlyEndDate: undefined,
+                          endDateReason: '',
+                          confirmed: false,
+                        })
+                      }}
+                    />
+                  </label>
+                  {hasStartOverlap && (
+                    <p
+                      id="purchase-start-overlap"
+                      className="form-error tw:flex tw:items-center tw:gap-1"
+                      role="alert"
+                    >
+                      <TriangleAlert size={14} aria-hidden="true" />
+                      {MEMBERSHIP_PURCHASE_START_OVERLAP}
+                    </p>
+                  )}
+                  {!hasStartOverlap && sessionMinimumStart && (
+                    <InfoNotice id="purchase-session-minimum-start" className="field-hint">
+                      {sessionMinimumStart}부터 선택할 수 있습니다.
+                    </InfoNotice>
+                  )}
+                </div>
+              )}
+            {selected?.type === 'months' && !estimatedStart && (
               <>
                 <div>
                   <label>
@@ -743,13 +806,15 @@ function PurchaseForm({
                     </div>
                   )}
                   <div>
-                    <dt>이번 구매 시작일</dt>
+                    <dt>{estimatedStart ? '예상 시작일' : '이번 구매 시작일'}</dt>
                     <dd>{plan.calculatedStartDate}</dd>
                   </div>
-                  <div>
-                    <dt>이번 구매 마지막 이용일</dt>
-                    <dd>{plan.calculatedEndDate}</dd>
-                  </div>
+                  {(!estimatedStart || sessionReservation?.mode === 'fixed') && (
+                    <div>
+                      <dt>이번 구매 마지막 이용일</dt>
+                      <dd>{plan.calculatedEndDate}</dd>
+                    </div>
+                  )}
                   {sessionPurchase && (
                     <div>
                       <dt>초기 남은 횟수</dt>
@@ -915,10 +980,12 @@ export function MembershipPurchasePanel({
   pauseRestriction?: string
 }) {
   const noticeId = useId()
-  const sessionRestriction = sessionPurchaseBlockReason(member.membership, today)
+  const sessionRestriction = canRequestReservation(member)
+    ? undefined
+    : sessionPurchaseBlockReason(member.membership, today)
   const purchaseRestriction =
     sessionRestriction ??
-    (member.reservation?.type === 'membership' ? '이미 예약된 회원권이 있습니다.' : undefined) ??
+    (hasPendingPurchase(member, today) ? '이미 예약된 회원권이 있습니다.' : undefined) ??
     (member.status === 'paused' ? '휴회 중에는 회원권을 예약 구매할 수 없습니다.' : undefined) ??
     (!canRequestReservation(member) && membershipPurchaseExtendsPeriod(member.membership, today)
       ? '등록된 회원권의 이용이 종료된 뒤 새 회원권을 구매할 수 있습니다.'

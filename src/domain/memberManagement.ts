@@ -20,7 +20,14 @@ type ReservationDates = { startDate: string; endDate: string }
 
 export type MemberReservation = ReservationDates &
   (
-    | { type: 'membership'; periodId: string; periodVersion: number; productName: string }
+    | {
+        type: 'membership'
+        periodId: string
+        periodVersion: number
+        productName: string
+        estimatedStart?: true
+        fixedEnd?: true
+      }
     | { type: 'pause' }
   )
 
@@ -58,6 +65,12 @@ export function parseMemberReservation(value: unknown): MemberReservation {
     periodId: value.periodId,
     periodVersion: value.periodVersion,
     productName: value.productName,
+    ...('estimatedStart' in value && (value.estimatedStart === true || value.estimatedStart === 1)
+      ? { estimatedStart: true as const }
+      : {}),
+    ...('fixedEnd' in value && (value.fixedEnd === true || value.fixedEnd === 1)
+      ? { fixedEnd: true as const }
+      : {}),
   }
 }
 

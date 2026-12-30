@@ -27,7 +27,8 @@ const PERIOD_PURCHASES = `FROM membership_purchases candidate
 export const ATTENDANCE_CONTRACT_PRODUCT = `LEFT JOIN membership_purchases purchase ON purchase.id = CASE
   WHEN ${HAS_SCHEDULES} THEN ${scheduleAt(ATTENDANCE_DAY, 'purchase_id')}
   ELSE
-  (SELECT candidate.id ${PERIOD_PURCHASES} AND candidate.calculated_start_date <= observed.attendanceDay
+  (SELECT candidate.id ${PERIOD_PURCHASES} AND (candidate.calculated_start_date <= observed.attendanceDay
+    OR json_type(candidate.sales_terms_snapshot_json,'$.reservationTerm')='object')
     ORDER BY candidate.calculated_start_date DESC,candidate.purchased_at DESC,candidate.id LIMIT 1)
   END`
 export const ATTENDANCE_CONTRACT_COLUMNS =

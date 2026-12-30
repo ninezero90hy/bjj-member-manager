@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { BusinessStatusBadge } from '../components/ui/badge'
 import type { MemberReservation } from '../domain/memberManagement'
+import { reservationStartHint } from './SessionReservationFields'
 
 const VIEWPORT_GUTTER = 8
 
@@ -104,8 +105,20 @@ export function MemberReservationBadge({ reservation }: { reservation: MemberRes
               <span className="member-reservation-product">{reservation.productName}</span>
             )}
             <span className="member-reservation-dates">
-              {reservation.startDate} ~ {reservation.endDate}
+              {reservation.type === 'membership' && reservation.estimatedStart
+                ? '예상 시작일 ' + reservation.startDate
+                : reservation.startDate + ' ~ ' + reservation.endDate}
+              {reservation.type === 'membership' &&
+                reservation.estimatedStart &&
+                reservation.fixedEnd && (
+                  <span className="member-reservation-product">
+                    지정한 마지막 이용일 {reservation.endDate}
+                  </span>
+                )}
             </span>
+            {reservation.type === 'membership' && reservation.estimatedStart && (
+              <span className="member-reservation-product">{reservationStartHint}</span>
+            )}
           </span>,
           document.body,
         )}

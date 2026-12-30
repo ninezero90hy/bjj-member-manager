@@ -10,6 +10,8 @@ import {
   type TestReservationClock,
 } from './current.ts'
 
+import { effectivePeriodId, hasPendingReservation } from './prepaid.ts'
+
 export const SESSION_ADJUSTMENT = 'membership_session_adjustment'
 
 /** 현재 횟수권의 잔여 변경과 해당 변경으로 발생한 이용 종료를 함께 확정한다. */
@@ -41,18 +43,21 @@ export function createMembershipSessionAdjustmentStore(
         {
           sql: `EXISTS (
             SELECT 1 FROM members m JOIN membership_periods p
-            ON p.dojo_id = m.dojo_id AND p.member_id = m.id AND p.id = m.current_period_id
+            ON p.dojo_id = m.dojo_id AND p.member_id = m.id AND p.id = ${effectivePeriodId('?')}
             WHERE m.dojo_id = ? AND m.id = ? AND m.version = ? AND p.id = ? AND p.version = ?
               AND m.withdrawn_at IS NULL AND p.membership_type = 'sessions' AND ${MEMBERSHIP_GENERAL_EDITABLE} AND ${NO_OPEN_PAUSE}
+              AND NOT ${hasPendingReservation('?')}
               AND (? > 0 OR ? BETWEEN p.start_date AND p.end_date)
           )`,
           ...reservationDay(today, clock),
           bindings: [
+            today,
             dojoId,
             memberId,
             memberVersion,
             periodId,
             periodVersion,
+            today,
             today,
             today,
             today,

@@ -6,6 +6,11 @@ import { AuthError } from '../auth/http.ts'
 const SCHEDULE_SCOPE = 's.dojo_id=p.dojo_id AND s.member_id=p.member_id AND s.period_id=p.id'
 export const HAS_SCHEDULES = `EXISTS (SELECT 1 FROM membership_schedules s WHERE ${SCHEDULE_SCOPE})`
 
+/** 기존 이용기간에 이미 저장된 다음 상품도 대기 예약 한 장으로 계산한다. */
+export function hasFutureMembershipSchedule(day: string) {
+  return `EXISTS (SELECT 1 FROM membership_schedules s WHERE ${SCHEDULE_SCOPE} AND s.start_date>${day})`
+}
+
 /** 전체 기간과 독립적으로 출석일을 포함하는 실제 일정을 찾는다. */
 export function scheduleAt(day: string, column: 'id' | 'purchase_id' | 'start_date' | 'end_date') {
   return `(SELECT s.${column} FROM membership_schedules s WHERE ${SCHEDULE_SCOPE}

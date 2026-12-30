@@ -1,4 +1,4 @@
-import { addDays } from './membership.ts'
+import { addDays, calculateMembershipEndDate } from './membership.ts'
 import { parseMemberVersion } from './memberChanges.ts'
 
 export const MEMBERSHIP_CONTRACT_NOTICE =
@@ -13,6 +13,44 @@ export type SessionPurchaseInput = {
   initialRemainingSessions?: number
   initialRemainingReason?: string
 }
+export const RESERVED_SESSION_MONTHS_MAX = 12
+export type SessionReservationTerm =
+  | { mode: 'days'; value: number }
+  | { mode: 'months'; value: number }
+  | { mode: 'fixed'; endDate: string }
+
+export function parseSessionReservationTerm(value: unknown): SessionReservationTerm {
+  if (!value || typeof value !== 'object' || !('mode' in value) || Object.keys(value).length !== 2)
+    throw new RangeError('예약 이용기간 설정을 확인해주세요.')
+  if (value.mode === 'fixed' && 'endDate' in value && typeof value.endDate === 'string')
+    return { mode: 'fixed', endDate: addDays(value.endDate, 0) }
+  if (
+    (value.mode === 'days' || value.mode === 'months') &&
+    'value' in value &&
+    typeof value.value === 'number' &&
+    Number.isSafeInteger(value.value) &&
+    value.value >= 1 &&
+    (value.mode === 'days' || value.value <= RESERVED_SESSION_MONTHS_MAX)
+  )
+    return { mode: value.mode, value: value.value }
+  throw new RangeError('예약 이용기간 설정을 확인해주세요.')
+}
+
+/** 이전 기간의 포함 종료일 다음 날부터 구매 시 약정한 조건을 적용한다. */
+export function planSessionReservation(currentEndDate: string, term: SessionReservationTerm) {
+  const startDate = addDays(currentEndDate, 1)
+  if (term.mode === 'fixed') {
+    if (term.endDate < startDate)
+      throw new RangeError('마지막 이용일은 예상 시작일보다 앞설 수 없습니다.')
+    return { startDate, endDate: term.endDate }
+  }
+  const endDate =
+    term.mode === 'days'
+      ? addDays(startDate, term.value - 1)
+      : calculateMembershipEndDate(startDate, term.value)
+  return { startDate, endDate }
+}
+
 export type PurchaseInput = {
   productId: string
   productVersion: number
@@ -29,6 +67,7 @@ export type PurchaseInput = {
   endDateReason?: string
   actualPaidDate?: string
   sessionPurchase?: SessionPurchaseInput
+  sessionReservation?: SessionReservationTerm
 }
 export const PURCHASE_START_OVERLAP_CODE = 'MEMBERSHIP_PURCHASE_START_OVERLAP'
 const MAX_PURCHASE_NOTE = 2_000
@@ -48,6 +87,7 @@ const PURCHASE_FIELDS = [
   'endDateReason',
   'actualPaidDate',
   'sessionPurchase',
+  'sessionReservation',
 ]
 
 function parseSessionPurchase(value: unknown): SessionPurchaseInput {
@@ -115,7 +155,8 @@ export function parsePurchaseInput(value: unknown): PurchaseInput {
       (value.reserveNext !== true ||
         'startDate' in value ||
         'endDate' in value ||
-        'sessionPurchase' in value))
+        'sessionPurchase' in value)) ||
+    ('sessionReservation' in value && !('reserveNext' in value))
   )
     throw new RangeError('구매 상품·버전·결제·계약 확인 입력을 확인해주세요.')
   const method = PAYMENT_METHODS.find((candidate) => candidate === value.method)
@@ -154,6 +195,9 @@ export function parsePurchaseInput(value: unknown): PurchaseInput {
     ...('startDate' in value && typeof value.startDate === 'string'
       ? { startDate: addDays(value.startDate, 0) }
       : {}),
+    ...('sessionReservation' in value
+      ? { sessionReservation: parseSessionReservationTerm(value.sessionReservation) }
+      : {}),
     ...('sessionPurchase' in value
       ? { sessionPurchase: parseSessionPurchase(value.sessionPurchase) }
       : {}),
@@ -164,9 +208,11 @@ export function parsePurchaseInput(value: unknown): PurchaseInput {
 export function createPurchaseSalesTerms(product: {
   durationMonths: number
   salesTerms: string
+  reserved?: boolean
 }): string {
   return JSON.stringify({
     version: 'calendar-months-v1',
+    ...(product.reserved ? { reserved: true } : {}),
     durationUnit: 'month',
     durationMonths: product.durationMonths,
     startDayIncluded: true,
@@ -182,9 +228,13 @@ export function createPurchaseSalesTerms(product: {
 }
 
 /** 횟수권 구매가 확정한 날짜 기준과 약정 혜택을 이력 설명으로 보존한다. */
-export function createSessionPurchaseSalesTerms(salesTerms: string): string {
+export function createSessionPurchaseSalesTerms(
+  salesTerms: string,
+  reservationTerm?: SessionReservationTerm,
+): string {
   return JSON.stringify({
     version: 'calendar-sessions-v1',
+    ...(reservationTerm ? { reservationTerm } : {}),
     durationUnit: 'session',
     weekendHolidayAutoExtension: false,
     minimumDaysGuaranteed: false,

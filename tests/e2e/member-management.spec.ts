@@ -335,7 +335,7 @@ for (const [beforeType, afterType] of [
   ['months', 'sessions'],
   ['sessions', 'months'],
 ] as const) {
-  test(`유형 전환 ${beforeType}→${afterType}는 종료일 당일까지 막고 다음 KST 날짜에 새 등록을 연다`, async ({
+  test(`유형 전환 ${beforeType}→${afterType}는 종료일에는 예약을, 다음 KST 날짜에는 새 등록을 연다`, async ({
     page,
   }) => {
     const endDate = '2026-12-08'
@@ -349,22 +349,12 @@ for (const [beforeType, afterType] of [
     }
     await mockPurchaseDetail(page, () => ({ current, today }))
     await page.goto('/admin/suwon/members/' + member.id)
-    if (beforeType === 'months') {
-      await page.getByRole('button', { name: '회원권 예약 구매', exact: true }).click()
-      const dialog = page.getByRole('dialog', { name: '회원권 예약 구매' })
-      await expect(dialog.getByRole('combobox', { name: '상품' }).getByRole('option')).toHaveText([
-        '상품을 선택해주세요',
-        /가상 1개월권/,
-      ])
-      await dialog.getByRole('button', { name: '취소', exact: true }).click()
-    }
-    if (beforeType === 'sessions') {
-      const purchase = page.getByRole('button', { name: '회원권 추가 구매', exact: true })
-      await expect(purchase).toBeDisabled()
-      await expect(purchase).toHaveAccessibleDescription(
-        '현재 횟수권을 모두 사용하거나 이용기간이 끝나면 구매할 수 있습니다.',
-      )
-    }
+    await page.getByRole('button', { name: '회원권 예약 구매', exact: true }).click()
+    const reservation = page.getByRole('dialog', { name: '회원권 예약 구매' })
+    await expect(
+      reservation.getByRole('combobox', { name: '상품' }).getByRole('option'),
+    ).toHaveText(['상품을 선택해주세요', /가상 1개월권/, /가상 5회권/])
+    await reservation.getByRole('button', { name: '취소', exact: true }).click()
 
     today = '2026-12-09'
     current = { ...current, status: 'expired' }
@@ -1526,7 +1516,7 @@ test('409 뒤 다른 관리자가 횟수권을 구매했다면 날짜가 겹치�
   await expect(save).toBeDisabled()
   expect(writes).toHaveLength(1)
   await dialog.getByRole('button', { name: '닫기', exact: true }).click()
-  await expect(page.getByRole('button', { name: '회원권 추가 구매', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '회원권 예약 구매', exact: true })).toBeEnabled()
 })
 
 test('개월권 재구매에서 이전 날짜가 바뀌면 시작일을 다시 확인한다', async ({ page }) => {
@@ -7616,11 +7606,20 @@ test('#330 다른 처리 메뉴는 바깥 클릭으로 닫히고 작업 창의 �
 test('#330 메뉴는 구매 안내 위에 뜨고 화면 높이에 맞춰 위치와 스크롤을 조정한다', async ({
   page,
 }, testInfo) => {
-  const current: ManagedMember = {
+  let current: ManagedMember = {
     ...member,
     status: 'active',
     currentPeriodVersion: 1,
     membership: previousPurchasePeriod('sessions', '2026-12-31', '2026-12-01', 4),
+    reservation: {
+      type: 'membership',
+      periodId: 'floating-menu-reserved-period',
+      periodVersion: 1,
+      productName: '가상 5회권',
+      startDate: '2027-01-01',
+      endDate: '2027-01-30',
+      estimatedStart: true,
+    },
   }
   await mockPurchaseDetail(page, () => ({ current, today: '2026-12-22' }))
   await page.goto(`/admin/suwon/members/${member.id}`)
@@ -7628,15 +7627,17 @@ test('#330 메뉴는 구매 안내 위에 뜨고 화면 높이에 맞춰 위치�
   const other = summary.getByRole('button', { name: '다른 처리', exact: true })
   const menu = summary.locator('.member-other-actions-menu')
   const notice = summary.locator('.member-summary-session-purchase-notice')
-  const purchase = summary.getByRole('button', { name: '회원권 추가 구매', exact: true })
-  const period = summary.locator('.member-current-period')
+  const purchase = summary.getByRole('button', { name: '회원권 예약 구매', exact: true })
+  const period = summary.locator('.member-current-period').filter({
+    has: page.getByRole('heading', { name: '현재 이용기간', exact: true }),
+  })
   await expect(notice).toBeVisible()
 
   for (const width of [1920, 1280]) {
     await page.setViewportSize({ width, height: 900 })
     if (width === 1280) {
       await notice.evaluate((element) => {
-        element.style.fontSize = '22px'
+        element.style.fontSize = '40px'
       })
       expect(
         await notice.evaluate(
@@ -7679,6 +7680,8 @@ test('#330 메뉴는 구매 안내 위에 뜨고 화면 높이에 맞춰 위치�
     await expect(menu).toBeHidden()
   }
 
+  current = { ...current, reservation: undefined }
+  await page.reload()
   await page.setViewportSize({ width: 1280, height: 390 })
   await other.click()
   await expect(menu).toBeVisible()
@@ -8337,42 +8340,30 @@ const purchaseBlockNotice = {
     upcoming: /이용이 종료된 뒤 새 회원권을 구매/,
   },
   sessions: {
-    active: /모두 사용하거나 이용기간이 끝나면 구매/,
     upcoming: /아직 시작하지 않은 횟수권.*종료되면 새로 구매/,
   },
 }
 for (const type of ['months', 'sessions'] as const) {
-  for (const status of ['active', 'upcoming'] as const) {
-    if (type === 'months' && status === 'active') continue
-    test(`#319 ${type} ${status} 회원권은 구매를 막고 종료 후 구매 가능하다고 안내한다`, async ({
-      page,
-    }) => {
-      const today = '2026-12-22'
-      await mockPurchaseDetail(page, () => ({
-        current: {
-          ...member,
-          status,
-          currentPeriodVersion: 1,
-          membership: previousPurchasePeriod(
-            type,
-            '2027-01-22',
-            status === 'active' ? today : '2026-12-23',
-          ),
-        },
-        today,
-      }))
-      await page.goto(`/admin/suwon/members/${member.id}`)
-      const summary = page.getByRole('region', { name: '회원 요약' })
-      const purchase = summary.getByRole('button', { name: '회원권 추가 구매', exact: true })
-      await expect(purchase).toBeDisabled()
-      await expect(purchase).toHaveAccessibleDescription(
-        type === 'months'
-          ? purchaseBlockNotice.months.upcoming
-          : purchaseBlockNotice.sessions[status],
-      )
-      await expect(page.getByRole('dialog')).toHaveCount(0)
-    })
-  }
+  test(`#319 이용 전 ${type} 회원권은 예약과 구매를 막고 종료 후 구매 가능하다고 안내한다`, async ({
+    page,
+  }) => {
+    const today = '2026-12-22'
+    await mockPurchaseDetail(page, () => ({
+      current: {
+        ...member,
+        status: 'upcoming',
+        currentPeriodVersion: 1,
+        membership: previousPurchasePeriod(type, '2027-01-22', '2026-12-23'),
+      },
+      today,
+    }))
+    await page.goto(`/admin/suwon/members/${member.id}`)
+    const summary = page.getByRole('region', { name: '회원 요약' })
+    const purchase = summary.getByRole('button', { name: '회원권 추가 구매', exact: true })
+    await expect(purchase).toBeDisabled()
+    await expect(purchase).toHaveAccessibleDescription(purchaseBlockNotice[type].upcoming)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  })
 }
 
 test('#317 처음 구매할 개월권의 두 날짜와 실제 결제일을 확인한다', async ({ page }) => {
@@ -8939,6 +8930,107 @@ test('#366 회원 정보와 출석 이력의 목록 끝까지 접근한다', asy
   await verifyAdminListScroll(page, 'member-attendance-changes', changeRows.last(), 'page')
 })
 
+test('#379 횟수권 예약의 세 이용기간 방식과 직접 지정일을 확인한다', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 })
+  const today = '2027-02-10'
+  await page.clock.setFixedTime(new Date(today + 'T03:00:00.000Z'))
+  const current: ManagedMember = {
+    ...member,
+    version: 2,
+    currentPeriodVersion: 1,
+    status: 'active',
+    membership: previousPurchasePeriod('sessions', '2027-02-28', '2027-02-01', 1),
+  }
+  await mockPurchaseDetail(page, () => ({ current, today }))
+  const secondSessionProduct = { ...purchaseProducts[1], id: 'another-session-product' }
+  await page.route(`**/api/admin/dojos/${member.branchId}/products`, (route) =>
+    route.fulfill({
+      json: { branchId: member.branchId, products: [...purchaseProducts, secondSessionProduct] },
+    }),
+  )
+  const writes: unknown[] = []
+  await page.route(`**/members/${member.id}/purchases`, (route) => {
+    writes.push(route.request().postDataJSON())
+    return route.fulfill({ json: { branchId: member.branchId, targetId: member.id, version: 3 } })
+  })
+  await page.goto(`/admin/suwon/members/${member.id}`)
+  await page.getByRole('button', { name: '회원권 예약 구매', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '회원권 예약 구매' })
+  await expect(dialog.getByText('예상 시작일', { exact: true })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '저장', exact: true })).toBeDisabled()
+  const products = dialog.getByRole('combobox', { name: '상품' })
+  await products.selectOption(purchaseProducts[1].id)
+  const modes = dialog.getByRole('group', { name: '이용기간 설정' })
+  const months = dialog.getByRole('combobox', { name: '이용기간 (개월)', exact: true })
+  const days = dialog.getByRole('spinbutton', { name: '이용기간 (일)', exact: true })
+  const lastDay = dialog.getByLabel('마지막 이용일', { exact: true })
+  const save = dialog.getByRole('button', { name: '저장', exact: true })
+  const firstMode = modes.getByRole('button', { name: '일수', exact: true })
+  const modeError = dialog.getByText('이용기간 설정 방식을 선택해 주세요.', { exact: true })
+  await expect(modes).toHaveAccessibleName('이용기간 설정 필수')
+  await expect(modeError).toHaveCount(0)
+  await expect(modes.getByRole('button', { pressed: true })).toHaveCount(0)
+  await expect(save).toBeDisabled()
+  await expect(dialog.getByText('예상 시작일', { exact: true })).toBeVisible()
+  await expect(dialog.locator('time[datetime="2027-03-01"]')).toBeVisible()
+  await expect(dialog.getByText('현재권의 남은 횟수가 0회가 되면', { exact: false })).toBeVisible()
+  await firstMode.focus()
+  await page.keyboard.press('Tab')
+  await expect(modes.getByRole('button', { name: '개월', exact: true })).toBeFocused()
+  await expect(modeError).toHaveCount(0)
+  await dialog.getByRole('textbox', { name: '메모 (선택)', exact: true }).focus()
+  await expect(modeError).toBeVisible()
+  await expect(modes).toHaveAttribute('aria-invalid', 'true')
+  await expect(modes).toHaveAccessibleDescription('이용기간 설정 방식을 선택해 주세요.')
+  await expect(save).toBeDisabled()
+  await products.selectOption(secondSessionProduct.id)
+  await expect(modeError).toHaveCount(0)
+  await expect(save).toBeDisabled()
+  await firstMode.focus()
+  await dialog.getByRole('textbox', { name: '메모 (선택)', exact: true }).focus()
+  await expect(modeError).toBeVisible()
+  await firstMode.click()
+  await expect(modeError).toHaveCount(0)
+  await expect(modes).not.toHaveAttribute('aria-invalid', 'true')
+  await days.fill('30')
+  await expect(modes.getByRole('button', { pressed: true })).toHaveText('일수')
+  await modes.getByRole('button', { name: '개월', exact: true }).click()
+  await expect(days).toHaveCount(0)
+  await expect(months.locator('option')).toHaveText([
+    '개월을 선택해주세요',
+    ...Array.from({ length: 12 }, (_, index) => `${index + 1}개월`),
+  ])
+  await months.scrollIntoViewIfNeeded()
+  const dialogBounds = await dialog.boundingBox()
+  const saveBounds = await save.boundingBox()
+  await months.click()
+  await expect(months).toHaveJSProperty('value', '')
+  await expect.poll(() => months.evaluate((element) => element.matches(':open'))).toBe(true)
+  expect(await dialog.boundingBox()).toEqual(dialogBounds)
+  expect(await save.boundingBox()).toEqual(saveBounds)
+  await months.locator('option').last().click()
+  await expect(months).toHaveValue('12')
+  await expect(modes.getByRole('button', { pressed: true })).toHaveText('개월')
+  await modes.getByRole('button', { name: '마지막 이용일 직접 지정' }).click()
+  await expect(months).toHaveCount(0)
+  await expect(lastDay).toHaveAttribute('min', '2027-03-01')
+  await lastDay.fill('2027-02-28')
+  await expect(lastDay).toHaveAttribute('aria-invalid', 'true')
+  await expect(save).toBeDisabled()
+  await lastDay.fill('2027-03-25')
+  await expect(dialog.getByText('지정한 마지막 이용일은 그대로 적용됩니다.')).toBeVisible()
+  await dialog.getByRole('checkbox').check()
+  await save.click()
+  await expect
+    .poll(() => writes)
+    .toEqual([
+      expect.objectContaining({
+        reserveNext: true,
+        sessionReservation: { mode: 'fixed', endDate: '2027-03-25' },
+      }),
+    ])
+})
+
 for (const width of [1280, 390]) {
   test(`#370 예약 구매·다른 처리 제한·필수 환불일을 한 회원에서 확인한다 (${width}px)`, async ({
     page,
@@ -8991,6 +9083,7 @@ for (const width of [1280, 390]) {
     await expect(purchase.getByRole('combobox', { name: '상품' }).getByRole('option')).toHaveText([
       '상품을 선택해주세요',
       /가상 1개월권/,
+      /회/,
     ])
     await purchase.getByRole('combobox', { name: '상품' }).selectOption(purchaseProducts[0].id)
     const start = purchase.getByLabel('시작일', { exact: true })

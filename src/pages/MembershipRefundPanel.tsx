@@ -79,12 +79,27 @@ export function MembershipRefundPanel({
         <section aria-label={title}>
           {opened && (
             <dl className="detail-list admin-dialog-details">
-              <div>
-                <dt>{reserved ? '예약 이용기간' : '현재 이용기간'}</dt>
-                <dd>
-                  {target.startDate} ~ {target.endDate}
-                </dd>
-              </div>
+              {reserved && reservation?.estimatedStart ? (
+                <>
+                  <div>
+                    <dt>예상 시작일</dt>
+                    <dd>{reservation.startDate}</dd>
+                  </div>
+                  {reservation.fixedEnd && (
+                    <div>
+                      <dt>지정한 마지막 이용일</dt>
+                      <dd>{reservation.endDate}</dd>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div>
+                  <dt>{reserved ? '예약 이용기간' : '현재 이용기간'}</dt>
+                  <dd>
+                    {target.startDate} ~ {target.endDate}
+                  </dd>
+                </div>
+              )}
               {reserved ? (
                 <div>
                   <dt>예약 상품</dt>

@@ -7,6 +7,7 @@ import {
 } from './current.ts'
 import { parseMembershipProductTerms } from '../../src/domain/membershipProductTerms.ts'
 import {
+  addDays,
   MembershipPurchaseStartOverlap,
   SessionAdvancePurchaseBlocked,
   SessionPurchaseEndDateInvalid,
@@ -22,6 +23,7 @@ import {
   createPurchaseSalesTerms,
   createSessionPurchaseSalesTerms,
   parsePurchaseInput,
+  planSessionReservation,
   PURCHASE_START_OVERLAP_CODE,
   type PurchaseInput,
 } from '../../src/domain/membershipPurchase.ts'
@@ -31,11 +33,14 @@ import { commitBusinessMutation, OWN_MUTATION } from '../business/mutation.ts'
 import { isCancelledPurchasePeriod } from './cancelled-period.ts'
 import { monthlyHistoryClear } from './monthly-date-boundary.ts'
 import { effectivePeriodId, hasPendingReservation, requireNoPendingReservation } from './prepaid.ts'
-import { HAS_SCHEDULES, scheduleAt } from './schedules.ts'
+import { HAS_SCHEDULES, hasFutureMembershipSchedule, scheduleAt } from './schedules.ts'
 
 const PURCHASE_OPERATION = 'membership_purchase'
 const PURCHASE_DAY = 'observed.today'
-const CURRENT_MONTHLY_ACCESS = `(p.membership_type='months' AND p.status='active'
+const HAS_LEGACY_RESERVATION = hasFutureMembershipSchedule(PURCHASE_DAY)
+const CURRENT_RESERVABLE_ACCESS = `(p.status='active'
+  AND ((p.membership_type='sessions' AND p.sessions_ended_on IS NULL AND p.remaining_sessions>0)
+    OR p.membership_type='months')
   AND ${PURCHASE_DAY} BETWEEN p.start_date AND p.end_date
   AND (NOT ${HAS_SCHEDULES} OR ${scheduleAt(PURCHASE_DAY, 'id')} IS NOT NULL))`
 // 과거 기간과 출석은 현재 기간의 버전 변경 없이도 달라질 수 있으므로 조회와 예약에 같은 조건을 쓴다.
@@ -68,8 +73,8 @@ type PurchaseRow = {
   sessionsEndedOn?: string | null
   paused?: number
   pending?: number
+  legacyPending?: number
   canReserve?: number
-  currentScheduleEnd?: string | null
   attendanceFloor?: string | null
   productId?: string
   productName?: string
@@ -119,8 +124,8 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
           p.membership_type AS periodType, p.weekly_attendance_floor AS attendanceFloor,
           p.remaining_sessions AS remainingSessions, p.sessions_ended_on AS sessionsEndedOn,
           (p.status = 'active' AND p.sessions_ended_on IS NULL AND p.end_date >= ${PURCHASE_DAY} AND NOT (${NO_OPEN_PAUSE})) AS paused,
-          ${hasPendingReservation(PURCHASE_DAY)} AS pending, ${CURRENT_MONTHLY_ACCESS} AS canReserve,
-          coalesce(${scheduleAt(PURCHASE_DAY, 'end_date')},p.end_date) AS currentScheduleEnd
+          ${hasPendingReservation(PURCHASE_DAY)} AS pending, ${CURRENT_RESERVABLE_ACCESS} AS canReserve,
+          ${HAS_LEGACY_RESERVATION} AS legacyPending
           FROM members m CROSS JOIN (SELECT ? AS today) observed
           LEFT JOIN membership_periods p ON p.dojo_id = m.dojo_id AND p.member_id = m.id AND p.id = ${effectivePeriodId(PURCHASE_DAY)}
           WHERE m.dojo_id = ? AND m.id = ? AND ${CURRENT_MEMBER_ACTOR}`,
@@ -208,12 +213,18 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
           '휴회가 예약돼 있거나 진행 중이면 회원권을 추가 구매할 수 없습니다.',
           409,
         )
-      requireNoPendingReservation(member.pending === 1)
       const reserveNext = validated.reserveNext === true
-      if (reserveNext && (member.canReserve !== 1 || terms.type !== 'months'))
+      requireNoPendingReservation(member.pending === 1)
+      if (reserveNext && member.canReserve !== 1)
         throw new AuthError(
           'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED',
-          '이용 중인 개월권에 다음 개월권만 예약할 수 있습니다.',
+          '이용 중인 회원권에 다음 회원권을 예약할 수 있습니다.',
+          409,
+        )
+      if (reserveNext && member.legacyPending === 1)
+        throw new AuthError(
+          PURCHASE_START_OVERLAP_CODE,
+          '이미 시작 전 회원권 일정이 있습니다.',
           409,
         )
       if (
@@ -232,10 +243,25 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
         throw new AuthError('INVALID_INPUT', '실제 결제일을 확인해주세요.')
       const purchaseBase = membershipPurchaseBaseForProduct(period, terms.type, today)
       const sessionPurchase = validated.sessionPurchase
-      if (terms.type === 'sessions' && !sessionPurchase)
+      const sessionReservation = validated.sessionReservation
+      if (terms.type === 'sessions' && !(reserveNext ? sessionReservation : sessionPurchase))
         throw new AuthError('INVALID_INPUT', '횟수권 이용기간을 입력해주세요.')
-      if (terms.type === 'months' && sessionPurchase)
+      if (terms.type === 'months' && (sessionPurchase || sessionReservation))
         throw new AuthError('INVALID_INPUT', '개월권은 횟수권 이용기간과 횟수를 받지 않습니다.')
+      if (reserveNext && (terms.type === 'sessions' || member.periodType === 'sessions')) {
+        const schemaReady = await session
+          .prepare(
+            `SELECT 1 AS ready FROM sqlite_master
+             WHERE type='trigger' AND name='advance_reservation_on_session_end'`,
+          )
+          .first<number>('ready')
+        if (schemaReady !== 1)
+          throw new AuthError(
+            'MEMBERSHIP_RESERVATION_NOT_READY',
+            '횟수권 예약을 사용할 수 있는 상태인지 확인해주세요.',
+            503,
+          )
+      }
       const totalSessions = terms.type === 'sessions' ? terms.totalSessions : null
       const initialRemainingSessions = sessionPurchase?.initialRemainingSessions ?? totalSessions
       const initialRemainingReason = sessionPurchase?.initialRemainingReason ?? ''
@@ -247,10 +273,19 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
       )
         throw new AuthError('INVALID_INPUT', '초기 남은 횟수와 변경 사유를 확인해주세요.')
       const durationMonths = terms.type === 'months' ? terms.durationMonths : null
-      const reservationDates =
-        reserveNext && member.currentScheduleEnd && durationMonths !== null
-          ? planPrepaidMonthlyMembership(member.currentScheduleEnd, durationMonths)
-          : undefined
+      const reservationDates = (() => {
+        if (!reserveNext) return undefined
+        if (!member.endDate) throw new Error('현재 이용 종료일을 확인할 수 없습니다.')
+        try {
+          if (sessionReservation) return planSessionReservation(member.endDate, sessionReservation)
+          if (durationMonths !== null)
+            return planPrepaidMonthlyMembership(member.endDate, durationMonths)
+        } catch (error) {
+          if (error instanceof RangeError) throw new AuthError('INVALID_INPUT', error.message)
+          throw error
+        }
+        throw new Error('예약 이용기간을 확인할 수 없습니다.')
+      })()
       const startDate =
         reservationDates?.startDate ??
         validated.startDate ??
@@ -284,6 +319,15 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
             periodEndDate: monthlyDates.calculatedEndDate,
             daysDelta: monthlyDates.daysDelta,
           }
+        if (reservationDates)
+          return {
+            extending: false,
+            calculatedStartDate: reservationDates.startDate,
+            calculatedEndDate: reservationDates.endDate,
+            periodStartDate: reservationDates.startDate,
+            periodEndDate: reservationDates.endDate,
+            daysDelta: 0,
+          }
         if (!sessionPurchase) throw new Error('구매 기간을 확인할 수 없습니다.')
         try {
           return planMembershipPurchase(purchaseBase, sessionPurchase, today)
@@ -315,15 +359,25 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
           ? (member.periodId ?? null)
           : null
       const historyCondition = monthlyDates ? monthlyHistoryClear() : PURCHASE_HISTORY_CLEAR
+      const overlapStart =
+        reserveNext && member.periodType === 'sessions' ? addDays(today, 1) : startDate
       const historyBindings = monthlyDates
-        ? [null, startDate, today, sameDayException, member.periodId ?? null, startDate, startDate]
+        ? [
+            reserveNext ? member.periodId : null,
+            overlapStart,
+            today,
+            sameDayException,
+            member.periodId ?? null,
+            overlapStart,
+            overlapStart,
+          ]
         : [
-            plan.calculatedStartDate,
-            null,
-            plan.calculatedStartDate,
-            null,
+            reserveNext ? overlapStart : plan.calculatedStartDate,
+            reserveNext ? member.periodId : null,
+            reserveNext ? overlapStart : plan.calculatedStartDate,
+            reserveNext ? member.periodId : null,
             terms.type,
-            plan.calculatedStartDate,
+            reserveNext ? overlapStart : plan.calculatedStartDate,
           ]
       const historyResults = await session.batch<PurchaseRow>([
         session.prepare(`SELECT ${CURRENT_MEMBER_ACTOR} AS allowed`).bind(...authority),
@@ -376,8 +430,12 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
       const changeId = crypto.randomUUID()
       const termsJson =
         durationMonths === null
-          ? createSessionPurchaseSalesTerms(product.salesTerms)
-          : createPurchaseSalesTerms({ durationMonths, salesTerms: product.salesTerms })
+          ? createSessionPurchaseSalesTerms(product.salesTerms, sessionReservation)
+          : createPurchaseSalesTerms({
+              durationMonths,
+              salesTerms: product.salesTerms,
+              reserved: reserveNext,
+            })
       const condition = {
         ...reservationDay(today, clock),
         sql: `EXISTS (SELECT 1 FROM members m CROSS JOIN (SELECT ? AS today) observed
@@ -388,7 +446,7 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
             AND NOT  ${hasPendingReservation(PURCHASE_DAY)}
             AND ${
               reserveNext
-                ? `${CURRENT_MONTHLY_ACCESS} AND ${NO_OPEN_PAUSE}`
+                ? `${CURRENT_RESERVABLE_ACCESS} AND NOT ${HAS_LEGACY_RESERVATION} AND ${NO_OPEN_PAUSE}`
                 : `NOT (p.status IS 'active' AND p.sessions_ended_on IS NULL AND p.end_date >= ${PURCHASE_DAY})`
             }
             AND ${historyCondition})`,
