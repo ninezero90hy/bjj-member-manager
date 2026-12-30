@@ -2417,7 +2417,9 @@ async function verifyPurchaseCancellation(
   await expect(sessionsTab).toHaveCount(sessionPurchase ? 1 : 0)
   if (sessionPurchase) {
     await sessionsTab.click()
-    await expect(historyPanel.getByText('현재 남은 횟수', { exact: true })).toBeVisible()
+    await expect(
+      historyPanel.getByRole('table', { name: '횟수권 통합 이력', exact: true }),
+    ).toBeVisible()
     await purchaseTab.click()
   }
   const open = historyPanel.getByRole('button', { name: title, exact: true })
@@ -2728,8 +2730,12 @@ test('현재 횟수권의 명목 초과와 0회 저장 요청 및 이력을 확�
     await expect(sessionsTab).toBeInViewport()
     await expect(sessionsTab).toHaveAttribute('aria-selected', 'true')
     const panel = page.getByRole('tabpanel', { name: '횟수권 통합 이력', exact: true })
-    await expect(panel.getByText('0회', { exact: true }).first()).toBeVisible()
-    await expect(panel.getByText('현재 이용기간', { exact: true })).toBeVisible()
+    await expect(
+      page
+        .getByRole('region', { name: '회원 요약', exact: true })
+        .getByText('0회', { exact: true }),
+    ).toBeVisible()
+    await expect(panel.getByText('현재 이용기간', { exact: true })).toHaveCount(0)
     await expect(table).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
@@ -8108,8 +8114,14 @@ for (const method of ['예약 구매', '만료 후 구매'] as const) {
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 844 })
       await panel.scrollIntoViewIfNeeded()
-      await expect(panel.getByRole('term')).toHaveText(['현재 남은 횟수', '현재 이용기간'])
-      await expect(panel.getByRole('definition')).toHaveText(['1회', '2026-11-01 ~ 2026-11-30'])
+      const summary = page.getByRole('region', { name: '회원 요약', exact: true })
+      await expect(
+        summary.getByRole('heading', { name: '현재 이용기간', exact: true }),
+      ).toBeVisible()
+      for (const value of ['2026-11-01', '2026-11-30', '1회']) {
+        await expect(summary.getByText(value, { exact: true })).toBeVisible()
+      }
+      await expect(panel.getByText(/현재 남은 횟수|현재 이용기간/)).toHaveCount(0)
       await expect(panel.getByText(method, { exact: true })).toHaveCount(1)
       await expect(row.getByRole('cell', { name: method, exact: true })).toBeInViewport()
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(

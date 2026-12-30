@@ -1001,13 +1001,11 @@ function buildSessionHistoryRows(
 function SessionMembershipHistory({
   rows,
   anchorPrefix,
-  membership,
   authenticated,
 }: {
   rows: SessionHistoryRow[]
   anchorPrefix: string
   authenticated: boolean
-  membership?: ManagedMember['membership']
 }) {
   const additionalColumns = authenticated
     ? [
@@ -1016,30 +1014,16 @@ function SessionMembershipHistory({
       ]
     : [{ heading: '변경 내용', value: previewSessionDetails, wrap: true }]
   return (
-    <>
-      {membership?.terms?.type === 'sessions' && (
-        <dl className="session-history-summary">
-          <div>
-            <dt>현재 남은 횟수</dt>
-            <dd>{membership.terms.remainingSessions}회</dd>
-          </div>
-          <div>
-            <dt>현재 이용기간</dt>
-            <dd>{formatPeriod(membership.startDate, membership.endDate)}</dd>
-          </div>
-        </dl>
-      )}
-      <HistoryTable
-        title="횟수권 통합 이력"
-        rows={rows}
-        columns={[
-          ...sessionHistoryColumns.slice(0, 3),
-          ...additionalColumns,
-          ...sessionHistoryColumns.slice(-2),
-        ]}
-        rowAnchor={(row) => `${anchorPrefix}-${row.id}`}
-      />
-    </>
+    <HistoryTable
+      title="횟수권 통합 이력"
+      rows={rows}
+      columns={[
+        ...sessionHistoryColumns.slice(0, 3),
+        ...additionalColumns,
+        ...sessionHistoryColumns.slice(-2),
+      ]}
+      rowAnchor={(row) => `${anchorPrefix}-${row.id}`}
+    />
   )
 }
 
@@ -1565,7 +1549,6 @@ function ScopedMemberHistoryPanel({
                 rows={sessionRows}
                 anchorPrefix={prefix}
                 authenticated={authenticated}
-                membership={managedMember?.membership}
               />
             )}
           </HistoryGroup>
