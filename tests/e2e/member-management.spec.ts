@@ -8105,11 +8105,17 @@ for (const method of ['예약 구매', '만료 후 구매'] as const) {
     const row = panel.getByRole('row').filter({ hasText: '가상 10회권' })
     await expect(row.getByRole('cell').nth(1)).toHaveText(method)
     await expect(row).toContainText('2026-11-01 ~ 2026-11-30')
-    await page.setViewportSize({ width: 390, height: 844 })
-    await panel.scrollIntoViewIfNeeded()
-    await expect(panel.getByRole('definition').filter({ hasText: method })).toBeInViewport()
-    await expect(row.getByRole('cell', { name: method, exact: true })).toBeInViewport()
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      await panel.scrollIntoViewIfNeeded()
+      await expect(panel.getByRole('term')).toHaveText(['현재 남은 횟수', '현재 이용기간'])
+      await expect(panel.getByRole('definition')).toHaveText(['1회', '2026-11-01 ~ 2026-11-30'])
+      await expect(panel.getByText(method, { exact: true })).toHaveCount(1)
+      await expect(row.getByRole('cell', { name: method, exact: true })).toBeInViewport()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      )
+    }
   })
 }
 

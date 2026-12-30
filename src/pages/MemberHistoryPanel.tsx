@@ -1009,9 +1009,6 @@ function SessionMembershipHistory({
   authenticated: boolean
   membership?: ManagedMember['membership']
 }) {
-  const currentPurchase = rows.find(
-    (row) => row.periodId === membership?.id && row.hasPurchaseMethod,
-  )
   const additionalColumns = authenticated
     ? [
         ...sessionHistoryColumns.slice(3, -2),
@@ -1022,12 +1019,6 @@ function SessionMembershipHistory({
     <>
       {membership?.terms?.type === 'sessions' && (
         <dl className="session-history-summary">
-          {currentPurchase && (
-            <div>
-              <dt>구매 방식</dt>
-              <dd>{currentPurchase.title}</dd>
-            </div>
-          )}
           <div>
             <dt>현재 남은 횟수</dt>
             <dd>{membership.terms.remainingSessions}회</dd>
