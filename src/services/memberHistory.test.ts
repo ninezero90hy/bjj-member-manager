@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MemberHistory } from '../domain/types'
-import { parseManagedHistory } from './memberHistory'
+import { parseManagedHistory, readSalesTermsSnapshot } from './memberHistory'
 
 const recording = {
   recordedBy: '가상 관리자',
@@ -95,6 +95,31 @@ const history: MemberHistory = {
     },
   ],
 }
+
+describe('횟수권 구매 당시 처리 구분', () => {
+  const snapshot = (fields: Record<string, unknown>) =>
+    readSalesTermsSnapshot(
+      JSON.stringify({ ...termsFields, version: 'calendar-sessions-v1', ...fields }),
+    )
+
+  it('기존 기록과 잘못된 표시는 만료 후 구매로 추정하지 않는다', () => {
+    expect(snapshot({}).purchaseOrigin).toBeUndefined()
+    expect(snapshot({ purchasedAfterExpiry: 'true' }).purchaseOrigin).toBeUndefined()
+    expect(snapshot({ purchasedAfterExpiry: true }).purchaseOrigin).toEqual({ kind: 'afterExpiry' })
+  })
+
+  it('예약 약정은 검증한 값만 사용한다', () => {
+    const term = { mode: 'months', value: 12 }
+    expect(snapshot({ reservationTerm: term }).purchaseOrigin).toEqual({
+      kind: 'reservedSessions',
+      term,
+    })
+    expect(snapshot({ reservationTerm: { ...term, value: 13 } }).purchaseOrigin).toBeUndefined()
+    expect(
+      readSalesTermsSnapshot(JSON.stringify({ ...termsFields, reserved: true })).purchaseOrigin,
+    ).toEqual({ kind: 'reservedMonths' })
+  })
+})
 
 describe('인증된 회원 이력 검증', () => {
   it('이관 구매의 미확인 구매일과 기록 시각 및 확인되지 않은 판매 조건을 구분한다', () => {

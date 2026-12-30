@@ -327,6 +327,14 @@ export type MembershipPurchasePeriod = Pick<
 > &
   MembershipSessionBalance
 
+/** 일반 재구매는 소진일이 기록됐거나 포함 종료일이 지난 미환불 계약에서 허용한다. */
+export function hasEndedForRepurchase(
+  period: MembershipPurchasePeriod | undefined,
+  today: string,
+): boolean {
+  return period?.status === 'active' && (Boolean(period.sessionsEndedOn) || period.endDate < today)
+}
+
 /** 기간 시작 후 잔여가 소진된 횟수권은 같은 기간으로 연장하지 않는다. */
 export function isExhaustedSessionPurchasePeriod(
   membership: MembershipPurchasePeriod | undefined,

@@ -4,6 +4,7 @@
 
 .session-history-summary dd {
   margin: 0;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
@@ -15,12 +16,15 @@
 }
 
 .session-history-summary {
-  gap: 8px 24px;
-  margin: 0 0 16px;
+  gap: 6px 24px;
+  margin: 0 0 12px;
+  padding: 12px 16px;
+  background: var(--ui-muted);
+  border-radius: var(--ui-radius);
 }
 
 .session-history-summary > div {
-  gap: 8px;
+  gap: 2px 8px;
 }
 
 .payment-history-actions {

@@ -5,11 +5,28 @@ import {
   defaultMembershipPurchaseStart,
   MembershipPurchaseStartOverlap,
   SessionAdvancePurchaseBlocked,
+  hasEndedForRepurchase,
   membershipPurchaseBaseForProduct,
   membershipPurchaseIsPaused,
   planMembershipPurchase,
   seoulDateAt,
 } from './membership'
+it('횟수권 만료 후 구매는 소진 기록이나 마지막 이용일 경과를 근거로 구분한다', () => {
+  const period = {
+    startDate: '2026-10-01',
+    endDate: '2026-10-31',
+    status: 'active',
+    terms: { type: 'sessions', remainingSessions: 0 },
+  } as const
+  expect(hasEndedForRepurchase(period, period.endDate)).toBe(false)
+  expect(hasEndedForRepurchase(period, '2026-11-01')).toBe(true)
+  expect(hasEndedForRepurchase({ ...period, sessionsEndedOn: '2026-10-10' }, '2026-10-10')).toBe(
+    true,
+  )
+  expect(hasEndedForRepurchase({ ...period, status: 'refunded' }, '2026-11-01')).toBe(false)
+  expect(hasEndedForRepurchase(undefined, '2026-11-01')).toBe(false)
+})
+
 const examples: [string, number, string][] = [
   ['2026-10-02', 1, '2026-11-01'],
   ['2026-10-02', 3, '2027-01-01'],

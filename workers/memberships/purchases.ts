@@ -11,6 +11,7 @@ import {
   MembershipPurchaseStartOverlap,
   SessionAdvancePurchaseBlocked,
   SessionPurchaseEndDateInvalid,
+  hasEndedForRepurchase,
   membershipPurchaseBaseForProduct,
   type MembershipPurchasePeriod,
   planMembershipPurchase,
@@ -227,12 +228,8 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
           '이미 시작 전 회원권 일정이 있습니다.',
           409,
         )
-      if (
-        !reserveNext &&
-        period?.status === 'active' &&
-        period.endDate >= today &&
-        !period.sessionsEndedOn
-      )
+      const purchasedAfterExpiry = !reserveNext && hasEndedForRepurchase(period, today)
+      if (!reserveNext && period?.status === 'active' && !purchasedAfterExpiry)
         throw new AuthError(
           'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED',
           '등록된 회원권의 이용이 종료된 뒤 새 회원권을 구매할 수 있습니다.',
@@ -430,7 +427,10 @@ export function createMembershipPurchaseStore(database: D1Database, clock?: Test
       const changeId = crypto.randomUUID()
       const termsJson =
         durationMonths === null
-          ? createSessionPurchaseSalesTerms(product.salesTerms, sessionReservation)
+          ? createSessionPurchaseSalesTerms(product.salesTerms, {
+              reservationTerm: sessionReservation,
+              purchasedAfterExpiry,
+            })
           : createPurchaseSalesTerms({
               durationMonths,
               salesTerms: product.salesTerms,

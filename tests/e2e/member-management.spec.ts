@@ -27,6 +27,7 @@ import type {
 import { parseMembershipSessionAdjustment } from '../../src/domain/membershipSessionAdjustment.ts'
 import {
   createPurchaseSalesTerms,
+  createSessionPurchaseSalesTerms,
   parsePurchaseInput,
   type PurchaseInput,
 } from '../../src/domain/membershipPurchase.ts'
@@ -8043,6 +8044,74 @@ test('#259 이력 기준 검증 · 현재 개월권이어도 이전 횟수권을
   await expect(adjustment).toContainText('2026-11-01 ~ 2026-11-30')
   await expect(adjustment).not.toContainText(/이전 ·|현재 ·/)
 })
+
+for (const method of ['예약 구매', '만료 후 구매'] as const) {
+  test(`#379 같은 이용기간도 구매 당시의 방식으로 구분한다 · ${method}`, async ({ page }) => {
+    const membership = previousPurchasePeriod('sessions', '2026-11-30')
+    const current: ManagedMember = {
+      ...member,
+      status: 'active',
+      membership,
+      currentPeriodVersion: 1,
+    }
+    const history: MemberHistory = {
+      branchId: current.branchId,
+      memberId: current.id,
+      periods: [
+        {
+          id: membership.id,
+          type: 'sessions',
+          startDate: membership.startDate,
+          endDate: membership.endDate,
+          status: 'active',
+        },
+      ],
+      purchases: [
+        {
+          id: 'session-purchase',
+          periodId: membership.id,
+          productName: '가상 10회권',
+          durationMonths: null,
+          totalSessions: 10,
+          initialRemainingSessions: 10,
+          initialRemainingReason: '',
+          calculatedStartDate: membership.startDate,
+          calculatedEndDate: membership.endDate,
+          purchasedAt: '2026-11-01T00:00:00.000Z',
+          recordedAt: '2026-11-01T00:00:00.000Z',
+          recordedById: 'synthetic-admin',
+          recordedBy: '가상 관리자',
+          salesTerms: '',
+          salesTermsSnapshotJson: createSessionPurchaseSalesTerms('', {
+            reservationTerm: method === '예약 구매' ? { mode: 'days', value: 30 } : undefined,
+            purchasedAfterExpiry: method === '만료 후 구매',
+          }),
+        },
+      ],
+      payments: [],
+      refunds: [],
+      pauses: [],
+      changes: [],
+    }
+    await mockPurchaseDetail(page, () => ({ current, today: '2026-11-10' }))
+    await page.route(`**/members/${current.id}/history`, (route) =>
+      route.fulfill({ json: history }),
+    )
+    await page.goto(`/admin/suwon/members/${current.id}`)
+    await openMembershipHistory(page)
+    const name = '횟수권 통합 이력'
+    await page.getByRole('tab', { name, exact: true }).click()
+    const panel = page.getByRole('tabpanel', { name, exact: true })
+    const row = panel.getByRole('row').filter({ hasText: '가상 10회권' })
+    await expect(row.getByRole('cell').nth(1)).toHaveText(method)
+    await expect(row).toContainText('2026-11-01 ~ 2026-11-30')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await panel.scrollIntoViewIfNeeded()
+    await expect(panel.getByRole('definition').filter({ hasText: method })).toBeInViewport()
+    await expect(row.getByRole('cell', { name: method, exact: true })).toBeInViewport()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  })
+}
 
 test('#259 이력 기준 검증 · 기록이 없으면 현재 횟수권이어도 탭을 숨긴다', async ({ page }) => {
   const profile: ManagedMember = {

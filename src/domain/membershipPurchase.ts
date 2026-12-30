@@ -212,11 +212,18 @@ export function createPurchaseSalesTerms(product: {
 /** 횟수권 구매가 확정한 날짜 기준과 약정 혜택을 이력 설명으로 보존한다. */
 export function createSessionPurchaseSalesTerms(
   salesTerms: string,
-  reservationTerm?: SessionReservationTerm,
+  {
+    reservationTerm,
+    purchasedAfterExpiry,
+  }: {
+    reservationTerm?: SessionReservationTerm
+    purchasedAfterExpiry: boolean
+  },
 ): string {
   return JSON.stringify({
     version: 'calendar-sessions-v1',
     ...(reservationTerm ? { reservationTerm } : {}),
+    ...(purchasedAfterExpiry ? { purchasedAfterExpiry } : {}),
     durationUnit: 'session',
     weekendHolidayAutoExtension: false,
     minimumDaysGuaranteed: false,

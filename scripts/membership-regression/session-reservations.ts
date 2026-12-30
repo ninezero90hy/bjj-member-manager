@@ -107,6 +107,41 @@ export async function verifySessionReservations(fixture: PrepaidFixture, months:
     }
   }
 
+  for (const ending of ['exhausted', 'expired', 'refunded'] as const) {
+    const member = await addMember()
+    await startCurrent(member)
+    const start = ending === 'expired' ? NEXT_START : EARLY_START
+    const purchaseDay = ending === 'exhausted' ? LAST_USE : start
+
+    if (ending === 'exhausted') await kiosk(member, await device(), atNoon(LAST_USE))
+    if (ending === 'refunded')
+      await responseBody(
+        await send(member, '/refunds', LAST_USE, {
+          ...(await fixture.versions(member, LAST_USE)),
+          refundDate: LAST_USE,
+          reason: '가상 환불',
+        }),
+      )
+    await buy(member, nextSessions, purchaseDay, {
+      sessionPurchase: { startDate: start, endDate: addDays(start, 29) },
+    })
+
+    const [original, replacement] = await purchaseRows(member)
+    const source = (id: string) =>
+      database
+        .prepare(
+          "SELECT json_extract(sales_terms_snapshot_json, '$.purchasedAfterExpiry') AS afterExpiry FROM membership_purchases WHERE id=?",
+        )
+        .bind(id)
+        .first<number | null>('afterExpiry')
+    assert.equal(await source(original.id), null, '최초 구매는 만료 후 구매로 표시하지 않는다.')
+    assert.equal(
+      await source(replacement.id),
+      ending === 'refunded' ? null : 1,
+      ending + ' 후 일반 구매 당시의 처리 구분을 보존한다.',
+    )
+  }
+
   for (const [base, target] of [
     [currentSessions, months],
     [months, nextSessions],

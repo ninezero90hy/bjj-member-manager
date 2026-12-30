@@ -6,7 +6,6 @@ import { BusinessStatusBadge, type BusinessStatusTone } from '../components/ui/b
 import { MembershipPauseResolutionPanel } from './MembershipPauseResolutionPanel'
 import { MembershipPurchaseCancellationDialog } from './MembershipPurchaseCancellationDialog'
 import { membershipPurchaseIsPaused } from '../domain/membership'
-import { parseSessionReservationTerm } from '../domain/membershipPurchase'
 import type { ManagedMember } from '../domain/memberManagement'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode, RefObject } from 'react'
@@ -480,20 +479,22 @@ function formatSessions(count: number | undefined) {
 }
 
 function reservationPurchaseTerms(purchase: MembershipPurchaseHistory) {
-  try {
-    const terms: unknown = JSON.parse(purchase.salesTermsSnapshotJson ?? '{}')
-    if (!terms || typeof terms !== 'object') return undefined
-    if ('reservationTerm' in terms) {
-      const term = parseSessionReservationTerm(terms.reservationTerm)
-      if (term.mode === 'fixed') return { label: '마지막 이용일 지정', fixed: true }
-      return { label: term.value + (term.mode === 'months' ? '개월' : '일'), fixed: false }
-    }
-    if ('reserved' in terms && terms.reserved === true && purchase.durationMonths !== null)
-      return { label: purchase.durationMonths + '개월', fixed: false }
-  } catch {
-    return undefined
-  }
-  return undefined
+  const origin = purchase.purchaseOrigin
+  if (origin?.kind === 'reservedMonths' && purchase.durationMonths !== null)
+    return { label: purchase.durationMonths + '개월', fixed: false }
+  if (origin?.kind !== 'reservedSessions') return undefined
+  const { term } = origin
+  if (term.mode === 'fixed') return { label: '마지막 이용일 지정', fixed: true }
+  return { label: term.value + (term.mode === 'months' ? '개월' : '일'), fixed: false }
+}
+
+function sessionPurchaseDetails(purchase: MembershipPurchaseHistory) {
+  if (purchase.cancellation) return { title: '취소됨' }
+  if (purchase.purchaseOrigin?.kind === 'reservedSessions')
+    return { title: '예약 구매', hasPurchaseMethod: true }
+  if (purchase.purchaseOrigin?.kind === 'afterExpiry')
+    return { title: '만료 후 구매', hasPurchaseMethod: true }
+  return { title: '구매·연장' }
 }
 
 function purchasePeriodDates(
@@ -730,6 +731,7 @@ function PurchaseHistory({
 }
 
 type SessionHistoryRow = {
+  hasPurchaseMethod?: boolean
   id: string
   title: string
   periodId: string
@@ -754,8 +756,15 @@ type SessionHistoryRow = {
 }
 const sessionHistoryColumns: HistoryColumn<SessionHistoryRow>[] = [
   { heading: '상품명', value: (row) => row.productName ?? '—', wrap: true },
+  {
+    heading: '처리',
+    value: (row) => (
+      <BusinessStatusBadge tone={row.hasPurchaseMethod ? 'info' : 'neutral'}>
+        {row.title}
+      </BusinessStatusBadge>
+    ),
+  },
   { heading: '이용기간', value: (row) => row.periodLabel ?? '—' },
-  { heading: '처리', value: (row) => <BusinessStatusBadge>{row.title}</BusinessStatusBadge> },
   { heading: '총 횟수', value: (row) => formatSessions(row.totalSessions) },
   { heading: '초기 횟수', value: (row) => formatSessions(row.initialSessions) },
   { heading: '변경 전 잔여', value: (row) => formatSessions(row.beforeSessions) },
@@ -852,7 +861,7 @@ function buildSessionHistoryRows(
         id: purchase.id,
         periodId: purchase.periodId,
         productName: purchase.productName,
-        title: purchase.cancellation ? '취소됨' : '구매·연장',
+        ...sessionPurchaseDetails(purchase),
         totalSessions: purchase.totalSessions,
         initialSessions: purchase.initialRemainingSessions,
         afterPeriod: purchasePeriodDates(
@@ -1000,6 +1009,9 @@ function SessionMembershipHistory({
   authenticated: boolean
   membership?: ManagedMember['membership']
 }) {
+  const currentPurchase = rows.find(
+    (row) => row.periodId === membership?.id && row.hasPurchaseMethod,
+  )
   const additionalColumns = authenticated
     ? [
         ...sessionHistoryColumns.slice(3, -2),
@@ -1010,6 +1022,12 @@ function SessionMembershipHistory({
     <>
       {membership?.terms?.type === 'sessions' && (
         <dl className="session-history-summary">
+          {currentPurchase && (
+            <div>
+              <dt>구매 방식</dt>
+              <dd>{currentPurchase.title}</dd>
+            </div>
+          )}
           <div>
             <dt>현재 남은 횟수</dt>
             <dd>{membership.terms.remainingSessions}회</dd>
