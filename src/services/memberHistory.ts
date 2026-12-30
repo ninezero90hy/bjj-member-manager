@@ -1,4 +1,5 @@
 import { addDays } from '../domain/membership'
+import { parseSessionReservationTerm } from '../domain/membershipPurchase'
 import type {
   HistoryRecording,
   AttendanceSessionHistory,
@@ -44,6 +45,22 @@ function recording(value: unknown): HistoryRecording {
   }
 }
 
+function purchaseOrigin(
+  terms: Record<string, unknown>,
+): MembershipPurchaseHistory['purchaseOrigin'] {
+  if (terms.version === 'calendar-months-v1' && terms.reserved === true)
+    return { kind: 'reservedMonths' }
+  if (terms.version !== 'calendar-sessions-v1') return undefined
+  if ('reservationTerm' in terms) {
+    try {
+      return { kind: 'reservedSessions', term: parseSessionReservationTerm(terms.reservationTerm) }
+    } catch {
+      return undefined
+    }
+  }
+  if (terms.purchasedAfterExpiry === true) return { kind: 'afterExpiry' }
+}
+
 /** 구매 당시 판매 조건의 원문을 보존하면서 화면에서 쓰는 달력 기준 필드를 검증한다. */
 export function readSalesTermsSnapshot(value: unknown) {
   const serialized = text(value)
@@ -76,6 +93,7 @@ export function readSalesTermsSnapshot(value: unknown) {
     throw new Error(INVALID_HISTORY)
   return {
     version: text(terms.version),
+    purchaseOrigin: purchaseOrigin(terms),
     description: terms.description,
     startDayIncluded: terms.startDayIncluded,
     weekendHolidayAutoExtension: terms.weekendHolidayAutoExtension,
@@ -87,16 +105,23 @@ function purchaseMetadata(
   value: unknown,
 ): Pick<
   MembershipPurchaseHistory,
-  'salesTermsSnapshotJson' | 'cancellation' | 'weeklyAttendanceDays' | 'endDateReason'
+  | 'salesTermsSnapshotJson'
+  | 'purchaseOrigin'
+  | 'cancellation'
+  | 'weeklyAttendanceDays'
+  | 'endDateReason'
 > {
   const entry = record(value)
   const serialized = text(entry.salesTermsSnapshotJson)
-  readSalesTermsSnapshot(serialized)
+  const snapshot = readSalesTermsSnapshot(serialized)
   const weeklyAttendanceDays =
     entry.weeklyAttendanceDays === undefined ? null : nullableInteger(entry.weeklyAttendanceDays, 1)
   if (weeklyAttendanceDays !== null && weeklyAttendanceDays > 7) throw new Error(INVALID_HISTORY)
   const metadata = {
     salesTermsSnapshotJson: serialized,
+    ...('purchaseOrigin' in snapshot && snapshot.purchaseOrigin
+      ? { purchaseOrigin: snapshot.purchaseOrigin }
+      : {}),
     ...(entry.endDateReason ? { endDateReason: text(entry.endDateReason) } : {}),
     ...(weeklyAttendanceDays === null ? {} : { weeklyAttendanceDays }),
   }

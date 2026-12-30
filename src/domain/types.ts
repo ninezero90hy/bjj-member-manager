@@ -1,3 +1,5 @@
+import type { SessionReservationTerm } from './membership.ts'
+
 export type MembershipStatus = 'active' | 'expired' | 'paused' | 'upcoming' | 'none' | 'refunded'
 
 export type MembershipPauseInterval = { startDate: string; endDate: string }
@@ -81,6 +83,10 @@ export type MembershipPurchaseHistory = {
   salesTerms: string
   purchasedAt: string | null
   salesTermsSnapshotJson?: string
+  purchaseOrigin?:
+    | { kind: 'afterExpiry' }
+    | { kind: 'reservedMonths' }
+    | { kind: 'reservedSessions'; term: SessionReservationTerm }
   endDateReason?: string
   weeklyAttendanceDays?: number
   cancellation?: {

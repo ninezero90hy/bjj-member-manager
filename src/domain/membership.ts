@@ -327,6 +327,14 @@ export type MembershipPurchasePeriod = Pick<
 > &
   MembershipSessionBalance
 
+/** 일반 재구매는 소진일이 기록됐거나 포함 종료일이 지난 미환불 계약에서 허용한다. */
+export function hasEndedForRepurchase(
+  period: MembershipPurchasePeriod | undefined,
+  today: string,
+): boolean {
+  return period?.status === 'active' && (Boolean(period.sessionsEndedOn) || period.endDate < today)
+}
+
 /** 기간 시작 후 잔여가 소진된 횟수권은 같은 기간으로 연장하지 않는다. */
 export function isExhaustedSessionPurchasePeriod(
   membership: MembershipPurchasePeriod | undefined,
@@ -650,4 +658,24 @@ export function planMonthlyPurchaseDates(
 export function planPrepaidMonthlyMembership(currentEndDate: string, durationMonths: number) {
   const startDate = addDays(currentEndDate, 1)
   return { startDate, endDate: calculateMembershipEndDate(startDate, durationMonths) }
+}
+
+export type SessionReservationTerm =
+  | { mode: 'days'; value: number }
+  | { mode: 'months'; value: number }
+  | { mode: 'fixed'; endDate: string }
+
+/** 이전 기간의 포함 종료일 다음 날부터 구매 시 약정한 조건을 적용한다. */
+export function planSessionReservation(currentEndDate: string, term: SessionReservationTerm) {
+  const startDate = addDays(currentEndDate, 1)
+  if (term.mode === 'fixed') {
+    if (term.endDate < startDate)
+      throw new RangeError('마지막 이용일은 예상 시작일보다 앞설 수 없습니다.')
+    return { startDate, endDate: term.endDate }
+  }
+  const endDate =
+    term.mode === 'days'
+      ? addDays(startDate, term.value - 1)
+      : calculateMembershipEndDate(startDate, term.value)
+  return { startDate, endDate }
 }

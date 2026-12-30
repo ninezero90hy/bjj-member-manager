@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { addDays } from '../../src/domain/membership.ts'
 import { expectUnchanged } from './businessState.ts'
 import {
   atNoon,
@@ -15,7 +16,7 @@ const unavailable = 'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED'
 const paused = 'MEMBERSHIP_PAUSED'
 const withdrawn = 'MEMBER_WITHDRAWN'
 
-// 현재권, 준비할 상태, 조회 상태, 다음 개월권 요청의 기대 결과. 다음 횟수권은 항상 차단한다.
+// 같은 현재권 상태에서 다음 개월권과 횟수권의 자격을 각각 검증한다.
 const cases = [
   ['none', 'none', 'none', unavailable],
   ['none', 'withdrawn', 'withdrawn', withdrawn],
@@ -27,7 +28,7 @@ const cases = [
   ['months', 'refunded', 'refunded', unavailable],
   ['months', 'withdrawn', 'withdrawn', withdrawn],
   ['months', 'reserved', 'active', 'MEMBERSHIP_RESERVATION_PENDING'],
-  ['sessions', 'active', 'active', unavailable],
+  ['sessions', 'active', 'active', 'allow'],
   ['sessions', 'upcoming', 'upcoming', unavailable],
   ['sessions', 'paused', 'paused', paused],
   ['sessions', 'scheduled', 'active', paused],
@@ -152,38 +153,6 @@ async function prepareMember(fixture: PrepaidFixture, offers: Offers, scenario: 
   return member
 }
 
-async function assertSingleReservation(fixture: PrepaidFixture, member: Customer, offer: Product) {
-  const { database, profile, buy, purchaseRows } = fixture
-  const original = await profile(member, today)
-  const prior = await purchaseRows(member)
-  assert.equal(prior.length, 1)
-  await buy(member, offer, today, { reserveNext: true })
-  const current = await profile(member, today)
-  assert.deepEqual(current.membership, original.membership)
-  const reservation = current.reservation
-  assert(reservation?.type === 'membership')
-  assert.deepEqual([reservation.startDate, reservation.endDate], [NEXT_START, '2027-05-31'])
-  const payments = await purchaseRows(member)
-  assert.equal(payments.length, 2)
-  assert.deepEqual(payments[0], prior[0])
-  assert.equal(payments[1].periodId, reservation.periodId)
-  assert.equal(payments[1].productId, offer.id)
-  for (const table of [
-    'membership_periods',
-    'membership_schedules',
-    'membership_purchases',
-    'payments',
-  ]) {
-    const count = await database
-      .prepare(`SELECT count(*) AS n FROM ${table} WHERE member_id=?`)
-      .bind(member.id)
-      .first<number>('n')
-    assert.equal(count, 2, table)
-  }
-  return payments[1]
-}
-
-/** 조회 상태를 먼저 검증한 뒤 화면에서 선택할 수 없는 상품도 예약 API에 직접 요청한다. */
 export async function verifyPrepaidMemberStates(fixture: PrepaidFixture) {
   const sessionProduct = await fixture.products.create(
     fixture.actor,
@@ -203,28 +172,26 @@ export async function verifyPrepaidMemberStates(fixture: PrepaidFixture) {
     const [kind, state, , expected] = scenario
     const label = `${kind}/${state}`
     try {
-      const member = await prepareMember(fixture, offers, scenario)
-      // 유일한 허용 요청은 회원 상태를 바꾸므로 같은 회원의 횟수권 거절부터 확인한다.
       for (const target of ['sessions', 'months'] as const) {
         const key = `${label} → ${target}`
         checked.add(key)
-        const shouldAllow = expected === 'allow' && target === 'months'
-        if (shouldAllow) {
-          const saved = await assertSingleReservation(fixture, member, offers.next)
-          console.log(
-            '#370 상태',
-            key,
-            '허용',
-            saved.startDate,
-            saved.endDate,
-            '구매·결제 각 1건 추가',
-          )
+        const member = await prepareMember(fixture, offers, scenario)
+        const offer = target === 'months' ? offers.next : offers.sessions
+        const changes =
+          target === 'months'
+            ? { reserveNext: true }
+            : { reserveNext: true, sessionReservation: { mode: 'days', value: 30 } }
+        if (expected === 'allow') {
+          await fixture.buy(member, offer, today, changes)
+          const saved = await fixture.profile(member, today)
+          assert.equal(saved.reservation?.type, 'membership')
+          assert(saved.membership)
+          assert.equal(saved.reservation.startDate, addDays(saved.membership.endDate, 1))
           allowed += 1
           continue
         }
-        const offer = target === 'months' ? offers.next : offers.sessions
-        const input = await fixture.purchaseBody(member, offer, today, { reserveNext: true })
-        const code = expected === 'allow' ? unavailable : expected
+        const input = await fixture.purchaseBody(member, offer, today, changes)
+        const code = expected
         const result = await expectUnchanged(
           fixture.database,
           key,
@@ -240,7 +207,7 @@ export async function verifyPrepaidMemberStates(fixture: PrepaidFixture) {
     }
   }
   assert.equal(checked.size, 38)
-  assert.equal(allowed, 1)
+  assert.equal(allowed, 4)
   console.log(
     `#370 회원 상태별 예약 ${checked.size}건 통과 · 허용 ${allowed}건, 정상 차단 ${checked.size - allowed}건. 횟수권 신규 휴회 2건 별도 차단.`,
   )

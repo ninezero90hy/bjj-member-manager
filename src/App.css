@@ -3579,3 +3579,106 @@ p.admin-info-notice.field-hint {
     align-items: stretch;
   }
 }
+
+.purchase-reservation-modes {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--admin-field-surface);
+}
+
+.purchase-reservation-modes[aria-invalid='true'] {
+  outline: 1px solid color-mix(in srgb, var(--ui-destructive) 72%, transparent);
+  outline-offset: -1px;
+  background: color-mix(in srgb, var(--ui-destructive) 4%, var(--admin-field-surface));
+}
+
+.admin-action-dialog-body .purchase-reservation-method-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 8px 0 0;
+  color: var(--ui-destructive);
+  font-size: 13px;
+  line-height: 18px;
+  word-break: keep-all;
+}
+
+.purchase-reservation-method-error svg {
+  flex: none;
+  margin-block-start: 2px;
+}
+
+.purchase-reservation-modes button {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  padding-inline: 6px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  font-size: 13px;
+  word-break: keep-all;
+}
+
+.purchase-reservation-modes button[aria-pressed='true'] {
+  border-color: var(--ui-border);
+  background: white;
+  color: var(--ui-foreground);
+  font-weight: 600;
+}
+
+.purchase-reservation-start {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  background: var(--ui-muted);
+  font-size: 13px;
+}
+
+.purchase-reservation-start time {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+@supports (appearance: base-select) {
+  body .select-control select.purchase-reservation-months,
+  .purchase-reservation-months::picker(select) {
+    appearance: base-select;
+  }
+
+  .purchase-reservation-months::picker-icon {
+    display: none;
+  }
+
+  .purchase-reservation-months::picker(select) {
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-block;
+    max-height: min(24rem, 50dvh);
+    margin-block: 4px;
+    overflow-y: auto;
+    border: 1px solid var(--ui-border);
+    border-radius: 10px;
+    background: var(--ui-background);
+  }
+
+  .purchase-reservation-months option {
+    padding: 6px 12px;
+  }
+
+  .purchase-reservation-months option:hover,
+  .purchase-reservation-months option:focus-visible {
+    background: var(--ui-muted);
+  }
+}

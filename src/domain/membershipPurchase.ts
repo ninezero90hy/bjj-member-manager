@@ -1,4 +1,4 @@
-import { addDays } from './membership.ts'
+import { addDays, type SessionReservationTerm } from './membership.ts'
 import { parseMemberVersion } from './memberChanges.ts'
 
 export const MEMBERSHIP_CONTRACT_NOTICE =
@@ -13,6 +13,26 @@ export type SessionPurchaseInput = {
   initialRemainingSessions?: number
   initialRemainingReason?: string
 }
+export const RESERVED_SESSION_MONTHS_MAX = 12
+
+/** 예약 구매 입력에서 이용기간 설정 방식과 값을 검증한다. */
+export function parseSessionReservationTerm(value: unknown): SessionReservationTerm {
+  if (!value || typeof value !== 'object' || !('mode' in value) || Object.keys(value).length !== 2)
+    throw new RangeError('예약 이용기간 설정을 확인해주세요.')
+  if (value.mode === 'fixed' && 'endDate' in value && typeof value.endDate === 'string')
+    return { mode: 'fixed', endDate: addDays(value.endDate, 0) }
+  if (
+    (value.mode === 'days' || value.mode === 'months') &&
+    'value' in value &&
+    typeof value.value === 'number' &&
+    Number.isSafeInteger(value.value) &&
+    value.value >= 1 &&
+    (value.mode === 'days' || value.value <= RESERVED_SESSION_MONTHS_MAX)
+  )
+    return { mode: value.mode, value: value.value }
+  throw new RangeError('예약 이용기간 설정을 확인해주세요.')
+}
+
 export type PurchaseInput = {
   productId: string
   productVersion: number
@@ -29,6 +49,7 @@ export type PurchaseInput = {
   endDateReason?: string
   actualPaidDate?: string
   sessionPurchase?: SessionPurchaseInput
+  sessionReservation?: SessionReservationTerm
 }
 export const PURCHASE_START_OVERLAP_CODE = 'MEMBERSHIP_PURCHASE_START_OVERLAP'
 const MAX_PURCHASE_NOTE = 2_000
@@ -48,6 +69,7 @@ const PURCHASE_FIELDS = [
   'endDateReason',
   'actualPaidDate',
   'sessionPurchase',
+  'sessionReservation',
 ]
 
 function parseSessionPurchase(value: unknown): SessionPurchaseInput {
@@ -115,7 +137,8 @@ export function parsePurchaseInput(value: unknown): PurchaseInput {
       (value.reserveNext !== true ||
         'startDate' in value ||
         'endDate' in value ||
-        'sessionPurchase' in value))
+        'sessionPurchase' in value)) ||
+    ('sessionReservation' in value && !('reserveNext' in value))
   )
     throw new RangeError('구매 상품·버전·결제·계약 확인 입력을 확인해주세요.')
   const method = PAYMENT_METHODS.find((candidate) => candidate === value.method)
@@ -154,6 +177,9 @@ export function parsePurchaseInput(value: unknown): PurchaseInput {
     ...('startDate' in value && typeof value.startDate === 'string'
       ? { startDate: addDays(value.startDate, 0) }
       : {}),
+    ...('sessionReservation' in value
+      ? { sessionReservation: parseSessionReservationTerm(value.sessionReservation) }
+      : {}),
     ...('sessionPurchase' in value
       ? { sessionPurchase: parseSessionPurchase(value.sessionPurchase) }
       : {}),
@@ -164,9 +190,11 @@ export function parsePurchaseInput(value: unknown): PurchaseInput {
 export function createPurchaseSalesTerms(product: {
   durationMonths: number
   salesTerms: string
+  reserved?: boolean
 }): string {
   return JSON.stringify({
     version: 'calendar-months-v1',
+    ...(product.reserved ? { reserved: true } : {}),
     durationUnit: 'month',
     durationMonths: product.durationMonths,
     startDayIncluded: true,
@@ -182,9 +210,20 @@ export function createPurchaseSalesTerms(product: {
 }
 
 /** 횟수권 구매가 확정한 날짜 기준과 약정 혜택을 이력 설명으로 보존한다. */
-export function createSessionPurchaseSalesTerms(salesTerms: string): string {
+export function createSessionPurchaseSalesTerms(
+  salesTerms: string,
+  {
+    reservationTerm,
+    purchasedAfterExpiry,
+  }: {
+    reservationTerm?: SessionReservationTerm
+    purchasedAfterExpiry: boolean
+  },
+): string {
   return JSON.stringify({
     version: 'calendar-sessions-v1',
+    ...(reservationTerm ? { reservationTerm } : {}),
+    ...(purchasedAfterExpiry ? { purchasedAfterExpiry } : {}),
     durationUnit: 'session',
     weekendHolidayAutoExtension: false,
     minimumDaysGuaranteed: false,

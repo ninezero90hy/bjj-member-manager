@@ -1,28 +1,3 @@
-.session-history-summary dt {
-  color: var(--ui-muted-foreground);
-}
-
-.session-history-summary dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.session-history-summary,
-.session-history-summary > div {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-}
-
-.session-history-summary {
-  gap: 8px 24px;
-  margin: 0 0 16px;
-}
-
-.session-history-summary > div {
-  gap: 8px;
-}
-
 .payment-history-actions {
   display: flex;
   justify-content: flex-end;

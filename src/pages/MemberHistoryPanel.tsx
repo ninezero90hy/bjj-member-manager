@@ -478,13 +478,76 @@ function formatSessions(count: number | undefined) {
   return count === undefined ? '—' : count + '회'
 }
 
+function reservationPurchaseTerms(purchase: MembershipPurchaseHistory) {
+  const origin = purchase.purchaseOrigin
+  if (origin?.kind === 'reservedMonths' && purchase.durationMonths !== null)
+    return { label: purchase.durationMonths + '개월', fixed: false }
+  if (origin?.kind !== 'reservedSessions') return undefined
+  const { term } = origin
+  if (term.mode === 'fixed') return { label: '마지막 이용일 지정', fixed: true }
+  return { label: term.value + (term.mode === 'months' ? '개월' : '일'), fixed: false }
+}
+
+function sessionPurchaseDetails(purchase: MembershipPurchaseHistory) {
+  if (purchase.cancellation) return { title: '취소됨' }
+  if (purchase.purchaseOrigin?.kind === 'reservedSessions')
+    return { title: '예약 구매', hasPurchaseMethod: true }
+  if (purchase.purchaseOrigin?.kind === 'afterExpiry')
+    return { title: '만료 후 구매', hasPurchaseMethod: true }
+  return { title: '구매·연장' }
+}
+
+function purchasePeriodDates(
+  purchase: MembershipPurchaseHistory,
+  period: MembershipPeriodHistory | undefined,
+  member: ManagedMember | undefined,
+  reservationRefund: boolean,
+) {
+  const booked = formatPeriod(purchase.calculatedStartDate, purchase.calculatedEndDate)
+  const terms = reservationPurchaseTerms(purchase)
+  if (!terms) return { actual: booked }
+  const pending = member?.reservation
+  if (
+    pending?.type === 'membership' &&
+    pending.periodId === purchase.periodId &&
+    pending.estimatedStart
+  )
+    return {
+      actual:
+        '예상 시작일 ' +
+        pending.startDate +
+        (terms.fixed ? ' · 마지막 이용일 ' + pending.endDate : ''),
+    }
+  if (!period || reservationRefund) return { actual: '예약 당시 ' + booked }
+  const actual = formatPeriod(period.startDate, period.endDate)
+  return { actual, booked: actual === booked ? undefined : booked }
+}
+
+function purchasePeriodDisplay(
+  purchase: MembershipPurchaseHistory,
+  period: MembershipPeriodHistory | undefined,
+  member: ManagedMember | undefined,
+  reservationRefund: boolean,
+) {
+  const { actual, booked } = purchasePeriodDates(purchase, period, member, reservationRefund)
+  if (!booked) return actual
+  return (
+    <>
+      {actual}
+      <br />
+      <span className="muted">예약 당시 {booked}</span>
+    </>
+  )
+}
+
 const managedPurchaseColumns: HistoryColumn<MembershipPurchaseHistory>[] = [
   purchaseColumns[0],
   { heading: '상품', value: (purchase) => purchase.productName, wrap: true },
   {
     heading: '상품 기간',
     value: (purchase) =>
-      purchase.durationMonths === null ? '—' : purchase.durationMonths + '개월',
+      reservationPurchaseTerms(purchase)?.label ??
+      (purchase.durationMonths === null ? '—' : purchase.durationMonths + '개월'),
   },
   { heading: '총 횟수', value: (purchase) => formatSessions(purchase.totalSessions) },
   { heading: '초기 횟수', value: (purchase) => formatSessions(purchase.initialRemainingSessions) },
@@ -564,7 +627,24 @@ function PurchaseHistory({
   const hasWeeklyTerms =
     authenticated &&
     history.purchases.some((purchase) => purchase.weeklyAttendanceDays !== undefined)
-  const baseColumns = authenticated ? managedPurchaseColumns : purchaseColumns
+  const baseColumns = authenticated
+    ? managedPurchaseColumns.map((column) =>
+        column.heading === '이용기간'
+          ? {
+              ...column,
+              value: (purchase: MembershipPurchaseHistory) =>
+                purchasePeriodDisplay(
+                  purchase,
+                  history.periods.find((period) => period.id === purchase.periodId),
+                  member,
+                  history.refunds.some(
+                    (row) => row.periodId === purchase.periodId && row.reservationPayment,
+                  ),
+                ),
+            }
+          : column,
+      )
+    : purchaseColumns
   const columns = withRecording(
     hasWeeklyTerms ? [...baseColumns, weeklyPurchaseColumn] : baseColumns,
     authenticated,
@@ -651,6 +731,7 @@ function PurchaseHistory({
 }
 
 type SessionHistoryRow = {
+  hasPurchaseMethod?: boolean
   id: string
   title: string
   periodId: string
@@ -675,8 +756,15 @@ type SessionHistoryRow = {
 }
 const sessionHistoryColumns: HistoryColumn<SessionHistoryRow>[] = [
   { heading: '상품명', value: (row) => row.productName ?? '—', wrap: true },
+  {
+    heading: '처리',
+    value: (row) => (
+      <BusinessStatusBadge tone={row.hasPurchaseMethod ? 'info' : 'neutral'}>
+        {row.title}
+      </BusinessStatusBadge>
+    ),
+  },
   { heading: '이용기간', value: (row) => row.periodLabel ?? '—' },
-  { heading: '처리', value: (row) => <BusinessStatusBadge>{row.title}</BusinessStatusBadge> },
   { heading: '총 횟수', value: (row) => formatSessions(row.totalSessions) },
   { heading: '초기 횟수', value: (row) => formatSessions(row.initialSessions) },
   { heading: '변경 전 잔여', value: (row) => formatSessions(row.beforeSessions) },
@@ -754,8 +842,10 @@ const sessionEventColumns: Array<
 function buildSessionHistoryRows(
   history: MemberHistory,
   anchorPrefix: string,
-  membership?: ManagedMember['membership'],
+  member?: ManagedMember,
 ): SessionHistoryRow[] {
+  const membership = member?.membership
+  const reservation = member?.reservation
   const rowAnchor = (row: { id: string }) => `${anchorPrefix}-${row.id}`
   const sessionPeriodIds = new Set(
     history.periods.filter((period) => period.type === 'sessions').map((period) => period.id),
@@ -763,6 +853,7 @@ function buildSessionHistoryRows(
   if (membership?.terms?.type === 'sessions') sessionPeriodIds.add(membership.id)
   const pausesById = new Map(history.pauses.map((pause) => [pause.id, pause]))
   const refundsById = new Map(history.refunds.map((refund) => [refund.id, refund]))
+  const periodsById = new Map(history.periods.map((period) => [period.id, period]))
   const rows: SessionHistoryRow[] = [
     ...history.purchases
       .filter((purchase) => purchase.durationMonths === null)
@@ -770,10 +861,17 @@ function buildSessionHistoryRows(
         id: purchase.id,
         periodId: purchase.periodId,
         productName: purchase.productName,
-        title: purchase.cancellation ? '취소됨' : '구매·연장',
+        ...sessionPurchaseDetails(purchase),
         totalSessions: purchase.totalSessions,
         initialSessions: purchase.initialRemainingSessions,
-        afterPeriod: formatPeriod(purchase.calculatedStartDate, purchase.calculatedEndDate),
+        afterPeriod: purchasePeriodDates(
+          purchase,
+          periodsById.get(purchase.periodId),
+          member,
+          history.refunds.some(
+            (row) => row.periodId === purchase.periodId && row.reservationPayment,
+          ),
+        ).actual,
         reason: purchase.initialRemainingReason,
         recordedAt: purchase.recordedAt ?? purchase.purchasedAt ?? '',
         recordedBy: purchase.recordedBy,
@@ -866,7 +964,6 @@ function buildSessionHistoryRows(
     (left, right) =>
       right.recordedAt.localeCompare(left.recordedAt) || right.id.localeCompare(left.id),
   )
-  const periods = new Map(history.periods.map((period) => [period.id, period]))
   const namesByPeriod = new Map<string, Set<string>>()
   for (const purchase of history.purchases) {
     if (purchase.durationMonths !== null) continue
@@ -879,7 +976,14 @@ function buildSessionHistoryRows(
       membership?.terms?.type === 'sessions' && membership.id === row.periodId
         ? membership
         : undefined
-    const period = periods.get(row.periodId) ?? current
+    const period = periodsById.get(row.periodId) ?? current
+    const estimated =
+      reservation?.type === 'membership' &&
+      reservation.estimatedStart &&
+      reservation.periodId === row.periodId
+        ? '예상 시작일 ' + reservation.startDate
+        : undefined
+    const periodLabel = period ? formatPeriod(period.startDate, period.endDate) : '—'
     const names = namesByPeriod.get(row.periodId)
     const name =
       row.productName ??
@@ -889,7 +993,7 @@ function buildSessionHistoryRows(
     return {
       ...row,
       productName: name,
-      periodLabel: period ? formatPeriod(period.startDate, period.endDate) : '—',
+      periodLabel: estimated ?? periodLabel,
     }
   })
 }
@@ -897,13 +1001,11 @@ function buildSessionHistoryRows(
 function SessionMembershipHistory({
   rows,
   anchorPrefix,
-  membership,
   authenticated,
 }: {
   rows: SessionHistoryRow[]
   anchorPrefix: string
   authenticated: boolean
-  membership?: ManagedMember['membership']
 }) {
   const additionalColumns = authenticated
     ? [
@@ -912,30 +1014,16 @@ function SessionMembershipHistory({
       ]
     : [{ heading: '변경 내용', value: previewSessionDetails, wrap: true }]
   return (
-    <>
-      {membership?.terms?.type === 'sessions' && (
-        <dl className="session-history-summary">
-          <div>
-            <dt>현재 남은 횟수</dt>
-            <dd>{membership.terms.remainingSessions}회</dd>
-          </div>
-          <div>
-            <dt>현재 이용기간</dt>
-            <dd>{formatPeriod(membership.startDate, membership.endDate)}</dd>
-          </div>
-        </dl>
-      )}
-      <HistoryTable
-        title="횟수권 통합 이력"
-        rows={rows}
-        columns={[
-          ...sessionHistoryColumns.slice(0, 3),
-          ...additionalColumns,
-          ...sessionHistoryColumns.slice(-2),
-        ]}
-        rowAnchor={(row) => `${anchorPrefix}-${row.id}`}
-      />
-    </>
+    <HistoryTable
+      title="횟수권 통합 이력"
+      rows={rows}
+      columns={[
+        ...sessionHistoryColumns.slice(0, 3),
+        ...additionalColumns,
+        ...sessionHistoryColumns.slice(-2),
+      ]}
+      rowAnchor={(row) => `${anchorPrefix}-${row.id}`}
+    />
   )
 }
 
@@ -1018,6 +1106,10 @@ function HistoryRecords({
     managedMember?.reservation?.type === 'membership'
       ? managedMember.reservation.periodId
       : undefined
+  const estimatedReservation =
+    managedMember?.reservation?.type === 'membership' && managedMember.reservation.estimatedStart
+      ? managedMember.reservation
+      : undefined
   const periodColumns: HistoryColumn<MembershipPeriodHistory>[] = [
     {
       heading: '구분',
@@ -1033,8 +1125,20 @@ function HistoryRecords({
     },
     ...(authenticated
       ? [
-          { heading: '시작일', value: (period: MembershipPeriodHistory) => period.startDate },
-          { heading: '마지막 이용일', value: (period: MembershipPeriodHistory) => period.endDate },
+          {
+            heading: '시작일',
+            value: (period: MembershipPeriodHistory) =>
+              period.id === estimatedReservation?.periodId
+                ? '예상 ' + period.startDate
+                : period.startDate,
+          },
+          {
+            heading: '마지막 이용일',
+            value: (period: MembershipPeriodHistory) => {
+              if (period.id !== estimatedReservation?.periodId) return period.endDate
+              return estimatedReservation.fixedEnd ? '지정 ' + period.endDate : '미확정'
+            },
+          },
         ]
       : [
           {
@@ -1187,9 +1291,15 @@ function HistoryRecords({
                                   <>
                                     {purchase.productName}
                                     <div>
-                                      {formatPeriod(
-                                        purchase.calculatedStartDate,
-                                        purchase.calculatedEndDate,
+                                      {purchasePeriodDisplay(
+                                        purchase,
+                                        periodsById.get(purchase.periodId),
+                                        managedMember,
+                                        history.refunds.some(
+                                          (row) =>
+                                            row.periodId === purchase.periodId &&
+                                            row.reservationPayment,
+                                        ),
                                       )}
                                     </div>
                                     {purchase.periodId === reservedPeriodId && (
@@ -1319,9 +1429,7 @@ function ScopedMemberHistoryPanel({
   const loading = !state
   const prefix = useId()
   const sessionRows =
-    state?.status === 'ready'
-      ? buildSessionHistoryRows(state.history, prefix, managedMember?.membership)
-      : []
+    state?.status === 'ready' ? buildSessionHistoryRows(state.history, prefix, managedMember) : []
   const selectableTabs: readonly HistoryTab[] =
     state?.status !== 'ready' || sessionRows.length > 0
       ? historyTabs
@@ -1441,7 +1549,6 @@ function ScopedMemberHistoryPanel({
                 rows={sessionRows}
                 anchorPrefix={prefix}
                 authenticated={authenticated}
-                membership={managedMember?.membership}
               />
             )}
           </HistoryGroup>

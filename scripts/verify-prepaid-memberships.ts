@@ -25,6 +25,7 @@ import {
   responseBody,
 } from './membership-regression/prepaid-fixture.ts'
 import { verifyPrepaidMemberStates } from './membership-regression/prepaid-member-states.ts'
+import { verifySessionReservations } from './membership-regression/session-reservations.ts'
 import { verifyPrepaidImports } from './membership-regression/prepaid-imports.ts'
 
 async function verifyWeeklyTransitions(fixture: Fixture, products: Product[]) {
@@ -355,31 +356,29 @@ async function verifyEligibilityAndReads(fixture: Fixture, seven: Product, three
     atNoon(INITIAL_DAY),
   )
   const sessions = { id: sessionProduct.targetId, version: sessionProduct.version }
-  const countMember = await addMember()
-  await buy(countMember, sessions, INITIAL_DAY, {
-    sessionPurchase: { startDate: INITIAL_DAY, endDate: FIRST_EXPIRY },
-  })
   const future = await addMember()
   await buy(future, seven, INITIAL_DAY, { startDate: NEXT_START })
   assert.equal((await profile(future, day)).status, 'upcoming')
   assert.equal((await profile(future, day)).reservation, undefined)
-  for (const [member, product] of [
-    [current, sessions],
-    [countMember, seven],
-    [countMember, sessions],
-    [future, seven],
-  ] as const) {
-    await responseBody(
-      await send(
-        member,
-        '/purchases',
-        day,
-        await purchaseBody(member, product, day, { reserveNext: true }),
-      ),
-      409,
-      'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED',
-    )
-  }
+  await responseBody(
+    await send(
+      future,
+      '/purchases',
+      day,
+      await purchaseBody(future, seven, day, { reserveNext: true }),
+    ),
+    409,
+    'MEMBERSHIP_ADVANCE_PURCHASE_BLOCKED',
+  )
+  await responseBody(
+    await send(
+      current,
+      '/purchases',
+      day,
+      await purchaseBody(current, sessions, day, { reserveNext: true }),
+    ),
+    400,
+  )
   const reserve = await purchaseBody(current, three, day, { reserveNext: true })
   await responseBody(await send(current, '/purchases', day, reserve, { unauthorized: true }), 403)
   await responseBody(
@@ -1310,6 +1309,7 @@ try {
   await verifyRestrictionsAndRaces(fixture, products[6], raceOffer)
   await verifyAtomicRecovery(fixture, products[6], raceOffer)
   await verifyPrepaidMemberStates(fixture)
+  await verifySessionReservations(fixture, products[6])
   await verifyWeeklyTransitions(fixture, products)
 } finally {
   await dispose()

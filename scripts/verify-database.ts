@@ -92,6 +92,7 @@ async function verifySchema(database: D1Database) {
     { name: '0021_production_maintenance.sql' },
     { name: '0022_dashboard_expiry_days.sql' },
     { name: '0023_prepaid_monthly_membership.sql' },
+    { name: '0024_session_membership_reservations.sql' },
   ])
   const tablesToVerify = [
     ...BUSINESS_TABLES,

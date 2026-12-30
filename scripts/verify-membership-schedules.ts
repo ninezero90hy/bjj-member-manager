@@ -832,8 +832,59 @@ export async function verifyMembershipSchedules(
       409,
     )
     assert.deepEqual(await getRows(occupiedMember), beforeConflict)
+
+    const legacyMember = await addMember('기존 예약에 새 예약 차단', '01000002739')
+    await assertCode(await buy(legacyMember, offered[0].targetId), 200)
+    await legacyAdvance(legacyMember, offered[1].targetId)
+    const legacyRows = await getRows(legacyMember)
+    const legacyPending = legacyRows.at(-1)
+    assert(legacyPending?.isAdvance)
+    const reservationProduct = await products.create(
+      actor,
+      BRANCH,
+      { name: '가상 3회권', type: 'sessions', totalSessions: 3, isActive: true, salesTerms: '' },
+      crypto.randomUUID(),
+      nowAt(FIRST_DAY),
+    )
+    const sessionReservation = {
+      reserveNext: true,
+      sessionReservation: { mode: 'days', value: 30 },
+    }
+    await assertCode(
+      await buy(legacyMember, offered[0].targetId, FIRST_DAY, { reserveNext: true }),
+      409,
+      'MEMBERSHIP_PURCHASE_START_OVERLAP',
+    )
+    await assertCode(
+      await buy(legacyMember, reservationProduct.targetId, FIRST_DAY, sessionReservation),
+      409,
+      'MEMBERSHIP_PURCHASE_START_OVERLAP',
+    )
+    assert.deepEqual(await getRows(legacyMember), legacyRows)
+    const purchaseCount = await database
+      .prepare('SELECT count(*) AS count FROM membership_purchases WHERE member_id=?')
+      .bind(legacyMember)
+      .first<number>('count')
+    assert.equal(purchaseCount, 2)
+    await assertCode(
+      await buy(
+        legacyMember,
+        reservationProduct.targetId,
+        legacyPending.startDate,
+        sessionReservation,
+      ),
+      200,
+    )
+    const reserved = await reader.find(
+      actor,
+      BRANCH,
+      legacyMember,
+      legacyPending.startDate,
+      nowAt(legacyPending.startDate),
+    )
+    assert.equal(reserved?.reservation?.startDate, addDays(legacyPending.endDate, 1))
     console.log(
-      '#289 구매 시작 경계, 관리자·키오스크 주 한도, 공백, 휴회 이동·복귀·롤백·재확인 및 구매 원문 검증 통과.',
+      '#289 구매 시작 경계, 관리자·키오스크 주 한도, 휴회 및 구매 원문과 #379 기존 선구매의 추가 예약 차단 검증 통과.',
     )
   } finally {
     await database

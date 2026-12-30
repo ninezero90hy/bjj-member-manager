@@ -280,18 +280,25 @@ export function MemberDetailWorkspace({
             <h2>예약 회원권</h2>
             <dl className="detail-list member-period-grid">
               <div>
-                <dt>시작일</dt>
+                <dt>{member.reservation.estimatedStart ? '예상 시작일' : '시작일'}</dt>
                 <dd>{member.reservation.startDate}</dd>
               </div>
-              <div>
-                <dt>마지막 이용일</dt>
-                <dd>{member.reservation.endDate}</dd>
-              </div>
+              {(!member.reservation.estimatedStart || member.reservation.fixedEnd) && (
+                <div>
+                  <dt>{member.reservation.fixedEnd ? '지정한 마지막 이용일' : '마지막 이용일'}</dt>
+                  <dd>{member.reservation.endDate}</dd>
+                </div>
+              )}
               <div>
                 <dt>회원권 상품</dt>
                 <dd>{member.reservation.productName}</dd>
               </div>
             </dl>
+            {member.reservation.estimatedStart && (
+              <InfoNotice className="field-hint">
+                현재권의 남은 횟수가 0회가 되면 예약권 시작일이 앞당겨질 수 있습니다.
+              </InfoNotice>
+            )}
           </div>
         )}
       </Card>
