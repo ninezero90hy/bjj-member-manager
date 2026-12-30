@@ -8968,6 +8968,8 @@ test('#379 횟수권 예약의 세 이용기간 방식과 직접 지정일을 �
   const firstMode = modes.getByRole('button', { name: '일수', exact: true })
   const modeError = dialog.getByText('이용기간 설정 방식을 선택해 주세요.', { exact: true })
   await expect(modes).toHaveAccessibleName('이용기간 설정 필수')
+  for (const mode of await modes.getByRole('button').all())
+    await expect.poll(async () => (await mode.boundingBox())?.height).toBeGreaterThanOrEqual(44)
   await expect(modeError).toHaveCount(0)
   await expect(modes.getByRole('button', { pressed: true })).toHaveCount(0)
   await expect(save).toBeDisabled()
@@ -8992,7 +8994,16 @@ test('#379 횟수권 예약의 세 이용기간 방식과 직접 지정일을 �
   await firstMode.click()
   await expect(modeError).toHaveCount(0)
   await expect(modes).not.toHaveAttribute('aria-invalid', 'true')
+  const dayError = '이용 가능한 날짜 범위에 맞춰 1일 이상의 정수로 입력해 주세요.'
+  for (const invalid of ['0', '1.5', '10000000']) {
+    await days.fill(invalid)
+    await expect(days).toHaveAttribute('aria-invalid', 'true')
+    await expect(days).toHaveAccessibleDescription(dayError)
+    await expect(save).toBeDisabled()
+  }
   await days.fill('30')
+  await expect(days).not.toHaveAttribute('aria-invalid', 'true')
+  await expect(dialog.getByText(dayError)).toHaveCount(0)
   await expect(modes.getByRole('button', { pressed: true })).toHaveText('일수')
   await modes.getByRole('button', { name: '개월', exact: true }).click()
   await expect(days).toHaveCount(0)
@@ -9008,7 +9019,8 @@ test('#379 횟수권 예약의 세 이용기간 방식과 직접 지정일을 �
   await expect.poll(() => months.evaluate((element) => element.matches(':open'))).toBe(true)
   expect(await dialog.boundingBox()).toEqual(dialogBounds)
   expect(await save.boundingBox()).toEqual(saveBounds)
-  await months.locator('option').last().click()
+  await page.keyboard.press('End')
+  await page.keyboard.press('Enter')
   await expect(months).toHaveValue('12')
   await expect(modes.getByRole('button', { pressed: true })).toHaveText('개월')
   await modes.getByRole('button', { name: '마지막 이용일 직접 지정' }).click()
@@ -9029,6 +9041,63 @@ test('#379 횟수권 예약의 세 이용기간 방식과 직접 지정일을 �
         sessionReservation: { mode: 'fixed', endDate: '2027-03-25' },
       }),
     ])
+})
+
+test('#379 횟수권 예약 태그에 예상 시작일과 직접 지정한 종료일을 표시한다', async ({ page }) => {
+  await mockSession(page)
+  const membership = previousPurchasePeriod('sessions', '2027-02-28', '2027-02-01', 1)
+  const next: NonNullable<ManagedMember['reservation']> = {
+    type: 'membership',
+    periodId: 'next-session-period',
+    periodVersion: 1,
+    productName: '가상 예약 횟수권',
+    startDate: '2027-03-01',
+    endDate: '2027-03-30',
+    estimatedStart: true,
+  }
+  const first = {
+    ...member,
+    status: 'active',
+    membership,
+    reservation: next,
+  } satisfies ManagedMember
+  const fixed = {
+    ...first,
+    id: 'fixed-reservation',
+    name: '가상 직접 지정 회원',
+    reservation: { ...next, endDate: '2027-03-25', fixedEnd: true },
+  } satisfies ManagedMember
+  let activeMembers: ManagedMember[] = [first, fixed]
+  let today = '2027-02-25'
+  await page.route('**/api/admin/dojos/*/members*', (route) =>
+    route.fulfill({ json: { ...directory, members: activeMembers, today } }),
+  )
+  await page.goto('/admin/suwon/members')
+  const list = page.getByRole('region', { name: '회원 목록 표' })
+  const tag = (name: string) =>
+    list.getByRole('row').filter({ hasText: name }).getByRole('button', { name: '회원권 예약' })
+  const tip = page.getByRole('tooltip')
+  await tag(first.name).hover()
+  await expect(tip).toContainText('예상 시작일 2027-03-01')
+  await expect(tip).toContainText('예약권 시작일이 앞당겨질 수 있습니다.')
+  await expect(tip).not.toContainText('2027-03-30')
+  await tag(fixed.name).hover()
+  await expect(tip).toContainText('예상 시작일 2027-03-01')
+  await expect(tip).toContainText('지정한 마지막 이용일 2027-03-25')
+  await expect(tip).toContainText('예약권 시작일이 앞당겨질 수 있습니다.')
+  today = '2027-03-01'
+  activeMembers = [
+    {
+      ...first,
+      membership: previousPurchasePeriod('sessions', '2027-03-30', '2027-03-01', 5),
+      reservation: undefined,
+    },
+  ]
+  await page.reload()
+  const active = list.getByRole('row').filter({ hasText: first.name })
+  await expect(active.getByText('2027-03-01', { exact: true })).toBeVisible()
+  await expect(active.getByText('2027-03-30', { exact: true })).toBeVisible()
+  await expect(tag(first.name)).toHaveCount(0)
 })
 
 for (const width of [1280, 390]) {

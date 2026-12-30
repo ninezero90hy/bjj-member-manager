@@ -285,7 +285,7 @@ interface ApiError {
 | `PATCH /api/admin/dojos/:dojoId/members/:id`                             | 회원 기본 정보 수정                              | 관리자      |
 | `POST /api/admin/dojos/:dojoId/members/:id/withdraw`                     | 회원 탈퇴 기록                                   | 관리자      |
 | `GET /api/admin/dojos/:dojoId/members/:id/history`                       | 이용기간·구매·결제·이력                          | 관리자      |
-| `POST /api/admin/dojos/:dojoId/members/:id/purchases`                    | 회원권 구매·다음 개월권 예약                     | 관리자      |
+| `POST /api/admin/dojos/:dojoId/members/:id/purchases`                    | 회원권 구매·다음 회원권 예약                     | 관리자      |
 | `POST /api/admin/dojos/:dojoId/members/:id/reservation-refunds`          | 시작 전 예약 회원권 환불 기록                    | 관리자      |
 | `GET /api/admin/dojos/:dojoId/members/:id/purchases/:purchaseId/cancel`  | 구매 기록 취소 가능 여부와 사유 조회             | 관리자      |
 | `POST /api/admin/dojos/:dojoId/members/:id/purchases/:purchaseId/cancel` | 미사용 첫 구매의 기록 취소, 원본 및 감사 보존    | 관리자      |
@@ -473,8 +473,10 @@ Google 관리자 인증·계정·현재 지점 권한 검사는 구현했고 로
 - 읽기 전용 `/api/runtime/maintenance`는 상태, 프로토콜 버전, 점검 중인 작업 식별자만 반환한다. 상태를 확인할 수 없으면 업무 API를 차단하며 브라우저도 업무 화면을 내린다. 자동 복귀 때 현재 URL을 다시 열어 최신 앱을 불러오고, 키오스크의 입력은 새 상태에서 시작한다.
 - GitHub 워크플로와 D1 작업 상태가 운영 작업의 중복 실행과 이전 작업 ID에 의한 해제를 막는다. 운영 확인은 Worker 버전·트래픽과 D1 상태 연결만 사용한다. 초기 배포와 절차는 [운영 배포 실행서](production-deployment.md#github-운영-작업과-점검--333)를 따른다.
 
-## 예약권의 한국 날짜 전환 — #370
+## 예약권의 한국 날짜 전환 — #370·#379
 
-회원의 `reserved_period_id`와 `reserved_start_date`에 예약 슬롯과 구매 시 확정한 전환 날짜를 기록한다. 한국 날짜가 슬롯의 전환 날짜에 도달하면 조회와 저장 자격 조건이 슬롯의 이용권을 선택한다. 시작 후 일반 이용기간 정정으로 실제 시작일이 변경되어도 전환 기준일은 유지한다. 새 구매는 유효한 현재권을 기준으로 포인터를 다시 설정한다. 시작 전 예약 환불은 예약 슬롯을 비우고 해당 계약의 상태만 환불로 확정한다. 이전 구매·결제·일정과 출석 스냅샷은 보존한다.
+회원의 `reserved_period_id`와 `reserved_start_date`에 예약 슬롯과 당시 예정된 전환 날짜를 기록한다. 현재권이 개월권이거나 횟수권이 자연 만료되면 현재권 마지막 이용일의 다음 날에 전환한다. 현재 횟수권을 먼저 소진하면 D1 0024의 트리거가 마지막 출석·소진 이력과 같은 저장에서 전환일과 예약권 기간을 갱신한다. 예약 당시의 구매·결제와 이용 조건은 원본 이력에 남는다.
 
-출석의 관리자·등록 기기 단건 저장과 조회에 같은 전환 기준을 쓰며, 구매·환불과 대기 중 제한은 최신 회원 버전 및 D1 저장 조건에서 함께 검사한다. `membership_schedules.purchase_id`가 실제 출석일에 해당하는 구매 건을 식별한다. [예약권 구매 흐름](membership-purchases.md#개월권-예약-구매--370)
+한국 날짜가 전환 날짜에 도달하면 조회와 저장 자격 조건이 예약 슬롯의 이용권을 선택한다. 시작 후 일반 이용기간 정정으로 실제 시작일이 변경되어도 전환 기준일은 유지한다. 새 구매는 유효한 현재권을 기준으로 포인터를 다시 설정한다. 시작 전 예약 환불은 슬롯을 비우고 해당 계약만 환불로 확정한다. 이전 구매·결제·일정과 출석 스냅샷은 보존한다.
+
+관리자·등록 기기의 단건 출석 저장과 조회에는 같은 전환 기준을 쓴다. 구매·환불과 대기 중 제한은 최신 회원 버전 및 D1 저장 조건에서 함께 검사한다. 개월권 출석은 당일 이용 일정의 `membership_schedules.purchase_id`에, 횟수권 출석은 해당 이용기간의 구매에 연결한다. [개월권 예약 구매](membership-purchases.md#개월권-예약-구매--370) · [횟수권 예약 구매](membership-purchases.md#횟수권을-포함한-예약-구매)

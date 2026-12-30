@@ -651,3 +651,23 @@ export function planPrepaidMonthlyMembership(currentEndDate: string, durationMon
   const startDate = addDays(currentEndDate, 1)
   return { startDate, endDate: calculateMembershipEndDate(startDate, durationMonths) }
 }
+
+export type SessionReservationTerm =
+  | { mode: 'days'; value: number }
+  | { mode: 'months'; value: number }
+  | { mode: 'fixed'; endDate: string }
+
+/** 이전 기간의 포함 종료일 다음 날부터 구매 시 약정한 조건을 적용한다. */
+export function planSessionReservation(currentEndDate: string, term: SessionReservationTerm) {
+  const startDate = addDays(currentEndDate, 1)
+  if (term.mode === 'fixed') {
+    if (term.endDate < startDate)
+      throw new RangeError('마지막 이용일은 예상 시작일보다 앞설 수 없습니다.')
+    return { startDate, endDate: term.endDate }
+  }
+  const endDate =
+    term.mode === 'days'
+      ? addDays(startDate, term.value - 1)
+      : calculateMembershipEndDate(startDate, term.value)
+  return { startDate, endDate }
+}

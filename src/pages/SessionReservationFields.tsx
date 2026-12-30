@@ -3,10 +3,8 @@ import { useId, useState } from 'react'
 import { Input } from '../components/ui/input'
 import { InfoNotice } from '../components/InfoNotice'
 import { SelectControl } from '../components/SelectControl'
-import {
-  RESERVED_SESSION_MONTHS_MAX,
-  type SessionReservationTerm,
-} from '../domain/membershipPurchase'
+import type { SessionReservationTerm } from '../domain/membership'
+import { RESERVED_SESSION_MONTHS_MAX } from '../domain/membershipPurchase'
 
 const options = [
   { mode: 'days', label: '일수' },
@@ -34,16 +32,19 @@ export function SessionReservationFields({
   estimated,
   mode,
   value,
+  daysError,
   onChange,
 }: {
   start: string
   estimated: boolean
   mode: SessionReservationTerm['mode'] | undefined
   value: string
+  daysError?: string
   onChange: (mode: SessionReservationTerm['mode'], value: string) => void
 }) {
   const methodId = useId()
   const methodErrorId = `${methodId}-error`
+  const daysErrorId = `${methodId}-days-error`
   const [methodVisited, setMethodVisited] = useState(false)
   const methodInvalid = methodVisited && !mode
   const fixedInvalid = mode === 'fixed' && !!value && value < start
@@ -92,17 +93,24 @@ export function SessionReservationFields({
       </div>
       <ReservationStart start={start} estimated={estimated} />
       {mode === 'days' && (
-        <label className="form-field-wide">
-          이용기간 (일)
-          <Input
-            type="number"
-            min={1}
-            step={1}
-            required
-            value={value}
-            onChange={(event) => onChange(mode, event.target.value)}
-          />
-        </label>
+        <div className="form-field-wide">
+          <label>
+            이용기간 (일)
+            <Input
+              type="number"
+              min={1}
+              step={1}
+              required
+              value={value}
+              aria-invalid={daysError ? true : undefined}
+              aria-describedby={daysError ? daysErrorId : undefined}
+              onChange={(event) => onChange(mode, event.target.value)}
+            />
+          </label>
+          <div id={daysErrorId} aria-live="polite">
+            {daysError && <p className="form-error field-hint">{daysError}</p>}
+          </div>
+        </div>
       )}
       {mode === 'months' && (
         <label className="form-field-wide">

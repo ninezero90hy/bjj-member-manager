@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
-import { addDays, calculateMembershipEndDate } from '../../src/domain/membership.ts'
+import {
+  addDays,
+  calculateMembershipEndDate,
+  type SessionReservationTerm,
+} from '../../src/domain/membership.ts'
 import { parseKioskAttendance } from '../../src/domain/kioskAttendance.ts'
-import type { SessionReservationTerm } from '../../src/domain/membershipPurchase.ts'
 import {
   atNoon,
   FIRST_EXPIRY,

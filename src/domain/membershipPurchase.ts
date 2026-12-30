@@ -1,4 +1,4 @@
-import { addDays, calculateMembershipEndDate } from './membership.ts'
+import { addDays, type SessionReservationTerm } from './membership.ts'
 import { parseMemberVersion } from './memberChanges.ts'
 
 export const MEMBERSHIP_CONTRACT_NOTICE =
@@ -14,11 +14,8 @@ export type SessionPurchaseInput = {
   initialRemainingReason?: string
 }
 export const RESERVED_SESSION_MONTHS_MAX = 12
-export type SessionReservationTerm =
-  | { mode: 'days'; value: number }
-  | { mode: 'months'; value: number }
-  | { mode: 'fixed'; endDate: string }
 
+/** 예약 구매 입력에서 이용기간 설정 방식과 값을 검증한다. */
 export function parseSessionReservationTerm(value: unknown): SessionReservationTerm {
   if (!value || typeof value !== 'object' || !('mode' in value) || Object.keys(value).length !== 2)
     throw new RangeError('예약 이용기간 설정을 확인해주세요.')
@@ -34,21 +31,6 @@ export function parseSessionReservationTerm(value: unknown): SessionReservationT
   )
     return { mode: value.mode, value: value.value }
   throw new RangeError('예약 이용기간 설정을 확인해주세요.')
-}
-
-/** 이전 기간의 포함 종료일 다음 날부터 구매 시 약정한 조건을 적용한다. */
-export function planSessionReservation(currentEndDate: string, term: SessionReservationTerm) {
-  const startDate = addDays(currentEndDate, 1)
-  if (term.mode === 'fixed') {
-    if (term.endDate < startDate)
-      throw new RangeError('마지막 이용일은 예상 시작일보다 앞설 수 없습니다.')
-    return { startDate, endDate: term.endDate }
-  }
-  const endDate =
-    term.mode === 'days'
-      ? addDays(startDate, term.value - 1)
-      : calculateMembershipEndDate(startDate, term.value)
-  return { startDate, endDate }
 }
 
 export type PurchaseInput = {

@@ -17,14 +17,14 @@ import { InfoNotice } from '../components/InfoNotice'
 import {
   PAYMENT_METHODS,
   parseSessionReservationTerm,
-  planSessionReservation,
-  type SessionReservationTerm,
   SESSION_MEMBERSHIP_CONTRACT_NOTICE,
   type PurchaseInput,
 } from '../domain/membershipPurchase'
 import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../domain/membershipProductTerms'
 import {
   MEMBERSHIP_PURCHASE_START_OVERLAP,
+  planSessionReservation,
+  type SessionReservationTerm,
   calculateMembershipEndDate,
   type MembershipPurchasePlan,
   defaultMembershipPurchaseStart,
@@ -243,6 +243,10 @@ function PurchaseForm({
       return undefined
     }
   })()
+  const reservationDaysError =
+    selection.reservationMode === 'days' && selection.reservationValue && !reservationDates
+      ? '이용 가능한 날짜 범위에 맞춰 1일 이상의 정수로 입력해 주세요.'
+      : undefined
   const startDate = reservationStart ?? selection.startDate
   const hasStartOverlap =
     showStartDate &&
@@ -628,6 +632,7 @@ function PurchaseForm({
                 estimated={estimatedStart}
                 mode={selection.reservationMode}
                 value={selection.reservationValue}
+                daysError={reservationDaysError}
                 onChange={(reservationMode, reservationValue) =>
                   setSelection({
                     ...selection,

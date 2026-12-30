@@ -16,6 +16,7 @@ import {
   planMembershipPurchase,
   planMonthlyPurchaseDates,
   planPrepaidMonthlyMembership,
+  planSessionReservation,
   defaultMembershipPurchaseStart,
   seoulDateAt,
 } from '../../src/domain/membership.ts'
@@ -23,7 +24,6 @@ import {
   createPurchaseSalesTerms,
   createSessionPurchaseSalesTerms,
   parsePurchaseInput,
-  planSessionReservation,
   PURCHASE_START_OVERLAP_CODE,
   type PurchaseInput,
 } from '../../src/domain/membershipPurchase.ts'
