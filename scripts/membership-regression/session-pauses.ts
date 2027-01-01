@@ -98,24 +98,33 @@ export async function verifySessionPauses(fixture: PrepaidFixture) {
     const previous = await resolvedPauses(fixture, member)
     const intent = await fixture.select(member, terminal, now)
     if (source === 'kiosk') {
-      await database
-        .prepare(
-          `CREATE TRIGGER fail_pause BEFORE UPDATE ON membership_pauses
-        WHEN NEW.status='cancelled' BEGIN SELECT RAISE(ABORT,'rollback pause'); END`,
-        )
-        .run()
-      try {
-        await expectUnchanged(
-          database,
-          '소진 취소 저장 실패 전체 롤백',
-          async () => {
-            const response = await intent.checkIn()
-            assert(response.status >= 500)
-          },
-          { memberId: member.id, requester: { deviceId: terminal.id } },
-        )
-      } finally {
-        await database.prepare('DROP TRIGGER fail_pause').run()
+      for (const [step, trigger, failure] of [
+        ['취소 실패', 'BEFORE UPDATE ON membership_pauses', "ABORT,'rollback pause'"],
+        ['취소 누락', 'BEFORE UPDATE OF status ON membership_pauses', 'IGNORE'],
+        [
+          '감사 누락',
+          "BEFORE INSERT ON audit_logs WHEN NEW.operation='membership_pause_exhausted'",
+          'IGNORE',
+        ],
+        ['소진 이력 누락', 'BEFORE INSERT ON membership_session_ends', 'IGNORE'],
+        ['잔여 차감 누락', 'BEFORE UPDATE OF remaining_sessions ON membership_periods', 'IGNORE'],
+      ] as const) {
+        await database
+          .prepare(`CREATE TRIGGER fail_pause ${trigger} BEGIN SELECT RAISE(${failure}); END`)
+          .run()
+        try {
+          await expectUnchanged(
+            database,
+            '소진 ' + step + ' 전체 롤백',
+            async () => {
+              const response = await intent.checkIn()
+              assert.equal(response.status, 503, step)
+            },
+            { memberId: member.id, requester: { deviceId: terminal.id } },
+          )
+        } finally {
+          await database.prepare('DROP TRIGGER fail_pause').run()
+        }
       }
     }
     const attendanceId =

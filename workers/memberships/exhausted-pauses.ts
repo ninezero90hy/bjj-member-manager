@@ -6,10 +6,12 @@ const matchesPause = `log.id='${PREFIX}' || h.id AND log.operation='${OPERATION}
   AND log.target_type='membership_pause' AND log.target_id=h.id
   AND log.dojo_id=h.dojo_id AND log.member_id=h.member_id`
 
+/** 현재 휴회(h)를 소진으로 취소한 감사 이력에서 처리 시각 또는 사유를 읽는다. */
 export function exhaustionAuditValue(column: 'created_at' | 'reason') {
   return `(SELECT log.${column} FROM audit_logs log WHERE ${matchesPause})`
 }
 
+/** 마지막 출석을 저장하는 배치에서 같은 이용기간의 미래 휴회만 감사에 기록하고 취소한다. */
 export function exhaustedPauseStatements(
   session: D1DatabaseSession,
   dojoId: string,
