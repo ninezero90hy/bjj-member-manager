@@ -73,6 +73,7 @@ const pauseStatusTones: Record<MembershipPauseHistory['status'], BusinessStatusT
   cancelled: 'neutral',
   returned: 'positive',
 }
+const exhaustedPauseLabel = '횟수권 만료로 인한 취소'
 const pauseRefundLabels: Record<NonNullable<MembershipPauseHistory['refundResolution']>, string> = {
   cancelled: '회원권 환불로 자동 취소',
   ended: '회원권 환불로 휴회 종료',
@@ -262,6 +263,8 @@ function pauseStatusColumn(today?: string): HistoryColumn<MembershipPauseHistory
   return {
     heading: '처리 상태',
     value: (pause) => {
+      if (pause.exhaustionCancelledAt)
+        return <BusinessStatusBadge>{exhaustedPauseLabel}</BusinessStatusBadge>
       if (pause.refundResolution)
         return (
           <BusinessStatusBadge tone="negative">
@@ -293,7 +296,13 @@ const pauseColumns: HistoryColumn<MembershipPauseHistory>[] = [
     heading: '실제 휴회 기간',
     value: (pause) => formatPeriod(pause.actualStartDate, pause.actualEndDate),
   },
-  { heading: '부여 일수', value: (pause) => `${pause.grantedDays}일` },
+  {
+    heading: '부여 일수',
+    value: (pause) =>
+      pause.exhaustionCancelledAt
+        ? `${pause.grantedDays}일 (연장 미적용)`
+        : `${pause.grantedDays}일`,
+  },
   { heading: '회수 일수', value: (pause) => `${pause.recoveredDays}일` },
   { heading: '사유', value: (pause) => pause.reason.trim() || '—', wrap: true },
 ]
@@ -917,9 +926,20 @@ function buildSessionHistoryRows(
         recordedBy: end.recordedBy,
       }
     }),
-    ...history.pauses.flatMap((pause) => {
-      if (!pause.refundResolution || !pause.resolvedAt || !sessionPeriodIds.has(pause.periodId))
-        return []
+    ...history.pauses.flatMap<SessionHistoryRow>((pause) => {
+      if (!pause.resolvedAt || !sessionPeriodIds.has(pause.periodId)) return []
+      if (pause.exhaustionCancelledAt)
+        return [
+          {
+            id: `exhaustion-resolution-${pause.id}`,
+            periodId: pause.periodId,
+            title: exhaustedPauseLabel,
+            reason: pause.exhaustionReason ?? exhaustedPauseLabel,
+            recordedAt: pause.resolvedAt,
+            recordedBy: pause.resolvedBy ?? undefined,
+          },
+        ]
+      if (!pause.refundResolution) return []
       return [
         {
           id: `refund-resolution-${pause.id}`,
@@ -1367,6 +1387,15 @@ function HistoryRecords({
               [
                 pauseStatusColumn(today),
                 ...pauseColumns,
+                ...(history.pauses.some((pause) => pause.exhaustionCancelledAt)
+                  ? [
+                      {
+                        heading: '취소 사유',
+                        value: (pause: MembershipPauseHistory) => pause.exhaustionReason ?? '—',
+                        wrap: true,
+                      },
+                    ]
+                  : []),
                 ...(authenticated ? pauseResolutionColumns : []),
               ],
               authenticated,

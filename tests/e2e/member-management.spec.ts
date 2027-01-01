@@ -7594,6 +7594,8 @@ test('#330 다른 처리 메뉴는 바깥 클릭으로 닫히고 작업 창의 �
   await other.press('Enter')
   const adjust = menu.getByRole('button', { name: '이용기간 변경', exact: true })
   await page.keyboard.press('Tab')
+  await expect(menu.getByRole('button', { name: '휴회 등록', exact: true })).toBeFocused()
+  await page.keyboard.press('Tab')
   await expect(adjust).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(menu).toBeHidden()
@@ -7713,7 +7715,7 @@ test('#330 메뉴는 구매 안내 위에 뜨고 화면 높이에 맞춰 위치�
     .poll(() => menu.evaluate((element) => element.scrollHeight > element.clientHeight))
     .toBe(true)
   const originalPageScroll = await page.evaluate(() => window.scrollY)
-  for (const name of ['이용기간 변경', '환불 처리', '남은 횟수 변경']) {
+  for (const name of ['휴회 등록', '이용기간 변경', '환불 처리', '남은 횟수 변경']) {
     await page.keyboard.press('Tab')
     const action = menu.getByRole('button', { name, exact: true })
     await expect(action).toBeFocused()
@@ -7736,7 +7738,7 @@ test('#330 메뉴는 구매 안내 위에 뜨고 화면 높이에 맞춰 위치�
   await expect
     .poll(() => menu.evaluate((element) => element.scrollHeight > element.clientHeight))
     .toBe(true)
-  for (const name of ['이용기간 변경', '환불 처리', '남은 횟수 변경']) {
+  for (const name of ['휴회 등록', '이용기간 변경', '환불 처리', '남은 횟수 변경']) {
     await page.keyboard.press('Tab')
     const action = menu.getByRole('button', { name, exact: true })
     await expect(action).toBeFocused()
@@ -7768,7 +7770,7 @@ test.describe('#330 좁은 터치 화면', () => {
     expect(bounds.x).toBeGreaterThanOrEqual(0)
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(390)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
-    for (const name of ['이용기간 변경', '환불 처리', '남은 횟수 변경']) {
+    for (const name of ['휴회 등록', '이용기간 변경', '환불 처리', '남은 횟수 변경']) {
       await page.keyboard.press('Tab')
       await expect(menu.getByRole('button', { name, exact: true })).toBeFocused()
     }

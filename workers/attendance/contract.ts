@@ -1,3 +1,4 @@
+import { exhaustedPauseStatements } from '../memberships/exhausted-pauses.ts'
 import type { D1DatabaseSession } from '@cloudflare/workers-types'
 import { membershipAttendanceWeek } from '../../src/domain/membership.ts'
 import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../../src/domain/membershipProductTerms.ts'
@@ -67,6 +68,7 @@ export function recordAttendanceSessionUse(
       WHERE a.remaining_sessions_after = 0`,
       )
       .bind(FINAL_ATTENDANCE_REASON, ...attendance),
+    ...exhaustedPauseStatements(session, dojoId, memberId, attendanceId),
     session
       .prepare(
         `UPDATE membership_periods AS p SET remaining_sessions = a.remaining_sessions_after,

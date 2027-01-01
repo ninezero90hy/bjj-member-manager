@@ -149,6 +149,8 @@ export type MembershipPauseHistory = {
   reason: string
   status: 'registered' | 'cancelled' | 'returned'
   scheduledChanges?: ScheduleHistoryDates[]
+  exhaustionCancelledAt?: string
+  exhaustionReason?: string
   refundResolution?: 'cancelled' | 'ended'
   resolvedBy?: string | null
   resolvedById?: string | null

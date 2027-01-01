@@ -139,9 +139,35 @@ function purchaseMetadata(
 
 function pauseMetadata(
   value: unknown,
-): Pick<MembershipPauseHistory, 'resolvedBy' | 'resolvedById' | 'resolvedAt' | 'refundResolution'> {
+): Pick<
+  MembershipPauseHistory,
+  | 'resolvedBy'
+  | 'resolvedById'
+  | 'resolvedAt'
+  | 'refundResolution'
+  | 'exhaustionCancelledAt'
+  | 'exhaustionReason'
+> {
   const entry = record(value)
-  const { refundResolution } = entry
+  const { refundResolution, exhaustionCancelledAt } = entry
+  if (exhaustionCancelledAt !== undefined || entry.exhaustionReason !== undefined) {
+    if (
+      entry.status !== 'cancelled' ||
+      refundResolution !== undefined ||
+      entry.resolvedBy !== null ||
+      entry.resolvedById !== null ||
+      entry.resolvedAt !== null
+    )
+      throw new Error(INVALID_HISTORY)
+    const resolvedAt = instant(exhaustionCancelledAt)
+    return {
+      exhaustionCancelledAt: resolvedAt,
+      exhaustionReason: text(entry.exhaustionReason),
+      resolvedAt,
+      resolvedBy: '시스템',
+      resolvedById: null,
+    }
+  }
   if (
     refundResolution !== undefined &&
     refundResolution !== 'cancelled' &&

@@ -98,8 +98,7 @@ export function MembershipPausePanel({
     member.withdrawnAt !== null ||
     !member.membership ||
     member.currentPeriodVersion === undefined ||
-    member.currentPeriodVersion === null ||
-    member.membership.terms?.type === 'sessions'
+    member.currentPeriodVersion === null
   )
     return null
   return (
@@ -220,6 +219,11 @@ export function MembershipPausePanel({
                   }}
                 />
               </label>
+              {member.membership.terms?.type === 'sessions' && (
+                <InfoNotice>
+                  휴회 시작 전에 남은 횟수를 모두 사용하면 휴회 예약이 자동 취소됩니다.
+                </InfoNotice>
+              )}
               {(serverIssue || issue) && (
                 <p id={dateIssueId} role="status" className="form-error">
                   {serverIssue || issue}

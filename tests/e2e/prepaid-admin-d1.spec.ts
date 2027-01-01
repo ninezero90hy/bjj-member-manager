@@ -507,3 +507,66 @@ test('#370 예약 환불은 수정한 날짜와 자정을 넘긴 날을 실제 �
     await dispose()
   }
 })
+
+test('#382 횟수권 휴회 등록과 마지막 출석 후 취소 이력', async ({
+  page,
+  context,
+  baseURL,
+}, info) => {
+  if (!baseURL) throw new Error('로컬 주소가 없습니다.')
+  const { fixture, dispose } = await openIsolatedPrepaidFixture()
+  try {
+    await connectAdmin(context, baseURL, fixture)
+    const member = await fixture.sessionMember()
+    await page.clock.setFixedTime(new Date(now))
+    await page.goto('/admin/local-test/members/' + member.id)
+    await prepare(page, pause, '')
+    const notice = page.getByText(
+      '휴회 시작 전에 남은 횟수를 모두 사용하면 휴회 예약이 자동 취소됩니다.',
+    )
+    await expect(notice).toBeVisible()
+    await capture(page, info, 'pause-form')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(notice).toBeVisible()
+    await capture(page, info, 'pause-mobile')
+    await page.setViewportSize({ width: 1440, height: 900 })
+    expect((await save(page, pause)).status()).toBe(200)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: reserve, exact: true })).toBeDisabled()
+    await page.getByText('다른 처리', { exact: true }).click()
+    for (const name of [pause, adjust, '남은 횟수 변경'])
+      await expect(page.getByRole('button', { name, exact: true })).toBeDisabled()
+    await expect(page.getByText(/^예약 휴회\(/).first()).toBeVisible()
+    await fixture.manual(member, now)
+    await page.reload()
+    await expect(page.getByRole('button', { name: '새 회원권 등록', exact: true })).toBeEnabled()
+    await expect(page.getByText(/^예약 휴회\(/)).toHaveCount(0)
+    await page.getByText('다른 처리', { exact: true }).click()
+    await expect(page.getByRole('button', { name: adjust, exact: true })).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await page.getByRole('tab', { name: '휴회 이력', exact: true }).click()
+    const table = page.getByRole('table', { name: '휴회 이력' })
+    for (const label of [
+      '횟수권 만료로 인한 취소',
+      '시스템',
+      '1일 (연장 미적용)',
+      '휴회 시작 전 마지막 출석으로 잔여 횟수가 0회가 되었습니다.',
+    ])
+      await expect(table.getByText(label, { exact: true })).toBeVisible()
+    await capture(page, info, 'pause-cancelled')
+    await page.getByRole('tab', { name: '횟수권 통합 이력', exact: true }).click()
+    await expect(
+      page
+        .getByRole('tabpanel', { name: '횟수권 통합 이력', exact: true })
+        .getByText('횟수 소진으로 만료', { exact: true }),
+    ).toBeVisible()
+    await expect(
+      page
+        .getByRole('tabpanel', { name: '횟수권 통합 이력', exact: true })
+        .getByText('출석 차감', { exact: true }),
+    ).toBeVisible()
+    await capture(page, info, 'session-history')
+  } finally {
+    await dispose()
+  }
+})

@@ -122,6 +122,60 @@ test('#370 등록 키오스크 저장에서 확인한 출석 ID의 격리 D1 이
       return receipt.attendanceId
     }
 
+    await test.step('#382 휴회 시작 전 마지막 출석과 휴회 당일 차단', async () => {
+      await registerTerminal()
+      for (const remaining of [1, 2]) {
+        const member = await fixture.sessionMember(remaining)
+        const version = await fixture.versions(member, paid)
+        await responseBody(
+          await send(member, '/pauses', paid, {
+            ...version,
+            expectedToday: paid,
+            startDate: '2027-02-26',
+            endDate: '2027-02-27',
+          }),
+        )
+        if (remaining === 2) {
+          await begin(atNoon('2027-02-26'), member.lastFour)
+          await expect(page.getByText('휴회', { exact: true })).toBeVisible()
+          await expect(
+            page.getByText('이 회원권으로 출석할 수 없습니다.', { exact: true }),
+          ).toBeVisible()
+          expect(
+            await database
+              .prepare('SELECT count(*) AS total FROM attendances WHERE member_id=?')
+              .bind(member.id)
+              .first('total'),
+          ).toBe(0)
+          await expect(page.getByRole('button', { name: '출석 저장', exact: true })).toHaveCount(0)
+          await page.screenshot({ path: test.info().outputPath('paused.png') })
+          continue
+        }
+        await begin(atNoon(paid), member.lastFour)
+        await expect(page.getByRole('heading', { name: '출석이 저장되었습니다.' })).toBeVisible()
+        await page.screenshot({ path: test.info().outputPath('final-session.png') })
+        const result = await database
+          .prepare(
+            `SELECT a.contract_period_id AS period,p.remaining_sessions AS remaining,p.end_date AS endDate,
+           h.status,h.actual_start_date AS actualStart,h.actual_end_date AS actualEnd
+           FROM attendances a JOIN membership_periods p ON p.id=a.contract_period_id
+           JOIN membership_pauses h ON h.period_id=p.id WHERE a.member_id=?`,
+          )
+          .bind(member.id)
+          .all()
+        expect(result.results).toEqual([
+          {
+            period: version.periodId,
+            remaining: 0,
+            endDate: paid,
+            status: 'cancelled',
+            actualStart: null,
+            actualEnd: null,
+          },
+        ])
+      }
+    })
+
     for (const selected of [three, seven]) {
       const deviceId = await registerTerminal()
       const member = await addMember()

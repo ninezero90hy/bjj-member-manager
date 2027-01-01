@@ -161,6 +161,32 @@ export async function prepaidFixture(database: D1Database) {
     return { id: result.targetId, version: result.version }
   }
 
+  async function sessionMember(remaining = 1) {
+    const member = await addMember()
+    const created = await products.create(
+      actor,
+      branch,
+      {
+        name: '합성 휴회 3회권 ' + member.lastFour,
+        type: 'sessions',
+        totalSessions: 3,
+        isActive: true,
+        salesTerms: '',
+      },
+      crypto.randomUUID(),
+      CREATED_AT,
+    )
+    await buy(member, { id: created.targetId, version: created.version }, INITIAL_DAY, {
+      sessionPurchase: {
+        startDate: INITIAL_DAY,
+        endDate: FIRST_EXPIRY,
+        initialRemainingSessions: remaining,
+        initialRemainingReason: '휴회 검증',
+      },
+    })
+    return member
+  }
+
   async function profile(customer: Customer, today: string) {
     const member = await query.find(actor, branch, customer.id, today, atNoon(today))
     assert(member)
@@ -279,7 +305,14 @@ export async function prepaidFixture(database: D1Database) {
     }
   }
 
-  async function manual(customer: Customer, now: string, status = 200, code?: string) {
+  async function manual(
+    customer: Customer,
+    now: string,
+    status = 200,
+    code?: string,
+    options: { key?: string; unauthorized?: boolean } = {},
+  ) {
+    const account = options.unauthorized ? unauthorized : actor
     const day = seoulDateAt(new Date(now))
     const request = new Request(
       `${ORIGIN}/api/admin/dojos/${branch}/members/${customer.id}/attendances`,
@@ -287,12 +320,12 @@ export async function prepaidFixture(database: D1Database) {
         method: 'POST',
         headers: {
           Origin: ORIGIN,
-          Cookie: 'bjj_admin=' + actor.credential,
+          Cookie: 'bjj_admin=' + account.credential,
           'Content-Type': 'application/json',
           'X-Bjj-Request': '1',
           'X-Bjj-Admin-Version': '1',
-          'X-CSRF-Token': actor.csrf,
-          'Idempotency-Key': crypto.randomUUID(),
+          'X-CSRF-Token': account.csrf,
+          'Idempotency-Key': options.key ?? crypto.randomUUID(),
         },
         body: JSON.stringify({ reason: '합성 관리자 출석' }),
       },
@@ -397,6 +430,7 @@ export async function prepaidFixture(database: D1Database) {
     products,
     send,
     addMember,
+    sessionMember,
     product,
     profile,
     versions,

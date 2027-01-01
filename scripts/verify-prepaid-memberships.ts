@@ -25,6 +25,7 @@ import {
   responseBody,
 } from './membership-regression/prepaid-fixture.ts'
 import { verifyPrepaidMemberStates } from './membership-regression/prepaid-member-states.ts'
+import { verifySessionPauses } from './membership-regression/session-pauses.ts'
 import { verifySessionReservations } from './membership-regression/session-reservations.ts'
 import { verifyPrepaidImports } from './membership-regression/prepaid-imports.ts'
 
@@ -1310,6 +1311,7 @@ try {
   await verifyAtomicRecovery(fixture, products[6], raceOffer)
   await verifyPrepaidMemberStates(fixture)
   await verifySessionReservations(fixture, products[6])
+  await verifySessionPauses(fixture)
   await verifyWeeklyTransitions(fixture, products)
 } finally {
   await dispose()

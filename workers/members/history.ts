@@ -7,6 +7,7 @@ import {
 import { MEMBERSHIP_GENERAL_EDITABLE, NO_OPEN_PAUSE } from '../memberships/current.ts'
 import { seoulDateAt } from '../../src/domain/membership.ts'
 import { refundEffectiveDateSql } from '../memberships/refund-effective-date.ts'
+import { exhaustionAuditValue } from '../memberships/exhausted-pauses.ts'
 import { REFUND_PAUSE_HISTORY } from '../memberships/refund-pause-resolutions.ts'
 import {
   PURCHASE_CANCELLED,
@@ -298,6 +299,8 @@ export function createMemberHistoryStore(database: D1Database) {
           h.reason, h.status, h.registered_purchase_count AS registeredPurchaseCount,
           (SELECT count(*) FROM membership_purchases purchase WHERE purchase.dojo_id=h.dojo_id AND purchase.member_id=h.member_id AND purchase.period_id=h.period_id) AS currentPurchaseCount,
           ${REFUND_PAUSE_HISTORY} AS refundResolution,
+          ${exhaustionAuditValue('created_at')} AS exhaustionCancelledAt,
+          ${exhaustionAuditValue('reason')} AS exhaustionReason,
           ${scheduleHistorySql("changed.pause_id=h.id AND changed.operation='pause'")} AS schedulesJson,
           h.resolved_by_admin_id AS resolvedById,
           (SELECT COALESCE(NULLIF(trim(display_name), ''), id) FROM admins WHERE id = h.resolved_by_admin_id) AS resolvedBy, h.resolved_at AS resolvedAt, ${RECORDING_COLUMNS}`,
@@ -464,11 +467,21 @@ export function createMemberHistoryStore(database: D1Database) {
           })),
         pauses: rows
           .filter((row) => row.rowType === 'pause')
-          .map(({ rowType: _type, refundResolution, schedulesJson, ...entry }) => ({
-            ...entry,
-            ...scheduledChanges(schedulesJson),
-            ...(refundResolution ? { refundResolution } : {}),
-          })),
+          .map(
+            ({
+              rowType: _type,
+              refundResolution,
+              exhaustionCancelledAt,
+              exhaustionReason,
+              schedulesJson,
+              ...entry
+            }) => ({
+              ...entry,
+              ...scheduledChanges(schedulesJson),
+              ...(exhaustionCancelledAt ? { exhaustionCancelledAt, exhaustionReason } : {}),
+              ...(refundResolution ? { refundResolution } : {}),
+            }),
+          ),
         ...(correctionCandidate ? { correctionCandidate } : {}),
         changes: [...corrections, ...changes].sort((left, right) =>
           right.createdAt.localeCompare(left.createdAt),
