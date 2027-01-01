@@ -8,6 +8,7 @@ import { createMemberQueryStore } from '../workers/members/queries.ts'
 import { createMemberHistoryStore } from '../workers/members/history.ts'
 import { createProductStore } from '../workers/products/store.ts'
 import { createMembershipPurchaseStore } from '../workers/memberships/purchases.ts'
+import { createMembershipPauseResolutionStore } from '../workers/memberships/pause-resolutions.ts'
 import { createMembershipPauseStore } from '../workers/memberships/pauses.ts'
 import { createDeviceStore } from '../workers/devices/store.ts'
 import { rotateDeviceCredential } from '../workers/devices/credentials.ts'
@@ -288,11 +289,42 @@ export async function verifyOperationalWorkflow(database: D1Database, actor: Mem
     () => registration.register(actor, DOJO, rejoin, 'operational-paused-duplicate', NOW),
     (error: unknown) => error instanceof AuthError && error.code === 'DUPLICATE_MEMBER',
   )
-  await createMemberChangeStore(database).withdraw(
+  const changes = createMemberChangeStore(database, 'request')
+  await assert.rejects(
+    () =>
+      changes.withdraw(
+        actor,
+        DOJO,
+        member.id,
+        { version: paused.version },
+        'operational-pause-withdraw',
+        NOW,
+      ),
+    (error: unknown) => error instanceof AuthError && error.status === 409,
+  )
+  const booked = finalHistory.pauses[0]
+  assert(booked && paused.currentPeriodVersion)
+  await createMembershipPauseResolutionStore(database, 'request').resolve(
     actor,
     DOJO,
     member.id,
-    { version: paused.version },
+    booked.id,
+    'cancel',
+    {
+      memberVersion: paused.version,
+      periodId: booked.periodId,
+      periodVersion: paused.currentPeriodVersion,
+      expectedToday: TODAY,
+      reason: '탈퇴 전 예약 취소',
+    },
+    'operational-before-withdraw-cancel',
+    NOW,
+  )
+  await changes.withdraw(
+    actor,
+    DOJO,
+    member.id,
+    { version: (await profile()).version },
     'operational-old-id-withdraw',
     NOW,
   )

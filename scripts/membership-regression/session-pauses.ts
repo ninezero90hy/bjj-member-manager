@@ -171,6 +171,8 @@ export async function verifySessionPauses(fixture: PrepaidFixture) {
     assert.equal(latest.status, 'expired')
     assert.deepEqual(latest.membership?.pauses, [])
     assert.equal(latest.reservation, undefined)
+    await responseBody(await send(member, '/withdraw', today, { version: latest.version }))
+    assert.equal((await profile(member, today)).status, 'withdrawn')
   }
 
   for (const action of ['cancel', 'return', 'expire']) {
@@ -306,6 +308,11 @@ async function verifyPauseGuards(fixture: PrepaidFixture) {
   await responseBody(await send(guarded, '/pauses', today, request, { key }))
   for (const day of [today, start]) {
     const ver = await versions(guarded, day)
+    await responseBody(
+      await send(guarded, '/withdraw', day, { version: ver.memberVersion }),
+      409,
+      'CONFLICT',
+    )
     await responseBody(
       await send(
         guarded,

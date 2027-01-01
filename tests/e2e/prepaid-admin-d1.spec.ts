@@ -128,7 +128,7 @@ async function prepare(page: Page, action: Action, productId: string) {
   await expect(dialog.getByRole('button', { name: '저장', exact: true })).toBeEnabled()
 }
 
-async function save(page: Page, action: Action) {
+async function save(page: Page, action: Action | '회원 정보 수정') {
   const pending = page.waitForResponse(
     (response) => response.request().method() !== 'GET' && response.url().includes('/members/'),
   )
@@ -570,3 +570,133 @@ test('#382 횟수권 휴회 등록과 마지막 출석 후 취소 이력', async
     await dispose()
   }
 })
+
+test('#382 두 창 · 한 창에서 휴회 예약 후 기존 창의 탈퇴 저장 차단', async ({
+  page,
+  context,
+  baseURL,
+}, info) => {
+  if (!baseURL) throw new Error('로컬 주소가 없습니다.')
+  const { fixture, dispose } = await openIsolatedPrepaidFixture()
+  try {
+    await connectAdmin(context, baseURL, fixture)
+    const member = await fixture.sessionMember(2)
+    const other = await context.newPage()
+    for (const tab of [page, other]) {
+      await tab.clock.setFixedTime(new Date(now))
+      await tab.goto('/admin/local-test/members/' + member.id)
+    }
+    await prepare(page, withdraw, '')
+    await prepare(other, pause, '')
+    expect((await save(other, pause)).status()).toBe(200)
+    const late = await expectUnchanged(fixture.database, '휴회 예약 후 기존 창 탈퇴', () =>
+      save(page, withdraw),
+    )
+    expect(late.status()).toBe(409)
+    await verifyConflict(page, info)
+    expect((await fixture.profile(member, today)).reservation?.type).toBe('pause')
+  } finally {
+    await dispose()
+  }
+})
+
+const withdrawalCases = [
+  ['예약', '취소'],
+  ['예약', '환불'],
+  ['진행', '조기 복귀'],
+  ['진행', '환불'],
+  ['진행', '자연 종료'],
+] as const
+
+for (const type of ['개월권', '횟수권']) {
+  for (const [phase, resolution] of withdrawalCases) {
+    test(`#382 ${type} 휴회 ${phase} 중 탈퇴 차단 · ${resolution} 뒤 허용`, async ({
+      page,
+      context,
+      baseURL,
+    }, info) => {
+      if (!baseURL) throw new Error('로컬 주소가 없습니다.')
+      const { fixture, dispose } = await openIsolatedPrepaidFixture()
+      try {
+        let day = today
+        await connectAdmin(context, baseURL, fixture, false, () => atNoon(day))
+        const member =
+          type === '횟수권' ? await fixture.sessionMember(2) : await fixture.addMember()
+        if (type === '개월권') await fixture.buy(member, await fixture.product(3), INITIAL_DAY)
+        const bookedOn = '2027-02-15'
+        const pending = phase === '예약'
+        const registered = await fixture.send(member, '/pauses', bookedOn, {
+          ...(await fixture.versions(member, bookedOn)),
+          expectedToday: bookedOn,
+          startDate: pending ? '2027-02-26' : '2027-02-23',
+          endDate: '2027-02-27',
+          reason: '합성 휴회',
+        })
+        expect(registered.status).toBe(200)
+        if (resolution === '자연 종료') day = '2027-02-27'
+        await page.clock.setFixedTime(new Date(atNoon(day)))
+        if (type === '횟수권') await page.setViewportSize({ width: 390, height: 844 })
+        await page.goto('/admin/local-test/members/' + member.id)
+        await page.getByRole('button', { name: '회원 정보 수정', exact: true }).click()
+        const dialog = page.getByRole('dialog')
+        await expect(dialog.getByRole('checkbox')).toBeDisabled()
+        await expect(dialog.getByRole('button', { name: withdraw })).toBeDisabled()
+        await expect(
+          dialog.getByText(pending ? /예약한 휴회를 취소/ : /휴회 조기 복귀/),
+        ).toBeVisible()
+        await capture(page, info, 'withdrawal-blocked')
+        await dialog.getByLabel('메모').fill('휴회 중 정보 수정')
+        expect((await save(page, '회원 정보 수정')).status()).toBe(200)
+        await expect(dialog).toHaveCount(0)
+        const current = await fixture.profile(member, day)
+        expect(current.note).toBe('휴회 중 정보 수정')
+        const denied = await expectUnchanged(fixture.database, '휴회 중 탈퇴', () =>
+          fixture.send(member, '/withdraw', day, { version: current.version }),
+        )
+        expect(denied.status).toBe(409)
+        expect(await denied.json()).toMatchObject({ code: 'CONFLICT' })
+        const versions = await fixture.versions(member, day)
+        if (resolution === '환불') {
+          const result = await fixture.send(member, '/refunds', day, {
+            ...versions,
+            refundDate: day,
+            reason: '가상 환불',
+          })
+          expect(result.status).toBe(200)
+        }
+        if (resolution === '취소' || resolution === '조기 복귀') {
+          const id = await fixture.database
+            .prepare('SELECT id FROM membership_pauses WHERE member_id=?')
+            .bind(member.id)
+            .first<string>('id')
+          const action = resolution === '취소' ? 'cancel' : 'return'
+          const result = await fixture.send(member, `/pauses/${id}/${action}`, day, {
+            ...versions,
+            expectedToday: day,
+            reason: '가상 처리',
+          })
+          expect(result.status).toBe(200)
+        }
+        if (resolution === '자연 종료') {
+          day = '2027-02-28'
+          await page.clock.setFixedTime(new Date(atNoon(day)))
+        }
+        await page.reload()
+        await prepare(page, withdraw, '')
+        expect((await save(page, withdraw)).status()).toBe(200)
+        await expect(dialog).toHaveCount(0)
+        expect((await fixture.profile(member, day)).status).toBe('withdrawn')
+        expect(
+          await fixture.database
+            .prepare(
+              "SELECT count(*) FROM audit_logs WHERE member_id=? AND operation='member_withdraw'",
+            )
+            .bind(member.id)
+            .first('count(*)'),
+        ).toBe(1)
+      } finally {
+        await dispose()
+      }
+    })
+  }
+}

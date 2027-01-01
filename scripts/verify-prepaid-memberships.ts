@@ -771,6 +771,14 @@ async function verifyEligibilityAndReads(fixture: Fixture, seven: Product, three
       .first('count'),
     0,
   )
+  await expectUnchanged(database, '이용을 시작한 예약권의 휴회 중 탈퇴 거절', async () => {
+    const { memberVersion } = await versions(otherMember, NEXT_START)
+    await responseBody(
+      await send(otherMember, '/withdraw', NEXT_START, { version: memberVersion }),
+      409,
+      'CONFLICT',
+    )
+  })
   const afterPause = '2027-03-02'
   await expectUnchanged(
     database,
