@@ -212,7 +212,7 @@ export async function persistAdminAttendance(
           today,
           operationId,
         ),
-      ...recordAttendanceSessionUse(session, dojoId, memberId, attendanceId, now),
+      ...recordAttendanceSessionUse(session, dojoId, memberId, attendanceId, operationId, now),
     )
     writes.push(
       session

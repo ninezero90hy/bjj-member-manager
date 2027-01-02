@@ -1,3 +1,5 @@
+import { noOpenPause } from '../memberships/current.ts'
+import { exhaustedPauseStatements } from '../memberships/exhausted-pauses.ts'
 import type { D1DatabaseSession } from '@cloudflare/workers-types'
 import { membershipAttendanceWeek } from '../../src/domain/membership.ts'
 import { UNLIMITED_WEEKLY_ATTENDANCE_DAYS } from '../../src/domain/membershipProductTerms.ts'
@@ -54,6 +56,7 @@ export function recordAttendanceSessionUse(
   dojoId: string,
   memberId: string,
   attendanceId: string,
+  operationId: string,
   now: string,
 ) {
   const attendance = [attendanceId, dojoId, memberId]
@@ -67,6 +70,7 @@ export function recordAttendanceSessionUse(
       WHERE a.remaining_sessions_after = 0`,
       )
       .bind(FINAL_ATTENDANCE_REASON, ...attendance),
+    ...exhaustedPauseStatements(session, dojoId, memberId, attendanceId),
     session
       .prepare(
         `UPDATE membership_periods AS p SET remaining_sessions = a.remaining_sessions_after,
@@ -76,6 +80,22 @@ export function recordAttendanceSessionUse(
       FROM attendances a WHERE ${NEW_SESSION_ATTENDANCE}`,
       )
       .bind(now, ...attendance),
+    // 감사가 있어야 휴회가 취소된다. 소진 필수 쓰기가 0행이면 영수증 NOT NULL 제약으로 배치 전체를 되돌린다.
+    session
+      .prepare(
+        `UPDATE idempotency_requests SET response_status=NULL
+         WHERE id=? AND dojo_id=? AND EXISTS (
+           SELECT 1 FROM attendances a
+           WHERE a.id=? AND a.dojo_id=? AND a.member_id=? AND a.contract_type='sessions'
+             AND a.remaining_sessions_after=0 AND NOT EXISTS (
+               SELECT 1 FROM membership_periods p JOIN membership_session_ends e
+                 ON e.dojo_id=p.dojo_id AND e.member_id=p.member_id AND e.period_id=p.id
+               WHERE p.id=a.contract_period_id AND p.dojo_id=a.dojo_id AND p.member_id=a.member_id
+                 AND e.attendance_id=a.id AND e.ended_on=a.attendance_date
+                 AND p.remaining_sessions=0 AND p.sessions_ended_on=a.attendance_date
+                 AND p.end_date=a.attendance_date AND ${noOpenPause('a.attendance_date')}))`,
+      )
+      .bind(operationId, dojoId, ...attendance),
   ]
 }
 

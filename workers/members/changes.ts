@@ -1,6 +1,6 @@
 import { seoulDateAt } from '../../src/domain/membership.ts'
-import { type TestReservationClock } from '../memberships/current.ts'
-import { hasPendingReservation } from '../memberships/prepaid.ts'
+import { noOpenPause, type TestReservationClock } from '../memberships/current.ts'
+import { effectivePeriodId, hasPendingReservation } from '../memberships/prepaid.ts'
 import { INVALID_MEMBER_PHONE, parseMobilePhoneParts } from '../../src/domain/phone.ts'
 import type { D1Database } from '@cloudflare/workers-types'
 import {
@@ -33,6 +33,16 @@ const MEMBER_SNAPSHOT = `json_object('name', name, 'phone', phone, 'registeredDa
 
 const CURRENT_MEMBER = 'dojo_id = ? AND id = ? AND version = ? AND withdrawn_at IS NULL'
 const PEERS_WITH_PHONE = `${NON_WITHDRAWN_PHONE_MEMBERS} AND id <> ?`
+
+/** 탈퇴 저장 시점의 한국 날짜 하나로 예약권 전환과 휴회 종료를 함께 판단한다. */
+function canWithdraw(reviewDay: string) {
+  return `EXISTS (
+    SELECT 1 FROM (SELECT id, dojo_id, current_period_id, reserved_period_id, reserved_start_date FROM members WHERE ${CURRENT_MEMBER}) m
+    CROSS JOIN (SELECT ${reviewDay} AS today) observed
+    LEFT JOIN membership_periods p ON p.dojo_id=m.dojo_id AND p.member_id=m.id
+      AND p.id=${effectivePeriodId('observed.today')}
+    WHERE NOT ${hasPendingReservation('observed.today')} AND ${noOpenPause('observed.today')})`
+}
 
 type EditIdentity = { sameIdentity: boolean; knownNames: string[] }
 
@@ -75,7 +85,9 @@ export function createMemberChangeStore(database: D1Database, clock?: TestReserv
             ],
           }
         : {
-            sql: `EXISTS (SELECT 1 FROM members m WHERE ${memberCondition.sql} ${edit ? '' : `AND NOT ${hasPendingReservation(reviewDay)}`})`,
+            sql: edit
+              ? `EXISTS (SELECT 1 FROM members WHERE ${memberCondition.sql})`
+              : canWithdraw(reviewDay),
             bindings: [...memberCondition.bindings, ...(edit ? [] : dayBindings)],
           }
     return commitBusinessMutation(

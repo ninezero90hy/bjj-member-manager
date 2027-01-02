@@ -46,7 +46,7 @@ export function MemberSummaryHeading({
   const nextSchedule = member.membership?.schedules?.find((schedule) => schedule.startDate > today)
   const isSessions = member.membership?.terms?.type === 'sessions'
   const reservationPending = member.reservation?.type === 'membership'
-  const canRegisterPause = !restricted && !isSessions && member.status === 'active'
+  const canRegisterPause = !restricted && member.status === 'active'
   const canAdjust =
     !restricted &&
     (member.status === 'active' || nextSchedule?.isAdvance || nextSchedule?.canCorrectStart)

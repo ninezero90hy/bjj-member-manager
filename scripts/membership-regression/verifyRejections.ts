@@ -359,7 +359,7 @@ export async function verifyRejections({
   )
 
   for (const [label, id, at, start, end, expected] of [
-    ['횟수권', count, day, day, day, 409],
+    ['잔여 0회 횟수권', countZero, day, day, day, 409],
     ['시작 전 개월권', pending, day, futureDay, futureDay, 409],
     ['날짜 만료 개월권', expired, after, after, after, 409],
     ['환불 개월권', refunded, day, day, day, 409],

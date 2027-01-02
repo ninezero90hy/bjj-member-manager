@@ -114,7 +114,7 @@ export async function verifyWithdrawnMembership(database: D1Database, actor: Mem
     )
   }
   const withdraw = async (fixture: Fixture, key: string) =>
-    createMemberChangeStore(database).withdraw(
+    createMemberChangeStore(database, 'request').withdraw(
       actor,
       dojo,
       fixture.memberId,
@@ -122,6 +122,17 @@ export async function verifyWithdrawnMembership(database: D1Database, actor: Mem
       key,
       now,
     )
+  // 정책 적용 전에 미해결 휴회를 남기고 탈퇴한 회원도 후속 쓰기를 거절해야 한다.
+  async function prepareWithdrawn(target: Awaited<ReturnType<typeof prepare>>, key: string) {
+    if (!target.pauseId) {
+      await withdraw(target.fixture, key)
+      return
+    }
+    await database
+      .prepare('UPDATE members SET withdrawn_at=?, version=version+1 WHERE dojo_id=? AND id=?')
+      .bind(now, dojo, target.fixture.memberId)
+      .run()
+  }
   const conflict = (error: unknown) =>
     error instanceof AuthError && error.code === 'CONFLICT' && error.status === 409
   const modes: Mode[] = ['adjustment', 'compensation', 'refund', 'cancel', 'return']
@@ -168,7 +179,7 @@ export async function verifyWithdrawnMembership(database: D1Database, actor: Mem
     assert.deepEqual(await readDatabaseSnapshot(database), beforeReplay)
 
     const candidate = await prepare(mode, 'new')
-    await withdraw(candidate.fixture, `withdrawn-new-withdraw-${mode}`)
+    await prepareWithdrawn(candidate, `withdrawn-new-withdraw-${mode}`)
     const beforeNew = await readDatabaseSnapshot(database)
     const latest = await current(candidate.fixture)
     await assert.rejects(
@@ -202,7 +213,7 @@ export async function verifyWithdrawnMembership(database: D1Database, actor: Mem
                   if (statements.length > 3) {
                     assert.equal(intercepted, false)
                     intercepted = true
-                    await withdraw(race.fixture, `withdrawn-${variant}-withdraw-${mode}`)
+                    await prepareWithdrawn(race, `withdrawn-${variant}-withdraw-${mode}`)
                     // 버전 충돌이 아닌 탈퇴 조건 자체도 따로 검증하는 합성 상태다.
                     if (variant === 'eligibility')
                       await database

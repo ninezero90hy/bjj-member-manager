@@ -67,8 +67,6 @@ export function createMembershipPauseStore(database: D1Database, clock?: TestRes
         )
           throw new AuthError('CONFLICT', '현재 이용기간이 변경됐습니다.', 409)
         const today = seoulDateAt(new Date(now))
-        if (period.type !== 'months')
-          throw new AuthError('CONFLICT', '개월권만 휴회를 등록할 수 있습니다.', 409)
         if (!snapshot.generalEditable) {
           await explainOpenPauseConflict(
             database,
@@ -95,7 +93,7 @@ export function createMembershipPauseStore(database: D1Database, clock?: TestRes
         const schedules = await readSchedules(session, dojoId, memberId, period.id)
         const current = activeSchedule(schedules, today)
         if (schedules.length && !current)
-          throw new AuthError('CONFLICT', '현재 이용 중인 개월권에서 휴회를 신청해주세요.', 409)
+          throw new AuthError('CONFLICT', '현재 이용 중인 회원권에서 휴회를 신청해주세요.', 409)
         const currentlyUsable = current
           ? { ...period, startDate: current.startDate, endDate: current.endDate }
           : period
@@ -188,7 +186,7 @@ export function createMembershipPauseStore(database: D1Database, clock?: TestRes
               sql: `EXISTS (SELECT 1 FROM members m JOIN membership_periods p ON p.dojo_id = m.dojo_id AND p.member_id = m.id AND p.id = ${effectivePeriodId('?')}
           WHERE m.dojo_id = ? AND m.id = ? AND m.version = ? AND p.id = ? AND p.version = ? AND p.status = 'active' AND m.withdrawn_at IS NULL
           AND ${MEMBERSHIP_GENERAL_EDITABLE}
-          AND p.membership_type='months' AND ? BETWEEN p.start_date AND p.end_date
+          AND ? BETWEEN p.start_date AND p.end_date
           AND ? >= ? AND ? >= p.start_date AND ? <= p.end_date
           AND NOT EXISTS(SELECT 1 FROM attendances a WHERE a.dojo_id=p.dojo_id AND a.member_id=p.member_id
             AND a.attendance_date BETWEEN ? AND ?)

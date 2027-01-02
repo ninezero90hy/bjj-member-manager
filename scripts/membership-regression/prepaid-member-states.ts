@@ -42,60 +42,19 @@ const cases = [
 type StateCase = (typeof cases)[number]
 type Offers = { months: Product; sessions: Product; next: Product }
 
-async function preparePause(
-  fixture: PrepaidFixture,
-  member: Customer,
-  kind: StateCase[0],
-  scheduled: boolean,
-) {
+async function preparePause(fixture: PrepaidFixture, member: Customer, scheduled: boolean) {
   const version = await fixture.versions(member, today)
   const startDate = scheduled ? '2027-02-26' : today
   const endDate = '2027-02-27'
-  const request = () =>
-    fixture.send(member, '/pauses', today, {
+  await responseBody(
+    await fixture.send(member, '/pauses', today, {
       ...version,
       startDate,
       endDate,
       expectedToday: today,
       reason: '합성 휴회',
-    })
-  if (kind === 'months') {
-    await responseBody(await request())
-    return
-  }
-
-  // 신규 횟수권은 휴회를 등록할 수 없다. 과거 휴회가 남은 상태만 별도로 재현한다.
-  assert.equal(kind, 'sessions')
-  await expectUnchanged(
-    fixture.database,
-    '횟수권 신규 휴회 차단',
-    async () => {
-      const body = await responseBody(await request(), 409, 'CONFLICT')
-      assert.equal(body.message, '개월권만 휴회를 등록할 수 있습니다.')
-    },
-    { memberId: member.id, requester: { adminId: fixture.actor.adminId } },
+    }),
   )
-  await fixture.database
-    .prepare(
-      `INSERT INTO membership_pauses
-      (id,dojo_id,member_id,period_id,requested_start_date,requested_end_date,
-       actual_start_date,actual_end_date,granted_days,created_by_admin_id,created_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-    )
-    .bind(
-      crypto.randomUUID(),
-      fixture.branch,
-      member.id,
-      version.periodId,
-      startDate,
-      endDate,
-      startDate,
-      endDate,
-      scheduled ? 2 : 3,
-      fixture.actor.adminId,
-      atNoon(today),
-    )
-    .run()
 }
 
 async function prepareMember(fixture: PrepaidFixture, offers: Offers, scenario: StateCase) {
@@ -135,7 +94,7 @@ async function prepareMember(fixture: PrepaidFixture, offers: Offers, scenario: 
   }
   if (state === 'reserved') await fixture.buy(member, offers.next, today, { reserveNext: true })
   if (state === 'scheduled' || state === 'paused') {
-    await preparePause(fixture, member, kind, state === 'scheduled')
+    await preparePause(fixture, member, state === 'scheduled')
   }
   if (state === 'exhausted') await fixture.manual(member, atNoon(today))
 
@@ -209,6 +168,6 @@ export async function verifyPrepaidMemberStates(fixture: PrepaidFixture) {
   assert.equal(checked.size, 38)
   assert.equal(allowed, 4)
   console.log(
-    `#370 회원 상태별 예약 ${checked.size}건 통과 · 허용 ${allowed}건, 정상 차단 ${checked.size - allowed}건. 횟수권 신규 휴회 2건 별도 차단.`,
+    `#370 회원 상태별 예약 ${checked.size}건 통과 · 허용 ${allowed}건, 정상 차단 ${checked.size - allowed}건. 횟수권 예약·진행 휴회 등록 확인.`,
   )
 }

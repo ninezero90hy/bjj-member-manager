@@ -22,9 +22,17 @@ export const MEMBERSHIP_GENERAL_EDITABLE = `p.status = 'active' AND p.end_date >
     WHERE active_pause.dojo_id=p.dojo_id AND active_pause.member_id=p.member_id AND active_pause.period_id=p.id
       AND active_pause.actual_start_date <= ? AND active_pause.actual_end_date >= ?)`
 
-export const NO_OPEN_PAUSE = `NOT EXISTS (SELECT 1 FROM membership_pauses h
+/**
+ * 현재 이용기간(p)에 예약·진행 중인 휴회가 없는지 검사한다. 휴회 마지막 날까지 포함한다.
+ * @param today 한국 날짜를 나타내는 내부 SQL 식 또는 바인딩 자리표시자
+ */
+export function noOpenPause(today: string) {
+  return `NOT EXISTS (SELECT 1 FROM membership_pauses h
   WHERE h.dojo_id=p.dojo_id AND h.member_id=p.member_id AND h.period_id=p.id
-    AND h.status='registered' AND h.actual_end_date >= ?)`
+    AND h.status='registered' AND h.actual_end_date >= ${today})`
+}
+
+export const NO_OPEN_PAUSE = noOpenPause('?')
 
 export type CurrentMutationPeriod = {
   id: string

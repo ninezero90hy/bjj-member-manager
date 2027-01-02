@@ -161,7 +161,14 @@ export async function persistAttendance(
         today,
         operationId,
       ),
-    ...recordAttendanceSessionUse(session, identity.branchId, eligible.memberId, attendanceId, now),
+    ...recordAttendanceSessionUse(
+      session,
+      identity.branchId,
+      eligible.memberId,
+      attendanceId,
+      operationId,
+      now,
+    ),
     session
       .prepare(
         `UPDATE idempotency_requests SET response_json=(SELECT json_patch(json_set(
